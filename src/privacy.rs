@@ -1299,6 +1299,35 @@ mod b13_tests {
     }
 
     #[test]
+    fn tdlib_stripped_trailing_restrict_all_still_parses_as_nobody() {
+        let mut detail = PrivacyRuleDetail {
+            who: Some(PrivacyWho::Nobody),
+            always: vec![7],
+            always_chats: vec![-200],
+            allow_premium: true,
+            ..Default::default()
+        };
+        let mut stripped = detail.recompose();
+        assert_eq!(
+            stripped
+                .last()
+                .and_then(|v| v.get("@type"))
+                .and_then(|t| t.as_str()),
+            Some("userPrivacySettingRuleRestrictAll")
+        );
+        stripped.pop();
+        let parsed: Vec<PrivacyRule> = stripped.iter().map(PrivacyRule::parse).collect();
+        assert_eq!(PrivacyRuleDetail::from_rules(&parsed), detail);
+
+        // Plain Nobody: TDLib pops RestrictAll leaving an empty list `[]`.
+        detail = PrivacyRuleDetail {
+            who: Some(PrivacyWho::Nobody),
+            ..Default::default()
+        };
+        assert_eq!(PrivacyRuleDetail::from_rules(&[]), detail);
+    }
+
+    #[test]
     fn exception_counts_follow_the_base_choice() {
         let mut detail = PrivacyRuleDetail {
             who: Some(PrivacyWho::Everybody),

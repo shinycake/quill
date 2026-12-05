@@ -113,8 +113,9 @@ fn call_history_and_settings_shapes_match_1_8_67() {
     assert_eq!(v["log_file"]["@type"], "inputFileLocal");
     assert_eq!(v["log_file"]["path"], "/tmp/quill-call-77.log");
 
-    // Everybody / Contacts map to AllowAll / AllowContacts; server
-    // rule names map back, mixed/custom rules map to None.
+    // Everybody / Contacts / Nobody map to AllowAll / AllowContacts /
+    // RestrictAll; TDLib strips trailing RestrictAll (returning `[]` or
+    // exception-only lists for Nobody) and evaluates rules first-match-wins.
     assert_eq!(
         PrivacyWho::Everybody.rules()[0]["@type"],
         "userPrivacySettingRuleAllowAll"
@@ -134,7 +135,29 @@ fn call_history_and_settings_shapes_match_1_8_67() {
         ]),
         Some(PrivacyWho::Nobody)
     );
-    assert_eq!(PrivacyWho::from_rule_names(&[]), None);
+    assert_eq!(PrivacyWho::from_rule_names(&[]), Some(PrivacyWho::Nobody));
+    assert_eq!(
+        PrivacyWho::from_rule_names(&["userPrivacySettingRuleAllowUsers".to_string()]),
+        Some(PrivacyWho::Nobody)
+    );
+    assert_eq!(
+        PrivacyWho::from_rule_names(&[
+            "userPrivacySettingRuleAllowContacts".to_string(),
+            "userPrivacySettingRuleRestrictAll".to_string(),
+        ]),
+        Some(PrivacyWho::Contacts)
+    );
+    assert_eq!(
+        PrivacyWho::from_rule_names(&[
+            "userPrivacySettingRuleRestrictAll".to_string(),
+            "userPrivacySettingRuleAllowContacts".to_string(),
+        ]),
+        Some(PrivacyWho::Nobody)
+    );
+    assert_eq!(
+        PrivacyWho::from_rule_names(&["userPrivacySettingRuleUnknownFuture".to_string()]),
+        None
+    );
 }
 
 #[test]

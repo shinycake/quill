@@ -24,27 +24,36 @@ impl PrivacyWho {
     }
 
     /// Map server-returned rule constructor names back to the simple
-    /// choice. Exception rules (`AllowUsers` / `RestrictUsers` / ...)
-    /// are ignored: the list collapses to the first recognizable base
-    /// rule in priority order (AllowAll > RestrictAll > AllowContacts);
-    /// `None` only when no base rule is present (empty or fully custom
-    /// lists the three-option UI cannot represent).
+    /// choice. TDLib evaluates rules in order (first match defines the
+    /// setting) and pops trailing `userPrivacySettingRuleRestrictAll`
+    /// (`PrivacyManager` / `UserPrivacySettingRules`) because default-deny
+    /// applies when no rule matches. An empty list or one containing only
+    /// known exception rules therefore means `Nobody`; an unknown rule
+    /// constructor with no recognizable base rule still falls back to
+    /// `None` ("Custom").
     pub fn from_rule_names(names: &[String]) -> Option<Self> {
-        if names.iter().any(|n| n == "userPrivacySettingRuleAllowAll") {
-            Some(PrivacyWho::Everybody)
-        } else if names
-            .iter()
-            .any(|n| n == "userPrivacySettingRuleRestrictAll")
-        {
-            Some(PrivacyWho::Nobody)
-        } else if names
-            .iter()
-            .any(|n| n == "userPrivacySettingRuleAllowContacts")
-        {
-            Some(PrivacyWho::Contacts)
-        } else {
-            None
+        for name in names {
+            match name.as_str() {
+                "userPrivacySettingRuleAllowAll" => return Some(PrivacyWho::Everybody),
+                "userPrivacySettingRuleAllowContacts" => return Some(PrivacyWho::Contacts),
+                "userPrivacySettingRuleRestrictAll" => return Some(PrivacyWho::Nobody),
+                _ => {}
+            }
         }
+        let all_known = names.iter().all(|name| {
+            matches!(
+                name.as_str(),
+                "userPrivacySettingRuleAllowUsers"
+                    | "userPrivacySettingRuleRestrictUsers"
+                    | "userPrivacySettingRuleAllowChatMembers"
+                    | "userPrivacySettingRuleRestrictChatMembers"
+                    | "userPrivacySettingRuleAllowPremiumUsers"
+                    | "userPrivacySettingRuleAllowBots"
+                    | "userPrivacySettingRuleRestrictBots"
+                    | "userPrivacySettingRuleRestrictContacts"
+            )
+        });
+        all_known.then_some(PrivacyWho::Nobody)
     }
 
     pub fn label(self) -> &'static str {
