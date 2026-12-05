@@ -1,6 +1,6 @@
-/* The mini-app window's chrome. Every color comes from the theme Quill
-   sends (`set_theme`), as CSS variables; the app may replace the header,
-   background and bottom bar colors through the bridge. */
+/* The mini-app window's chrome and overlay layers. Every color comes from
+   the theme Quill sends (`set_theme`), as CSS variables; the app may replace
+   the header, background and bottom bar colors through the bridge. */
 :root {
   --bg: #ffffff;
   --secondary-bg: #f1f3f5;
@@ -34,13 +34,34 @@ html, body {
 }
 
 #shell {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
 }
 
+/* Mode separation: base chrome never paints overlays; overlay never paints chrome. */
+html.overlay-mode,
+html.overlay-mode body,
+html.overlay-mode #shell {
+  background: transparent;
+}
+
+html.overlay-mode #header,
+html.overlay-mode #stage,
+html.overlay-mode #footer,
+html.overlay-mode #toast {
+  display: none !important;
+}
+
+html:not(.overlay-mode) #menu,
+html:not(.overlay-mode) #popup-backdrop {
+  display: none !important;
+}
+
 /* Header */
 #header {
+  position: relative;
   flex: none;
   display: flex;
   align-items: center;
@@ -106,6 +127,7 @@ html, body {
 .icon-button:active { background: color-mix(in srgb, var(--text) 14%, transparent); }
 .icon-button:focus-visible,
 .bottom-button:focus-visible,
+.error-button:focus-visible,
 .menu-item:focus-visible,
 .popup-button:focus-visible {
   outline: 2px solid var(--accent);
@@ -114,20 +136,12 @@ html, body {
 
 [hidden] { display: none !important; }
 
-/* Frame */
-#frame-wrap {
+/* Stage (visible while the sibling bot web view is hidden/loading or failed) */
+#stage {
   flex: 1;
   position: relative;
   min-height: 0;
   background: var(--bg);
-}
-
-#frame-wrap iframe {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border: 0;
-  background: transparent;
 }
 
 #loading {
@@ -152,6 +166,70 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation-duration: 2s; }
 }
+
+/* Error screen */
+#error {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  background: var(--bg);
+}
+
+#error-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+#error-message {
+  font-size: 13px;
+  color: var(--hint);
+  max-width: 280px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  max-height: 30vh;
+  overflow: auto;
+}
+
+#error-message:empty { display: none; }
+
+#error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.error-button {
+  min-height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--section-separator);
+  border-radius: var(--radius-md);
+  background: var(--secondary-bg);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: default;
+}
+
+.error-button:hover { background: color-mix(in srgb, var(--text) 8%, var(--secondary-bg)); }
+.error-button:active { background: color-mix(in srgb, var(--text) 14%, var(--secondary-bg)); }
+
+.error-button.primary {
+  border-color: transparent;
+  background: var(--button);
+  color: var(--button-text);
+}
+
+.error-button.primary:hover { filter: brightness(1.05); }
+.error-button.primary:active { filter: brightness(0.95); }
 
 /* Bottom buttons */
 #footer {
@@ -224,12 +302,15 @@ html, body {
   .bottom-button.shine::before { animation: none; display: none; }
 }
 
-/* Menu */
+/* Menu (overlay mode) */
 #menu {
   position: absolute;
   top: calc(var(--header-height) - 8px);
   right: 8px;
   min-width: 200px;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - var(--header-height) - 8px);
+  overflow-y: auto;
   padding: 4px;
   border-radius: var(--radius-md);
   background: var(--bg);
@@ -255,7 +336,7 @@ html, body {
 .menu-item.attention { color: var(--destructive); }
 .menu-separator { height: 1px; margin: 4px 6px; background: var(--section-separator); }
 
-/* Popups */
+/* Popups (overlay mode) */
 #popup-backdrop {
   position: absolute;
   inset: 0;
@@ -323,18 +404,23 @@ html, body {
 .popup-button.destructive { color: var(--destructive); }
 .popup-button.destructive:hover { background: color-mix(in srgb, var(--destructive) 10%, transparent); }
 
-/* Toast */
+/* Toast (stays strictly inside #header so the sibling bot web view never covers it) */
 #toast {
   position: absolute;
   left: 50%;
-  bottom: 16px;
-  transform: translateX(-50%);
-  max-width: calc(100% - 32px);
-  padding: 8px 14px;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  max-width: calc(100% - 24px);
+  max-height: calc(var(--header-height) - 12px);
+  padding: 6px 12px;
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--text) 85%, transparent);
+  background: color-mix(in srgb, var(--text) 88%, transparent);
   color: var(--bg);
   font-size: 13px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   z-index: 40;
   pointer-events: none;
 }

@@ -34,9 +34,9 @@ wry = "0.58"
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSGraphics"] }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSData", "NSDictionary", "NSError", "NSString", "NSObject", "NSProcessInfo", "NSURL"] }
-objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKWebView", "WKSnapshotConfiguration", "WKContentRuleList", "WKContentRuleListStore", "WKUserContentController", "WKWebViewConfiguration"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSGraphics", "NSGraphicsContext", "NSView", "NSWindow"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSData", "NSDictionary", "NSError", "NSGeometry", "NSString", "NSObject", "NSProcessInfo", "NSURL"] }
+objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKWebView", "WKSnapshotConfiguration", "WKContentRuleList", "WKContentRuleListStore", "WKUserContentController", "WKWebViewConfiguration", "WKNavigationDelegate", "WKNavigation", "WKNavigationAction", "WKNavigationResponse", "WKDownload"] }
 
 # `--carrier`: end at once when Quill is gone (`_exit`, Linux parent death).
 [target.'cfg(unix)'.dependencies]
@@ -45,6 +45,7 @@ libc = "0.2"
 # `--carrier`: dialogs, printing, WebRTC and content rules on the web view
 # wry builds (the same webkit2gtk major wry 0.58 links).
 [target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
 webkit2gtk = { version = "3", features = ["v2_38"] }
 
 # `--carrier`: script dialogs and the request filter on wry's WebView2, and
