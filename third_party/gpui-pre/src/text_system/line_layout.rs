@@ -144,6 +144,14 @@ impl ShapedGlyphs {
         }
     }
 
+    pub(crate) fn strip_leading_mark(&mut self, mark_len: usize, x_shift: Pixels) {
+        self.glyphs.retain(|glyph| glyph.index >= mark_len);
+        for glyph in &mut self.glyphs {
+            glyph.index -= mark_len;
+            glyph.position.x -= x_shift;
+        }
+    }
+
     fn split_at_index(&self, byte_index: usize, x_offset: Pixels) -> (Self, Self) {
         let rebase = |glyph: &ShapedGlyph| ShapedGlyph {
             index: glyph.index - byte_index,
@@ -1118,10 +1126,7 @@ impl LineLayoutCache {
             let row = self.layout_row(text, start..end, font_size, runs, rtl);
             let first_run = line.runs.len();
             for mut run in row.runs {
-                for glyph in &mut run.glyphs {
-                    glyph.position.x += x;
-                    glyph.index += start;
-                }
+                run.glyphs.translate(start, x);
                 if !run.glyphs.is_empty() {
                     line.runs.push(run);
                 }
@@ -1176,14 +1181,9 @@ impl LineLayoutCache {
         // the left end of a left-to-right one. Whatever room it took goes.
         let advance = (marked.width - plain.width).max(px(0.));
         let mut row = copy_layout(&marked);
+        let x_shift = if rtl { px(0.) } else { advance };
         for run in &mut row.runs {
-            run.glyphs.retain(|glyph| glyph.index >= mark_len);
-            for glyph in &mut run.glyphs {
-                glyph.index -= mark_len;
-                if !rtl {
-                    glyph.position.x -= advance;
-                }
-            }
+            run.glyphs.strip_leading_mark(mark_len, x_shift);
         }
         row.runs.retain(|run| !run.glyphs.is_empty());
         row.width = marked.width - advance;

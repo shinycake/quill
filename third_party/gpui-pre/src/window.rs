@@ -3321,10 +3321,6 @@ impl Window {
         self.platform_window.window_bounds()
     }
 
-    pub(crate) fn last_window_bounds(&self) -> WindowBounds {
-        self.last_window_bounds
-    }
-
     /// Return the `WindowBounds` excluding insets (Wayland and X11)
     pub fn inner_window_bounds(&self) -> WindowBounds {
         self.platform_window.inner_window_bounds()

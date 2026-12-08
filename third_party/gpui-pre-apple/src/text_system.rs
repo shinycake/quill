@@ -168,9 +168,6 @@ struct AppleTextSystemState {
     sized_fonts: SizedFonts<(FontId, u32), CTFont>,
 }
 
-/// Font sizes can animate, so the cache is cleared rather than left to grow.
-const MAX_SIZED_FONTS: usize = 256;
-
 impl AppleTextSystem {
     /// Create a new AppleTextSystem.
     pub fn new() -> Self {
@@ -905,8 +902,8 @@ impl AppleTextSystemState {
             .map(|glyph| glyph.position.x)
             .fold(px(0.), |a, b| a.min(b));
         if leftmost < px(0.) {
-            for glyph in runs.iter_mut().flat_map(|run| &mut run.glyphs) {
-                glyph.position.x -= leftmost;
+            for run in &mut runs {
+                run.glyphs.translate(0, -leftmost);
             }
         }
         let typographic_bounds = line.get_typographic_bounds();
@@ -1122,17 +1119,13 @@ mod tests {
     fn color_glyph_support_is_detected_from_tables() {
         let fonts = AppleTextSystem::new();
         fonts
-            .add_fonts(vec![
-                std::borrow::Cow::Borrowed(include_bytes!(
-                    "../../../assets/fonts/lilex/Lilex-Regular.ttf"
-                )),
-                std::borrow::Cow::Borrowed(include_bytes!(
-                    "../../gpui/test_fonts/GpuiTestColor.ttf"
-                )),
-            ])
+            .add_fonts(vec![std::borrow::Cow::Borrowed(include_bytes!(
+                "../../gpui-pre/test_fonts/GpuiTestColor.ttf"
+            ))])
             .unwrap();
 
-        let monochrome_id = fonts.font_id(&font("Lilex")).unwrap();
+        // QUILL: crates.io tarballs omit Zed's assets/fonts/lilex; use system Helvetica.
+        let monochrome_id = fonts.font_id(&font("Helvetica")).unwrap();
         let color_id = fonts.font_id(&font("GpuiTestColor")).unwrap();
         let state = fonts.0.read();
         assert!(!state.is_emoji(monochrome_id));
@@ -1501,13 +1494,6 @@ mod tests {
     #[test]
     fn test_layout_line_breaks_ligatures_between_runs() {
         let fonts = AppleTextSystem::new();
-        fonts
-            .add_fonts(vec![
-                include_bytes!("../../../assets/fonts/lilex/Lilex-Regular.ttf")
-                    .as_slice()
-                    .into(),
-            ])
-            .unwrap();
         let glyphs = |text: &str, runs: &[(FontId, usize)]| -> Vec<GlyphId> {
             let runs = runs
                 .iter()
@@ -1521,35 +1507,26 @@ mod tests {
                 .collect()
         };
 
-        let lilex = fonts.font_id(&font("Lilex")).unwrap();
-        let gt = glyphs(">", &[(lilex, 1)])[0];
-        assert_ne!(glyphs(">>>", &[(lilex, 3)]), vec![gt; 3], ">>> as one run");
-        assert_eq!(
-            glyphs(">>>", &[(lilex, 1), (lilex, 1), (lilex, 1)]),
-            vec![gt; 3]
-        );
-        let mut split = glyphs(">>", &[(lilex, 2)]);
-        split.push(gt);
-        assert_eq!(glyphs(">>>", &[(lilex, 2), (lilex, 1)]), split);
-        let mut split = vec![gt];
-        split.extend(glyphs(">>", &[(lilex, 2)]));
-        assert_eq!(glyphs(">>>", &[(lilex, 1), (lilex, 2)]), split);
+        // QUILL: crates.io tarballs omit Zed's assets/fonts/lilex; verify ligature breaks with
+        // system Times ("fi" / "ffi") and distinct FontIds resolving to the same font.
+        let times = fonts.font_id(&font("Times")).unwrap();
+        let f = glyphs("f", &[(times, 1)])[0];
+        let i = glyphs("i", &[(times, 1)])[0];
+        assert_ne!(glyphs("fi", &[(times, 2)]), vec![f, i], "fi as one run");
+        assert_eq!(glyphs("fi", &[(times, 1), (times, 1)]), vec![f, i]);
+        let mut split = glyphs("ff", &[(times, 2)]);
+        split.push(i);
+        assert_ne!(glyphs("ffi", &[(times, 3)]), split, "ffi as one run");
+        assert_eq!(glyphs("ffi", &[(times, 2), (times, 1)]), split);
 
         // Distinct font ids that resolve to the same font.
-        let zed_mono = fonts.font_id(&font(".ZedMono")).unwrap();
-        let mut no_fallbacks = font("Lilex");
+        let mut no_fallbacks = font("Times");
         no_fallbacks.fallbacks = Some(FontFallbacks(Arc::new(Vec::new())));
         let no_fallbacks = fonts.font_id(&no_fallbacks).unwrap();
-        for other in [zed_mono, no_fallbacks] {
-            assert_ne!(lilex, other);
-            assert_eq!(
-                glyphs(">>>", &[(lilex, 1), (other, 1), (lilex, 1)]),
-                vec![gt; 3]
-            );
-        }
+        assert_ne!(times, no_fallbacks);
+        assert_eq!(glyphs("fi", &[(times, 1), (no_fallbacks, 1)]), vec![f, i]);
 
         // Empty runs between two runs of one font.
-        let times = fonts.font_id(&font("Times")).unwrap();
         let helvetica = fonts.font_id(&font("Helvetica")).unwrap();
         let system = fonts.font_id(&font(".SystemUIFont")).unwrap();
         let mut split = glyphs("f", &[(times, 1)]);

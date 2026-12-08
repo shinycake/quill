@@ -155,7 +155,6 @@ impl PlatformAtlas for MetalAtlas {
     fn remove_text_glyphs_unused_since(&self, mark: u64) -> usize {
         self.0.lock().remove_text_glyphs_unused_since(mark)
     }
-    }
 }
 
 impl AtlasBackend for MetalAtlasTextures {
@@ -890,7 +889,9 @@ mod tests {
             return;
         };
 
-        let small = size(DevicePixels(64), DevicePixels(64));
+        // QUILL: small_image packs <= 128 px into 512^2 textures; use 160x160 so
+        // the keeper shares the 1024^2 packed slab with medium 500x500 tiles.
+        let small = size(DevicePixels(160), DevicePixels(160));
         let medium = size(DevicePixels(500), DevicePixels(500));
 
         let keeper_tile = insert_tile(&atlas, make_image_key(1, 0), small);
@@ -920,7 +921,9 @@ mod tests {
             return;
         };
 
-        let small = size(DevicePixels(64), DevicePixels(64));
+        // QUILL: small_image packs <= 128 px into 512^2 textures; use 160x160 so
+        // the keeper shares the 1024^2 packed slab with medium 500x500 tiles.
+        let small = size(DevicePixels(160), DevicePixels(160));
         let medium = size(DevicePixels(500), DevicePixels(500));
 
         let keeper_tile = insert_tile(&atlas, make_image_key(1, 0), small);

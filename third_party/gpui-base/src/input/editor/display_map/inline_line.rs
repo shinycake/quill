@@ -63,7 +63,7 @@ fn shaped_heap_size(line: &ShapedLine) -> usize {
         + line
             .runs
             .iter()
-            .map(|run| run.glyphs.capacity() * size_of::<ShapedGlyph>())
+            .map(|run| run.glyphs.len() * size_of::<ShapedGlyph>())
             .sum::<usize>()
         + line.text.len()
 }
@@ -245,6 +245,10 @@ impl InputLine {
     /// Unlike [`Self::x_for_index`], an inlay at either end is outside them.
     pub(crate) fn x_range_for_chars(&self, range: Range<usize>) -> (Pixels, Pixels) {
         match &self.content {
+            Content::Bidi { geo, .. } => (
+                px(geo.x_for_index(range.start)),
+                px(geo.x_for_index(range.end)),
+            ),
             Content::Text(line) => (line.x_for_index(range.start), line.x_for_index(range.end)),
             Content::Inline(fragments) => fragments
                 .iter()

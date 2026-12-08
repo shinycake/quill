@@ -369,8 +369,6 @@ pub struct PopupMenu {
     scroll_handle: ScrollHandle,
     /// The side of its parent menu this submenu is on, as last drawn.
     side: Side,
-    // This will update on render
-    submenu_anchor: (Anchor, Pixels),
     /// The pointer's way to the open submenu: rows it crosses on the way do
     /// not take the selection (`SubmenuAim`, tdesktop's menu aim).
     aim: SubmenuAim<usize, Task<()>>,
@@ -419,7 +417,6 @@ impl PopupMenu {
             external_link_icon: true,
             size: Size::default(),
             side: Side::Right,
-            submenu_anchor: (Anchor::TopLeft, Pixels::ZERO),
             aim: SubmenuAim::new(),
             priority: gpui_base::POPUP_PRIORITY,
             _subscriptions: vec![],

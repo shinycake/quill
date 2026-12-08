@@ -7410,7 +7410,7 @@ mod tests {
         ) -> Self {
             let input_slot = std::rc::Rc::new(std::cell::RefCell::new(None));
             let window = cx.update(|cx| {
-                cx.open_window(Default::default(), {
+                cx.open_window_sync(Default::default(), {
                     let input_slot = input_slot.clone();
                     move |window, cx| {
                         // Set up the theme first
@@ -7423,8 +7423,8 @@ mod tests {
                         cx.new(|_| TestRoot(input_slot.borrow().clone().unwrap()))
                     }
                 })
+                .unwrap()
             });
-            let window = cx.executor().block_test(window).unwrap();
             let input = input_slot.take();
             // QUILL: the caret blinks in an active window only, as a real
             // window that takes a click or a key is.
@@ -8697,7 +8697,7 @@ mod tests {
         let search_requests = Rc::new(Cell::new(0));
         let editor_slot = std::rc::Rc::new(std::cell::RefCell::new(None));
         let window = cx.update(|cx| {
-            cx.open_window(Default::default(), {
+            cx.open_window_sync(Default::default(), {
                 let editor_slot = editor_slot.clone();
                 let search_requests = search_requests.clone();
                 move |window, cx| {
@@ -8713,8 +8713,8 @@ mod tests {
                     })
                 }
             })
+            .unwrap()
         });
-        let window = cx.executor().block_test(window).unwrap();
         let editor = editor_slot.take();
         let editor = editor.unwrap();
         let mut cx = VisualTestContext::from_window(window.into(), cx);
@@ -12054,7 +12054,7 @@ mod tests {
         let view = InputView::<InputMode>::build(cx, |state| state);
         let input = view.input.clone();
         let other = cx.update(|cx| {
-            cx.open_window(Default::default(), |_, cx| cx.new(|_| TestRoot(input)))
+            cx.open_window_sync(Default::default(), |_, cx| cx.new(|_| TestRoot(input)))
                 .unwrap()
         });
         other

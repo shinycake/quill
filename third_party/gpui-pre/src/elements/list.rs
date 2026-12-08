@@ -293,6 +293,8 @@ impl ListItem {
 #[derive(Clone, Debug, Default, PartialEq)]
 struct ListItemSummary {
     count: usize,
+    rendered_count: usize,
+    unrendered_count: usize,
     height: Pixels,
     has_focus_handles: bool,
     has_unknown_height: bool,
@@ -1778,6 +1780,8 @@ impl sum_tree::Item for ListItem {
                 focus_handle,
             } => ListItemSummary {
                 count: 1,
+                rendered_count: 0,
+                unrendered_count: 1,
                 height: if let Some(size) = size_hint {
                     size.height
                 } else {
@@ -1790,6 +1794,8 @@ impl sum_tree::Item for ListItem {
                 size, focus_handle, ..
             } => ListItemSummary {
                 count: 1,
+                rendered_count: 1,
+                unrendered_count: 0,
                 height: size.height,
                 has_focus_handles: focus_handle.is_some(),
                 has_unknown_height: false,
@@ -1805,6 +1811,8 @@ impl sum_tree::ContextLessSummary for ListItemSummary {
 
     fn add_summary(&mut self, summary: &Self) {
         self.count += summary.count;
+        self.rendered_count += summary.rendered_count;
+        self.unrendered_count += summary.unrendered_count;
         self.height += summary.height;
         self.has_focus_handles |= summary.has_focus_handles;
         self.has_unknown_height |= summary.has_unknown_height;

@@ -326,8 +326,8 @@ Added in 2026 with gpui-pre's `WheelGlider` (`docs/decisions/smooth-wheel-scroll
   reset at once, and pixel input still bounces and stops a glide through
   `set_offset`. Tests that assumed the jump step the glide's frames:
   `ordinary_mouse_wheel_keeps_the_shared_viewport_undisplaced`,
-  `wheel_scrolling_interrupts_the_shared_return`, and the `wheel` helper of
-  the `scrollable_mask` tests.
+  `wheel_scrolling_interrupts_the_shared_return`, the `wheel` helper of
+  the `scrollable_mask` tests, and `virtual_list::tests::wheel_over_list`.
 
 ## FreeBSD support
 

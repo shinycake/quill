@@ -17,13 +17,17 @@ code is marked `QUILL`. (The patch was first made on 0.3.8, vendored in
 over 512 px, deferred tile deallocation guarded by `MetalAtlasFrameGuard`
 in `metal_renderer.rs`, and `remove_where`/`texture_bytes`; Quill drops its
 redundant `insert_image`/`TileClass` and retains 512² `small_image` (<= 128 px)
-packing plus `removals()` and the glyph sweep forwarders. In `text_system.rs`,
+packing plus `removals()` and the glyph sweep forwarders (adapting upstream's
+two in-flight packed-tile tests to a 160x160 keeper so it shares the 1024²
+slab with 500x500 tiles). In `text_system.rs`,
 upstream switched maps to `FxHashMap`, added `has_color_glyphs` and
 `tab_paragraph_styles`, and wrapped glyph storage in `ShapedGlyphs`; Quill
 retains `postscript_names_by_font_id` (populated alongside `has_color_glyphs`
 in `load_family` and `id_for_native_font`), `line_cache_names_by_font_id`,
 `glyph_cache`/`line_cache`, and LRU `SizedFonts` (with `len`/`snapshot`
-helpers for upstream's new tests).
+helpers for upstream's new tests), plus adapting upstream's new `text_system`
+tests to `gpui-pre/test_fonts` and system `Helvetica`/`Times` because
+crates.io tarballs omit Zed's `assets/fonts/lilex`.
 
 0.3.15 note: upstream replaced its `CAMetalDisplayLink` frame source with
 the view's `CADisplayLink` and draws a frame right after input

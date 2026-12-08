@@ -15,7 +15,9 @@ signal timestamps, and to 0.3.9 in `docs/decisions/gpui-kit-0-7-3.md`, to 0.3.10
 and `PlatformWindow::{can_preview_files, preview_file}` in `src/window.rs`),
 and switched `keyboard.rs` and `system_notifications.rs` maps to `FxHashMap`;
 Quill keeps `quick_look::add_view_methods` alongside `isEditable` and uses
-`FxHashMap` with `CategoryKey` in `system_notifications.rs`.
+`FxHashMap` with `CategoryKey` in `system_notifications.rs`, plus
+`WindowFrameSource::invalidate_link` resetting `self.link` before
+`start_display_link` on `window_did_change_occlusion_state`.
 
 0.3.15 note: upstream's window now drives frames from the view's
 `CADisplayLink` on macOS 14 and later (`DisplayLink`, `DisplayLinkFrames`,

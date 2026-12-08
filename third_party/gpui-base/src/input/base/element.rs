@@ -3602,29 +3602,30 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
             let paragraph =
                 laid_out_paragraph(&line_text, display_text, buffer_line, part.as_ref());
             let paragraph_rtl = paragraph.as_ref().is_some_and(|p| p.is_rtl());
-            let mut shape = |range: &Range<usize>, window: &mut Window| {
-                let line_runs = run_index.runs_for_range(part_run_offset, range);
-                let line_runs = if bg_segments.is_empty() {
-                    line_runs
-                } else {
-                    split_runs_by_bg_segments(
-                        part_byte_offset + range.start,
-                        &line_runs,
-                        bg_segments,
-                    )
+            let shape =
+                |range: &Range<usize>, line_has_background: &mut bool, window: &mut Window| {
+                    let line_runs = run_index.runs_for_range(part_run_offset, range);
+                    let line_runs = if bg_segments.is_empty() {
+                        line_runs
+                    } else {
+                        split_runs_by_bg_segments(
+                            part_byte_offset + range.start,
+                            &line_runs,
+                            bg_segments,
+                        )
+                    };
+
+                    let sub_line: SharedString = line_text[range.clone()].to_string().into();
+                    let line_runs =
+                        align_runs_to_char_boundaries(&sub_line, &line_runs).unwrap_or(line_runs);
+                    let mut shaped_line = window
+                        .text_system()
+                        .shape_line(sub_line, font_size, &line_runs, None);
+                    expand_tabs(&mut shaped_line, tab_stop);
+
+                    *line_has_background |= has_background(&line_runs);
+                    shaped_line
                 };
-
-                let sub_line: SharedString = line_text[range.clone()].to_string().into();
-                let line_runs =
-                    align_runs_to_char_boundaries(&sub_line, &line_runs).unwrap_or(line_runs);
-                let mut shaped_line = window
-                    .text_system()
-                    .shape_line(sub_line, font_size, &line_runs, None);
-                expand_tabs(&mut shaped_line, tab_stop);
-
-                line_has_background |= has_background(&line_runs);
-                shaped_line
-            };
             let part_line_start = display_text.line_start_offset(buffer_line) + skipped;
             let part_rows = line_item
                 .wrapped_lines
@@ -3657,7 +3658,11 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                     inlays.partition_point(|inlay| inlay.offset < part_line_start + range.start);
                 let to = inlays.partition_point(|inlay| inlay.offset < row_end);
                 if from == to {
-                    wrapped_lines.push(InputLine::from(shape(&range, window)));
+                    wrapped_lines.push(InputLine::from(shape(
+                        &range,
+                        &mut line_has_background,
+                        window,
+                    )));
                     continue;
                 }
 
@@ -3671,7 +3676,7 @@ impl<M: InputModeKind, R: EditorLineNumberRenderer> TextElement<M, R> {
                     .chain([(range.end, None)]);
                 for (at, inlay) in stops {
                     if start < at {
-                        let text = shape(&(start..at), window);
+                        let text = shape(&(start..at), &mut line_has_background, window);
                         let width = text.width;
                         fragments.push(InlineFragment {
                             range: start - range.start..at - range.start,

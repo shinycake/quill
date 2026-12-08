@@ -1156,7 +1156,11 @@ mod tests {
             delta: gpui::ScrollDelta::Lines(delta),
             ..Default::default()
         });
-        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.executor().advance_clock(gpui::WHEEL_GLIDE_DURATION);
+        cx.update(|window, cx| {
+            window.simulate_next_frame(cx);
+            window.draw(cx).clear(cx);
+        });
         (page, list)
     }
 

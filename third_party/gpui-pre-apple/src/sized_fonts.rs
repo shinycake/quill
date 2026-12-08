@@ -94,7 +94,7 @@ mod tests {
     fn a_full_cache_drops_the_font_unused_longest() {
         let builds = Cell::new(0);
         let mut fonts = SizedFonts::new(2);
-        let mut ask = |fonts: &mut SizedFonts<i32, i32>, key| {
+        let ask = |fonts: &mut SizedFonts<i32, i32>, key| {
             *fonts.get_or_build(key, || {
                 builds.set(builds.get() + 1);
                 key

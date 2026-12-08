@@ -651,23 +651,7 @@ impl TextWrapper {
             }
         }
         self.inline_metrics = metrics;
-        let text = self.text.clone();
-        let mut rows: Vec<usize> = affected
-            .iter()
-            .map(|r| text.offset_to_point(r.start.min(text.len())).row)
-            .collect();
-        rows.sort_unstable();
-        rows.dedup();
-        let edits: Vec<(Range<usize>, Rope)> = rows
-            .into_iter()
-            .map(|row| {
-                let range = text.line_start_offset(row)..text.line_end_offset(row);
-                let new_text = Rope::from(text.slice(range.clone()));
-                (range, new_text)
-            })
-            .collect();
-        // The font is unchanged, so the cached plain widths stay valid.
-        self.update_wrapped_ranges(&text, &edits, Reuse::Measurements, cx);
+        self.rewrap_rows_of(&affected, cx);
     }
 
     /// Move the font spans over an edit of `range` into `new_len` bytes, the way text
