@@ -173,7 +173,7 @@ fn the_glass_header_stays_above_the_rows_on_every_tab(cx: &mut TestAppContext) {
     assert_eq!(scrolled.origin, rows.origin, "scrolled, the rows stay put");
     // Contacts and Calls keep the same bar at the same place.
     for open in [QuillApp::open_contacts_tab, QuillApp::open_calls_tab] {
-        app.update(vcx, |app, cx| open(app, cx));
+        app.update(vcx, open);
         frames(vcx);
         let Some(tab_bar) = vcx.debug_bounds("chat-list-glass-bar") else {
             panic!("every tab has the glass bar");
