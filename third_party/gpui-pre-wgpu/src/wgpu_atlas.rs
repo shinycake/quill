@@ -602,7 +602,6 @@ impl WgpuAtlasTextures {
                     y: bounds.origin.y.0 as u32,
                     z: 0,
                 },
-                },
                 aspect: wgpu::TextureAspect::All,
             },
             &data,

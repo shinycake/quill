@@ -147,7 +147,6 @@ impl PlatformAtlas for DirectXAtlas {
     fn remove_text_glyphs_unused_since(&self, mark: u64) -> usize {
         self.0.lock().remove_text_glyphs_unused_since(mark)
     }
-    }
 }
 
 impl AtlasBackend for DirectXAtlasTextures {
