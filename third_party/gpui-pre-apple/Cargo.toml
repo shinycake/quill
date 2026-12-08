@@ -33,7 +33,7 @@ zed-rev = "344bcda06a42124147911e689684d48a8853ef6b"
 
 [features]
 bench-support = ["gpui/bench-support"]
-default = []
+default = ["runtime_shaders"]
 font-kit = [
     "dep:font-kit",
     "dep:core-text",
@@ -247,8 +247,8 @@ features = [
     "std",
     "CALayer",
     "CAMetalLayer",
-    "objc2-metal",
     "CADisplayLink",
+    "objc2-metal",
     "objc2-core-foundation",
     "objc2-core-graphics",
     "objc2-metal",
