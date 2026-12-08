@@ -1,10 +1,3 @@
-// Modified by the Quill project (2026) from gpui-pre-windows 0.3.9 (Apache-2.0):
-// the vsync thread skips idle windows and sleeps while all are idle; a lost
-// GPU device or a failed DirectX start no longer panics, and recovery sends
-// to windows without holding the window list. Sends go through `gpui_message`.
-// The file pickers free each path string and skip items without a file system
-// path.
-// See third_party/gpui-pre-windows/QUILL-CHANGES.md.
 use std::{
     cell::{Cell, RefCell},
     ffi::{OsStr, OsString},
@@ -21,16 +14,15 @@ use anyhow::{Context as _, Result, anyhow};
 use futures::channel::oneshot::Receiver;
 use gpui_util::{ResultExt, get_powershell, new_std_command};
 use itertools::Itertools;
+use parking_lot::RwLock;
 use smallvec::SmallVec;
 use windows::{
     UI::ViewManagement::UISettings,
     Win32::{
         Foundation::*,
-        Graphics::{Direct3D11::ID3D11Device, Gdi::*},
         Security::Credentials::*,
         System::{
             Com::*,
-            LibraryLoader::*,
             Ole::*,
             Power::*,
             SystemInformation::*,
@@ -42,41 +34,28 @@ use windows::{
     core::*,
 };
 
-use crate::{window_list::WindowList, *};
+use crate::graphics::{GraphicsSession, WINDOWING_REQUIRES_D3D11};
+use crate::*;
 use gpui::*;
+use windows::Win32::Graphics::Gdi::{RDW_INVALIDATE, RedrawWindow};
 
-impl<W: Clone> WindowList<W> {
-    /// Quill: a copy of the list as it is now. The vsync thread takes one on every tick, so up to
-    /// four windows are copied without a heap allocation, as before the list had a lock of its own.
-    pub(crate) fn snapshot(&self) -> SmallVec<[W; 4]> {
-        self.collect()
-    }
-}
-
-#[derive(Clone)]
 struct TrackedWindow {
     handle: SafeHwnd,
     frame_signal: Arc<PlatformFrameSignal>,
-    /// Quill: set by the window's `WM_DESTROY`.
-    destroyed: Arc<AtomicBool>,
     /// Whether the window was presentable at the last vsync. Only the vsync
-    /// thread uses it. (Quill: shared, since the window list hands out clones.)
-    presentable: Arc<AtomicBool>,
+    /// thread uses it.
+    presentable: AtomicBool,
 }
 
 impl TrackedWindow {
     fn as_raw(&self) -> HWND {
         self.handle.as_raw()
     }
-
-    fn is_destroyed(&self) -> bool {
-        self.destroyed.load(Ordering::Relaxed)
-    }
 }
 
 pub struct WindowsPlatform {
     inner: Rc<WindowsPlatformInner>,
-    raw_window_handles: Arc<WindowList<TrackedWindow>>,
+    raw_window_handles: Arc<RwLock<SmallVec<[TrackedWindow; 4]>>>,
     /// The windowing mode to start in, applied when `run` starts. Windowed when unset.
     initial_windowing: RefCell<Option<WindowingRequest>>,
     /// Set to stop the current `VSyncProvider` thread, which runs while windowed.
@@ -89,23 +68,21 @@ pub struct WindowsPlatform {
     foreground_executor: ForegroundExecutor,
     text_system: Arc<dyn PlatformTextSystem>,
     drop_target_helper: Option<IDropTargetHelper>,
-    /// Flag to instruct the `VSyncProvider` thread to invalidate the directx devices
-    /// as resizing them has failed, causing us to have lost at least the render target.
-    invalidate_devices: Arc<AtomicBool>,
     handle: HWND,
     suspend_resume_notification: RefCell<Option<HPOWERNOTIFY>>,
     power_saving_notification: RefCell<Option<HPOWERNOTIFY>>,
     disable_direct_composition: bool,
+    windows_build_number: u32,
     has_package_identity: bool,
     app_identity: RefCell<Option<(String, String)>>,
     system_notifications: RefCell<SystemNotificationState>,
 }
 
-struct WindowsPlatformInner {
+pub(crate) struct WindowsPlatformInner {
     state: WindowsPlatformState,
-    raw_window_handles: std::sync::Weak<WindowList<TrackedWindow>>,
+    raw_window_handles: std::sync::Weak<RwLock<SmallVec<[TrackedWindow; 4]>>>,
     // The below members will never change throughout the entire lifecycle of the app.
-    validation_number: ValidationNumber,
+    validation_number: usize,
     main_receiver: PriorityQueueReceiver<RunnableVariant>,
     dispatcher: Arc<WindowsDispatcher>,
 }
@@ -121,23 +98,14 @@ pub(crate) struct WindowsPlatformState {
     /// Shared with each window to coordinate draws across windows on the UI
     /// thread; see [`DrawCoordinator`].
     pub(crate) draw_coordinator: Rc<DrawCoordinator>,
-    directx_devices: RefCell<Option<DirectXDevices>>,
+    graphics: RefCell<Option<GraphicsSession>>,
     low_power_mode_enabled: Cell<bool>,
-    /// Quill: why the platform has no GPU (DirectX failed at launch, or a lost device could not
-    /// be recreated), reported by `open_window` so the app can show it.
-    gpu_error: RefCell<Option<String>>,
-    /// Quill: which vsync thread is current. Each start and stop moves it on, and the platform
-    /// ignores device messages from a thread it has stopped (see `VsyncGeneration`).
-    vsync_generation: Cell<VsyncGeneration>,
 }
 
 #[derive(Default)]
 struct PlatformCallbacks {
     open_urls: Cell<Option<Box<dyn FnMut(Vec<String>)>>>,
     quit: Cell<Option<Box<dyn FnMut() -> bool>>>,
-    quit_request: Cell<Option<Box<dyn FnMut() -> QuitAnswer>>>,
-    /// `quit_request` was registered; an empty slot then means it runs.
-    quit_request_set: Cell<bool>,
     reopen: Cell<Option<Box<dyn FnMut()>>>,
     app_menu_action: Cell<Option<Box<dyn FnMut(&dyn Action)>>>,
     will_open_app_menu: Cell<Option<Box<dyn FnMut()>>>,
@@ -150,7 +118,7 @@ struct PlatformCallbacks {
 }
 
 impl WindowsPlatformState {
-    fn new(directx_devices: Option<DirectXDevices>) -> Self {
+    fn new() -> Self {
         let callbacks = PlatformCallbacks::default();
         let jump_list = JumpList::new();
         let current_cursor = load_cursor(CursorStyle::Arrow);
@@ -161,20 +129,10 @@ impl WindowsPlatformState {
             current_cursor: Cell::new(current_cursor),
             cursor_visible: Arc::new(AtomicBool::new(true)),
             draw_coordinator: Rc::new(DrawCoordinator::new()),
-            gpu_error: RefCell::new(None),
-            vsync_generation: Cell::new(VsyncGeneration::default()),
-            directx_devices: RefCell::new(directx_devices),
+            graphics: RefCell::new(None),
             low_power_mode_enabled: Cell::new(false),
             menus: RefCell::new(Vec::new()),
         }
-    }
-}
-
-impl WindowsPlatformState {
-    fn next_vsync_generation(&self) -> VsyncGeneration {
-        let next = self.vsync_generation.get().next();
-        self.vsync_generation.set(next);
-        next
     }
 }
 
@@ -225,6 +183,10 @@ impl Drop for PowerRequest {
 
 impl WindowsPlatform {
     pub fn new(headless: bool) -> Result<Self> {
+        anyhow::ensure!(
+            headless || cfg!(feature = "d3d11"),
+            WINDOWING_REQUIRES_D3D11
+        );
         unsafe {
             OleInitialize(None).context("unable to initialize Windows OLE")?;
         }
@@ -237,12 +199,12 @@ impl WindowsPlatform {
         };
 
         let (main_sender, main_receiver) = PriorityQueueReceiver::new();
-        let validation_number = ValidationNumber::new(if usize::BITS == 64 {
+        let validation_number = if usize::BITS == 64 {
             rand::random::<u64>() as usize
         } else {
             rand::random::<u32>() as usize
-        });
-        let raw_window_handles = Arc::new(WindowList::new());
+        };
+        let raw_window_handles = Arc::new(RwLock::new(SmallVec::new()));
 
         register_platform_window_class();
         let mut context = PlatformWindowCreateContext {
@@ -251,7 +213,6 @@ impl WindowsPlatform {
             validation_number,
             main_sender: Some(main_sender),
             main_receiver: Some(main_receiver),
-            directx_devices: None,
             dispatcher: None,
         };
         // A hidden top-level window rather than a message-only one, since only
@@ -291,10 +252,11 @@ impl WindowsPlatform {
             .context("CreateWindowExW did not run correctly")?;
         let handle = result?;
 
-        let disable_direct_composition = std::env::var(DISABLE_DIRECT_COMPOSITION)
+        let disable_direct_composition = std::env::var("GPUI_DISABLE_DIRECT_COMPOSITION")
             .is_ok_and(|value| value == "true" || value == "1");
         let background_executor = BackgroundExecutor::new(dispatcher.clone());
         let foreground_executor = ForegroundExecutor::new(dispatcher);
+        let system_notifications = SystemNotificationState::new(&foreground_executor);
 
         let drop_target_helper: Option<IDropTargetHelper> = if !headless {
             Some(unsafe {
@@ -324,11 +286,11 @@ impl WindowsPlatform {
             suspend_resume_notification: RefCell::new(None),
             power_saving_notification: RefCell::new(None),
             disable_direct_composition,
+            windows_build_number: windows_build_number(),
             has_package_identity: has_package_identity(),
             drop_target_helper,
-            invalidate_devices: Arc::new(AtomicBool::new(false)),
             app_identity: RefCell::new(None),
-            system_notifications: RefCell::new(SystemNotificationState::new()),
+            system_notifications: RefCell::new(system_notifications),
         })
     }
 
@@ -337,30 +299,40 @@ impl WindowsPlatform {
     }
 
     #[inline]
-    fn post_message(&self, message: GpuiMessage) {
+    fn post_message(&self, message: u32, wparam: WPARAM, lparam: LPARAM) {
         self.raw_window_handles
-            .snapshot()
+            .read()
             .iter()
             .for_each(|handle| unsafe {
-                message.post(handle.as_raw()).log_err();
+                PostMessageW(Some(handle.as_raw()), message, wparam, lparam).log_err();
             });
     }
 
-    fn generate_creation_info(&self) -> WindowCreationInfo {
-        WindowCreationInfo {
+    fn generate_creation_info(&self) -> Result<WindowCreationInfo> {
+        let graphics = self
+            .inner
+            .state
+            .graphics
+            .borrow()
+            .clone()
+            .context("cannot open windows while headless")?;
+        Ok(WindowCreationInfo {
             icon: self.icon,
             executor: self.foreground_executor.clone(),
             current_cursor: self.inner.state.current_cursor.get(),
             cursor_visible: self.inner.state.cursor_visible.clone(),
-            drop_target_helper: self.drop_target_helper.clone().unwrap(),
+            drop_target_helper: self
+                .drop_target_helper
+                .clone()
+                .context("Windows drag-and-drop helper is unavailable")?,
             validation_number: self.inner.validation_number,
             main_receiver: self.inner.main_receiver.clone(),
             platform_window_handle: self.handle,
-            disable_direct_composition: self.disable_direct_composition,
-            directx_devices: self.inner.state.directx_devices.borrow().clone().unwrap(),
-            invalidate_devices: self.invalidate_devices.clone(),
+            platform: Rc::downgrade(&self.inner),
+            windows_build_number: self.windows_build_number,
+            graphics,
             draw_coordinator: self.inner.state.draw_coordinator.clone(),
-        }
+        })
     }
 
     fn set_dock_menus(&self, menus: Vec<MenuItem>) {
@@ -418,59 +390,22 @@ impl WindowsPlatform {
             return None;
         }
         self.raw_window_handles
+            .read()
+            .iter()
             .find(|hwnd| hwnd.as_raw() == active_window_hwnd)
             .map(|hwnd| hwnd.as_raw())
     }
 
-    fn hand_over_recovered_devices(&self, window: HWND, created_with: &ID3D11Device) {
-        let Some(current) = self.inner.state.directx_devices.borrow().clone() else {
-            return;
-        };
-        if current.device == *created_with {
-            return;
-        }
-        let device_lost = self.inner.validation_number.message(
-            WM_GPUI_GPU_DEVICE_LOST,
-            &current as *const DirectXDevices as isize,
-        );
-        // SAFETY: `window` belongs to this thread, so the send runs its handler before returning,
-        // while `current` is alive.
-        unsafe {
-            device_lost.send(window);
-        }
-    }
-
-    /// Quill: a window built on a removed device fails to open, and the vsync thread can't
-    /// recover while this thread waits for it (recovery sends to the platform window). So make
-    /// new devices here. The vsync thread still recovers the open windows from its own check.
-    fn replace_removed_devices(&self) -> Result<()> {
-        let removed = self
-            .inner
-            .state
-            .directx_devices
-            .borrow()
-            .as_ref()
-            .is_some_and(|devices| check_device_lost(&devices.device));
-        if !removed {
-            return Ok(());
-        }
-        let devices = try_to_recover_from_device_lost(|| {
-            DirectXDevices::new().context("Recreating DirectX devices to open a window")
-        })?;
-        *self.inner.state.directx_devices.borrow_mut() = Some(devices);
-        Ok(())
-    }
-
     fn is_windowed(&self) -> bool {
-        self.inner.state.directx_devices.borrow().is_some()
+        self.inner.state.graphics.borrow().is_some()
     }
 
     /// Connects in the initial windowing mode, before the app finishes launching.
     ///
-    /// Starts headless if this process can't show windows, for example when started over SSH.
+    /// # Panics
     ///
-    /// Quill: if DirectX can't be initialized, stays headless and keeps the error, which
-    /// `open_window` returns, instead of panicking (upstream panics here).
+    /// Panics if graphics can't be initialized, since the app can't start. Starts headless if this
+    /// process can't show windows, for example when started over SSH.
     fn connect_initially(&self) {
         let request = self
             .initial_windowing
@@ -484,167 +419,103 @@ impl WindowsPlatform {
             log::info!("starting headless: {error:#}");
             return;
         }
-        if let Err(error) = self.attach_gpu() {
-            log::error!("failed to initialize DirectX: {error:#}");
-            *self.inner.state.gpu_error.borrow_mut() =
-                Some(format!("failed to initialize DirectX: {error:#}"));
-        }
+        self.attach_gpu()
+            .unwrap_or_else(|error| panic!("failed to initialize graphics: {error:#}"));
     }
 
-    /// Creates the DirectX devices that windows draw with, and starts vsync.
     fn attach_gpu(&self) -> Result<()> {
-        let devices = DirectXDevices::new().context("Creating DirectX devices")?;
-        *self.inner.state.directx_devices.borrow_mut() = Some(devices);
-        if let Err(error) = self.begin_vsync_thread() {
-            self.detach_gpu();
-            return Err(error);
-        }
-        self.inner.state.gpu_error.borrow_mut().take();
+        let graphics = GraphicsSession::new(self.disable_direct_composition)?;
+        let platform_window: SafeHwnd = self.handle.into();
+        let validation_number = WPARAM(self.inner.validation_number);
+        let device_monitor = graphics.device_monitor(move |recovered| {
+            // The UI thread must finish installing this borrowed snapshot before the
+            // monitor resumes. Posting the pointer instead would outlive the borrow.
+            unsafe {
+                SendMessageW(
+                    platform_window.as_raw(),
+                    WM_GPUI_GPU_DEVICE_LOST,
+                    Some(validation_number),
+                    Some(LPARAM(std::ptr::from_ref(recovered) as isize)),
+                );
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            unsafe {
+                SendMessageW(
+                    platform_window.as_raw(),
+                    WM_GPUI_FORCE_UPDATE_WINDOW,
+                    Some(validation_number),
+                    None,
+                );
+            }
+        });
+        *self.inner.state.graphics.borrow_mut() = Some(graphics);
+        self.begin_vsync_thread(device_monitor);
         Ok(())
     }
 
-    /// Stops vsync and releases the DirectX devices. No window may be open.
+    /// Stops vsync and releases the graphics session. No window may be open.
     fn detach_gpu(&self) {
-        self.inner.state.next_vsync_generation();
         if let Some(stop) = self.vsync_stop.borrow_mut().take() {
             // Not joined: the thread can be sending this thread a message. It exits after its
             // next vsync, and drops its reference to the devices then.
             stop.store(true, Ordering::Release);
-            // Quill: it may be asleep with every window parked; wake it so it exits.
-            FRAME_GATE.wake();
         }
-        self.inner.state.directx_devices.borrow_mut().take();
+        self.inner.state.graphics.borrow_mut().take();
     }
 
-    /// Quill: returns the spawn error (upstream unwraps it), which `attach_gpu` reports.
-    fn begin_vsync_thread(&self) -> Result<()> {
-        let Some(directx_devices) = self.inner.state.directx_devices.borrow().clone() else {
-            return Ok(());
-        };
-        let generation = self.inner.state.next_vsync_generation();
+    fn begin_vsync_thread(&self, mut device_monitor: impl FnMut() -> Result<()> + Send + 'static) {
         let stop = Arc::new(AtomicBool::new(false));
         *self.vsync_stop.borrow_mut() = Some(stop.clone());
-        let mut directx_device = directx_devices;
-        let platform_window: SafeHwnd = self.handle.into();
         let validation_number = self.inner.validation_number;
         let all_windows = Arc::downgrade(&self.raw_window_handles);
-        let invalidate_devices = self.invalidate_devices.clone();
 
-        // Quill: read the idle-frames kill switch at startup.
-        if !idle_frames_enabled() {
-            log::info!("{IDLE_FRAMES_ENV} is off: windows will get vsync frames even when idle");
-        }
         std::thread::Builder::new()
             .name("VSyncProvider".to_owned())
             .spawn(move || {
-                // Quill: a panic would end vsync and leave every window frozen. Handle it like
-                // a device that can't be recreated: the platform closes the windows. The guard
-                // tells Quill's panic hook the panic is caught, so it is not filed as a crash.
-                let vsync = panic_guard::guarded(|| {
-                    let vsync_provider = VSyncProvider::new();
-                    loop {
-                        // Quill: sleep while every window's frames are parked
-                        // (see `FrameGate`), with no timeout, until one unparks
-                        // or this thread must stop or check its device.
-                        if !FRAME_GATE.wait_for_frames(&all_windows, TrackedWindow::as_raw, || {
-                            stop.load(Ordering::Acquire)
-                                || invalidate_devices.load(Ordering::Acquire)
-                        }) {
-                            break;
-                        }
-                        let signal_source = vsync_provider.wait_for_vsync();
-                        let signal_at = PlatformFrameSignal::capture(scheduler::Instant::now);
-                        if stop.load(Ordering::Acquire) {
-                            break;
-                        }
-                        if check_device_lost(&directx_device.device)
-                            || invalidate_devices.fetch_and(false, Ordering::Acquire)
-                        {
-                            // Quill: retry with backoff, then close the windows and stop
-                            // vsync instead of panicking (upstream panics here).
-                            let recovery = recover_from_gpu_device_lost(
-                                generation,
-                                &mut directx_device,
-                                platform_window.as_raw(),
-                                validation_number,
-                                &all_windows,
-                            );
-                            if let Ok(Recovery::Superseded) = recovery {
-                                break;
-                            }
-                            if let Err(err) = recovery {
-                                log::error!(
-                                    "DirectX device lost and could not be recreated, closing all \
-                                 windows: {err:#}"
-                                );
-                                // Quill: the platform drops the dead devices, so it reports
-                                // itself headless until it is windowed again, then closes
-                                // the windows.
-                                // SAFETY: PostMessageW only queues the message.
-                                unsafe {
-                                    validation_number
-                                        .message(WM_GPUI_GPU_DEVICE_GONE, generation.raw())
-                                        .post(platform_window.as_raw())
-                                        .log_err();
-                                }
-                                break;
-                            }
-                        }
-                        let Some(all_windows) = all_windows.upgrade() else {
-                            break;
-                        };
-                        // Quill: skip parked windows. The parked set is read
-                        // before the window list (lock order).
-                        let parked = FRAME_GATE.parked_windows();
-                        for hwnd in all_windows.snapshot() {
-                            // Cloaking, e.g. switching virtual desktops, sends the window
-                            // no message of its own. Quill: parked windows are checked
-                            // too, without being invalidated.
-                            let presentable = is_window_presentable(hwnd.as_raw());
-                            if hwnd.presentable.swap(presentable, Ordering::Relaxed)
-                                != presentable
-                            {
-                                // SAFETY: PostMessageW only queues the message.
-                                unsafe {
-                                    validation_number
-                                        .message(WM_GPUI_PRESENTABILITY_CHANGED, 0)
-                                        .post(hwnd.as_raw())
-                                        .log_err();
-                                }
-                            }
-                            if parked.contains(hwnd.as_raw()) {
-                                continue;
-                            }
-                            if let Some(signal_at) = signal_at {
-                                if presentable {
-                                    hwnd.frame_signal.record(signal_at, signal_source);
-                                } else {
-                                    // Hidden, minimized or cloaked windows may not
-                                    // paint until shown, so don't latch a signal.
-                                    hwnd.frame_signal.take();
-                                }
-                            }
-                            unsafe {
-                                RedrawWindow(Some(hwnd.as_raw()), None, None, RDW_INVALIDATE)
-                                    .ok()
-                                    .log_err();
-                            }
-                        }
+                let vsync_provider = VSyncProvider::new();
+                loop {
+                    let signal_source = vsync_provider.wait_for_vsync();
+                    let signal_at = PlatformFrameSignal::capture(scheduler::Instant::now);
+                    if stop.load(Ordering::Acquire) {
+                        break;
                     }
-                });
-                if vsync.is_err() {
-                    log::error!("the vsync thread panicked, closing all windows");
-                    // SAFETY: PostMessageW only queues the message.
-                    unsafe {
-                        validation_number
-                            .message(WM_GPUI_GPU_DEVICE_GONE, generation.raw())
-                            .post(platform_window.as_raw())
+                    if let Err(err) = device_monitor() {
+                        panic!("Device lost: {err}");
+                    }
+                    let Some(all_windows) = all_windows.upgrade() else {
+                        break;
+                    };
+                    for hwnd in all_windows.read().iter() {
+                        let presentable = is_window_presentable(hwnd.as_raw());
+                        if hwnd.presentable.swap(presentable, Ordering::Relaxed) != presentable {
+                            unsafe {
+                                PostMessageW(
+                                    Some(hwnd.as_raw()),
+                                    WM_GPUI_PRESENTABILITY_CHANGED,
+                                    WPARAM(validation_number),
+                                    LPARAM(0),
+                                )
+                            }
                             .log_err();
+                        }
+                        if let Some(signal_at) = signal_at {
+                            if presentable {
+                                hwnd.frame_signal.record(signal_at, signal_source);
+                            } else {
+                                // Hidden, minimized or cloaked windows may not
+                                // paint until shown, so don't latch a signal.
+                                hwnd.frame_signal.take();
+                            }
+                        }
+                        unsafe {
+                            RedrawWindow(Some(hwnd.as_raw()), None, None, RDW_INVALIDATE)
+                                .ok()
+                                .log_err();
+                        }
                     }
                 }
             })
-            .context("Starting the vsync thread")?;
-        Ok(())
+            .unwrap();
     }
 }
 
@@ -857,11 +728,15 @@ impl Platform for WindowsPlatform {
 
     fn hide(&self) {}
 
-    // Quill: Windows has no "hide others"; a no-op instead of upstream's `unimplemented!()`.
-    fn hide_other_apps(&self) {}
+    // todo(windows)
+    fn hide_other_apps(&self) {
+        unimplemented!()
+    }
 
-    // Quill: see `hide_other_apps`.
-    fn unhide_other_apps(&self) {}
+    // todo(windows)
+    fn unhide_other_apps(&self) {
+        unimplemented!()
+    }
 
     fn displays(&self) -> Vec<Rc<dyn PlatformDisplay>> {
         WindowsDisplay::displays()
@@ -902,36 +777,13 @@ impl Platform for WindowsPlatform {
         handle: AnyWindowHandle,
         options: WindowParams,
     ) -> Result<Box<dyn PlatformWindow>> {
-        if !self.is_windowed() {
-            // Quill: say why when the platform has no GPU.
-            if let Some(error) = self.inner.state.gpu_error.borrow().as_ref() {
-                return Err(anyhow!("{error}"));
-            }
-            return Err(anyhow!("cannot open windows while headless"));
-        }
-        self.replace_removed_devices()?;
-        let creation_info = self.generate_creation_info();
-        let created_with = creation_info.directx_devices.device.clone();
-        let window = WindowsWindow::new(handle, options, creation_info)?;
+        let window = WindowsWindow::new(handle, options, self.generate_creation_info()?)?;
         let handle = window.get_raw_handle();
-        self.raw_window_handles.push(TrackedWindow {
+        self.raw_window_handles.write().push(TrackedWindow {
             handle: handle.into(),
             frame_signal: window.state.frame_signal.clone(),
-            destroyed: window.state.destroyed.clone(),
-            presentable: Arc::new(AtomicBool::new(false)),
+            presentable: AtomicBool::new(false),
         });
-        // Quill: device-loss recovery hands the new devices to the windows listed after the
-        // platform got them. One made from the old devices that joined later missed them.
-        self.hand_over_recovered_devices(handle, &created_with);
-        // Quill: a new window starts with frames running; wake the vsync
-        // thread if every other window is parked. One created hidden starts
-        // parked (it gets no WM_PAINT until shown, so nothing would park it,
-        // and showing it resumes it).
-        if is_window_shown(handle) {
-            FRAME_GATE.unpark(handle);
-        } else {
-            window.park_frames();
-        }
 
         Ok(Box::new(window))
     }
@@ -1024,12 +876,6 @@ impl Platform for WindowsPlatform {
         self.inner.state.callbacks.quit.set(Some(callback));
     }
 
-    fn on_quit_request(&self, callback: Box<dyn FnMut() -> QuitAnswer>) {
-        let callbacks = &self.inner.state.callbacks;
-        callbacks.quit_request.set(Some(callback));
-        callbacks.quit_request_set.set(true);
-    }
-
     fn on_reopen(&self, callback: Box<dyn FnMut()>) {
         self.inner.state.callbacks.reopen.set(Some(callback));
     }
@@ -1100,21 +946,17 @@ impl Platform for WindowsPlatform {
 
     fn show_system_notification(&self, notification: gpui::SystemNotification) {
         let app_identity = self.app_identity.borrow().clone();
-        self.system_notifications
-            .borrow_mut()
-            .show(
-                self.has_package_identity,
-                app_identity
-                    .as_ref()
-                    .map(|(identifier, name)| (identifier.as_str(), name.as_str())),
-                notification,
-            )
-            .log_err();
+        self.system_notifications.borrow().show(
+            self.has_package_identity,
+            app_identity,
+            notification,
+        );
     }
 
     fn dismiss_system_notification(&self, tag: &str) -> Task<()> {
-        self.system_notifications.borrow_mut().dismiss(tag);
-        Task::ready(())
+        self.system_notifications
+            .borrow()
+            .dismiss(&self.foreground_executor, tag)
     }
 
     fn on_system_notification_response(
@@ -1174,10 +1016,11 @@ impl Platform for WindowsPlatform {
     fn set_cursor_style(&self, style: CursorStyle) {
         let hcursor = load_cursor(style);
         if self.inner.state.current_cursor.get().map(|c| c.0) != hcursor.map(|c| c.0) {
-            self.post_message(self.inner.validation_number.message(
+            self.post_message(
                 WM_GPUI_CURSOR_STYLE_CHANGED,
-                hcursor.map_or(0, |c| c.0 as isize),
-            ));
+                WPARAM(self.inner.validation_number),
+                LPARAM(hcursor.map_or(0, |c| c.0 as isize)),
+            );
             self.inner.state.current_cursor.set(hcursor);
         }
     }
@@ -1192,7 +1035,7 @@ impl Platform for WindowsPlatform {
             return;
         }
 
-        for handle in self.raw_window_handles.snapshot() {
+        for handle in self.raw_window_handles.read().iter() {
             let Some(window) = window_from_hwnd(handle.as_raw()) else {
                 continue;
             };
@@ -1212,9 +1055,7 @@ impl Platform for WindowsPlatform {
     }
 
     fn write_to_clipboard(&self, item: ClipboardItem) {
-        // QUILL: the hidden platform window owns the clipboard, so it can
-        // render a promised `CF_DIB` when an app pastes it.
-        crate::clipboard::write_to_clipboard_as(item, Some(self.handle));
+        write_to_clipboard(item);
     }
 
     fn read_from_clipboard(&self) -> Option<ClipboardItem> {
@@ -1320,11 +1161,13 @@ impl Platform for WindowsPlatform {
 
     fn perform_dock_menu_action(&self, action: usize) {
         unsafe {
-            self.inner
-                .validation_number
-                .message(WM_GPUI_DOCK_MENU_ACTION, action as isize)
-                .post(self.handle)
-                .log_err();
+            PostMessageW(
+                Some(self.handle),
+                WM_GPUI_DOCK_MENU_ACTION,
+                WPARAM(self.inner.validation_number),
+                LPARAM(action as isize),
+            )
+            .log_err();
         }
     }
 
@@ -1339,7 +1182,7 @@ impl Platform for WindowsPlatform {
 
 impl WindowsPlatformInner {
     fn new(context: &mut PlatformWindowCreateContext) -> Result<Rc<Self>> {
-        let state = WindowsPlatformState::new(context.directx_devices.take());
+        let state = WindowsPlatformState::new();
         Ok(Rc::new(Self {
             state,
             raw_window_handles: context.raw_window_handles.clone(),
@@ -1359,6 +1202,8 @@ impl WindowsPlatformInner {
     fn window_from_hwnd(&self, hwnd: HWND) -> Option<Rc<WindowsWindowInner>> {
         self.raw_window_handles
             .upgrade()?
+            .read()
+            .iter()
             .find(|window| window.as_raw() == hwnd)
             .and_then(|window| window_from_hwnd(window.as_raw()))
     }
@@ -1393,24 +1238,19 @@ impl WindowsPlatformInner {
         lparam: LPARAM,
     ) -> LRESULT {
         let handled = match msg {
+            WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD
+            | WM_GPUI_DOCK_MENU_ACTION
+            | WM_GPUI_KEYBOARD_LAYOUT_CHANGED
+            | WM_GPUI_DISPLAYS_CHANGED => self.handle_gpui_events(msg, wparam, lparam),
+            #[cfg(feature = "d3d11")]
+            WM_GPUI_FORCE_UPDATE_WINDOW | WM_GPUI_GPU_DEVICE_LOST => {
+                self.handle_gpui_events(msg, wparam, lparam)
+            }
             WM_POWERBROADCAST => self.handle_power_broadcast(wparam, lparam),
             WM_DISPLAYCHANGE => self.handle_display_change(handle),
-            WM_QUERYENDSESSION => self.handle_query_end_session(handle, lparam),
+            WM_QUERYENDSESSION => Some(1),
             WM_ENDSESSION if wparam.0 != 0 => self.handle_end_session(),
-            // QUILL: the clipboard's delayed `CF_DIB` (`clipboard.rs`).
-            WM_RENDERFORMAT => {
-                crate::clipboard::render_clipboard_format(wparam.0 as u32);
-                Some(0)
-            }
-            WM_RENDERALLFORMATS => {
-                crate::clipboard::render_all_clipboard_formats(handle);
-                Some(0)
-            }
-            WM_DESTROYCLIPBOARD => {
-                crate::clipboard::drop_clipboard_promise();
-                Some(0)
-            }
-            _ => self.handle_gpui_events(msg, wparam, lparam),
+            _ => None,
         };
         if let Some(result) = handled {
             LRESULT(result)
@@ -1420,24 +1260,23 @@ impl WindowsPlatformInner {
     }
 
     fn handle_gpui_events(&self, message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
-        let message = GpuiMessageId::from_raw(message)?;
-        if !self.validation_number.accepts(wparam.0) {
-            log::error!("Wrong validation number while processing message: {message:?}");
+        if wparam.0 != self.validation_number {
+            log::error!("Wrong validation number while processing message: {message}");
             return None;
         }
         match message {
-            WM_GPUI_CLOSE_ONE_WINDOW => {
-                self.close_one_window(HWND(lparam.0 as _));
+            #[cfg(feature = "d3d11")]
+            WM_GPUI_FORCE_UPDATE_WINDOW => {
+                self.broadcast_recovery_message(message, lparam);
                 Some(0)
             }
             WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD => self.run_foreground_task(),
             WM_GPUI_DOCK_MENU_ACTION => self.handle_dock_action_event(lparam.0 as _),
             WM_GPUI_KEYBOARD_LAYOUT_CHANGED => self.handle_keyboard_layout_change(),
             WM_GPUI_DISPLAYS_CHANGED => self.handle_displays_changed(),
-            WM_GPUI_QUIT_REQUEST_LATER => self.handle_quit_request_later(lparam),
+            #[cfg(feature = "d3d11")]
             WM_GPUI_GPU_DEVICE_LOST => self.handle_device_lost(lparam),
-            WM_GPUI_GPU_DEVICE_GONE => self.handle_device_gone(lparam),
-            _ => None,
+            _ => unreachable!(),
         }
     }
 
@@ -1445,10 +1284,13 @@ impl WindowsPlatformInner {
         // Broadcasts can be delivered while the app is mid-update, e.g. inside a
         // COM call, so report the change from the message loop instead.
         unsafe {
-            self.validation_number
-                .message(WM_GPUI_DISPLAYS_CHANGED, 0)
-                .post(handle)
-                .log_err();
+            PostMessageW(
+                Some(handle),
+                WM_GPUI_DISPLAYS_CHANGED,
+                WPARAM(self.validation_number),
+                LPARAM(0),
+            )
+            .log_err();
         }
         Some(0)
     }
@@ -1458,60 +1300,6 @@ impl WindowsPlatformInner {
             |callbacks| &callbacks.displays_changed,
             |callback| callback(),
         );
-        Some(0)
-    }
-
-    fn handle_query_end_session(&self, handle: HWND, lparam: LPARAM) -> Option<isize> {
-        // A critical end of session happens whatever this answers, so
-        // nothing is asked.
-        if lparam.0 as u32 & ENDSESSION_CRITICAL != 0 {
-            return Some(1);
-        }
-        match self.ask_quit_request() {
-            QuitAnswer::Allow => Some(1),
-            QuitAnswer::Refuse => Some(0),
-            QuitAnswer::Later => {
-                self.ask_quit_request_later(handle, 1);
-                Some(0)
-            }
-        }
-    }
-
-    fn ask_quit_request(&self) -> QuitAnswer {
-        if !self.state.callbacks.quit_request_set.get() {
-            return QuitAnswer::Allow;
-        }
-        let mut answer = QuitAnswer::Later;
-        self.with_callback(
-            |callbacks| &callbacks.quit_request,
-            |callback| answer = callback(),
-        );
-        answer
-    }
-
-    // Broadcasts can arrive while the app is mid-update, so the app is
-    // asked from the message loop, at most `QUIT_ASKS_AGAIN` times
-    // (`QuitAnswer::step`); the message carries how many asks it had. The
-    // end of the session is refused meanwhile.
-    fn ask_quit_request_later(&self, handle: HWND, asked: u32) {
-        unsafe {
-            self.validation_number
-                .message(WM_GPUI_QUIT_REQUEST_LATER, asked as isize)
-                .post(handle)
-                .log_err();
-        }
-    }
-
-    // A quit the app allows now ends it, and a shutdown that waits on it
-    // goes on.
-    fn handle_quit_request_later(&self, lparam: LPARAM) -> Option<isize> {
-        let asked = u32::try_from(lparam.0).unwrap_or(QUIT_ASKS_AGAIN);
-        match self.ask_quit_request().step(asked) {
-            QuitStep::Settled(true) => unsafe { PostQuitMessage(0) },
-            QuitStep::Settled(false) => {}
-            QuitStep::AskAgain(asked) => self
-                .ask_quit_request_later(self.dispatcher.platform_window_handle.as_raw(), asked),
-        }
         Some(0)
     }
 
@@ -1533,18 +1321,10 @@ impl WindowsPlatformInner {
         Some(0)
     }
 
-    fn close_one_window(&self, target_window: HWND) -> bool {
-        let Some(all_windows) = self.raw_window_handles.upgrade() else {
-            log::error!("Failed to upgrade raw window handles");
-            return false;
-        };
-        let removal = all_windows.remove(|handle| handle.as_raw() == target_window);
-        // Quill: a window that isn't tracked is logged instead of upstream's `unwrap`.
-        if !removal.was_listed {
-            log::error!("closing a window that isn't in the window list");
+    pub(crate) fn unregister_window(&self, hwnd: HWND) {
+        if let Some(windows) = self.raw_window_handles.upgrade() {
+            windows.write().retain(|window| window.as_raw() != hwnd);
         }
-        FRAME_GATE.forget(target_window);
-        removal.now_empty
     }
 
     #[inline]
@@ -1579,11 +1359,12 @@ impl WindowsPlatformInner {
                     }
                     // Allow the main loop to process other gpui events before going back into `run_foreground_task`
                     unsafe {
-                        if let Err(_) = self
-                            .validation_number
-                            .message(WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD, 0)
-                            .post(self.dispatcher.platform_window_handle.as_raw())
-                        {
+                        if let Err(_) = PostMessageW(
+                            Some(self.dispatcher.platform_window_handle.as_raw()),
+                            WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD,
+                            WPARAM(self.validation_number),
+                            LPARAM(0),
+                        ) {
                             self.dispatcher.wake_posted.store(false, Ordering::Release);
                         };
                     }
@@ -1663,49 +1444,51 @@ impl WindowsPlatformInner {
         Some(1)
     }
 
-    /// Quill: the vsync thread could not recreate the GPU device and has stopped. Drop the dead
-    /// devices so `is_windowed` reports false and `open_window` says why; a later
-    /// `request_windowing(Windowed)` attaches fresh devices. The broadcast runs here because no
-    /// window can open past this point and each window's `WM_DESTROY` runs on this thread, so
-    /// the list can't change under it.
-    fn handle_device_gone(&self, lparam: LPARAM) -> Option<isize> {
-        if !self.is_current_vsync(VsyncGeneration::from_raw(lparam.0)) {
+    #[cfg(feature = "d3d11")]
+    fn handle_device_lost(&self, lparam: LPARAM) -> Option<isize> {
+        let graphics = unsafe { (lparam.0 as *const GraphicsSession).as_ref()? };
+        // A detached monitor can finish recovery after a new session has started.
+        if !self
+            .state
+            .graphics
+            .borrow()
+            .as_ref()
+            .is_some_and(|active| active.same_session(graphics))
+        {
             return Some(0);
         }
-        self.state.directx_devices.borrow_mut().take();
-        *self.state.gpu_error.borrow_mut() =
-            Some("the GPU device was lost and could not be recreated".to_owned());
-        destroy_all_windows_after_device_lost(&self.raw_window_handles, self.validation_number);
+        self.state.graphics.replace(Some(graphics.clone()));
+        self.broadcast_recovery_message(WM_GPUI_GPU_DEVICE_LOST, lparam);
         Some(0)
     }
 
-    /// Quill: answers `HANDED_OVER` only when the devices come from the current vsync thread, which
-    /// then hands them to the windows.
-    fn handle_device_lost(&self, lparam: LPARAM) -> Option<isize> {
-        // SAFETY: only `handle_gpu_device_lost` sends this message to the platform window, with
-        // `SendMessageW` and a pointer to a `RecoveredDevices` it keeps alive until the call returns.
-        let recovered = unsafe { &*(lparam.0 as *const RecoveredDevices) };
-        if !self.is_current_vsync(recovered.generation) {
-            return Some(0);
+    #[cfg(feature = "d3d11")]
+    fn broadcast_recovery_message(&self, message: u32, lparam: LPARAM) {
+        let Some(windows) = self.raw_window_handles.upgrade() else {
+            return;
+        };
+        // A recovery callback can re-enter teardown. Never hold the registry lock
+        // while dispatching, or send to an HWND recycled since the snapshot.
+        let windows: SmallVec<[_; 4]> = windows
+            .read()
+            .iter()
+            .filter_map(|window| {
+                let hwnd = window.as_raw();
+                Some((hwnd, window_from_hwnd(hwnd)?))
+            })
+            .collect();
+        for (hwnd, window) in windows {
+            if !window.destroyed.get() {
+                unsafe {
+                    SendMessageW(
+                        hwnd,
+                        message,
+                        Some(WPARAM(self.validation_number)),
+                        Some(lparam),
+                    )
+                };
+            }
         }
-        let mut current = self.state.directx_devices.borrow_mut();
-        // The platform may have switched to headless while the device was being recovered.
-        if current.is_none() {
-            return Some(0);
-        }
-        *current = Some(recovered.devices.clone());
-        Some(HANDED_OVER)
-    }
-
-    /// Quill: a stopped vsync thread can still post `WM_GPUI_GPU_DEVICE_GONE` or send recovered
-    /// devices, because `detach_gpu` does not join it. Those must not touch the devices of the
-    /// thread started since.
-    fn is_current_vsync(&self, generation: VsyncGeneration) -> bool {
-        let current = generation == self.state.vsync_generation.get();
-        if !current {
-            log::info!("ignoring a device message from a stopped vsync thread");
-        }
-        current
     }
 }
 
@@ -1730,8 +1513,6 @@ impl Drop for WindowsPlatform {
     fn drop(&mut self) {
         if let Some(stop) = self.vsync_stop.borrow_mut().take() {
             stop.store(true, Ordering::Release);
-            // Quill: wake it if it sleeps with every window parked.
-            FRAME_GATE.wake();
         }
         unsafe {
             if let Some(notification) = self.suspend_resume_notification.borrow_mut().take() {
@@ -1755,25 +1536,22 @@ pub(crate) struct WindowCreationInfo {
     pub(crate) current_cursor: Option<HCURSOR>,
     pub(crate) cursor_visible: Arc<AtomicBool>,
     pub(crate) drop_target_helper: IDropTargetHelper,
-    pub(crate) validation_number: ValidationNumber,
+    pub(crate) validation_number: usize,
     pub(crate) main_receiver: PriorityQueueReceiver<RunnableVariant>,
     pub(crate) platform_window_handle: HWND,
-    pub(crate) disable_direct_composition: bool,
-    pub(crate) directx_devices: DirectXDevices,
-    /// Flag to instruct the `VSyncProvider` thread to invalidate the directx devices
-    /// as resizing them has failed, causing us to have lost at least the render target.
-    pub(crate) invalidate_devices: Arc<AtomicBool>,
+    pub(crate) platform: Weak<WindowsPlatformInner>,
+    pub(crate) windows_build_number: u32,
+    pub(crate) graphics: GraphicsSession,
     /// Shared with [`WindowsPlatformState::draw_coordinator`] and every other window.
     pub(crate) draw_coordinator: Rc<DrawCoordinator>,
 }
 
 struct PlatformWindowCreateContext {
     inner: Option<Result<Rc<WindowsPlatformInner>>>,
-    raw_window_handles: std::sync::Weak<WindowList<TrackedWindow>>,
-    validation_number: ValidationNumber,
+    raw_window_handles: std::sync::Weak<RwLock<SmallVec<[TrackedWindow; 4]>>>,
+    validation_number: usize,
     main_sender: Option<PriorityQueueSender<RunnableVariant>>,
     main_receiver: Option<PriorityQueueReceiver<RunnableVariant>>,
-    directx_devices: Option<DirectXDevices>,
     dispatcher: Option<Arc<WindowsDispatcher>>,
 }
 
@@ -1896,32 +1674,13 @@ fn file_open_dialog(
     }
 
     let mut paths = Vec::with_capacity(file_count as usize);
-    let mut skipped = None;
     for i in 0..file_count {
         let item = unsafe { results.GetItemAt(i)? };
-        // An item with no file system path (a phone, a library) is skipped,
-        // not the whole selection.
-        match file_system_path(&item) {
-            Ok(path) => paths.push(path),
-            Err(error) => skipped = Some(error),
-        }
+        let path = unsafe { item.GetDisplayName(SIGDN_FILESYSPATH)?.to_string()? };
+        paths.push(PathBuf::from(path));
     }
 
-    match skipped {
-        Some(error) if paths.is_empty() => Err(error),
-        _ => Ok(Some(paths)),
-    }
-}
-
-fn file_system_path(item: &IShellItem) -> Result<PathBuf> {
-    // SAFETY: `GetDisplayName` returns a NUL-terminated string allocated
-    // with CoTaskMemAlloc; it is copied out before being freed once here.
-    unsafe {
-        let pwstr = item.GetDisplayName(SIGDN_FILESYSPATH)?;
-        let path = PathBuf::from(OsString::from_wide(pwstr.as_wide()));
-        CoTaskMemFree(Some(pwstr.0 as _));
-        Ok(path)
-    }
+    Ok(Some(paths))
 }
 
 fn file_save_dialog(
@@ -1970,10 +1729,17 @@ fn file_save_dialog(
         }
     }
     let shell_item = unsafe { dialog.GetResult()? };
-    Ok(Some(file_system_path(&shell_item)?))
+    let file_path_string = unsafe {
+        let pwstr = shell_item.GetDisplayName(SIGDN_FILESYSPATH)?;
+        let string = pwstr.to_string()?;
+        CoTaskMemFree(Some(pwstr.0 as _));
+        string
+    };
+    Ok(Some(PathBuf::from(file_path_string)))
 }
 
 fn load_icon() -> Result<HICON> {
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     let module = unsafe { GetModuleHandleW(None).context("unable to get module handle")? };
     let handle = unsafe {
         LoadImageW(
@@ -1993,17 +1759,6 @@ fn load_icon() -> Result<HICON> {
 fn should_auto_hide_scrollbars() -> Result<bool> {
     let ui_settings = UISettings::new()?;
     Ok(ui_settings.AutoHideScrollBars()?)
-}
-
-fn check_device_lost(device: &ID3D11Device) -> bool {
-    let device_state = unsafe { device.GetDeviceRemovedReason() };
-    match device_state {
-        Ok(_) => false,
-        Err(err) => {
-            log::error!("DirectX device lost detected: {:?}", err);
-            true
-        }
-    }
 }
 
 /// Checks that this process can show windows in the session `environment` names.
@@ -2047,165 +1802,6 @@ fn is_window_station_visible() -> bool {
         )
     };
     result.is_ok() && flags.dwFlags & WSF_VISIBLE as u32 != 0
-}
-
-/// Quill: waits before each extra round of device recreation after a device loss. Each round
-/// already makes several quick attempts (`try_to_recover_from_device_lost`); a driver update
-/// or reset can take longer than those, so later rounds wait longer.
-const DEVICE_LOST_RETRY_BACKOFF: [std::time::Duration; 3] = [
-    std::time::Duration::from_millis(500),
-    std::time::Duration::from_secs(2),
-    std::time::Duration::from_secs(5),
-];
-
-/// Quill: `handle_gpu_device_lost`, retried with `DEVICE_LOST_RETRY_BACKOFF`. Returns the last
-/// error when every round failed.
-fn recover_from_gpu_device_lost(
-    generation: VsyncGeneration,
-    directx_devices: &mut DirectXDevices,
-    platform_window: HWND,
-    validation_number: ValidationNumber,
-    all_windows: &std::sync::Weak<WindowList<TrackedWindow>>,
-) -> Result<Recovery> {
-    let mut result = handle_gpu_device_lost(
-        generation,
-        directx_devices,
-        platform_window,
-        validation_number,
-        all_windows,
-    );
-    for delay in DEVICE_LOST_RETRY_BACKOFF {
-        let Err(err) = &result else {
-            break;
-        };
-        log::warn!("DirectX device recovery failed, retrying in {delay:?}: {err:#}");
-        std::thread::sleep(delay);
-        result = handle_gpu_device_lost(
-            generation,
-            directx_devices,
-            platform_window,
-            validation_number,
-            all_windows,
-        );
-    }
-    result
-}
-
-/// Quill: asks every window to destroy itself once the GPU device is gone for good. Posted, not
-/// sent, so each window handles it on its own thread outside any draw, and `DestroyWindow`
-/// (not `WM_CLOSE`) so an app that hides windows on close still releases them.
-fn destroy_all_windows_after_device_lost(
-    all_windows: &std::sync::Weak<WindowList<TrackedWindow>>,
-    validation_number: ValidationNumber,
-) {
-    let Some(all_windows) = all_windows.upgrade() else {
-        return;
-    };
-    let destroy = validation_number.message(WM_GPUI_DESTROY_AFTER_DEVICE_LOST, 0);
-    // A destroyed window stays listed until its posted `WM_GPUI_CLOSE_ONE_WINDOW` arrives, and a
-    // message posted to it fails.
-    for window in all_windows.snapshot() {
-        if window.is_destroyed() {
-            continue;
-        }
-        // SAFETY: PostMessageW only queues the message.
-        unsafe {
-            destroy.post(window.as_raw()).log_err();
-        }
-    }
-}
-
-fn handle_gpu_device_lost(
-    generation: VsyncGeneration,
-    directx_devices: &mut DirectXDevices,
-    platform_window: HWND,
-    validation_number: ValidationNumber,
-    all_windows: &std::sync::Weak<WindowList<TrackedWindow>>,
-) -> Result<Recovery> {
-    // Here we wait a bit to ensure the system has time to recover from the device lost state.
-    // If we don't wait, the final drawing result will be blank.
-    std::thread::sleep(std::time::Duration::from_millis(350));
-
-    *directx_devices = try_to_recover_from_device_lost(|| {
-        DirectXDevices::new().context("Failed to recreate new DirectX devices after device lost")
-    })?;
-    log::info!("DirectX devices successfully recreated.");
-
-    let recovered = RecoveredDevices {
-        generation,
-        devices: &*directx_devices,
-    };
-    let device_lost = validation_number.message(
-        WM_GPUI_GPU_DEVICE_LOST,
-        &recovered as *const RecoveredDevices as isize,
-    );
-    // SAFETY: the message points at `recovered`, which outlives this synchronous call.
-    if unsafe { device_lost.send(platform_window) }.0 != HANDED_OVER {
-        log::info!("the platform took no devices from this vsync thread, stopping it");
-        return Ok(Recovery::Superseded);
-    }
-
-    if let Some(all_windows) = all_windows.upgrade() {
-        let device_lost = validation_number.message(
-            WM_GPUI_GPU_DEVICE_LOST,
-            &*directx_devices as *const DirectXDevices as isize,
-        );
-        for window in all_windows.snapshot() {
-            // SAFETY: the message points at `directx_devices`, which outlives this synchronous
-            // call. A handle that is gone only makes the call fail.
-            unsafe {
-                device_lost.send(window.as_raw());
-            }
-        }
-        std::thread::sleep(std::time::Duration::from_millis(200));
-        let force_update = validation_number.message(WM_GPUI_FORCE_UPDATE_WINDOW, 0);
-        for window in all_windows.snapshot() {
-            // SAFETY: the message carries no pointer. A handle that is gone only makes the call
-            // fail.
-            unsafe {
-                force_update.send(window.as_raw());
-            }
-        }
-    }
-    Ok(Recovery::HandedOver)
-}
-
-/// Quill: the platform window's answer to `WM_GPUI_GPU_DEVICE_LOST` when it took the devices.
-const HANDED_OVER: isize = 1;
-
-/// Quill: what the vsync thread sends the platform window with `WM_GPUI_GPU_DEVICE_LOST`.
-struct RecoveredDevices<'a> {
-    generation: VsyncGeneration,
-    devices: &'a DirectXDevices,
-}
-
-/// Quill: how a device-loss recovery that recreated the devices ended.
-enum Recovery {
-    /// The platform and the windows have the new devices.
-    HandedOver,
-    /// The platform has stopped this vsync thread since it started; it ends without touching
-    /// the windows.
-    Superseded,
-}
-
-/// Quill: which vsync thread a device message comes from. Carried in `lparam` of
-/// `WM_GPUI_GPU_DEVICE_GONE` and in `RecoveredDevices`, because `wparam` holds the
-/// validation number.
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-struct VsyncGeneration(usize);
-
-impl VsyncGeneration {
-    fn next(self) -> Self {
-        Self(self.0.wrapping_add(1))
-    }
-
-    fn raw(self) -> isize {
-        self.0 as isize
-    }
-
-    fn from_raw(raw: isize) -> Self {
-        Self(raw as usize)
-    }
 }
 
 const PLATFORM_WINDOW_CLASS_NAME: PCWSTR = w!("Zed::PlatformWindow");
@@ -2328,13 +1924,56 @@ mod tests {
 
     use super::{encode_restart_arguments, username_and_password};
 
+    #[cfg(not(feature = "d3d11"))]
     #[test]
-    fn copying_up_to_four_windows_takes_no_heap() {
-        let windows = crate::window_list::WindowList::new();
-        (1..=4).for_each(|window| windows.push(window));
-        assert!(!windows.snapshot().spilled());
-        windows.push(5);
-        assert!(windows.snapshot().spilled());
+    fn test_platform_runs_headless_without_d3d11() -> anyhow::Result<()> {
+        use std::{cell::RefCell, rc::Rc};
+
+        use anyhow::Context as _;
+        use gpui::{
+            AppContext, Application, Empty, GraphicalEnvironment, WindowOptions, WindowingRequest,
+        };
+        use windows::Win32::UI::WindowsAndMessaging::PostQuitMessage;
+
+        use super::{WINDOWING_REQUIRES_D3D11, WindowsPlatform};
+
+        let error = WindowsPlatform::new(false)
+            .err()
+            .context("non-headless construction should fail without d3d11")?;
+        assert_eq!(error.to_string(), WINDOWING_REQUIRES_D3D11);
+        let platform = Rc::new(WindowsPlatform::new(true)?);
+        let environment = GraphicalEnvironment::detect();
+        let outcome = Rc::new(RefCell::new(None));
+        Application::with_platform(platform).run({
+            let outcome = outcome.clone();
+            move |cx| {
+                let headless = cx.graphical_environment().is_none();
+                let windowing = cx.request_windowing(WindowingRequest::Windowed(environment));
+                let window = cx.open_window(WindowOptions::default(), |_, cx| cx.new(|_| Empty));
+                cx.foreground_executor()
+                    .spawn(async move {
+                        let windowing = windowing.await;
+                        let window = window.await;
+                        *outcome.borrow_mut() = Some((headless, windowing, window));
+                        unsafe { PostQuitMessage(0) };
+                    })
+                    .detach();
+            }
+        });
+
+        let (headless, windowing, window) = outcome.take().context("launch task did not run")?;
+        assert!(headless);
+        assert_eq!(
+            windowing.expect_err("windowing should fail").to_string(),
+            "a platform created headless can't switch windowing modes",
+        );
+        assert_eq!(
+            window
+                .expect_err("opening a window should fail")
+                .to_string(),
+            "cannot open windows while headless",
+        );
+        Ok(())
     }
 
     #[test]
@@ -2447,41 +2086,5 @@ mod tests {
                 vec![6],
             )),
         );
-    }
-}
-
-#[cfg(test)]
-mod file_picker_tests {
-    use super::file_system_path;
-    use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
-    use windows::Win32::UI::Shell::{IShellItem, SHCreateItemFromParsingName};
-    use windows::core::HSTRING;
-
-    /// What a picked item hands back is the file's exact path, with names
-    /// outside ASCII and outside the BMP intact.
-    #[test]
-    fn a_picked_file_gives_back_its_exact_path() {
-        // SAFETY: the shell item calls below need an apartment on this
-        // thread; a second initialization is harmless.
-        let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-        let dir = std::env::temp_dir().join(format!("quill-picker-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("שלום 🎉 report.pdf");
-        std::fs::write(&file, b"x").unwrap();
-        // The runner's temp folder can be an 8.3 short name; the picker
-        // reports the long one.
-        let file = dunce::canonicalize(&file).unwrap();
-
-        // SAFETY: the name is a valid HSTRING and no bind context is passed.
-        let item: IShellItem =
-            unsafe { SHCreateItemFromParsingName(&HSTRING::from(file.as_path()), None) }.unwrap();
-        let picked = file_system_path(&item).unwrap();
-
-        assert_eq!(picked, file);
-        let _ = std::fs::remove_dir_all(&dir);
-        if com.is_ok() {
-            // SAFETY: matches the successful `CoInitializeEx` above.
-            unsafe { CoUninitialize() };
-        }
     }
 }
