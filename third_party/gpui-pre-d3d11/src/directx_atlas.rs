@@ -1,3 +1,7 @@
+// Modified by the Quill project (2026) from gpui-pre-d3d11 0.3.16 (Apache-2.0):
+// `QUILL_TRACE_VIDEO` upload lines for large images; small images (<= 128 px) in
+// 512² textures; `DirectXAtlas::removals` for backdrop glass. See
+// third_party/gpui-pre-d3d11/QUILL-CHANGES.md.
 use etagere::AtlasAllocator;
 use parking_lot::Mutex;
 use windows::Win32::Graphics::{
@@ -47,6 +51,7 @@ struct DirectXAtlasTexture {
     id: AtlasTextureId,
     dedicated: bool,
     is_image: bool,
+    small_image: bool,
     byte_size: usize,
     bytes_per_pixel: u32,
     allocator: AtlasAllocator,
@@ -56,6 +61,11 @@ struct DirectXAtlasTexture {
 }
 
 impl DirectXAtlas {
+    /// QUILL (glass stage 5): tiles freed so far (`AtlasState::removals`).
+    pub(crate) fn removals(&self) -> u64 {
+        self.0.lock().removals()
+    }
+
     pub(crate) fn new(device: &ID3D11Device, device_context: &ID3D11DeviceContext) -> Self {
         DirectXAtlas(Mutex::new(AtlasState::new(DirectXAtlasTextures {
             device: device.clone(),
@@ -116,6 +126,27 @@ impl PlatformAtlas for DirectXAtlas {
 
     fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize {
         self.0.lock().texture_bytes(texture_id)
+    }
+
+    fn next_use_mark(&self) -> u64 {
+        self.0.lock().next_use_mark()
+    }
+
+    fn emoji_glyph_count(&self) -> usize {
+        self.0.lock().emoji_glyph_count()
+    }
+
+    fn remove_emoji_glyphs_unused_since(&self, mark: u64) -> usize {
+        self.0.lock().remove_emoji_glyphs_unused_since(mark)
+    }
+
+    fn text_glyph_count(&self) -> usize {
+        self.0.lock().text_glyph_count()
+    }
+
+    fn remove_text_glyphs_unused_since(&self, mark: u64) -> usize {
+        self.0.lock().remove_text_glyphs_unused_since(mark)
+    }
     }
 }
 
@@ -182,6 +213,7 @@ impl DirectXAtlasTextures {
             return None;
         }
         let dedicated = is_dedicated_size(size);
+        let small_image = is_small_image(is_image, size);
         if !dedicated {
             let textures = match texture_kind {
                 AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
@@ -192,14 +224,18 @@ impl DirectXAtlasTextures {
             if let Some(tile) = textures
                 .iter_mut()
                 .rev()
-                .filter(|texture| !texture.dedicated && texture.is_image == is_image)
+                .filter(|texture| {
+                    !texture.dedicated
+                        && texture.is_image == is_image
+                        && texture.small_image == small_image
+                })
                 .find_map(|texture| texture.allocate(size))
             {
                 return Some(tile);
             }
         }
 
-        let texture = self.push_texture(size, texture_kind, dedicated, is_image)?;
+        let texture = self.push_texture(size, texture_kind, dedicated, is_image, small_image)?;
         texture.allocate(size)
     }
 
@@ -209,9 +245,18 @@ impl DirectXAtlasTextures {
         kind: AtlasTextureKind,
         dedicated: bool,
         is_image: bool,
+        small_image: bool,
     ) -> Option<&mut DirectXAtlasTexture> {
+        // QUILL: small images (<= 128 px) get 512² textures so thumbnails and
+        // avatars do not keep 4 MB slabs alive.
+        const SMALL_IMAGE_ATLAS_SIZE: Size<DevicePixels> = Size {
+            width: DevicePixels(512),
+            height: DevicePixels(512),
+        };
         let size = if dedicated {
             min_size.min(&MAX_ATLAS_SIZE)
+        } else if small_image {
+            min_size.max(&SMALL_IMAGE_ATLAS_SIZE)
         } else {
             DEFAULT_ATLAS_SIZE
         };
@@ -283,6 +328,7 @@ impl DirectXAtlasTextures {
             },
             dedicated,
             is_image,
+            small_image,
             byte_size,
             bytes_per_pixel,
             allocator: AtlasAllocator::new(device_size_to_etagere(size)),
@@ -352,6 +398,10 @@ impl DirectXAtlasTexture {
             );
             return;
         }
+        // Quill: `QUILL_TRACE_VIDEO` times image uploads of 64 KiB and up
+        // (video pictures drawn as images), against the NV12 path.
+        let started = (crate::surface_support::trace_uploads() && expected >= 64 * 1024)
+            .then(std::time::Instant::now);
         unsafe {
             device_context.UpdateSubresource(
                 &self.texture,
@@ -368,6 +418,9 @@ impl DirectXAtlasTexture {
                 bounds.size.width.to_bytes(self.bytes_per_pixel as u8),
                 0,
             );
+        }
+        if let Some(started) = started {
+            crate::surface_support::trace_upload("atlas", expected, started);
         }
     }
 
@@ -389,6 +442,12 @@ fn etagere_point_to_device(value: etagere::Point) -> Point<DevicePixels> {
         x: DevicePixels::from(value.x),
         y: DevicePixels::from(value.y),
     }
+}
+
+/// QUILL: small images (<= 128 px) share 512² textures so avatars/emoji do
+/// not keep 1024² textures alive, while 129..=512 px animation frames keep 1024².
+fn is_small_image(is_image: bool, size: Size<DevicePixels>) -> bool {
+    is_image && size.width.0 <= 128 && size.height.0 <= 128
 }
 
 #[cfg(test)]
@@ -447,9 +506,11 @@ mod tests {
             return;
         };
 
+        // QUILL: larger than a small image (<= 128 px), so it shares the
+        // 1024² image texture.
         let small = Size {
-            width: DevicePixels(64),
-            height: DevicePixels(64),
+            width: DevicePixels(200),
+            height: DevicePixels(200),
         };
         let medium = Size {
             width: DevicePixels(500),
@@ -525,5 +586,46 @@ mod tests {
         if replacement.texture_id == keeper_tile.texture_id {
             assert_ne!(replacement.bounds.origin, keeper_tile.bounds.origin);
         }
+    }
+
+    /// QUILL: a color emoji drawn while a photo was on screen landed in the
+    /// photo's texture and kept it alive after the photo left.
+    #[test]
+    fn test_glyphs_never_keep_an_image_texture_alive() {
+        let Some(atlas) = create_atlas() else {
+            return;
+        };
+        let photo = make_image_key(1);
+        let emoji = AtlasKey::Glyph(gpui::RenderGlyphParams {
+            font_id: gpui::FontId(0),
+            glyph_id: gpui::GlyphId(7),
+            font_size: gpui::px(16.),
+            subpixel_variant: Point::default(),
+            scale_factor: 2.,
+            is_emoji: true,
+            subpixel_rendering: false,
+            dilation: 0,
+        });
+        let photo_tile = insert_tile(
+            &atlas,
+            photo.clone(),
+            Size {
+                width: DevicePixels(720),
+                height: DevicePixels(540),
+            },
+        );
+        let emoji_tile = insert_tile(
+            &atlas,
+            emoji,
+            Size {
+                width: DevicePixels(64),
+                height: DevicePixels(64),
+            },
+        );
+        assert_eq!(emoji_tile.texture_id.kind, photo_tile.texture_id.kind);
+        assert_ne!(emoji_tile.texture_id, photo_tile.texture_id);
+        atlas.remove(&photo);
+        assert!(atlas.get_texture_view(photo_tile.texture_id).is_none());
+        assert!(atlas.get_texture_view(emoji_tile.texture_id).is_some());
     }
 }
