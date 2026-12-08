@@ -1,15 +1,12 @@
-// Modified by the Quill project (2026) from gpui-pre-macos 0.3.9 (Apache-2.0):
-// input source ids and names are read lossily instead of panicking.
-// See third_party/gpui-pre-macos/QUILL-CHANGES.md.
-use collections::HashMap;
-use std::ffi::{CStr, c_void};
+use gpui_util::collections::FxHashMap;
+use std::ffi::c_void;
 
 use objc2::msg_send;
 
 use gpui::{KeybindingKeystroke, Keystroke, PlatformKeyboardLayout, PlatformKeyboardMapper};
 
 use crate::{
-    TISCopyCurrentKeyboardLayoutInputSource, TISGetInputSourceProperty,
+    NSStringExt, TISCopyCurrentKeyboardLayoutInputSource, TISGetInputSourceProperty,
     kTISPropertyInputSourceID, kTISPropertyLocalizedName,
 };
 
@@ -19,7 +16,7 @@ pub(crate) struct MacKeyboardLayout {
 }
 
 pub(crate) struct MacKeyboardMapper {
-    key_equivalents: Option<HashMap<char, char>>,
+    key_equivalents: Option<FxHashMap<char, char>>,
 }
 
 impl PlatformKeyboardLayout for MacKeyboardLayout {
@@ -48,21 +45,12 @@ impl PlatformKeyboardMapper for MacKeyboardMapper {
         KeybindingKeystroke::from_keystroke(keystroke)
     }
 
-    fn get_key_equivalents(&self) -> Option<&HashMap<char, char>> {
+    fn get_key_equivalents(&self) -> Option<&FxHashMap<char, char>> {
         self.key_equivalents.as_ref()
     }
 }
 
 impl MacKeyboardLayout {
-    /// Quill: the layout before the first frame, when the input source is
-    /// not read yet (see `platform::read_keyboard_layout_after_first_frame`).
-    pub(crate) fn unknown() -> Self {
-        Self {
-            id: String::new(),
-            name: String::new(),
-        }
-    }
-
     pub(crate) fn new() -> Self {
         unsafe {
             let current_keyboard = TISCopyCurrentKeyboardLayoutInputSource();
@@ -76,36 +64,22 @@ impl MacKeyboardLayout {
             let id = TISGetInputSourceProperty(
                 current_keyboard,
                 kTISPropertyInputSourceID as *const c_void,
-            );
-            let id: *const std::os::raw::c_char = msg_send![id, UTF8String];
-            let id = c_string_lossy(id);
+            )
+            .to_str()
+            .to_string();
 
             let name = TISGetInputSourceProperty(
                 current_keyboard,
                 kTISPropertyLocalizedName as *const c_void,
-            );
-            let name: *const std::os::raw::c_char = msg_send![name, UTF8String];
-            let name = c_string_lossy(name);
+            )
+            .to_str()
+            .to_string();
 
             let _: () = msg_send![current_keyboard, release];
 
             Self { id, name }
         }
     }
-}
-
-/// Quill: an input source property as a `String`, lossy instead of upstream's
-/// `to_str().unwrap()`, and empty for a null pointer (a missing property).
-///
-/// # Safety
-///
-/// `ptr` is null or points to a NUL-terminated string that stays alive for the call.
-unsafe fn c_string_lossy(ptr: *const std::os::raw::c_char) -> String {
-    if ptr.is_null() {
-        return String::new();
-    }
-    // SAFETY: non-null, and the caller guarantees it is NUL-terminated and alive.
-    unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned()
 }
 
 impl MacKeyboardMapper {
@@ -140,7 +114,7 @@ impl MacKeyboardMapper {
 // output to remove languages with no mappings and other oddities, and converting it to a less verbose representation with:
 //  jq -s 'map(to_entries | map({key: .key, value: [(.value | to_entries | map(.key) | concat()), (.value | to_entries | map(.value) | concat())]}) | from_entries) | add'
 // From there I used multi-cursor to produce this match statement.
-fn get_key_equivalents(layout_id: &str) -> Option<HashMap<char, char>> {
+fn get_key_equivalents(layout_id: &str) -> Option<FxHashMap<char, char>> {
     let mappings: &[(char, char)] = match layout_id {
         "com.apple.keylayout.ABC-AZERTY" => &[
             ('!', '1'),
@@ -1530,5 +1504,5 @@ fn get_key_equivalents(layout_id: &str) -> Option<HashMap<char, char>> {
         _ => return None,
     };
 
-    Some(HashMap::from_iter(mappings.iter().cloned()))
+    Some(FxHashMap::from_iter(mappings.iter().cloned()))
 }
