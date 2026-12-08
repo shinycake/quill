@@ -345,11 +345,11 @@ fn reopen_main_window(
 }
 
 #[cfg(feature = "ui")]
-fn build_main_window_root(
+fn build_main_window_shell(
     window: &mut gpui_kit::Window,
     cx: &mut gpui_kit::App,
     launch: MainWindowLaunch,
-) -> gpui_kit::Entity<gpui_kit::component::Root> {
+) -> gpui_kit::Entity<ui::QuillShell> {
     use gpui_kit::*;
     quill::startup_trace::mark("window_open");
     ui::early_connect::open_if_ready();
@@ -370,15 +370,16 @@ fn build_main_window_root(
     view.update(cx, |app, cx| app.poll_before_first_frame(cx));
     // The shell adds Quill's dialog hit-test barrier; Root
     // hosts the kit dialog and notification layers.
-    let shell = cx.new(|_cx| ui::QuillShell::new(view));
-    cx.new(|cx| gpui_kit::component::Root::new(shell, window, cx))
+    cx.new(|_cx| ui::QuillShell::new(view))
 }
 
 #[cfg(all(feature = "ui", target_os = "macos"))]
 fn open_main_window_sync(cx: &mut gpui_kit::App, launch: MainWindowLaunch) -> gpui_kit::Result<()> {
+    use gpui_kit::AppContext as _;
     let options = main_window_options(cx, launch.start_in_tray);
     cx.open_window_sync(options, move |window, cx| {
-        build_main_window_root(window, cx, launch)
+        let shell = build_main_window_shell(window, cx, launch);
+        cx.new(|cx| gpui_kit::component::Root::new(shell, window, cx))
     })?;
     Ok(())
 }
@@ -388,9 +389,11 @@ async fn open_main_window_async(
     cx: &mut gpui_kit::AsyncApp,
     launch: MainWindowLaunch,
 ) -> gpui_kit::Result<()> {
+    use gpui_kit::AppContext as _;
     let options = cx.update(|cx| main_window_options(cx, launch.start_in_tray));
     cx.open_window(options, move |window, cx| {
-        build_main_window_root(window, cx, launch)
+        let shell = build_main_window_shell(window, cx, launch);
+        cx.new(|cx| gpui_kit::component::Root::new(shell, window, cx))
     })
     .await?;
     Ok(())
