@@ -1,8 +1,4 @@
-// Modified by the Quill project (2026) from gpui-pre-wgpu 0.3.9 (Apache-2.0):
-// emoji graphemes are shaped with the colour emoji font.
-// See third_party/gpui-pre-wgpu/QUILL-CHANGES.md.
 use anyhow::{Context as _, Ok, Result};
-use collections::HashMap;
 use cosmic_text::{
     Attrs, AttrsList, Ellipsize, Family, Font as CosmicTextFont,
     FontFeatures as CosmicFontFeatures, FontSystem, ShapeBuffer, ShapeLine, Stretch, Style, Weight,
@@ -14,6 +10,7 @@ use gpui::{
     ShapedRun, SharedString, Size, TextRenderingMode, point, size,
 };
 
+use gpui_util::collections::FxHashMap;
 use itertools::Itertools;
 use parking_lot::RwLock;
 use smallvec::SmallVec;
@@ -22,7 +19,6 @@ use swash::{
     scale::{Render, ScaleContext, Source, StrikeWith},
     zeno::{Format, Vector},
 };
-use unicode_properties::emoji::{EmojiStatus, UnicodeEmoji as _};
 use unicode_segmentation::UnicodeSegmentation;
 
 pub struct CosmicTextSystem(RwLock<CosmicTextSystemState>);
@@ -54,24 +50,21 @@ struct CosmicTextSystemState {
     font_system: FontSystem,
     scratch: ShapeBuffer,
     swash_scale_context: ScaleContext,
-    pending_glyph_images: HashMap<RenderGlyphParams, swash::scale::image::Image>,
+    pending_glyph_images: FxHashMap<RenderGlyphParams, swash::scale::image::Image>,
     /// Contains all already loaded fonts, including all faces. Indexed by `FontId`.
     loaded_fonts: Vec<LoadedFont>,
-    loaded_font_ids_by_key: HashMap<LoadedFontKey, FontId>,
+    loaded_font_ids_by_key: FxHashMap<LoadedFontKey, FontId>,
     /// Caches the `FontId`s associated with a specific family to avoid iterating the font database
     /// for every font face in a family.
-    font_ids_by_family_cache: HashMap<FontKey, SmallVec<[FontId; 4]>>,
+    font_ids_by_family_cache: FxHashMap<FontKey, SmallVec<[FontId; 4]>>,
     system_font_fallback: String,
     missing_glyph_sink: Option<Arc<dyn MissingGlyphSink>>,
-    /// The installed colour emoji family that emoji graphemes are shaped
-    /// with, if any (see [`colour_emoji_family`]).
-    emoji_family: Option<SharedString>,
 }
 
 struct LoadedFont {
     font: Arc<CosmicTextFont>,
     features: CosmicFontFeatures,
-    is_known_emoji_font: bool,
+    has_color_glyphs: bool,
     /// resolved at load time so `layout_line` shares one chain across faces.
     /// `Arc` keeps clone cheap on the per-run hot path.
     user_fallback_chain: Arc<[(FontId, SharedString)]>,
@@ -137,19 +130,17 @@ impl CosmicTextSystem {
 
     pub fn new(system_font_fallback: &str) -> Self {
         let font_system = FontSystem::new();
-        let emoji_family = colour_emoji_family(font_system.db());
 
         Self(RwLock::new(CosmicTextSystemState {
             font_system,
             scratch: ShapeBuffer::default(),
             swash_scale_context: ScaleContext::new(),
-            pending_glyph_images: HashMap::default(),
+            pending_glyph_images: FxHashMap::default(),
             loaded_fonts: Vec::new(),
-            loaded_font_ids_by_key: HashMap::default(),
-            font_ids_by_family_cache: HashMap::default(),
+            loaded_font_ids_by_key: FxHashMap::default(),
+            font_ids_by_family_cache: FxHashMap::default(),
             system_font_fallback: system_font_fallback.to_string(),
             missing_glyph_sink: None,
-            emoji_family,
         }))
     }
 
@@ -158,19 +149,17 @@ impl CosmicTextSystem {
             "en-US".to_string(),
             cosmic_text::fontdb::Database::new(),
         );
-        let emoji_family = None;
 
         Self(RwLock::new(CosmicTextSystemState {
             font_system,
             scratch: ShapeBuffer::default(),
             swash_scale_context: ScaleContext::new(),
-            pending_glyph_images: HashMap::default(),
+            pending_glyph_images: FxHashMap::default(),
             loaded_fonts: Vec::new(),
-            loaded_font_ids_by_key: HashMap::default(),
-            font_ids_by_family_cache: HashMap::default(),
+            loaded_font_ids_by_key: FxHashMap::default(),
+            font_ids_by_family_cache: FxHashMap::default(),
             system_font_fallback: system_font_fallback.to_string(),
             missing_glyph_sink: None,
-            emoji_family,
         }))
     }
 }
@@ -343,7 +332,6 @@ impl CosmicTextSystemState {
         for bytes in fonts {
             db.load_font_source(cosmic_text::fontdb::Source::Binary(Arc::new(bytes)));
         }
-        self.emoji_family = colour_emoji_family(self.font_system.db());
         Ok(())
     }
 
@@ -448,7 +436,7 @@ impl CosmicTextSystemState {
             self.loaded_fonts.push(LoadedFont {
                 font,
                 features: cosmic_features.clone(),
-                is_known_emoji_font: check_is_known_emoji_font(&postscript_name),
+                has_color_glyphs: has_color_glyphs(self.font_system.db(), database_id),
                 user_fallback_chain: Arc::clone(&user_fallback_chain),
             });
             self.loaded_font_ids_by_key.insert(key, font_id);
@@ -475,7 +463,9 @@ impl CosmicTextSystemState {
     }
 
     fn raster_bounds(&mut self, params: &RenderGlyphParams) -> Result<Bounds<DevicePixels>> {
-        let image = self.render_glyph_image(params)?;
+        let Some(image) = self.render_glyph_image(params)? else {
+            return Ok(Bounds::default());
+        };
         let bounds = Bounds {
             origin: point(image.placement.left.into(), (-image.placement.top).into()),
             size: size(image.placement.width.into(), image.placement.height.into()),
@@ -498,7 +488,9 @@ impl CosmicTextSystemState {
 
         let mut image = match self.pending_glyph_images.remove(params) {
             Some(image) => image,
-            None => self.render_glyph_image(params)?,
+            None => self
+                .render_glyph_image(params)?
+                .context("no glyph image for nonempty raster bounds")?,
         };
         let bitmap_size = glyph_bounds.size;
         match image.content {
@@ -524,7 +516,7 @@ impl CosmicTextSystemState {
     fn render_glyph_image(
         &mut self,
         params: &RenderGlyphParams,
-    ) -> Result<swash::scale::image::Image> {
+    ) -> Result<Option<swash::scale::image::Image>> {
         let loaded_font = &self.loaded_fonts[params.font_id.0];
         let font_ref = loaded_font.font.as_swash();
         let pixel_size = f32::from(params.font_size);
@@ -562,9 +554,7 @@ impl CosmicTextSystemState {
         }
 
         let glyph_id: u16 = params.glyph_id.0.try_into()?;
-        renderer
-            .render(&mut scaler, glyph_id)
-            .with_context(|| format!("unable to render glyph via swash for {params:?}"))
+        Ok(renderer.render(&mut scaler, glyph_id))
     }
 
     /// This is used when cosmic_text has chosen a fallback font instead of using the requested
@@ -587,17 +577,11 @@ impl CosmicTextSystemState {
                 .font_system
                 .get_font(id, cosmic_text::Weight::NORMAL)
                 .context("failed to get fallback font from cosmic-text font system")?;
-            let face = self
-                .font_system
-                .db()
-                .face(id)
-                .context("fallback font face not found in cosmic-text database")?;
-
             let font_id = FontId(self.loaded_fonts.len());
             self.loaded_fonts.push(LoadedFont {
                 font,
                 features: CosmicFontFeatures::new(),
-                is_known_emoji_font: check_is_known_emoji_font(&face.post_script_name),
+                has_color_glyphs: has_color_glyphs(self.font_system.db(), id),
                 user_fallback_chain: Arc::from(Vec::new()),
             });
 
@@ -676,15 +660,8 @@ impl CosmicTextSystemState {
         let segment =
             self.layout_line_no_separators(&text[range.clone()], font_size, &segment_font_runs);
 
-        let mut segment_runs = segment.runs;
-        for run in &mut segment_runs {
-            for glyph in &mut run.glyphs {
-                glyph.index += range.start;
-                glyph.position.x += layout.width;
-            }
-        }
-
-        for mut run in segment_runs {
+        for mut run in segment.runs {
+            run.glyphs.translate(range.start, layout.width);
             if let Some(same_run) = layout
                 .runs
                 .last_mut()
@@ -708,7 +685,6 @@ impl CosmicTextSystemState {
         font_runs: &[FontRun],
     ) -> LineLayout {
         let mut attrs_list = AttrsList::new(&Attrs::new());
-        let emoji_family = self.emoji_family.clone();
         let mut offs = 0;
         for run in font_runs {
             let run_end = offs + run.len;
@@ -747,26 +723,12 @@ impl CosmicTextSystemState {
                 )
             };
 
-            // Only runs with non-ASCII text can hold an emoji.
-            let emoji_attrs = emoji_family
-                .as_ref()
-                .filter(|_| text.get(offs..run_end).is_some_and(|run| !run.is_ascii()))
-                .map(|family| primary_attrs.clone().family(Family::Name(family)));
             for span in spans {
                 let attrs = match span.slot {
                     None => &primary_attrs,
                     Some(ix) => &fallback_attrs[ix],
                 };
-                match &emoji_attrs {
-                    Some(emoji_attrs) => add_span_with_emoji(
-                        &mut attrs_list,
-                        text,
-                        span.start..span.end,
-                        attrs,
-                        emoji_attrs,
-                    ),
-                    None => attrs_list.add_span(span.start..span.end, attrs),
-                }
+                attrs_list.add_span(span.start..span.end, attrs);
             }
             offs = run_end;
         }
@@ -815,12 +777,7 @@ impl CosmicTextSystemState {
         });
 
         let mut runs: Vec<ShapedRun> = Vec::new();
-        // QUILL: cosmic-text lists the glyphs of a right-to-left line from its right end;
-        // CoreText and DirectWrite (and everything that reads a `LineLayout`) go left to
-        // right on screen. The sort is stable, so glyphs at one x keep their order.
-        let mut glyphs: Vec<_> = layout.glyphs.iter().collect();
-        glyphs.sort_by(|a, b| a.x.total_cmp(&b.x));
-        for glyph in glyphs {
+        for glyph in &layout.glyphs {
             let mut font_id = FontId(glyph.metadata);
             let mut loaded_font = self.loaded_font(font_id);
             if loaded_font.font.id() != glyph.font_id {
@@ -838,13 +795,6 @@ impl CosmicTextSystemState {
                     }
                 }
             }
-            let is_emoji = loaded_font.is_known_emoji_font;
-
-            // HACK: Prevent crash caused by variation selectors.
-            if glyph.glyph_id == 3 && is_emoji {
-                continue;
-            }
-
             let shaped_glyph = ShapedGlyph {
                 id: GlyphId(glyph.glyph_id as u32),
                 position: point(
@@ -852,7 +802,7 @@ impl CosmicTextSystemState {
                     (glyph.y - glyph.y_offset * f32::from(font_size)).into(),
                 ),
                 index: glyph.start,
-                is_emoji,
+                is_emoji: loaded_font.has_color_glyphs,
             };
 
             if let Some(last_run) = runs
@@ -863,7 +813,7 @@ impl CosmicTextSystemState {
             } else {
                 runs.push(ShapedRun {
                     font_id,
-                    glyphs: vec![shaped_glyph],
+                    glyphs: gpui::ShapedGlyphs::from_vec(vec![shaped_glyph]),
                 });
             }
         }
@@ -1070,84 +1020,6 @@ fn find_best_match(
     Ok(best_index)
 }
 
-/// The colour emoji family the renderer draws in colour
-/// ([`check_is_known_emoji_font`]), when it is installed.
-fn colour_emoji_family(db: &cosmic_text::fontdb::Database) -> Option<SharedString> {
-    const FAMILY: &str = "Noto Color Emoji";
-    db.faces()
-        .any(|face| face.families.iter().any(|family| family.0 == FAMILY))
-        .then(|| SharedString::new_static(FAMILY))
-}
-
-/// Adds `range` with `attrs`, except that each grapheme asking for emoji
-/// presentation gets `emoji_attrs`.
-///
-/// cosmic-text's own fallback walks a fixed list that reaches GNU
-/// FreeSans and DejaVu Sans before Noto Color Emoji. FreeSans draws the
-/// regional indicators as boxed letters and both have outline glyphs for many
-/// emoji, so a flag became two boxed letters and a keycap a boxed digit.
-/// Naming the emoji font for those graphemes shapes them whole, in colour.
-fn add_span_with_emoji<'a>(
-    attrs_list: &mut AttrsList,
-    text: &str,
-    range: Range<usize>,
-    attrs: &Attrs<'a>,
-    emoji_attrs: &Attrs<'a>,
-) {
-    let Some(span_text) = text.get(range.clone()) else {
-        attrs_list.add_span(range, attrs);
-        return;
-    };
-    if span_text.is_ascii() {
-        attrs_list.add_span(range, attrs);
-        return;
-    }
-    let mut plain_start = range.start;
-    for (at, grapheme) in span_text.grapheme_indices(true) {
-        if !is_emoji_presentation(grapheme) {
-            continue;
-        }
-        let start = range.start + at;
-        let end = start + grapheme.len();
-        if plain_start < start {
-            attrs_list.add_span(plain_start..start, attrs);
-        }
-        attrs_list.add_span(start..end, emoji_attrs);
-        plain_start = end;
-    }
-    if plain_start < range.end {
-        attrs_list.add_span(plain_start..range.end, attrs);
-    }
-}
-
-/// Whether a grapheme cluster is shown as an emoji (Unicode TR #51): a
-/// character whose default presentation is emoji, U+FE0F, a keycap, a flag,
-/// or an emoji with a skin tone, a ZWJ sequence or tags. U+FE0E asks for text.
-fn is_emoji_presentation(grapheme: &str) -> bool {
-    if grapheme.is_ascii() || grapheme.contains('\u{FE0E}') {
-        return false;
-    }
-    if grapheme.contains('\u{FE0F}') || grapheme.contains('\u{20E3}') {
-        return true;
-    }
-    let mut chars = grapheme.chars();
-    let Some(first) = chars.next() else {
-        return false;
-    };
-    let presentation = matches!(
-        first.emoji_status(),
-        EmojiStatus::EmojiPresentation
-            | EmojiStatus::EmojiPresentationAndModifierBase
-            | EmojiStatus::EmojiPresentationAndEmojiComponent
-            | EmojiStatus::EmojiPresentationAndModifierAndEmojiComponent
-    );
-    presentation
-        || (first.is_emoji_char()
-            && chars.any(
-                |c| matches!(c, '\u{200D}' | '\u{1F3FB}'..='\u{1F3FF}' | '\u{E0020}'..='\u{E007F}'),
-            ))
-}
-
 /// one contiguous slice of a `FontRun` that maps to a single slot. `slot` is
 /// `None` for the primary font and `Some(ix)` for `fallback_chain[ix]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1311,9 +1183,16 @@ fn face_info_into_properties(
     }
 }
 
-fn check_is_known_emoji_font(postscript_name: &str) -> bool {
-    // TODO: Include other common emoji fonts
-    postscript_name == "NotoColorEmoji"
+fn has_color_glyphs(db: &cosmic_text::fontdb::Database, id: cosmic_text::fontdb::ID) -> bool {
+    db.with_face_data(id, |data, face_index| {
+        ttf_parser::Face::parse(data, face_index)
+            .map(|face| {
+                let tables = face.tables();
+                tables.colr.is_some() || tables.cbdt.is_some() || tables.sbix.is_some()
+            })
+            .unwrap_or(false)
+    })
+    .unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -1345,6 +1224,70 @@ mod tests {
             Cow::Borrowed(include_bytes!("../../../assets/fonts/lilex/Lilex-Bold.ttf")),
         ])?;
         assert_eq!(text_system.all_font_names(), ["IBM Plex Sans", "Lilex"]);
+        Ok(())
+    }
+
+    #[test]
+    fn color_glyph_support_is_detected_from_tables() -> Result<()> {
+        let platform_text_system = Arc::new(CosmicTextSystem::new_without_system_fonts("Lilex"));
+        let text_system = Arc::new(gpui::TextSystem::new(platform_text_system.clone()));
+        text_system.add_fonts(vec![
+            Cow::Borrowed(LILEX),
+            Cow::Borrowed(include_bytes!("../../gpui/test_fonts/GpuiTestColor.ttf")),
+        ])?;
+
+        let monochrome_id = platform_text_system.font_id(&gpui::font("Lilex"))?;
+        let color_id = platform_text_system.font_id(&gpui::font("GpuiTestColor"))?;
+        assert!(
+            !platform_text_system
+                .0
+                .read()
+                .loaded_font(monochrome_id)
+                .has_color_glyphs
+        );
+        assert!(
+            platform_text_system
+                .0
+                .read()
+                .loaded_font(color_id)
+                .has_color_glyphs
+        );
+
+        let layout = platform_text_system.layout_line(
+            "Am",
+            gpui::px(16.0),
+            &[gpui::FontRun {
+                font_id: color_id,
+                len: 2,
+            }],
+        );
+        let glyphs = layout
+            .runs
+            .iter()
+            .flat_map(|run| &run.glyphs)
+            .collect::<Vec<_>>();
+        // The fixture maps 'm' to glyph 3, not to a variation selector.
+        assert_eq!(
+            glyphs.iter().map(|glyph| glyph.id.0).collect::<Vec<_>>(),
+            [1, 3]
+        );
+        assert!(glyphs.iter().all(|glyph| glyph.is_emoji));
+
+        let bounds = |glyph_id| {
+            platform_text_system.glyph_raster_bounds(&RenderGlyphParams {
+                font_id: color_id,
+                glyph_id: GlyphId(glyph_id),
+                font_size: gpui::px(16.0),
+                subpixel_variant: Default::default(),
+                scale_factor: 1.0,
+                is_emoji: true,
+                subpixel_rendering: false,
+                dilation: 0,
+            })
+        };
+        assert!(!bounds(1)?.is_zero());
+        assert!(bounds(3)?.is_zero());
+
         Ok(())
     }
 

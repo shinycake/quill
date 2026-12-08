@@ -1,20 +1,12 @@
-// Modified for gpui-pre (snapshot of zed@a36d485): adapt device queues and sRGB detection to wgpu 30.0.1.
-// Modified by the Quill project (2026) from gpui-pre-wgpu 0.3.9 (Apache-2.0):
-// `WgpuRenderer::capture_scene` renders a scene offscreen and reads it back; NV12 video
-// surfaces (`yuv_surfaces`); backdrop glass (`wgpu_renderer/lens.rs`).
-// See third_party/gpui-pre-wgpu/QUILL-CHANGES.md.
-use crate::device_recovery::{
-    install_once_built, Adapters, Attempt, Losses, Next, ProbeStep, Recovering, Shared, SharedRecovery, Target,
-};
-use crate::yuv_surfaces::{SURFACE_PARAMS_SIZE, YuvSurfaces};
+// Modified for gpui-pre (snapshot of zed@344bcda): adapt device queues and sRGB detection to wgpu 30.0.1.
 use crate::{CompositorGpuHint, DeviceErrorState, WgpuAtlas, WgpuContext};
 use anyhow::{Context as _, Result};
 use bytemuck::{Pod, Zeroable};
-use collections::FxHashMap;
 use gpui::{
-    AtlasTextureId, BackdropLens, DevicePixels, GpuSpecs, PaintedPath, PrimitiveBatch, Scene,
-    Size, SnapshotLosses, SnapshotQuad, get_gamma_correction_ratios, quad_depth, quad_depth_scale,
+    AtlasTextureId, Bounds, DevicePixels, GpuSpecs, PaintedPath, PrimitiveBatch, ScaledPixels,
+    Scene, Size, get_gamma_correction_ratios, quad_depth, quad_depth_scale,
 };
+use gpui_util::collections::FxHashMap;
 use log::warn;
 #[cfg(not(target_family = "wasm"))]
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
@@ -24,10 +16,6 @@ use std::num::NonZeroU64;
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Instant;
-
-mod lens;
-mod snapshots;
 
 const MAX_INSTANCE_BUFFER_SIZE: u64 = 256 * 1024 * 1024;
 
@@ -80,9 +68,7 @@ struct GlobalParams {
     depth_scale: f32,
     quad_count: u32,
     premultiplied_alpha: u32,
-    /// QUILL: 1 when the opaque pre-pass drew this frame's opaque
-    /// rectangles, so the quad pass skips them; 0 in frames with glass.
-    opaque_pass: u32,
+    pad: u32,
 }
 
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
@@ -90,6 +76,29 @@ const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 struct DepthTexture {
     texture: wgpu::Texture,
     view: wgpu::TextureView,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct PodBounds {
+    origin: [f32; 2],
+    size: [f32; 2],
+}
+
+impl From<Bounds<ScaledPixels>> for PodBounds {
+    fn from(bounds: Bounds<ScaledPixels>) -> Self {
+        Self {
+            origin: [bounds.origin.x.0, bounds.origin.y.0],
+            size: [bounds.size.width.0, bounds.size.height.0],
+        }
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct SurfaceParams {
+    bounds: PodBounds,
+    content_mask: PodBounds,
 }
 
 #[repr(C)]
@@ -123,6 +132,7 @@ struct WgpuPipelines {
     mono_sprites: wgpu::RenderPipeline,
     subpixel_sprites: Option<wgpu::RenderPipeline>,
     poly_sprites: wgpu::RenderPipeline,
+    #[allow(dead_code)]
     surfaces: wgpu::RenderPipeline,
     premultiplied_alpha: bool,
 }
@@ -159,21 +169,6 @@ struct InstanceBindings {
     monochrome_sprites: InstanceBinding,
     subpixel_sprites: InstanceBinding,
     polychrome_sprites: InstanceBinding,
-    /// QUILL: each lens's fallback quad, for batches that draw flat.
-    lens_fallbacks: InstanceBinding,
-    /// QUILL: each snapshot quad as the polychrome sprite that draws it.
-    snapshot_sprites: InstanceBinding,
-}
-
-/// QUILL: what a recording draws into.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum FrameKind {
-    /// The window's frame (or a capture of it): glass, the frame's depth
-    /// texture, and the end of the frame for video surfaces.
-    Frame,
-    /// A snapshot's texture (`snapshots.rs`), ahead of the frame: no glass,
-    /// the snapshot depth texture, and the frame still to come.
-    Snapshot,
 }
 
 struct WgpuBindGroupLayouts {
@@ -185,29 +180,7 @@ struct WgpuBindGroupLayouts {
 }
 
 /// Shared GPU context reference, used to coordinate device recovery across multiple windows.
-pub type GpuContext = Rc<GpuSlot>;
-
-/// Quill: the GPU context the windows share, and what they know about its
-/// recovery (see `device_recovery`).
-#[derive(Default)]
-pub struct GpuSlot {
-    context: RefCell<Option<WgpuContext>>,
-    recovery: RefCell<SharedRecovery>,
-    /// The answer of the look for the GPU running on its thread: whether
-    /// it saw a GPU adapter.
-    #[cfg(not(target_family = "wasm"))]
-    look: RefCell<Option<std::sync::mpsc::Receiver<bool>>>,
-}
-
-impl GpuSlot {
-    pub fn borrow(&self) -> std::cell::Ref<'_, Option<WgpuContext>> {
-        self.context.borrow()
-    }
-
-    pub fn borrow_mut(&self) -> std::cell::RefMut<'_, Option<WgpuContext>> {
-        self.context.borrow_mut()
-    }
-}
+pub type GpuContext = Rc<RefCell<Option<WgpuContext>>>;
 
 enum InstanceData {
     Storage(wgpu::Buffer),
@@ -232,11 +205,6 @@ struct WgpuResources {
     globals_buffer: wgpu::Buffer,
     globals_bind_group: wgpu::BindGroup,
     instance_data: InstanceData,
-    yuv_surfaces: YuvSurfaces,
-    /// QUILL: backdrop glass's pipelines, atlas and frame copy (`lens.rs`).
-    lens: lens::LensState,
-    /// QUILL: snapshot textures (`snapshots.rs`), dropped with the device.
-    snapshots: snapshots::Snapshots,
 }
 
 struct CachedTextureBindGroup {
@@ -258,8 +226,11 @@ struct WgpuRendererCore {
     transient_attachments: bool,
     adapter_info: wgpu::AdapterInfo,
     depth_texture: Option<DepthTexture>,
-    /// Quill: read by the frame capture, the lens pipelines and the
-    /// headless renderer, so it is kept in every build.
+    /// Read by the headless renderer to create its render target.
+    #[cfg(all(
+        not(target_family = "wasm"),
+        any(test, feature = "bench-support", feature = "test-support")
+    ))]
     target_format: wgpu::TextureFormat,
     max_texture_size: u32,
 }
@@ -299,12 +270,6 @@ pub struct WgpuRenderer {
     observed_error_generation: u64,
     last_surface_error: Option<String>,
     needs_redraw: bool,
-    // Quill: from the first `recover` after a device loss until it succeeds.
-    recovering: Recovering,
-    /// QUILL: snapshot textures lost where no pool was there to keep the
-    /// record (no device, a device recovery), for
-    /// `PlatformWindow::take_snapshot_losses`.
-    snapshot_losses: SnapshotLosses,
 }
 
 impl WgpuRenderer {
@@ -503,13 +468,8 @@ impl WgpuRenderer {
             );
         }
 
-        // QUILL: backdrop glass copies from the frame it draws into, so the
-        // surface is readable wherever it can be (Vulkan, as a rule). One
-        // that can't be (OpenGL) draws frames with glass through a copy
-        // (`lens.rs`).
-        let readable = surface_caps.usages & wgpu::TextureUsages::COPY_SRC;
         let surface_config = wgpu::SurfaceConfiguration {
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | readable,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format: surface_format,
             color_space: wgpu::SurfaceColorSpace::Auto,
             width: clamped_width.max(1),
@@ -563,8 +523,6 @@ impl WgpuRenderer {
             observed_error_generation: 0,
             last_surface_error: None,
             needs_redraw: false,
-            recovering: Recovering::default(),
-            snapshot_losses: SnapshotLosses::None,
         })
     }
 }
@@ -683,8 +641,10 @@ impl WgpuRendererCore {
                     visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: true,
-                        min_binding_size: NonZeroU64::new(SURFACE_PARAMS_SIZE),
+                        has_dynamic_offset: false,
+                        min_binding_size: NonZeroU64::new(
+                            std::mem::size_of::<SurfaceParams>() as u64
+                        ),
                     },
                     count: None,
                 },
@@ -1061,10 +1021,6 @@ impl WgpuRenderer {
         self.surface_config.width = clamped_width.max(1);
         self.surface_config.height = clamped_height.max(1);
 
-        // QUILL: the glass's atlas and frame copy are sized for the old frame.
-        if let Some(core) = self.core_mut() {
-            core.resources.lens.release();
-        }
         if let RendererState::Ready { surface, core } = &self.state {
             surface.configure(&core.resources.device, &self.surface_config);
         }
@@ -1143,10 +1099,6 @@ impl WgpuRenderer {
             return false;
         }
 
-        // QUILL: the frame's snapshots are drawn first, whether or not the
-        // frame is presented, so a texture never misses its scene.
-        self.draw_snapshot_scenes(scene);
-
         // Bail out early if the surface has been unconfigured (e.g. during
         // Android background/rotation transitions).  Attempting to acquire
         // a texture from an unconfigured surface can block indefinitely on
@@ -1205,213 +1157,22 @@ impl WgpuRenderer {
             width: DevicePixels(frame.texture.width() as i32),
             height: DevicePixels(frame.texture.height() as i32),
         };
-        let premultiplied_alpha =
-            self.surface_config.alpha_mode == wgpu::CompositeAlphaMode::PreMultiplied;
-        // QUILL: glass reads the frame back; a surface that can't be read
-        // gets the frame drawn into a copy it then shows (`lens.rs`).
-        let clear = wgpu::Color::TRANSPARENT;
-        let lenses = scene.lenses.len();
-        let drawn = match core.glass_frame(lenses, &frame.texture, premultiplied_alpha) {
-            Some(copy) => core
-                .render_frame(scene, &copy, size, clear)
-                .and_then(|_| core.copy_frame(&copy, &frame.texture, premultiplied_alpha)),
-            None => core.render_frame(scene, &frame.texture, size, clear),
-        };
-        if let Err(error) = drawn {
+        let frame_view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        if let Err(error) =
+            core.render_frame(scene, &frame_view, size, wgpu::Color::TRANSPARENT, None)
+        {
             log::error!("{error:#}");
             return false;
         }
 
         core.resources.queue.present(frame);
+        #[cfg(not(target_family = "wasm"))]
+        if core.atlas.take_dropped_textures() {
+            core.atlas.schedule_reclaim_poll();
+        }
         true
-    }
-
-    /// QUILL: draws the scene's snapshot scenes; a scene not drawn (or no
-    /// device to draw it) counts as a loss.
-    fn draw_snapshot_scenes(&mut self, scene: &Scene) {
-        if scene.snapshot_scenes.is_empty() && scene.snapshot_releases.is_empty() {
-            return;
-        }
-        match self.core_mut() {
-            Some(core) => {
-                core.draw_snapshot_scenes(scene);
-            }
-            // No device: every texture is gone with it.
-            None if !scene.snapshot_scenes.is_empty() => self.snapshot_losses = SnapshotLosses::All,
-            None => {}
-        }
-    }
-
-    /// QUILL: the largest side of a snapshot texture, `None` where this
-    /// window draws no snapshots (no device, or the path without storage
-    /// buffers).
-    pub fn snapshot_max_side(&self) -> Option<u32> {
-        self.core()
-            .filter(|core| core.snapshots_supported())
-            .map(|core| core.resources.snapshots.pool.max_side())
-    }
-
-    /// QUILL: draws one snapshot scene now, outside a frame
-    /// (`Window::snapshot_last_frame`), and waits for the GPU, since the
-    /// atlas tiles it reads may be freed as soon as this returns.
-    #[cfg(not(target_family = "wasm"))]
-    pub fn draw_snapshot(&mut self, snapshot: &gpui::SnapshotScene) -> bool {
-        let drawn = self.core_mut().map(|core| {
-            let submission = core
-                .try_draw_snapshot(snapshot)
-                .ok_or_else(|| anyhow::anyhow!("the snapshot was not drawn"))?;
-            core.resources
-                .device
-                .poll(wgpu::PollType::Wait {
-                    submission_index: Some(submission),
-                    timeout: Some(std::time::Duration::from_secs(5)),
-                })
-                .map_err(|error| anyhow::anyhow!("waiting for the snapshot failed: {error}"))?;
-            anyhow::Ok(())
-        });
-        match drawn {
-            Some(Ok(())) => true,
-            Some(Err(error)) => {
-                log::error!("snapshot not drawn: {error:#}");
-                false
-            }
-            None => false,
-        }
-    }
-
-    /// QUILL: what this renderer lost since the last call.
-    pub fn take_snapshot_losses(&mut self) -> SnapshotLosses {
-        let mut losses = std::mem::take(&mut self.snapshot_losses);
-        if let Some(core) = self.core_mut() {
-            losses.merge(core.resources.snapshots.pool.take_losses());
-        }
-        losses
-    }
-
-    /// Quill: `scene` rendered offscreen at the surface's size with this
-    /// renderer's device, pipelines and atlas, and read back as RGBA rows
-    /// (width, height, pixels). Nothing is presented and the screen is not
-    /// read. Backs `Window::capture_frame` on Linux.
-    #[cfg(not(target_family = "wasm"))]
-    pub fn capture_scene(&mut self, scene: &Scene) -> anyhow::Result<(u32, u32, Vec<u8>)> {
-        let width = self.surface_config.width;
-        let height = self.surface_config.height;
-        // The pipelines blend for the surface's alpha mode, so the capture
-        // renders in that same mode, as `draw` does. Either way the target
-        // ends premultiplied: straight-alpha blending onto the transparent
-        // clear premultiplies, and the premultiplied mode already is.
-        let core = self
-            .core_mut()
-            .ok_or_else(|| anyhow::anyhow!("the renderer was released"))?;
-        let format = core.target_format;
-        let swap_red_blue = match format {
-            wgpu::TextureFormat::Bgra8Unorm => true,
-            wgpu::TextureFormat::Rgba8Unorm => false,
-            other => anyhow::bail!("cannot read back a {other:?} surface"),
-        };
-        let device = Arc::clone(&core.resources.device);
-        let queue = Arc::clone(&core.resources.queue);
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("capture_target"),
-            size: wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
-        let size = Size {
-            width: DevicePixels(i32::try_from(width).unwrap_or(i32::MAX)),
-            height: DevicePixels(i32::try_from(height).unwrap_or(i32::MAX)),
-        };
-        core.render_frame(scene, &texture, size, wgpu::Color::TRANSPARENT)?;
-
-        let bytes_per_row = width
-            .checked_mul(4)
-            .ok_or_else(|| anyhow::anyhow!("capture row size overflowed"))?;
-        let padded_bytes_per_row = bytes_per_row
-            .checked_next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
-            .ok_or_else(|| anyhow::anyhow!("capture padded row size overflowed"))?;
-        let buffer_size = u64::from(padded_bytes_per_row)
-            .checked_mul(u64::from(height))
-            .ok_or_else(|| anyhow::anyhow!("capture buffer size overflowed"))?;
-        anyhow::ensure!(
-            buffer_size <= device.limits().max_buffer_size,
-            "capture buffer size {buffer_size} exceeds the device's maximum"
-        );
-        let readback = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("capture_readback"),
-            size: buffer_size,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("capture_readback_encoder"),
-        });
-        encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo {
-                texture: &texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::TexelCopyBufferInfo {
-                buffer: &readback,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(padded_bytes_per_row),
-                    rows_per_image: Some(height),
-                },
-            },
-            wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-        );
-        let submission = queue.submit(std::iter::once(encoder.finish()));
-        let (sender, receiver) = std::sync::mpsc::channel();
-        readback
-            .slice(..)
-            .map_async(wgpu::MapMode::Read, move |result| {
-                let _ = sender.send(result);
-            });
-        device
-            .poll(wgpu::PollType::Wait {
-                submission_index: Some(submission),
-                timeout: Some(std::time::Duration::from_secs(5)),
-            })
-            .map_err(|error| anyhow::anyhow!("waiting for the capture failed: {error}"))?;
-        receiver
-            .recv_timeout(std::time::Duration::from_secs(5))
-            .map_err(|error| anyhow::anyhow!("the capture was never mapped: {error}"))?
-            .map_err(|error| anyhow::anyhow!("mapping the capture failed: {error}"))?;
-
-        let row = usize::try_from(bytes_per_row)?;
-        let padded_row = usize::try_from(padded_bytes_per_row)?;
-        let rows = usize::try_from(height)?;
-        let mut pixels = Vec::with_capacity(row.saturating_mul(rows));
-        {
-            let mapped = readback
-                .slice(..)
-                .get_mapped_range()
-                .map_err(|error| anyhow::anyhow!("reading the capture failed: {error}"))?;
-            for chunk in mapped.chunks_exact(padded_row).take(rows) {
-                pixels.extend_from_slice(chunk.get(..row).unwrap_or_default());
-            }
-        }
-        readback.unmap();
-        if swap_red_blue {
-            for pixel in pixels.chunks_exact_mut(4) {
-                pixel.swap(0, 2);
-            }
-        }
-        Ok((width, height, pixels))
     }
 }
 
@@ -1515,7 +1276,6 @@ impl WgpuRendererCore {
             ],
         });
         let max_texture_size = device.limits().max_texture_dimension_2d;
-        let yuv_surfaces = YuvSurfaces::new(&device);
 
         Self {
             resources: WgpuResources {
@@ -1528,9 +1288,6 @@ impl WgpuRendererCore {
                 globals_buffer,
                 globals_bind_group,
                 instance_data,
-                yuv_surfaces,
-                lens: lens::LensState::default(),
-                snapshots: snapshots::Snapshots::new(max_texture_size),
             },
             atlas,
             gamma_offset,
@@ -1544,6 +1301,10 @@ impl WgpuRendererCore {
             transient_attachments: context.supports_transient_attachments(),
             adapter_info: context.adapter.get_info(),
             depth_texture: None,
+            #[cfg(all(
+                not(target_family = "wasm"),
+                any(test, feature = "bench-support", feature = "test-support")
+            ))]
             target_format,
             max_texture_size,
         }
@@ -1575,9 +1336,10 @@ impl WgpuRendererCore {
     fn render_frame(
         &mut self,
         scene: &Scene,
-        target: &wgpu::Texture,
+        target_view: &wgpu::TextureView,
         size: Size<DevicePixels>,
         clear_color: wgpu::Color,
+        queries: Option<&mut (dyn FrameQueries + 'static)>,
     ) -> Result<wgpu::SubmissionIndex> {
         anyhow::ensure!(
             size.width.0 > 0 && size.height.0 > 0,
@@ -1591,16 +1353,7 @@ impl WgpuRendererCore {
         );
 
         self.atlas.before_frame();
-        self.write_gamma_params();
 
-        self.record_frame(scene, target, size, clear_color, FrameKind::Frame)
-            .inspect_err(|_| {
-                // Queue writes are staged before encoding; flush them even if the frame fails.
-                self.resources.queue.submit(std::iter::empty());
-            })
-    }
-
-    fn write_gamma_params(&self) {
         let gamma_params = GammaParams {
             gamma_ratios: self.rendering_params.gamma_ratios,
             grayscale_enhanced_contrast: self.rendering_params.grayscale_enhanced_contrast,
@@ -1613,32 +1366,22 @@ impl WgpuRendererCore {
             self.gamma_offset,
             bytemuck::bytes_of(&gamma_params),
         );
+
+        self.record_frame(scene, target_view, size, clear_color, queries)
+            .inspect_err(|_| {
+                // Queue writes are staged before encoding; flush them even if the frame fails.
+                self.resources.queue.submit(std::iter::empty());
+            })
     }
 
     fn record_frame(
         &mut self,
         scene: &Scene,
-        target: &wgpu::Texture,
+        frame_view: &wgpu::TextureView,
         size: Size<DevicePixels>,
         clear_color: wgpu::Color,
-        kind: FrameKind,
+        mut queries: Option<&mut (dyn FrameQueries + 'static)>,
     ) -> Result<wgpu::SubmissionIndex> {
-        let frame_view = &target.create_view(&wgpu::TextureViewDescriptor::default());
-        // QUILL: the frame's slots, planned before anything is drawn. What
-        // the atlas holds counts as unknown until the frame is submitted
-        // with every batch drawn as planned. A snapshot draws no glass (a
-        // capture never holds a lens) and leaves the frame's slots alone.
-        let glass = match kind {
-            FrameKind::Frame => {
-                self.release_idle_lens_atlas(scene.lenses.len());
-                let premultiplied_alpha = self.resources().pipelines.premultiplied_alpha;
-                let glass = self.plan_glass(scene, target, premultiplied_alpha);
-                self.resources.lens.forget();
-                glass
-            }
-            FrameKind::Snapshot => None,
-        };
-        let mut glass_drawn = lens::GlassDrawn::AsPlanned;
         let mut instance_offset = 0;
         let instance_bindings = self
             .write_instances(scene, &mut instance_offset)
@@ -1655,11 +1398,6 @@ impl WgpuRendererCore {
                 )
             })?;
         let depth_scale = quad_depth_scale(scene.quads.len());
-        // QUILL: a frame with lenses draws without the opaque pre-pass. A lens
-        // batch ends the pass, and opaque quads drawn ahead would show in the
-        // glass's backdrop before their turn. Nothing then writes depth, and
-        // every depth the frame tests is above the cleared zero.
-        let opaque_pass = scene.lenses.is_empty();
         let globals = GlobalParams {
             viewport_size: [size.width.0 as f32, size.height.0 as f32],
             path_paint_base: instance_bindings.path_tiles.paint_base,
@@ -1667,7 +1405,7 @@ impl WgpuRendererCore {
             depth_scale,
             quad_count: scene.quads.len() as u32,
             premultiplied_alpha: self.resources().pipelines.premultiplied_alpha as u32,
-            opaque_pass: opaque_pass as u32,
+            pad: 0,
         };
         self.resources().queue.write_buffer(
             &self.resources().globals_buffer,
@@ -1675,31 +1413,16 @@ impl WgpuRendererCore {
             bytemuck::bytes_of(&globals),
         );
         self.prepare_texture_bind_groups(scene);
-        // Owned: a lens batch borrows the renderer mutably mid-pass.
-        let depth_view = match kind {
-            FrameKind::Frame => {
-                self.ensure_depth_texture(size);
-                self.depth_texture
-                    .as_ref()
-                    .context("depth texture missing")?
-                    .view
-                    .clone()
-            }
-            FrameKind::Snapshot => self
-                .snapshot_depth_view()
-                .context("snapshot depth texture missing")?,
-        };
+        self.ensure_depth_texture(size);
+        let depth_view = &self
+            .depth_texture
+            .as_ref()
+            .context("depth texture missing")?
+            .view;
         // Quads are written first, so their instance indices are their
         // indices in `scene.quads` on both transports, which the quad depths
         // rely on.
         debug_assert_eq!(instance_bindings.quads.first_instance, 0);
-        let resources = &mut self.resources;
-        resources.yuv_surfaces.prepare(
-            &resources.device,
-            &resources.queue,
-            &resources.bind_group_layouts.surfaces,
-            &scene.surfaces,
-        );
 
         let mut encoder =
             self.resources()
@@ -1711,6 +1434,9 @@ impl WgpuRendererCore {
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("main_pass"),
+                timestamp_writes: queries
+                    .as_deref_mut()
+                    .and_then(|queries| queries.timestamp_writes()),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: frame_view,
                     resolve_target: None,
@@ -1721,7 +1447,7 @@ impl WgpuRendererCore {
                     depth_slice: None,
                 })],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &depth_view,
+                    view: depth_view,
                     depth_ops: Some(wgpu::Operations {
                         load: wgpu::LoadOp::Clear(0.0),
                         store: wgpu::StoreOp::Discard,
@@ -1730,16 +1456,17 @@ impl WgpuRendererCore {
                 }),
                 ..Default::default()
             });
+            if let Some(queries) = queries.as_deref_mut() {
+                queries.pass_began(&mut pass);
+            }
             pass.set_bind_group(0, &self.resources().globals_bind_group, &[]);
 
-            if opaque_pass {
-                self.draw_instances(
-                    &instance_bindings.quads,
-                    &self.resources().pipelines.opaque_quads,
-                    instance_range(0..scene.quads.len()),
-                    &mut pass,
-                );
-            }
+            self.draw_instances(
+                &instance_bindings.quads,
+                &self.resources().pipelines.opaque_quads,
+                instance_range(0..scene.quads.len()),
+                &mut pass,
+            );
 
             let viewport_width = size.width.0 as f32;
             let viewport_height = size.height.0 as f32;
@@ -1830,83 +1557,15 @@ impl WgpuRendererCore {
                             &mut pass,
                         )?;
                     }
-                    PrimitiveBatch::Lenses(range) => {
-                        // QUILL: glass ends the pass, copies and blurs what
-                        // is under it and resumes (`lens.rs`); else the
-                        // batch draws as its fallback quads.
-                        let lenses = scene.lenses.get(range.clone()).unwrap_or_default();
-                        let plan = match &glass {
-                            Some(glass) => self
-                                .plan_lenses(glass, lenses, range.clone(), &mut instance_offset)
-                                .unwrap_or_else(|error| {
-                                    log::error!("glass draws flat: {error:#}");
-                                    None
-                                }),
-                            None => None,
-                        };
-                        let Some(plan) = plan else {
-                            glass_drawn = lens::GlassDrawn::Flat;
-                            self.draw_instances(
-                                &instance_bindings.lens_fallbacks,
-                                &self.resources().pipelines.quads,
-                                instance_range(range),
-                                &mut pass,
-                            );
-                            continue;
-                        };
-                        // Slots that still hold last frame's backdrop need
-                        // no copy, and a batch of only those keeps the pass.
-                        if plan.copies_backdrop() {
-                            drop(pass);
-                            plan.copy_backdrop(&mut encoder, target);
-                            pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                                label: Some("main_pass_after_glass"),
-                                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                                    view: frame_view,
-                                    resolve_target: None,
-                                    ops: wgpu::Operations {
-                                        load: wgpu::LoadOp::Load,
-                                        store: wgpu::StoreOp::Store,
-                                    },
-                                    depth_slice: None,
-                                })],
-                                // Nothing writes depth in a frame with
-                                // glass (no opaque pre-pass), so the
-                                // resumed pass starts from a clear one.
-                                depth_stencil_attachment: Some(
-                                    wgpu::RenderPassDepthStencilAttachment {
-                                        view: &depth_view,
-                                        depth_ops: Some(wgpu::Operations {
-                                            load: wgpu::LoadOp::Clear(0.0),
-                                            store: wgpu::StoreOp::Discard,
-                                        }),
-                                        stencil_ops: None,
-                                    },
-                                ),
-                                ..Default::default()
-                            });
-                            pass.set_bind_group(0, &self.resources().globals_bind_group, &[]);
-                        }
-                        self.draw_glass(&plan, &mut pass);
-                    }
-                    PrimitiveBatch::Surfaces(range) => {
-                        let resources = self.resources();
-                        resources.yuv_surfaces.draw(
-                            range,
-                            &resources.pipelines.surfaces,
-                            &resources.globals_bind_group,
-                            &mut pass,
-                        );
-                    }
+                    // Surfaces are macOS-only for video playback and are not
+                    // implemented by the WGPU renderer.
+                    PrimitiveBatch::Surfaces(_surfaces) => {}
                     // Native views are only composited by the Metal renderer.
                     PrimitiveBatch::NativeViews(_) => {}
-                    PrimitiveBatch::Snapshots(range) => self.draw_snapshots(
-                        &instance_bindings.snapshot_sprites,
-                        scene,
-                        range,
-                        &mut pass,
-                    ),
                 }
+            }
+            if let Some(queries) = queries {
+                queries.pass_ending(&mut pass);
             }
         }
 
@@ -1914,12 +1573,6 @@ impl WgpuRendererCore {
             .resources()
             .queue
             .submit(std::iter::once(encoder.finish()));
-        if kind == FrameKind::Frame {
-            self.resources.yuv_surfaces.end_frame();
-        }
-        if let (Some(glass), lens::GlassDrawn::AsPlanned) = (&glass, glass_drawn) {
-            self.resources.lens.keep(glass);
-        }
         Ok(submission)
     }
 
@@ -1994,24 +1647,6 @@ impl WgpuRendererCore {
                 "polychrome_sprites_bind_group",
                 instance_offset,
                 &scene.polychrome_sprites,
-            )?,
-            lens_fallbacks: self.write_instance_binding(
-                "lens_fallbacks_bind_group",
-                instance_offset,
-                &scene
-                    .lenses
-                    .iter()
-                    .map(BackdropLens::fallback_quad)
-                    .collect::<Vec<_>>(),
-            )?,
-            snapshot_sprites: self.write_instance_binding(
-                "snapshot_sprites_bind_group",
-                instance_offset,
-                &scene
-                    .snapshots
-                    .iter()
-                    .map(SnapshotQuad::sprite)
-                    .collect::<Vec<_>>(),
             )?,
         })
     }
@@ -2553,211 +2188,23 @@ impl WgpuRenderer {
     /// This method coordinates recovery across multiple windows:
     /// - The first window to call this will recreate the shared context
     /// - Subsequent windows will adopt the already-recovered context
-    ///
-    /// Quill: never sleeps. Until an attempt is due (`device_recovery`) it
-    /// returns [`Recovery::RetryAt`] at once; the caller asks again then.
     #[cfg(not(target_family = "wasm"))]
-    pub fn recover<W>(&mut self, window: &W) -> Recovery
+    pub fn recover<W>(&mut self, window: &W) -> anyhow::Result<()>
     where
         W: HasWindowHandle + HasDisplayHandle + std::fmt::Debug + Send + Sync + Clone + 'static,
     {
-        let Some(gpu_context) = self.context.clone() else {
-            return Recovery::GaveUp;
-        };
-        let now = Instant::now();
-        // Check if another window already recovered the context. `lost`:
-        // whether the lost context is still in the slot, and was a CPU one.
-        let lost = match gpu_context.borrow().as_ref() {
-            Some(ctx) if !ctx.device_lost() => None,
-            Some(ctx) => Some(Some(is_software(ctx))),
-            None => Some(None),
-        };
-        // The first window to see the context lost counts the loss.
-        let counting = matches!(lost, Some(Some(_)));
-        let losses = if counting {
-            gpu_context.recovery.borrow_mut().lost(now)
-        } else {
-            gpu_context.recovery.borrow().losses_now()
-        };
-        if lost.is_some() && losses == Losses::GiveUp {
-            self.state = RendererState::Released;
-            *gpu_context.borrow_mut() = None;
-            if counting {
-                device_gone("the GPU device keeps getting lost");
-            }
-            return Recovery::GaveUp;
-        }
-        let shared = match lost {
-            None => Shared::Healthy,
-            Some(was_software) => Shared::Lost {
-                adapters: losses.adapters(was_software),
-            },
-        };
-        if self.recovering.begin(now, shared) {
-            log::warn!("GPU device lost, recreating context...");
-            // Drop old resources to release Arc<Device>/Arc<Queue> and GPU resources
-            self.state = RendererState::Released;
-            *gpu_context.borrow_mut() = None;
-        }
-        let attempt = match self.recovering.next(now) {
-            Next::Wait(at) => return Recovery::RetryAt(at),
-            Next::GiveUp(target) => return gave_up(target),
-            Next::Attempt(attempt) => attempt,
-        };
-        let target = self.recovering.target();
-        match self.try_recover(window, &gpu_context, attempt) {
-            Ok(()) => {
-                self.recovering.succeeded();
-                let on_software = gpu_context.borrow().as_ref().is_some_and(is_software);
-                gpu_context
-                    .recovery
-                    .borrow_mut()
-                    .recovered(now, target, on_software);
-                log::info!("GPU recovery complete");
-                Recovery::Recovered
-            }
-            Err(err) => match self.recovering.failed(now) {
-                Next::GiveUp(target) => {
-                    match target {
-                        Target::Recreate { .. } => device_gone(&format!("{err:#}")),
-                        Target::Adopt => log::error!(
-                            "GPU context could not be used by this window, closing it: {err:#}"
-                        ),
-                    }
-                    gave_up(target)
-                }
-                Next::Wait(at) => {
-                    log::warn!("GPU recovery failed, retrying: {err:#}");
-                    Recovery::RetryAt(at)
-                }
-                Next::Attempt(_) => Recovery::RetryAt(now),
-            },
-        }
-    }
+        let gpu_context = self.context.as_ref().expect("recover requires gpu_context");
 
-    /// Quill: when to call [`Self::probe_hardware`], while on a CPU adapter
-    /// that recovery fell back to from a lost GPU.
-    pub fn hardware_probe_at(&self) -> Option<Instant> {
-        let slot = self.context.as_ref()?;
-        let probe = slot.recovery.borrow().probe();
-        probe.map(|probe| probe.next_at())
-    }
-
-    /// Quill: on a CPU adapter that recovery fell back to, look for the GPU
-    /// and move this window onto it when it is back. Any window on the
-    /// context may look; the look is the context's. The other windows
-    /// follow on their next draw: the CPU context is retired, so they
-    /// recover and adopt the new one. Returns when to look again, or `None`
-    /// when there is no more looking to do. A frame is due afterwards when
-    /// [`Self::needs_redraw`] says so.
-    #[cfg(not(target_family = "wasm"))]
-    pub fn probe_hardware<W>(&mut self, window: &W) -> Option<Instant>
-    where
-        W: HasWindowHandle + HasDisplayHandle + std::fmt::Debug + Send + Sync + Clone + 'static,
-    {
-        let gpu_context = self.context.clone()?;
-        let mut probe = gpu_context.recovery.borrow().probe()?;
-        let now = Instant::now();
-        if let ProbeStep::Wait(due) = probe.step(now) {
-            return Some(due);
-        }
-        if self.device_lost() {
-            return None;
-        }
-        let on_software = gpu_context
+        // Check if another window already recovered the context
+        let needs_new_context = gpu_context
             .borrow()
             .as_ref()
-            .is_some_and(|ctx| is_software(ctx) && !ctx.device_lost());
-        if !on_software {
-            gpu_context.recovery.borrow_mut().set_probe(None);
-            *gpu_context.look.borrow_mut() = None;
-            return None;
-        }
-        let seen = match probe.step(now) {
-            ProbeStep::Wait(due) => return Some(due),
-            ProbeStep::Look => {
-                *gpu_context.look.borrow_mut() = Some(look_for_gpu());
-                probe.started(now);
-                gpu_context.recovery.borrow_mut().set_probe(Some(probe));
-                return Some(probe.next_at());
-            }
-            ProbeStep::Await(check) if now < check => return Some(check),
-            ProbeStep::Await(_) => {
-                let mut look = gpu_context.look.borrow_mut();
-                match look.as_ref().map(|answer| answer.try_recv()) {
-                    Some(Err(std::sync::mpsc::TryRecvError::Empty)) => {
-                        probe.polled(now);
-                        gpu_context.recovery.borrow_mut().set_probe(Some(probe));
-                        return Some(probe.next_at());
-                    }
-                    Some(Ok(seen)) => {
-                        *look = None;
-                        seen
-                    }
-                    Some(Err(std::sync::mpsc::TryRecvError::Disconnected)) | None => {
-                        *look = None;
-                        false
-                    }
-                }
-            }
-        };
-        // The surface check needs this window, so it stays here; it only
-        // runs once a GPU adapter is back.
-        if !seen || !gpu_can_present(window) {
-            probe.missed(now);
-            gpu_context.recovery.borrow_mut().set_probe(Some(probe));
-            return Some(probe.due());
-        }
-        // A window holds one swapchain at a time: let go of the CPU one
-        // before the GPU's is configured.
-        let software = gpu_context.borrow_mut().take();
-        self.state = RendererState::Released;
-        let hardware = Attempt::Recreate {
-            adapters: Adapters::HardwareOnly,
-        };
-        match self.try_recover(window, &gpu_context, hardware) {
-            Ok(()) => {
-                if let Some(software) = software {
-                    software.errors().retire();
-                }
-                gpu_context.recovery.borrow_mut().set_probe(None);
-                log::info!("GPU is back, leaving the software renderer");
-                self.needs_redraw = true;
-                None
-            }
-            Err(err) => {
-                log::warn!("GPU seen but not usable yet, staying on software: {err:#}");
-                *gpu_context.borrow_mut() = software;
-                self.state = RendererState::Released;
-                if let Err(err) = self.try_recover(window, &gpu_context, Attempt::Adopt) {
-                    log::error!("cannot return to the software renderer: {err:#}");
-                    // Recovery adopts it again, with its backoff.
-                    self.device_errors = Arc::new(DeviceErrorState::default());
-                    self.device_errors.retire();
-                }
-                probe.missed(now);
-                gpu_context.recovery.borrow_mut().set_probe(Some(probe));
-                self.needs_redraw = true;
-                Some(probe.due())
-            }
-        }
-    }
+            .is_none_or(|ctx| ctx.device_lost());
 
-    /// One attempt: adopt the context another window recreated, or make a
-    /// new one on the adapters the attempt admits ([`install_once_built`]).
-    #[cfg(not(target_family = "wasm"))]
-    fn try_recover<W>(
-        &mut self,
-        window: &W,
-        gpu_context: &GpuContext,
-        attempt: Attempt,
-    ) -> anyhow::Result<()>
-    where
-        W: HasWindowHandle + HasDisplayHandle + std::fmt::Debug + Send + Sync + Clone + 'static,
-    {
         let window_handle = window
             .window_handle()
             .map_err(|e| anyhow::anyhow!("Failed to get window handle: {e}"))?;
+
         let config = WgpuSurfaceConfig {
             size: gpui::Size {
                 width: gpui::DevicePixels(self.surface_config.width as i32),
@@ -2767,139 +2214,56 @@ impl WgpuRenderer {
             preferred_present_mode: Some(self.surface_config.present_mode),
         };
 
-        if let Attempt::Recreate { adapters } = attempt {
+        let surface = if needs_new_context {
+            log::warn!("GPU device lost, recreating context...");
+
+            // Drop old resources to release Arc<Device>/Arc<Queue> and GPU resources
+            self.state = RendererState::Released;
+            *gpu_context.borrow_mut() = None;
+
+            // Wait briefly for the GPU driver to stabilize, then try to
+            // recreate the context without software renderers. If this fails
+            // the caller should request another frame and retry — the real GPU
+            // may need more time to come back (e.g. after suspend/resume).
+            std::thread::sleep(std::time::Duration::from_millis(350));
+
             let instance = WgpuContext::instance(Some(Box::new(window.clone())));
             let surface = create_surface(&instance, window_handle.as_raw())?;
-            let context =
-                WgpuContext::new_on(instance, &surface, &config, self.compositor_gpu, adapters)?;
-            return install_once_built(
-                context,
-                |context| self.rebuild(gpu_context, context, surface, config, true),
-                |context| *gpu_context.borrow_mut() = Some(context),
-            );
-        }
+            let new_context = WgpuContext::new_rejecting_software(
+                instance,
+                &surface,
+                &config,
+                self.compositor_gpu,
+            )?;
+            *gpu_context.borrow_mut() = Some(new_context);
+            surface
+        } else {
+            let ctx_ref = gpu_context.borrow();
+            let instance = &ctx_ref.as_ref().unwrap().instance;
+            create_surface(instance, window_handle.as_raw())?
+        };
 
         let gpu_context = Rc::clone(gpu_context);
         let ctx_ref = gpu_context.borrow();
-        let Some(context) = ctx_ref.as_ref() else {
-            anyhow::bail!("the recovered GPU context is gone");
-        };
-        let surface = create_surface(&context.instance, window_handle.as_raw())?;
-        self.rebuild(&gpu_context, context, surface, config, false)
-    }
+        let context = ctx_ref.as_ref().expect("context should exist");
 
-    /// Replace this renderer with one on `context`, keeping its atlas and
-    /// subpixel layout.
-    #[cfg(not(target_family = "wasm"))]
-    fn rebuild(
-        &mut self,
-        gpu_context: &GpuContext,
-        context: &WgpuContext,
-        surface: wgpu::Surface<'static>,
-        config: WgpuSurfaceConfig,
-        surface_configured: bool,
-    ) -> anyhow::Result<()> {
         self.state = RendererState::Released;
         self.atlas.handle_device_lost(context);
+
         let is_bgr = self.is_bgr;
-        // QUILL: the snapshot textures went with the old device.
-        let snapshot_losses = SnapshotLosses::All;
         *self = Self::new_internal(
-            Some(Rc::clone(gpu_context)),
+            Some(gpu_context.clone()),
             context,
             surface,
             config,
-            surface_configured,
+            needs_new_context,
             self.compositor_gpu,
             self.atlas.clone(),
         )?;
         self.set_subpixel_layout(is_bgr);
-        self.snapshot_losses = snapshot_losses;
+
+        log::info!("GPU recovery complete");
         Ok(())
-    }
-}
-
-/// What the application does once the renderer gives up: on Linux, Quill
-/// shows the alert it shows when no GPU works at launch, and exits.
-static DEVICE_GONE: std::sync::OnceLock<fn(&str)> = std::sync::OnceLock::new();
-
-/// Set the handler for a GPU that could not be recovered. The first call
-/// wins.
-pub fn on_device_gone(handler: fn(&str)) {
-    let _ = DEVICE_GONE.set(handler);
-}
-
-fn device_gone(detail: &str) {
-    log::error!("GPU device lost and could not be recreated: {detail}");
-    if let Some(handler) = DEVICE_GONE.get() {
-        handler(detail);
-    }
-}
-
-/// Quill: what [`WgpuRenderer::recover`] did.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Recovery {
-    Recovered,
-    /// Draw a frame again at this instant (call `recover` then).
-    RetryAt(Instant),
-    /// No GPU came back; stop drawing.
-    GaveUp,
-    /// Other windows draw with the recovered context but this one cannot:
-    /// close it, outside the draw.
-    CloseWindow,
-}
-
-fn is_software(context: &WgpuContext) -> bool {
-    context.adapter.get_info().device_type == wgpu::DeviceType::Cpu
-}
-
-/// Quill: start looking for a GPU adapter on a thread of its own: making a
-/// Vulkan instance and listing the adapters takes tens of milliseconds,
-/// and a look ran on the UI thread every 10 s to 2 minutes for as long as
-/// the GPU stayed away. The answer is whether a non-CPU adapter is listed;
-/// a thread that cannot start answers no.
-#[cfg(not(target_family = "wasm"))]
-fn look_for_gpu() -> std::sync::mpsc::Receiver<bool> {
-    let (answer, receiver) = std::sync::mpsc::channel();
-    let _ = std::thread::Builder::new()
-        .name("quill-gpu-look".into())
-        .spawn(move || {
-            let instance = WgpuContext::instance(None);
-            let seen = gpui::block_on(instance.enumerate_adapters(wgpu::Backends::all()))
-                .iter()
-                .any(|adapter| adapter.get_info().device_type != wgpu::DeviceType::Cpu);
-            let _ = answer.send(seen);
-        });
-    receiver
-}
-
-/// Quill: whether a GPU, not a CPU adapter, says it can present to
-/// `window`. Cheap next to making a context, so a probe that finds nothing
-/// leaves the window's renderer alone.
-#[cfg(not(target_family = "wasm"))]
-fn gpu_can_present<W>(window: &W) -> bool
-where
-    W: HasWindowHandle + HasDisplayHandle + std::fmt::Debug + Send + Sync + Clone + 'static,
-{
-    let Ok(handle) = window.window_handle() else {
-        return false;
-    };
-    let instance = WgpuContext::instance(Some(Box::new(window.clone())));
-    let Ok(surface) = create_surface(&instance, handle.as_raw()) else {
-        return false;
-    };
-    gpui::block_on(instance.enumerate_adapters(wgpu::Backends::all()))
-        .iter()
-        .any(|adapter| {
-            adapter.get_info().device_type != wgpu::DeviceType::Cpu
-                && adapter.is_surface_supported(&surface)
-        })
-}
-
-fn gave_up(target: Target) -> Recovery {
-    match target {
-        Target::Recreate { .. } => Recovery::GaveUp,
-        Target::Adopt => Recovery::CloseWindow,
     }
 }
 
@@ -2909,6 +2273,7 @@ fn gave_up(target: Target) -> Recovery {
 ))]
 struct HeadlessRenderTarget {
     texture: wgpu::Texture,
+    view: wgpu::TextureView,
 }
 
 #[cfg(all(
@@ -2933,6 +2298,219 @@ pub struct WgpuHeadlessRenderer {
     core: WgpuRendererCore,
     render_target: Option<HeadlessRenderTarget>,
     observed_error_generation: u64,
+    /// `None` when the device supports neither timestamp nor pipeline statistics queries.
+    #[cfg(feature = "bench-support")]
+    gpu_frame_profiler: Option<GpuFrameProfiler>,
+}
+
+/// Measures frames submitted by `render_scene` with GPU queries: a start and end
+/// timestamp and the vertex and fragment shader invocations of each render pass,
+/// summed per frame.
+///
+/// Query sets are added as frames are submitted, so rendering never waits on the
+/// GPU; all pending queries are resolved and read back when stats are taken.
+#[cfg(all(not(target_family = "wasm"), feature = "bench-support"))]
+struct GpuFrameProfiler {
+    device: wgpu::Device,
+    nanoseconds_per_tick: f64,
+    /// `None` when the device doesn't support timestamp queries.
+    timestamps: Option<QueryPool>,
+    /// `None` when the device doesn't support pipeline statistics queries.
+    pass_statistics: Option<QueryPool>,
+    /// How many render passes each pending frame recorded.
+    passes_per_frame: Vec<u32>,
+}
+
+#[cfg(all(not(target_family = "wasm"), feature = "bench-support"))]
+impl GpuFrameProfiler {
+    /// Results are written in flag declaration order: vertex, then fragment.
+    const PASS_STATISTICS: wgpu::PipelineStatisticsTypes =
+        wgpu::PipelineStatisticsTypes::VERTEX_SHADER_INVOCATIONS
+            .union(wgpu::PipelineStatisticsTypes::FRAGMENT_SHADER_INVOCATIONS);
+
+    fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Option<Self> {
+        let features = device.features();
+        let nanoseconds_per_tick = f64::from(queue.get_timestamp_period());
+        let timestamps = (features.contains(wgpu::Features::TIMESTAMP_QUERY)
+            && nanoseconds_per_tick > 0.0
+            && nanoseconds_per_tick.is_finite())
+        .then(|| QueryPool::new(wgpu::QueryType::Timestamp));
+        let pass_statistics = features
+            .contains(wgpu::Features::PIPELINE_STATISTICS_QUERY)
+            .then(|| QueryPool::new(wgpu::QueryType::PipelineStatistics(Self::PASS_STATISTICS)));
+        if timestamps.is_none() && pass_statistics.is_none() {
+            return None;
+        }
+        Some(Self {
+            device: device.clone(),
+            nanoseconds_per_tick,
+            timestamps,
+            pass_statistics,
+            passes_per_frame: Vec::new(),
+        })
+    }
+
+    fn take_stats(&mut self, queue: &wgpu::Queue) -> anyhow::Result<gpui::GpuStats> {
+        let mut stats = gpui::GpuStats::default();
+        let passes_per_frame = std::mem::take(&mut self.passes_per_frame);
+        if let Some(timestamps) = &mut self.timestamps {
+            let values = timestamps.read(&self.device, queue)?;
+            let mut passes = values.chunks_exact(2);
+            for pass_count in &passes_per_frame {
+                let ticks: u64 = passes
+                    .by_ref()
+                    .take(*pass_count as usize)
+                    .map(|pass| pass[1].saturating_sub(pass[0]))
+                    .sum();
+                stats.frame_times.push(std::time::Duration::from_nanos(
+                    (ticks as f64 * self.nanoseconds_per_tick) as u64,
+                ));
+            }
+        }
+        if let Some(pass_statistics) = &mut self.pass_statistics {
+            let values = pass_statistics.read(&self.device, queue)?;
+            let mut passes = values.chunks_exact(2);
+            for pass_count in &passes_per_frame {
+                let (vertex, fragment) = passes
+                    .by_ref()
+                    .take(*pass_count as usize)
+                    .fold((0, 0), |(vertex, fragment), pass| {
+                        (vertex + pass[0], fragment + pass[1])
+                    });
+                stats.vertex_shader_invocations.push(vertex);
+                stats.fragment_shader_invocations.push(fragment);
+            }
+        }
+        Ok(stats)
+    }
+}
+
+#[cfg(all(not(target_family = "wasm"), feature = "bench-support"))]
+impl FrameQueries for GpuFrameProfiler {
+    fn timestamp_writes(&mut self) -> Option<wgpu::RenderPassTimestampWrites<'_>> {
+        if let Some(passes) = self.passes_per_frame.last_mut() {
+            *passes += 1;
+        }
+        let timestamps = self.timestamps.as_mut()?;
+        let (query_set, start_index) = timestamps.reserve(&self.device, 2);
+        Some(wgpu::RenderPassTimestampWrites {
+            query_set,
+            beginning_of_pass_write_index: Some(start_index),
+            end_of_pass_write_index: Some(start_index + 1),
+        })
+    }
+
+    fn pass_began(&mut self, pass: &mut wgpu::RenderPass<'_>) {
+        if let Some(pass_statistics) = &mut self.pass_statistics {
+            let (query_set, query_index) = pass_statistics.reserve(&self.device, 1);
+            pass.begin_pipeline_statistics_query(query_set, query_index);
+        }
+    }
+
+    fn pass_ending(&mut self, pass: &mut wgpu::RenderPass<'_>) {
+        if self.pass_statistics.is_some() {
+            pass.end_pipeline_statistics_query();
+        }
+    }
+}
+
+/// Query sets of one type, filled in order and read back all at once.
+#[cfg(all(not(target_family = "wasm"), feature = "bench-support"))]
+struct QueryPool {
+    ty: wgpu::QueryType,
+    sets: Vec<wgpu::QuerySet>,
+    reserved: u32,
+}
+
+#[cfg(all(not(target_family = "wasm"), feature = "bench-support"))]
+impl QueryPool {
+    const QUERIES_PER_SET: u32 = wgpu::QUERY_SET_MAX_QUERIES;
+
+    fn new(ty: wgpu::QueryType) -> Self {
+        Self {
+            ty,
+            sets: Vec::new(),
+            reserved: 0,
+        }
+    }
+
+    /// Reserves `count` consecutive queries in one query set, returning the set and
+    /// the first query's index. `count` must divide `QUERIES_PER_SET`.
+    fn reserve(&mut self, device: &wgpu::Device, count: u32) -> (&wgpu::QuerySet, u32) {
+        debug_assert_eq!(Self::QUERIES_PER_SET % count, 0);
+        let set_index = (self.reserved / Self::QUERIES_PER_SET) as usize;
+        if set_index == self.sets.len() {
+            self.sets
+                .push(device.create_query_set(&wgpu::QuerySetDescriptor {
+                    label: Some("gpu_frame_profiler_queries"),
+                    ty: self.ty,
+                    count: Self::QUERIES_PER_SET,
+                }));
+        }
+        let query_index = self.reserved % Self::QUERIES_PER_SET;
+        self.reserved += count;
+        (&self.sets[set_index], query_index)
+    }
+
+    /// Waits for every query reserved since the last call and returns their
+    /// values in reservation order.
+    fn read(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) -> anyhow::Result<Vec<u64>> {
+        let reserved = std::mem::take(&mut self.reserved);
+        if reserved == 0 {
+            return Ok(Vec::new());
+        }
+        let values_per_query = match self.ty {
+            wgpu::QueryType::PipelineStatistics(types) => types.bits().count_ones(),
+            _ => 1,
+        };
+        let bytes_per_query = u64::from(values_per_query) * std::mem::size_of::<u64>() as u64;
+        let size = u64::from(reserved) * bytes_per_query;
+        let resolve_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("gpu_frame_profiler_resolve"),
+            size,
+            usage: wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        let readback_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("gpu_frame_profiler_readback"),
+            size,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("gpu_frame_profiler_encoder"),
+        });
+        let mut remaining = reserved;
+        for (index, query_set) in self.sets.iter().enumerate() {
+            if remaining == 0 {
+                break;
+            }
+            let queries = remaining.min(Self::QUERIES_PER_SET);
+            let offset = index as u64 * u64::from(Self::QUERIES_PER_SET) * bytes_per_query;
+            encoder.resolve_query_set(query_set, 0..queries, &resolve_buffer, offset);
+            remaining -= queries;
+        }
+        encoder.copy_buffer_to_buffer(&resolve_buffer, 0, &readback_buffer, 0, size);
+        let submission = queue.submit(std::iter::once(encoder.finish()));
+        let (sender, receiver) = std::sync::mpsc::channel();
+        readback_buffer
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, move |result| {
+                sender.send(result).ok();
+            });
+        device
+            .poll(wgpu::PollType::Wait {
+                submission_index: Some(submission),
+                timeout: Some(std::time::Duration::from_secs(30)),
+            })
+            .context("waiting for GPU frame queries")?;
+        receiver
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .context("receiving GPU frame queries")?
+            .context("mapping GPU frame queries")?;
+        let mapped = readback_buffer.slice(..).get_mapped_range()?;
+        Ok(bytemuck::cast_slice(&mapped).to_vec())
+    }
 }
 
 #[cfg(all(
@@ -2945,6 +2523,8 @@ impl WgpuHeadlessRenderer {
         // The device may be shared with earlier renderers; observe only errors raised from
         // here on, including any while this renderer builds its pipelines.
         let observed_error_generation = context.errors().current_generation();
+        #[cfg(feature = "bench-support")]
+        let gpu_frame_profiler = GpuFrameProfiler::new(&context.device, &context.queue);
         let atlas = Arc::new(WgpuAtlas::from_context(&context));
         let core = WgpuRendererCore::new(
             &context,
@@ -2958,6 +2538,8 @@ impl WgpuHeadlessRenderer {
             core,
             render_target: None,
             observed_error_generation,
+            #[cfg(feature = "bench-support")]
+            gpu_frame_profiler,
         })
     }
 
@@ -2998,14 +2580,9 @@ impl WgpuHeadlessRenderer {
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[],
             });
-        self.render_target = Some(HeadlessRenderTarget { texture });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        self.render_target = Some(HeadlessRenderTarget { texture, view });
         Ok(())
-    }
-
-    /// Quill: the NV12 texture pairs this renderer holds.
-    #[cfg(test)]
-    pub(crate) fn yuv_slot_count(&self) -> usize {
-        self.core.resources.yuv_surfaces.slot_count()
     }
 
     fn check_gpu_errors(&mut self) -> anyhow::Result<()> {
@@ -3023,22 +2600,46 @@ impl WgpuHeadlessRenderer {
         Ok(())
     }
 
-    fn render(&mut self, scene: &Scene, size: Size<DevicePixels>) -> anyhow::Result<()> {
+    fn render(
+        &mut self,
+        scene: &Scene,
+        size: Size<DevicePixels>,
+        time_on_gpu: bool,
+    ) -> anyhow::Result<()> {
         self.check_gpu_errors()?;
         self.ensure_render_target(size)?;
-        let texture = self
+        let view = self
             .render_target
             .as_ref()
             .ok_or_else(|| anyhow::anyhow!("Headless render target was not created"))?
-            .texture
+            .view
             .clone();
-        // QUILL: a scene's snapshots are drawn ahead of it, as in a window.
-        anyhow::ensure!(
-            !self.core.draw_snapshot_scenes(scene),
-            "a snapshot was not drawn"
-        );
-        self.core
-            .render_frame(scene, &texture, size, wgpu::Color::BLACK)?;
+        #[cfg(feature = "bench-support")]
+        let recorded_frame = self.gpu_frame_profiler.is_some() && time_on_gpu;
+        #[cfg(feature = "bench-support")]
+        let queries = self
+            .gpu_frame_profiler
+            .as_mut()
+            .filter(|_| time_on_gpu)
+            .map(|profiler| {
+                profiler.passes_per_frame.push(0);
+                profiler as &mut (dyn FrameQueries + 'static)
+            });
+        #[cfg(not(feature = "bench-support"))]
+        let queries = {
+            _ = time_on_gpu;
+            None
+        };
+        let result = self
+            .core
+            .render_frame(scene, &view, size, wgpu::Color::BLACK, queries);
+        #[cfg(feature = "bench-support")]
+        if result.is_err() && recorded_frame {
+            if let Some(profiler) = &mut self.gpu_frame_profiler {
+                profiler.passes_per_frame.pop();
+            }
+        }
+        result?;
         Ok(())
     }
 
@@ -3164,17 +2765,39 @@ impl gpui::PlatformHeadlessRenderer for WgpuHeadlessRenderer {
         scene: &Scene,
         size: Size<DevicePixels>,
     ) -> anyhow::Result<image::RgbaImage> {
-        self.render(scene, size)?;
+        self.render(scene, size, false)?;
         self.read_image()
     }
 
     fn render_scene(&mut self, scene: &Scene, size: Size<DevicePixels>) -> anyhow::Result<()> {
-        self.render(scene, size)
+        self.render(scene, size, true)
     }
 
     fn sprite_atlas(&self) -> Arc<dyn gpui::PlatformAtlas> {
         self.core.atlas.clone()
     }
+
+    #[cfg(feature = "bench-support")]
+    fn take_gpu_stats(&mut self) -> anyhow::Result<gpui::GpuStats> {
+        let Some(profiler) = &mut self.gpu_frame_profiler else {
+            return Err(gpui::GpuStatsUnsupported.into());
+        };
+        let stats = profiler.take_stats(&self.context.queue)?;
+        self.check_gpu_errors()?;
+        Ok(stats)
+    }
+}
+
+/// GPU queries a benchmark records around each render pass of a frame.
+trait FrameQueries {
+    /// Called before each render pass begins, for the pass's timestamp writes.
+    fn timestamp_writes(&mut self) -> Option<wgpu::RenderPassTimestampWrites<'_>>;
+
+    /// Called right after each of the frame's render passes begins.
+    fn pass_began(&mut self, pass: &mut wgpu::RenderPass<'_>);
+
+    /// Called right before each of the frame's render passes ends.
+    fn pass_ending(&mut self, pass: &mut wgpu::RenderPass<'_>);
 }
 
 fn instance_range(range: Range<usize>) -> Range<u32> {
@@ -3238,9 +2861,9 @@ impl RenderingParameters {
 mod tests {
     use super::*;
     use gpui::{
-        BorderStyle, Bounds, ColorSpace, ContentMask, Corners, Edges, Hsla, MonochromeSprite,
-        PathCurve, PathPaint, PathTile, Point, PolychromeSprite, Quad, RoundedMask, Shadow, Size,
-        SubpixelSprite, Underline, linear_color_stop, linear_gradient,
+        BorderStyle, ColorSpace, ContentMask, Corners, Edges, Hsla, MonochromeSprite, PathCurve,
+        PathPaint, PathTile, Point, PolychromeSprite, Quad, Shadow, Size, SubpixelSprite,
+        Underline, linear_color_stop, linear_gradient,
     };
     #[cfg(target_os = "linux")]
     use gpui::{DevicePixels, PlatformHeadlessRenderer, Scene};
@@ -3269,7 +2892,7 @@ mod tests {
             order: 0,
             border_style: BorderStyle::Solid,
             bounds,
-            content_mask: ContentMask::rect(bounds),
+            content_mask: ContentMask { bounds },
             background: color.into(),
             border_color: color,
             corner_radii: Corners::default(),
@@ -3313,6 +2936,74 @@ mod tests {
         assert_pixel(&image, 24, 16, RED);
         assert_pixel(&image, 40, 16, BLUE);
         assert_pixel(&image, 56, 16, BLUE);
+        Ok(())
+    }
+
+    #[cfg(all(target_os = "linux", feature = "bench-support"))]
+    #[test]
+    fn headless_renderer_measures_each_rendered_frame_on_the_gpu() -> anyhow::Result<()> {
+        let mut renderer = WgpuHeadlessRenderer::new()?;
+        let Some(profiler) = &renderer.gpu_frame_profiler else {
+            assert!(renderer.take_gpu_stats().is_err());
+            return Ok(());
+        };
+        let has_timestamps = profiler.timestamps.is_some();
+        let has_pass_statistics = profiler.pass_statistics.is_some();
+
+        let mut quad_scene = Scene::default();
+        quad_scene.insert_primitive(solid_quad(0.0, 0.0, 32.0, 32.0, gpui::red()));
+        quad_scene.finish();
+
+        let mut builder = gpui::PathBuilder::fill();
+        builder.move_to(gpui::point(gpui::px(0.), gpui::px(0.)));
+        builder.line_to(gpui::point(gpui::px(16.), gpui::px(0.)));
+        builder.line_to(gpui::point(gpui::px(16.), gpui::px(16.)));
+        builder.close();
+        let path = builder.build()?;
+        let content_mask = ContentMask {
+            bounds: gpui::Bounds {
+                origin: gpui::point(gpui::px(0.), gpui::px(0.)),
+                size: gpui::size(gpui::px(32.), gpui::px(32.)),
+            },
+        };
+        let mut path_scene = Scene::default();
+        path_scene.insert_primitive(solid_quad(0.0, 0.0, 32.0, 32.0, gpui::red()));
+        path_scene.insert_primitive(PaintedPath::new(
+            path,
+            1.,
+            content_mask,
+            gpui::blue().into(),
+        ));
+        path_scene.finish();
+
+        // More frames than one query set holds, to cover adding query sets.
+        let frame_count = QueryPool::QUERIES_PER_SET as usize + 3;
+        for frame in 0..frame_count {
+            let scene = if frame % 2 == 0 {
+                &quad_scene
+            } else {
+                &path_scene
+            };
+            renderer.render_scene(scene, device_size(32, 32))?;
+        }
+        renderer.render_scene_to_image(&quad_scene, device_size(32, 32))?;
+
+        let stats = renderer.take_gpu_stats()?;
+        let expected_frames = |supported: bool| if supported { frame_count } else { 0 };
+        assert_eq!(stats.frame_times.len(), expected_frames(has_timestamps));
+        assert_eq!(
+            stats.fragment_shader_invocations.len(),
+            expected_frames(has_pass_statistics)
+        );
+        // Invocations are deterministic, and adding a path draws more fragments.
+        for (frame, invocations) in stats.fragment_shader_invocations.iter().enumerate() {
+            assert_eq!(invocations, &stats.fragment_shader_invocations[frame % 2]);
+        }
+        if let [quad_frame, path_frame, ..] = stats.fragment_shader_invocations.as_slice() {
+            assert!(path_frame > quad_frame && *quad_frame > 0);
+        }
+
+        assert!(renderer.take_gpu_stats()?.frame_times.is_empty());
         Ok(())
     }
 
@@ -3432,15 +3123,15 @@ mod tests {
 
     #[test]
     fn webgl_record_sizes_match_shader_word_strides() {
-        assert_eq!(std::mem::size_of::<Quad>(), 48 * 4);
-        assert_eq!(std::mem::size_of::<Shadow>(), 36 * 4);
+        assert_eq!(std::mem::size_of::<Quad>(), 40 * 4);
+        assert_eq!(std::mem::size_of::<Shadow>(), 28 * 4);
         assert_eq!(std::mem::size_of::<PathTile>(), 14 * 4);
         assert_eq!(std::mem::size_of::<PathCurve>(), 10 * 4);
-        assert_eq!(std::mem::size_of::<PathPaint>(), 36 * 4);
-        assert_eq!(std::mem::size_of::<Underline>(), 24 * 4);
-        assert_eq!(std::mem::size_of::<MonochromeSprite>(), 36 * 4);
-        assert_eq!(std::mem::size_of::<SubpixelSprite>(), 36 * 4);
-        assert_eq!(std::mem::size_of::<PolychromeSprite>(), 32 * 4);
+        assert_eq!(std::mem::size_of::<PathPaint>(), 28 * 4);
+        assert_eq!(std::mem::size_of::<Underline>(), 16 * 4);
+        assert_eq!(std::mem::size_of::<MonochromeSprite>(), 28 * 4);
+        assert_eq!(std::mem::size_of::<SubpixelSprite>(), 28 * 4);
+        assert_eq!(std::mem::size_of::<PolychromeSprite>(), 24 * 4);
     }
 
     #[test]
@@ -3467,24 +3158,6 @@ mod tests {
                     size: Size {
                         width: 7.0.into(),
                         height: 8.0.into(),
-                    },
-                },
-                rounded: RoundedMask {
-                    bounds: Bounds {
-                        origin: Point {
-                            x: 34.0.into(),
-                            y: 35.0.into(),
-                        },
-                        size: Size {
-                            width: 36.0.into(),
-                            height: 37.0.into(),
-                        },
-                    },
-                    radii: Corners {
-                        top_left: 38.0.into(),
-                        top_right: 39.0.into(),
-                        bottom_right: 40.0.into(),
-                        bottom_left: 41.0.into(),
                     },
                 },
             },
@@ -3545,14 +3218,6 @@ mod tests {
                 6.0_f32.to_bits(),
                 7.0_f32.to_bits(),
                 8.0_f32.to_bits(),
-                34.0_f32.to_bits(),
-                35.0_f32.to_bits(),
-                36.0_f32.to_bits(),
-                37.0_f32.to_bits(),
-                38.0_f32.to_bits(),
-                39.0_f32.to_bits(),
-                40.0_f32.to_bits(),
-                41.0_f32.to_bits(),
                 1,
                 1,
                 0,
