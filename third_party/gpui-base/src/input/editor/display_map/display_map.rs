@@ -1,5 +1,3 @@
-// Modified by the Quill project (2026) from gpui-base 0.7.3 (Apache-2.0):
-// formatting spans in the input engine. See third_party/gpui-base/QUILL-CHANGES.md.
 /// DisplayMap: Public facade for Editor/Input display mapping.
 ///
 /// This combines WrapMap, FoldMap and SpacerMap to provide a unified API:
@@ -409,26 +407,6 @@ impl DisplayMap {
         self.rebuild_fold_projection();
     }
 
-    /// Install span fonts without wrapping anything: the edit that changed
-    /// them wraps its own rows next (Quill patch).
-    pub(crate) fn stage_span_fonts(&mut self, fonts: crate::input::text_spans::SpanFonts) {
-        self.wrap_map.stage_span_fonts(fonts);
-    }
-
-    /// Install the font changes of formatting spans, wrapping the rows
-    /// `rewrap` asks for again (Quill patch).
-    pub(crate) fn set_span_fonts(
-        &mut self,
-        fonts: crate::input::text_spans::SpanFonts,
-        rewrap: crate::input::text_spans::SpanRewrap,
-        cx: &mut App,
-    ) {
-        self.wrap_map.set_span_fonts(fonts, rewrap, cx);
-        if rewrap != crate::input::text_spans::SpanRewrap::None {
-            self.rebuild_fold_projection();
-        }
-    }
-
     /// Update layout parameters (wrap width or font)
     pub(crate) fn set_inline_metrics(
         &mut self,
@@ -477,7 +455,7 @@ impl DisplayMap {
 
     /// The font and size text is measured in.
     pub(crate) fn font(&self) -> (&Font, Pixels) {
-        self.wrap_map.text_style()
+        self.wrap_map.wrapper().font()
     }
 
     /// Set font parameters
@@ -537,8 +515,15 @@ impl DisplayMap {
             .offset_to_display_point_with_affinity(offset, line_end_affinity)
     }
 
-    /// Resolve the caret's visual row through both wrapping and folded regions.
-    pub(crate) fn offset_to_display_row(&self, offset: usize, line_end_affinity: bool) -> usize {
+    /// Resolve a byte offset to the display row it is drawn on, through both
+    /// soft wrapping and folded regions.
+    ///
+    /// `line_end_affinity` decides which row an offset that sits exactly on a
+    /// soft-wrap boundary belongs to: `true` picks the row the caret is drawn
+    /// on when it trails the end of a wrapped line, `false` the row the offset
+    /// starts. A row hidden by a fold resolves to the nearest visible row, so
+    /// the result is always a row this map can be queried for.
+    pub fn offset_to_display_row(&self, offset: usize, line_end_affinity: bool) -> usize {
         let point = self.offset_to_wrap_display_point_with_affinity(offset, line_end_affinity);
         self.wrap_row_to_display_row(point.row)
             .unwrap_or_else(|| self.nearest_visible_display_row(point.row))
@@ -582,7 +567,13 @@ impl DisplayMap {
         }
     }
 
-    pub(crate) fn display_row_column_to_offset(&self, display_row: usize, column: usize) -> usize {
+    /// Resolve a display row and a byte column to a byte offset, the inverse of
+    /// [`Self::offset_to_display_row`].
+    ///
+    /// `column` counts bytes from the start of the row's wrapped content, so a
+    /// column past the end of a row clamps to its end, and a row hidden by a
+    /// fold resolves against the fold's first row.
+    pub fn display_row_column_to_offset(&self, display_row: usize, column: usize) -> usize {
         let wrap_row = self
             .fold_map
             .display_row_to_wrap_row(self.text_fold_row(display_row))

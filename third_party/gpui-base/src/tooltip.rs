@@ -1,5 +1,3 @@
-// Modified by the Quill project (2026) from gpui-base 0.7.3 (Apache-2.0):
-// tooltips hide as soon as the pointer leaves. See third_party/gpui-base/QUILL-CHANGES.md.
 use std::{rc::Rc, time::Duration};
 
 use gpui::{
@@ -9,7 +7,7 @@ use gpui::{
     prelude::FluentBuilder as _, px,
 };
 
-use crate::{Placement, Positioner};
+use crate::{Placement, Positioner, beyond_window::ExtendBeyondWindow as _};
 
 const TOOLTIP_PRIORITY: usize = 200;
 const WINDOW_MARGIN: Pixels = px(4.);
@@ -60,16 +58,19 @@ impl RenderOnce for Tooltip {
 pub struct TooltipDefaults {
     show_delay: Duration,
     grace_period: Duration,
+    move_transition: bool,
 }
 
 impl Global for TooltipDefaults {}
 
 impl TooltipDefaults {
-    /// Creates the Base defaults: a 500 ms show delay and a 300 ms grace period.
+    /// Creates the Base defaults: a 500 ms show delay, a 300 ms grace period
+    /// and the move transition on.
     pub fn new() -> Self {
         Self {
             show_delay: Duration::from_millis(500),
             grace_period: Duration::from_millis(300),
+            move_transition: true,
         }
     }
 
@@ -79,8 +80,7 @@ impl TooltipDefaults {
         self
     }
 
-    /// Sets how long tooltips count as recently shown after the pointer
-    /// leaves a trigger (Quill: the tooltip itself hides at once).
+    /// Sets how long a tooltip stays after the pointer leaves its trigger.
     ///
     /// Entering another trigger within this period switches to its tooltip
     /// without waiting for the show delay.
@@ -89,14 +89,28 @@ impl TooltipDefaults {
         self
     }
 
+    /// Sets whether a tooltip that takes over from another one moves and
+    /// resizes from it, or shows in its own place at once.
+    ///
+    /// A tooltip that shows on its own still plays its enter animation.
+    pub fn with_move_transition(mut self, enabled: bool) -> Self {
+        self.move_transition = enabled;
+        self
+    }
+
     /// How long the pointer must rest on a trigger before its tooltip shows.
     pub fn show_delay(&self) -> Duration {
         self.show_delay
     }
 
-    /// How long tooltips count as recently shown after the pointer leaves a trigger.
+    /// How long a tooltip stays after the pointer leaves its trigger.
     pub fn grace_period(&self) -> Duration {
         self.grace_period
+    }
+
+    /// Whether a tooltip that takes over from another one moves from it.
+    pub fn move_transition(&self) -> bool {
+        self.move_transition
     }
 
     /// Installs these defaults for the whole application.
@@ -274,21 +288,17 @@ impl TooltipOverlay {
         if self.content.is_none() {
             return;
         }
-        // Quill: the tooltip goes as soon as the pointer leaves its trigger;
-        // only the "recently shown" state lasts the grace period, so moving
-        // straight onto a neighbouring trigger still shows its tooltip at once.
         let epoch = self.next_epoch();
         let grace_period = TooltipDefaults::global(cx).grace_period;
-        self.content = None;
-        self.previous_bounds = None;
-        self.is_switching = false;
         self.had_recent_tooltip = true;
-        cx.notify();
         self.hide_task = Some(cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(grace_period).await;
-            let _ = this.update_in(cx, |this, _, _| {
+            let _ = this.update_in(cx, |this, _, cx| {
                 if this.epoch == epoch {
+                    this.content = None;
+                    this.previous_bounds = None;
                     this.had_recent_tooltip = false;
+                    cx.notify();
                 }
             });
         }));
@@ -363,6 +373,7 @@ impl Render for TooltipOverlay {
                 )),
         )
         .with_priority(TOOLTIP_PRIORITY)
+        .extend_beyond_window()
         .into_any_element()
     }
 }
@@ -540,28 +551,6 @@ mod tests {
             state.update(cx, |tooltip, cx| tooltip.hide(cx));
         });
         cx.update(|_, cx| assert!(state.read(cx).content.is_none()));
-    }
-
-    #[gpui::test]
-    fn hide_is_immediate_and_a_neighbour_shows_at_once(cx: &mut gpui::TestAppContext) {
-        let state = cx.update(|cx| cx.new(|_| TooltipOverlay::new()));
-        let cx = cx.add_empty_window();
-        let request = || {
-            TooltipRequest::new(bounds(0., 0., 20., 20.), |_, _| {
-                panic!("content is not rendered by this lifecycle test")
-            })
-        };
-        cx.update(|window, cx| {
-            state.update(cx, |tooltip, cx| {
-                tooltip.had_recent_tooltip = true;
-                tooltip.request_show(request(), window, cx);
-                tooltip.request_hide(window, cx);
-                assert!(tooltip.content.is_none());
-                // A neighbouring trigger within the grace period shows at once.
-                tooltip.request_show(request(), window, cx);
-                assert!(tooltip.content.is_some());
-            });
-        });
     }
 
     #[gpui::test]
