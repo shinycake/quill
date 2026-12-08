@@ -2010,6 +2010,10 @@ fn is_color_glyph(
 
 const DEFAULT_LOCALE_NAME: PCWSTR = windows::core::w!("en-US");
 
+fn is_line_separator(character: char) -> bool {
+    matches!(character, '\u{2028}' | '\u{2029}')
+}
+
 /// The single-direction runs of `text` in visual order, left to right, with their
 /// UAX #9 levels. U+2029 counts as a line separator, so the line is one paragraph.
 fn visual_runs(text: &str) -> Vec<(Range<usize>, u8)> {

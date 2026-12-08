@@ -1045,7 +1045,7 @@ impl PlatformWindow for WindowsWindow {
     }
 
     fn set_shutdown_block_reason(&self, reason: Option<&str>) {
-        let hwnd = self.0.hwnd;
+        let hwnd = self.inner.hwnd;
         match reason {
             Some(reason) => unsafe { ShutdownBlockReasonCreate(hwnd, &HSTRING::from(reason)) },
             None => unsafe { ShutdownBlockReasonDestroy(hwnd) },
@@ -1123,7 +1123,7 @@ impl PlatformWindow for WindowsWindow {
     // Quill: see `WindowsWindowInner::demand_frames`. Holds the window
     // weakly: a waker that outlives the window does nothing.
     fn frame_waker(&self) -> Option<Rc<dyn Fn()>> {
-        let inner = Rc::downgrade(&self.0);
+        let inner = Rc::downgrade(&self.inner);
         Some(Rc::new(move || {
             if let Some(inner) = inner.upgrade() {
                 inner.demand_frames();

@@ -174,12 +174,15 @@ Host environment: macOS (`aarch64-apple-darwin`, `x86_64-pc-windows-msvc`, and
 `x86_64-unknown-linux-gnu` rustup targets installed; all Windows/Linux vendored
 `.rs` files syntax-checked cleanly via `rustfmt --edition 2024 --emit stdout`
 after fixing stray delimiter typos in `third_party/gpui-pre-d3d11/src/directx_atlas.rs`
-and `third_party/gpui-pre-wgpu/src/wgpu_atlas.rs`, and `cargo check --locked -p quill-text-conformance`
-passed for both `x86_64-pc-windows-msvc` and `x86_64-unknown-linux-gnu`. Full
-cross-target builds of `quill` from macOS stop on native host-tool build scripts
-— `llvm-rc` in `third_party/gpui-pre/build.rs` and `x86_64-linux-gnu-gcc` in
-`wayland-backend` — so full Windows/Linux compilation and tests are verified in CI).
-Run after the final commit:
+and `third_party/gpui-pre-wgpu/src/wgpu_atlas.rs`, restoring `is_line_separator`
+in `third_party/gpui-pre-windows/src/direct_write.rs` and fixing `self.0` ->
+`self.inner` in `third_party/gpui-pre-windows/src/window.rs`, and
+`cargo check --locked -p quill-text-conformance --tests` passed for both
+`x86_64-pc-windows-msvc` — checking `gpui-pre-windows` — and
+`x86_64-unknown-linux-gnu` — checking `gpui-pre-wgpu`. Full cross-target
+builds of `quill` from macOS stop on native host-tool build scripts — `llvm-rc`
+in `third_party/gpui-pre/build.rs` and `x86_64-linux-gnu-gcc` in `wayland-backend` —
+so full Windows/Linux compilation and tests are verified in CI). Run after the final commit:
 
 - `/Users/idan/Developer/Projects/quill-tools/gate.sh`: `GATE OK core=9127 0 ui=4295 0`
   (includes `fmt --check`, `check-lang.py`, `third-party-licenses.sh --check`,
