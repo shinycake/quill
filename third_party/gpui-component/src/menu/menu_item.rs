@@ -1,7 +1,7 @@
 use crate::{ActiveTheme, Disableable, StyledExt, h_flex};
 use gpui::{
-    AnyElement, App, Background, ClickEvent, ElementId, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    AnyElement, App, ClickEvent, ElementId, InteractiveElement, IntoElement, MouseButton,
+    MouseMoveEvent, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
     StyleRefinement, Styled, Window, accesskit::Toggled, prelude::FluentBuilder as _,
 };
 use gpui_base::{A11yDisabledExt as _, LogicalStyledExt as _, TestSupportExt as _};
@@ -22,6 +22,10 @@ pub(crate) struct MenuItemElement {
     checked: Option<bool>,
     on_click: Option<Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>>,
     on_hover: Option<Box<dyn Fn(&bool, &mut Window, &mut App) + 'static>>,
+    on_mouse_move: Option<Box<dyn Fn(&MouseMoveEvent, &mut Window, &mut App) + 'static>>,
+    /// Whether the pointer over the item lights it. Off while the menu's
+    /// pointer heads for an open submenu across this item (`SubmenuAim`).
+    lit_by_pointer: bool,
     children: SmallVec<[AnyElement; 2]>,
 }
 
@@ -41,6 +45,8 @@ impl MenuItemElement {
             checked: None,
             on_click: None,
             on_hover: None,
+            on_mouse_move: None,
+            lit_by_pointer: true,
             children: SmallVec::new(),
         }
     }
@@ -108,6 +114,23 @@ impl MenuItemElement {
     }
 }
 
+impl MenuItemElement {
+    /// Set a handler for each pointer move over the MenuItem.
+    pub(crate) fn on_mouse_move(
+        mut self,
+        handler: impl Fn(&MouseMoveEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_mouse_move = Some(Box::new(handler));
+        self
+    }
+
+    /// Whether the pointer over the item lights it (on by default).
+    pub(crate) fn lit_by_pointer(mut self, lit: bool) -> Self {
+        self.lit_by_pointer = lit;
+        self
+    }
+}
+
 impl Disableable for MenuItemElement {
     fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -158,22 +181,22 @@ impl RenderOnce for MenuItemElement {
             .when_some(self.on_hover, |this, on_hover| {
                 this.on_hover(move |hovered, window, cx| (on_hover)(hovered, window, cx))
             })
+            .when_some(self.on_mouse_move, |this, on_mouse_move| {
+                this.on_mouse_move(move |event, window, cx| (on_mouse_move)(event, window, cx))
+            })
             .when(!self.disabled, |this| {
-                let (highlight_bg, highlight_fg): (Background, _) = if self.danger {
-                    (cx.theme().danger.opacity(0.12).into(), cx.theme().danger)
-                } else {
-                    (
-                        cx.theme().tokens.accent.into(),
-                        cx.theme().accent_foreground,
-                    )
-                };
                 // Not `group_hover` on the item's own group: GPUI styles an
                 // element before registering its group, and that fallback keeps
                 // the pointer's item lit after a key moves the highlight away.
-                this.when(self.danger, |this| this.text_color(cx.theme().danger))
-                    .hover(|this| this.bg(highlight_bg).text_color(highlight_fg))
+                // QUILL (glass effects): the lit row is glass in a glass menu, in
+                // upstream's danger colors for a destructive item.
+                let danger = self.danger;
+                this.when(danger, |this| this.text_color(cx.theme().danger))
+                    .when(self.lit_by_pointer, |this| {
+                        this.hover(|this| crate::popover_glass::highlight_item(this, danger, cx))
+                    })
                     .when(self.selected, |this| {
-                        this.bg(highlight_bg).text_color(highlight_fg)
+                        crate::popover_glass::highlight_item(this, danger, cx)
                     })
                     .when_some(self.on_click, |this, on_click| {
                         this.on_mouse_down(MouseButton::Left, move |_, _, cx| {
