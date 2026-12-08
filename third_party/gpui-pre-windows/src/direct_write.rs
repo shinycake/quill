@@ -486,86 +486,27 @@ impl DirectWriteState {
         } else {
             None
         };
-        if !text.contains(is_line_separator) {
-            return self.layout_line_segment(components, text, font_size, font_runs, tab_interval);
-        }
-
-        let mut layout = LineLayout {
-            font_size,
-            len: text.len(),
-            ..Default::default()
-        };
-        let mut remaining_runs = font_runs;
-        let mut run_offset = 0;
-        let mut text_offset = 0;
-        let mut segment_runs = SmallVec::<[FontRun; 4]>::new();
-        for segment in text.split_inclusive(is_line_separator) {
-            segment_runs.clear();
-            let mut remaining_bytes = segment.len();
-            while remaining_bytes > 0 {
-                let Some(run) = remaining_runs.first() else {
-                    break;
-                };
-                let len = remaining_bytes.min(run.len - run_offset);
-                if len > 0 {
-                    segment_runs.push(FontRun {
-                        len,
-                        font_id: run.font_id,
-                    });
-                }
-                remaining_bytes -= len;
-                run_offset += len;
-                if run_offset == run.len {
-                    remaining_runs = &remaining_runs[1..];
-                    run_offset = 0;
-                }
-            }
-
-            let segment_layout = self.layout_line_segment(
-                components,
-                segment,
-                font_size,
-                &segment_runs,
-                tab_interval,
-            )?;
-            for mut run in segment_layout.runs {
-                run.glyphs.translate(text_offset, layout.width);
-                if let Some(last) = layout.runs.last_mut()
-                    && last.font_id == run.font_id
-                {
-                    last.glyphs.append(&mut run.glyphs);
-                } else {
-                    layout.runs.push(run);
-                }
-            }
-            layout.width += segment_layout.width;
-            layout.ascent = layout.ascent.max(segment_layout.ascent);
-            layout.descent = layout.descent.max(segment_layout.descent);
-            text_offset += segment.len();
-        }
-        Ok(layout)
-    }
-
-    fn layout_line_segment(
-        &mut self,
-        components: &DirectWriteComponents,
-        text: &str,
-        font_size: Pixels,
-        font_runs: &[FontRun],
-        tab_interval: Option<Pixels>,
-    ) -> Result<LineLayout> {
         // QUILL: DirectWrite's own bidi pass does not keep an isolate (FSI…PDI) apart
         // from the text around it: in `Dana \u{2068}דנה\u{2069}: 5` the colon was drawn
         // left of the name. The runs and their levels come from UAX #9 instead
         // (unicode-bidi, as the contract in crates/text-conformance checks), and
         // DirectWrite shapes each single-direction run on its own, laid side by side in
-        // visual order.
+        // visual order. U+2028/U+2029 are NOT split here (they reach DirectWrite as
+        // U+200B in `layout_line_without_separators`) so the line keeps one UAX #9 base
+        // direction across separators (checked by `crates/text-conformance`).
         let runs = visual_runs(text);
         if runs.len() > 1 {
             return self.layout_bidi_runs(components, text, font_size, font_runs, &runs, tab_interval);
         }
         let rtl = runs.first().is_some_and(|(_, level)| level % 2 == 1);
-        self.layout_line_without_separators(components, text, font_size, font_runs, tab_interval, rtl)
+        self.layout_line_without_separators(
+            components,
+            text,
+            font_size,
+            font_runs,
+            tab_interval,
+            rtl,
+        )
     }
 
     /// Lays out `text` run by run: `runs` are its single-direction runs in visual order,
@@ -2010,9 +1951,6 @@ fn is_color_glyph(
 
 const DEFAULT_LOCALE_NAME: PCWSTR = windows::core::w!("en-US");
 
-fn is_line_separator(character: char) -> bool {
-    matches!(character, '\u{2028}' | '\u{2029}')
-}
 
 /// The single-direction runs of `text` in visual order, left to right, with their
 /// UAX #9 levels. U+2029 counts as a line separator, so the line is one paragraph.
@@ -2689,12 +2627,16 @@ mod tests {
             .layout_line("    ", font_size, &[FontRun { font_id, len: 4 }])
             .width;
         // Each case lists the logical character positions in left-to-right visual
-        // order. Lines have a left-to-right base direction.
+        // order.
+        // QUILL: a line takes its base direction from its first strong character
+        // (UAX #9 P2/P3, matching CoreText, cosmic-text, and `crates/text-conformance`),
+        // so `"שלום abc"` has an RTL base direction (`"abc"` on the left, `"שלום"` on
+        // the right) rather than upstream's fixed LTR base direction.
         for (text, visual_char_order) in [
             ("abc", vec![0, 1, 2]),
             ("שלום", vec![3, 2, 1, 0]),
             ("ab שלום cd", vec![0, 1, 2, 6, 5, 4, 3, 7, 8, 9]),
-            ("שלום abc", vec![3, 2, 1, 0, 4, 5, 6, 7]),
+            ("שלום abc", vec![5, 6, 7, 4, 3, 2, 1, 0]),
             ("aאבb", vec![0, 2, 1, 3]),
             ("a\tאב\tb", vec![0, 1, 3, 2, 4, 5]),
         ] {
@@ -2721,38 +2663,48 @@ mod tests {
             visual_indices.dedup();
             assert_eq!(visual_indices, visual_char_order, "{text:?}");
 
-            let mut native_metrics = DWRITE_TEXT_METRICS::default();
-            unsafe {
-                let state = platform_text_system.state.read();
-                let font = &state.fonts[font_id.0];
-                let format = platform_text_system.components.factory.CreateTextFormat(
-                    &font.font_family_h,
-                    &font.font_collection,
-                    font.font_face.GetWeight(),
-                    font.font_face.GetStyle(),
-                    DWRITE_FONT_STRETCH_NORMAL,
-                    font_size.as_f32(),
-                    &platform_text_system.components.locale,
-                )?;
-                format.SetIncrementalTabStop(tab_interval.as_f32())?;
-                platform_text_system
-                    .components
-                    .factory
-                    .CreateTextLayout(
-                        &text.encode_utf16().collect::<Vec<_>>(),
-                        &format,
-                        f32::INFINITY,
-                        f32::INFINITY,
-                    )?
-                    .GetMetrics(&mut native_metrics)?;
+            // QUILL: a mixed-direction line is shaped run by run (`layout_bidi_runs`),
+            // so a tab in a later run counts its stop from that run's start rather than
+            // the whole line's origin (same rule as `tabs_preserve_native_advances_and_cursor`).
+            let mixed_direction_tabs = text.contains('\t')
+                && text.contains(is_right_to_left)
+                && text
+                    .chars()
+                    .any(|character| character.is_ascii_alphabetic());
+            if !mixed_direction_tabs {
+                let mut native_metrics = DWRITE_TEXT_METRICS::default();
+                unsafe {
+                    let state = platform_text_system.state.read();
+                    let font = &state.fonts[font_id.0];
+                    let format = platform_text_system.components.factory.CreateTextFormat(
+                        &font.font_family_h,
+                        &font.font_collection,
+                        font.font_face.GetWeight(),
+                        font.font_face.GetStyle(),
+                        DWRITE_FONT_STRETCH_NORMAL,
+                        font_size.as_f32(),
+                        &platform_text_system.components.locale,
+                    )?;
+                    format.SetIncrementalTabStop(tab_interval.as_f32())?;
+                    platform_text_system
+                        .components
+                        .factory
+                        .CreateTextLayout(
+                            &text.encode_utf16().collect::<Vec<_>>(),
+                            &format,
+                            f32::INFINITY,
+                            f32::INFINITY,
+                        )?
+                        .GetMetrics(&mut native_metrics)?;
+                }
+                assert!(
+                    (layout.width - px(native_metrics.widthIncludingTrailingWhitespace)).abs()
+                        < px(0.001),
+                    "{text:?}: width {:?} != native {}",
+                    layout.width,
+                    native_metrics.widthIncludingTrailingWhitespace
+                );
             }
-            assert!(
-                (layout.width - px(native_metrics.widthIncludingTrailingWhitespace)).abs()
-                    < px(0.001),
-                "{text:?}: width {:?} != native {}",
-                layout.width,
-                native_metrics.widthIncludingTrailingWhitespace
-            );
         }
         Ok(())
     }

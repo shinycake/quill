@@ -35,7 +35,7 @@ the vendored copies.
 | `gpui-pre-macos` (`0.3.16`) | `ead40256c` | Upstream added Quick Look previews (`quick_look.rs` and `PlatformWindow::{can_preview_files, preview_file}`) and moved `keyboard.rs`/`system_notifications.rs` to `FxHashMap`; Quill keeps `quick_look::add_view_methods` alongside `isEditable`, uses `FxHashMap` with `CategoryKey`, and adds `WindowFrameSource::invalidate_link` before `start_display_link` on occlusion changes. |
 | `gpui-pre-linux` (`0.3.16`) | `256dba480` | Three-way apply succeeded cleanly without conflicts (including idle frame parking, Wayland activation token helper, and FreeBSD support). **Not cross-compiled or runtime-tested on this macOS host.** |
 | `gpui-pre-d3d11` (`0.3.16`) | `c37cb400e` | New ninth vendored crate holding D3D11 rendering split out from `gpui-pre-windows`. Carries Quill's HDR scRGB swap chain (`hdr_output`, `hdr_surface`), NV12 video surfaces (`yuv_surface`), lens backdrop glass (`backdrop_glass.rs`, `shaders_lens.hlsl`), snapshots, shared shaders (`shader_bytes`), and `DirectXAtlas` (`small_image`, `removals()`, glyph sweeps, unconditional `render_to_image`). `rounded_mask_tests.rs` HLSL paths now read from `third_party/gpui-pre-d3d11/`. **Not cross-compiled or runtime-tested on this macOS host.** |
-| `gpui-pre-windows` (`0.3.16`) | `434f54588` | Routes device-loss recovery through `GraphicsSession` (`GPUI_WINDOWS_D3D11` / `#[cfg(feature = "d3d11")]` stubs in `graphics.rs`) while retaining backoff retries, `VsyncGeneration` checks, and `FRAME_GATE.forget`; keeps `layout_bidi_runs` and RTL `PlacedRun` normalization on top of `direct_write.rs`'s `tab_intervals` / `ShapedGlyphs`. **Not cross-compiled or runtime-tested on this macOS host.** |
+| `gpui-pre-windows` (`0.3.16`) | `434f54588` | Routes device-loss recovery through `GraphicsSession` (`GPUI_WINDOWS_D3D11` / `#[cfg(feature = "d3d11")]` stubs in `graphics.rs`) while retaining backoff retries, `VsyncGeneration` checks, and `FRAME_GATE.forget`; keeps `layout_bidi_runs`, RTL `PlacedRun` normalization, and U+2028/U+2029 -> U+200B substitution without splitting on top of `direct_write.rs`'s `tab_intervals` / `ShapedGlyphs`, and adapts `rtl_runs_are_laid_out_in_visual_order` to UAX #9 P2/P3 base direction (`"שלום abc"`) and per-run mixed-direction tab stops (`"a\tאב\tb"`). **Not runtime-tested on this macOS host.** |
 | `gpui-pre-wgpu` (`0.3.16`) | `fc2ff63ed` | `wgpu_atlas.rs` adopts `AtlasBackend::insert(..., is_image)`, `is_dedicated_size` (`> 512 px`), and `take_dropped_textures` / `schedule_reclaim_poll`, keeping 512² `small_image` packing, direct `queue.write_texture` uploads, and oversized video texture spares; `wgpu_renderer.rs` updates `render_path`, `build_subpixel_pipeline`, and `record_frame` (`queries: None`). **Not runtime-tested on this macOS host.** |
 | `gpui-base` (`0.13.0`) | `6efda01a5` | Drops Quill's macOS `ctrl-f`/`ctrl-b`/`ctrl-h`/`ctrl-k` patch in `input/base/state.rs` (upstreamed in gpui-kit #4355), keeping `ctrl-n`/`ctrl-p`/`ctrl-d` and FreeBSD bindings plus `undo_group_interval`. Retains UAX #29 RTL word segmentation with `0.13.0`'s end-of-text fallback, keeps `LineWindow`/bidi wrapping alongside inlay hints, and integrates `ScrollKey` / `paint_scroll_claim` with `WheelGlider`. |
 | `gpui-component` (`0.13.0`) | `b02a87c3f` | Drops Quill's keyboard-only focus-ring patch in `button.rs` (upstreamed in #4294 via `is_focus_visible`), custom `last_dialog_id`/`close_dialog_by_id` in `root.rs`/`window_ext.rs` (upstreamed in #4297), and `system_font`/`mono_font` resolve-vs-enumerate patches (upstreamed in #4354), keeping only `installed_font_names` / `prefetch_installed_font_names`. Adopts `PopoverSurface` alongside `.popover_style(window, cx)`, `ItemsHeight`/`MenuSide`/`DatePickerState::dismiss`, `PopupMenu`'s `side`, and keeps `TabBar`'s jump counter, jitter threshold, and external indicator patches. |
@@ -174,11 +174,13 @@ Host environment: macOS (`aarch64-apple-darwin`, `x86_64-pc-windows-msvc`, and
 `x86_64-unknown-linux-gnu` rustup targets installed; all Windows/Linux vendored
 `.rs` files syntax-checked cleanly via `rustfmt --edition 2024 --emit stdout`
 after fixing stray delimiter typos in `third_party/gpui-pre-d3d11/src/directx_atlas.rs`
-and `third_party/gpui-pre-wgpu/src/wgpu_atlas.rs`, restoring `is_line_separator`
-in `third_party/gpui-pre-windows/src/direct_write.rs` and fixing `self.0` ->
-`self.inner` in `third_party/gpui-pre-windows/src/window.rs`, and
-`cargo check --locked -p quill-text-conformance --tests` passed for both
-`x86_64-pc-windows-msvc` — checking `gpui-pre-windows` — and
+and `third_party/gpui-pre-wgpu/src/wgpu_atlas.rs`, removing the accidental
+`is_line_separator` split and adapting `rtl_runs_are_laid_out_in_visual_order`
+in `third_party/gpui-pre-windows/src/direct_write.rs`, and fixing `self.0` ->
+`self.inner` in `third_party/gpui-pre-windows/src/window.rs`; and
+`cargo check --locked -p gpui-pre-windows -p quill-text-conformance --lib --tests`
+passed for `x86_64-pc-windows-msvc` as did
+`cargo check --locked -p quill-text-conformance --tests` for
 `x86_64-unknown-linux-gnu` — checking `gpui-pre-wgpu`. Full cross-target
 builds of `quill` from macOS stop on native host-tool build scripts — `llvm-rc`
 in `third_party/gpui-pre/build.rs` and `x86_64-linux-gnu-gcc` in `wayland-backend` —

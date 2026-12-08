@@ -19,11 +19,15 @@ re-exports `gpui_d3d11::hdr_output` under `#[cfg(feature = "d3d11")]`,
 `D3D11Session` device-loss helpers and snapshot/`render_to_image` methods, and
 `src/platform.rs` / `src/events.rs` route device-loss recovery through
 `GraphicsSession` while keeping Quill's backoff retries, `VsyncGeneration`
-checks, and `unregister_window` (`FRAME_GATE.forget`). In `src/direct_write.rs`,
-upstream added `tab_intervals`, `is_line_separator` splitting, O(1)
-`StringIndexConverter`, `glyph_utf16_start_indices`, and `ShapedGlyphs`; Quill
-keeps `layout_bidi_runs` (`visual_runs`), RTL `PlacedRun` normalization,
-and the Hebrew tab test cases.
+checks, and `unregister_window` (`FRAME_GATE.forget`). In `src/direct_write.rs`, upstream added `tab_intervals`, `is_line_separator`
+splitting, O(1) `StringIndexConverter`, `glyph_utf16_start_indices`,
+`ShapedGlyphs`, and `rtl_runs_are_laid_out_in_visual_order`. Quill keeps
+`layout_bidi_runs` (`visual_runs`), RTL `PlacedRun` normalization, U+2028/U+2029
+-> U+200B substitution without splitting (so a line keeps one UAX #9 base
+direction across separators for `crates/text-conformance`), and the Hebrew tab
+test cases, and adapts `rtl_runs_are_laid_out_in_visual_order` to Quill's UAX #9
+P2/P3 first-strong base direction (`"שלום abc"`) and per-run mixed-direction tab
+stops (`"a\tאב\tb"`).
 
 0.3.15 note: upstream reports a cloaked window (another virtual desktop, a
 hidden tab) as not presentable (`is_window_presentable`, a
