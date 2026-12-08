@@ -40,7 +40,8 @@ use gpui_kit::{
     A11yCallbacks, Action, ActivationPolicy, ActivityGuard, AnyWindowHandle, AppLifecyclePhase,
     BackgroundExecutor, Bounds, Capslock, ClipboardItem, ClipboardReadError, CursorStyle,
     Decorations, DispatchEventResult, ExternalDragPayload, ForegroundExecutor, GpuSpecs,
-    GraphicalEnvironment, Keymap, Menu, MenuItem, Modifiers, OwnedMenu, PathPromptOptions, Pixels,
+    GraphicalEnvironment, KeybindingKeystroke, Keymap, Menu, MenuItem, Modifiers, OwnedMenu,
+    PathPromptOptions, Pixels,
     Platform, PlatformAtlas, PlatformDisplay, PlatformGestures, PlatformInfo, PlatformInput,
     PlatformInputHandler, PlatformKeyboardLayout, PlatformKeyboardMapper, PlatformTextSystem,
     PlatformWindow, Point, PromptButton, PromptLevel, RequestFrameOptions, ResizeEdge, Scene,
@@ -770,6 +771,12 @@ impl PlatformWindow for ZoomWindow {
     }
     fn set_document_path(&self, path: Option<&Path>) {
         self.inner.set_document_path(path)
+    }
+    fn can_preview_files(&self) -> bool {
+        self.inner.can_preview_files()
+    }
+    fn preview_file(&self, path: &Path, dismiss_keystrokes: Vec<KeybindingKeystroke>) {
+        self.inner.preview_file(path, dismiss_keystrokes)
     }
     fn toggle_simple_fullscreen(&self) {
         self.inner.toggle_simple_fullscreen()
