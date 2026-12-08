@@ -10,10 +10,10 @@ use crate::{
 #[cfg(any(test, feature = "test-support"))]
 use crate::{DisplayId, NoopTextSystem, PathPromptOptions};
 use anyhow::Result;
-#[cfg(any(test, feature = "test-support"))]
-use collections::VecDeque;
 use futures::channel::oneshot;
 use parking_lot::Mutex;
+#[cfg(any(test, feature = "test-support"))]
+use std::collections::VecDeque;
 use std::{
     cell::{Cell, RefCell},
     path::{Path, PathBuf},
@@ -44,6 +44,7 @@ pub(crate) struct TestPlatform {
     pub(crate) prompts: RefCell<TestPrompts>,
     screen_capture_sources: RefCell<Vec<TestScreenCaptureSource>>,
     pub opened_url: RefCell<Option<String>>,
+    pub opened_path: RefCell<Option<PathBuf>>,
     pub(crate) system_notifications: RefCell<TestSystemNotifications>,
     pub text_system: Arc<dyn PlatformTextSystem>,
     pub expect_restart:
@@ -56,7 +57,6 @@ pub(crate) struct TestPlatform {
     weak: Weak<Self>,
     menus: RefCell<Vec<OwnedMenu>>,
     pub(crate) app_lifecycle_callback: RefCell<Option<Box<dyn FnMut(AppLifecyclePhase)>>>,
-    pub(crate) quit_request_callback: RefCell<Option<Box<dyn FnMut() -> crate::QuitAnswer>>>,
     pub(crate) memory_warning_callback: RefCell<Option<Box<dyn FnMut()>>>,
 }
 
@@ -261,12 +261,12 @@ impl TestPlatform {
             idle_sleep_prevention_fails: Cell::new(false),
             weak: weak.clone(),
             opened_url: Default::default(),
+            opened_path: Default::default(),
             system_notifications: Default::default(),
             text_system,
             headless_renderer_factory,
             menus: Default::default(),
             app_lifecycle_callback: Default::default(),
-            quit_request_callback: Default::default(),
             memory_warning_callback: Default::default(),
         })
     }
@@ -696,10 +696,6 @@ impl Platform for TestPlatform {
 
     fn on_quit(&self, _callback: Box<dyn FnMut() -> bool>) {}
 
-    fn on_quit_request(&self, callback: Box<dyn FnMut() -> crate::QuitAnswer>) {
-        *self.quit_request_callback.borrow_mut() = Some(callback);
-    }
-
     fn on_reopen(&self, _callback: Box<dyn FnMut()>) {
         unimplemented!()
     }
@@ -838,11 +834,11 @@ impl Platform for TestPlatform {
     }
 
     fn register_url_scheme(&self, _: &str) -> Task<anyhow::Result<()>> {
-        unimplemented!()
+        Task::ready(Ok(()))
     }
 
-    fn open_with_system(&self, _path: &Path) {
-        unimplemented!()
+    fn open_with_system(&self, path: &Path) {
+        *self.opened_path.borrow_mut() = Some(path.to_path_buf());
     }
 }
 

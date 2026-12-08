@@ -1,5 +1,3 @@
-// Modified by the Quill project (2026) from gpui-pre 0.3.10 (Apache-2.0):
-// `ShapedLine` keeps one decoration run inline. See third_party/gpui-pre/QUILL-CHANGES.md.
 use crate::{
     App, Bounds, DevicePixels, Half, Hsla, LineLayout, Pixels, Point, RenderGlyphParams, Result,
     SharedString, StrikethroughStyle, TextAlign, UnderlineStyle, Window, WrapBoundary,
@@ -48,12 +46,8 @@ pub struct ShapedLine {
     pub(crate) layout: Arc<LineLayout>,
     /// The text that was shaped for this line.
     pub text: SharedString,
-    pub(crate) decoration_runs: DecorationRuns,
+    pub(crate) decoration_runs: SmallVec<[DecorationRun; 32]>,
 }
-
-/// QUILL: one run inline. Thirty-two made every `ShapedLine` 3 KB, nearly
-/// all of it empty, and laid-out paragraphs keep one per visual run.
-pub(crate) type DecorationRuns = SmallVec<[DecorationRun; 1]>;
 
 impl ShapedLine {
     /// Returns a forward-only cursor for this shaped line.
@@ -549,43 +543,6 @@ fn paint_line(
         &mut Window,
     ),
 ) -> Result<()> {
-    // QUILL: right-to-left glyphs come in falling byte order, which the forward walk
-    // below cannot follow (super::bidi_paint).
-    if !super::glyphs_in_byte_order(layout) {
-        return window.paint_layer(|window| {
-            if wrap_boundaries.is_empty() {
-                return paint_unordered_line(
-                    origin,
-                    layout,
-                    line_height,
-                    align,
-                    align_width,
-                    decoration_runs,
-                    window,
-                    cx,
-                    paint_underline,
-                );
-            }
-            // A wrapped line holding right-to-left text: each row on its own.
-            for (row_ix, row) in super::wrapped_rows(layout, wrap_boundaries)
-                .iter()
-                .enumerate()
-            {
-                paint_unordered_line(
-                    point(origin.x, origin.y + line_height * row_ix as f32),
-                    row,
-                    line_height,
-                    align,
-                    align_width,
-                    decoration_runs,
-                    window,
-                    cx,
-                    paint_underline,
-                )?;
-            }
-            Ok(())
-        });
-    }
     window.paint_layer(|window| {
         let padding_top = (line_height - layout.ascent - layout.descent) / 2.;
         let baseline_offset = point(px(0.), padding_top + layout.ascent);
@@ -608,14 +565,17 @@ fn paint_line(
             ),
             origin.y,
         );
-        let mut prev_glyph_position = Point::default();
+        // Each glyph is placed from an anchor, not by adding up the steps from the start of
+        // the line: in f32 the sum drifts by whole pixels over thousands of glyphs.
+        let mut anchor_x = glyph_origin.x;
+        let mut anchor_position = px(0.);
         let mut max_glyph_size = size(px(0.), px(0.));
         let mut first_glyph_x = origin.x;
         for (run_ix, run) in layout.runs.iter().enumerate() {
             max_glyph_size = text_system.bounding_box(run.font_id, layout.font_size).size;
 
             for (glyph_ix, glyph) in run.glyphs.iter().enumerate() {
-                glyph_origin.x += glyph.position.x - prev_glyph_position.x;
+                glyph_origin.x = anchor_x + (glyph.position.x - anchor_position);
                 if glyph_ix == 0 && run_ix == 0 {
                     first_glyph_x = glyph_origin.x;
                 }
@@ -670,8 +630,9 @@ fn paint_line(
                         wraps.peek(),
                     );
                     glyph_origin.y += line_height;
+                    anchor_x = glyph_origin.x;
+                    anchor_position = glyph.position.x;
                 }
-                prev_glyph_position = glyph.position;
 
                 let mut finished_underline: Option<(Point<Pixels>, UnderlineStyle, Range<usize>)> =
                     None;
@@ -849,41 +810,6 @@ fn paint_line_background(
     window: &mut Window,
     cx: &mut App,
 ) -> Result<()> {
-    if !super::glyphs_in_byte_order(layout) {
-        return window.paint_layer(|window| {
-            let rows = if wrap_boundaries.is_empty() {
-                Vec::new()
-            } else {
-                super::wrapped_rows(layout, wrap_boundaries)
-            };
-            let rows: Vec<&LineLayout> = if rows.is_empty() {
-                vec![layout]
-            } else {
-                rows.iter().collect()
-            };
-            for (row_ix, row) in rows.into_iter().enumerate() {
-                let row_y = origin.y + line_height * row_ix as f32;
-                let line_x = aligned_origin_x(
-                    origin,
-                    align_width.unwrap_or(row.width),
-                    px(0.0),
-                    &align,
-                    row,
-                    None,
-                );
-                for span in super::DecorationPlan::new(row, decoration_runs).backgrounds {
-                    window.paint_quad(fill(
-                        Bounds {
-                            origin: point(line_x + span.start, row_y),
-                            size: size(span.end - span.start, line_height),
-                        },
-                        span.style,
-                    ));
-                }
-            }
-            Ok(())
-        });
-    }
     window.paint_layer(|window| {
         let mut decoration_runs = decoration_runs.iter();
         let mut wraps = wrap_boundaries.iter().peekable();
@@ -901,13 +827,16 @@ fn paint_line_background(
             ),
             origin.y,
         );
-        let mut prev_glyph_position = Point::default();
+        // Each glyph is placed from an anchor, not by adding up the steps from the start of
+        // the line: in f32 the sum drifts by whole pixels over thousands of glyphs.
+        let mut anchor_x = glyph_origin.x;
+        let mut anchor_position = px(0.);
         let mut max_glyph_size = size(px(0.), px(0.));
         for (run_ix, run) in layout.runs.iter().enumerate() {
             max_glyph_size = text_system.bounding_box(run.font_id, layout.font_size).size;
 
             for (glyph_ix, glyph) in run.glyphs.iter().enumerate() {
-                glyph_origin.x += glyph.position.x - prev_glyph_position.x;
+                glyph_origin.x = anchor_x + (glyph.position.x - anchor_position);
 
                 if wraps.peek() == Some(&&WrapBoundary { run_ix, glyph_ix }) {
                     wraps.next();
@@ -940,8 +869,9 @@ fn paint_line_background(
                         wraps.peek(),
                     );
                     glyph_origin.y += line_height;
+                    anchor_x = glyph_origin.x;
+                    anchor_position = glyph.position.x;
                 }
-                prev_glyph_position = glyph.position;
 
                 let mut finished_background: Option<(Point<Pixels>, Hsla)> = None;
                 if glyph.index >= run_end {
@@ -1015,97 +945,6 @@ fn paint_line_background(
     })
 }
 
-/// QUILL: paints a one-row line whose glyphs are not in byte order, each glyph in the
-/// color of the decoration run that holds it (super::bidi_paint).
-#[allow(clippy::too_many_arguments)]
-fn paint_unordered_line(
-    origin: Point<Pixels>,
-    layout: &LineLayout,
-    line_height: Pixels,
-    align: TextAlign,
-    align_width: Option<Pixels>,
-    decoration_runs: &[DecorationRun],
-    window: &mut Window,
-    cx: &mut App,
-    paint_underline: &mut dyn FnMut(
-        Range<usize>,
-        Point<Pixels>,
-        Pixels,
-        &UnderlineStyle,
-        &mut Window,
-    ),
-) -> Result<()> {
-    let padding_top = (line_height - layout.ascent - layout.descent) / 2.;
-    let baseline_offset = point(px(0.), padding_top + layout.ascent);
-    let line_x = aligned_origin_x(
-        origin,
-        align_width.unwrap_or(layout.width),
-        px(0.0),
-        &align,
-        layout,
-        None,
-    );
-    let plan = super::DecorationPlan::new(layout, decoration_runs);
-    let text_system = cx.text_system().clone();
-    let content_mask = window.content_mask();
-    for planned in &plan.glyphs {
-        let Some(run) = layout.runs.get(planned.run) else {
-            continue;
-        };
-        let Some(glyph) = run.glyphs.get(planned.glyph) else {
-            continue;
-        };
-        let color = planned
-            .decoration
-            .and_then(|ix| decoration_runs.get(ix))
-            .map_or_else(black, |run| run.color);
-        let glyph_origin = point(line_x + glyph.position.x, origin.y);
-        let max_glyph_bounds = Bounds {
-            origin: glyph_origin,
-            size: text_system.bounding_box(run.font_id, layout.font_size).size,
-        };
-        if !max_glyph_bounds.intersects(&content_mask.bounds) {
-            continue;
-        }
-        let vertical_offset = point(px(0.0), glyph.position.y);
-        if glyph.is_emoji {
-            window.paint_emoji(
-                glyph_origin + baseline_offset + vertical_offset,
-                run.font_id,
-                glyph.id,
-                layout.font_size,
-            )?;
-        } else {
-            window.paint_glyph(
-                glyph_origin + baseline_offset + vertical_offset,
-                run.font_id,
-                glyph.id,
-                layout.font_size,
-                color,
-            )?;
-        }
-    }
-    let underline_y = origin.y + underline_y_offset(line_height, layout.ascent, layout.descent);
-    for span in &plan.underlines {
-        paint_underline(
-            span.text.clone(),
-            point(line_x + span.start, underline_y),
-            span.end - span.start,
-            &span.style,
-            window,
-        );
-    }
-    let strikethrough_y = origin.y + ((layout.ascent * 0.5) + baseline_offset.y) * 0.5;
-    for span in &plan.strikethroughs {
-        window.paint_strikethrough(
-            point(line_x + span.start, strikethrough_y),
-            span.end - span.start,
-            &span.style,
-        );
-    }
-    Ok(())
-}
-
 fn aligned_origin_x(
     origin: Point<Pixels>,
     align_width: Pixels,
@@ -1133,8 +972,8 @@ fn aligned_origin_x(
 mod tests {
     use super::*;
     use crate::{
-        AppContext as _, Context, FontId, GlyphId, IntoElement, Render, ShapedGlyph, ShapedRun,
-        Styled, TestAppContext, TextRun, Underline, canvas, font, hsla,
+        AppContext as _, Context, FontId, GlyphId, IntoElement, Render, ShapedGlyph, ShapedGlyphs,
+        ShapedRun, Styled, TestAppContext, TextRun, Underline, canvas, font, hsla,
     };
     use std::rc::Rc;
 
@@ -1146,7 +985,7 @@ mod tests {
         width: f32,
         decorations: &[DecorationRun],
     ) -> ShapedLine {
-        let shaped_glyphs: Vec<ShapedGlyph> = glyphs
+        let shaped_glyphs = glyphs
             .iter()
             .map(|&(index, x)| ShapedGlyph {
                 id: GlyphId(0),
@@ -1549,7 +1388,7 @@ mod tests {
                 runs: vec![
                     ShapedRun {
                         font_id: FontId(0),
-                        glyphs: vec![
+                        glyphs: ShapedGlyphs::from_vec(vec![
                             ShapedGlyph {
                                 id: GlyphId(0),
                                 position: point(px(0.0), px(0.0)),
@@ -1568,11 +1407,11 @@ mod tests {
                                 index: 2,
                                 is_emoji: false,
                             },
-                        ],
+                        ]),
                     },
                     ShapedRun {
                         font_id: FontId(1),
-                        glyphs: vec![
+                        glyphs: ShapedGlyphs::from_vec(vec![
                             ShapedGlyph {
                                 id: GlyphId(0),
                                 position: point(px(30.0), px(0.0)),
@@ -1591,7 +1430,7 @@ mod tests {
                                 index: 5,
                                 is_emoji: false,
                             },
-                        ],
+                        ]),
                     },
                 ],
                 len: 6,
@@ -1752,14 +1591,19 @@ mod tests {
             None,
         );
         line.decoration_runs = SmallVec::from(decorations.to_vec());
+        with_glyph_advance(line, if zero_advance { px(0.) } else { px(8.) })
+    }
+
+    fn with_glyph_advance(mut line: ShapedLine, advance: Pixels) -> ShapedLine {
         let layout = &line.layout;
         let mut runs = layout.runs.clone();
-        let advance = if zero_advance { px(0.) } else { px(8.) };
-        let mut width = px(0.);
-        for glyph in runs.iter_mut().flat_map(|run| &mut run.glyphs) {
-            glyph.position.x = width;
-            width += advance;
+        // Multiplied, not summed, like the shaper positions glyphs exactly.
+        let mut glyph_count = 0;
+        for position in runs.iter_mut().flat_map(|run| run.glyphs.positions_mut()) {
+            position.x = advance * glyph_count as f32;
+            glyph_count += 1;
         }
+        let width = advance * glyph_count as f32;
         line.layout = Arc::new(LineLayout {
             font_size: layout.font_size,
             width,
@@ -1784,6 +1628,51 @@ mod tests {
         }
     }
 
+    #[gpui::test]
+    fn test_underline_stays_on_its_glyph_on_long_lines(cx: &mut TestAppContext) {
+        const GLYPHS: usize = 20_000;
+        let advance = px(8.1);
+        // Scrolled far right, where an f32 steps by 1/64 px: summing the glyph steps drifts.
+        let origin = point(px(100_000.), px(0.));
+        test_underline_handler_at_scales(cx, move |window, cx| {
+            let style = UnderlineStyle {
+                thickness: px(1.),
+                color: Some(black()),
+                wavy: false,
+            };
+            let plain = DecorationRun {
+                len: GLYPHS as u32 - 1,
+                color: black(),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            let underlined = DecorationRun {
+                len: 1,
+                underline: Some(style),
+                ..plain
+            };
+            let line =
+                underline_test_line(&"a".repeat(GLYPHS), &[plain, underlined], false, window);
+            let line = with_glyph_advance(line, advance);
+            let last_glyph_x = line.layout.runs[0].glyphs[GLYPHS - 1].position.x;
+
+            let mut underline_x = None;
+            line.paint_with_underline_handler(
+                origin,
+                px(20.),
+                TextAlign::Left,
+                None,
+                window,
+                cx,
+                |_, start, _, _, _| underline_x = Some(start.x),
+            )
+            .unwrap();
+
+            assert_eq!(underline_x, Some(origin.x + last_glyph_x));
+        });
+    }
+
     #[test]
     fn test_cursor_preserves_shaping_metadata_across_runs() {
         let line = ShapedLine {
@@ -1795,7 +1684,7 @@ mod tests {
                 runs: vec![
                     ShapedRun {
                         font_id: FontId(3),
-                        glyphs: vec![
+                        glyphs: ShapedGlyphs::from_vec(vec![
                             ShapedGlyph {
                                 id: GlyphId(11),
                                 position: point(px(0.0), px(1.0)),
@@ -1814,11 +1703,11 @@ mod tests {
                                 index: 1,
                                 is_emoji: false,
                             },
-                        ],
+                        ]),
                     },
                     ShapedRun {
                         font_id: FontId(8),
-                        glyphs: vec![
+                        glyphs: ShapedGlyphs::from_vec(vec![
                             ShapedGlyph {
                                 id: GlyphId(21),
                                 position: point(px(25.0), px(1.0)),
@@ -1831,7 +1720,7 @@ mod tests {
                                 index: 7,
                                 is_emoji: false,
                             },
-                        ],
+                        ]),
                     },
                 ],
                 len: 10,
@@ -1869,6 +1758,55 @@ mod tests {
             final_part.runs[0].glyphs[0].position,
             point(px(0.0), px(1.0))
         );
+    }
+
+    #[test]
+    fn test_split_at_descending_glyph_indices() {
+        // A right-to-left run is shaped in visual order, so its byte indices descend.
+        let line = make_shaped_line(
+            "abcdef",
+            &[
+                (5, 0.0),
+                (4, 10.0),
+                (3, 20.0),
+                (2, 30.0),
+                (1, 40.0),
+                (0, 50.0),
+            ],
+            60.0,
+            &[],
+        );
+
+        for split in 0..=6 {
+            let (left, right) = line.split_at(split);
+
+            let left_indices: Vec<usize> = left
+                .runs
+                .iter()
+                .flat_map(|run| run.glyphs.iter().map(|glyph| glyph.index))
+                .collect();
+            let right_indices: Vec<usize> = right
+                .runs
+                .iter()
+                .flat_map(|run| run.glyphs.iter().map(|glyph| glyph.index))
+                .collect();
+
+            assert!(
+                left_indices.iter().all(|index| *index < split),
+                "left glyphs must precede split={split}: {left_indices:?}"
+            );
+            assert!(
+                right_indices.iter().all(|index| *index < 6 - split),
+                "right glyphs must be rebased below {} at split={split}: {right_indices:?}",
+                6 - split
+            );
+            assert_eq!(
+                left_indices.len() + right_indices.len(),
+                6,
+                "every glyph must land in exactly one half at split={split}"
+            );
+            assert_eq!(left.width() + right.width(), line.width());
+        }
     }
 
     #[test]

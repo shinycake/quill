@@ -7,12 +7,11 @@ use std::{
 use crate::{
     AbsoluteLength, App, Background, BackgroundTag, BorderStyle, Bounds, ContentMask, Corners,
     CornersRefinement, CursorStyle, DefiniteLength, DevicePixels, Edges, EdgesRefinement, Font,
-    FontFallbacks, FontFeatures, FontStyle, FontWeight, GridLocation, Hsla, Length, LensStyle,
-    Pixels, Point,
+    FontFallbacks, FontFeatures, FontStyle, FontWeight, GridLocation, Hsla, Length, Pixels, Point,
     PointRefinement, Rgba, SharedString, Size, SizeRefinement, Styled, TextRun, Window, black, phi,
     point, px, quad, rems, size,
 };
-use collections::HashSet;
+use gpui_util::collections::FxHashSet;
 use refineable::Refineable;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -291,17 +290,6 @@ pub struct Style {
 
     /// Box shadow of the element
     pub box_shadow: Vec<BoxShadow>,
-
-    /// QUILL (backdrop glass): a slab of glass under the element's fill,
-    /// drawn from what the window painted behind it
-    /// (`Window::paint_backdrop_lens` with the element's bounds and corner
-    /// radius). Boxed: every `Div` carries a style, and builders keep
-    /// several on the stack. See third_party/gpui-pre/QUILL-CHANGES.md.
-    pub backdrop_glass: Option<Box<LensStyle>>,
-
-    /// QUILL (rounded content masks): what this element's children are
-    /// clipped to. See [`ContentClip`] and third_party/gpui-pre/QUILL-CHANGES.md.
-    pub content_clip: ContentClip,
 
     /// The text style of this element
     #[refineable]
@@ -652,9 +640,6 @@ impl Style {
         bounds: Bounds<Pixels>,
         rem_size: Pixels,
     ) -> Option<ContentMask<Pixels>> {
-        if self.content_clip == ContentClip::Rounded {
-            return Some(self.rounded_clip_mask(bounds, rem_size));
-        }
         match self.overflow {
             Point {
                 x: Overflow::Visible,
@@ -694,7 +679,7 @@ impl Style {
                     (false, false) => Bounds::from_corners(min, max),
                 };
 
-                Some(ContentMask::rect(bounds))
+                Some(ContentMask { bounds })
             }
         }
     }
@@ -724,10 +709,6 @@ impl Style {
             .clamp_radii_for_quad_size(bounds.size);
 
         window.paint_drop_shadows(bounds, corner_radii, &self.box_shadow);
-
-        if let Some(lens) = &self.backdrop_glass {
-            window.paint_backdrop_lens(bounds, corner_radii.top_left, lens);
-        }
 
         let background_color = self.background.as_ref().and_then(Fill::color);
         if background_color.is_some_and(|color| !color.is_transparent()) {
@@ -780,32 +761,6 @@ impl Style {
         }
     }
 
-    /// QUILL: the mask of [`ContentClip::Rounded`]: the element's bounds
-    /// inside a visible border, with its corner radii less the border.
-    fn rounded_clip_mask(&self, bounds: Bounds<Pixels>, rem_size: Pixels) -> ContentMask<Pixels> {
-        let radii = self
-            .corner_radii
-            .to_pixels(rem_size)
-            .clamp_radii_for_quad_size(bounds.size);
-        if !self.is_border_visible() {
-            return ContentMask::rounded(bounds, radii);
-        }
-        let border = self.border_widths.to_pixels(rem_size);
-        let min = point(bounds.left() + border.left, bounds.top() + border.top);
-        let max = point(
-            (bounds.right() - border.right).max(min.x),
-            (bounds.bottom() - border.bottom).max(min.y),
-        );
-        let less = |radius: Pixels, a: Pixels, b: Pixels| (radius - a.max(b)).max(px(0.0));
-        let inner = Corners {
-            top_left: less(radii.top_left, border.left, border.top),
-            top_right: less(radii.top_right, border.right, border.top),
-            bottom_right: less(radii.bottom_right, border.right, border.bottom),
-            bottom_left: less(radii.bottom_left, border.left, border.bottom),
-        };
-        ContentMask::rounded(Bounds::from_corners(min, max), inner)
-    }
-
     fn is_border_visible(&self) -> bool {
         self.border_color
             .is_some_and(|color| !color.is_transparent())
@@ -851,8 +806,6 @@ impl Default for Style {
             border_style: BorderStyle::default(),
             corner_radii: Corners::default(),
             box_shadow: Default::default(),
-            backdrop_glass: None,
-            content_clip: ContentClip::Overflow,
             text: TextStyleRefinement::default(),
             mouse_cursor: None,
             opacity: None,
@@ -1051,7 +1004,7 @@ pub fn combine_highlights(
     endpoints.sort_unstable_by_key(|(position, _, _)| *position);
     let mut endpoints = endpoints.into_iter().peekable();
 
-    let mut active_styles = HashSet::default();
+    let mut active_styles = FxHashSet::default();
     let mut ix = 0;
     iter::from_fn(move || {
         while let Some((endpoint_ix, highlight_id, is_start)) = endpoints.peek() {
@@ -1237,19 +1190,6 @@ pub enum FlexDirection {
     ColumnReverse,
 }
 
-/// QUILL (rounded content masks): what an element's children are clipped
-/// to (docs/decisions/rounded-content-masks.md).
-#[derive(Copy, Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize, JsonSchema)]
-pub enum ContentClip {
-    /// The rectangle that [`Style::overflow`] asks for, if any (GPUI's own
-    /// meaning: corner radii are not followed).
-    #[default]
-    Overflow,
-    /// The element's rounded shape, on both axes: its bounds inside a
-    /// visible border, with its corner radii (`Styled::clip_rounded`).
-    Rounded,
-}
-
 /// How children overflowing their container should affect layout
 ///
 /// In CSS the primary effect of this property is to control whether contents of a parent container that overflow that container should
@@ -1394,9 +1334,7 @@ mod tests {
 
     use super::*;
 
-    use util_macros::perf;
-
-    #[perf]
+    #[test]
     fn test_basic_highlight_style_combination() {
         let style_a = HighlightStyle::default();
         let style_b = HighlightStyle::default();
@@ -1481,7 +1419,7 @@ mod tests {
         );
     }
 
-    #[perf]
+    #[test]
     fn test_combine_highlights() {
         assert_eq!(
             combine_highlights(
@@ -1570,7 +1508,7 @@ mod tests {
         );
     }
 
-    #[perf]
+    #[test]
     fn test_text_style_refinement() {
         let mut style = Style::default();
         style.refine(&StyleRefinement::default().text_size(px(20.0)));

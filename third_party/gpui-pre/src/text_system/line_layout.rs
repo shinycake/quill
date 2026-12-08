@@ -1,10 +1,11 @@
 use crate::{FontId, GlyphId, Pixels, PlatformTextSystem, Point, SharedString, Size, point, px};
-use collections::{FxHashMap, FxHashSet};
+use gpui_util::collections::{FxHashMap, FxHashSet};
 use itertools::Itertools;
 use smallvec::SmallVec;
 use std::{
     borrow::Borrow,
     cell::RefCell,
+    cmp,
     hash::{Hash, Hasher},
     ops::Range,
     sync::{
@@ -38,7 +39,194 @@ pub struct ShapedRun {
     /// The font id for this run
     pub font_id: FontId,
     /// The glyphs that make up this run
-    pub glyphs: Vec<ShapedGlyph>,
+    pub glyphs: ShapedGlyphs,
+}
+
+/// Glyphs in paint order, with the order of their source byte indices recorded.
+#[derive(Clone, Debug, Default)]
+pub struct ShapedGlyphs {
+    glyphs: Vec<ShapedGlyph>,
+    order: GlyphIndexOrder,
+}
+
+/// Order of source byte indices when visiting glyphs in paint order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum GlyphIndexOrder {
+    /// The sequence is empty or all indices are equal.
+    #[default]
+    Constant,
+    /// Indices never decrease, and at least one pair increases.
+    Ascending,
+    /// Indices never increase, and at least one pair decreases.
+    Descending,
+    /// Indices both increase and decrease.
+    Unordered,
+}
+
+impl GlyphIndexOrder {
+    fn between(first: usize, second: usize) -> Self {
+        match first.cmp(&second) {
+            cmp::Ordering::Less => Self::Ascending,
+            cmp::Ordering::Equal => Self::Constant,
+            cmp::Ordering::Greater => Self::Descending,
+        }
+    }
+
+    fn combine(self, other: Self) -> Self {
+        use GlyphIndexOrder::{Ascending, Constant, Descending, Unordered};
+        match (self, other) {
+            (Constant, order) | (order, Constant) => order,
+            (Ascending, Ascending) => Ascending,
+            (Descending, Descending) => Descending,
+            (Ascending, Descending | Unordered)
+            | (Descending, Ascending | Unordered)
+            | (Unordered, Ascending | Descending | Unordered) => Unordered,
+        }
+    }
+}
+
+impl ShapedGlyphs {
+    /// Reuse a glyph buffer, scanning its indices in paint order to classify their order.
+    pub fn from_vec(glyphs: Vec<ShapedGlyph>) -> Self {
+        let mut order = GlyphIndexOrder::Constant;
+        for pair in glyphs.windows(2) {
+            order = order.combine(GlyphIndexOrder::between(pair[0].index, pair[1].index));
+            if order == GlyphIndexOrder::Unordered {
+                break;
+            }
+        }
+        Self { glyphs, order }
+    }
+
+    /// Create an empty sequence with room for at least `capacity` glyphs.
+    pub fn with_capacity(capacity: usize) -> Self {
+        Self {
+            glyphs: Vec::with_capacity(capacity),
+            order: GlyphIndexOrder::Constant,
+        }
+    }
+
+    /// Recover the glyph buffer for edits that may change its order.
+    pub fn into_vec(self) -> Vec<ShapedGlyph> {
+        self.glyphs
+    }
+
+    pub(crate) fn positions_mut(&mut self) -> impl Iterator<Item = &mut Point<Pixels>> {
+        self.glyphs.iter_mut().map(|glyph| &mut glyph.position)
+    }
+
+    /// Append a glyph in paint order.
+    pub fn push(&mut self, glyph: ShapedGlyph) {
+        if let Some(last) = self.last() {
+            self.order = self
+                .order
+                .combine(GlyphIndexOrder::between(last.index, glyph.index));
+        }
+        self.glyphs.push(glyph);
+    }
+
+    /// Move another sequence of glyphs onto the end of this one.
+    pub fn append(&mut self, other: &mut Self) {
+        if let (Some(last), Some(first)) = (self.last(), other.first()) {
+            self.order = self
+                .order
+                .combine(GlyphIndexOrder::between(last.index, first.index));
+        }
+        self.order = self.order.combine(std::mem::take(&mut other.order));
+        self.glyphs.append(&mut other.glyphs);
+    }
+
+    /// Move a segment's glyphs into the coordinate space of its containing line.
+    pub fn translate(&mut self, text_offset: usize, x_offset: Pixels) {
+        for glyph in &mut self.glyphs {
+            glyph.index += text_offset;
+            glyph.position.x += x_offset;
+        }
+    }
+
+    fn split_at_index(&self, byte_index: usize, x_offset: Pixels) -> (Self, Self) {
+        let rebase = |glyph: &ShapedGlyph| ShapedGlyph {
+            index: glyph.index - byte_index,
+            position: point(glyph.position.x - x_offset, glyph.position.y),
+            ..*glyph
+        };
+        let (left, right) = match self.order {
+            GlyphIndexOrder::Constant | GlyphIndexOrder::Ascending => {
+                self.split_at(self.partition_point(|glyph| glyph.index < byte_index))
+            }
+            GlyphIndexOrder::Descending => {
+                let (right, left) =
+                    self.split_at(self.partition_point(|glyph| glyph.index >= byte_index));
+                (left, right)
+            }
+            GlyphIndexOrder::Unordered => {
+                let mut left = Self::default();
+                let mut right = Self::default();
+                for glyph in self.iter() {
+                    if glyph.index < byte_index {
+                        left.push(glyph.clone());
+                    } else {
+                        right.push(rebase(glyph));
+                    }
+                }
+                return (left, right);
+            }
+        };
+        let order = |slice: &[ShapedGlyph]| {
+            if slice.first().map(|g| g.index) == slice.last().map(|g| g.index) {
+                GlyphIndexOrder::Constant
+            } else {
+                self.order
+            }
+        };
+        (
+            Self {
+                glyphs: left.to_vec(),
+                order: order(left),
+            },
+            Self {
+                glyphs: right.iter().map(rebase).collect(),
+                order: order(right),
+            },
+        )
+    }
+}
+
+impl std::ops::Deref for ShapedGlyphs {
+    type Target = [ShapedGlyph];
+
+    fn deref(&self) -> &Self::Target {
+        &self.glyphs
+    }
+}
+
+impl FromIterator<ShapedGlyph> for ShapedGlyphs {
+    fn from_iter<T: IntoIterator<Item = ShapedGlyph>>(iter: T) -> Self {
+        let iter = iter.into_iter();
+        let mut result = Self::with_capacity(iter.size_hint().0);
+        for glyph in iter {
+            result.push(glyph);
+        }
+        result
+    }
+}
+
+impl<'a> IntoIterator for &'a ShapedGlyphs {
+    type Item = &'a ShapedGlyph;
+    type IntoIter = std::slice::Iter<'a, ShapedGlyph>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl IntoIterator for ShapedGlyphs {
+    type Item = ShapedGlyph;
+    type IntoIter = std::vec::IntoIter<ShapedGlyph>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.glyphs.into_iter()
+    }
 }
 
 /// A single glyph, ready to paint.
@@ -57,30 +245,11 @@ pub struct ShapedGlyph {
     pub is_emoji: bool,
 }
 
-/// QUILL: one character cluster of a line, for hit testing right-to-left text.
-struct GlyphCluster {
-    /// Byte index of the character that starts the cluster.
-    index: usize,
-    /// Byte index of the next character in the text, or the line's length.
-    end: usize,
-    left: Pixels,
-    right: Pixels,
-    rtl: bool,
-}
-
 impl LineLayout {
     /// The index for the character at the given x coordinate
     pub fn index_for_x(&self, x: Pixels) -> Option<usize> {
         if x >= self.width {
             None
-        } else if let Some(clusters) = self.unordered_clusters() {
-            // QUILL: right-to-left glyphs (see `unordered_clusters`).
-            clusters
-                .iter()
-                .rev()
-                .find(|cluster| cluster.left <= x)
-                .or(clusters.first())
-                .map(|cluster| cluster.index)
         } else {
             for run in self.runs.iter().rev() {
                 for glyph in run.glyphs.iter().rev() {
@@ -96,25 +265,6 @@ impl LineLayout {
     /// closest_index_for_x returns the character boundary closest to the given x coordinate
     /// (e.g. to handle aligning up/down arrow keys)
     pub fn closest_index_for_x(&self, x: Pixels) -> usize {
-        if let Some(clusters) = self.unordered_clusters() {
-            // QUILL: the caret stop nearest to x, each cluster's leading edge being its
-            // start and its trailing edge the start of the character after it.
-            let mut best = (Pixels::MAX, self.len);
-            for cluster in &clusters {
-                let (leading, trailing) = if cluster.rtl {
-                    (cluster.right, cluster.left)
-                } else {
-                    (cluster.left, cluster.right)
-                };
-                for (edge, index) in [(leading, cluster.index), (trailing, cluster.end)] {
-                    let distance = (edge - x).abs();
-                    if distance < best.0 {
-                        best = (distance, index);
-                    }
-                }
-            }
-            return best.1;
-        }
         let mut prev_index = 0;
         let mut prev_x = px(0.);
 
@@ -145,31 +295,6 @@ impl LineLayout {
 
     /// The x position of the character at the given index
     pub fn x_for_index(&self, index: usize) -> Pixels {
-        if let Some(clusters) = self.unordered_clusters() {
-            // QUILL: the leading edge of the character at `index`, which is the right edge
-            // in right-to-left text; past the end, the trailing edge of the last character.
-            let containing = clusters
-                .iter()
-                .filter(|cluster| cluster.index <= index)
-                .max_by_key(|cluster| cluster.index);
-            return match containing {
-                Some(cluster) if index < cluster.end => {
-                    if cluster.rtl {
-                        cluster.right
-                    } else {
-                        cluster.left
-                    }
-                }
-                Some(cluster) => {
-                    if cluster.rtl {
-                        cluster.left
-                    } else {
-                        cluster.right
-                    }
-                }
-                None => self.width,
-            };
-        }
         for run in &self.runs {
             for glyph in &run.glyphs {
                 if glyph.index >= index {
@@ -178,106 +303,6 @@ impl LineLayout {
             }
         }
         self.width
-    }
-
-    /// QUILL: the line's character clusters left to right, when its glyphs are not in byte
-    /// order (right-to-left text), so the hit tests above can tell a character's leading
-    /// edge from its trailing one; `None` for byte-ordered lines, which keep the upstream
-    /// walks. A cluster reads right to left when the cluster after it on screen starts
-    /// earlier in the text (or, last on the line, the one before it starts later).
-    fn unordered_clusters(&self) -> Option<Vec<GlyphCluster>> {
-        if super::glyphs_in_byte_order(self) {
-            return None;
-        }
-        let mut starts: Vec<(Pixels, usize)> = self
-            .runs
-            .iter()
-            .flat_map(|run| &run.glyphs)
-            .map(|glyph| (glyph.position.x, glyph.index))
-            .collect();
-        starts.sort_by(|a, b| a.1.cmp(&b.1).then(f32::from(a.0).total_cmp(&f32::from(b.0))));
-        // One entry per character start, at its leftmost glyph.
-        starts.dedup_by_key(|(_, index)| *index);
-        let mut by_index: Vec<usize> = starts.iter().map(|(_, index)| *index).collect();
-        by_index.sort_unstable();
-        starts.sort_by(|a, b| f32::from(a.0).total_cmp(&f32::from(b.0)));
-        let mut clusters: Vec<GlyphCluster> = Vec::with_capacity(starts.len());
-        for (ix, &(left, index)) in starts.iter().enumerate() {
-            let right = starts
-                .get(ix + 1)
-                .map_or(self.width, |(next, _)| *next)
-                .max(left);
-            let next_start = by_index.partition_point(|&start| start <= index);
-            let end = by_index.get(next_start).copied().unwrap_or(self.len);
-            let rtl = match (starts.get(ix + 1), ix.checked_sub(1).and_then(|p| starts.get(p))) {
-                (Some((_, next)), _) => *next < index,
-                (None, Some((_, previous))) => *previous > index,
-                (None, None) => false,
-            };
-            clusters.push(GlyphCluster {
-                index,
-                end,
-                left,
-                right,
-                rtl,
-            });
-        }
-        Some(clusters)
-    }
-
-    /// QUILL: where a line whose glyphs are not in byte order (it holds right-to-left
-    /// text) breaks into rows of at most `wrap_width`: the byte offsets at which the rows
-    /// after the first start. Rows follow the text, not the screen, so the first row holds
-    /// the start of a right-to-left paragraph; upstream's walk over the glyphs on screen
-    /// put its end there. Breaks fall where UAX #14 allows them, a word too long for a row
-    /// is cut where it overflows, and spaces may hang past the row's end.
-    fn logical_row_starts(
-        &self,
-        text: &str,
-        wrap_width: Pixels,
-        max_lines: Option<usize>,
-    ) -> Vec<usize> {
-        let Some(mut clusters) = self.unordered_clusters() else {
-            return Vec::new();
-        };
-        clusters.sort_by_key(|cluster| cluster.index);
-        let breaks: Vec<usize> = LineWrapper::break_indices(text).collect();
-        let mut widths = Vec::with_capacity(clusters.len() + 1);
-        let mut total = px(0.);
-        widths.push(total);
-        for cluster in &clusters {
-            total += cluster.right - cluster.left;
-            widths.push(total);
-        }
-        let width_of = |from: usize, through: usize| {
-            widths.get(through + 1).copied().unwrap_or(total)
-                - widths.get(from).copied().unwrap_or(px(0.))
-        };
-        let mut starts = Vec::new();
-        let mut row_first = 0;
-        let mut candidate = None;
-        for (ix, cluster) in clusters.iter().enumerate() {
-            if ix > row_first && breaks.binary_search(&cluster.index).is_ok() {
-                candidate = Some(ix);
-            }
-            let blank = text
-                .get(cluster.index..)
-                .and_then(|rest| rest.chars().next())
-                .is_none_or(char::is_whitespace);
-            if blank || ix == row_first || width_of(row_first, ix) <= wrap_width {
-                continue;
-            }
-            if max_lines.is_some_and(|max| starts.len() + 1 >= max) {
-                break;
-            }
-            let cut = candidate.take().unwrap_or(ix);
-            let Some(start) = clusters.get(cut).map(|cluster| cluster.index) else {
-                break;
-            };
-            starts.push(start);
-            row_first = cut;
-        }
-        starts
     }
 
     /// The corresponding Font at the given index
@@ -307,25 +332,16 @@ impl LineLayout {
         let mut right_runs = Vec::new();
 
         for run in &self.runs {
-            let split_pos = run.glyphs.partition_point(|g| g.index < byte_index);
+            let (left_glyphs, right_glyphs) = run.glyphs.split_at_index(byte_index, x_offset);
 
-            if split_pos > 0 {
+            if !left_glyphs.is_empty() {
                 left_runs.push(ShapedRun {
                     font_id: run.font_id,
-                    glyphs: run.glyphs[..split_pos].to_vec(),
+                    glyphs: left_glyphs,
                 });
             }
 
-            if split_pos < run.glyphs.len() {
-                let right_glyphs = run.glyphs[split_pos..]
-                    .iter()
-                    .map(|g| ShapedGlyph {
-                        id: g.id,
-                        position: point(g.position.x - x_offset, g.position.y),
-                        index: g.index - byte_index,
-                        is_emoji: g.is_emoji,
-                    })
-                    .collect();
+            if !right_glyphs.is_empty() {
                 right_runs.push(ShapedRun {
                     font_id: run.font_id,
                     glyphs: right_glyphs,
@@ -554,9 +570,6 @@ impl WrappedLineLayout {
         line_height: Pixels,
         closest: bool,
     ) -> Result<usize, usize> {
-        if self.has_unordered_rows() {
-            return self.row_index_for_position(position, line_height, closest);
-        }
         let wrapped_line_ix = (position.y / line_height) as usize;
 
         let wrapped_line_start_index;
@@ -609,52 +622,8 @@ impl WrappedLineLayout {
         }
     }
 
-    /// QUILL: whether this is a wrapped line holding right-to-left text, whose rows
-    /// follow the text rather than the screen (`LineLayoutCache::layout_rows`), so the hit
-    /// tests below go row by row.
-    fn has_unordered_rows(&self) -> bool {
-        !self.wrap_boundaries.is_empty() && !super::glyphs_in_byte_order(&self.unwrapped_layout)
-    }
-
-    /// QUILL: `_index_for_position` for a line with [`Self::has_unordered_rows`].
-    fn row_index_for_position(
-        &self,
-        position: Point<Pixels>,
-        line_height: Pixels,
-        closest: bool,
-    ) -> Result<usize, usize> {
-        let rows = super::wrapped_rows(&self.unwrapped_layout, &self.wrap_boundaries);
-        let row_ix = (position.y / line_height).max(0.) as usize;
-        let Some(row) = rows.get(row_ix) else {
-            return Err(0);
-        };
-        if position.x < px(0.) {
-            Err(row.closest_index_for_x(px(0.)))
-        } else if position.x >= row.width {
-            Err(row.closest_index_for_x(row.width))
-        } else if closest {
-            Ok(row.closest_index_for_x(position.x))
-        } else {
-            row.index_for_x(position.x).ok_or(row.len)
-        }
-    }
-
     /// Returns the pixel position for the given byte index.
     pub fn position_for_index(&self, index: usize, line_height: Pixels) -> Option<Point<Pixels>> {
-        if self.has_unordered_rows() {
-            let rows = super::wrapped_rows(&self.unwrapped_layout, &self.wrap_boundaries);
-            let last = rows.len().saturating_sub(1);
-            let mut row_start = 0;
-            for (row_ix, row) in rows.iter().enumerate() {
-                if index >= row_start && (index < row.len || row_ix == last) {
-                    return (index <= self.len()).then(|| {
-                        point(row.x_for_index(index), line_height * row_ix as f32)
-                    });
-                }
-                row_start = row.len;
-            }
-            return None;
-        }
         let mut line_start_ix = 0;
         let line_end_indices = self
             .wrap_boundaries
@@ -867,28 +836,15 @@ impl LineLayoutCache {
             drop(state);
             let text = SharedString::from(text);
             let unwrapped_layout = self.layout_line::<&SharedString>(&text, font_size, runs, None);
-            let (unwrapped_layout, wrap_boundaries) = match wrap_width {
-                // QUILL: a line holding right-to-left text wraps in text order, each row
-                // laid out on its own (`logical_row_starts`, `layout_rows`).
-                Some(wrap_width) if !super::glyphs_in_byte_order(&unwrapped_layout) => {
-                    let starts =
-                        unwrapped_layout.logical_row_starts(text.as_ref(), wrap_width, max_lines);
-                    if starts.is_empty() {
-                        (unwrapped_layout, SmallVec::new())
-                    } else {
-                        self.layout_rows(text.as_ref(), font_size, runs, &starts)
-                    }
-                }
-                Some(wrap_width) => {
-                    let boundaries = unwrapped_layout.compute_wrap_boundaries(
-                        text.as_ref(),
-                        wrap_width,
-                        max_lines,
-                        &mut self.wrap_scratch.borrow_mut(),
-                    );
-                    (unwrapped_layout, boundaries)
-                }
-                None => (unwrapped_layout, SmallVec::new()),
+            let wrap_boundaries = if let Some(wrap_width) = wrap_width {
+                unwrapped_layout.compute_wrap_boundaries(
+                    text.as_ref(),
+                    wrap_width,
+                    max_lines,
+                    &mut self.wrap_scratch.borrow_mut(),
+                )
+            } else {
+                SmallVec::new()
             };
             let layout = Arc::new(WrappedLineLayout {
                 unwrapped_layout,
@@ -913,103 +869,6 @@ impl LineLayoutCache {
 
             layout
         }
-    }
-
-    /// QUILL: lays the rows of a wrapped line holding right-to-left text out one by one,
-    /// each in the paragraph's direction, and joins them into one line whose rows follow
-    /// each other left to right, with a wrap boundary at the first glyph of each row after
-    /// the first. `starts` are the byte offsets the rows after the first start at.
-    fn layout_rows(
-        &self,
-        text: &str,
-        font_size: Pixels,
-        runs: &[FontRun],
-        starts: &[usize],
-    ) -> (Arc<LineLayout>, SmallVec<[WrapBoundary; 1]>) {
-        let rtl = unicode_bidi::get_base_direction_full(text) == unicode_bidi::Direction::Rtl;
-        let mut line = LineLayout {
-            font_size,
-            len: text.len(),
-            ..Default::default()
-        };
-        let mut boundaries = SmallVec::new();
-        let mut x = px(0.);
-        let mut start = 0;
-        for end in starts.iter().copied().chain([text.len()]) {
-            let row = self.layout_row(text, start..end, font_size, runs, rtl);
-            let first_run = line.runs.len();
-            for mut run in row.runs {
-                for glyph in &mut run.glyphs {
-                    glyph.position.x += x;
-                    glyph.index += start;
-                }
-                if !run.glyphs.is_empty() {
-                    line.runs.push(run);
-                }
-            }
-            if start > 0 && line.runs.len() > first_run {
-                boundaries.push(WrapBoundary {
-                    run_ix: first_run,
-                    glyph_ix: 0,
-                });
-            }
-            if row.ascent > line.ascent {
-                line.ascent = row.ascent;
-            }
-            if row.descent > line.descent {
-                line.descent = row.descent;
-            }
-            x += row.width;
-            start = end;
-        }
-        line.width = x;
-        (Arc::new(line), boundaries)
-    }
-
-    /// One row of a wrapped line: the bytes `range` of `text` laid out in the paragraph's
-    /// direction (`rtl`) whatever character the row starts with, glyph indices relative
-    /// to the row. A row whose own first strong character reads the other way is shaped
-    /// behind a direction mark, which is then taken out again.
-    fn layout_row(
-        &self,
-        text: &str,
-        range: Range<usize>,
-        font_size: Pixels,
-        runs: &[FontRun],
-        rtl: bool,
-    ) -> LineLayout {
-        let row_text = text.get(range.clone()).unwrap_or_default();
-        let row_runs = font_runs_in(runs, range);
-        let plain = self.layout_line(row_text.to_string(), font_size, &row_runs, None);
-        let row_rtl =
-            unicode_bidi::get_base_direction_full(row_text) == unicode_bidi::Direction::Rtl;
-        if row_rtl == rtl || row_text.is_empty() {
-            return copy_layout(&plain);
-        }
-        let mark = if rtl { '\u{200F}' } else { '\u{200E}' };
-        let mark_len = mark.len_utf8();
-        let mut marked_runs = row_runs;
-        if let Some(first) = marked_runs.first_mut() {
-            first.len += mark_len;
-        }
-        let marked = self.layout_line(format!("{mark}{row_text}"), font_size, &marked_runs, None);
-        // The mark sits at the row's start edge: the right end of a right-to-left row,
-        // the left end of a left-to-right one. Whatever room it took goes.
-        let advance = (marked.width - plain.width).max(px(0.));
-        let mut row = copy_layout(&marked);
-        for run in &mut row.runs {
-            run.glyphs.retain(|glyph| glyph.index >= mark_len);
-            for glyph in &mut run.glyphs {
-                glyph.index -= mark_len;
-                if !rtl {
-                    glyph.position.x -= advance;
-                }
-            }
-        }
-        row.runs.retain(|run| !run.glyphs.is_empty());
-        row.width = marked.width - advance;
-        row.len = row_text.len();
-        row
     }
 
     pub fn layout_line<Text>(
@@ -1103,19 +962,19 @@ fn apply_force_width_to_layout(layout: &mut LineLayout, force_width: Pixels) {
     let mut last_base_actual_x = px(0.);
 
     for run in layout.runs.iter_mut() {
-        for glyph in run.glyphs.iter_mut() {
-            let shaped_x = glyph.position.x;
+        for position in run.glyphs.positions_mut() {
+            let shaped_x = position.x;
 
             if shaped_x > last_base_shaped_x + force_width * 0.5 {
                 let forced_x = glyph_pos * force_width;
                 if (shaped_x - forced_x).abs() > px(1.) {
-                    glyph.position.x = forced_x;
+                    position.x = forced_x;
                 }
                 last_base_shaped_x = shaped_x;
-                last_base_actual_x = glyph.position.x;
+                last_base_actual_x = position.x;
                 glyph_pos += 1;
             } else {
-                glyph.position.x = last_base_actual_x + (shaped_x - last_base_shaped_x);
+                position.x = last_base_actual_x + (shaped_x - last_base_shaped_x);
             }
         }
     }
@@ -1204,37 +1063,6 @@ impl AsCacheKeyRef for CacheKeyRef<'_> {
     }
 }
 
-/// QUILL: a copy of a line layout (it is not `Clone` upstream).
-fn copy_layout(layout: &LineLayout) -> LineLayout {
-    LineLayout {
-        font_size: layout.font_size,
-        width: layout.width,
-        ascent: layout.ascent,
-        descent: layout.descent,
-        runs: layout.runs.clone(),
-        len: layout.len,
-    }
-}
-
-/// QUILL: the font runs that cover the bytes `range` of a line, cut to it.
-fn font_runs_in(runs: &[FontRun], range: Range<usize>) -> Vec<FontRun> {
-    let mut out = Vec::new();
-    let mut start = 0;
-    for run in runs {
-        let end = start + run.len;
-        let from = start.max(range.start);
-        let to = end.min(range.end);
-        if from < to {
-            out.push(FontRun {
-                len: to - from,
-                font_id: run.font_id,
-            });
-        }
-        start = end;
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1294,6 +1122,51 @@ mod tests {
         }
     }
 
+    #[test]
+    fn split_preserves_glyph_order_across_run_joins() {
+        for indices in [
+            [1, 1, 1, 1],
+            [0, 0, 2, 3],
+            [3, 1, 1, 0],
+            [1, 3, 0, 2],
+            [0, 2, 1, 0],
+        ] {
+            let source: Vec<_> = indices
+                .iter()
+                .enumerate()
+                .map(|(x, &index)| glyph_at(x as f32, index))
+                .collect();
+            for join in 0..=source.len() {
+                let mut glyphs = ShapedGlyphs::from_vec(source[..join].to_vec());
+                let mut suffix = source[join..].iter().cloned().collect();
+                glyphs.append(&mut suffix);
+                assert_eq!(glyphs.order, ShapedGlyphs::from_vec(source.clone()).order);
+                assert_eq!(suffix.order, GlyphIndexOrder::Constant);
+                for split in 0..=4 {
+                    let (left, right) = glyphs.split_at_index(split, px(10.));
+                    for (half, is_right) in [(left, false), (right, true)] {
+                        assert_eq!(half.order, ShapedGlyphs::from_vec(half.to_vec()).order);
+                        let actual = half.iter().map(|g| (g.index, g.position.x));
+                        let expected = source
+                            .iter()
+                            .filter(|g| (g.index >= split) == is_right)
+                            .map(|g| {
+                                if is_right {
+                                    (g.index - split, g.position.x - px(10.))
+                                } else {
+                                    (g.index, g.position.x)
+                                }
+                            });
+                        assert!(
+                            actual.eq(expected),
+                            "indices={indices:?}, join={join}, split={split}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     fn make_layout(glyphs: Vec<ShapedGlyph>) -> LineLayout {
         LineLayout {
             font_size: px(16.),
@@ -1302,7 +1175,7 @@ mod tests {
             descent: px(4.),
             runs: vec![ShapedRun {
                 font_id: FontId(0),
-                glyphs,
+                glyphs: ShapedGlyphs::from_vec(glyphs),
             }],
             len: 0,
         }

@@ -1,12 +1,9 @@
-// Modified by the Quill project (2026) from gpui-pre 0.3.9 (Apache-2.0):
-// `AtlasBackend::insert_image`, `PlatformWindow::capture_image`,
-// `AtlasState::removals` (backdrop glass). See third_party/gpui-pre/QUILL-CHANGES.md.
 mod app_menu;
 mod keyboard;
 mod keystroke;
 mod platform_info;
 
-#[cfg(all(any(target_os = "linux", target_os = "freebsd"), feature = "wayland"))]
+#[cfg(all(target_os = "linux", feature = "wayland"))]
 #[expect(missing_docs)]
 pub mod layer_shell;
 
@@ -24,13 +21,13 @@ mod visual_test;
 
 #[cfg(all(
     feature = "screen-capture",
-    any(target_os = "windows", target_os = "linux", target_os = "freebsd")
+    any(target_os = "windows", target_os = "linux", target_os = "freebsd",)
 ))]
 pub mod scap_screen_capture;
 
 #[cfg(all(
-    feature = "screen-capture",
-    any(target_os = "windows", target_os = "linux", target_os = "freebsd")
+    any(target_os = "windows", target_os = "linux"),
+    feature = "screen-capture"
 ))]
 pub(crate) type PlatformScreenCaptureFrame = scap::frame::Frame;
 #[cfg(not(feature = "screen-capture"))]
@@ -42,8 +39,8 @@ pub(crate) type PlatformScreenCaptureFrame =
 use crate::{
     Action, AnyWindowHandle, App, AsyncWindowContext, BackgroundExecutor, Bounds, Corners,
     DEFAULT_WINDOW_SIZE, DevicePixels, DispatchEventResult, Edges, ExternalDragPayload, Font,
-    FontId, FontMetrics, FontRun, ForegroundExecutor, GlyphId, GpuSpecs, Hsla, ImageSource, Keymap,
-    LineLayout, MissingGlyphSink, Pixels, PlatformGestures, PlatformInput, Point, Priority,
+    FontId, FontMetrics, FontRun, ForegroundExecutor, Global, GlyphId, GpuSpecs, Hsla, ImageSource,
+    Keymap, LineLayout, MissingGlyphSink, Pixels, PlatformGestures, PlatformInput, Point, Priority,
     RenderGlyphParams, RenderImage, RenderImageParams, RenderSvgParams, Scene, ShapedGlyph,
     ShapedRun, SharedString, Size, SvgRenderer, SystemWindowTab, Task, Window, WindowControlArea,
     hash, point, px, size,
@@ -52,8 +49,8 @@ use crate::{
 use anyhow::bail;
 use anyhow::{Context as _, Result};
 use async_task::Runnable;
-use collections::FxHashMap;
 use futures::channel::oneshot;
+use gpui_util::collections::FxHashMap;
 #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
 use image::RgbaImage;
 use image::codecs::{gif::GifDecoder, webp::WebPDecoder};
@@ -393,47 +390,6 @@ bitflags::bitflags! {
 
 pub use platform_info::{OperatingSystem, PlatformInfo, PlatformTarget};
 
-/// Quill: the app's answer to a quit the OS started.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum QuitAnswer {
-    /// The quit goes ahead.
-    Allow,
-    /// The quit is cancelled.
-    Refuse,
-    /// The app is busy further up the stack and cannot be asked now.
-    Later,
-}
-
-/// Quill: how many times a platform asks again, from its event loop, an app
-/// that keeps answering [`QuitAnswer::Later`]. A nested run loop (a modal
-/// panel) can hold the app for as long as it is up, and each ask comes
-/// straight back.
-pub const QUIT_ASKS_AGAIN: u32 = 100;
-
-/// Quill: what a platform does with an answer to a quit it asked about
-/// `asked` times before.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum QuitStep {
-    /// The quit goes ahead (`true`) or is cancelled.
-    Settled(bool),
-    /// Ask again from the event loop; carry this count to that ask.
-    AskAgain(u32),
-}
-
-impl QuitAnswer {
-    /// The step after this answer. An app still busy after
-    /// [`QUIT_ASKS_AGAIN`] asks refuses the quit, as it would while busy,
-    /// rather than keep the event loop spinning; the user can quit again.
-    pub fn step(self, asked: u32) -> QuitStep {
-        match self {
-            Self::Allow => QuitStep::Settled(true),
-            Self::Refuse => QuitStep::Settled(false),
-            Self::Later if asked < QUIT_ASKS_AGAIN => QuitStep::AskAgain(asked.saturating_add(1)),
-            Self::Later => QuitStep::Settled(false),
-        }
-    }
-}
-
 #[expect(missing_docs)]
 pub trait Platform: 'static {
     /// Returns the host OS and application target reported by this backend.
@@ -540,11 +496,6 @@ pub trait Platform: 'static {
     fn open_with_system(&self, path: &Path);
 
     fn on_quit(&self, callback: Box<dyn FnMut() -> bool>);
-    /// Quill: registers the callback asked before a quit the OS started goes
-    /// ahead: a Dock Quit or log out on macOS, the end of the session on
-    /// Windows. `App::quit` never asks. [`QuitAnswer::Later`] makes the
-    /// platform hold the quit and ask again from its event loop.
-    fn on_quit_request(&self, _callback: Box<dyn FnMut() -> QuitAnswer>) {}
     fn on_reopen(&self, callback: Box<dyn FnMut()>);
     /// Registers the callback invoked when the system is about to sleep.
     fn on_system_sleep(&self, callback: Box<dyn FnMut()>);
@@ -559,7 +510,7 @@ pub trait Platform: 'static {
     /// phase changes. See [`AppLifecyclePhase`] for the phase vocabulary and
     /// its mapping onto iOS and Android.
     ///
-    /// Of the desktop platforms only macOS invokes this, with `Active`.
+    /// Desktop platforms never invoke this.
     fn on_app_lifecycle(&self, _callback: Box<dyn FnMut(AppLifecyclePhase)>) {}
 
     /// Registers a callback invoked when the OS signals memory pressure
@@ -1464,23 +1415,6 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn on_appearance_changed(&self, callback: Box<dyn FnMut()>);
     fn on_button_layout_changed(&self, _callback: Box<dyn FnMut()>) {}
     fn draw(&self, scene: &Scene);
-    /// QUILL: the largest side, in texels, of a snapshot the renderer
-    /// draws; `None` where it draws no snapshots
-    /// (docs/decisions/snapshot-transitions.md).
-    fn snapshot_max_side(&self) -> Option<u32> {
-        None
-    }
-    /// QUILL: draws one snapshot's scene into its texture now, outside a
-    /// frame, and says whether it did.
-    fn draw_snapshot(&self, _snapshot: &crate::SnapshotScene) -> bool {
-        false
-    }
-    /// QUILL: what the renderer lost since the last call: snapshots it
-    /// could not draw, or every texture with the device. A renderer that
-    /// can't answer now keeps them for the next call.
-    fn take_snapshot_losses(&self) -> crate::SnapshotLosses {
-        crate::SnapshotLosses::None
-    }
     fn schedule_frame(&self) {}
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas>;
     fn is_subpixel_rendering_supported(&self) -> bool;
@@ -1496,11 +1430,11 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
         false
     }
     fn set_edited(&mut self, _edited: bool) {}
-    /// Quill: the reason Windows shows while this window holds back the end
-    /// of the session, or `None` to stop showing it. Other platforms have no
-    /// such text.
-    fn set_shutdown_block_reason(&self, _reason: Option<&str>) {}
     fn set_document_path(&self, _path: Option<&std::path::Path>) {}
+    fn can_preview_files(&self) -> bool {
+        false
+    }
+    fn preview_file(&self, _path: &Path, _dismiss_keystrokes: Vec<KeybindingKeystroke>) {}
     fn toggle_simple_fullscreen(&self) {}
     fn is_simple_fullscreen(&self) -> bool {
         false
@@ -1544,7 +1478,7 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     }
     fn start_window_resize(&self, _edge: ResizeEdge) {}
     fn set_exclusive_zone(&self, _zone: Pixels) {}
-    #[cfg(all(any(target_os = "linux", target_os = "freebsd"), feature = "wayland"))]
+    #[cfg(all(target_os = "linux", feature = "wayland"))]
     fn set_exclusive_edge(&self, _edge: layer_shell::Anchor) {}
     fn set_input_region(&self, _region: Option<&[Bounds<Pixels>]>) {}
     fn window_decorations(&self) -> Decorations {
@@ -1618,14 +1552,6 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn render_to_image(&self, _scene: &Scene) -> Result<RgbaImage> {
         anyhow::bail!("render_to_image not implemented for this platform")
     }
-
-    /// Quill: renders `scene` offscreen with this window's renderer and
-    /// reads the pixels back (RGBA, device pixels), without presenting it
-    /// or reading the screen. Backs [`Window::capture_frame`]; built in
-    /// every configuration, unlike [`Self::render_to_image`].
-    fn capture_image(&self, _scene: &Scene) -> Result<image::RgbaImage> {
-        anyhow::bail!("this platform's renderer cannot capture the window")
-    }
 }
 
 /// A renderer for headless windows that can produce real rendered output.
@@ -1647,7 +1573,36 @@ pub trait PlatformHeadlessRenderer {
 
     /// Returns the sprite atlas used by this renderer.
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas>;
+
+    /// Waits for frames submitted by [`Self::render_scene`] since the last call to
+    /// finish, then returns their GPU statistics. Fails with [`GpuStatsUnsupported`]
+    /// when this renderer can't measure GPU work.
+    #[cfg(feature = "bench-support")]
+    fn take_gpu_stats(&mut self) -> Result<GpuStats> {
+        Err(GpuStatsUnsupported.into())
+    }
 }
+
+/// GPU statistics for frames submitted by [`PlatformHeadlessRenderer::render_scene`].
+#[cfg(feature = "bench-support")]
+#[derive(Clone, Debug, Default)]
+pub struct GpuStats {
+    /// How long the GPU spent executing each frame, in submission order.
+    pub frame_times: Vec<std::time::Duration>,
+    /// How many times vertex shaders ran for each frame, in submission order.
+    /// Unlike frame times, this doesn't depend on GPU clocks or load.
+    pub vertex_shader_invocations: Vec<u64>,
+    /// How many times fragment shaders ran for each frame, in submission order.
+    /// Unlike frame times, this doesn't depend on GPU clocks or load.
+    pub fragment_shader_invocations: Vec<u64>,
+}
+
+/// Returned by [`PlatformHeadlessRenderer::take_gpu_stats`] when the renderer
+/// can't measure GPU work.
+#[cfg(feature = "bench-support")]
+#[derive(Debug, thiserror::Error)]
+#[error("this renderer can't measure GPU work")]
+pub struct GpuStatsUnsupported;
 
 /// Type alias for runnables with metadata.
 /// Previously an enum with a single variant, now simplified to a direct type alias.
@@ -1833,11 +1788,8 @@ impl PlatformTextSystem for NoopTextSystem {
                 .unwrap()
                 .width
             / metrics.units_per_em as f32;
-        let mut glyphs = Vec::new();
-        // QUILL: characters in the order the Unicode Bidirectional Algorithm shows them,
-        // as CoreText, DirectWrite and cosmic-text return them, so tests of right-to-left
-        // text on this stand-in see what the real backends draw.
-        for (ix, c) in visual_chars(text) {
+        let mut glyphs = crate::ShapedGlyphs::default();
+        for (ix, c) in text.char_indices() {
             if let Some(glyph) = self.glyph_for_char(FontId(0), c) {
                 glyphs.push(ShapedGlyph {
                     id: glyph,
@@ -1881,28 +1833,6 @@ impl PlatformTextSystem for NoopTextSystem {
     ) -> TextRenderingMode {
         TextRenderingMode::Grayscale
     }
-}
-
-/// QUILL: `text`'s characters with their byte indices, left to right on screen (UAX #9,
-/// base direction from the first strong character outside an isolate).
-fn visual_chars(text: &str) -> Vec<(usize, char)> {
-    let info = unicode_bidi::BidiInfo::new(text, None);
-    let mut chars = Vec::with_capacity(text.len());
-    for paragraph in &info.paragraphs {
-        let (levels, runs) = info.visual_runs(paragraph, paragraph.range.clone());
-        for run in runs {
-            let Some(part) = text.get(run.clone()) else {
-                continue;
-            };
-            let indexed = part.char_indices().map(|(ix, c)| (run.start + ix, c));
-            if levels.get(run.start).is_some_and(|level| level.is_rtl()) {
-                chars.extend(indexed.rev());
-            } else {
-                chars.extend(indexed);
-            }
-        }
-    }
-    chars
 }
 
 // Adapted from https://github.com/microsoft/terminal/blob/1283c0f5b99a2961673249fa77c6b986efb5086c/src/renderer/atlas/dwrite.cpp
@@ -1996,34 +1926,9 @@ pub trait PlatformAtlas {
     ) -> Result<Option<AtlasTile>>;
     fn remove(&self, key: &AtlasKey);
 
-    /// QUILL: start a new use mark: tiles asked for from here on carry it,
-    /// for `remove_emoji_glyphs_unused_since`.
-    fn next_use_mark(&self) -> u64 {
-        0
-    }
+    fn remove_where(&self, predicate: &mut dyn FnMut(&AtlasKey) -> bool);
 
-    /// QUILL: how many color emoji glyphs the atlas holds.
-    fn emoji_glyph_count(&self) -> usize {
-        0
-    }
-
-    /// QUILL: remove the color emoji glyphs nothing asked for since `mark`
-    /// started; how many went. GPUI keeps every glyph it rasterized for
-    /// good, and color emoji are big (4 bytes a pixel, often 64 px and up).
-    fn remove_emoji_glyphs_unused_since(&self, _mark: u64) -> usize {
-        0
-    }
-
-    /// QUILL: how many text (non-emoji) glyphs the atlas holds.
-    fn text_glyph_count(&self) -> usize {
-        0
-    }
-
-    /// QUILL: remove the text glyphs nothing asked for since `mark` started;
-    /// how many went. Their tiles go back to the texture's allocator.
-    fn remove_text_glyphs_unused_since(&self, _mark: u64) -> usize {
-        0
-    }
+    fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize;
 
     #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
     fn contains(&self, _key: &AtlasKey) -> bool {
@@ -2036,72 +1941,28 @@ pub trait AtlasBackend {
     fn insert(
         &mut self,
         kind: AtlasTextureKind,
+        is_image: bool,
         size: Size<DevicePixels>,
         bytes: &[u8],
     ) -> Result<AtlasTile>;
 
-    /// QUILL: insert an image tile. Images come and go while glyphs and
-    /// SVGs stay for good, so a backend that frees a texture once its last
-    /// tile goes keeps images in textures of their own: one long-lived
-    /// glyph in an image texture would keep the whole texture alive.
-    fn insert_image(
-        &mut self,
-        kind: AtlasTextureKind,
-        size: Size<DevicePixels>,
-        bytes: &[u8],
-    ) -> Result<AtlasTile> {
-        self.insert(kind, size, bytes)
-    }
-
     fn remove(&mut self, tile: AtlasTile);
+
+    fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize;
 }
 
 #[doc(hidden)]
 pub struct AtlasState<Backend> {
-    /// Each tile with the use mark it was last asked for under.
-    tiles_by_key: FxHashMap<AtlasKey, (AtlasTile, u64)>,
-    /// QUILL: the current use mark (`next_use_mark`).
-    use_mark: u64,
-    /// QUILL: how many keys are color emoji glyphs.
-    emoji_glyphs: usize,
-    /// QUILL: how many keys are text glyphs.
-    text_glyphs: usize,
+    tiles_by_key: FxHashMap<AtlasKey, AtlasTile>,
     pub backend: Backend,
-    /// QUILL (glass stage 5): tiles freed so far. A freed tile's place can take
-    /// another picture under the same tile id, so backdrop glass that
-    /// reuses last frame's copy checks this did not move.
-    removals: u64,
 }
 
 impl<Backend> AtlasState<Backend> {
     pub fn new(backend: Backend) -> Self {
         Self {
             tiles_by_key: FxHashMap::default(),
-            use_mark: 0,
-            emoji_glyphs: 0,
-            text_glyphs: 0,
             backend,
-            removals: 0,
         }
-    }
-
-    /// QUILL (glass stage 5): how many times a tile was freed (or the atlas
-    /// cleared).
-    pub fn removals(&self) -> u64 {
-        self.removals
-    }
-
-    pub fn next_use_mark(&mut self) -> u64 {
-        self.use_mark += 1;
-        self.use_mark
-    }
-
-    pub fn emoji_glyph_count(&self) -> usize {
-        self.emoji_glyphs
-    }
-
-    pub fn text_glyph_count(&self) -> usize {
-        self.text_glyphs
     }
 
     pub fn contains(&self, key: &AtlasKey) -> bool {
@@ -2109,10 +1970,7 @@ impl<Backend> AtlasState<Backend> {
     }
 
     pub fn clear(&mut self, reset_backend: impl FnOnce(&mut Backend)) {
-        self.removals = self.removals.wrapping_add(1);
         self.tiles_by_key.clear();
-        self.emoji_glyphs = 0;
-        self.text_glyphs = 0;
         reset_backend(&mut self.backend);
     }
 }
@@ -2129,91 +1987,43 @@ impl<Backend: AtlasBackend> AtlasState<Backend> {
         key: AtlasKey,
         build: &mut dyn FnMut() -> Result<Option<(Size<DevicePixels>, Cow<'a, [u8]>)>>,
     ) -> Result<Option<AtlasTile>> {
-        let use_mark = self.use_mark;
         match self.tiles_by_key.entry(key) {
-            Entry::Occupied(entry) => {
-                let (tile, used) = entry.into_mut();
-                *used = use_mark;
-                Ok(Some(*tile))
-            }
+            Entry::Occupied(entry) => Ok(Some(*entry.get())),
             Entry::Vacant(entry) => {
                 profiling::scope!("new tile");
                 let Some((size, bytes)) = build()? else {
                     return Ok(None);
                 };
-                let kind = entry.key().texture_kind();
-                // QUILL: images in textures of their own (`insert_image`).
-                let tile = if matches!(entry.key(), AtlasKey::Image(_)) {
-                    self.backend.insert_image(kind, size, &bytes)?
-                } else {
-                    self.backend.insert(kind, size, &bytes)?
-                };
-                match glyph_class(entry.key()) {
-                    Some(GlyphClass::Emoji) => self.emoji_glyphs += 1,
-                    Some(GlyphClass::Text) => self.text_glyphs += 1,
-                    None => {}
-                }
-                entry.insert((tile, use_mark));
+                let is_image = matches!(entry.key(), AtlasKey::Image(_));
+                let tile =
+                    self.backend
+                        .insert(entry.key().texture_kind(), is_image, size, &bytes)?;
+                entry.insert(tile);
                 Ok(Some(tile))
             }
         }
     }
 
     pub fn remove(&mut self, key: &AtlasKey) {
-        if let Some((tile, _)) = self.tiles_by_key.remove(key) {
-            self.removals = self.removals.wrapping_add(1);
-            match glyph_class(key) {
-                Some(GlyphClass::Emoji) => self.emoji_glyphs -= 1,
-                Some(GlyphClass::Text) => self.text_glyphs -= 1,
-                None => {}
-            }
+        if let Some(tile) = self.tiles_by_key.remove(key) {
             self.backend.remove(tile);
         }
     }
 
-    pub fn remove_emoji_glyphs_unused_since(&mut self, mark: u64) -> usize {
-        let count = self.remove_glyphs_unused_since(GlyphClass::Emoji, mark);
-        self.emoji_glyphs -= count;
-        count
-    }
-
-    pub fn remove_text_glyphs_unused_since(&mut self, mark: u64) -> usize {
-        let count = self.remove_glyphs_unused_since(GlyphClass::Text, mark);
-        self.text_glyphs -= count;
-        count
-    }
-
-    fn remove_glyphs_unused_since(&mut self, class: GlyphClass, mark: u64) -> usize {
-        let mut gone = Vec::new();
-        self.tiles_by_key.retain(|key, (tile, used)| {
-            let keep = *used >= mark || glyph_class(key) != Some(class);
-            if !keep {
-                gone.push(*tile);
+    pub fn remove_where(&mut self, mut predicate: impl FnMut(&AtlasKey) -> bool) {
+        let backend = &mut self.backend;
+        self.tiles_by_key.retain(|key, tile| {
+            if predicate(key) {
+                backend.remove(*tile);
+                false
+            } else {
+                true
             }
-            keep
         });
-        let count = gone.len();
-        if count > 0 {
-            self.removals = self.removals.wrapping_add(1);
-        }
-        for tile in gone {
-            self.backend.remove(tile);
-        }
-        count
     }
-}
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum GlyphClass {
-    Emoji,
-    Text,
-}
-
-fn glyph_class(key: &AtlasKey) -> Option<GlyphClass> {
-    match key {
-        AtlasKey::Glyph(params) if params.is_emoji => Some(GlyphClass::Emoji),
-        AtlasKey::Glyph(_) => Some(GlyphClass::Text),
-        _ => None,
+    pub fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize {
+        self.backend.texture_bytes(texture_id)
     }
 }
 
@@ -2227,24 +2037,34 @@ pub struct HeadlessAtlas(parking_lot::Mutex<AtlasState<HeadlessAtlasBackend>>);
 #[derive(Default)]
 pub struct HeadlessAtlasBackend {
     next_id: u32,
+    texture_bytes: FxHashMap<AtlasTextureId, usize>,
 }
 
 impl AtlasBackend for HeadlessAtlasBackend {
     fn insert(
         &mut self,
         kind: AtlasTextureKind,
+        _is_image: bool,
         size: Size<DevicePixels>,
         _bytes: &[u8],
     ) -> Result<AtlasTile> {
         self.next_id += 1;
-        let texture_id = self.next_id;
+        let texture_id = AtlasTextureId {
+            index: self.next_id,
+            kind,
+        };
         self.next_id += 1;
         let tile_id = self.next_id;
+        let bytes_per_pixel = match kind {
+            AtlasTextureKind::Monochrome => 1,
+            AtlasTextureKind::Polychrome | AtlasTextureKind::Subpixel => 4,
+        };
+        let bytes = (size.width.0.max(0) as usize)
+            .saturating_mul(size.height.0.max(0) as usize)
+            .saturating_mul(bytes_per_pixel);
+        self.texture_bytes.insert(texture_id, bytes);
         Ok(AtlasTile {
-            texture_id: AtlasTextureId {
-                index: texture_id,
-                kind,
-            },
+            texture_id,
             tile_id: TileId(tile_id),
             padding: 0,
             bounds: Bounds {
@@ -2254,7 +2074,13 @@ impl AtlasBackend for HeadlessAtlasBackend {
         })
     }
 
-    fn remove(&mut self, _tile: AtlasTile) {}
+    fn remove(&mut self, tile: AtlasTile) {
+        self.texture_bytes.remove(&tile.texture_id);
+    }
+
+    fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize {
+        self.texture_bytes.get(&texture_id).copied().unwrap_or(0)
+    }
 }
 
 impl PlatformAtlas for HeadlessAtlas {
@@ -2270,24 +2096,12 @@ impl PlatformAtlas for HeadlessAtlas {
         self.0.lock().remove(key);
     }
 
-    fn next_use_mark(&self) -> u64 {
-        self.0.lock().next_use_mark()
+    fn remove_where(&self, predicate: &mut dyn FnMut(&AtlasKey) -> bool) {
+        self.0.lock().remove_where(predicate);
     }
 
-    fn emoji_glyph_count(&self) -> usize {
-        self.0.lock().emoji_glyph_count()
-    }
-
-    fn remove_emoji_glyphs_unused_since(&self, mark: u64) -> usize {
-        self.0.lock().remove_emoji_glyphs_unused_since(mark)
-    }
-
-    fn text_glyph_count(&self) -> usize {
-        self.0.lock().text_glyph_count()
-    }
-
-    fn remove_text_glyphs_unused_since(&self, mark: u64) -> usize {
-        self.0.lock().remove_text_glyphs_unused_since(mark)
+    fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize {
+        self.0.lock().texture_bytes(texture_id)
     }
 
     #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
@@ -3221,7 +3035,7 @@ pub enum WindowKind {
 
     /// A Wayland LayerShell window, used to draw overlays or backgrounds for applications such as
     /// docks, notifications or wallpapers.
-    #[cfg(all(any(target_os = "linux", target_os = "freebsd"), feature = "wayland"))]
+    #[cfg(all(target_os = "linux", feature = "wayland"))]
     LayerShell(layer_shell::LayerShellOptions),
 
     /// A window that appears on top of its parent window and blocks interaction with it
@@ -3797,6 +3611,11 @@ pub(crate) fn decode_webp_image(bytes: &[u8]) -> Result<SmallVec<[Frame; 1]>> {
     }
 }
 
+#[derive(Default)]
+struct ImageAssetClaims(FxHashMap<u64, usize>);
+
+impl Global for ImageAssetClaims {}
+
 impl Hash for Image {
     fn hash<H: Hasher>(&self, state: &mut H) {
         state.write_u64(self.id);
@@ -3848,6 +3667,28 @@ impl Image {
     /// Use the GPUI `remove_asset` API to drop this image, if possible.
     pub fn remove_asset(self: Arc<Self>, cx: &mut App) {
         ImageSource::Image(self).remove_asset(cx);
+    }
+
+    /// Records a user of this image's decoded asset, so that [`Self::release_asset`] keeps
+    /// the asset cached until every claim is released.
+    pub fn claim_asset(&self, cx: &mut App) {
+        *cx.default_global::<ImageAssetClaims>()
+            .0
+            .entry(self.id)
+            .or_default() += 1;
+    }
+
+    /// Releases a claim from [`Self::claim_asset`], and removes the decoded asset once no
+    /// claims remain.
+    pub fn release_asset(self: Arc<Self>, cx: &mut App) {
+        let claims = &mut cx.default_global::<ImageAssetClaims>().0;
+        match claims.get_mut(&self.id) {
+            Some(count) if *count > 1 => *count -= 1,
+            _ => {
+                claims.remove(&self.id);
+                self.remove_asset(cx);
+            }
+        }
     }
 
     /// Check whether this image is present in GPUI's asset cache (loading or
@@ -4042,6 +3883,7 @@ mod atlas_tests {
         fn insert(
             &mut self,
             kind: AtlasTextureKind,
+            _is_image: bool,
             size: Size<DevicePixels>,
             _bytes: &[u8],
         ) -> Result<AtlasTile> {
@@ -4062,6 +3904,10 @@ mod atlas_tests {
 
         fn remove(&mut self, tile: AtlasTile) {
             self.removed_tiles.push(tile);
+        }
+
+        fn texture_bytes(&self, _texture_id: AtlasTextureId) -> usize {
+            0
         }
     }
 
@@ -4138,6 +3984,36 @@ mod atlas_tests {
         assert_eq!(state.backend.removed_tiles, vec![tile]);
         Ok(())
     }
+
+    #[test]
+    fn remove_where_evicts_matching_entries() -> Result<()> {
+        let mut state = AtlasState::new(RecordingAtlasBackend::default());
+        let key_one = image_key(1);
+        let key_two = image_key(2);
+        let key_three = image_key(3);
+        let tile_one = state
+            .get_or_insert_with(key_one.clone(), &mut build_tile)?
+            .context("builder should produce a tile")?;
+        state
+            .get_or_insert_with(key_two.clone(), &mut build_tile)?
+            .context("builder should produce a tile")?;
+        let tile_three = state
+            .get_or_insert_with(key_three.clone(), &mut build_tile)?
+            .context("builder should produce a tile")?;
+
+        state.remove_where(|key| match key {
+            AtlasKey::Image(params) => params.image_id.0 % 2 == 1,
+            _ => false,
+        });
+
+        assert!(!state.contains(&key_one));
+        assert!(state.contains(&key_two));
+        assert!(!state.contains(&key_three));
+        assert_eq!(state.backend.removed_tiles.len(), 2);
+        assert!(state.backend.removed_tiles.contains(&tile_one));
+        assert!(state.backend.removed_tiles.contains(&tile_three));
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -4188,7 +4064,7 @@ mod frame_signal_tests {
 #[cfg(all(test, any(target_os = "linux", target_os = "freebsd")))]
 mod tests {
     use super::*;
-    use std::collections::HashSet;
+    use gpui_util::collections::FxHashSet;
 
     #[test]
     fn test_refresh_interval_from_hz() {
@@ -4323,7 +4199,7 @@ mod tests {
             .flatten()
             .map(WindowButton::id)
             .collect();
-        let unique_button_ids = button_ids.iter().copied().collect::<HashSet<_>>();
+        let unique_button_ids = button_ids.iter().copied().collect::<FxHashSet<_>>();
         assert_eq!(unique_button_ids.len(), button_ids.len());
         assert_eq!(layout.format(), "close:maximize,minimize");
     }

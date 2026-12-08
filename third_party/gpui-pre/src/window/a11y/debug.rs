@@ -6,7 +6,7 @@
 //! we capture extra info.
 
 use accesskit::{Action, NodeId, TreeUpdate};
-use collections::FxHashMap;
+use gpui_util::collections::FxHashMap;
 
 use crate::{Pixels, SharedString, Size};
 
@@ -81,7 +81,9 @@ impl A11yDebug {
         self.last_active_descendant = active_descendant;
         self.frame_number += 1;
         self.last_frame = Some(CapturedFrame {
-            rendered_at: chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, false),
+            rendered_at: jiff::Zoned::now()
+                .strftime("%Y-%m-%dT%H:%M:%S%.3f%:z")
+                .to_string(),
             frame_number: self.frame_number,
             window_title: window_title.cloned(),
             node_count: update.nodes.len(),
@@ -91,30 +93,9 @@ impl A11yDebug {
         });
     }
 
-    /// The last tree update captured, if any frame built one.
-    pub(crate) fn last_update(&self) -> Option<&TreeUpdate> {
-        self.last_tree_update.as_ref()
-    }
-
-    /// The node GPUI reported as focused in the last captured frame.
-    pub(crate) fn last_focus(&self) -> Option<NodeId> {
-        self.last_gpui_focus
-    }
-
-    /// How many frames were captured so far.
-    pub(crate) fn frame_number(&self) -> u64 {
-        self.frame_number
-    }
-
     #[cfg(debug_assertions)]
     pub(crate) fn capture_node_info(&mut self, node_info: &FxHashMap<NodeId, NodeDebugInfo>) {
         self.last_node_info = node_info.clone();
-    }
-
-    /// Where a node of the last captured frame came from.
-    #[cfg(debug_assertions)]
-    pub(crate) fn node_info(&self, id: NodeId) -> Option<&NodeDebugInfo> {
-        self.last_node_info.get(&id)
     }
 
     /// Serialize the last tree update to a readable JSON string. Node ids are

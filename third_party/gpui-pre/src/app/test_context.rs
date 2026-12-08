@@ -259,21 +259,6 @@ impl TestAppContext {
         self.app.borrow_mut().shutdown();
     }
 
-    /// Quill: the OS asks to quit. Returns the app's answer, as the platform
-    /// would hear it from [`App::on_quit_request`].
-    pub fn simulate_quit_request(&self) -> crate::QuitAnswer {
-        let callback = self.test_platform.quit_request_callback.borrow_mut().take();
-        let Some(mut callback) = callback else {
-            return crate::QuitAnswer::Allow;
-        };
-        let allowed = callback();
-        self.test_platform
-            .quit_request_callback
-            .borrow_mut()
-            .get_or_insert(callback);
-        allowed
-    }
-
     /// Register cleanup to run when the test ends.
     pub fn on_quit(&mut self, f: impl FnOnce() + 'static) {
         self.on_quit.borrow_mut().push(Box::new(f));
@@ -319,7 +304,7 @@ impl TestAppContext {
 
         // Some tests rely on the window size matching the bounds of the test display
         let bounds = Bounds::maximized(None, &cx);
-        cx.open_window(
+        cx.open_window_sync(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 ..Default::default()
@@ -343,7 +328,7 @@ impl TestAppContext {
         V: 'static + Render,
     {
         let mut cx = self.app.borrow_mut();
-        cx.open_window(
+        cx.open_window_sync(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds {
                     origin: Point::default(),
@@ -361,7 +346,7 @@ impl TestAppContext {
         let mut cx = self.app.borrow_mut();
         let bounds = Bounds::maximized(None, &cx);
         let window = cx
-            .open_window(
+            .open_window_sync(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     ..Default::default()
@@ -389,7 +374,7 @@ impl TestAppContext {
         let mut cx = self.app.borrow_mut();
         let bounds = Bounds::maximized(None, &cx);
         let window = cx
-            .open_window(
+            .open_window_sync(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     ..Default::default()
@@ -465,6 +450,11 @@ impl TestAppContext {
         self.test_platform.opened_url.borrow().clone()
     }
 
+    /// The path that was opened with cx.open_with_system() during this test.
+    pub fn opened_path(&self) -> Option<PathBuf> {
+        self.test_platform.opened_path.borrow().clone()
+    }
+
     /// Returns the application identity configured during this test.
     pub fn app_identity(&self) -> Option<(SharedString, SharedString)> {
         self.test_platform.app_identity()
@@ -494,22 +484,6 @@ impl TestAppContext {
     /// Simulates the user resizing the window to the new size.
     pub fn simulate_window_resize(&self, window_handle: AnyWindowHandle, size: Size<Pixels>) {
         self.test_window(window_handle).simulate_resize(size);
-    }
-
-    /// Simulates the user moving the window's top left corner to `origin`
-    /// (Quill).
-    pub fn simulate_window_move(&self, window_handle: AnyWindowHandle, origin: Point<Pixels>) {
-        self.test_window(window_handle).simulate_move(origin);
-    }
-
-    /// Simulates the window moving to the display `display_id` (Quill).
-    pub fn simulate_window_move_to_display(
-        &self,
-        window_handle: AnyWindowHandle,
-        display_id: DisplayId,
-    ) {
-        self.test_window(window_handle)
-            .simulate_move_to_display(display_id);
     }
 
     /// Simulates a change in whether the platform is presenting the window.
@@ -964,6 +938,19 @@ impl VisualTestContext {
             .clone()
     }
 
+    /// Read the last previewed file and its dismiss keystrokes off the window
+    /// (set by `Window#preview_file`)
+    pub fn previewed_file(
+        &mut self,
+    ) -> Option<(std::path::PathBuf, Vec<crate::KeybindingKeystroke>)> {
+        self.cx
+            .test_window(self.window)
+            .0
+            .lock()
+            .previewed_file
+            .clone()
+    }
+
     /// Simulate a sequence of keystrokes `cx.simulate_keystrokes("cmd-p escape")`
     /// Automatically runs until parked.
     pub fn simulate_keystrokes(&mut self, keystrokes: &str) {
@@ -1075,6 +1062,13 @@ impl VisualTestContext {
     /// selectors; see [`crate::InteractiveElement::debug_selector`].
     pub fn debug_bounds(&mut self, selector: &'static str) -> Option<Bounds<Pixels>> {
         self.update(|window, _| window.rendered_frame.debug_bounds.get(selector).copied())
+    }
+
+    /// Simulates a screen reader connecting to this window.
+    pub fn simulate_accessibility_activation(&mut self) {
+        self.test_window(self.window)
+            .simulate_accessibility_activation();
+        self.background_executor.run_until_parked();
     }
 
     /// Draw an element to the window. Useful for simulating events or actions
@@ -1337,6 +1331,17 @@ mod tests {
     use std::cell::RefCell;
     use std::path::PathBuf;
     use std::rc::Rc;
+
+    #[gpui::test]
+    async fn test_open_with_system_and_register_url_scheme(cx: &mut TestAppContext) {
+        let path = PathBuf::from("/tmp/zed-test-platform");
+        cx.update(|cx| cx.open_with_system(&path));
+        assert_eq!(cx.opened_path(), Some(path));
+
+        cx.update(|cx| cx.register_url_scheme("zed-test-platform"))
+            .await
+            .expect("register_url_scheme should be a no-op in tests");
+    }
 
     #[gpui::test]
     fn test_mobile_lifecycle_subscriptions(cx: &mut TestAppContext) {
