@@ -48,6 +48,7 @@ fn retained_highlight_ranges(
     merged
 }
 
+use crate::beyond_window::{ExtendBeyondWindow as _, beyond_window_area};
 use crate::{
     ActiveTheme, IndexPath, Selectable, ThemeStyled as _, actions, h_flex,
     input::{
@@ -434,10 +435,11 @@ impl Render for CompletionMenu {
             self.editor.clone(),
             move |anchor, window, cx| {
                 // `anchor` is in window coordinates, from the current frame.
-                let max_width = configured_max.min(window.bounds().size.width - anchor.x);
+                let right = beyond_window_area(window)
+                    .map_or(window.bounds().size.width, |area| area.right());
+                let max_width = configured_max.min(right - anchor.x);
                 let vertical_layout =
-                    anchor.x + configured_max + POPOVER_GAP + configured_max + POPOVER_GAP
-                        > window.bounds().size.width;
+                    anchor.x + configured_max + POPOVER_GAP + configured_max + POPOVER_GAP > right;
 
                 let selected_documentation = list
                     .read(cx)
@@ -452,8 +454,8 @@ impl Render for CompletionMenu {
                     .items_start()
                     .when(vertical_layout, |this| this.flex_col())
                     .child(
-                        editor_popover("completion-menu", window, cx)
-                            .popover_style(window, cx)
+                        editor_popover("completion-menu", cx)
+                            .popover_style(cx)
                             .text_sm()
                             // Each virtual row includes the menu's inter-item gap.
                             .pb_0p5()
@@ -473,8 +475,8 @@ impl Render for CompletionMenu {
 
                         this.child(
                             div().child(
-                                editor_popover("completion-menu", window, cx)
-                                    .popover_style(window, cx)
+                                editor_popover("completion-menu", cx)
+                                    .popover_style(cx)
                                     .text_sm()
                                     .w(configured_max)
                                     .px_2()
@@ -494,6 +496,7 @@ impl Render for CompletionMenu {
             },
         ))
         .with_priority(gpui_base::POPUP_PRIORITY)
+        .extend_beyond_window()
         .into_any_element()
     }
 }

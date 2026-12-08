@@ -5,6 +5,7 @@ use gpui::App;
 use std::ops::Deref;
 use std::sync::LazyLock;
 
+mod beyond_window;
 mod component_traits;
 mod element_ext;
 pub mod global_state;
@@ -68,8 +69,6 @@ pub mod notification;
 pub mod pagination;
 pub mod plot;
 pub mod popover;
-pub mod popover_glass;
-pub mod popover_shape;
 pub mod progress;
 pub mod questionnaire;
 pub mod radio;

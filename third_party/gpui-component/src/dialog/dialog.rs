@@ -13,7 +13,7 @@ use gpui_base::{ElementExt as _, LogicalStyledExt as _, TextSelectionScopeId, mo
 use rust_i18n::t;
 
 use crate::{
-    ActiveTheme as _, IconName, Sizable as _, StyledExt, WindowExt as _,
+    ActiveTheme as _, IconName, Sizable as _, StyledExt, TITLE_BAR_HEIGHT, WindowExt as _,
     animation::cubic_bezier,
     button::{Button, ButtonVariant, ButtonVariants as _},
     dialog::{DialogContent, DialogDispatchAnchor, DialogTitle},
@@ -358,8 +358,6 @@ pub struct Dialog {
     pub(crate) selection_scope: TextSelectionScopeId,
     pub(crate) motion: Option<DialogMotion>,
     pub(crate) id: usize,
-    /// QUILL: see [`Dialog::wrap_surface`].
-    surface_wrap: Option<Box<dyn FnOnce(AnyElement) -> AnyElement>>,
 }
 
 /// The text of a plain-text element, for the dialog's accessible name. A
@@ -423,18 +421,7 @@ impl Dialog {
             button_props: DialogButtonProps::default(),
             motion: None,
             id: 0,
-            surface_wrap: None,
         }
-    }
-
-    /// QUILL: wrap the dialog's surface (everything it shows above the
-    /// backdrop) in `wrap`. The base dialog lays the surface out in place
-    /// but prepaints and paints it in a deferred pass, after the rest of the
-    /// window, so an element that sets something up for its subtree while
-    /// it draws (an image cache) has to sit inside the surface to cover it.
-    pub fn wrap_surface(mut self, wrap: impl FnOnce(AnyElement) -> AnyElement + 'static) -> Self {
-        self.surface_wrap = Some(Box::new(wrap));
-        self
     }
 
     /// Sets the trigger element for the dialog.
@@ -772,14 +759,6 @@ impl RenderOnce for Dialog {
             .iter()
             .rposition(|dialog| !dialog.closing);
         let is_topmost = !closing && topmost == Some(layer_ix);
-        // QUILL: the app's popover shape may give dialogs another radius.
-        let dialog_radius = crate::popover_shape::popover_shape(window, cx)
-            .map_or(cx.theme().radius_lg, |shape| shape.dialog_radius);
-        let surface_wrap = self.surface_wrap.take();
-        let wrap_surface = move |surface: AnyElement| match surface_wrap {
-            Some(wrap) => wrap(surface),
-            None => surface,
-        };
 
         anchored()
             .position(point(window_paddings.left, window_paddings.top))
@@ -813,7 +792,7 @@ impl RenderOnce for Dialog {
                             .accessibility_description(self.accessible_description.clone())
                             .close_on_escape(self.props.keyboard && !closing)
                             .close_on_backdrop_press(self.props.overlay_closable && !closing)
-                            .dismiss_below_y(cx.theme().title_bar_height)
+                            .dismiss_below_y(TITLE_BAR_HEIGHT)
                             .when(self.props.overlay && !closing, |this| {
                                 this.backdrop(
                                     div()
@@ -856,7 +835,7 @@ impl RenderOnce for Dialog {
                                         .bg(cx.theme().tokens.background)
                                         .border_1()
                                         .border_color(cx.theme().border)
-                                        .rounded(dialog_radius)
+                                        .rounded(cx.theme().radius_lg)
                                         .min_h_24()
                                         .pt(paddings.top)
                                         .pb(paddings.bottom)
@@ -989,9 +968,9 @@ impl RenderOnce for Dialog {
                                                     window_paddings.top + margin,
                                                 );
                                                 surface.progress = visibility;
-                                                wrap_surface(surface.into_any_element())
+                                                surface.into_any_element()
                                             } else {
-                                                wrap_surface(surface.into_any_element())
+                                                surface.into_any_element()
                                             }
                                         }),
                                 )
@@ -1122,7 +1101,9 @@ pub(crate) mod tests {
             window.open_alert_dialog(cx, |alert, _, _| {
                 alert
                     .title(String::from("Replace existing file?"))
-                    .description(SharedString::from("A file named report.csv already exists."))
+                    .description(SharedString::from(
+                        "A file named report.csv already exists.",
+                    ))
             })
         });
         cx.run_until_parked();
@@ -1149,7 +1130,10 @@ pub(crate) mod tests {
     fn only_plain_text_names_a_dialog() {
         assert_eq!(plain_text(&"Title").as_deref(), Some("Title"));
         assert_eq!(plain_text(&String::from("Title")).as_deref(), Some("Title"));
-        assert_eq!(plain_text(&SharedString::from("Title")).as_deref(), Some("Title"));
+        assert_eq!(
+            plain_text(&SharedString::from("Title")).as_deref(),
+            Some("Title")
+        );
         assert_eq!(plain_text(&div().child("Title")), None);
     }
 
@@ -1853,6 +1837,35 @@ pub(crate) mod tests {
         });
     }
 
+    /// The button a dialog focuses on opening draws no focus ring, because
+    /// the user did not move focus there; the ring shows once they press Tab.
+    #[gpui::test]
+    fn the_button_focused_on_opening_shows_its_ring_only_after_tab(cx: &mut TestAppContext) {
+        let cx = window(cx, size(px(1000.), px(800.)));
+        let (cancel, ok) = cx.update(|_, cx| (cx.focus_handle(), cx.focus_handle()));
+        let (first, second) = (cancel.clone(), ok.clone());
+        open(cx, move |dialog, _, _| {
+            dialog.title("Delete?").child("body").footer(
+                div()
+                    .child(Button::new("cancel").label("Cancel").track_focus(&first))
+                    .child(Button::new("ok").label("Delete").track_focus(&second)),
+            )
+        });
+        cx.update(|window, _| assert!(cancel.is_focused(window)));
+        assert!(
+            cx.debug_bounds("focus-ring").is_none(),
+            "the button focused on opening draws no ring"
+        );
+
+        cx.simulate_keystrokes("tab");
+        frame(cx);
+        cx.update(|window, _| assert!(ok.is_focused(window)));
+        assert!(
+            cx.debug_bounds("focus-ring").is_some(),
+            "the button reached with Tab draws its ring"
+        );
+    }
+
     /// A control the application focuses while opening the dialog keeps
     /// focus instead of being moved to the first one.
     #[gpui::test]
@@ -1923,6 +1936,220 @@ pub(crate) mod tests {
         cx.run_until_parked();
         cx.update(|window, cx| window.draw(cx).clear(cx));
         cx.update(|window, _| assert!(background.is_focused(window)));
+    }
+
+    /// When the focused control leaves the tree, as in a section switch,
+    /// focus returns to the dialog, so Escape still closes it.
+    #[gpui::test]
+    fn removing_the_focused_control_keeps_escape_working(cx: &mut TestAppContext) {
+        let cx = window(cx, size(px(1000.), px(800.)));
+        let button = cx.update(|_, cx| cx.focus_handle());
+        let show_button = Rc::new(Cell::new(true));
+        let (tracked, shown) = (button.clone(), show_button.clone());
+        open(cx, move |dialog, _, _| {
+            dialog
+                .title("Settings")
+                .child(div().when(shown.get(), |this| {
+                    this.child(Button::new("theme").label("Theme").track_focus(&tracked))
+                }))
+        });
+        cx.update(|window, _| assert!(button.is_focused(window)));
+
+        show_button.set(false);
+        frame(cx);
+        cx.update(|window, cx| {
+            let state = WindowState::read(window, cx);
+            assert!(state.active_dialogs[0].focus_handle().is_focused(window));
+        });
+
+        cx.simulate_keystrokes("escape");
+        cx.update(|window, cx| assert!(WindowState::read(window, cx).active_dialogs.is_empty()));
+    }
+
+    /// Focus lost inside a dialog goes to the closest focusable ancestor that
+    /// is still rendered, such as a panel the application tracks, before the
+    /// dialog itself.
+    #[gpui::test]
+    fn removing_the_focused_control_focuses_its_closest_remaining_ancestor(
+        cx: &mut TestAppContext,
+    ) {
+        let cx = window(cx, size(px(1000.), px(800.)));
+        let (panel, button) = cx.update(|_, cx| (cx.focus_handle(), cx.focus_handle()));
+        let show_button = Rc::new(Cell::new(true));
+        let (tracked_panel, tracked_button, shown) =
+            (panel.clone(), button.clone(), show_button.clone());
+        open(cx, move |dialog, window, _| {
+            let panel_focused = tracked_panel.is_focused(window);
+            dialog.title("Settings").child(
+                div()
+                    .track_focus(&tracked_panel)
+                    .when(panel_focused, |this| {
+                        this.child(div().size_1().debug_selector(|| "panel-focused".into()))
+                    })
+                    .when(shown.get(), |this| {
+                        this.child(
+                            Button::new("theme")
+                                .label("Theme")
+                                .track_focus(&tracked_button),
+                        )
+                    }),
+            )
+        });
+        cx.update(|window, _| assert!(button.is_focused(window)));
+
+        show_button.set(false);
+        frame(cx);
+        cx.update(|window, _| assert!(panel.is_focused(window)));
+        assert!(
+            cx.debug_bounds("panel-focused").is_some(),
+            "a frame is drawn with the recovered focus"
+        );
+    }
+
+    /// Confirming a dialog stacked on another gives the focus back to the
+    /// control that opened it once the exit transition ends, rather than to
+    /// the dialog below.
+    #[gpui::test]
+    fn a_deferred_close_above_a_dialog_returns_focus_to_its_trigger(cx: &mut TestAppContext) {
+        let cx = window(cx, size(px(1000.), px(800.)));
+        cx.update(|_, cx| cx.set_reduce_motion(false));
+        let trigger = cx.update(|_, cx| cx.focus_handle());
+        let tracked = trigger.clone();
+        open(cx, move |dialog, _, _| {
+            dialog
+                .title("Below")
+                .child(Button::new("trigger").label("Delete").track_focus(&tracked))
+        });
+        cx.background_executor.advance_clock(*ANIMATION_DURATION);
+        frame(cx);
+        cx.update(|window, cx| trigger.focus(window, cx));
+        frame(cx);
+
+        open(cx, |dialog, _, _| dialog.title("Confirm").child("body"));
+        cx.background_executor.advance_clock(*ANIMATION_DURATION);
+        frame(cx);
+        cx.update(|window, cx| Dialog::defer_close_dialog(window, cx));
+        frame(cx);
+        cx.background_executor
+            .advance_clock(*ANIMATION_DURATION + Duration::from_millis(1));
+        frame(cx);
+        cx.update(|window, _| assert!(trigger.is_focused(window)));
+    }
+
+    /// Confirming a dialog opened from a sheet gives the focus back to the
+    /// control in the sheet that opened it, rather than to the sheet.
+    #[gpui::test]
+    fn a_deferred_close_above_a_sheet_returns_focus_to_its_trigger(cx: &mut TestAppContext) {
+        let cx = window(cx, size(px(1000.), px(800.)));
+        cx.update(|_, cx| cx.set_reduce_motion(false));
+        let trigger = cx.update(|_, cx| cx.focus_handle());
+        let tracked = trigger.clone();
+        cx.update(|window, cx| {
+            window.open_sheet(cx, move |sheet, _, _| {
+                sheet
+                    .title("Variables")
+                    .child(Button::new("trigger").label("Delete").track_focus(&tracked))
+            })
+        });
+        frame(cx);
+        cx.update(|window, cx| trigger.focus(window, cx));
+        frame(cx);
+
+        open(cx, |dialog, _, _| dialog.title("Confirm").child("body"));
+        cx.background_executor.advance_clock(*ANIMATION_DURATION);
+        frame(cx);
+        cx.update(|window, cx| Dialog::defer_close_dialog(window, cx));
+        frame(cx);
+        cx.background_executor
+            .advance_clock(*ANIMATION_DURATION + Duration::from_millis(1));
+        frame(cx);
+        cx.update(|window, _| assert!(trigger.is_focused(window)));
+    }
+
+    /// When confirming removes the control that opened the dialog, as a
+    /// "Delete this row?" confirmation does, focus goes to the sheet below
+    /// once the exit transition ends, so Escape still closes it.
+    #[gpui::test]
+    fn a_deferred_close_that_removes_its_trigger_focuses_the_sheet(cx: &mut TestAppContext) {
+        let cx = window(cx, size(px(1000.), px(800.)));
+        cx.update(|_, cx| cx.set_reduce_motion(false));
+        let trigger = cx.update(|_, cx| cx.focus_handle());
+        let show_trigger = Rc::new(Cell::new(true));
+        let (tracked, shown) = (trigger.clone(), show_trigger.clone());
+        cx.update(|window, cx| {
+            window.open_sheet(cx, move |sheet, _, _| {
+                sheet
+                    .title("Variables")
+                    .child(div().when(shown.get(), |this| {
+                        this.child(Button::new("trigger").label("Delete").track_focus(&tracked))
+                    }))
+            })
+        });
+        frame(cx);
+        cx.update(|window, cx| trigger.focus(window, cx));
+        frame(cx);
+
+        open(cx, |dialog, _, _| {
+            dialog.title("Delete this row?").child("body")
+        });
+        cx.background_executor.advance_clock(*ANIMATION_DURATION);
+        frame(cx);
+        show_trigger.set(false);
+        cx.update(|window, cx| Dialog::defer_close_dialog(window, cx));
+        frame(cx);
+        cx.background_executor
+            .advance_clock(*ANIMATION_DURATION + Duration::from_millis(1));
+        frame(cx);
+        cx.update(|window, cx| {
+            let state = WindowState::read(window, cx);
+            let sheet = state
+                .active_sheet
+                .as_ref()
+                .expect("the sheet is still open");
+            assert!(sheet.focus_handle().is_focused(window));
+        });
+
+        cx.simulate_keystrokes("escape");
+        cx.update(|window, cx| assert!(WindowState::read(window, cx).active_sheet.is_none()));
+    }
+
+    /// A sheet keeps focus on itself when it opens. When a control the user
+    /// focused leaves the tree, as when a list rebuilds its rows, focus
+    /// returns to the sheet, so Escape still closes it.
+    #[gpui::test]
+    fn removing_the_focused_control_in_a_sheet_keeps_escape_working(cx: &mut TestAppContext) {
+        let cx = window(cx, size(px(1000.), px(800.)));
+        let button = cx.update(|_, cx| cx.focus_handle());
+        let show_button = Rc::new(Cell::new(true));
+        let (tracked, shown) = (button.clone(), show_button.clone());
+        cx.update(|window, cx| {
+            window.open_sheet(cx, move |sheet, _, _| {
+                sheet
+                    .title("Variables")
+                    .child(div().when(shown.get(), |this| {
+                        this.child(Button::new("row").label("Row").track_focus(&tracked))
+                    }))
+            })
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.update(|window, cx| button.focus(window, cx));
+        frame(cx);
+        cx.update(|window, _| assert!(button.is_focused(window)));
+
+        show_button.set(false);
+        frame(cx);
+        cx.update(|window, cx| {
+            let state = WindowState::read(window, cx);
+            let sheet = state
+                .active_sheet
+                .as_ref()
+                .expect("the sheet is still open");
+            assert!(sheet.focus_handle().is_focused(window));
+        });
+
+        cx.simulate_keystrokes("escape");
+        cx.update(|window, cx| assert!(WindowState::read(window, cx).active_sheet.is_none()));
     }
 
     /// The most opaque background painted at the surface's current bounds.
