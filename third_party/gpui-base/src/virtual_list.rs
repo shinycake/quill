@@ -80,6 +80,14 @@ impl crate::ScrollbarHandle for VirtualListScrollHandle {
     fn content_size(&self) -> Size<Pixels> {
         self.base_handle.content_size()
     }
+
+    fn wheel_glider(&self) -> Option<gpui::WheelGlider> {
+        Some(self.base_handle.wheel_glider())
+    }
+
+    fn set_glide_offset(&self, offset: Point<Pixels>) {
+        self.base_handle.set_glide_offset(offset);
+    }
 }
 
 impl Deref for VirtualListScrollHandle {
@@ -713,7 +721,7 @@ impl Element for VirtualList {
 
                     let items = (self.render_items)(visible_range.clone(), window, cx);
 
-                    let content_mask = ContentMask { bounds };
+                    let content_mask = ContentMask::rect(bounds);
                     window.with_content_mask(Some(content_mask), |window| {
                         for (mut item, ix) in items.into_iter().zip(visible_range.clone()) {
                             let item_origin = match self.axis {

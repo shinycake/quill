@@ -1,4 +1,7 @@
 //! Boundary displacement only: the list keeps its clamped logical position.
+//!
+//! Quill patch: [`ScrollBounce::displacement`] reports the edge's offset and
+//! whether a finger holds it (see `QUILL-CHANGES.md`).
 
 use crate::overscroll::Overscroll;
 use crate::{OngoingScrollExt as _, ScrollbarHandle};
@@ -6,10 +9,15 @@ use gpui::{
     AnyElement, App, Bounds, ContentMask, DispatchPhase, Element, ElementId, Global,
     GlobalElementId, Hitbox, HitboxBehavior, HitboxId, InspectorElementId, IntoElement, LayoutId,
     OngoingScroll, Pixels, ScrollDelta, ScrollEvent, TouchPhase, Window, point, px,
+    wheel_notch_glides,
 };
 #[cfg(not(target_family = "wasm"))]
 use std::time::Instant;
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    time::Duration,
+};
 #[cfg(target_family = "wasm")]
 use web_time::Instant;
 
@@ -24,6 +32,9 @@ pub struct ScrollBounceMotion {
     tracking: f32,
     response: Duration,
     max_stretch: Option<f32>,
+    /// Quill: the farthest a fling throws the edge, when that differs from
+    /// `max_stretch`.
+    max_throw: Option<f32>,
 }
 
 impl Default for ScrollBounceMotion {
@@ -41,6 +52,7 @@ impl Default for ScrollBounceMotion {
                 tracking: 0.55,
                 response: Duration::from_millis(524),
                 max_stretch: None,
+                max_throw: None,
             }
         } else {
             Self {
@@ -48,6 +60,7 @@ impl Default for ScrollBounceMotion {
                 // 2π / 12.5
                 response: Duration::from_micros(502_655),
                 max_stretch: Some(36.),
+                max_throw: None,
             }
         }
     }
@@ -100,6 +113,21 @@ impl ScrollBounceMotion {
         self
     }
 
+    /// Quill: the farthest a fling throws the edge, while a finger may still
+    /// stretch it as far as `max_stretch`. Defaults to `max_stretch`.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `max_throw` is not finite or not positive.
+    pub fn with_max_throw(mut self, max_throw: f32) -> Self {
+        assert!(
+            max_throw.is_finite() && max_throw > 0.,
+            "scroll bounce max throw must be finite and positive"
+        );
+        self.max_throw = Some(max_throw);
+        self
+    }
+
     /// Fraction of finger travel the stretched edge follows at first.
     pub fn tracking(&self) -> f32 {
         self.tracking
@@ -121,6 +149,18 @@ impl ScrollBounceMotion {
         let seconds = self.response.as_secs_f32();
         (seconds > 0.).then(|| std::f32::consts::TAU / seconds)
     }
+}
+
+/// How far a [`ScrollBounce`] edge is drawn from its place, as the owner of
+/// the wrapper last saw it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ScrollBounceDisplacement {
+    /// Pixels the content is drawn past the start (positive) or the end
+    /// (negative) of the scroll range.
+    pub offset: f32,
+    /// A finger on the trackpad still holds the stretched edge. False while
+    /// the edge returns, and for an edge thrown by a fling.
+    pub held: bool,
 }
 
 /// Adds vertical touch overscroll to an existing scroll viewport.
@@ -150,6 +190,7 @@ pub struct ScrollBounce {
     scroll_wheel: bool,
     motion: ScrollBounceMotion,
     on_scroll: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
+    displacement: Option<Rc<Cell<ScrollBounceDisplacement>>>,
 }
 
 impl ScrollBounce {
@@ -170,6 +211,7 @@ impl ScrollBounce {
             scroll_wheel: true,
             motion: ScrollBounceMotion::default(),
             on_scroll: None,
+            displacement: None,
         }
     }
 
@@ -204,6 +246,14 @@ impl ScrollBounce {
     /// Set how far a drag stretches past an edge and how the edge returns.
     pub fn motion(mut self, motion: ScrollBounceMotion) -> Self {
         self.motion = motion;
+        self
+    }
+
+    /// Write the edge's displacement into `cell` on every frame, so the
+    /// owner can react to a pull (pull to expand) without a second gesture
+    /// handler. Only the wheel-owning mode (the default) reports.
+    pub fn displacement(mut self, cell: Rc<Cell<ScrollBounceDisplacement>>) -> Self {
+        self.displacement = Some(cell);
         self
     }
 
@@ -352,7 +402,14 @@ impl Element for ScrollBounce {
                 if state.overscroll.step(cx.background_executor().now()) {
                     window.request_animation_frame();
                 }
-                state.overscroll.offset()
+                let offset = state.overscroll.offset();
+                if let Some(cell) = &self.displacement {
+                    cell.set(ScrollBounceDisplacement {
+                        offset,
+                        held: state.overscroll.is_held(),
+                    });
+                }
+                offset
             } else {
                 state.physics.motion = self.motion;
                 let now = Instant::now();
@@ -367,7 +424,7 @@ impl Element for ScrollBounce {
             }
         };
         let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
-        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+        window.with_content_mask(Some(ContentMask::rect(bounds)), |window| {
             window.with_element_offset(point(px(0.), px(offset)), |window| {
                 self.child.prepaint(window, cx);
             });
@@ -557,7 +614,7 @@ impl Element for ScrollBounce {
                 }
             });
         }
-        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+        window.with_content_mask(Some(ContentMask::rect(bounds)), |window| {
             self.child.paint(window, cx)
         });
         // After the children, so that the areas inside act first.
@@ -592,6 +649,45 @@ impl Element for ScrollBounce {
                     return;
                 }
                 let before = handle.offset();
+                // Quill: a wheel notch glides over the next frames
+                // (`gpui::WheelGlider`) on a handle that can.
+                if wheel_notch_glides(event, cx)
+                    && let Some(glider) = handle.wheel_glider()
+                {
+                    let displaced = state.overscroll.offset() != 0.;
+                    state.overscroll.reset();
+                    drop(state);
+                    cx.stop_propagation();
+                    if displaced {
+                        cx.notify(view);
+                    }
+                    if delta.y == px(0.) {
+                        return;
+                    }
+                    let handle = handle.clone();
+                    let on_scroll = on_scroll.clone();
+                    glider.push(
+                        point(px(0.), delta.y),
+                        window,
+                        cx,
+                        move |step, window, cx| {
+                            let max = max_scroll_extent(handle.as_ref());
+                            let before = handle.offset();
+                            let mut offset = before;
+                            offset.y = (before.y + step.y).clamp(-max, px(0.));
+                            if offset == before {
+                                return false;
+                            }
+                            handle.set_glide_offset(offset);
+                            cx.notify(view);
+                            if let Some(handler) = &on_scroll {
+                                handler(window, cx);
+                            }
+                            true
+                        },
+                    );
+                    return;
+                }
                 let changed = if !bounces || matches!(event.delta, ScrollDelta::Lines(_)) {
                     let displaced = state.overscroll.offset() != 0.;
                     state.overscroll.reset();
@@ -772,7 +868,7 @@ impl Physics {
         } else {
             0.
         };
-        if let Some(max) = self.motion.max_stretch {
+        if let Some(max) = self.motion.max_throw.or(self.motion.max_stretch) {
             outward =
                 outward.signum() * limit_throw(self.position.abs(), outward.abs(), omega, max);
         }
@@ -913,10 +1009,24 @@ mod tests {
             ..Default::default()
         });
         draw(cx);
+        // The notch glides (`gpui::WheelGlider`): partway after a frame,
+        // at the end once its time is up, and never displaced.
         cx.executor().advance_clock(Duration::from_millis(16));
+        next_frame(cx);
+        draw(cx);
+        assert!(handle.offset().y < px(0.));
+        assert_eq!(handle.bounds().origin, origin);
+        cx.executor().advance_clock(gpui::WHEEL_GLIDE_DURATION);
+        next_frame(cx);
         draw(cx);
         assert_eq!(handle.offset().y, -handle.max_offset().y);
         assert_eq!(handle.bounds().origin, origin);
+    }
+
+    fn next_frame(cx: &mut VisualTestContext) {
+        cx.update(|window, cx| {
+            window.simulate_next_frame(cx);
+        });
     }
 
     #[gpui::test]
@@ -942,9 +1052,11 @@ mod tests {
         draw(cx);
         let end = handle.offset().y;
         wheel(cx, 2.);
+        cx.executor().advance_clock(Duration::from_millis(16));
+        next_frame(cx);
         assert!(
             handle.offset().y > end,
-            "the new wheel input scrolls before the next frame"
+            "the new wheel input scrolls on the next frame"
         );
         draw(cx);
     }
