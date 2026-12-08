@@ -93,7 +93,7 @@ pub(in crate::ui) use view::WindowScope;
 /// screen (a field of `OnScreen`, `windows`). The main window itself is
 /// the app's ([`MainWindow`]).
 pub(crate) struct ChatWindows {
-    open: Vec<OpenChatWindow>,
+    open: Vec<ChatWindowEntry>,
     /// The chat whose window's state is in place (`None`: the main
     /// window's). See `slot`.
     pub(super) scope: Option<ChatId>,
@@ -275,6 +275,29 @@ impl MainWindow {
     }
 }
 
+/// A chat window entry: either opening asynchronously (`_open` cancels if
+/// dropped) or open and interactive.
+enum ChatWindowEntry {
+    Opening { chat_id: ChatId, _open: Task<()> },
+    Open(OpenChatWindow),
+}
+
+impl ChatWindowEntry {
+    fn chat_id(&self) -> ChatId {
+        match self {
+            Self::Opening { chat_id, .. } => *chat_id,
+            Self::Open(open) => open.chat_id,
+        }
+    }
+
+    fn as_open(&self) -> Option<&OpenChatWindow> {
+        match self {
+            Self::Opening { .. } => None,
+            Self::Open(open) => Some(open),
+        }
+    }
+}
+
 struct OpenChatWindow {
     chat_id: ChatId,
     handle: AnyWindowHandle,
@@ -298,6 +321,42 @@ impl ChatWindows {
         }
     }
 
+    fn iter_open(&self) -> impl Iterator<Item = &OpenChatWindow> + '_ {
+        self.open.iter().filter_map(ChatWindowEntry::as_open)
+    }
+
+    fn window_entry_for(&self, chat_id: ChatId) -> Option<&ChatWindowEntry> {
+        self.open.iter().find(|entry| entry.chat_id() == chat_id)
+    }
+
+    fn finish_opening(
+        &mut self,
+        chat_id: ChatId,
+        handle: AnyWindowHandle,
+        view: WeakEntity<ChatWindowView>,
+        slot: slot::SharedSlot,
+    ) -> bool {
+        let Some(pos) = self.open.iter().position(|entry| {
+            matches!(entry, ChatWindowEntry::Opening { chat_id: id, .. } if *id == chat_id)
+        }) else {
+            return false;
+        };
+        let views = slot
+            .try_borrow()
+            .map(|slot| slot.slices.view_ids().collect())
+            .unwrap_or_default();
+        if let Some(entry) = self.open.get_mut(pos) {
+            *entry = ChatWindowEntry::Open(OpenChatWindow {
+                chat_id,
+                handle,
+                view,
+                slot,
+                views,
+            });
+        }
+        true
+    }
+
     /// `kMaxClosedWindows` in `window_saved_windows.cpp`.
     const MAX_CLOSED: usize = 16;
 
@@ -309,16 +368,24 @@ impl ChatWindows {
         self.closed.push((chat_id, bounds));
     }
 
+    /// Every chat window (open or still opening), with its handle once open.
+    pub(super) fn window_handles(&self) -> Vec<(ChatId, Option<AnyWindowHandle>)> {
+        self.open
+            .iter()
+            .map(|entry| (entry.chat_id(), entry.as_open().map(|open| open.handle)))
+            .collect()
+    }
+
     /// Every open chat window, as its chat and window.
     pub(super) fn open_windows(&self) -> impl Iterator<Item = (ChatId, AnyWindowHandle)> + '_ {
-        self.open.iter().map(|open| (open.chat_id, open.handle))
+        self.iter_open().map(|open| (open.chat_id, open.handle))
     }
 
     /// Each open window's chat and its geometry as of its last render or
     /// move (windows that never drew have none), read from the slot so a
     /// window the caller is inside of counts too.
     pub(super) fn open_places(&self) -> impl Iterator<Item = (ChatId, Bounds<Pixels>)> + '_ {
-        self.open.iter().filter_map(|open| {
+        self.iter_open().filter_map(|open| {
             let bounds = open.slot.try_borrow().ok()?.stand.bounds?;
             Some((open.chat_id, bounds))
         })
@@ -326,7 +393,7 @@ impl ChatWindows {
 
     /// Every open chat window's slot.
     fn slots(&self) -> impl Iterator<Item = slot::SharedSlot> + '_ {
-        self.open.iter().map(|open| open.slot.clone())
+        self.iter_open().map(|open| open.slot.clone())
     }
 
     /// Whether `chat_id` shows in a window of its own.
@@ -335,13 +402,12 @@ impl ChatWindows {
     }
 
     fn window_for(&self, chat_id: ChatId) -> Option<&OpenChatWindow> {
-        self.open.iter().find(|open| open.chat_id == chat_id)
+        self.iter_open().find(|open| open.chat_id == chat_id)
     }
 
     /// The chat shown by the window with this id, if it is a chat window.
     fn chat_for_window(&self, id: WindowId) -> Option<ChatId> {
-        self.open
-            .iter()
+        self.iter_open()
             .find(|open| open.handle.window_id() == id)
             .map(|open| open.chat_id)
     }
@@ -351,8 +417,7 @@ impl ChatWindows {
     pub(super) fn image_caches(
         &self,
     ) -> Vec<(Entity<super::image_budget::BoundedImageCache>, bool)> {
-        self.open
-            .iter()
+        self.iter_open()
             .filter_map(|open| {
                 let slot = open.slot.try_borrow().ok()?;
                 Some((slot.images.clone(), slot.stand.active))
@@ -365,10 +430,7 @@ impl ChatWindows {
         &self,
         id: WindowId,
     ) -> Option<Entity<super::image_budget::BoundedImageCache>> {
-        let open = self
-            .open
-            .iter()
-            .find(|open| open.handle.window_id() == id)?;
+        let open = self.iter_open().find(|open| open.handle.window_id() == id)?;
         Some(open.slot.try_borrow().ok()?.images.clone())
     }
 
@@ -388,7 +450,8 @@ impl ChatWindows {
     /// Whether the window view `view` is listed: its bookkeeping did not
     /// run yet.
     pub(in crate::ui) fn lists_view(&self, view: EntityId) -> bool {
-        self.open.iter().any(|open| open.view.entity_id() == view)
+        self.iter_open()
+            .any(|open| open.view.entity_id() == view)
     }
 
     pub(in crate::ui) fn has(&self, chat_id: ChatId) -> bool {
@@ -415,8 +478,7 @@ impl ChatWindows {
     /// The conversation slices the slots hold: every chat window's but the
     /// one in place, and the main window's while one is.
     pub(super) fn slice_ids(&self) -> Vec<EntityId> {
-        self.open
-            .iter()
+        self.iter_open()
             .filter_map(|open| open.slot.try_borrow().ok())
             .flat_map(|slot| slot.slices.slice_ids().collect::<Vec<_>>())
             .collect()
@@ -425,7 +487,7 @@ impl ChatWindows {
     /// Whether every window the slots hold showed its conversation at its
     /// last render.
     pub(super) fn all_conversations_shown(&self) -> bool {
-        self.open.iter().all(|open| {
+        self.iter_open().all(|open| {
             open.slot
                 .try_borrow()
                 .is_ok_and(|slot| slot.slices.conversation_shown())
@@ -439,24 +501,26 @@ impl ChatWindows {
 
     /// A chat window is the active one (the frame clock runs for it).
     pub(super) fn any_active(&self) -> bool {
-        self.open
-            .iter()
+        self.iter_open()
             .any(|open| open.slot.try_borrow().is_ok_and(|slot| slot.stand.active))
     }
 
     pub(super) fn any_open(&self) -> bool {
-        !self.open.is_empty()
+        self.iter_open().next().is_some()
     }
 
     /// Bring the window showing `chat_id` to the front, with its compose
     /// field focused (Telegram Desktop `Window::Controller::activate`).
-    /// Returns whether there was one.
+    /// Returns whether there was one (or one is currently opening).
     ///
     /// `in_place` is the compose field the app holds: while that window's
     /// state is in place, its slot holds the main window's field instead.
     fn activate(&self, chat_id: ChatId, in_place: &Entity<TextareaState>, cx: &mut App) -> bool {
-        let Some(open) = self.window_for(chat_id) else {
+        let Some(entry) = self.window_entry_for(chat_id) else {
             return false;
+        };
+        let Some(open) = entry.as_open() else {
+            return true;
         };
         cx.activate(true);
         let composer = if self.scope == Some(chat_id) {
@@ -603,61 +667,62 @@ impl QuillApp {
         let screen = self.screen_epoch();
         // window-scope: window bookkeeping by chat id; the draft goes in with
         // the new window's state in place (`in_window_scope` below).
-        cx.defer(move |cx| {
-            // Another account came on screen meanwhile: the chat is not its.
-            if owner.read(cx).screen_epoch() != screen {
-                return;
-            }
-            let opened = view::open_chat_window(owner.clone(), chat_id, bounds, cx);
-            let (handle, view, slot) = match opened {
-                Ok(opened) => opened,
+        let open = self.spawn_screen(cx, async move |this, cx| {
+            let opened = cx
+                .update(|cx| view::open_chat_window(owner.clone(), chat_id, bounds, cx))
+                .await;
+            let orphan_handle = opened.as_ref().ok().map(|(handle, _, _)| *handle);
+            let registered = this.update(cx, |app, cx| match opened {
                 Err(_) => {
-                    owner.update(cx, |app, cx| {
-                        app.in_screen_scope(screen, cx, |app, cx| {
-                            app.set_note(StatusNote::error(tr(
-                                keys::Q_MISC_COULDNT_OPEN_THE_CHAT_WINDOW,
-                            )));
-                            app.chat_window_closed(chat_id, None, cx);
-                            // The main window let go of the chat for this
-                            // window: it shows it again.
-                            if from_main {
-                                app.reselect_in_main(chat_id, screen, cx);
-                            }
-                        });
-                    });
-                    return;
+                    app.set_note(StatusNote::error(tr(
+                        keys::Q_MISC_COULDNT_OPEN_THE_CHAT_WINDOW,
+                    )));
+                    app.chat_window_closed(chat_id, None, cx);
+                    // The main window let go of the chat for this
+                    // window: it shows it again.
+                    if from_main {
+                        app.reselect_in_main(chat_id, screen, cx);
+                    }
+                    None
                 }
-            };
-            owner.update(cx, |app, cx| {
-                app.in_screen_scope(screen, cx, |app, cx| {
-                    let views = slot
-                        .try_borrow()
-                        .map(|slot| slot.slices.view_ids().collect())
-                        .unwrap_or_default();
-                    app.windows.open.push(OpenChatWindow {
-                        chat_id,
-                        handle,
-                        view,
-                        slot,
-                        views,
-                    });
+                Ok((handle, view, slot)) => {
+                    if !app.windows.finish_opening(chat_id, handle, view, slot) {
+                        return Some(Err(handle));
+                    }
                     app.schedule_chat_windows_save(cx);
                     cx.notify();
-                });
+                    Some(Ok(handle))
+                }
             });
-            // The chat's draft goes into the window's compose field, which
-            // takes the keyboard.
-            let _ = handle.update(cx, |_, window, cx| {
-                owner.update(cx, |app, cx| {
-                    app.in_screen_scope(screen, cx, |app, cx| {
-                        app.in_window_scope(Some(chat_id), cx, |app, cx| {
-                            app.restore_open_draft(window, cx);
-                            app.composer.update(cx, |input, cx| input.focus(window, cx));
+            match registered {
+                Ok(Some(Ok(handle))) => {
+                    // The chat's draft goes into the window's compose field, which
+                    // takes the keyboard.
+                    let _ = handle.update(cx, |_, window, cx| {
+                        owner.update(cx, |app, cx| {
+                            app.in_screen_scope(screen, cx, |app, cx| {
+                                app.in_window_scope(Some(chat_id), cx, |app, cx| {
+                                    app.restore_open_draft(window, cx);
+                                    app.composer.update(cx, |input, cx| input.focus(window, cx));
+                                });
+                            });
                         });
                     });
-                });
-            });
+                }
+                Ok(Some(Err(handle))) => {
+                    let _ = handle.update(cx, |_, window, _| window.remove_window());
+                }
+                Err(_) => {
+                    if let Some(handle) = orphan_handle {
+                        let _ = handle.update(cx, |_, window, _| window.remove_window());
+                    }
+                }
+                Ok(None) => {}
+            }
         });
+        self.windows
+            .open
+            .push(ChatWindowEntry::Opening { chat_id, _open: open });
         cx.notify();
         true
     }
@@ -755,19 +820,16 @@ impl QuillApp {
         self.end_recording_of_window(chat_id, cx);
         self.close_location_picker_of_window(chat_id, cx);
         // Its shown-dialog cell goes with the window.
-        if let Some(open) = self
-            .windows
-            .open
-            .iter()
-            .find(|open| open.chat_id == chat_id)
-        {
+        if let Some(open) = self.windows.window_for(chat_id) {
             self.main_window
                 .shown_dialogs
                 .forget(open.handle.window_id());
             // Nor does it keep its paint record of the delete animations.
             super::vanish::window_closed(open.handle.window_id());
         }
-        self.windows.open.retain(|open| open.chat_id != chat_id);
+        self.windows
+            .open
+            .retain(|entry| entry.chat_id() != chat_id);
         // Its media panel goes: the GIF downloads follow the panels left.
         self.sync_gif_downloads();
         // Its activation goes with it: GPUI drops the window before the

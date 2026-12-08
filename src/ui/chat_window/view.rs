@@ -527,7 +527,7 @@ pub(super) fn open_chat_window(
     chat_id: ChatId,
     bounds: Bounds<Pixels>,
     cx: &mut App,
-) -> Result<(AnyWindowHandle, WeakEntity<ChatWindowView>, SharedSlot), String> {
+) -> Task<Result<(AnyWindowHandle, WeakEntity<ChatWindowView>, SharedSlot), String>> {
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         window_min_size: Some(size(px(380.), px(400.))),
@@ -546,7 +546,7 @@ pub(super) fn open_chat_window(
     };
     let built: Rc<Cell<Option<(WeakEntity<ChatWindowView>, SharedSlot)>>> = Rc::default();
     let built_out = built.clone();
-    let handle = cx.open_window(options, move |window, cx| {
+    let task = cx.open_window(options, move |window, cx| {
         let view = cx.new(|cx| ChatWindowView::new(owner, chat_id, window, cx));
         built_out.set(Some((view.downgrade(), view.read(cx).slot.clone())));
         let weak = view.downgrade();
@@ -562,9 +562,11 @@ pub(super) fn open_chat_window(
         window.activate_window();
         cx.new(|cx| Root::new(view, window, cx))
     });
-    let handle = handle.map_err(|err| err.to_string())?;
-    let (view, slot) = built
-        .take()
-        .ok_or_else(|| "the window built no view".to_string())?;
-    Ok((handle.into(), view, slot))
+    cx.spawn(async move |_: &mut AsyncApp| {
+        let handle = task.await.map_err(|err| err.to_string())?;
+        let (view, slot) = built
+            .take()
+            .ok_or_else(|| "the window built no view".to_string())?;
+        Ok((handle.into(), view, slot))
+    })
 }

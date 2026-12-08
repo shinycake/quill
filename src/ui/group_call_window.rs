@@ -142,24 +142,26 @@ impl QuillApp {
         // screen-scope: the window and its handle belong to the app, so the open must
         // finish after a switch; its handlers read the account on screen when they fire.
         let opening = Self::spawn_app(cx, async move |_app, cx| {
-            cx.update(|cx| {
+            let task = cx.update(|cx| {
                 let weak = owner.downgrade();
                 let render_owner = owner.clone();
                 let bounds = Bounds::centered(None, window_size, cx);
-                let result = cx.open_window(
-                    WindowOptions {
-                        window_bounds: Some(WindowBounds::Windowed(bounds)),
-                        window_min_size: Some(min_size),
-                        titlebar: Some(TitlebarOptions {
-                            title: Some(title),
-                            appears_transparent: true,
-                            traffic_light_position: Some(point(px(12.), px(12.))),
-                        }),
-                        focus: true,
-                        show: true,
-                        ..Default::default()
-                    },
-                    move |window, cx| {
+                (
+                    owner,
+                    cx.open_window(
+                        WindowOptions {
+                            window_bounds: Some(WindowBounds::Windowed(bounds)),
+                            window_min_size: Some(min_size),
+                            titlebar: Some(TitlebarOptions {
+                                title: Some(title),
+                                appears_transparent: true,
+                                traffic_light_position: Some(point(px(12.), px(12.))),
+                            }),
+                            focus: true,
+                            show: true,
+                            ..Default::default()
+                        },
+                        move |window, cx| {
                         window.activate_window();
                         let gone = weak.clone();
                         window.on_window_should_close(cx, move |_, cx| {
@@ -238,35 +240,37 @@ impl QuillApp {
                         });
                         cx.new(|cx| Root::new(root, window, cx))
                     },
-                );
-                owner.update(cx, |app, cx| {
-                    match result {
-                        Ok(handle) => {
-                            app.group_call.window = CallWindow::Open {
-                                handle: handle.into(),
-                                visible: true,
-                                layout: CallLayout::of(stream),
-                            };
-                            app.sync_group_call_large_tile();
-                        }
-                        Err(_) => {
-                            app.group_call.window = CallWindow::Closed;
-                            // Kept shut for this call, like a window the user
-                            // closed; Join or the call bar asks for it again.
-                            let call = app
-                                .session()
-                                .and_then(|s| s.calls.active_group_call.as_ref())
-                                .map(|call| call.id);
-                            if call.is_some() {
-                                app.group_call_screen.window_closed_by_user = call;
-                            }
-                            app.set_note(StatusNote::error(tr(
-                                keys::Q_AV_COULDNT_OPEN_THE_VIDEO_CHAT,
-                            )));
-                        }
+                ),
+                )
+            });
+            let result = task.1.await;
+            task.0.update(cx, |app, cx| {
+                match result {
+                    Ok(handle) => {
+                        app.group_call.window = CallWindow::Open {
+                            handle: handle.into(),
+                            visible: true,
+                            layout: CallLayout::of(stream),
+                        };
+                        app.sync_group_call_large_tile();
                     }
-                    cx.notify();
-                });
+                    Err(_) => {
+                        app.group_call.window = CallWindow::Closed;
+                        // Kept shut for this call, like a window the user
+                        // closed; Join or the call bar asks for it again.
+                        let call = app
+                            .session()
+                            .and_then(|s| s.calls.active_group_call.as_ref())
+                            .map(|call| call.id);
+                        if call.is_some() {
+                            app.group_call_screen.window_closed_by_user = call;
+                        }
+                        app.set_note(StatusNote::error(tr(
+                            keys::Q_AV_COULDNT_OPEN_THE_VIDEO_CHAT,
+                        )));
+                    }
+                }
+                cx.notify();
             });
         });
         self.group_call.window = CallWindow::Opening { _open: opening };

@@ -535,9 +535,8 @@ fn the_exports_ending_closes_the_alert_not_the_box_above(cx: &mut TestAppContext
         !vcx.update(|window, _| base.is_focused(window)),
         "the alert opened over the base focus"
     );
-    let above = vcx.update(|window, cx| {
+    vcx.update(|window, cx| {
         window.open_dialog(cx, |dialog, _, _| dialog.title("Other"));
-        window.last_dialog_id(cx)
     });
     settle(vcx);
     let focus_before = vcx.update(|window, cx| window.focused(cx));
@@ -548,8 +547,10 @@ fn the_exports_ending_closes_the_alert_not_the_box_above(cx: &mut TestAppContext
     settle(vcx);
     assert!(!box_open(&app, vcx), "the hold is over");
     let focus_after = vcx.update(|window, cx| window.focused(cx));
-    let top = vcx.update(|window, cx| window.last_dialog_id(cx));
-    assert!(above.is_some() && top == above, "the box above stays");
+    assert!(
+        vcx.update(|window, cx| window.has_active_dialog(cx)),
+        "the box above stays"
+    );
     assert!(
         focus_before.is_some() && focus_after == focus_before,
         "focus stays in the box above"
@@ -560,6 +561,10 @@ fn the_exports_ending_closes_the_alert_not_the_box_above(cx: &mut TestAppContext
     );
     vcx.update(|window, cx| window.close_dialog(cx));
     settle(vcx);
+    assert!(
+        !vcx.update(|window, cx| window.has_active_dialog(cx)),
+        "closing the box above leaves no dialog behind"
+    );
     assert!(
         vcx.update(|window, _| base.is_focused(window)),
         "closing the box above hands back what was focused before the alert"

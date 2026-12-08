@@ -146,10 +146,7 @@ fn a_secret_chats_window_blocks_capture_of_itself(cx: &mut TestAppContext) {
         .expect("the chat window draws");
     let view = app
         .read_with(cx, |app, _| {
-            app.windows
-                .open
-                .first()
-                .and_then(|open| open.view.upgrade())
+            app.windows.iter_open().next().and_then(|open| open.view.upgrade())
         })
         .expect("the window view");
     let (window_blocked, main_blocked) = app.update(cx, |app, cx| {

@@ -51,7 +51,8 @@ impl QuillApp {
                         cx.new(|cx| Root::new(view, window, cx))
                     },
                 )
-            });
+            })
+            .await;
             let _ = this.update(cx, |app, cx| {
                 app.screen_chooser_window_made(result, cx);
                 cx.notify();
