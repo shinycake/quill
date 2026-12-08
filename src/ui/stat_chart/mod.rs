@@ -622,16 +622,15 @@ mod cache {
             use gpui_kit::{AppContext as _, Empty, VisualTestContext, px, size};
 
             cx.update(gpui_kit::init);
-            let Some(small) = parsed_chart(
+            let small = parsed_chart(
                 r#"{"columns":[["x",1000,2000,3000,4000],["y0",1,2,3,4]],"types":{"y0":"line","x":"x"},"names":{"y0":"A"},"colors":{"y0":"BLUE#3497ED"}}"#,
-            ) else {
-                assert!(false, "small chart parsed");
-                return;
-            };
-            let Some(large) = parsed_chart(
+            );
+            assert!(small.is_some(), "small chart parsed");
+            let large = parsed_chart(
                 r#"{"columns":[["x",1000,2000,3000,4000,5000,6000],["y0",1,2,3,4,5,6]],"types":{"y0":"line","x":"x"},"names":{"y0":"A"},"colors":{"y0":"BLUE#3497ED"}}"#,
-            ) else {
-                assert!(false, "large chart parsed");
+            );
+            assert!(large.is_some(), "large chart parsed");
+            let (Some(small), Some(large)) = (small, large) else {
                 return;
             };
             let window = cx.open_window(size(px(400.), px(200.)), |_, _| Empty);
@@ -640,15 +639,21 @@ mod cache {
                 vcx.update(|_, cx| cx.new(|cx| ChartState::new(&small, ChartKind::Linear, cx)));
             let first_slider = vcx.update(|_, cx| {
                 let s = state.read(cx);
-                let slider = s.range.as_ref().expect("range slider").slider.clone();
-                assert_eq!(slider.read(cx).max_value(), 3.0);
-                slider.entity_id()
+                let range = s.range.as_ref();
+                assert!(range.is_some(), "range slider initialized");
+                range.map(|r| {
+                    assert_eq!(r.slider.read(cx).max_value(), 3.0);
+                    r.slider.entity_id()
+                })
             });
             vcx.update(|window, cx| {
                 state.update(cx, |s, cx| s.sync(&large, ChartKind::Linear, window, cx));
-                let slider = &state.read(cx).range.as_ref().expect("range slider").slider;
-                assert_eq!(slider.entity_id(), first_slider);
-                assert_eq!(slider.read(cx).max_value(), 5.0);
+                let range = state.read(cx).range.as_ref();
+                assert!(range.is_some(), "range slider preserved");
+                if let Some(range) = range {
+                    assert_eq!(Some(range.slider.entity_id()), first_slider);
+                    assert_eq!(range.slider.read(cx).max_value(), 5.0);
+                }
             });
         }
     }

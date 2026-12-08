@@ -182,24 +182,24 @@ mod tests {
             let view = cx.new(|_| FieldHost(field));
             Root::new(view, window, cx)
         });
-        let Some(composer) = composer_cell.take() else {
-            assert!(false, "composer field should be initialized");
-            return;
-        };
-        let mut vcx = VisualTestContext::from_window(window.into(), cx);
-        vcx.update(|window, cx| {
-            window.activate_window();
-            window.render_frame(cx);
-            composer.update(cx, |state, cx| state.focus(window, cx));
-            window.render_frame(cx);
-            window.input("a", cx);
-            window.input("b", cx);
-            assert_eq!(composer.read(cx).value(), "ab");
+        let composer = composer_cell.take();
+        assert!(composer.is_some(), "composer field should be initialized");
+        if let Some(composer) = composer {
+            let mut vcx = VisualTestContext::from_window(window.into(), cx);
+            vcx.update(|window, cx| {
+                window.activate_window();
+                window.render_frame(cx);
+                composer.update(cx, |state, cx| state.focus(window, cx));
+                window.render_frame(cx);
+                window.input("a", cx);
+                window.input("b", cx);
+                assert_eq!(composer.read(cx).value(), "ab");
 
-            window.press("secondary-z", cx);
-            window.render_frame(cx);
-            assert_eq!(composer.read(cx).value(), "");
-        });
+                window.press("secondary-z", cx);
+                window.render_frame(cx);
+                assert_eq!(composer.read(cx).value(), "");
+            });
+        }
 
         let split_cell = std::rc::Rc::new(std::cell::Cell::new(None));
         let split_in = split_cell.clone();
@@ -212,23 +212,23 @@ mod tests {
             let view = cx.new(|_| FieldHost(field));
             Root::new(view, window, cx)
         });
-        let Some(split) = split_cell.take() else {
-            assert!(false, "split field should be initialized");
-            return;
-        };
-        let mut split_vcx = VisualTestContext::from_window(split_window.into(), cx);
-        split_vcx.update(|window, cx| {
-            window.activate_window();
-            window.render_frame(cx);
-            split.update(cx, |state, cx| state.focus(window, cx));
-            window.render_frame(cx);
-            window.input("a", cx);
-            window.input("b", cx);
-            assert_eq!(split.read(cx).value(), "ab");
+        let split = split_cell.take();
+        assert!(split.is_some(), "split field should be initialized");
+        if let Some(split) = split {
+            let mut split_vcx = VisualTestContext::from_window(split_window.into(), cx);
+            split_vcx.update(|window, cx| {
+                window.activate_window();
+                window.render_frame(cx);
+                split.update(cx, |state, cx| state.focus(window, cx));
+                window.render_frame(cx);
+                window.input("a", cx);
+                window.input("b", cx);
+                assert_eq!(split.read(cx).value(), "ab");
 
-            window.press("secondary-z", cx);
-            window.render_frame(cx);
-            assert_eq!(split.read(cx).value(), "a");
-        });
+                window.press("secondary-z", cx);
+                window.render_frame(cx);
+                assert_eq!(split.read(cx).value(), "a");
+            });
+        }
     }
 }

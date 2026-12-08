@@ -263,9 +263,7 @@ impl QuillApp {
         let view = pip.view.upgrade()?;
         let player = view.read(cx).player().cloned()?;
         let link = self.viewer.pip.take()?;
-        let Some(win) = link.window.into_window() else {
-            return None;
-        };
+        let win = link.window.into_window()?;
         cx.defer(move |cx| {
             let _ = win.window.update(cx, |_, window, cx| {
                 view.update(cx, |pip, cx| pip.detach(window, cx));
