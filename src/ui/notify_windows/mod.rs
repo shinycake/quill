@@ -22,16 +22,18 @@
 
 mod corner_preview;
 mod hold;
+mod popup;
 mod position;
 mod view;
 
 use super::app::QuillApp;
 use gpui_kit::*;
 use hold::{Clock, Hold};
+use popup::{Anim, Pending, Popup, PopupWindow, Shown, Stage};
 use quill::ids::{AccountKey, ChatId};
 use quill::notify::custom::{
     self, DELTA_Y, FAST_ANIM_MS, HIDE_ALL_HEIGHT, INPUT_CHECK_MS, MIN_HEIGHT, NativeService,
-    NotifyPlatform, NotifyQueue, Rect, SLOW_HIDE_MS, ScreenCorner, WAIT_LONG_HIDE_MS, WIDTH,
+    NotifyPlatform, NotifyQueue, Rect, ScreenCorner, WAIT_LONG_HIDE_MS, WIDTH,
 };
 use quill::notify::{NotificationAction, OsNotification};
 use std::path::PathBuf;
@@ -45,161 +47,6 @@ const FRAME: Duration = Duration::from_millis(16);
 /// The chat a notification belongs to: the account it was shown for and
 /// the chat.
 type Key = (AccountKey, ChatId);
-
-/// A value moving from `from` to `to` (tdesktop `anim::value`).
-#[derive(Debug, Clone, Copy)]
-struct Anim {
-    from: f32,
-    to: f32,
-    start: Instant,
-    ms: u64,
-    slow: bool,
-}
-
-impl Anim {
-    fn still(value: f32, now: Instant) -> Self {
-        Self {
-            from: value,
-            to: value,
-            start: now,
-            ms: 0,
-            slow: false,
-        }
-    }
-
-    fn progress(&self, now: Instant) -> f32 {
-        if self.ms == 0 {
-            return 1.0;
-        }
-        let elapsed = now.saturating_duration_since(self.start).as_millis() as f32;
-        (elapsed / self.ms as f32).clamp(0.0, 1.0)
-    }
-
-    fn value(&self, now: Instant) -> f32 {
-        let t = self.progress(now);
-        let eased = if self.slow {
-            custom::ease_in_circ(t)
-        } else {
-            t
-        };
-        self.from + (self.to - self.from) * eased
-    }
-
-    fn done(&self, now: Instant) -> bool {
-        self.progress(now) >= 1.0
-    }
-
-    /// Head for `to` from wherever the value is now.
-    fn retarget(&mut self, to: f32, ms: u64, slow: bool, now: Instant) {
-        self.from = self.value(now);
-        self.to = to;
-        self.start = now;
-        self.ms = ms;
-        self.slow = slow;
-    }
-}
-
-enum PopupWindow {
-    Opening { _open: Task<()> },
-    Open(WindowHandle<gpui_kit::component::Root>),
-}
-
-/// One open (or opening) window and its motion.
-struct Popup {
-    id: u64,
-    window: PopupWindow,
-    view: Entity<NotifyView>,
-    height: f32,
-    shift: Anim,
-    opacity: Anim,
-    /// Where the window was last put, so a still frame moves nothing.
-    placed: Option<Point<Pixels>>,
-    drawn_opacity: f32,
-}
-
-impl Popup {
-    fn handle(&self) -> Option<WindowHandle<gpui_kit::component::Root>> {
-        match &self.window {
-            PopupWindow::Opening { .. } => None,
-            PopupWindow::Open(handle) => Some(*handle),
-        }
-    }
-
-    /// Fading out: the opacity heads for zero (`hide`), until `unhide`.
-    fn hiding(&self) -> bool {
-        self.opacity.to == 0.0
-    }
-
-    fn hide(&mut self, slow: bool, now: Instant) {
-        let ms = if slow { SLOW_HIDE_MS } else { FAST_ANIM_MS };
-        // Restart from fully shown, as tdesktop does (its #28811).
-        self.opacity = Anim::still(1.0, now);
-        self.opacity.retarget(0.0, ms, slow, now);
-    }
-
-    fn unhide(&mut self, now: Instant) {
-        if self.hiding() {
-            self.opacity.retarget(1.0, FAST_ANIM_MS, false, now);
-        }
-    }
-
-    fn close(&self, cx: &mut App) {
-        if let Some(handle) = self.handle() {
-            let _ = handle.update(cx, |_, window, _| window.remove_window());
-        }
-    }
-}
-
-/// Where a shown notification stands. Unlinking leaves `Replying`: a window
-/// that is fading out holds nothing.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Stage {
-    Live,
-    /// The user is typing a reply: nothing fades.
-    Replying,
-    /// Read, closed or replaced: fading out, no longer counted.
-    Unlinked,
-}
-
-struct Shown {
-    id: u64,
-    key: Key,
-    popup: Popup,
-    stage: Stage,
-    started: Instant,
-    hold: Hold,
-}
-
-impl Shown {
-    fn unlinked(&self) -> bool {
-        self.stage == Stage::Unlinked
-    }
-
-    fn replying(&self) -> bool {
-        self.stage == Stage::Replying
-    }
-
-    /// Read, closed or replaced: no longer counted, and its window fades
-    /// out (the stage and the fade change together, here only).
-    fn unlink(&mut self, now: Instant) {
-        self.stage = Stage::Unlinked;
-        self.popup.hide(false, now);
-    }
-
-    fn start_reply(&mut self) {
-        if self.stage == Stage::Live {
-            self.stage = Stage::Replying;
-        }
-    }
-}
-
-struct Pending {
-    notification: OsNotification,
-    icon: Option<PathBuf>,
-    preview: Option<PathBuf>,
-    locked: bool,
-    reply: bool,
-}
 
 /// The notification windows' state (`NotifyUi::windows`).
 pub(crate) struct NotifyWindows {

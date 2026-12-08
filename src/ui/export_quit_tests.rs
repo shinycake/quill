@@ -571,3 +571,36 @@ fn the_exports_ending_closes_the_alert_not_the_box_above(cx: &mut TestAppContext
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[gpui_kit::test]
+fn shell_dialog_closes_by_id_leaving_stacked_alert_above_open(cx: &mut TestAppContext) {
+    use crate::ui::shell::DialogKind;
+    use gpui_kit::component::WindowExt as _;
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    app.update(vcx, |app, cx| app.open_archive_hint(cx));
+    settle(vcx);
+    assert!(
+        vcx.update(|window, cx| window.has_active_dialog(cx)),
+        "shell dialog opened"
+    );
+    vcx.update(|window, cx| {
+        window.open_alert_dialog(cx, |alert, _, _| alert.description("Stacked"));
+    });
+    settle(vcx);
+    app.update_in(vcx, |app, window, cx| {
+        app.close_archive_hint();
+        app.close_kit_dialog_if_done(DialogKind::ArchiveHint, window, cx);
+    });
+    settle(vcx);
+    assert!(
+        vcx.update(|window, cx| window.has_active_dialog(cx)),
+        "closing ArchiveHint by DialogId leaves the stacked alert open"
+    );
+    vcx.update(|window, cx| window.close_dialog(cx));
+    settle(vcx);
+    assert!(
+        !vcx.update(|window, cx| window.has_active_dialog(cx)),
+        "only the stacked alert remained on top"
+    );
+}

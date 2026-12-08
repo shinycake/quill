@@ -162,85 +162,85 @@ impl QuillApp {
                             ..Default::default()
                         },
                         move |window, cx| {
-                        window.activate_window();
-                        let gone = weak.clone();
-                        window.on_window_should_close(cx, move |_, cx| {
-                            let _ = weak.update(cx, |app, cx| {
-                                app.group_call.window = CallWindow::Closed;
-                                app.group_call_screen.window_closed_by_user = app
-                                    .session()
-                                    .and_then(|s| s.calls.active_group_call.as_ref())
-                                    .map(|c| c.id);
-                                app.group_call_screen.clear_stream_wish();
-                                app.close_call_box();
-                                app.sync_group_call_large_tile();
-                                cx.notify();
-                            });
-                            true
-                        });
-                        let from = window.window_handle();
-                        super::window_control::when_window_goes(window, cx, move |cx| {
-                            let _ = gone.update(cx, |app, cx| {
-                                if app.group_call.window.is(from) {
+                            window.activate_window();
+                            let gone = weak.clone();
+                            window.on_window_should_close(cx, move |_, cx| {
+                                let _ = weak.update(cx, |app, cx| {
                                     app.group_call.window = CallWindow::Closed;
+                                    app.group_call_screen.window_closed_by_user = app
+                                        .session()
+                                        .and_then(|s| s.calls.active_group_call.as_ref())
+                                        .map(|c| c.id);
+                                    app.group_call_screen.clear_stream_wish();
+                                    app.close_call_box();
                                     app.sync_group_call_large_tile();
                                     cx.notify();
+                                });
+                                true
+                            });
+                            let from = window.window_handle();
+                            super::window_control::when_window_goes(window, cx, move |cx| {
+                                let _ = gone.update(cx, |app, cx| {
+                                    if app.group_call.window.is(from) {
+                                        app.group_call.window = CallWindow::Closed;
+                                        app.sync_group_call_large_tile();
+                                        cx.notify();
+                                    }
+                                });
+                            });
+                            let view = cx.new(|cx| {
+                                let activation_owner = render_owner.downgrade();
+                                let visibility_owner = render_owner.downgrade();
+                                GroupCallPanel {
+                                    owner: render_owner.downgrade(),
+                                    _observe: follow_app(&render_owner, cx),
+                                    focus: cx.focus_handle(),
+                                    // A key-up can't arrive once the window is in
+                                    // the background: close the push-to-talk mic.
+                                    _activation: cx.observe_window_activation(
+                                        window,
+                                        move |_, window, cx| {
+                                            if !window.is_window_active() {
+                                                let _ = activation_owner.update(cx, |app, cx| {
+                                                    app.group_call_ptt_release_all(cx)
+                                                });
+                                            }
+                                        },
+                                    ),
+                                    _visibility: cx.observe_window_visibility(
+                                        window,
+                                        move |_, visibility, window, cx| {
+                                            let from = window.window_handle();
+                                            let _ = visibility_owner.update(cx, |app, _| {
+                                                // A replaced window still reports while it goes.
+                                                if let CallWindow::Open {
+                                                    handle, visible, ..
+                                                } = &mut app.group_call.window
+                                                    && *handle == from
+                                                {
+                                                    *visible = visibility.is_visible();
+                                                } else {
+                                                    return;
+                                                }
+                                                app.sync_group_call_large_tile();
+                                            });
+                                        },
+                                    ),
+                                    pinned_on_top: false,
+                                    title: None,
+                                    members: cx.new(|cx| GroupCallMembers::new(&render_owner, cx)),
                                 }
                             });
-                        });
-                        let view = cx.new(|cx| {
-                            let activation_owner = render_owner.downgrade();
-                            let visibility_owner = render_owner.downgrade();
-                            GroupCallPanel {
+                            let picture = cx.new(|cx| StreamPictureView::new(&render_owner, cx));
+                            let root = cx.new(|cx| GroupCallRoot {
                                 owner: render_owner.downgrade(),
                                 _observe: follow_app(&render_owner, cx),
-                                focus: cx.focus_handle(),
-                                // A key-up can't arrive once the window is in
-                                // the background: close the push-to-talk mic.
-                                _activation: cx.observe_window_activation(
-                                    window,
-                                    move |_, window, cx| {
-                                        if !window.is_window_active() {
-                                            let _ = activation_owner.update(cx, |app, cx| {
-                                                app.group_call_ptt_release_all(cx)
-                                            });
-                                        }
-                                    },
-                                ),
-                                _visibility: cx.observe_window_visibility(
-                                    window,
-                                    move |_, visibility, window, cx| {
-                                        let from = window.window_handle();
-                                        let _ = visibility_owner.update(cx, |app, _| {
-                                            // A replaced window still reports while it goes.
-                                            if let CallWindow::Open {
-                                                handle, visible, ..
-                                            } = &mut app.group_call.window
-                                                && *handle == from
-                                            {
-                                                *visible = visibility.is_visible();
-                                            } else {
-                                                return;
-                                            }
-                                            app.sync_group_call_large_tile();
-                                        });
-                                    },
-                                ),
-                                pinned_on_top: false,
-                                title: None,
-                                members: cx.new(|cx| GroupCallMembers::new(&render_owner, cx)),
-                            }
-                        });
-                        let picture = cx.new(|cx| StreamPictureView::new(&render_owner, cx));
-                        let root = cx.new(|cx| GroupCallRoot {
-                            owner: render_owner.downgrade(),
-                            _observe: follow_app(&render_owner, cx),
-                            panel: view,
-                            picture,
-                        });
-                        cx.new(|cx| Root::new(root, window, cx))
-                    },
-                ),
+                                panel: view,
+                                picture,
+                            });
+                            cx.new(|cx| Root::new(root, window, cx))
+                        },
+                    ),
                 )
             });
             let result = task.1.await;

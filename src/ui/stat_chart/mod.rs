@@ -241,7 +241,7 @@ impl StatChartView {
         let state = window.use_keyed_state(ElementId::Name(self.id.clone()), cx, |_, cx| {
             ChartState::new(&chart, kind, cx)
         });
-        state.update(cx, |state, cx| state.sync(&chart, kind, cx));
+        state.update(cx, |state, cx| state.sync(&chart, kind, window, cx));
         // Copy what the frame needs out of the state, so no borrow of it
         // is held while the elements below are built.
         let (enabled, visible, pie_days, key_point, hovered, focus, range, pie_slider, local) = {
@@ -610,6 +610,46 @@ mod cache {
             let second = parse(&buffer);
             assert!(first.is_some() && second.is_some(), "both parse");
             assert_ne!(first, second);
+        }
+
+        #[cfg(feature = "demo-capture")]
+        #[gpui_kit::test]
+        fn chart_state_sync_preserves_range_slider_entity_and_updates_max(
+            cx: &mut gpui_kit::TestAppContext,
+        ) {
+            use super::super::{ChartKind, ChartState};
+            use super::parsed_chart;
+            use gpui_kit::{AppContext as _, Empty, VisualTestContext, px, size};
+
+            cx.update(gpui_kit::init);
+            let Some(small) = parsed_chart(
+                r#"{"columns":[["x",1000,2000,3000,4000],["y0",1,2,3,4]],"types":{"y0":"line","x":"x"},"names":{"y0":"A"},"colors":{"y0":"BLUE#3497ED"}}"#,
+            ) else {
+                assert!(false, "small chart parsed");
+                return;
+            };
+            let Some(large) = parsed_chart(
+                r#"{"columns":[["x",1000,2000,3000,4000,5000,6000],["y0",1,2,3,4,5,6]],"types":{"y0":"line","x":"x"},"names":{"y0":"A"},"colors":{"y0":"BLUE#3497ED"}}"#,
+            ) else {
+                assert!(false, "large chart parsed");
+                return;
+            };
+            let window = cx.open_window(size(px(400.), px(200.)), |_, _| Empty);
+            let mut vcx = VisualTestContext::from_window(window.into(), cx);
+            let state =
+                vcx.update(|_, cx| cx.new(|cx| ChartState::new(&small, ChartKind::Linear, cx)));
+            let first_slider = vcx.update(|_, cx| {
+                let s = state.read(cx);
+                let slider = s.range.as_ref().expect("range slider").slider.clone();
+                assert_eq!(slider.read(cx).max_value(), 3.0);
+                slider.entity_id()
+            });
+            vcx.update(|window, cx| {
+                state.update(cx, |s, cx| s.sync(&large, ChartKind::Linear, window, cx));
+                let slider = &state.read(cx).range.as_ref().expect("range slider").slider;
+                assert_eq!(slider.entity_id(), first_slider);
+                assert_eq!(slider.read(cx).max_value(), 5.0);
+            });
         }
     }
 }

@@ -41,15 +41,14 @@ use gpui_kit::{
     BackgroundExecutor, Bounds, Capslock, ClipboardItem, ClipboardReadError, CursorStyle,
     Decorations, DispatchEventResult, ExternalDragPayload, ForegroundExecutor, GpuSpecs,
     GraphicalEnvironment, KeybindingKeystroke, Keymap, Menu, MenuItem, Modifiers, OwnedMenu,
-    PathPromptOptions, Pixels,
-    Platform, PlatformAtlas, PlatformDisplay, PlatformGestures, PlatformInfo, PlatformInput,
-    PlatformInputHandler, PlatformKeyboardLayout, PlatformKeyboardMapper, PlatformTextSystem,
-    PlatformWindow, Point, PromptButton, PromptLevel, RequestFrameOptions, ResizeEdge, Scene,
-    ScreenCaptureSource, Size, SystemNotification, SystemNotificationResponse, SystemWindowTab,
-    Task, TextInputConfiguration, TextInputStateChange, ThermalState, WindowAppearance,
-    WindowBackgroundAppearance, WindowBounds, WindowButtonLayout, WindowControlArea,
-    WindowControls, WindowDecorations, WindowInsets, WindowParams, WindowVisibility,
-    WindowingRequest,
+    PathPromptOptions, Pixels, Platform, PlatformAtlas, PlatformDisplay, PlatformGestures,
+    PlatformInfo, PlatformInput, PlatformInputHandler, PlatformKeyboardLayout,
+    PlatformKeyboardMapper, PlatformTextSystem, PlatformWindow, Point, PromptButton, PromptLevel,
+    RequestFrameOptions, ResizeEdge, Scene, ScreenCaptureSource, Size, SystemNotification,
+    SystemNotificationResponse, SystemWindowTab, Task, TextInputConfiguration,
+    TextInputStateChange, ThermalState, WindowAppearance, WindowBackgroundAppearance, WindowBounds,
+    WindowButtonLayout, WindowControlArea, WindowControls, WindowDecorations, WindowInsets,
+    WindowParams, WindowVisibility, WindowingRequest,
 };
 use quill::agent::ui_driver::guard;
 use raw_window_handle::{

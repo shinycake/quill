@@ -53,6 +53,7 @@ mod saved;
 mod scoped;
 #[cfg(test)]
 mod send_box_window_tests;
+mod shown_dialogs;
 mod slot;
 #[cfg(test)]
 mod sweep_s4_tests;
@@ -85,6 +86,7 @@ use quill::lang::{keys, tr};
 use quill::state::ChatSummary;
 pub(in crate::ui) use routing::{ChatOpen, ChatOpenCarry};
 pub(in crate::ui) use scoped::ScopedApp;
+pub(in crate::ui) use shown_dialogs::{Shown, ShownDialog, ShownDialogs};
 pub(in crate::ui) use slot::scope_probe;
 pub(in crate::ui) use view::ChatWindowView;
 pub(in crate::ui) use view::WindowScope;
@@ -150,93 +152,6 @@ pub(crate) struct MainWindow {
     _key_scope: Subscription,
 }
 
-/// What a window's kit dialog layer shows: one value, moved by the shell
-/// when it opens or swaps a dialog and by every closer (`on_close_kind`,
-/// `close_kit_dialog_if_done`, an account switch).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(super) enum Shown {
-    #[default]
-    None,
-    Open(super::shell::DialogKind),
-}
-
-/// A window's [`Shown`], shared by its shell and the closers that hold only
-/// `&QuillApp` (often inside a shell's own update). The cell is `Copy`
-/// data, so no borrow outlives a call.
-#[derive(Clone, Default)]
-pub(crate) struct ShownDialog(std::rc::Rc<std::cell::Cell<Shown>>);
-
-impl ShownDialog {
-    pub(super) fn kind(&self) -> Option<super::shell::DialogKind> {
-        match self.0.get() {
-            Shown::Open(kind) => Some(kind),
-            Shown::None => None,
-        }
-    }
-
-    pub(super) fn set(&self, shown: Shown) {
-        self.0.set(shown);
-    }
-
-    /// The dialog layer closed `kind` itself (Esc, backdrop, the close
-    /// button); a different dialog shown since stays.
-    pub(super) fn close_kind(&self, kind: super::shell::DialogKind) {
-        if self.0.get() == Shown::Open(kind) {
-            self.0.set(Shown::None);
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn is_none(&self) -> bool {
-        self.kind().is_none()
-    }
-}
-
-impl std::fmt::Debug for ShownDialog {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.kind().fmt(f)
-    }
-}
-
-impl PartialEq<Option<super::shell::DialogKind>> for ShownDialog {
-    fn eq(&self, other: &Option<super::shell::DialogKind>) -> bool {
-        self.kind() == *other
-    }
-}
-
-/// [`MainWindow::shown_dialogs`]: each window's cell by window id. The
-/// registry sits in a cell itself; every borrow is `try_borrow_mut` and a
-/// busy cell reads as "nothing shown" instead of panicking.
-#[derive(Default)]
-pub(super) struct ShownDialogs(
-    std::cell::RefCell<std::collections::HashMap<WindowId, ShownDialog>>,
-);
-
-impl ShownDialogs {
-    /// The shell of `window` keeps its dialog in `shown`.
-    pub(super) fn register(&self, window: WindowId, shown: &ShownDialog) {
-        if let Ok(mut all) = self.0.try_borrow_mut() {
-            all.insert(window, shown.clone());
-        }
-    }
-
-    /// `window`'s kit dialog was closed from outside its shell.
-    pub(super) fn close(&self, window: WindowId) {
-        if let Ok(all) = self.0.try_borrow_mut()
-            && let Some(shown) = all.get(&window)
-        {
-            shown.set(Shown::None);
-        }
-    }
-
-    /// The window is gone; nothing is left to show.
-    pub(super) fn forget(&self, window: WindowId) {
-        if let Ok(mut all) = self.0.try_borrow_mut() {
-            all.remove(&window);
-        }
-    }
-}
-
 impl MainWindow {
     pub(super) fn new(cx: &mut Context<QuillApp>) -> Self {
         let app = cx.weak_entity();
@@ -275,10 +190,14 @@ impl MainWindow {
     }
 }
 
-/// A chat window entry: either opening asynchronously (`_open` cancels if
-/// dropped) or open and interactive.
+/// A chat window entry: either opening asynchronously (`window` attached as
+/// soon as the builder runs, `_open` cancels if dropped) or open and ready.
 enum ChatWindowEntry {
-    Opening { chat_id: ChatId, _open: Task<()> },
+    Opening {
+        chat_id: ChatId,
+        window: Option<OpenChatWindow>,
+        _open: Task<()>,
+    },
     Open(OpenChatWindow),
 }
 
@@ -292,7 +211,7 @@ impl ChatWindowEntry {
 
     fn as_open(&self) -> Option<&OpenChatWindow> {
         match self {
-            Self::Opening { .. } => None,
+            Self::Opening { window, .. } => window.as_ref(),
             Self::Open(open) => Some(open),
         }
     }
@@ -329,32 +248,48 @@ impl ChatWindows {
         self.open.iter().find(|entry| entry.chat_id() == chat_id)
     }
 
-    fn finish_opening(
+    pub(in crate::ui::chat_window) fn attach_opening_window(
         &mut self,
         chat_id: ChatId,
         handle: AnyWindowHandle,
         view: WeakEntity<ChatWindowView>,
         slot: slot::SharedSlot,
     ) -> bool {
-        let Some(pos) = self.open.iter().position(|entry| {
-            matches!(entry, ChatWindowEntry::Opening { chat_id: id, .. } if *id == chat_id)
-        }) else {
+        let Some(entry) = self.open.iter_mut().find(
+            |entry| matches!(entry, ChatWindowEntry::Opening { chat_id: id, .. } if *id == chat_id),
+        ) else {
             return false;
         };
         let views = slot
             .try_borrow()
             .map(|slot| slot.slices.view_ids().collect())
             .unwrap_or_default();
-        if let Some(entry) = self.open.get_mut(pos) {
-            *entry = ChatWindowEntry::Open(OpenChatWindow {
+        if let ChatWindowEntry::Opening { window, .. } = entry {
+            *window = Some(OpenChatWindow {
                 chat_id,
                 handle,
                 view,
                 slot,
                 views,
             });
+            return true;
         }
-        true
+        false
+    }
+
+    fn finish_opening(&mut self, chat_id: ChatId) -> Option<AnyWindowHandle> {
+        let pos = self.open.iter().position(
+            |entry| matches!(entry, ChatWindowEntry::Opening { chat_id: id, .. } if *id == chat_id),
+        )?;
+        let open = match self.open.get_mut(pos)? {
+            ChatWindowEntry::Opening { window, .. } => window.take()?,
+            ChatWindowEntry::Open(_) => return None,
+        };
+        let handle = open.handle;
+        if let Some(entry) = self.open.get_mut(pos) {
+            *entry = ChatWindowEntry::Open(open);
+        }
+        Some(handle)
     }
 
     /// `kMaxClosedWindows` in `window_saved_windows.cpp`.
@@ -430,7 +365,9 @@ impl ChatWindows {
         &self,
         id: WindowId,
     ) -> Option<Entity<super::image_budget::BoundedImageCache>> {
-        let open = self.iter_open().find(|open| open.handle.window_id() == id)?;
+        let open = self
+            .iter_open()
+            .find(|open| open.handle.window_id() == id)?;
         Some(open.slot.try_borrow().ok()?.images.clone())
     }
 
@@ -450,8 +387,7 @@ impl ChatWindows {
     /// Whether the window view `view` is listed: its bookkeeping did not
     /// run yet.
     pub(in crate::ui) fn lists_view(&self, view: EntityId) -> bool {
-        self.iter_open()
-            .any(|open| open.view.entity_id() == view)
+        self.iter_open().any(|open| open.view.entity_id() == view)
     }
 
     pub(in crate::ui) fn has(&self, chat_id: ChatId) -> bool {
@@ -669,9 +605,9 @@ impl QuillApp {
         // the new window's state in place (`in_window_scope` below).
         let open = self.spawn_screen(cx, async move |this, cx| {
             let opened = cx
-                .update(|cx| view::open_chat_window(owner.clone(), chat_id, bounds, cx))
+                .update(|cx| view::open_chat_window(owner.clone(), screen, chat_id, bounds, cx))
                 .await;
-            let orphan_handle = opened.as_ref().ok().map(|(handle, _, _)| *handle);
+            let orphan_handle = opened.as_ref().ok().copied();
             let registered = this.update(cx, |app, cx| match opened {
                 Err(_) => {
                     app.set_note(StatusNote::error(tr(
@@ -685,13 +621,13 @@ impl QuillApp {
                     }
                     None
                 }
-                Ok((handle, view, slot)) => {
-                    if !app.windows.finish_opening(chat_id, handle, view, slot) {
+                Ok(handle) => {
+                    let Some(registered_handle) = app.windows.finish_opening(chat_id) else {
                         return Some(Err(handle));
-                    }
+                    };
                     app.schedule_chat_windows_save(cx);
                     cx.notify();
-                    Some(Ok(handle))
+                    Some(Ok(registered_handle))
                 }
             });
             match registered {
@@ -720,9 +656,11 @@ impl QuillApp {
                 Ok(None) => {}
             }
         });
-        self.windows
-            .open
-            .push(ChatWindowEntry::Opening { chat_id, _open: open });
+        self.windows.open.push(ChatWindowEntry::Opening {
+            chat_id,
+            window: None,
+            _open: open,
+        });
         cx.notify();
         true
     }
@@ -827,9 +765,7 @@ impl QuillApp {
             // Nor does it keep its paint record of the delete animations.
             super::vanish::window_closed(open.handle.window_id());
         }
-        self.windows
-            .open
-            .retain(|entry| entry.chat_id() != chat_id);
+        self.windows.open.retain(|entry| entry.chat_id() != chat_id);
         // Its media panel goes: the GIF downloads follow the panels left.
         self.sync_gif_downloads();
         // Its activation goes with it: GPUI drops the window before the

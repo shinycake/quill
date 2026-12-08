@@ -586,7 +586,10 @@ fn a_window_a_switch_closed_reports_nothing_afterwards(cx: &mut TestAppContext) 
     let view = h
         .app
         .read_with(cx, |app, _| {
-            app.windows.iter_open().next().and_then(|open| open.view.upgrade())
+            app.windows
+                .iter_open()
+                .next()
+                .and_then(|open| open.view.upgrade())
         })
         .expect("the window's view");
     let kept = h.app.update(cx, |app, cx| {
