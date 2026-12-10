@@ -1,0 +1,14 @@
+"qll_disk_almost_full" = "Il disco è quasi pieno. I download automatici sono in pausa.";
+"qll_disk_full_title" = "Il disco è pieno";
+"qll_disk_full_body" = "Quill ha chiuso la connessione per proteggere i tuoi dati e si ricollegherà quando ci sarà abbastanza spazio libero.\n\nQuill non può eliminare i file nella cache mentre è scollegato, quindi libera prima dello spazio fuori da Quill. Dopo la riconnessione, potrai eliminarli in Impostazioni › Dati e archiviazione.";
+"qll_disk_full_sizes" = "Disponibile: {free}\nNecessario: {needed}";
+"qll_disk_full_needed" = "Necessario: {needed}";
+"qll_disk_full_last_time" = "Il disco era pieno. Libera spazio per continuare a usare Quill.";
+"qll_disk_unwritable_title" = "Impossibile scrivere nei dati di Quill";
+"qll_disk_unwritable_body" = "Quill ha chiuso la connessione per proteggere i tuoi dati, perché il disco che li contiene è assente o è in sola lettura.\n\nRicollega il disco o controlla se ci sono errori. Quill si ricollega da solo non appena può di nuovo scrivere lì.";
+"qll_disk_full_in_call" = "Il disco è pieno. Quill si scollegherà al termine della chiamata.";
+"qll_disk_full_notice" = "Quill si è scollegato per proteggere i tuoi dati. Libera spazio e si ricollegherà da solo.";
+"qll_disk_unwritable_notice" = "Quill si è scollegato per proteggere i tuoi dati. Il disco che li contiene è assente o è in sola lettura.";
+"qll_disk_show_cached_files" = "Mostra i file nella cache";
+"qll_disk_download_no_room" = "Spazio su disco insufficiente per completare questo download. Libera spazio e riprenderà da solo.";
+"qll_disk_database_size" = "Database dei messaggi: {size}. Serve ad aprire le chat senza rete; eliminare la cache non lo tocca.";

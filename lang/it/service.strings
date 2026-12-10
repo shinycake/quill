@@ -1,0 +1,26 @@
+// service (generated from Telegram Desktop's lang.strings, then reviewed).
+"qll_service_upgraded_to" = "Questo gruppo è stato convertito in supergruppo";
+"qll_service_upgraded_from" = "Il gruppo «{title}» è stato convertito in supergruppo";
+"qll_service_topic_icon_changed" = "{from} ha cambiato l'icona del topic";
+"qll_service_topic_edited" = "Topic modificato";
+"qll_service_users_shared" = "Hai condiviso {users} con {chat}";
+"qll_service_web_app" = "App";
+"qll_service_suggested_birthday_me" = "Hai suggerito a {user} di aggiungere una data di compleanno: {date}";
+"qll_service_suggested_birthday" = "{user} ti suggerisce di aggiungere la tua data di compleanno: {date}";
+"qll_service_passport_received" = "Dati di Telegram Passport ricevuti";
+"qll_service_webapp_data_received" = "Sono stati ricevuti i dati dal pulsante \"{text}\".";
+"qll_service_paid_media" = "Media a pagamento · {stars}";
+"qll_service_pinned_message" = "un messaggio";
+"qll_service_a_chat" = "una chat";
+"qll_service_gift_upgrade_for" = "Hai inviato un upgrade del valore di {cost} per il regalo di {name}.";
+"qll_service_gift_sold_named" = "Hai venduto {name} per {cost}.";
+"qll_service_gift_sold_named_other" = "{user} ha venduto {name} per {cost}.";
+"qll_service_offer_declined_me" = "Hai rifiutato l'offerta per l'acquisto di {name} a {cost}.";
+"qll_service_giveaway_stars#one" = "Giveaway: {amount} per {count} vincitore";
+"qll_service_giveaway_stars#other" = "Giveaway: {amount} per {count} vincitori";
+"qll_service_giveaway_premium#one" = "Giveaway: {count} abbonamento a Telegram Premium per {months}";
+"qll_service_giveaway_premium#other" = "Giveaway: {count} abbonamenti a Telegram Premium per {months}";
+"qll_service_todo_marked_both" = "{from} ha completato {done} e annullato {not_done}.";
+"qll_service_todo_marked_both_self" = "Hai completato {done} e annullato {not_done}.";
+"qll_service_stake_nothing" = "{from} non ha vinto nulla";
+"qll_service_stake_nothing_you" = "Non hai vinto nulla";

@@ -1,0 +1,3 @@
+// limits (sliders for mute, auto-delete, downloads and storage; clear history box).
+"qll_auto_download_no_chats" = "Ancora nessuna chat di questo tipo nella tua lista chat.";
+"qll_auto_download_master" = "Scarica i media automaticamente";

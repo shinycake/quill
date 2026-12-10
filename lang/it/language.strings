@@ -1,0 +1,14 @@
+// Settings → Language (tdesktop boxes/language_box.cpp).
+"qll_translate_chats_hint" = "Offri di tradurre intere conversazioni con una barra sopra la chat.";
+"qll_language_beta_title" = "Beta";
+"qll_language_beta_about" = "Traduzioni su cui la community di Telegram sta ancora lavorando. Ciò che non è ancora tradotto resta in inglese.";
+"qll_language_translated_percent" = "{percent}% tradotto";
+"qll_translate_chats_premium" = "Tradurre intere chat richiede Telegram Premium.";
+
+// The t.me/setlanguage box (tdesktop lang/lang_cloud_manager.cpp).
+"qll_language_link_looking_up" = "Ricerca della lingua…";
+"qll_language_link_progress" = "Avanzamento";
+"qll_language_link_status" = "Stato";
+"qll_language_link_beta" = "Beta";
+"qll_language_link_about" = "Quill passerà all'interfaccia in {lang_name}. Le stringhe non ancora tradotte restano in inglese. Puoi tornare indietro in qualsiasi momento da Impostazioni → Lingua.";
+"qll_language_link_already" = "Quill usa già questa lingua. Puoi sceglierne un'altra in qualsiasi momento da Impostazioni → Lingua.";

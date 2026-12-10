@@ -1,0 +1,4 @@
+// communities (TDLib 1.8.70 community features; English text from tdesktop lang.strings).
+"qll_community_ban_unavailable" = "Impossibile bannare: questa community non è più disponibile.";
+"qll_community_create_busy" = "Un'altra community è ancora in fase di creazione.";
+"qll_community_step_unavailable" = "Quella chat o community non è più disponibile.";

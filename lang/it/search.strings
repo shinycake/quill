@@ -1,0 +1,18 @@
+// search filters and tabs (hand-written; tdesktop keys in misc and the other files).
+"qll_search_voice" = "Vocali";
+"qll_search_date_any" = "Qualsiasi data";
+"qll_search_date_week" = "Ultima settimana";
+"qll_search_date_month" = "Ultimo mese";
+"qll_search_date_year" = "Ultimo anno";
+"qll_search_date_older" = "Più vecchi";
+"qll_search_hint_chats" = "Scrivi per cercare chat e messaggi.";
+"qll_search_hint_channels" = "Scrivi per cercare canali.";
+"qll_search_hint_posts" = "Scrivi per cercare post dei canali pubblici.";
+"qll_search_none_photos" = "Nessuna foto da mostrare.";
+"qll_search_none_videos" = "Nessun video da mostrare.";
+"qll_search_none_downloads" = "Ancora nessun download.";
+"qll_search_none_links" = "Nessun link da mostrare.";
+"qll_search_none_files" = "Nessun file da mostrare.";
+"qll_search_none_music" = "Nessuna musica da mostrare.";
+"qll_search_none_voice" = "Nessun messaggio vocale da mostrare.";
+"qll_business_start_page_how" = "Come?";

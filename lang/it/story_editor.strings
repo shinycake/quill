@@ -1,0 +1,9 @@
+// story editor (Telegram Desktop editor/ and media/stories/ strings, plus Quill's own).
+"qll_story_editor_pen" = "Penna";
+"qll_story_editor_marker" = "Pennarello";
+"qll_story_editor_blur" = "Sfocatura";
+"qll_story_editor_eraser" = "Gomma";
+"qll_story_editor_brush_size" = "Dimensione del pennello";
+"qll_story_editor_color" = "Colore {number}";
+"qll_story_editor_story_period" = "Durata della storia";
+"qll_story_editor_photo_failed" = "Impossibile aprire questa foto.";

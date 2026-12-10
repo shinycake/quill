@@ -1,0 +1,5 @@
+// emoji_status: the emoji status selector and its "Set Status for..." box (tdesktop English).
+"qll_emoji_status_collectibles" = "Collezionabili";
+"qll_emoji_status_search" = "Cerca stati emoji";
+"qll_emoji_status_selector" = "Stato emoji";
+"qll_emoji_status_time_picker" = "Durata dello stato";

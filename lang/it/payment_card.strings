@@ -1,0 +1,4 @@
+"qll_payment_card_processing_error" = "Spiacenti, si è verificato un errore di elaborazione.";
+"qll_payment_card_smartglocal_error" = "Errore SmartGlocal: {id}";
+"qll_payment_card_stripe_error" = "Errore Stripe: {id}";
+"qll_payment_test_title" = "{title} (test)";

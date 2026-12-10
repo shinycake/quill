@@ -1,0 +1,4 @@
+// tone upload (tdesktop RingtonesBox "Upload Sound").
+"qll_tone_delete_failed" = "Impossibile eliminare il suono. Riprova.";
+"qll_tone_upload_failed" = "Impossibile aggiungere il suono. Riprova.";
+"qll_tone_uploading" = "Caricamento…";

@@ -1,0 +1,22 @@
+// stories_live: the live story in the story viewer (tdesktop English).
+"qll_live_story_failed" = "Invio del messaggio non riuscito.";
+"qll_live_story_hide_comments" = "Nascondi commenti";
+"qll_live_story_show_comments" = "Mostra commenti";
+"qll_stories_link_url_placeholder" = "https://… (facoltativo, Premium)";
+"qll_stories_live_adding_stories_to_album" = "aggiunta delle storie all'album";
+"qll_stories_live_creating_album" = "creazione dell'album";
+"qll_stories_live_deleting_album" = "eliminazione dell'album";
+"qll_stories_live_loading_album_stories" = "caricamento delle storie dell'album";
+"qll_stories_live_loading_albums" = "caricamento degli album";
+"qll_stories_live_loading_archived_stories" = "caricamento delle storie archiviate";
+"qll_stories_live_loading_chat_page_stories" = "caricamento delle storie della pagina della chat";
+"qll_stories_live_loading_close_friends" = "caricamento degli amici stretti";
+"qll_stories_live_moving_stories" = "spostamento delle storie";
+"qll_stories_live_pinning_stories" = "fissaggio delle storie";
+"qll_stories_live_removing_stories_from_album" = "rimozione delle storie dall'album";
+"qll_stories_live_renaming_album" = "ridenominazione dell'album";
+"qll_stories_live_reordering_album_stories" = "riordino delle storie dell'album";
+"qll_stories_live_reordering_albums" = "riordino degli album";
+"qll_stories_live_saving_close_friends" = "salvataggio degli amici stretti";
+"qll_stories_live_story_request" = "richiesta della storia";
+"qll_stories_live_updating_profile_stories" = "aggiornamento delle storie del profilo";

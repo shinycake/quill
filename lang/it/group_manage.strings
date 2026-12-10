@@ -1,0 +1,8 @@
+// The Edit box's manage rows, their counts and toggles, and the history
+// visibility box (tdesktop edit_peer_info_box.cpp,
+// edit_peer_history_visibility_box.cpp, edit_peer_reactions.cpp).
+"qll_people_upgrade_supergroup_sure" = "Convertire «{title}» in supergruppo? Il vecchio gruppo viene disattivato e i suoi membri passano al nuovo. Questa azione non può essere annullata.";
+"qll_people_secret_passcode_about" = "Quando imposti un codice aggiuntivo, dovrai inserirlo ogni volta che accedi a {name}. L'anteprima dei messaggi sarà nascosta nella lista chat.\n\nNota: se lo dimentichi, il contenuto di questa chat andrà perso.\n\nSe ti serve un codice globale, usa Impostazioni > Privacy e sicurezza > Blocco con codice.";
+"qll_people_set_photo_button" = "Imposta foto";
+"qll_people_photo_suggested" = "Foto suggerita";
+"qll_people_photo_reset_done" = "Foto ripristinata";

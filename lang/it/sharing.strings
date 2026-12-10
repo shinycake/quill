@@ -1,0 +1,3 @@
+"qll_sharing_answer_failed" = "Impossibile rispondere alla richiesta";
+"qll_start_files_dropped#one" = "{count} file non è stato aggiunto: ne sono stati inviati troppi insieme.";
+"qll_start_files_dropped#other" = "{count} file non sono stati aggiunti: ne sono stati inviati troppi insieme.";
