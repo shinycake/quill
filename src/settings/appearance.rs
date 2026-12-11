@@ -261,6 +261,10 @@ pub struct AppearancePrefs {
     /// glass (`crate::glass`). Solid by default.
     #[serde(default)]
     pub material: crate::glass::Material,
+    /// Appearance → Glass effects → Glassiness: which surfaces are glass
+    /// (`crate::glass::Glassiness`). Everything by default.
+    #[serde(default)]
+    pub glassiness: crate::glass::Glassiness,
     /// Appearance → Glass effects → the tuning dials (`crate::glass_tuning`).
     #[serde(default)]
     pub glass_tuning: crate::glass_tuning::GlassTuning,
@@ -371,6 +375,7 @@ impl Default for AppearancePrefs {
             app_icon_custom: String::new(),
             tray_icon: crate::app_icon::AppIcon::Classic,
             material: crate::glass::Material::Solid,
+            glassiness: Default::default(),
             glass_tuning: Default::default(),
             font_size_px: FONT_SIZE_DEFAULT,
             bubbles: true,
@@ -599,6 +604,7 @@ mod tests {
             app_icon_custom: "custom-0123456789abcdef.png".into(),
             tray_icon: crate::app_icon::AppIcon::Mint,
             material: crate::glass::Material::Glass,
+            glassiness: crate::glass::Glassiness::Overlays,
             glass_tuning: crate::glass_tuning::GlassTuning::default()
                 .with(crate::glass_tuning::GlassDial::Bend, 120.0),
             font_size_px: 17,

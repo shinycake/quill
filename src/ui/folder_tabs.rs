@@ -368,9 +368,10 @@ impl QuillApp {
             f32::from(scroll.max_offset().x),
         );
         let fade_color = cx.theme().sidebar;
-        // Over glass an opaque fade would be a block of the list's colour:
-        // the strip only clips there.
-        let fades = match super::glass::look(cx).is_glass() {
+        // Over glass (the bar, or Floating's card: one notch) an opaque
+        // fade would be a block of the list's colour: the strip only clips
+        // there.
+        let fades = match super::glass::draws(super::glass::GlassRole::Bar, cx) {
             true => FadeEdges::default(),
             false => fades,
         };
@@ -448,9 +449,10 @@ impl QuillApp {
         let weak = cx.weak_entity();
         let premium = self.session().is_some_and(|s| s.my_is_premium());
         // The selected tab sits on a solid accent pill in Floating unless
-        // the pill is glass.
+        // the pill is glass (the kit draws a pill with the lit row's
+        // `Highlight` glass).
         let accent_pill = super::chrome::list_parts::folder_tabs_pill(self.chrome_metrics())
-            && !super::glass::look(cx).is_glass();
+            && !super::glass::draws(super::glass::GlassRole::Highlight, cx);
         let tabs: Vec<Tab> = slots
             .iter()
             .enumerate()

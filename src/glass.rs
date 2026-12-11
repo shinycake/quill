@@ -17,6 +17,67 @@ pub enum Material {
     Glass,
 }
 
+/// How much of the app is glass (Settings › Appearance › Glass effects ›
+/// Glassiness): a notched slider from a few touches to everything. Each
+/// notch draws what the one before it does and one more group of surfaces
+/// (the UI side maps every glass role to the notch that first draws it).
+/// Files written before the slider load as `Full`, which is what glass
+/// drew then.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum Glassiness {
+    /// Small floating controls: the jump buttons, the date pill, the
+    /// selected tab's capsule.
+    Accents,
+    /// And the controls and captions over photos and video (the viewer,
+    /// stories, the video player, calls).
+    Media,
+    /// And menus, popovers, panels and toasts.
+    Overlays,
+    /// And the window's chrome: the chat list's bar (Classic) and the
+    /// cards (Floating).
+    #[default]
+    Full,
+}
+
+impl Glassiness {
+    /// The slider's notches, least glass first.
+    pub const ALL: [Glassiness; 4] = [
+        Glassiness::Accents,
+        Glassiness::Media,
+        Glassiness::Overlays,
+        Glassiness::Full,
+    ];
+
+    /// The notch's place on the slider, from 0.
+    pub fn notch(self) -> usize {
+        match self {
+            Glassiness::Accents => 0,
+            Glassiness::Media => 1,
+            Glassiness::Overlays => 2,
+            Glassiness::Full => 3,
+        }
+    }
+
+    /// The notch nearest a slider value (out of range lands on an end).
+    pub fn from_notch(value: f32) -> Self {
+        let last = Self::ALL.len().saturating_sub(1);
+        let index = if value.is_nan() {
+            last
+        } else {
+            (value.round().max(0.0) as usize).min(last)
+        };
+        Self::ALL.get(index).copied().unwrap_or_default()
+    }
+
+    /// Whether a surface that first turns to glass at `notch` is glass here.
+    pub fn draws(self, notch: Glassiness) -> bool {
+        self >= notch
+    }
+}
+
 /// Why a window draws the solid look.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SolidReason {
@@ -293,5 +354,23 @@ mod tests {
         assert_eq!(json, "\"glass\"");
         let back: Material = serde_json::from_str(&json).unwrap_or_default();
         assert_eq!(back, Material::Glass);
+    }
+
+    #[test]
+    fn glassiness_notches_grow_and_old_files_stay_full() {
+        assert!(Glassiness::Accents.draws(Glassiness::Accents));
+        assert!(!Glassiness::Accents.draws(Glassiness::Media));
+        assert!(Glassiness::Full.draws(Glassiness::Overlays));
+        for (ix, level) in Glassiness::ALL.into_iter().enumerate() {
+            assert_eq!(level.notch(), ix);
+            assert_eq!(Glassiness::from_notch(ix as f32), level);
+        }
+        assert_eq!(Glassiness::from_notch(-3.0), Glassiness::Accents);
+        assert_eq!(Glassiness::from_notch(1.4), Glassiness::Media);
+        assert_eq!(Glassiness::from_notch(9.0), Glassiness::Full);
+        assert_eq!(Glassiness::from_notch(f32::NAN), Glassiness::Full);
+        assert_eq!(Glassiness::default(), Glassiness::Full);
+        let json = serde_json::to_string(&Glassiness::Overlays).unwrap_or_default();
+        assert_eq!(json, "\"overlays\"");
     }
 }

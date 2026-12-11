@@ -328,6 +328,14 @@
 "qll_prefs_glass_paused_contrast" = "Paused in high contrast.";
 "qll_prefs_glass_paused_power" = "Paused to save power.";
 "qll_prefs_glass_unavailable" = "Not available on this graphics driver.";
+"qll_prefs_glassiness" = "Glassiness";
+"qll_prefs_glassiness_accents" = "Accents";
+"qll_prefs_glassiness_overlays" = "Menus";
+"qll_prefs_glassiness_full" = "Everything";
+"qll_prefs_glassiness_accents_about" = "Glass on the buttons that float over a chat and on the selected tab.";
+"qll_prefs_glassiness_media_about" = "Also the controls and captions over photos, videos, stories and calls.";
+"qll_prefs_glassiness_overlays_about" = "Also menus, popovers, panels and notices.";
+"qll_prefs_glassiness_full_about" = "Also the bar over the chat list, and every card in the Floating layout.";
 "qll_prefs_glass_bend" = "Bend";
 "qll_prefs_glass_bend_depth" = "Bend depth";
 "qll_prefs_glass_bend_curve" = "Bend curve";
