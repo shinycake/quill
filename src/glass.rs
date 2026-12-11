@@ -72,6 +72,17 @@ impl Glassiness {
         Self::ALL.get(index).copied().unwrap_or_default()
     }
 
+    /// `QUILL_DEMO_GLASSINESS` (`accents`, `media`, `overlays`, `full`), for
+    /// demos and captures: it wins over the stored notch. Read once.
+    pub fn demo_override() -> Option<Self> {
+        static VALUE: std::sync::OnceLock<Option<Glassiness>> = std::sync::OnceLock::new();
+        *VALUE.get_or_init(|| {
+            std::env::var("QUILL_DEMO_GLASSINESS")
+                .ok()
+                .and_then(|value| serde_json::from_value(value.into()).ok())
+        })
+    }
+
     /// Whether a surface that first turns to glass at `notch` is glass here.
     pub fn draws(self, notch: Glassiness) -> bool {
         self >= notch
