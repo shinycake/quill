@@ -28,3 +28,17 @@
 "lng_translate_menu_hide" = "Hide";
 "lng_story_drafts_empty" = "No drafts yet";
 "lng_stories_my_title" = "Posted Stories";
+"lng_story_post_as" = "Post story as";
+"lng_story_post_as_personal" = "personal account";
+"lng_story_privacy_people#one" = "{count} person";
+"lng_story_privacy_people#other" = "{count} people";
+"lng_story_keep" = "Post to My Profile";
+"lng_story_keep_channel" = "Post to Channel Page";
+"lng_story_keep_group" = "Post to Group Page";
+"lng_story_keep_about#one" = "Keep this story on your profile even after it expires in {count} hour. Privacy settings will apply.";
+"lng_story_keep_about#other" = "Keep this story on your profile even after it expires in {count} hours. Privacy settings will apply.";
+"lng_story_keep_channel_about#one" = "Keep this story on the channel page even after it expires in {count} hour.";
+"lng_story_keep_channel_about#other" = "Keep this story on the channel page even after it expires in {count} hours.";
+"lng_story_keep_group_about#one" = "Keep this story on the group page even after it expires in {count} hour.";
+"lng_story_keep_group_about#other" = "Keep this story on the group page even after it expires in {count} hours.";
+"lng_story_screenshots" = "Allow Screenshots";

@@ -644,6 +644,7 @@ mod story_posting;
 mod story_posting_boxes;
 mod story_posting_demo;
 mod story_ring;
+mod story_sheet;
 mod story_stealth_ui;
 mod story_upload_strip;
 mod story_video_state;
