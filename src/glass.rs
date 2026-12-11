@@ -72,20 +72,179 @@ impl Glassiness {
         Self::ALL.get(index).copied().unwrap_or_default()
     }
 
-    /// `QUILL_DEMO_GLASSINESS` (`accents`, `media`, `overlays`, `full`), for
-    /// demos and captures: it wins over the stored notch. Read once.
-    pub fn demo_override() -> Option<Self> {
-        static VALUE: std::sync::OnceLock<Option<Glassiness>> = std::sync::OnceLock::new();
-        *VALUE.get_or_init(|| {
-            std::env::var("QUILL_DEMO_GLASSINESS")
-                .ok()
-                .and_then(|value| serde_json::from_value(value.into()).ok())
-        })
-    }
-
     /// Whether a surface that first turns to glass at `notch` is glass here.
     pub fn draws(self, notch: Glassiness) -> bool {
         self >= notch
+    }
+
+    /// The bit of this notch's group in [`GlassGroups`].
+    const fn bit(self) -> u8 {
+        match self {
+            Glassiness::Accents => 1,
+            Glassiness::Media => 2,
+            Glassiness::Overlays => 4,
+            Glassiness::Full => 8,
+        }
+    }
+}
+
+/// A set of glass groups, each named by the notch that first draws it
+/// (Customize… under the Glassiness slider).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct GlassGroups(u8);
+
+impl GlassGroups {
+    /// Every group up to and including `notch`: what the notch draws.
+    pub fn up_to(notch: Glassiness) -> Self {
+        Glassiness::ALL
+            .into_iter()
+            .filter(|group| notch.draws(*group))
+            .fold(Self::default(), |set, group| set.with(group, true))
+    }
+
+    pub fn has(self, group: Glassiness) -> bool {
+        self.0 & group.bit() != 0
+    }
+
+    /// The set with `group` added (`on`) or taken out.
+    pub fn with(self, group: Glassiness, on: bool) -> Self {
+        match on {
+            true => Self(self.0 | group.bit()),
+            false => Self(self.0 & !group.bit()),
+        }
+    }
+
+    fn list(self) -> Vec<Glassiness> {
+        Glassiness::ALL
+            .into_iter()
+            .filter(|group| self.has(*group))
+            .collect()
+    }
+}
+
+/// Which surfaces are glass: a notch of the slider, or a mix picked one
+/// group at a time that matches no notch. A mix that matches a notch is
+/// stored as that notch ([`GlassCoverage::from_groups`]), so the slider
+/// shows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(from = "StoredCoverage", into = "StoredCoverage")]
+pub enum GlassCoverage {
+    Notch(Glassiness),
+    Custom(GlassGroups),
+}
+
+impl Default for GlassCoverage {
+    fn default() -> Self {
+        Self::Notch(Glassiness::default())
+    }
+}
+
+/// The file's form: a notch's name, or `{"custom": [groups]}`.
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum StoredCoverage {
+    Notch(Glassiness),
+    Custom { custom: Vec<Glassiness> },
+}
+
+impl From<StoredCoverage> for GlassCoverage {
+    fn from(stored: StoredCoverage) -> Self {
+        match stored {
+            StoredCoverage::Notch(notch) => Self::Notch(notch),
+            StoredCoverage::Custom { custom } => Self::from_groups(
+                custom
+                    .into_iter()
+                    .fold(GlassGroups::default(), |set, group| set.with(group, true)),
+            ),
+        }
+    }
+}
+
+impl From<GlassCoverage> for StoredCoverage {
+    fn from(coverage: GlassCoverage) -> Self {
+        match coverage {
+            GlassCoverage::Notch(notch) => Self::Notch(notch),
+            GlassCoverage::Custom(groups) => Self::Custom {
+                custom: groups.list(),
+            },
+        }
+    }
+}
+
+impl GlassCoverage {
+    /// `groups`, as the notch that draws exactly them when there is one.
+    pub fn from_groups(groups: GlassGroups) -> Self {
+        Glassiness::ALL
+            .into_iter()
+            .find(|notch| GlassGroups::up_to(*notch) == groups)
+            .map_or(Self::Custom(groups), Self::Notch)
+    }
+
+    /// The groups drawn as glass.
+    pub fn groups(self) -> GlassGroups {
+        match self {
+            Self::Notch(notch) => GlassGroups::up_to(notch),
+            Self::Custom(groups) => groups,
+        }
+    }
+
+    /// Whether `group` (named by the notch that first draws it) is glass.
+    pub fn draws(self, group: Glassiness) -> bool {
+        self.groups().has(group)
+    }
+
+    /// Where the slider's thumb sits: the notch, or for a mix the highest
+    /// notch whose groups are all in it (the lowest when none is).
+    pub fn slider_notch(self) -> Glassiness {
+        match self {
+            Self::Notch(notch) => notch,
+            Self::Custom(groups) => Glassiness::ALL
+                .into_iter()
+                .rev()
+                .find(|notch| {
+                    let wanted = GlassGroups::up_to(*notch);
+                    groups.0 & wanted.0 == wanted.0
+                })
+                .unwrap_or(Glassiness::Accents),
+        }
+    }
+
+    /// `QUILL_DEMO_GLASSINESS`, for demos and captures: a notch
+    /// (`accents`, `media`, `overlays`, `full`) or groups joined by `+`
+    /// (`overlays+full`, a mix). It wins over the stored coverage.
+    pub fn with_demo_override(self) -> Self {
+        static VALUE: std::sync::OnceLock<Option<GlassCoverage>> = std::sync::OnceLock::new();
+        VALUE
+            .get_or_init(|| {
+                std::env::var("QUILL_DEMO_GLASSINESS")
+                    .ok()
+                    .and_then(|value| Self::parse_demo(&value))
+            })
+            .unwrap_or(self)
+    }
+
+    fn parse_demo(value: &str) -> Option<Self> {
+        let groups = value
+            .split('+')
+            .try_fold(GlassGroups::default(), |set, name| {
+                serde_json::from_value::<Glassiness>(name.trim().into())
+                    .ok()
+                    .map(|group| set.with(group, true))
+            })?;
+        Some(match value.contains('+') {
+            true => Self::from_groups(groups),
+            false => Self::Notch(Glassiness::ALL.into_iter().rev().find(|g| groups.has(*g))?),
+        })
+    }
+
+    /// A stored value that is not a coverage loads as the default,
+    /// without failing the rest of the file it sits in.
+    pub fn deserialize_or_default<'de, D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        Ok(serde_json::from_value(value).unwrap_or_default())
     }
 }
 
@@ -383,5 +542,69 @@ mod tests {
         assert_eq!(Glassiness::default(), Glassiness::Overlays);
         let json = serde_json::to_string(&Glassiness::Overlays).unwrap_or_default();
         assert_eq!(json, "\"overlays\"");
+    }
+
+    #[test]
+    fn a_mix_that_matches_a_notch_is_that_notch() {
+        let menus = GlassGroups::up_to(Glassiness::Overlays);
+        assert_eq!(
+            GlassCoverage::from_groups(menus),
+            GlassCoverage::Notch(Glassiness::Overlays)
+        );
+        let odd = GlassGroups::default()
+            .with(Glassiness::Overlays, true)
+            .with(Glassiness::Full, true);
+        assert_eq!(GlassCoverage::from_groups(odd), GlassCoverage::Custom(odd));
+        assert!(GlassCoverage::Custom(odd).draws(Glassiness::Full));
+        assert!(!GlassCoverage::Custom(odd).draws(Glassiness::Accents));
+        assert_eq!(
+            GlassCoverage::Custom(odd).slider_notch(),
+            Glassiness::Accents
+        );
+        let most = GlassGroups::up_to(Glassiness::Media).with(Glassiness::Full, true);
+        assert_eq!(
+            GlassCoverage::Custom(most).slider_notch(),
+            Glassiness::Media
+        );
+        assert_eq!(
+            GlassCoverage::parse_demo("media"),
+            Some(GlassCoverage::Notch(Glassiness::Media))
+        );
+        assert_eq!(
+            GlassCoverage::parse_demo("overlays+full"),
+            Some(GlassCoverage::Custom(odd))
+        );
+        assert_eq!(GlassCoverage::parse_demo("glassy"), None);
+    }
+
+    #[test]
+    fn coverage_round_trips_and_bad_values_load_as_the_default() {
+        for coverage in [
+            GlassCoverage::Notch(Glassiness::Full),
+            GlassCoverage::Custom(GlassGroups::default().with(Glassiness::Media, true)),
+            GlassCoverage::Custom(GlassGroups::default()),
+        ] {
+            let json = serde_json::to_string(&coverage).unwrap_or_default();
+            let back: GlassCoverage = serde_json::from_str(&json).unwrap_or_default();
+            assert_eq!(back, coverage, "{json}");
+        }
+        assert_eq!(
+            serde_json::to_string(&GlassCoverage::Notch(Glassiness::Media)).unwrap_or_default(),
+            "\"media\""
+        );
+        // A hand-written custom list that matches a notch loads as it.
+        let notch: GlassCoverage =
+            serde_json::from_str(r#"{"custom":["accents","media"]}"#).unwrap_or_default();
+        assert_eq!(notch, GlassCoverage::Notch(Glassiness::Media));
+        #[derive(Deserialize)]
+        struct File {
+            #[serde(default, deserialize_with = "GlassCoverage::deserialize_or_default")]
+            glassiness: GlassCoverage,
+        }
+        let file: Option<File> = serde_json::from_str(r#"{"glassiness": 7}"#).ok();
+        assert_eq!(
+            file.map(|file| file.glassiness),
+            Some(GlassCoverage::default())
+        );
     }
 }

@@ -25,7 +25,7 @@ use gpui_kit::component::popover_glass::{PopoverGlass, PopoverGlassSurface};
 use gpui_kit::component::theme::ActiveTheme;
 use gpui_kit::*;
 use quill::glass::{
-    GlassLook, GlassOverride, Glassiness, Material, Readings, SolidReason, resolve,
+    GlassCoverage, GlassLook, GlassOverride, Material, Readings, SolidReason, resolve,
 };
 use quill::glass_tuning::GlassTuning;
 
@@ -37,7 +37,7 @@ pub(crate) use surface::{GlassFill, GlassSurface, glass_button, media_glass_butt
 struct GlassState {
     material: Material,
     /// Which surfaces are glass (Settings › Appearance › Glassiness).
-    glassiness: Glassiness,
+    glassiness: GlassCoverage,
     /// The dials of Settings › Appearance › Glass effects.
     tuning: GlassTuning,
     high_contrast_theme: bool,
@@ -104,7 +104,7 @@ fn update(cx: &mut App, change: impl FnOnce(&mut GlassState)) {
     let before = cx.try_global::<GlassState>().copied();
     let mut state = before.unwrap_or(GlassState {
         material: Material::Solid,
-        glassiness: Glassiness::default(),
+        glassiness: GlassCoverage::default(),
         tuning: GlassTuning::default(),
         high_contrast_theme: false,
         system: probe::SystemGlass::default(),
@@ -146,7 +146,7 @@ fn read_software_adapter(cx: &mut App) -> Option<bool> {
 /// (`QuillApp::apply_appearance`).
 pub(crate) fn set_choice(
     material: Material,
-    glassiness: Glassiness,
+    glassiness: GlassCoverage,
     tuning: GlassTuning,
     high_contrast_theme: bool,
     cx: &mut App,

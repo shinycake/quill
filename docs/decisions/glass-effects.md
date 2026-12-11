@@ -182,7 +182,17 @@ the pill with the lit row's glass), and the menu pop follows `Menu`.
 The default is Menus (2026-12-11, Idan picked it from the captures:
 glass menus over solid cards and bar); files written before the slider
 load with it too, so people who had glass on lose the glass cards and bar
-until they move the slider to Everything. Demo: `QUILL_DEMO_GLASSINESS=accents` (media, overlays, full) with
+until they move the slider to Everything. **Customize…** (2026-12-11, Idan asked whether checkboxes would serve
+better; he kept the slider and added this) unfolds one checkbox per group
+under the slider. The stored value is `GlassCoverage`: `Notch(n)` or
+`Custom(GlassGroups)`. A mix that equals a notch's groups is stored as
+that notch, so the slider shows it; any other mix shows Custom, every
+notch name muted, the thumb on the highest notch whose groups it all
+holds. Moving the slider replaces a mix with the notch. Odd mixes are
+allowed and draw what they say: with cards but no Menus group, Floating
+keeps its solid accent folder pill and row fills on the glass card. In
+the file a notch is its name and a mix is `{"custom": [groups]}`; a value
+that is neither loads as the default. Demo: `QUILL_DEMO_GLASSINESS=accents` (media, overlays, full) with
 any kind.
 
 - The dials are whole stored steps in `AppearancePrefs::glass_tuning`

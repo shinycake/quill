@@ -157,7 +157,7 @@ impl QuillApp {
         crate::ui::reduce_motion_probe::apply(cx);
         crate::ui::glass::set_choice(
             self.appearance.material,
-            quill::glass::Glassiness::demo_override().unwrap_or(self.appearance.glassiness),
+            self.appearance.glassiness.with_demo_override(),
             self.appearance.glass_tuning,
             hc || super::chat_theme::high_contrast(),
             cx,
