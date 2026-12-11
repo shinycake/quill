@@ -517,30 +517,81 @@ impl QuillApp {
         cx.notify();
     }
 
-    /// The chat list's search field, the story stack beside it and, while
-    /// searching, the close button. The field's focus look and the close
-    /// button glide in and out (`FieldMotion`).
-    pub(in crate::ui) fn sidebar_search_field(
+    /// Where the chat-list search field's motion stands this frame; asks
+    /// the frame clock for the next one while it moves.
+    pub(in crate::ui) fn search_field_frame(
         &self,
-        story_stack: Option<AnyElement>,
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> crate::ui::search_state::FieldFrame {
         let focused = self
             .search_ui
             .input
             .read(cx)
             .focus_handle(cx)
             .is_focused(window);
-        let motion = self.search_ui.field_motion.frame(
+        let frame = self.search_ui.field_motion.frame(
             focused,
             self.search_is_open(),
             self.frame.window_active.get() && !cfg!(test),
             std::time::Instant::now(),
         );
-        if motion.moving {
+        if frame.moving {
             self.request_animation_tick(60, cx);
         }
+        frame
+    }
+
+    /// The folder strip above the search field, folding away as search
+    /// opens (`motion.open`) and back as it closes, from the height it last
+    /// had in full. Before it has been drawn once it shows or goes at once.
+    pub(in crate::ui) fn folding_folder_strip(
+        &self,
+        strip: Div,
+        motion: crate::ui::search_state::FieldFrame,
+    ) -> Option<AnyElement> {
+        let heights = self.search_ui.field_motion.strip_height.clone();
+        let measured = div().relative().flex_none().child(strip).child(
+            canvas(
+                move |bounds, _, _| heights.set(Some(bounds.size.height)),
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .size_full(),
+        );
+        if motion.open <= 0. {
+            return Some(measured.into_any_element());
+        }
+        let full = self.search_ui.field_motion.strip_height.get()?;
+        if motion.open >= 1. {
+            return None;
+        }
+        let shown = 1. - motion.open;
+        // The column's gap under the strip folds with it.
+        let gap = px(self.density().sidebar_gap);
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .overflow_hidden()
+                .h(full * shown)
+                .mb(-gap * motion.open)
+                .opacity(shown)
+                .child(measured)
+                .into_any_element(),
+        )
+    }
+
+    /// The chat list's search field, the story stack beside it and, while
+    /// searching, the close button. The field's focus look and the close
+    /// button glide in and out (`FieldMotion`).
+    pub(in crate::ui) fn sidebar_search_field(
+        &self,
+        story_stack: Option<AnyElement>,
+        motion: crate::ui::search_state::FieldFrame,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         div()
             .id("sidebar-search")
             .role(gpui_kit::Role::Group)
@@ -568,7 +619,7 @@ impl QuillApp {
                     )),
             )
             .children(story_stack.map(|stack| div().ml_2().child(stack)))
-            .when(motion.close > 0., |this| {
+            .when(motion.open > 0., |this| {
                 // The slot opens as the button fades in, so the field
                 // narrows with it instead of jumping.
                 this.child(
@@ -577,8 +628,8 @@ impl QuillApp {
                         .flex_none()
                         .justify_end()
                         .overflow_hidden()
-                        .w(px(CLOSE_SLOT * motion.close))
-                        .opacity(motion.close)
+                        .w(px(CLOSE_SLOT * motion.open))
+                        .opacity(motion.open)
                         .child(
                             Button::new("search-clear")
                                 .icon(gpui_kit::assets::IconName::X)

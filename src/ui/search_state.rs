@@ -6,7 +6,7 @@ use gpui_kit::*;
 
 #[path = "search_field_motion.rs"]
 mod field_motion;
-pub(super) use field_motion::FieldMotion;
+pub(super) use field_motion::{FieldFrame, FieldMotion};
 
 pub(crate) struct SearchUi {
     pub(super) input: Entity<TextareaState>,

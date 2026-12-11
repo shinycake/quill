@@ -1,14 +1,17 @@
 //! The chat-list search field's motion. Its focus border and ring fade in
 //! and out (tdesktop `InputField::_a_focused`, `st::dialogsFilter`'s
 //! 150 ms `duration`, `lib_ui/ui/widgets/fields/input_field.cpp:3364`),
-//! and the close button beside it fades in as it slides the field narrower
-//! (tdesktop `_cancelSearch->toggle(shown, anim::type::normal)`,
-//! `st::dialogsCancelSearch.duration` 150 ms,
-//! `dialogs/dialogs_widget.cpp:3976`). Both glide on the frame clock.
+//! and as search opens the close button beside it fades in while it slides
+//! the field narrower (tdesktop `_cancelSearch->toggle(shown,
+//! anim::type::normal)`, `st::dialogsCancelSearch.duration` 150 ms,
+//! `dialogs/dialogs_widget.cpp:3976`), the folder strip above folds away
+//! and the results fade in. Both glide on the frame clock.
 #![deny(clippy::indexing_slicing)]
 
 use crate::ui::motion::{Glide, linear};
+use gpui_kit::Pixels;
 use std::cell::Cell;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 /// `st::dialogsFilter.duration` and `st::dialogsCancelSearch.duration`.
@@ -19,33 +22,38 @@ const DURATION: Duration = Duration::from_millis(150);
 #[derive(Default)]
 pub(in crate::ui) struct FieldMotion {
     focus: Cell<Option<Glide>>,
-    close: Cell<Option<Glide>>,
+    open: Cell<Option<Glide>>,
+    /// The folder strip's height when last drawn in full, which it folds
+    /// from and unfolds to.
+    pub(in crate::ui) strip_height: Rc<Cell<Option<Pixels>>>,
 }
 
 /// How far each part shows (`0..=1`), and whether either still moves.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::ui) struct FieldFrame {
     pub(in crate::ui) focus: f32,
-    pub(in crate::ui) close: f32,
+    /// How far search is open: the close button shows, the folder strip
+    /// is folded away and the results show.
+    pub(in crate::ui) open: f32,
     pub(in crate::ui) moving: bool,
 }
 
 impl FieldMotion {
-    /// Head for `focused` and `close_shown` from wherever the glides are;
+    /// Head for `focused` and `open` from wherever the glides are;
     /// they snap when `animate` is false.
     pub(in crate::ui) fn frame(
         &self,
         focused: bool,
-        close_shown: bool,
+        open: bool,
         animate: bool,
         now: Instant,
     ) -> FieldFrame {
         let (focus, focus_moving) = follow(&self.focus, focused, animate, now);
-        let (close, close_moving) = follow(&self.close, close_shown, animate, now);
+        let (open, open_moving) = follow(&self.open, open, animate, now);
         FieldFrame {
             focus,
-            close,
-            moving: focus_moving || close_moving,
+            open,
+            moving: focus_moving || open_moving,
         }
     }
 }
@@ -69,7 +77,7 @@ mod tests {
     fn the_first_frame_shows_the_state_without_motion() {
         let motion = FieldMotion::default();
         let frame = motion.frame(true, false, true, Instant::now());
-        assert_eq!((frame.focus, frame.close, frame.moving), (1., 0., false));
+        assert_eq!((frame.focus, frame.open, frame.moving), (1., 0., false));
     }
 
     #[test]
@@ -80,12 +88,12 @@ mod tests {
         let half = motion.frame(true, true, true, start);
         assert_eq!((half.focus, half.moving), (0., true));
         let mid = motion.frame(true, true, true, start + Duration::from_millis(75));
-        assert!((mid.focus - 0.5).abs() < 0.01 && (mid.close - 0.5).abs() < 0.01);
+        assert!((mid.focus - 0.5).abs() < 0.01 && (mid.open - 0.5).abs() < 0.01);
         // Blurred halfway: back down from one half, over half the time.
         let back = motion.frame(false, false, true, start + Duration::from_millis(75));
         assert!((back.focus - 0.5).abs() < 0.01);
         let done = motion.frame(false, false, true, start + Duration::from_millis(150));
-        assert_eq!((done.focus, done.close, done.moving), (0., 0., false));
+        assert_eq!((done.focus, done.open, done.moving), (0., 0., false));
     }
 
     #[test]
@@ -94,6 +102,6 @@ mod tests {
         let now = Instant::now();
         motion.frame(false, false, false, now);
         let frame = motion.frame(true, true, false, now);
-        assert_eq!((frame.focus, frame.close, frame.moving), (1., 1., false));
+        assert_eq!((frame.focus, frame.open, frame.moving), (1., 1., false));
     }
 }

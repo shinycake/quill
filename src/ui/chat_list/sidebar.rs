@@ -146,12 +146,18 @@ impl QuillApp {
                 .into_any_element();
             return self.chat_list_header_over(list, calls, cx);
         }
-        // Searching spans every chat: the folder tabs step aside.
-        if !self.search_is_open() {
-            list = list.children(self.suggestion_card(cx));
-            list = list.child(self.folder_tabs_with_community_banner(cx));
-            // A shared folder whose owner added chats.
-            list = list.children(self.folder_new_chats_bar(cx));
+        // Searching spans every chat: the folder tabs fold away.
+        let motion = self.search_field_frame(window, cx);
+        if motion.open < 1. {
+            let strip = div()
+                .flex()
+                .flex_col()
+                .gap(px(self.density().sidebar_gap))
+                .children(self.suggestion_card(cx))
+                .child(self.folder_tabs_with_community_banner(cx))
+                // A shared folder whose owner added chats.
+                .children(self.folder_new_chats_bar(cx));
+            list = list.children(self.folding_folder_strip(strip, motion));
         }
         // Stories strip: its tiles, and the collapsed stack that takes its
         // place beside the search field once the list scrolls the strip
@@ -164,10 +170,18 @@ impl QuillApp {
             self.story_compact_stack(cx)
                 .or_else(|| self.add_story_search_button(cx))
         };
-        list = list.child(self.sidebar_search_field(story_stack, window, cx));
+        list = list.child(self.sidebar_search_field(story_stack, motion, cx));
         if self.search_is_open() {
-            let results = self
-                .search_results(focus_visible, window, cx)
+            let results = self.search_results(focus_visible, window, cx);
+            // The results fade in as the folder strip folds away.
+            let results = div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .when(motion.open < 1., |this| this.opacity(motion.open))
+                .child(results)
                 .into_any_element();
             return self.chat_list_header_over(list, results, cx);
         }
