@@ -485,7 +485,8 @@ impl QuillApp {
                     } else {
                         tr(keys::Q_MEDIA_SEARCH_STICKERS)
                     })
-                    .h(px(34.)),
+                    .h(px(34.))
+                    .center_line(true),
                     metrics,
                 ));
             // Footer pack icons are each set's first sticker: load the sets

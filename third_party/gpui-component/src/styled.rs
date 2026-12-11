@@ -347,6 +347,44 @@ pub(crate) fn focus_style<T: Styled + ParentElement>(
     )
 }
 
+/// QUILL: a bordered control's focus look shown `degree` of the way
+/// (`0..=1`), for an app that fades it in and out instead of snapping: the
+/// border moves from `unfocused` to the ring colour and the band outside
+/// it fades in. At `1` it is [`ThemeStyled::focus_ring_style`] on a
+/// bordered element.
+pub(crate) fn focus_style_at<T: Styled + ParentElement>(
+    element: T,
+    unfocused: Hsla,
+    degree: f32,
+    window: &Window,
+    cx: &App,
+) -> T {
+    let theme = cx.theme();
+    let degree = degree.clamp(0., 1.);
+    let border = mix(unfocused, theme.ring, degree);
+    if theme.focus_ring {
+        return focus_ring(
+            element.border_color(border),
+            window,
+            theme.ring.alpha(FOCUS_RING_OPACITY * degree),
+        );
+    }
+    element.border_color(border)
+}
+
+/// `from` moved `t` of the way to `to`, alpha included.
+fn mix(from: Hsla, to: Hsla, t: f32) -> Hsla {
+    let (a, b) = (from.to_rgb(), to.to_rgb());
+    let lerp = |x: f32, y: f32| x + (y - x) * t;
+    gpui::Rgba {
+        r: lerp(a.r, b.r),
+        g: lerp(a.g, b.g),
+        b: lerp(a.b, b.b),
+        a: lerp(a.a, b.a),
+    }
+    .into()
+}
+
 /// Paint only the outside band, preserving translucent control backgrounds.
 pub(crate) fn focus_ring<T: Styled + ParentElement>(
     mut element: T,

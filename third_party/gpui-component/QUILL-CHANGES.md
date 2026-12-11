@@ -280,3 +280,14 @@ focus to its first control when it opens (`root.rs`,
 `schedule_initial_focus`), so a dialog opened with a click showed a ring on
 its first button; a Tab or any key press brings the ring back. Re-apply when
 re-vendoring.
+
+## Centred one-row textareas and an app-driven focus fade
+
+Changed by the Quill project in 2026. `src/input/input.rs` and
+`src/input/textarea.rs`: `center_line(true)` with a fixed `h(..)` gives the
+multi-line editor the top and bottom padding that centres one line inside
+the border (`centered_line_padding`), instead of the size's `input_py`, which
+left a search field's line high in a 40–44 px field and low in a 24 px one.
+`focus_shown(degree)` lets the app fade the focus border and ring
+(`src/styled.rs`, `focus_style_at`) instead of snapping them on with focus;
+Quill drives it on its frame clock. Re-apply when re-vendoring.

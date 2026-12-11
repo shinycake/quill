@@ -4,6 +4,10 @@
 use gpui_kit::component::input::TextareaState;
 use gpui_kit::*;
 
+#[path = "search_field_motion.rs"]
+mod field_motion;
+pub(super) use field_motion::{FieldFrame, FieldMotion};
+
 pub(crate) struct SearchUi {
     pub(super) input: Entity<TextareaState>,
     pub(super) chat_input: Entity<TextareaState>,
@@ -29,6 +33,8 @@ pub(crate) struct SearchUi {
     /// The quiet-window timers of the two searches: a newer one replaces
     /// (cancels) the one before it, and both go with the screen.
     pub(super) debounce: Debounce,
+    /// The chat-list field's focus fade and close-button slide.
+    pub(super) field_motion: FieldMotion,
 }
 
 /// The pending commit of a typed query. The driver's token still decides
@@ -67,6 +73,7 @@ impl SearchUi {
                 global: Task::ready(()),
                 chat: Task::ready(()),
             },
+            field_motion: Default::default(),
         }
     }
 }
