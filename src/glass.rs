@@ -21,8 +21,8 @@ pub enum Material {
 /// Glassiness): a notched slider from a few touches to everything. Each
 /// notch draws what the one before it does and one more group of surfaces
 /// (the UI side maps every glass role to the notch that first draws it).
-/// Files written before the slider load as `Full`, which is what glass
-/// drew then.
+/// The default is `Overlays` (Idan's pick, 2026-12-11); files written
+/// before the slider load with it too.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
 )]
@@ -35,10 +35,10 @@ pub enum Glassiness {
     /// stories, the video player, calls).
     Media,
     /// And menus, popovers, panels and toasts.
+    #[default]
     Overlays,
     /// And the window's chrome: the chat list's bar (Classic) and the
     /// cards (Floating).
-    #[default]
     Full,
 }
 
@@ -368,7 +368,7 @@ mod tests {
     }
 
     #[test]
-    fn glassiness_notches_grow_and_old_files_stay_full() {
+    fn glassiness_notches_grow_and_default_to_overlays() {
         assert!(Glassiness::Accents.draws(Glassiness::Accents));
         assert!(!Glassiness::Accents.draws(Glassiness::Media));
         assert!(Glassiness::Full.draws(Glassiness::Overlays));
@@ -380,7 +380,7 @@ mod tests {
         assert_eq!(Glassiness::from_notch(1.4), Glassiness::Media);
         assert_eq!(Glassiness::from_notch(9.0), Glassiness::Full);
         assert_eq!(Glassiness::from_notch(f32::NAN), Glassiness::Full);
-        assert_eq!(Glassiness::default(), Glassiness::Full);
+        assert_eq!(Glassiness::default(), Glassiness::Overlays);
         let json = serde_json::to_string(&Glassiness::Overlays).unwrap_or_default();
         assert_eq!(json, "\"overlays\"");
     }

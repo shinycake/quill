@@ -179,8 +179,10 @@ glass over an opaque card in Floating. Code that asks "is glass on" for
 a surface asks `ui::glass::draws(role)`: the folder strip's fades follow
 `Bar`, Floating's accent folder pill follows `Highlight` (the kit draws
 the pill with the lit row's glass), and the menu pop follows `Menu`.
-Files written before the slider load as Everything, what glass drew
-then. Demo: `QUILL_DEMO_GLASSINESS=accents` (media, overlays, full) with
+The default is Menus (2026-12-11, Idan picked it from the captures:
+glass menus over solid cards and bar); files written before the slider
+load with it too, so people who had glass on lose the glass cards and bar
+until they move the slider to Everything. Demo: `QUILL_DEMO_GLASSINESS=accents` (media, overlays, full) with
 any kind.
 
 - The dials are whole stored steps in `AppearancePrefs::glass_tuning`
