@@ -5,10 +5,10 @@
 //! The look is clear glass after the source kit's frosted card: one even,
 //! lightly blurred tint edge to edge, a thin band at the rim that bends
 //! the backdrop in, the kit's rim light and top sheen, and a fine line on
-//! dark glass. The constants below are the shipped look; the person's
-//! tuning dials (`quill::glass_tuning`) scale them, each by its share of
-//! its default, so the default dials draw exactly this. The contrast test
-//! beside it holds the limits for the default dials
+//! dark glass. The constants below are the dials' references; the
+//! person's tuning dials (`quill::glass_tuning`) scale them, each by its
+//! share of its reference. The contrast test beside it holds the limits
+//! for the default dials
 //! (docs/decisions/glass-effects.md, "Recipes" and "Tuning").
 #![deny(clippy::indexing_slicing)]
 
@@ -17,6 +17,7 @@ use gpui_kit::{
     Hsla, LENS_DESIGN_HEIGHT, LensBend, LensBorder, LensDetail, LensMaterial, LensStyle, LensTune,
     Rgba, point, px,
 };
+use quill::glass::Glassiness;
 use quill::glass_tuning::{GlassDial, GlassTuning};
 
 /// What a surface is, which decides its look. The list is closed: a new
@@ -48,6 +49,20 @@ pub(crate) enum GlassRole {
     /// dome over the menu's glass, tinted towards the accent so it reads as
     /// the highlight without a flat fill.
     Highlight,
+}
+
+impl GlassRole {
+    /// The Glassiness notch that first draws this role as glass: small
+    /// controls first, then media chrome, then overlays, and the window's
+    /// own chrome last (docs/decisions/glass-effects.md, "Glassiness").
+    pub(crate) fn notch(self) -> Glassiness {
+        match self {
+            GlassRole::Control | GlassRole::Selection => Glassiness::Accents,
+            GlassRole::MediaIcon | GlassRole::MediaText => Glassiness::Media,
+            GlassRole::Menu | GlassRole::Panel | GlassRole::Highlight => Glassiness::Overlays,
+            GlassRole::Bar | GlassRole::Card => Glassiness::Full,
+        }
+    }
 }
 
 /// The frost each role would need in the middle for its labels to keep

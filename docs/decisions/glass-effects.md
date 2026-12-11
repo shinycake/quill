@@ -136,15 +136,65 @@ Saturation (1.30), Sheen (1.80), Rim light (1.00), Inner shade (0.25),
 Edge line (24%), Shadow (100%), and for buttons Button refraction (64),
 Button magnify (0.18) and Color split (0.25).
 
-- **One dial moves every role.** A role multiplies its own shipped value by
-  the dial's share of its default (`GlassTuning::scale`), so moving Bend
-  from 80 to 160 px doubles the menu's pull and the bar's 30 px together,
-  and the defaults are exactly the shipped look (a 1.0 factor). Captures of
-  a glass menu at the default dials match main within the noise between two
-  runs of main.
+- **One dial moves every role.** A role multiplies its own value by the
+  dial's share of its reference (`DialSpec::reference`,
+  `GlassTuning::scale`): the values listed above, which the recipes'
+  constants are written for. Moving Bend from 80 to 160 px doubles the
+  menu's pull and the bar's 30 px together.
+- **The defaults are Idan's tuned look** (2026-12-11, read from his own
+  settings): Bend 28 px, Bend curve 2.00, Frost 34%, Backdrop blur 1.0 px,
+  Saturation 1.40, Sheen 0, Rim light 0.95, Edge line 26%, the rest on
+  their references. Defaults and references are separate fields so the
+  recipes did not have to be rewritten and Sheen can default to 0 (a 0
+  reference would leave its slider dead). Reset returns to these.
 - **Media glass keeps its frost** whatever the Frost dial says: a video
   frame can be flat white. The contrast test holds the limits for the
-  default dials only; past them the person sees what they chose.
+  reference dials. The tuned defaults are clearer and fall below them over
+  a flat white or mid-grey backdrop (dark menu text over white 1.9:1, a
+  light menu's secondary text over mid grey 2.2:1); Idan chose that look,
+  and past the references the person sees what they chose.
+
+## Glassiness
+
+A notched slider under the switch (2026-12-11, Idan: "how glassy", from a
+few touches of glass to everything) picks which surfaces are glass
+(`quill::glass::Glassiness`, `AppearancePrefs::glassiness`). Each notch
+draws what the one before it does and one more group; `GlassRole::notch`
+places every role, and `ui::glass::lens` returns `None` below a role's
+notch, so a surface falls back to its solid look exactly as with the
+switch off.
+
+| Notch | Adds | Roles |
+|---|---|---|
+| Accents | jump buttons, the date pill, the segmented tabs' capsule | `Control`, `Selection` |
+| Media | the viewer's, stories', video player's and calls' buttons and captions | `MediaIcon`, `MediaText` |
+| Menus | menus, popovers, panels, toasts, lit rows, Floating's folder pill | `Menu`, `Panel`, `Highlight` |
+| Everything | the chat list's bar (Classic), Floating's cards | `Bar`, `Card` |
+
+Overlays come before the window's chrome because they are brief and
+small; the cards and the bar run the window's height and cost the most
+GPU work while scrolling. `Bar` and `Card` share a notch because the bar
+draws no glass of its own on a glass card, so splitting them would put
+glass over an opaque card in Floating. Code that asks "is glass on" for
+a surface asks `ui::glass::draws(role)`: the folder strip's fades follow
+`Bar`, Floating's accent folder pill follows `Highlight` (the kit draws
+the pill with the lit row's glass), and the menu pop follows `Menu`.
+The default is Menus (2026-12-11, Idan picked it from the captures:
+glass menus over solid cards and bar); files written before the slider
+load with it too, so people who had glass on lose the glass cards and bar
+until they move the slider to Everything. **Customize…** (2026-12-11, Idan asked whether checkboxes would serve
+better; he kept the slider and added this) unfolds one checkbox per group
+under the slider. The stored value is `GlassCoverage`: `Notch(n)` or
+`Custom(GlassGroups)`. A mix that equals a notch's groups is stored as
+that notch, so the slider shows it; any other mix shows Custom, every
+notch name muted, the thumb on the highest notch whose groups it all
+holds. Moving the slider replaces a mix with the notch. Odd mixes are
+allowed and draw what they say: with cards but no Menus group, Floating
+keeps its solid accent folder pill and row fills on the glass card. In
+the file a notch is its name and a mix is `{"custom": [groups]}`; a value
+that is neither loads as the default. Demo: `QUILL_DEMO_GLASSINESS=accents` (media, overlays, full) with
+any kind.
+
 - The dials are whole stored steps in `AppearancePrefs::glass_tuning`
   (`quill::glass_tuning`), clamped to their ranges when read, so a
   hand-edited file can't push the shader past the sliders. A drag redraws

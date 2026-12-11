@@ -1,9 +1,10 @@
 //! Settings › Appearance › Glass effects › the tuning dials: one slider per
 //! knob of the glass shader the app draws (`ui/glass/recipes.rs`). Each
 //! dial reads in the menu's own value (its bend in px, its blur, its
-//! sheen…); every role scales its shipped value by the dial's share of the
-//! default ([`GlassTuning::scale`]), so the defaults are the shipped look
-//! exactly and a dial moves all roles together. Saved in
+//! sheen…); every role scales the value its recipe is written for by the
+//! dial's share of that reference ([`GlassTuning::scale`]), so a dial moves
+//! all roles together. The defaults are the look Idan tuned (2026-12-11),
+//! not the references: a fresh install draws his dials. Saved in
 //! `appearance_prefs.json`; docs/decisions/glass-effects.md, "Tuning".
 #![deny(clippy::indexing_slicing)]
 
@@ -12,7 +13,7 @@ use serde::{Deserialize, Serialize};
 /// The dials, in whole stored steps so the appearance prefs stay `Eq`.
 /// Each is clamped to its range when read ([`GlassTuning::get`]), so a
 /// hand-edited file can't push the shader past what the sliders reach.
-/// Missing fields take the default (the shipped look).
+/// Missing fields take the default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GlassTuning {
@@ -86,7 +87,10 @@ pub struct DialSpec {
     pub min: u16,
     pub max: u16,
     pub step: u16,
-    /// The shipped look's value.
+    /// The value the recipes' constants are written for: a dial here
+    /// scales its roles by exactly 1.
+    pub reference: u16,
+    /// A fresh install's value: the look Idan tuned (2026-12-11).
     pub default: u16,
     pub unit: DialUnit,
 }
@@ -122,30 +126,36 @@ impl GlassDial {
     ];
 
     pub const fn spec(self) -> DialSpec {
-        const fn d(min: u16, max: u16, step: u16, default: u16, unit: DialUnit) -> DialSpec {
+        const fn d(
+            (min, max, step): (u16, u16, u16),
+            reference: u16,
+            default: u16,
+            unit: DialUnit,
+        ) -> DialSpec {
             DialSpec {
                 min,
                 max,
                 step,
+                reference,
                 default,
                 unit,
             }
         }
         match self {
-            GlassDial::Bend => d(0, 160, 1, 80, DialUnit::Pixels),
-            GlassDial::BendDepth => d(50, 300, 5, 170, DialUnit::Factor),
-            GlassDial::BendCurve => d(100, 1200, 25, 400, DialUnit::Factor),
-            GlassDial::Frost => d(0, 100, 1, 56, DialUnit::Percent),
-            GlassDial::Blur => d(0, 120, 5, 20, DialUnit::FinePixels),
-            GlassDial::Saturation => d(0, 250, 5, 130, DialUnit::Factor),
-            GlassDial::Sheen => d(0, 400, 10, 180, DialUnit::Factor),
-            GlassDial::RimLight => d(0, 300, 5, 100, DialUnit::Factor),
-            GlassDial::InnerShade => d(0, 100, 5, 25, DialUnit::Factor),
-            GlassDial::Hairline => d(0, 100, 1, 24, DialUnit::Percent),
-            GlassDial::Shadow => d(0, 300, 5, 100, DialUnit::Percent),
-            GlassDial::ButtonRefraction => d(0, 128, 1, 64, DialUnit::Whole),
-            GlassDial::ButtonMagnify => d(0, 60, 1, 18, DialUnit::Factor),
-            GlassDial::ColorSplit => d(0, 100, 1, 25, DialUnit::Factor),
+            GlassDial::Bend => d((0, 160, 1), 80, 28, DialUnit::Pixels),
+            GlassDial::BendDepth => d((50, 300, 5), 170, 170, DialUnit::Factor),
+            GlassDial::BendCurve => d((100, 1200, 25), 400, 200, DialUnit::Factor),
+            GlassDial::Frost => d((0, 100, 1), 56, 34, DialUnit::Percent),
+            GlassDial::Blur => d((0, 120, 5), 20, 10, DialUnit::FinePixels),
+            GlassDial::Saturation => d((0, 250, 5), 130, 140, DialUnit::Factor),
+            GlassDial::Sheen => d((0, 400, 10), 180, 0, DialUnit::Factor),
+            GlassDial::RimLight => d((0, 300, 5), 100, 95, DialUnit::Factor),
+            GlassDial::InnerShade => d((0, 100, 5), 25, 25, DialUnit::Factor),
+            GlassDial::Hairline => d((0, 100, 1), 24, 26, DialUnit::Percent),
+            GlassDial::Shadow => d((0, 300, 5), 100, 100, DialUnit::Percent),
+            GlassDial::ButtonRefraction => d((0, 128, 1), 64, 64, DialUnit::Whole),
+            GlassDial::ButtonMagnify => d((0, 60, 1), 18, 18, DialUnit::Factor),
+            GlassDial::ColorSplit => d((0, 100, 1), 25, 25, DialUnit::Factor),
         }
     }
 
@@ -224,14 +234,24 @@ impl GlassTuning {
         f32::from(self.get(dial)) / dial.spec().unit.per_unit()
     }
 
-    /// The dial's share of its default: exactly 1 on the shipped look.
-    /// Recipes multiply each role's shipped value by it.
+    /// The dial's share of its reference: exactly 1 where the recipes'
+    /// constants are written for. Recipes multiply each role's value by it.
     pub fn scale(&self, dial: GlassDial) -> f32 {
-        let default = dial.spec().default;
-        if default == 0 {
+        let reference = dial.spec().reference;
+        if reference == 0 {
             return 1.0;
         }
-        f32::from(self.get(dial)) / f32::from(default)
+        f32::from(self.get(dial)) / f32::from(reference)
+    }
+
+    /// Every dial on its reference: the recipes' constants as written.
+    pub fn reference() -> Self {
+        GlassDial::ALL
+            .into_iter()
+            .fold(Self::zero(), |mut tuning, dial| {
+                *tuning.field_mut(dial) = dial.spec().reference;
+                tuning
+            })
     }
 
     /// The tuning with `dial` on stored step `step` (a slider's value;
@@ -249,7 +269,7 @@ impl GlassTuning {
         self
     }
 
-    /// Whether every dial is on the shipped look.
+    /// Whether every dial is on its default.
     pub fn is_default(&self) -> bool {
         GlassDial::ALL
             .into_iter()
@@ -262,30 +282,43 @@ mod tests {
     use super::*;
 
     #[test]
-    fn defaults_sit_on_their_steps_and_scale_by_exactly_one() {
-        let tuning = GlassTuning::default();
-        assert!(tuning.is_default());
+    fn defaults_and_references_sit_on_their_steps() {
+        assert!(GlassTuning::default().is_default());
+        let reference = GlassTuning::reference();
         for dial in GlassDial::ALL {
             let spec = dial.spec();
-            assert!(
-                spec.min <= spec.default && spec.default <= spec.max,
-                "{dial:?}"
-            );
-            assert_eq!((spec.default - spec.min) % spec.step, 0, "{dial:?}");
+            for value in [spec.default, spec.reference] {
+                assert!(spec.min <= value && value <= spec.max, "{dial:?}");
+                assert_eq!((value - spec.min) % spec.step, 0, "{dial:?}");
+            }
             assert_eq!((spec.max - spec.min) % spec.step, 0, "{dial:?}");
-            assert_eq!(tuning.scale(dial), 1.0, "{dial:?}");
+            assert_eq!(reference.scale(dial), 1.0, "{dial:?}");
         }
     }
 
     #[test]
-    fn a_slider_value_snaps_to_the_dial() {
+    fn a_fresh_install_draws_the_tuned_look() {
         let tuning = GlassTuning::default();
+        assert_eq!(tuning.bend_px, 28);
+        assert_eq!(tuning.sheen, 0);
+        assert_eq!(tuning.scale(GlassDial::Bend), 28.0 / 80.0);
+        assert_eq!(tuning.scale(GlassDial::Sheen), 0.0);
+        assert_eq!(tuning.scale(GlassDial::BendDepth), 1.0);
+    }
+
+    #[test]
+    fn a_slider_value_snaps_to_the_dial() {
+        let tuning = GlassTuning::reference();
         assert_eq!(tuning.with(GlassDial::Bend, 50.4).bend_px, 50);
         assert_eq!(tuning.with(GlassDial::Blur, 23.0).blur_tenths, 25);
         assert_eq!(tuning.with(GlassDial::BendDepth, 0.0).bend_depth, 50);
         assert_eq!(tuning.with(GlassDial::Frost, 400.0).frost_pct, 100);
         assert_eq!(tuning.with(GlassDial::Sheen, f32::NAN).sheen, 0);
-        assert!(!tuning.with(GlassDial::Bend, 120.0).is_default());
+        assert!(
+            !GlassTuning::default()
+                .with(GlassDial::Bend, 120.0)
+                .is_default()
+        );
         assert_eq!(
             tuning.with(GlassDial::Bend, 120.0).scale(GlassDial::Bend),
             1.5
@@ -304,7 +337,7 @@ mod tests {
 
     #[test]
     fn values_read_in_their_units() {
-        let tuning = GlassTuning::default();
+        let tuning = GlassTuning::reference();
         assert_eq!(GlassDial::Bend.label(&tuning), "80 px");
         assert_eq!(GlassDial::Blur.label(&tuning), "2.0 px");
         assert_eq!(GlassDial::Saturation.label(&tuning), "1.30");

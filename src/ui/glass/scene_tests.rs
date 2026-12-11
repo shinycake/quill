@@ -12,7 +12,7 @@ use crate::ui::shell::QuillShell;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, point, px, size};
-use quill::glass::{GlassLook, Material, Motion};
+use quill::glass::{GlassCoverage, GlassLook, Glassiness, Material, Motion};
 use quill::ids::ChatId;
 
 fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
@@ -50,6 +50,16 @@ fn glass(vcx: &mut VisualTestContext) -> (usize, usize) {
 fn set_material(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, material: Material) {
     app.update(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| appearance.material = material);
+    });
+    frames(vcx);
+}
+
+/// The Glassiness slider on `notch`.
+fn set_notch(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, notch: Glassiness) {
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |appearance| {
+            appearance.glassiness = GlassCoverage::Notch(notch);
+        });
     });
     frames(vcx);
 }
@@ -138,6 +148,7 @@ fn the_glass_header_stays_above_the_rows_on_every_tab(cx: &mut TestAppContext) {
         vcx.debug_bounds("chat-list-glass-bar").is_none(),
         "solid: no bar"
     );
+    set_notch(&app, vcx, Glassiness::Full);
     set_material(&app, vcx, Material::Glass);
     let Some(bar) = vcx.debug_bounds("chat-list-glass-bar") else {
         panic!("glass on: the header is a glass bar");
@@ -183,7 +194,7 @@ fn the_glass_header_stays_above_the_rows_on_every_tab(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn floating_cards_are_glass_only_while_the_look_is_glass(cx: &mut TestAppContext) {
+fn floating_cards_are_glass_only_at_everything_with_the_look_glass(cx: &mut TestAppContext) {
     // Its own appearance file: the layout it saves never reaches the
     // other tests' shared app root.
     quill::settings::use_isolated_app_root(quill::scratch::process_dir("quill-glass-floating"));
@@ -198,7 +209,14 @@ fn floating_cards_are_glass_only_while_the_look_is_glass(cx: &mut TestAppContext
     set_material(&app, vcx, Material::Solid);
     assert_eq!(glass(vcx), (0, 0), "solid: the cards are opaque");
     set_material(&app, vcx, Material::Glass);
+    // The default notch (Menus) keeps the cards solid.
+    let (below_cards, _) = glass(vcx);
+    set_notch(&app, vcx, Glassiness::Full);
     let (lenses, bands) = glass(vcx);
+    assert!(
+        lenses >= below_cards + 3,
+        "Everything adds the cards: {below_cards} -> {lenses} lenses"
+    );
     // The list card and the conversation's two cards, at least.
     assert!(lenses >= 3, "glass on: {lenses} lenses");
     assert!(lenses <= 8, "steady floating window: {lenses} lenses");

@@ -75,7 +75,7 @@ fn opened(
             appearance.layout = layout;
             appearance.density = density;
         });
-        crate::ui::glass::set_choice(material, Default::default(), false, cx);
+        crate::ui::glass::set_choice(material, Default::default(), Default::default(), false, cx);
     });
     frames(&mut vcx);
     (app, vcx)
