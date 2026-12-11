@@ -219,7 +219,8 @@ impl QuillApp {
                     .aria_label(label)
                     .w_full()
                     .pl(px(30.))
-                    .h(px(36.)),
+                    .h(px(36.))
+                    .center_line(true),
                 self.chrome_metrics(),
             ))
             .child(

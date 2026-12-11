@@ -5,6 +5,10 @@ use crate::ui::chrome::bars::BarLine;
 use crate::ui::status_note::StatusNote;
 use quill::lang::{keys, tr, tr_with};
 
+/// The close button's slot beside the search field: the 8 px gap and the
+/// kit's Small icon button (24 px, `size_6`).
+const CLOSE_SLOT: f32 = 8. + 24.;
+
 impl QuillApp {
     pub(in crate::ui) fn chat_search_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let session = self.session();
@@ -158,7 +162,8 @@ impl QuillApp {
                                 } else {
                                     tr(keys::Q_CHAT_SEARCH_THIS_CONVERSATION)
                                 })
-                                .h(px(36.)),
+                                .h(px(36.))
+                                .center_line(true),
                                 self.chrome_metrics(),
                             ),
                         ),
@@ -512,18 +517,36 @@ impl QuillApp {
         cx.notify();
     }
 
+    /// The chat list's search field, the story stack beside it and, while
+    /// searching, the close button. The field's focus look and the close
+    /// button glide in and out (`FieldMotion`).
     pub(in crate::ui) fn sidebar_search_field(
         &self,
         story_stack: Option<AnyElement>,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let focused = self
+            .search_ui
+            .input
+            .read(cx)
+            .focus_handle(cx)
+            .is_focused(window);
+        let motion = self.search_ui.field_motion.frame(
+            focused,
+            self.search_is_open(),
+            self.frame.window_active.get() && !cfg!(test),
+            std::time::Instant::now(),
+        );
+        if motion.moving {
+            self.request_animation_tick(60, cx);
+        }
         div()
             .id("sidebar-search")
             .role(gpui_kit::Role::Group)
             .a11y_tag(quill::agent::ui_driver::redact::PART_SEARCH)
             .flex()
             .items_center()
-            .gap_2()
             .child(
                 div()
                     .id("sidebar-search-field")
@@ -538,22 +561,37 @@ impl QuillApp {
                         Textarea::new(&self.search_ui.input)
                             .aria_label(tr(keys::Q_CHAT_SEARCH))
                             .with_size(self.control_size())
-                            .h(px(self.row_density().search_field)),
+                            .h(px(self.row_density().search_field))
+                            .center_line(true)
+                            .focus_shown(motion.focus),
                         self.chrome_metrics(),
                     )),
             )
-            .children(story_stack)
-            .when(self.search_is_open(), |this| {
+            .children(story_stack.map(|stack| div().ml_2().child(stack)))
+            .when(motion.close > 0., |this| {
+                // The slot opens as the button fades in, so the field
+                // narrows with it instead of jumping.
                 this.child(
-                    Button::new("search-clear")
-                        .icon(gpui_kit::assets::IconName::X)
-                        .ghost()
-                        .small()
-                        .tooltip(tr(keys::Q_CHAT_CLOSE_SEARCH))
-                        .accessibility_label(tr(keys::Q_CHAT_CLOSE_SEARCH))
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.cancel_search(window, cx);
-                        })),
+                    div()
+                        .flex()
+                        .flex_none()
+                        .justify_end()
+                        .overflow_hidden()
+                        .w(px(CLOSE_SLOT * motion.close))
+                        .opacity(motion.close)
+                        .child(
+                            Button::new("search-clear")
+                                .icon(gpui_kit::assets::IconName::X)
+                                .ghost()
+                                .small()
+                                .tooltip(tr(keys::Q_CHAT_CLOSE_SEARCH))
+                                .accessibility_label(tr(keys::Q_CHAT_CLOSE_SEARCH))
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    if this.search_is_open() {
+                                        this.cancel_search(window, cx);
+                                    }
+                                })),
+                        ),
                 )
             })
     }
