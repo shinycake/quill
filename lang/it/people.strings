@@ -531,7 +531,7 @@
 "qll_people_import_skipped#other" = "{count} schede senza numero di telefono vengono ignorate";
 "qll_people_import_truncated#one" = "{count} scheda oltre il limite di {limit} schede viene ignorata";
 "qll_people_import_truncated#other" = "{count} schede oltre il limite di {limit} schede vengono ignorate";
-"qll_people_import_more#one" = "e altri {count}";
+"qll_people_import_more#one" = "e {count} altro";
 "qll_people_import_more#other" = "e altri {count}";
 "qll_people_import_not_vcard" = "{file} non è un file .vcf.";
 "qll_people_import_unreadable" = "Impossibile leggere {file}.";

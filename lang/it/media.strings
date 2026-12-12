@@ -319,7 +319,6 @@
 "qll_media_more" = "Altro";
 "qll_media_more_stickers" = "Altri sticker";
 "qll_media_more_trending_sets" = "Altri set di tendenza";
-"qll_media_myself" = "Me stesso";
 "qll_media_name" = "Nome";
 "qll_media_new_album" = "Nuovo album";
 "qll_media_new_checklist" = "Nuovo elenco di controllo";
@@ -397,8 +396,6 @@
 "qll_media_poll_voters" = "Votanti del sondaggio";
 "qll_media_polls_are_restricted_in_this" = "I sondaggi sono limitati in questa chat";
 "qll_media_polls_need_a_live_connection" = "I sondaggi richiedono una connessione attiva (demo)";
-"qll_media_post_as" = "Pubblica come";
-"qll_media_post_to_chat_page_keep" = "Pubblica nella pagina della chat (resta accessibile dopo la scadenza)";
 "qll_media_still_posting_story" = "La storia è ancora in invio. Resta aperta finché non finisce.";
 "qll_media_posting_to_profile" = "Pubblicazione sul profilo…";
 "qll_media_premium" = "Premium";
@@ -409,7 +406,6 @@
 "qll_media_privacy_privacy" = "Privacy (/privacy)";
 "qll_media_privacy_telegram_org_privacy_tpa" = "Privacy: telegram.org/privacy-tpa";
 "qll_media_private_shares" = "Condivisioni private";
-"qll_media_protect_content_no_forwarding" = "Proteggi contenuti (niente inoltro)";
 "qll_media_public_shares" = "Condivisioni pubbliche";
 "qll_media_public_shares_2" = "Condivisioni pubbliche ({forwards_total})";
 "qll_media_public_stories" = "Storie pubbliche";
@@ -535,10 +531,8 @@
 "qll_media_story_area_isnt_supported" = "l'area della storia {type_name} non è supportata";
 "qll_media_story_caption" = "Didascalia della storia";
 "qll_media_story_keeps_current_media" = "La storia mantiene la foto o il video attuale a meno che tu non lo sostituisca";
-"qll_media_story_link" = "Link della storia";
 "qll_media_story_link_copied" = "Link della storia copiato";
 "qll_media_story_load_failed" = "Impossibile caricare la storia.";
-"qll_media_story_reaction_emoji" = "Emoji di reazione alla storia";
 "qll_media_story_reply_sent" = "Risposta alla storia inviata";
 "qll_media_story_reply_sent_2" = "Risposta alla storia inviata ({what})";
 "qll_media_story_report_explanation" = "Spiegazione della segnalazione della storia";
@@ -592,7 +586,6 @@
 "qll_media_description_limit_shown_on" = "{typed}/{limit}. Mostrata sul profilo di {name}.";
 "qll_media_video_3" = "Video · {duration} — {status}";
 "qll_media_video_message" = "messaggio video";
-"qll_media_video_uploads_the_full_file" = "Video — carica il file completo";
 "qll_media_view" = "Visualizza";
 "qll_media_view_sticker_pack" = "Visualizza pacchetto di sticker";
 "qll_media_view_votes" = "Visualizza voti ({total_voter_count})";
