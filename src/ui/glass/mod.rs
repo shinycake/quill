@@ -11,6 +11,7 @@
 //! pipeline is built.
 #![deny(clippy::indexing_slicing)]
 
+mod glassiness;
 mod preview_drag;
 mod preview_scene;
 pub(crate) mod probe;
@@ -23,7 +24,9 @@ mod tuner_preview;
 use gpui_kit::component::popover_glass::{PopoverGlass, PopoverGlassSurface};
 use gpui_kit::component::theme::ActiveTheme;
 use gpui_kit::*;
-use quill::glass::{GlassLook, GlassOverride, Material, Readings, SolidReason, resolve};
+use quill::glass::{
+    GlassCoverage, GlassLook, GlassOverride, Material, Readings, SolidReason, resolve,
+};
 use quill::glass_tuning::GlassTuning;
 
 pub(crate) use recipes::GlassRole;
@@ -33,6 +36,8 @@ pub(crate) use surface::{GlassFill, GlassSurface, glass_button, media_glass_butt
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct GlassState {
     material: Material,
+    /// Which surfaces are glass (Settings › Appearance › Glassiness).
+    glassiness: GlassCoverage,
     /// The dials of Settings › Appearance › Glass effects.
     tuning: GlassTuning,
     high_contrast_theme: bool,
@@ -64,13 +69,18 @@ pub(crate) fn look(cx: &App) -> GlassLook {
         .map_or(GlassLook::Solid(SolidReason::Off), |state| state.look)
 }
 
-/// The glass `role` draws now, or `None` under the solid look.
+/// Whether `role` is glass now: the look is glass and the Glassiness
+/// notch reaches the role.
+pub(crate) fn draws(role: GlassRole, cx: &App) -> bool {
+    cx.try_global::<GlassState>()
+        .is_some_and(|state| state.look.is_glass() && state.glassiness.draws(role.notch()))
+}
+
+/// The glass `role` draws now, or `None` under the solid look or below the
+/// role's Glassiness notch.
 pub(crate) fn lens(role: GlassRole, cx: &App) -> Option<LensStyle> {
     let state = cx.try_global::<GlassState>()?;
-    state
-        .look
-        .is_glass()
-        .then(|| recipes::recipe(role, &cx.theme().colors, &state.tuning))
+    draws(role, cx).then(|| recipes::recipe(role, &cx.theme().colors, &state.tuning))
 }
 
 /// The kit's popovers and toasts ask through this.
@@ -94,6 +104,7 @@ fn update(cx: &mut App, change: impl FnOnce(&mut GlassState)) {
     let before = cx.try_global::<GlassState>().copied();
     let mut state = before.unwrap_or(GlassState {
         material: Material::Solid,
+        glassiness: GlassCoverage::default(),
         tuning: GlassTuning::default(),
         high_contrast_theme: false,
         system: probe::SystemGlass::default(),
@@ -109,7 +120,9 @@ fn update(cx: &mut App, change: impl FnOnce(&mut GlassState)) {
         return;
     }
     let redraw = before.is_none_or(|before| {
-        before.look != state.look || (state.look.is_glass() && before.tuning != state.tuning)
+        before.look != state.look
+            || (state.look.is_glass()
+                && (before.tuning != state.tuning || before.glassiness != state.glassiness))
     });
     cx.set_global(state);
     if redraw {
@@ -133,12 +146,14 @@ fn read_software_adapter(cx: &mut App) -> Option<bool> {
 /// (`QuillApp::apply_appearance`).
 pub(crate) fn set_choice(
     material: Material,
+    glassiness: GlassCoverage,
     tuning: GlassTuning,
     high_contrast_theme: bool,
     cx: &mut App,
 ) {
     update(cx, |state| {
         state.material = material;
+        state.glassiness = glassiness;
         state.tuning = tuning;
         state.high_contrast_theme = high_contrast_theme;
     });

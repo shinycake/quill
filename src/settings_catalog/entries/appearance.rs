@@ -95,6 +95,7 @@ pub(super) const ENTRIES: &[Entry] = &[
         "frosted",
         "blur",
         "translucent",
+        "glassiness",
     ]),
     Entry::new("appearance.chat_style", P, keys::Q_PREFS_CHAT_STYLE)
         .keywords(&["bubbles", "plain", "layout"]),

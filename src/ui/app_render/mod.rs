@@ -534,7 +534,7 @@ impl Render for QuillApp {
             // Phase 9.3: story composer overlay above the story viewer.
             .when(
                 self.stories.composer.is_open() && !self.story_editor_in_front(),
-                |this| this.child(self.story_composer_overlay(cx)),
+                |this| this.child(self.story_composer_overlay(window, cx)),
             )
             // Phase 9.7: chat story page overlay (albums / chat page /
             // archive) above the story composer.

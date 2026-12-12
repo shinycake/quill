@@ -68,7 +68,7 @@ pub(in crate::ui) fn menu_pop(
     look: Look,
     cx: &App,
 ) -> AnyElement {
-    if menu_entrance(look) != MenuEnter::Pop || glass::look(cx).is_glass() {
+    if menu_entrance(look) != MenuEnter::Pop || glass::draws(glass::GlassRole::Menu, cx) {
         return menu;
     }
     menu.with_snapshot_animation(

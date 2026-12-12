@@ -156,10 +156,14 @@ fn backdrops(role: GlassRole) -> Vec<(&'static str, Rgba, f32, f32)> {
     ]
 }
 
+/// The recipes at their reference dials keep the floors. The shipped
+/// defaults (Idan's tuned look, 2026-12-11) are clearer than that and fall
+/// below them over flat white or mid grey: his choice, recorded in
+/// docs/decisions/glass-effects.md, "Tuning".
 fn check(theme: &str, colors: &ThemeColor) {
     let mut failures = Vec::new();
     for role in GlassRole::ALL {
-        let style = recipe(role, colors, &GlassTuning::default());
+        let style = recipe(role, colors, &GlassTuning::reference());
         let labels = labels(role, colors);
         for (name, backdrop, primary_floor, secondary_floor) in backdrops(role) {
             let glass = settled_over(&style, backdrop);
@@ -235,7 +239,7 @@ fn the_dials_scale_the_shipped_look() {
         }
     }
     let colors = ThemeColor::light();
-    let shipped = GlassTuning::default();
+    let shipped = GlassTuning::reference();
     let bent = shipped.with(GlassDial::Bend, 160.0);
     let clear = shipped.with(GlassDial::Frost, 0.0);
     assert_eq!(

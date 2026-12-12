@@ -79,7 +79,9 @@ impl QuillApp {
                     ),
             )
             .child(div().flex_none().child(control));
-        // The dials show while glass does: a paused look has its caption.
+        // Glassiness and the dials show while glass does: a paused look has
+        // its caption.
+        let glassiness = look.is_glass().then(|| self.glassiness_row(cx)).flatten();
         let tuner = look
             .is_glass()
             .then(|| self.glass_tuner_panel(cx))
@@ -89,6 +91,7 @@ impl QuillApp {
             .flex_col()
             .gap_4()
             .child(row)
+            .children(glassiness)
             .children(tuner)
             .into_any_element();
         self.setting_spot(&["appearance.glass_effects"], section, cx)

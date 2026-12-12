@@ -318,7 +318,6 @@
 "qll_media_more" = "Ещё";
 "qll_media_more_stickers" = "Ещё стикеры";
 "qll_media_more_trending_sets" = "Ещё популярные наборы";
-"qll_media_myself" = "Я";
 "qll_media_name" = "Название";
 "qll_media_new_album" = "Новый альбом";
 "qll_media_new_checklist" = "Новый чек-лист";
@@ -396,8 +395,6 @@
 "qll_media_poll_voters" = "Проголосовавшие";
 "qll_media_polls_are_restricted_in_this" = "Опросы ограничены в этом чате";
 "qll_media_polls_need_a_live_connection" = "Для опросов нужно активное подключение (демо)";
-"qll_media_post_as" = "Опубликовать от имени";
-"qll_media_post_to_chat_page_keep" = "Публиковать на странице чата (останется доступной после истечения)";
 "qll_media_still_posting_story" = "История ещё публикуется. Окно останется открытым до завершения.";
 "qll_media_posting_to_profile" = "Публикация в профиль…";
 "qll_media_premium" = "Premium";
@@ -408,7 +405,6 @@
 "qll_media_privacy_privacy" = "Конфиденциальность (/privacy)";
 "qll_media_privacy_telegram_org_privacy_tpa" = "Конфиденциальность: telegram.org/privacy-tpa";
 "qll_media_private_shares" = "Личные репосты";
-"qll_media_protect_content_no_forwarding" = "Защита содержимого (без пересылки)";
 "qll_media_public_shares" = "Публичные репосты";
 "qll_media_public_shares_2" = "Публичные репосты ({forwards_total})";
 "qll_media_public_stories" = "Публичные истории";
@@ -534,10 +530,8 @@
 "qll_media_story_area_isnt_supported" = "Область истории {type_name} не поддерживается";
 "qll_media_story_caption" = "Подпись истории";
 "qll_media_story_keeps_current_media" = "История сохранит текущее фото или видео, если вы их не замените";
-"qll_media_story_link" = "Ссылка на историю";
 "qll_media_story_link_copied" = "Ссылка на историю скопирована";
 "qll_media_story_load_failed" = "Не удалось загрузить историю.";
-"qll_media_story_reaction_emoji" = "Эмодзи реакции на историю";
 "qll_media_story_reply_sent" = "Ответ на историю отправлен";
 "qll_media_story_reply_sent_2" = "Ответ на историю отправлен ({what})";
 "qll_media_story_report_explanation" = "Пояснение к жалобе на историю";
@@ -591,7 +585,6 @@
 "qll_media_description_limit_shown_on" = "{typed}/{limit}. Показывается в профиле: {name}.";
 "qll_media_video_3" = "Видео · {duration} — {status}";
 "qll_media_video_message" = "видеосообщение";
-"qll_media_video_uploads_the_full_file" = "Видео — загружается весь файл";
 "qll_media_view" = "Просмотреть";
 "qll_media_view_sticker_pack" = "Открыть набор стикеров";
 "qll_media_view_votes" = "Посмотреть голоса ({total_voter_count})";
