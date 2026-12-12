@@ -1,0 +1,10 @@
+// Recent actions (tdesktop history/admin_log wording).
+"qll_admin_log_edited_message" = "ha modificato il messaggio:";
+"qll_admin_log_deleted_message" = "ha eliminato il messaggio:";
+"qll_admin_log_pinned_message" = "ha fissato il messaggio:";
+"qll_admin_log_unpinned_message" = "ha tolto il messaggio fissato";
+"qll_admin_log_invited" = "ha invitato {name}";
+"qll_admin_log_banned" = "ha bannato {name}";
+"qll_admin_log_unbanned" = "ha sbloccato {name}";
+"qll_admin_log_restricted" = "ha limitato {name}";
+"qll_admin_log_loading_older" = "Caricamento delle azioni precedenti…";

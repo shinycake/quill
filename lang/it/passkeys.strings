@@ -1,0 +1,7 @@
+// Passkeys: creating one on a security key and signing in with it (tdesktop
+// webauthn/webauthn_common.cpp, webauthn/cable_box.cpp,
+// settings/sections/settings_passkeys.cpp, intro/intro_qr.cpp).
+"qll_passkey_error_access_denied" = "Quill non ha il permesso di usare la tua chiave di sicurezza. Aggiungi la regola udev per le chiavi di sicurezza, scollega la chiave e ricollegala.";
+// Quill: the row Quill shows while the Windows Security dialog is open (tdesktop
+// blocks its window on the call instead).
+"qll_passkey_windows_waiting" = "In attesa di Sicurezza di Windows…";

@@ -1,0 +1,6 @@
+// group_type: the group and channel Type box (tdesktop edit_peer_type_box.cpp, edit_peer_usernames_list.cpp).
+"qll_group_type_link_check_failed" = "Impossibile controllare questo link. Premi Salva per riprovare.";
+"qll_group_type_revoke_failed" = "Impossibile revocare il link";
+"qll_group_upgraded_link_not_saved" = "Il gruppo è stato convertito, ma non è stato possibile salvarne il link";
+"qll_group_ownership_check_failed" = "Impossibile verificare se puoi trasferire la proprietà: {reason}";
+"qll_group_setting_change_failed" = "Impossibile cambiare l'impostazione del gruppo (errore {code})";

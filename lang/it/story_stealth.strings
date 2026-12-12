@@ -1,0 +1,3 @@
+"qll_stealth_enabled_tip" = "I creatori delle storie che hai visto negli ultimi **{past}** o che vedrai nei prossimi **{future}** non ti vedranno tra le visualizzazioni.";
+"qll_stealth_next_about" = "Nascondi le mie visualizzazioni per i prossimi {duration}.";
+"qll_stealth_past_about" = "Nascondi le mie visualizzazioni degli ultimi {duration}.";

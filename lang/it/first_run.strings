@@ -1,0 +1,16 @@
+// First-run onboarding: the experimental notice and the highlights
+// (src/ui/first_run_ui.rs).
+"qll_first_run_notice_title" = "Quill è sperimentale";
+"qll_first_run_notice_early" = "Quill è nelle prime fasi di sviluppo. Aspettati bug, funzioni mancanti e cambiamenti tra una versione e l'altra.";
+"qll_first_run_notice_risk" = "È fornito così com'è, senza garanzie di alcun tipo. Lo usi a tuo rischio e i suoi sviluppatori non si assumono alcuna responsabilità per eventuali perdite o danni.";
+"qll_first_run_welcome" = "Benvenuto in Quill";
+"qll_first_run_open_title" = "Open source";
+"qll_first_run_open_body" = "Tutto il codice di Quill è pubblico, con licenza MIT.";
+"qll_first_run_native_title" = "Nativo su ogni desktop";
+"qll_first_run_native_body" = "Scritto in Rust e disegnato dalla GPU, per macOS, Windows e Linux.";
+"qll_first_run_telegram_title" = "Chat, chiamate e storie";
+"qll_first_run_telegram_body" = "Gruppi, canali, chiamate vocali e video, storie e più account affiancati.";
+"qll_first_run_replay" = "Mostra l'introduzione di benvenuto";
+"qll_first_run_style_title" = "Scegli un layout";
+"qll_first_run_style_later" = "Puoi cambiarlo in Impostazioni › Aspetto.";
+"qll_first_run_style_wallpaper_later" = "Appare dopo l'accesso.";

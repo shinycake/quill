@@ -1,0 +1,16 @@
+// Send Location's map picker (tdesktop ui/controls/location_picker.cpp).
+"qll_location_venues_failed" = "Impossibile caricare i luoghi.";
+"qll_location_venues_retry" = "Riprova";
+"qll_location_denied" = "Quill non ha il permesso di usare la tua posizione. Attivalo nelle impostazioni di privacy del sistema, oppure trascina la mappa su un luogo.";
+"qll_location_unavailable" = "La tua posizione non è disponibile al momento. Trascina la mappa su un luogo.";
+"qll_location_my_location" = "Mostra la mia posizione";
+"qll_location_map" = "Mappa. Trascinala per spostare il segnaposto.";
+"qll_location_close_search" = "Chiudi la ricerca";
+// A bot keyboard's "request location" button (tdesktop only says it is unavailable; Telegram X confirms, then sends).
+"qll_location_request_title" = "Condividi la tua posizione";
+"qll_location_request_text" = "Vuoi condividere la tua posizione attuale con {bot_name}?";
+"qll_location_request_locating" = "Ricerca della tua posizione…";
+"qll_location_request_denied" = "Quill non ha il permesso di usare la tua posizione. Attivalo nelle impostazioni di privacy del sistema, poi riprova.";
+"qll_location_request_unavailable" = "La tua posizione non è disponibile al momento. Riprova tra un momento.";
+"qll_location_request_retry" = "Riprova";
+"qll_location_request_bot_only" = "Solo un bot può chiedere la tua posizione";

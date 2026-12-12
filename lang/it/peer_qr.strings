@@ -1,0 +1,3 @@
+// The QR code box (tdesktop ui/boxes/peer_qr_box.cpp, ui/effects/peer_qr_*.cpp).
+"qll_qr_box_changed_try_again" = "Il codice è cambiato durante la creazione dell'immagine. Riprova.";
+"qll_qr_box_gifts_failed" = "Impossibile caricare i regali";
