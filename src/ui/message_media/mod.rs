@@ -71,30 +71,18 @@ pub(super) fn photo_display_path(
     files: &quill::state::FileMap,
     roots: &[PathBuf],
 ) -> Option<PathBuf> {
-    // Sharpest downloaded size first: the bubble frame is up to 360pt
-    // wide (720px on Retina), well past the ≤320px "m" thumbnail.
-    let mut ids = Vec::new();
-    if let Some(size) = photo.largest_size() {
-        ids.push(size.file_id);
-    }
-    if let Some(size) = photo.thumb_size() {
-        ids.push(size.file_id);
-    }
-    for id in ids {
-        if let Some(path) = files.get(&id.0).and_then(|f| f.usable_path())
-            && let Some(safe) = sandboxed_display_path(path, roots)
-        {
-            return Some(safe);
-        }
-    }
-    for size in &photo.sizes {
-        if let Some(path) = files.get(&size.file_id.0).and_then(|f| f.usable_path())
-            && let Some(safe) = sandboxed_display_path(path, roots)
-        {
-            return Some(safe);
-        }
-    }
-    None
+    // A medium size can be ready while the largest is still downloading.
+    // Prefer the sharpest local size, so previews improve at every step.
+    let local = || {
+        photo.sizes.iter().filter_map(|size| {
+            let path = files.get(&size.file_id.0)?.usable_path()?;
+            Some((i64::from(size.width) * i64::from(size.height), path))
+        })
+    };
+    local()
+        .max_by_key(|(area, _)| *area)
+        .and_then(|(_, path)| sandboxed_display_path(path, roots))
+        .or_else(|| local().find_map(|(_, path)| sandboxed_display_path(path, roots)))
 }
 
 /// Phase 4.5: resolve the current viewer item's visual — first local

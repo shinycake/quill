@@ -120,7 +120,7 @@ qrcode = { version = "0.15", optional = true, default-features = false, features
 rand = "0.10"
 # Window handles: macOS sharing type, Windows display affinity (capture blocking).
 raw-window-handle = { version = "0.6.2", optional = true }
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive", "rc"] }
 # preserve_order: `quill agent connect --yes` rewrites the user's MCP config
 # with its keys in their order. GPUI turns it on too, but core builds need it.
 serde_json = { version = "1", features = ["preserve_order"] }

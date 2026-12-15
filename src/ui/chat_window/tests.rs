@@ -1065,7 +1065,7 @@ fn a_chat_windows_pictures_go_through_a_cache_of_its_own(cx: &mut TestAppContext
     };
     assert!(in_atlas(cx), "painted from it");
 
-    // The message goes; the window draws on without the photo.
+    // The deleted message remains visible in its window.
     receive(
         &format!(
             r#"{{"@type":"updateDeleteMessages","chat_id":{chat},"message_ids":[41],"is_permanent":true,"from_cache":false}}"#,
@@ -1075,8 +1075,12 @@ fn a_chat_windows_pictures_go_through_a_cache_of_its_own(cx: &mut TestAppContext
     );
     images.update(cx, |images, cx| images.idle_trim(true, cx));
     let left = images.read_with(cx, |images, _| images.loaded_images());
-    assert!(left.is_empty(), "no longer shown: gone");
-    assert!(!in_atlas(cx), "and out of the atlas");
+    assert_eq!(
+        left.len(),
+        1,
+        "the retained photo stays in the window's cache"
+    );
+    assert!(in_atlas(cx), "the retained photo stays in the atlas");
 }
 
 #[gpui_kit::test]

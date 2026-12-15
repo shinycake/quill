@@ -84,7 +84,10 @@ fn parsed_preview_keeps_the_button() {
         "type": {"@type": "linkPreviewTypeChat", "type": {"@type": "inviteLinkChatTypeChannel"}, "creates_join_request": false},
     });
     let (preview, _) = parse_link_preview(Some(&value));
-    assert_eq!(preview.unwrap().view_button, Some("View channel"));
+    assert_eq!(
+        preview.unwrap().view_button.as_deref(),
+        Some("View channel")
+    );
 }
 
 fn preview_of(preview_type: Value) -> super::message_link_preview::LinkPreview {
@@ -115,7 +118,7 @@ fn wallpaper_card_has_its_button_only_with_a_document() {
         "document": doc("sky.jpg", "image/jpeg"),
         "background_type": {"@type": "backgroundTypeWallpaper", "is_blurred": false, "is_moving": false}
     }));
-    assert_eq!(with_document.view_button, Some("View wallpaper"));
+    assert_eq!(with_document.view_button.as_deref(), Some("View wallpaper"));
     assert_eq!(with_document.kind.picture_files().len(), 1);
     let colors_only = preview_of(json!({
         "@type": "linkPreviewTypeBackground",
@@ -136,7 +139,7 @@ fn theme_card_has_its_button_only_with_a_desktop_theme_file() {
         "@type": "linkPreviewTypeTheme",
         "documents": [doc("night.tdesktop-theme", "application/x-tgtheme-tdesktop")]
     }));
-    assert_eq!(desktop.view_button, Some("View theme"));
+    assert_eq!(desktop.view_button.as_deref(), Some("View theme"));
     let other = preview_of(json!({
         "@type": "linkPreviewTypeTheme",
         "documents": [doc("night.attheme", "application/x-tgtheme-android")]
@@ -162,7 +165,7 @@ fn style_link_card_says_view_style() {
         "@type": "linkPreviewTypeTextCompositionStyle",
         "custom_emoji_id": "5368324170671202286"
     }));
-    assert_eq!(preview.view_button, Some("View Style"));
+    assert_eq!(preview.view_button.as_deref(), Some("View Style"));
     assert_eq!(
         preview.kind,
         super::message_link_preview::LinkPreviewKind::TextCompositionStyle {

@@ -6,7 +6,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::Value;
 
 /// `photo` + caption flags from `messagePhoto` (TDLib 1.8.67).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PhotoContent {
     pub caption: String,
     /// Phase 4.1: entities for `caption` (same list as message text).
@@ -92,7 +92,7 @@ impl PhotoContent {
 }
 
 /// `photoSize` fields used for display / download (schema: type, photo, width, height).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PhotoSizeView {
     pub type_name: String,
     pub width: i32,
@@ -101,7 +101,7 @@ pub struct PhotoSizeView {
 }
 
 /// `document` + caption from `messageDocument`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DocumentContent {
     pub file_name: String,
     pub mime_type: String,
@@ -120,7 +120,7 @@ pub struct DocumentContent {
 }
 
 /// `minithumbnail` (TDLib 1.8.67): JPEG bytes, usually ≤ 40px.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MiniThumbnail {
     pub width: i32,
     pub height: i32,
@@ -131,7 +131,7 @@ pub struct MiniThumbnail {
 
 /// One `thumbnail` used as an album cover (`album_cover_thumbnail` or
 /// `external_album_covers`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AlbumCoverThumb {
     pub width: i32,
     pub height: i32,
@@ -140,7 +140,7 @@ pub struct AlbumCoverThumb {
 
 /// Typed `file` + `localFile` + `remoteFile.unique_id` (no `remoteFile.id`
 /// — that can be an HTTP URL).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ParsedFile {
     pub id: FileId,
     pub size: i64,
@@ -199,7 +199,7 @@ impl ParsedFile {
 
 /// Where a file's local copy stands (`file.local`, `remoteFile`). One value
 /// instead of a path with two download flags beside it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum LocalFileState {
     /// Nothing on disk; `can_download` says TDLib could fetch it.
     Absent { can_download: bool },

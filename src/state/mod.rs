@@ -104,6 +104,7 @@ mod request_kind;
 mod request_purpose;
 mod request_rollback;
 mod requests;
+mod retained_deletions;
 mod saved_types;
 pub mod saves;
 mod scroll_memory;
@@ -131,6 +132,8 @@ pub use session_date_jump::JumpLookups;
 mod session_direct_messages;
 mod session_drafts;
 mod session_files;
+mod session_link_previews;
+pub use session_link_previews::{PreviewDownloads, preview_photo_size};
 mod session_forum;
 mod session_main_profile_tab;
 mod session_topic_load;
@@ -312,3 +315,7 @@ pub use web_app_types::*;
 
 #[cfg(test)]
 mod tests;
+
+pub use retained_deletions::{
+    RETAINED_FILE, RetainedDeletions, RetainedPersistence, RetainedScope, forget_retained,
+};

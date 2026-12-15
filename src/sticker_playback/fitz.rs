@@ -14,7 +14,9 @@
 use serde_json::Value;
 
 /// A skin tone for emoji animations.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize,
+)]
 pub enum FitzType {
     #[default]
     None,

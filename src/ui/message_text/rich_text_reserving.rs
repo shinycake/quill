@@ -339,6 +339,7 @@ pub(in crate::ui) fn message_text_block(
     room: crate::ui::history::bubble_width::BubbleRoom,
     // A streamed bot reply appearing line by line (`bot_stream`).
     reveal: Option<crate::ui::text_reveal::TextReveal>,
+    preview_screen: Option<crate::ui::on_screen::ScreenEpoch>,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     if reveal.is_some() {
@@ -357,6 +358,7 @@ pub(in crate::ui) fn message_text_block(
                 reserve,
                 room,
                 None,
+                preview_screen,
                 cx,
             )
         });
@@ -398,7 +400,7 @@ pub(in crate::ui) fn message_text_block(
     let card = text.link_preview.as_ref().and_then(|preview| {
         preview.has_card().then(|| {
             link_preview_card(
-                row_id,
+                msg_key,
                 preview,
                 files,
                 downloading,
@@ -406,6 +408,7 @@ pub(in crate::ui) fn message_text_block(
                 custom_emoji,
                 font,
                 room,
+                preview_screen,
                 cx,
             )
         })
@@ -436,7 +439,7 @@ pub(in crate::ui) fn message_text_block(
 }
 
 pub(in crate::ui) fn link_preview_card(
-    row_id: u64,
+    msg_key: (i64, u64),
     preview: &quill::telegram::envelope::LinkPreview,
     files: &quill::state::FileMap,
     downloading: &quill::state::DownloadIntents,
@@ -445,8 +448,10 @@ pub(in crate::ui) fn link_preview_card(
     // Settings → Appearance: message font size.
     font: Pixels,
     room: crate::ui::history::bubble_width::BubbleRoom,
+    screen: Option<crate::ui::on_screen::ScreenEpoch>,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
+    let row_id = msg_key.1;
     let site_empty = preview.site_name.is_empty();
     let title_empty = preview.title.is_empty();
     let description_empty = preview.description.is_empty();
@@ -461,7 +466,17 @@ pub(in crate::ui) fn link_preview_card(
     let small = font * (12.0 / 14.0);
     let thumb = preview.photo.as_ref().map(|photo| {
         let frame = preview_frame(preview, photo, font, small, room, cx);
-        preview_thumb(row_id, photo, frame, files, downloading, media_roots)
+        preview_thumb(
+            row_id,
+            photo,
+            frame,
+            files,
+            downloading,
+            media_roots,
+            screen.and_then(|screen| {
+                super::preview_resolution::PreviewRequest::new(msg_key, screen, cx)
+            }),
+        )
     });
     // MED4: embedded players get a play/duration badge over the
     // thumbnail (schema:4434/:4443/:4452). Tap opens the embed URL in
@@ -537,6 +552,7 @@ pub(in crate::ui) fn link_preview_card(
                     files,
                     downloading,
                     media_roots,
+                    None,
                 ));
             }
             Some(strip.into_any_element())
@@ -664,7 +680,7 @@ pub(in crate::ui) fn link_preview_card(
                         .font_semibold()
                         .text_center()
                         .text_color(accent())
-                        .child(label),
+                        .child(label.to_owned()),
                 )
             },
         )

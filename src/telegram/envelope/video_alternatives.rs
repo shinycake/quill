@@ -8,7 +8,7 @@ use serde_json::Value;
 
 /// One alternative rendition of a video. The `video` file is a plain
 /// downloadable clip; the HLS playlist is not used.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct VideoAlternative {
     pub width: i32,
     pub height: i32,

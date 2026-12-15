@@ -338,6 +338,7 @@ pub(in crate::ui) fn preview_thumb(
     files: &quill::state::FileMap,
     downloading: &quill::state::DownloadIntents,
     media_roots: &[PathBuf],
+    request: Option<super::preview_resolution::PreviewRequest>,
 ) -> AnyElement {
     if let Some(path) = photo_display_path(photo, files, media_roots) {
         // The box decides the size; the picture covers it. (An `img`
@@ -364,11 +365,8 @@ pub(in crate::ui) fn preview_thumb(
                 .bg(fill_muted())
                 .into_any_element()
         });
-        return frame
-            .apply(div().relative())
-            .rounded_md()
-            .child(picture)
-            .into_any_element();
+        let element = frame.apply(div().relative()).rounded_md().child(picture);
+        return super::preview_resolution::observe(element, request).into_any_element();
     }
     let file_id = photo
         .thumb_size()
@@ -379,15 +377,15 @@ pub(in crate::ui) fn preview_thumb(
     } else {
         tr(keys::Q_MISC_PREVIEW)
     };
-    frame
+    let element = frame
         .apply(div().id(("link-preview-ph", row_id)))
         .rounded_md()
         .bg(fill_muted())
         .flex()
         .items_center()
         .justify_center()
-        .child(div().text_xs().text_color(text_bright()).child(label))
-        .into_any_element()
+        .child(div().text_xs().text_color(text_bright()).child(label));
+    super::preview_resolution::observe(element, request).into_any_element()
 }
 
 /// Full local timestamp (`28 September 2026, 21:42`).

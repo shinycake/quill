@@ -69,6 +69,7 @@ impl<S: JsonSender> ConnectDriver<S> {
             paths: prepared.paths,
             owner_claim: OwnerClaim::Unclaimed,
             database_key: prepared.database_key,
+            retained_persistence: Default::default(),
             outgoing_typing: None,
             outgoing_voice: None,
             pending_draft: Default::default(),

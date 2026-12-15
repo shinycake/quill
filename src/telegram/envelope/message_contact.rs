@@ -4,7 +4,7 @@ use serde_json::Value;
 /// `contact` (TDLib 1.8.67, `schema/td_api.tl:640`). `vcard` (raw vCard
 /// data, up to 2048 bytes) is kept for future address-book use but not
 /// rendered in this slice; `user_id` is 0 when unknown.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ContactContent {
     pub phone_number: String,
     pub first_name: String,
@@ -25,7 +25,7 @@ impl ContactContent {
 /// 🏀, ⚽, 🎰, 🎳) and `value` the rolled number (its range depends on the
 /// emoji, e.g. 1–6 for 🎲, 1–64 for 🎰); 0 while the roll is not known yet.
 /// `success_animation_frame_number` is dropped.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DiceContent {
     pub emoji: String,
     pub state: DiceState,
@@ -33,7 +33,7 @@ pub struct DiceContent {
 
 /// Whether the roll is known, with what each stage draws. The value exists
 /// only once rolled, so the label and the animation cannot disagree.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum DiceState {
     /// `value` is 0: the roll plays until it is known. `initial` is
     /// `initial_state`.
@@ -49,7 +49,7 @@ pub enum DiceState {
 }
 
 /// `DiceStickers`: what a dice draws.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum DiceStickers {
     /// `diceStickersRegular`: one animated sticker.
     Regular(StickerContent),

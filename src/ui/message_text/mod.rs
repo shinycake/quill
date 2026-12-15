@@ -486,6 +486,7 @@ pub(super) fn message_chrome(
     pending: bool,
 ) -> MessageChrome {
     MessageChrome {
+        highlight: None,
         sender_color: sender
             .as_ref()
             .and_then(|label| label.accent)
@@ -932,6 +933,7 @@ use paragraph::{ClickTarget, ParagraphText, paragraph_text};
 mod rich_text_reserving;
 #[allow(unused_imports)]
 pub use rich_text_reserving::*;
+mod preview_resolution;
 mod rich_block_element;
 #[allow(unused_imports)]
 pub use rich_block_element::*;

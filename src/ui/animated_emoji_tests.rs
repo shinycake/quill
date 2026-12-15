@@ -282,8 +282,8 @@ fn emoji_at_rest_on_the_layer_stay_open_while_nothing_draws(cx: &mut TestAppCont
     assert!(looked <= 1, "the closer looked {looked} times in 5 frames");
 }
 
-/// The messages go while nothing else changes: the next frame shows none
-/// of their emoji, and no frame follows. Their clips close once due, and
+/// Deleted messages remain visible until their chat is closed. Once the
+/// chat closes, their clips close when due, and
 /// their frames leave the atlas and memory then: they used to wait for a
 /// frame to sweep them.
 #[gpui_kit::test]
@@ -310,8 +310,18 @@ fn emoji_no_window_shows_close_and_free_their_frames_with_nothing_drawn(cx: &mut
         ),
     );
     main_frame(&app, &mut vcx);
+    assert!(
+        hand_clips(&app, &vcx) > 0,
+        "retained messages still draw their emoji"
+    );
+    app.update(&mut vcx, |app, cx| {
+        if let Some(session) = app.demo_session.as_mut() {
+            session.open = quill::state::OpenView::Closed;
+        }
+        cx.notify();
+    });
+    main_frame(&app, &mut vcx);
     let drawn = crate::ui::image_budget::frame();
-    assert!(hand_clips(&app, &vcx) > 0);
     idle(&app, &mut vcx, 8);
     assert_eq!(crate::ui::image_budget::frame(), drawn, "nothing drew");
     assert_eq!(hand_clips(&app, &vcx), 0, "closed with nothing drawn");

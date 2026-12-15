@@ -337,6 +337,7 @@ const DROPPED: &[&str] = &[
     "recent_hashtags.json",
     "paid_trust.json",
     "launch-lines.bin",
+    "retained-deletions.bin",
     "store-salt.key",
     "story_drafts.json",
     "story_privacy.json",

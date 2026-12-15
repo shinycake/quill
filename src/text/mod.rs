@@ -72,7 +72,7 @@ pub fn contains_canary(haystack: &str, needle: &str) -> bool {
 /// indices before storing a span. Entity type constructors are verified
 /// against `schema/td_api.tl` (1.8.67, lines 5719–5785); anything not listed
 /// here stays unparsed and unstyled.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TextEntityKind {
     /// `textEntityTypeUrl` — the substring is the HTTP URL.
     Url,
@@ -135,7 +135,7 @@ pub enum TextEntityKind {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TextEntity {
     pub utf8_start: usize,
     pub utf8_end: usize,

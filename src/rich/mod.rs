@@ -37,7 +37,7 @@ pub use quote::{
 /// labels are chrome, not message text, and are not counted.
 pub const RICH_TEXT_MAX_CHARS: usize = 32_768;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum RichBlock {
     Paragraph {
         text: String,
@@ -133,7 +133,7 @@ impl RichBlock {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RichListItem {
     /// TDLib's marker for a received item, such as `•` or `3.`. Empty in an
     /// editor item, whose marker comes from its place in the list.

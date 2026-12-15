@@ -22,7 +22,7 @@ use std::collections::{HashMap, VecDeque};
 const NANOS_PER_GRAM_CENT: i64 = 10_000_000;
 
 /// A suggested post's price (`SuggestedPostPrice`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum SuggestedPrice {
     /// `suggestedPostPriceStar.star_count`.
     Stars(i64),
@@ -101,7 +101,7 @@ pub fn price_label(price: Option<SuggestedPrice>) -> String {
 }
 
 /// `SuggestedPostState`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum SuggestedPostState {
     #[default]
     Proposed,
@@ -110,7 +110,7 @@ pub enum SuggestedPostState {
 }
 
 /// `message.suggested_post_info` (`suggestedPostInfo`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct SuggestedPostInfo {
     pub price: Option<SuggestedPrice>,
     /// Unix time the post is expected to be published; 0 for any time.

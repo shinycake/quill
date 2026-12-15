@@ -62,6 +62,8 @@ pub struct Session {
     /// Declared in `src/state/domains/chats/state.rs`.
     pub chats_state: Box<ChatsState>,
     pub histories: HashMap<i64, HistoryState>,
+    /// Session-only display copies of deleted messages.
+    pub retained_deletions: RetainedDeletions,
     /// Which closed chats and topics keep a history tail (`history_prune.rs`).
     pub history_pruning: HistoryPruning,
     /// Bumped for every applied TDLib envelope and every optimistic unread

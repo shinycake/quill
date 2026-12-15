@@ -3,7 +3,7 @@ use serde_json::Value;
 
 /// `buttonStyle*` (TDLib 1.8.67, `schema/td_api.tl:3696`). Unknown styles
 /// fall back to `Default` — the keyboard must never fail to render.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum InlineKeyboardButtonStyle {
     #[default]
     Default,
@@ -17,7 +17,7 @@ pub enum InlineKeyboardButtonStyle {
 /// (TDLib 1.8.67, `schema/td_api.tl:7476`). Only `Current` is actionable in
 /// this slice; the rest insert into the current chat's composer too (chat
 /// picker is out of scope).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum InlineKeyboardTargetChat {
     Current,
     Chosen,
@@ -31,7 +31,7 @@ pub enum InlineKeyboardTargetChat {
 /// `CallbackWithPassword` → password prompt, `CallbackGame`, `Buy`,
 /// `User`) are parsed and stored but render as disabled buttons. Anything
 /// unrecognized becomes `Unknown` and also renders disabled — never a crash.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum InlineKeyboardButtonType {
     Url {
         url: String,
@@ -71,7 +71,7 @@ pub enum InlineKeyboardButtonType {
 
 /// `inlineKeyboardButton` (TDLib 1.8.67, `schema/td_api.tl:3828`).
 /// `icon_custom_emoji_id` is parsed (schema presence) but not rendered yet.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct InlineKeyboardButton {
     pub text: String,
     pub style: InlineKeyboardButtonStyle,
@@ -80,7 +80,7 @@ pub struct InlineKeyboardButton {
 
 /// `replyMarkupInlineKeyboard` (TDLib 1.8.67, `schema/td_api.tl:3855`):
 /// `rows` is a vector of rows (`vector<vector<inlineKeyboardButton>>`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct InlineKeyboard {
     pub rows: Vec<Vec<InlineKeyboardButton>>,
     pub force_reply: bool,
@@ -89,7 +89,7 @@ pub struct InlineKeyboard {
 /// B1: `message.reply_markup` (TDLib 1.8.67, `schema/td_api.tl:3835-3855`).
 /// The inline variant keeps the Phase 3.2 shape; the other three are the
 /// bot custom-keyboard / force-reply / remove markups.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ReplyMarkup {
     InlineKeyboard(InlineKeyboard),
     ShowKeyboard(ReplyKeyboard),
@@ -98,7 +98,7 @@ pub enum ReplyMarkup {
 }
 
 /// B1: `replyMarkupShowKeyboard` (TDLib 1.8.67, `schema/td_api.tl:3850`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ReplyKeyboard {
     pub rows: Vec<Vec<KeyboardButton>>,
     pub is_persistent: bool,
@@ -110,7 +110,7 @@ pub struct ReplyKeyboard {
 }
 
 /// B1: `keyboardButton` (TDLib 1.8.67, `schema/td_api.tl:3768`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct KeyboardButton {
     pub text: String,
     pub kind: KeyboardButtonType,
@@ -118,7 +118,7 @@ pub struct KeyboardButton {
 
 /// What a request-poll button lets the user make. TDLib has two flags;
 /// both set (a malformed payload) is read as a quiz, as tdesktop does.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum PollRequest {
     /// Either type.
     #[default]
@@ -132,7 +132,7 @@ pub enum PollRequest {
 /// B1: `keyboardButtonType*` (TDLib 1.8.67, `schema/td_api.tl:3714-3760`).
 /// Only `Text` (tap → send the text) and `WebApp` (browser fallback) act;
 /// the request variants stay disabled with honest tooltips.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum KeyboardButtonType {
     Text,
     RequestPhoneNumber,
@@ -157,7 +157,7 @@ pub enum KeyboardButtonType {
 
 /// `keyboardButtonTypeRequestUsers`: what the bot asks the user to share.
 /// `Option<bool>` restrictions are `None` when the bot does not restrict.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RequestUsersSpec {
     pub id: i32,
     pub user_is_bot: Option<bool>,
@@ -166,7 +166,7 @@ pub struct RequestUsersSpec {
 }
 
 /// `keyboardButtonTypeRequestManagedBot`: the prefill for the create dialog.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RequestManagedBotSpec {
     pub id: i32,
     pub suggested_name: String,
@@ -174,7 +174,7 @@ pub struct RequestManagedBotSpec {
 }
 
 /// `keyboardButtonTypeRequestChat`: what chat the bot asks the user to share.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RequestChatSpec {
     pub id: i32,
     pub chat_is_channel: bool,

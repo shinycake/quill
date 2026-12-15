@@ -1,4 +1,4 @@
-//! A dissolve keeps its clock and ends in panes that build no rows.
+//! A dissolve keeps its clock for messages that become unavailable without a permanent deletion.
 use super::*;
 use crate::ui::vanish::Deletion;
 
@@ -18,7 +18,7 @@ fn a_dissolve_runs_and_ends_in_a_pane_without_rows(cx: &mut TestAppContext) {
         &app,
         vcx,
         &[
-            r#"{"@type":"updateDeleteMessages","chat_id":31,"message_ids":[202],"is_permanent":true,"from_cache":false}"#,
+            r#"{"@type":"updateDeleteMessages","chat_id":31,"message_ids":[202],"is_permanent":false,"from_cache":false}"#,
         ],
     );
     frames(vcx);
@@ -71,7 +71,7 @@ fn a_dissolve_is_its_own_chats(cx: &mut TestAppContext) {
         &app,
         vcx,
         &[
-            r#"{"@type":"updateDeleteMessages","chat_id":31,"message_ids":[202],"is_permanent":true,"from_cache":false}"#,
+            r#"{"@type":"updateDeleteMessages","chat_id":31,"message_ids":[202],"is_permanent":false,"from_cache":false}"#,
         ],
     );
     frames(vcx);
@@ -117,7 +117,7 @@ fn a_delete_still_waiting_asks_for_no_frames(cx: &mut TestAppContext) {
         &app,
         vcx,
         &[
-            r#"{"@type":"updateDeleteMessages","chat_id":31,"message_ids":[202],"is_permanent":true,"from_cache":false}"#,
+            r#"{"@type":"updateDeleteMessages","chat_id":31,"message_ids":[202],"is_permanent":false,"from_cache":false}"#,
         ],
     );
     frames(vcx);
@@ -144,7 +144,7 @@ fn the_last_messages_of_a_chat_dissolve_too(cx: &mut TestAppContext) {
         &app,
         vcx,
         &[
-            r#"{"@type":"updateDeleteMessages","chat_id":31,"message_ids":[201,202,203],"is_permanent":true,"from_cache":false}"#,
+            r#"{"@type":"updateDeleteMessages","chat_id":31,"message_ids":[201,202,203],"is_permanent":false,"from_cache":false}"#,
         ],
     );
     frames(vcx);
@@ -293,7 +293,7 @@ fn a_ghost_that_ends_or_crumbles_leaves_no_ack(cx: &mut TestAppContext) {
         &app,
         vcx,
         &[
-            r#"{"@type":"updateDeleteMessages","chat_id":31,"message_ids":[203],"is_permanent":true,"from_cache":false}"#,
+            r#"{"@type":"updateDeleteMessages","chat_id":31,"message_ids":[203],"is_permanent":false,"from_cache":false}"#,
         ],
     );
     frames(vcx);
@@ -340,7 +340,7 @@ fn frames_stop_after_the_crumble_of_a_delete_answered_while_waiting(cx: &mut Tes
         &app,
         vcx,
         &[
-            r#"{"@type":"updateDeleteMessages","chat_id":31,"message_ids":[202],"is_permanent":true,"from_cache":false}"#,
+            r#"{"@type":"updateDeleteMessages","chat_id":31,"message_ids":[202],"is_permanent":false,"from_cache":false}"#,
         ],
     );
     frames(vcx);
@@ -388,12 +388,46 @@ fn a_waiting_ghost_of_a_chat_not_shown_is_dropped_once_its_message_is_gone(
         &app,
         vcx,
         &[
-            r#"{"@type":"updateDeleteMessages","chat_id":31,"message_ids":[202],"is_permanent":true,"from_cache":false}"#,
+            r#"{"@type":"updateDeleteMessages","chat_id":31,"message_ids":[202],"is_permanent":false,"from_cache":false}"#,
         ],
     );
     app.update(vcx, |app, cx| {
         assert_eq!(app.vanishing_state_for_test().0, 1, "still waiting");
         app.settle_vanishing(cx);
         assert_eq!(app.vanishing_state_for_test().0, 0, "dropped");
+    });
+}
+
+#[gpui_kit::test]
+fn permanent_deletion_keeps_the_row_without_a_dissolve(cx: &mut TestAppContext) {
+    let (app, mut vcx) = new_app(cx, "ready-chats");
+    let vcx = &mut vcx;
+    open_group(&app, vcx);
+    dissolves_enabled();
+    app.update(vcx, |app, _| {
+        app.begin_vanish(ChatId(GROUP), &[MessageId(202)], Deletion::Local);
+        app.paint_vanishing_for_test();
+    });
+    apply(
+        &app,
+        vcx,
+        &[
+            r#"{"@type":"updateDeleteMessages","chat_id":31,"message_ids":[201,202,203],"is_permanent":true,"from_cache":false}"#,
+        ],
+    );
+    app.read_with(vcx, |app, _| {
+        for id in [201, 202, 203] {
+            assert!(
+                app.session()
+                    .is_some_and(|s| s.retained_deleted(ChatId(GROUP), MessageId(id)).is_some())
+            );
+            assert!(app.vanish_progress(ChatId(GROUP), MessageId(id)).is_none());
+            assert!(
+                app.history
+                    .rows
+                    .iter()
+                    .any(|row| row.contains(MessageId(id)))
+            );
+        }
     });
 }

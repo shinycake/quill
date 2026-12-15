@@ -3,7 +3,7 @@ use crate::ids::FileId;
 use serde_json::Value;
 
 /// Still-image, vector-animation, and video sticker formats.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum StickerFormat {
     Webp,
     Tgs,
@@ -12,7 +12,7 @@ pub enum StickerFormat {
 }
 
 /// `messageSticker` (TDLib 1.8.67). Display uses `thumbnail` (WEBP/JPEG) or a WEBP `sticker` file.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StickerContent {
     pub emoji: String,
     pub width: i32,
@@ -42,7 +42,7 @@ impl StickerContent {
 }
 
 /// One sticker inside `stickerSet.stickers.stickers` (picker). Same file ids as `sticker`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StickerItem {
     pub custom_emoji_id: Option<i64>,
     pub id: i64,
@@ -59,7 +59,7 @@ pub struct StickerItem {
 }
 
 /// What makes a sticker a Premium one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PremiumSticker {
     /// `full_type.premium_animation`: the TGS effect played around a Premium
     /// sticker (tdesktop `Sticker::hasPremiumEffect`).

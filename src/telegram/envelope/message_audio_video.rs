@@ -8,7 +8,7 @@ use serde_json::Value;
 /// Schema: `duration`, `title`, `performer`, `file_name`, `mime_type`,
 /// `album_cover_minithumbnail`, `album_cover_thumbnail`,
 /// `external_album_covers`, `audio:file`, plus `messageAudio.caption`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AudioContent {
     pub duration: i32,
     pub title: String,
@@ -50,7 +50,7 @@ impl AudioContent {
 }
 
 /// `messageVoiceNote` / `voiceNote` (TDLib 1.8.67).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct VoiceNoteContent {
     pub duration: i32,
     /// Raw `waveform` bytes (5-bit packed), not the decoded bars.
@@ -68,7 +68,7 @@ pub struct VoiceNoteContent {
 
 /// `speechRecognitionResult` (TDLib 1.8.67, schema lines 7390-7399):
 /// the outcome of `recognizeSpeech` on a voice or video note.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum SpeechRecognition {
     /// `speechRecognitionResultPending` — TDLib is still recognizing.
     Pending { partial_text: String },
@@ -114,7 +114,7 @@ pub(crate) fn parse_speech_recognition(value: Option<&Value>) -> Option<SpeechRe
 }
 
 /// `animation` inside `messageAnimation` or `getSavedAnimations` (TDLib 1.8.67).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AnimationContent {
     pub duration: i32,
     pub width: i32,
@@ -157,7 +157,7 @@ impl AnimationContent {
 }
 
 /// `video` inside `messageVideo` (TDLib 1.8.67).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct VideoContent {
     pub duration: i32,
     pub width: i32,
@@ -211,7 +211,7 @@ impl VideoContent {
 /// `waveform`, `length` (width and height), `thumbnail`, `video`,
 /// `speech_recognition_result`, plus `is_viewed` and `is_secret` on the
 /// message. `minithumbnail` is left unused.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct VideoNoteContent {
     pub duration: i32,
     /// MED2: `speech_recognition_result` (`SpeechRecognitionResult`;
@@ -242,7 +242,7 @@ impl VideoNoteContent {
 }
 
 /// One saved GIF from `animations.animations` (picker). Same file ids as `animation`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AnimationItem {
     pub duration: i32,
     pub width: i32,
@@ -275,7 +275,7 @@ impl AnimationItem {
 }
 
 /// A thumbnail file and its size.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ThumbFile {
     pub file_id: FileId,
     pub width: i32,
@@ -284,7 +284,7 @@ pub struct ThumbFile {
 
 /// A clip's thumbnail: none, a still picture (JPEG, PNG or WebP), or an
 /// MPEG-4 loop, which a tile cannot draw as an image.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Thumb {
     #[default]
     None,

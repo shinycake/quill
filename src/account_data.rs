@@ -172,6 +172,7 @@ fn forget_folder_data(paths: &AccountPaths) {
     crate::story_drafts::forget(&paths.root);
     crate::story_privacy::forget(&paths.root);
     crate::state::forget_saved_documents(&paths.root);
+    crate::state::forget_retained(paths);
 }
 
 const RECENT_HASHTAGS: &str = "recent_hashtags.json";
@@ -201,7 +202,8 @@ pub fn owner(app_root: &Path, key: &AccountKey) -> Option<i64> {
 /// Whether something the last user could have left is on disk for `key`
 /// (what [`forget`] drops from the folder and the app root).
 fn has_leftovers(app_root: &Path, paths: &AccountPaths, account: &str) -> bool {
-    has_recent_hashtags(&paths.root.join(RECENT_HASHTAGS))
+    paths.root.join(crate::state::RETAINED_FILE).exists()
+        || has_recent_hashtags(&paths.root.join(RECENT_HASHTAGS))
         || paths.root.join(crate::connect::PAID_TRUST_FILE).exists()
         || crate::story_drafts::folder_in(&paths.root).exists()
         || crate::story_privacy::saved(&paths.root)

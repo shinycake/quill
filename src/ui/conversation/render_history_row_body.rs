@@ -142,9 +142,21 @@ impl QuillApp {
                         cx,
                     )
                 };
-                match frame {
+                let row = match frame {
                     Some(frame) => self.album_row_frame(frame, row, cx),
                     None => row,
+                };
+                if refs.iter().any(|message| {
+                    self.session()
+                        .is_some_and(|s| s.retained_deleted(message.chat_id, message.id).is_some())
+                }) {
+                    div()
+                        .rounded_md()
+                        .bg(cx.theme().danger.opacity(0.12))
+                        .child(row)
+                        .into_any_element()
+                } else {
+                    row
                 }
             }
             HistoryRow::Single(inputs) => {
@@ -249,8 +261,15 @@ impl QuillApp {
                     corner,
                     reveal,
                     can_preview,
+                    self.screen_epoch(),
                     cx,
                 );
+                if self
+                    .session()
+                    .is_some_and(|s| s.retained_deleted(message.chat_id, message.id).is_some())
+                {
+                    return row;
+                }
                 let row = self.with_suggested_post_block(message, row, cx);
                 // M1: `cx.listener` closures must be `'static`, so the
                 // row's ids are copied out of the message first.

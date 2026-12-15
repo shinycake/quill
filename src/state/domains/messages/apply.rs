@@ -497,6 +497,9 @@ impl Session {
                 } else {
                     message_ids
                 };
+                if is_permanent {
+                    self.retain_deleted_messages(chat_id, &message_ids);
+                }
                 if let Some(list) = self
                     .messages
                     .pinned_messages

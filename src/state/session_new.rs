@@ -18,6 +18,7 @@ impl Session {
             chat_list: Box::new(ChatListState::new()),
             chats_state: Box::new(ChatsState::new()),
             histories: HashMap::new(),
+            retained_deletions: RetainedDeletions::default(),
             history_pruning: HistoryPruning::default(),
             revision: 0,
             messages: Box::new(MessagesState::new()),

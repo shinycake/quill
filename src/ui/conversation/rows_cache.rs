@@ -95,6 +95,26 @@ impl QuillApp {
         messages: impl FnOnce() -> Vec<HistoryMessage>,
     ) -> (HistoryRowsKey, RowsInput) {
         let today = quill::local_time::civil_local(quill::local_time::now_unix()).day_number();
+        let retained_scope = source.chat.and_then(|chat| {
+            let scope = match source.list {
+                "session-history" => quill::state::RetainedScope::Main,
+                "topic-history" => {
+                    quill::state::RetainedScope::Topic(i32::try_from(source.scope).ok()?)
+                }
+                "thread-history" => quill::state::RetainedScope::Thread(source.scope),
+                _ => return None,
+            };
+            self.session()
+                .filter(|session| session.retained_in(chat, scope).next().is_some())
+                .map(|session| (session, chat, scope))
+        });
+        let messages = || {
+            let mut rows = messages();
+            if let Some((session, chat, scope)) = retained_scope {
+                session.merge_retained(chat, scope, &mut rows);
+            }
+            rows
+        };
         let key = HistoryRowsKey {
             list: source.list,
             chat: source.chat.map(|chat| chat.0),
@@ -102,7 +122,10 @@ impl QuillApp {
             messages_instance: source.messages.map_or(0, |m| m.instance()),
             messages_revision: source.messages.map_or(0, |m| m.revision()),
             ids_revision: source.messages.map_or(0, |m| m.ids_revision()),
-            extra: source.extra,
+            extra: hash_of((
+                source.extra,
+                retained_scope.map(|(s, _, _)| s.retained_deletions.revision()),
+            )),
             window_epoch: source.window_epoch,
             unread_anchor: source.unread_anchor,
             highlight,
@@ -112,6 +135,8 @@ impl QuillApp {
         };
         let input = match self.history.rows_key.as_ref() {
             Some(old) if *old == key => RowsInput::Keep,
+            // Retained rows are outside the live message index used by splices.
+            Some(_) if retained_scope.is_some() => RowsInput::Build(messages()),
             Some(old) if key.differs_only_in_messages(old) => self
                 .changed_rows(&source, old, &key)
                 .unwrap_or_else(|| RowsInput::Build(messages())),

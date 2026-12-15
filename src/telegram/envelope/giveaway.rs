@@ -6,7 +6,7 @@ use super::*;
 use serde_json::Value;
 
 /// A redeemable gift code. `Debug` never prints it.
-#[derive(Clone, PartialEq, Eq, Default)]
+#[derive(Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct SecretCode(pub String);
 
 impl std::fmt::Debug for SecretCode {
@@ -16,7 +16,7 @@ impl std::fmt::Debug for SecretCode {
 }
 
 /// `GiveawayPrize` (schema `td_api.tl:2529`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum GiveawayPrize {
     /// `giveawayPrizePremium`.
     Premium { month_count: i32 },
@@ -46,7 +46,7 @@ impl GiveawayPrize {
 
 /// The part of a giveaway message the "About this giveaway" box needs
 /// (`messageGiveaway` or `messageGiveawayWinners`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct GiveawaySummary {
     /// The chat the giveaway boosts.
     pub boosted_chat_id: i64,
@@ -65,7 +65,7 @@ pub struct GiveawaySummary {
 
 /// Which message a [`GiveawaySummary`] was read from; the winners
 /// announcement alone carries the results fields.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum GiveawayCard {
     /// `messageGiveaway`.
     Start,

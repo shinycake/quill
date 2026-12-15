@@ -8,7 +8,7 @@ use serde_json::Value;
 /// the `Eq` derive used across the envelope types — more than enough for
 /// display and map-link generation. Accuracy is rounded to whole meters
 /// (`accuracy_m`; 0 = unknown, per schema).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct GeoLocation {
     pub lat_e6: i64,
     pub lon_e6: i64,
@@ -81,7 +81,7 @@ pub(crate) fn geo_location(value: Option<&Value>) -> Option<GeoLocation> {
 /// date in seconds (`0x7FFFFFFF` = updates forever); `heading` is 1–360
 /// degrees (0 = unknown); `proximity_alert_radius` is 0–100000 meters
 /// (0 = disabled).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct LiveLocationState {
     pub live_period: i32,
     pub expires_in: i32,
@@ -188,7 +188,7 @@ pub(crate) fn meters_label(meters: i32) -> String {
 /// task's `live_period` / `heading` / `proximity_alert_radius` live on
 /// `liveLocation` (`schema/td_api.tl:653`), which is why both constructors
 /// are parsed here.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct LocationContent {
     pub location: GeoLocation,
     pub live: Option<LiveLocationState>,
@@ -198,7 +198,7 @@ pub struct LocationContent {
 /// provider-database identifiers and are not kept — Quill renders the
 /// human-readable `title` + `address` and the map link from `location`.
 /// `provider` (e.g. "foursquare", "gplaces") is kept for the subtitle.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct VenueContent {
     pub location: GeoLocation,
     pub title: String,

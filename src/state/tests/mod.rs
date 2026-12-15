@@ -63,6 +63,7 @@ mod reaction_undo;
 mod redraw;
 mod requests;
 mod requests_download_index;
+mod retained_deletions;
 mod rollback_shown;
 mod scheduled_sends;
 mod screen_outcomes;

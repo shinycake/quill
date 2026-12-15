@@ -14,7 +14,7 @@ use crate::ids::FileId;
 use serde_json::Value;
 
 /// `video` of a `pollMediaVideo`: what the viewer and the thumbnail need.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PollOptionVideo {
     pub duration: i32,
     pub width: i32,
@@ -27,7 +27,7 @@ pub struct PollOptionVideo {
 }
 
 /// One option's media.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum PollOptionMedia {
     /// `pollMediaPhoto`; a live photo's `video` is not kept, the still shows.
     Photo(PhotoContent),

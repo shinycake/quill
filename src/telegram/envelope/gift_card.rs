@@ -8,7 +8,7 @@ use crate::premium_hub::{group_digits, parse_gift_sticker};
 use serde_json::Value;
 
 /// What a gift card depicts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum GiftCardKind {
     Regular,
     Collectible,
@@ -20,7 +20,7 @@ pub enum GiftCardKind {
 }
 
 /// Card data parsed next to the [`ServiceAction`] it decorates.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct GiftCard {
     pub kind: GiftCardKind,
     pub title: String,

@@ -15,7 +15,7 @@ use crate::ids::FileId;
 use serde_json::Value;
 
 /// The wallpaper behind a `bg/` link, for the card's picture.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PreviewWallpaper {
     /// The wallpaper as the preview paints it: its type, the document's
     /// file (a pattern's PNG / TGV) and its small preview picture.
@@ -31,7 +31,7 @@ pub struct PreviewWallpaper {
 }
 
 /// The Telegram Desktop theme file behind an `addtheme/` link.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PreviewTheme {
     /// The document's preview picture, when it has one.
     pub thumbnail: Option<ParsedFile>,

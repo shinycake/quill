@@ -9,7 +9,7 @@ use super::*;
 use serde_json::Value;
 
 /// Which expired media a `messageExpired*` stands for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ExpiredKind {
     Photo,
     Video,
@@ -18,7 +18,7 @@ pub enum ExpiredKind {
 }
 
 /// `BotWriteAccessAllowReason`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum BotAccessReason {
     ConnectedWebsite { domain: String },
     AttachMenu,
@@ -27,7 +27,7 @@ pub enum BotAccessReason {
 }
 
 /// `PassportElementType`, grouped the way Telegram Desktop words them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum PassportKind {
     PersonalDetails,
     ProofOfIdentity,
@@ -38,7 +38,7 @@ pub enum PassportKind {
 }
 
 /// `UpgradedGiftOrigin`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum GiftOrigin {
     Upgrade,
     Transfer,
@@ -51,14 +51,14 @@ pub enum GiftOrigin {
 
 /// `SuggestedPostPrice` / amounts: currency string ("XTR" for stars) and
 /// the amount in the currency's smallest unit.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Money {
     pub currency: String,
     pub amount: i64,
 }
 
 /// `giftPurchaseOfferState*` of an upgraded-gift offer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum GiftOfferState {
     Pending,
     Accepted,
@@ -67,7 +67,7 @@ pub enum GiftOfferState {
     Unknown,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ServiceAction {
     ChatCreate {
         title: String,
@@ -379,7 +379,7 @@ pub enum ServiceAction {
 
 /// One locked item of a `messagePaidMedia` (`paidMediaPreview`, schema
 /// 1.8.67 line 4789).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PaidMediaPreview {
     pub width: i32,
     pub height: i32,

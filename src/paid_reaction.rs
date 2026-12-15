@@ -72,7 +72,7 @@ impl PaidSender {
 }
 
 /// One `paidReactor`: a sender of Stars on a message.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PaidReactor {
     /// `None` for an anonymous reactor.
     pub sender: Option<MessageSender>,

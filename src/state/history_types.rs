@@ -92,7 +92,7 @@ pub fn effective_preview(message: &HistoryMessage) -> String {
 /// A row's send state, from `message.sending_state` (TDLib 1.8.67, line
 /// 3034) or `updateMessageSendFailed`. A row that is sending or failed is
 /// not on the server yet: it can't be reacted to, pinned or forwarded.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum SendState {
     #[default]
     Delivered,
@@ -115,7 +115,7 @@ impl SendState {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct HistoryMessage {
     pub sender: Option<MessageSender>,
     pub id: MessageId,

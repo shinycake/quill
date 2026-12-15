@@ -5,7 +5,7 @@
 use serde_json::{Value, json};
 
 /// How a date entity or rich text is formatted.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum DateTimeFormat {
     /// No `formatting_type` (null): the reader's full date and time. TDLib
     /// sends null for a date with no format flags.
@@ -20,7 +20,7 @@ pub enum DateTimeFormat {
 }
 
 /// `DateTimePartPrecision`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum DatePartPrecision {
     None,
     Short,

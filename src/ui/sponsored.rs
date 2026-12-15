@@ -175,6 +175,7 @@ pub(super) fn sponsored_message_row(
             None,
             room,
             None,
+            None,
             cx,
         )),
         MessageContent::Photo(photo) => Some(

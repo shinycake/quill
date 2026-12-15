@@ -7,7 +7,7 @@ use serde_json::Value;
 
 /// `messageTonWalletTransfer` (td_api.tl:5870): a transfer with the
 /// current user's TON wallet.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TonWalletTransfer {
     /// Sender of the transfer; 0 if unknown.
     pub sender_user_id: i64,
@@ -73,7 +73,7 @@ impl TonWalletTransfer {
 }
 
 /// `TonConnectRequestState` (td_api.tl:2379-2385).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TonConnectRequestState {
     /// Nobody answered it yet, and it expires at `expiration_date`.
     Unanswered {
@@ -85,7 +85,7 @@ pub enum TonConnectRequestState {
 
 /// `messageTonConnectRequest` (td_api.tl:5878): a dApp request that only
 /// the user's official app can answer. Quill never claims or answers it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TonConnectRequest {
     pub session_id: i64,
     pub state: TonConnectRequestState,

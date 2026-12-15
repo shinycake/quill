@@ -28,6 +28,16 @@ impl<S: JsonSender> ConnectDriver<S> {
         let parameters = self.maybe_send_parameters();
         let membership = self.probe_membership_everywhere();
         self.claim_account_owner(now);
+        if matches!(self.session.auth, AuthorizationState::Ready)
+            && let OwnerClaim::Saved(owner) = self.owner_claim
+        {
+            self.retained_persistence.sync(
+                &self.paths,
+                &self.database_key,
+                owner,
+                &mut self.session.retained_deletions,
+            );
+        }
         call.and(group_call).and(parameters).and(membership)
     }
 

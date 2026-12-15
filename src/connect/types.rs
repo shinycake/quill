@@ -363,6 +363,7 @@ pub struct ConnectDriver<S: JsonSender> {
     /// (`account_data::claim`).
     pub(crate) owner_claim: OwnerClaim,
     pub(crate) database_key: DatabaseKey,
+    pub(crate) retained_persistence: crate::state::RetainedPersistence,
     /// Last `chatActionTyping` we sent (Unigram `_lastTypingTime`).
     pub(crate) outgoing_typing: Option<OutgoingTyping>,
     /// Last `chatActionRecordingVoiceNote` (Unigram record button).

@@ -48,6 +48,7 @@ pub(in crate::ui) fn session_history_row(
     corner: CornerActions,
     reveal: Option<crate::ui::text_reveal::TextReveal>, // `bot_stream`
     can_preview: bool,
+    screen: crate::ui::on_screen::ScreenEpoch,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     // Stickers, dice, round video messages and emoji-only messages (the ones
@@ -571,6 +572,7 @@ pub(in crate::ui) fn session_history_row(
             reserve_footer.then(|| footer_meta.reserve(footer_reserve(message.is_outgoing))),
             room,
             reveal,
+            Some(screen),
             cx,
         )),
         // Slice bots-games: the game card is the message's primary
@@ -791,6 +793,9 @@ pub(in crate::ui) fn session_history_row(
         {
             chrome.avatar = Some(link.wrap(avatar));
         }
+        if session.is_some_and(|s| s.retained_deleted(message.chat_id, message.id).is_some()) {
+            chrome.highlight = Some(super::super::chat_theme::danger());
+        }
         chrome.sender_status = sender_status.take();
         chrome.footer = message_footer_meta(&footer_meta);
         if has_chips || bubbleless {
@@ -807,7 +812,11 @@ pub(in crate::ui) fn session_history_row(
         chrome.bubbleless = bubbleless;
         chrome.media_width = media_width;
         chrome.max_width = max_width;
-        chrome.actions = more_btn.take();
+        chrome.actions = if chrome.highlight.is_some() {
+            None
+        } else {
+            more_btn.take()
+        };
         chrome.actions_span = actions_span;
         chrome.bottom_bar = reply_bar_el.take();
         chrome

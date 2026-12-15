@@ -3,7 +3,7 @@ use crate::ids::{ChatId, MessageId, UserId};
 use serde_json::Value;
 
 /// `messageSenderUser` / `messageSenderChat` (TDLib 1.8.67).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum MessageSender {
     User { user_id: i64 },
     Chat { chat_id: i64 },
@@ -18,7 +18,7 @@ pub struct AvailableMessageSender {
 }
 
 /// `message.forward_info.origin` (TDLib 1.8.67 `MessageOrigin`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum MessageOrigin {
     User {
         user_id: UserId,
@@ -39,7 +39,7 @@ pub enum MessageOrigin {
 
 /// `message.import_info` (`messageImportInfo`): a message imported from
 /// another messenger, with the original sender's name and send date.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MessageImportInfo {
     pub sender_name: String,
     pub date: i32,
@@ -47,7 +47,7 @@ pub struct MessageImportInfo {
 
 /// Header/footer facts of a message that are not content: when it was
 /// last edited, the inline bot it was sent through and its import origin.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MessageExtras {
     /// `message.edit_date` (0 when never edited).
     pub edit_date: i32,
@@ -78,7 +78,7 @@ pub struct MessageExtras {
 
 /// `messageTopic*` (TDLib 1.8.67, lines 3001–3010). Saved-messages topics
 /// are not modelled.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum MessageTopic {
     /// `messageTopicForum`: the `forum_topic_id` a reply goes to. Parity
     /// slice 4 routes topic messages into the topic's history.
@@ -131,7 +131,7 @@ impl MessageExtras {
 }
 
 /// The currency a published suggested post was paid in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum PaidSuggestedPost {
     Stars,
     Grams,
@@ -142,7 +142,7 @@ pub enum PaidSuggestedPost {
 /// to a message, and the ISO 3166-1 alpha-2 country it was assigned for.
 /// Rendered as the "Fact Check" block under the message (Telegram Desktop
 /// `WebPageType::Factcheck`).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct FactCheck {
     pub text: String,
     /// Bold, italic and `t.me` links (the entities TDLib allows here).
@@ -164,7 +164,7 @@ impl FactCheck {
 
 /// Typed `messageForwardInfo`. `source` keeps only where the forward was
 /// made from (Saved Messages / Replies), as tdesktop's `savedFromPeer`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MessageForwardInfo {
     pub origin: MessageOrigin,
     pub date: i32,
@@ -179,7 +179,7 @@ pub struct MessageForwardInfo {
 /// Same-chat / known-chat reply metadata from `message.reply_to`: a reply
 /// to a message, or to a story. Unknown `MessageReplyTo` variants are
 /// dropped (out of scope).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum MessageReplyTo {
     /// `messageReplyToMessage`.
     Message(ReplyToMessage),
@@ -191,7 +191,7 @@ pub enum MessageReplyTo {
 }
 
 /// `messageReplyToMessage`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ReplyToMessage {
     pub chat_id: ChatId,
     pub message_id: MessageId,
@@ -400,7 +400,7 @@ pub struct ParsedMessage {
 }
 
 /// Phase B3: the configured self-destruct mode of a message.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum SelfDestructKind {
     /// `messageSelfDestructTypeTimer` — destroyed `secs` seconds after the
     /// content was opened (schema 1.8.67 line 5915).
@@ -411,14 +411,14 @@ pub enum SelfDestructKind {
 }
 
 /// Phase B3: parsed `message.self_destruct_type` + `message.self_destruct_in`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MessageSelfDestruct {
     pub kind: SelfDestructKind,
     pub clock: SelfDestructClock,
 }
 
 /// Where a self-destruct countdown stands.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum SelfDestructClock {
     /// The destruction isn't scheduled yet (the content hasn't been
     /// opened; schema 1.8.67 line 3147).
@@ -557,7 +557,7 @@ pub(crate) fn parse_self_destruct(
 /// when it fires — no special deletion code. Whole milliseconds (not
 /// `f64`) so the struct keeps the `Eq` derive that `ParsedMessage` /
 /// `HistoryMessage` require.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MessageAutoDelete {
     pub expires_in_ms: i64,
     /// Local clock (ms) when `expires_in_ms` was received, for the local

@@ -2,7 +2,7 @@ use super::*;
 use serde_json::Value;
 
 /// Slice P1: `messageInvoice` content (TDLib 1.8.67, `schema/td_api.tl:5270`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct InvoiceContent {
     pub title: String,
     pub description: String,
@@ -15,7 +15,7 @@ pub struct InvoiceContent {
 
 /// Slice P1: `messagePaymentSuccessful` content (TDLib 1.8.67,
 /// `schema/td_api.tl:5436`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PaymentSuccessContent {
     pub invoice_chat_id: i64,
     pub invoice_message_id: i64,
@@ -27,7 +27,7 @@ pub struct PaymentSuccessContent {
 
 /// Slice P1: `messagePaymentSuccessfulBot` content (TDLib 1.8.67,
 /// `schema/td_api.tl:5449`) — minimal, buyer-side render only.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PaymentReceivedContent {
     pub currency: String,
     pub total_amount: i64,

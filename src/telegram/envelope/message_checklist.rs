@@ -3,7 +3,7 @@ use serde_json::Value;
 
 /// `checklistTask` (TDLib 1.8.67, `schema/td_api.tl:518`).
 /// `completion` is `None` while the task is open.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ChecklistTask {
     pub id: i32,
     pub text: String,
@@ -11,7 +11,7 @@ pub struct ChecklistTask {
 }
 
 /// A task marked done: who did it (unknown for a hidden sender) and when.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TaskCompletion {
     pub by: Option<MessageSender>,
     pub date: i32,
@@ -26,7 +26,7 @@ impl ChecklistTask {
 
 /// `checklist` (TDLib 1.8.67, `schema/td_api.tl:532`). A checklist is a
 /// "group checklist" when `others_can_mark_tasks_as_done` is set.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Checklist {
     pub title: String,
     pub tasks: Vec<ChecklistTask>,
@@ -43,7 +43,7 @@ impl Checklist {
 }
 
 /// `messageChecklist` (TDLib 1.8.67, `schema/td_api.tl:5258`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ChecklistContent {
     pub list: Checklist,
 }

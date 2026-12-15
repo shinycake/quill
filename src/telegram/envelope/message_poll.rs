@@ -9,7 +9,7 @@ use serde_json::Value;
 /// feed the option menu's "Added by" row.
 /// Note: `id` is a string identifier for the option, while `setPollAnswer`
 /// takes 0-based **indexes** into `poll.options` (schema line 12932).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PollOption {
     pub id: String,
     pub text: String,
@@ -47,7 +47,7 @@ impl PollOption {
 /// `pollType` (TDLib 1.8.67, `schema/td_api.tl:468` / `:475`).
 /// `pollTypeQuiz.explanation` is shown after the user answers (or on the
 /// lamp-icon tap, per the schema doc); `explanation_media` is not kept.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum PollType {
     Regular,
     Quiz {
@@ -57,7 +57,7 @@ pub enum PollType {
 }
 
 /// `pollVoteRestrictionReason*` (TDLib 1.8.67, `schema/td_api.tl:494`-`:510`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum PollVoteRestrictionReason {
     /// `pollVoteRestrictionReasonClosed` — the poll is closed.
     Closed,
@@ -78,7 +78,7 @@ pub enum PollVoteRestrictionReason {
 /// `poll` (TDLib 1.8.67, `schema/td_api.tl:711`). `recent_voter_ids`,
 /// `can_see_results`, `members_only`, `country_codes`, `option_order`,
 /// `open_period`, and `close_date` are not kept in this slice.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Poll {
     pub id: i64,
     pub question: String,
@@ -127,7 +127,7 @@ impl Poll {
 
 /// `messagePoll` (TDLib 1.8.67, `schema/td_api.tl:5241`). `media` is not
 /// rendered in this slice (photo/document/… attachments on polls stay out).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PollContent {
     pub poll: Poll,
     pub description: String,

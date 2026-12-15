@@ -24,7 +24,7 @@ pub enum InviteGroupCallParticipantResult {
 /// `callDiscardReasonHungUp` (:6996),
 /// `callDiscardReasonUpgradeToGroupCall` (:6999, carries an invite
 /// link — group calls are C3, the link is kept but unused).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum CallDiscardReason {
     Empty,
     Missed,

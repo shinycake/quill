@@ -204,10 +204,11 @@ fn compare_with_full_build(
     }
 }
 
+// Unavailable rows still leave the display and exercise row splicing.
 fn delete(ns: &[i64]) -> String {
     let ids: Vec<String> = ns.iter().map(|n| id(*n).to_string()).collect();
     format!(
-        r#"{{"@type":"updateDeleteMessages","chat_id":31,"message_ids":[{}],"is_permanent":true,"from_cache":false}}"#,
+        r#"{{"@type":"updateDeleteMessages","chat_id":31,"message_ids":[{}],"is_permanent":false,"from_cache":false}}"#,
         ids.join(",")
     )
 }

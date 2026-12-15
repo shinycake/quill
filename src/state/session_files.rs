@@ -427,13 +427,8 @@ impl Session {
                     }
                 }
                 MessageContent::Text(text) => {
-                    if let Some(preview) = &text.link_preview
-                        && let Some(photo) = &preview.photo
-                        && let Some(size) = photo.thumb_size()
-                        && self.should_download(size.file_id)
-                    {
-                        ids.push(size.file_id);
-                    }
+                    // Link-preview photos are requested at the painted size
+                    // by the view. Their small fallback is part of that plan.
                     // Wallpaper and theme cards paint from their document.
                     if let Some(preview) = &text.link_preview {
                         ids.extend(

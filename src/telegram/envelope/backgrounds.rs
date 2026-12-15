@@ -7,7 +7,7 @@ use super::message_media::{ParsedFile, parse_file};
 use serde_json::Value;
 
 /// `BackgroundFill`. Colors are 0xRRGGBB.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum BackgroundFill {
     Solid(u32),
     /// Two colors blended along `angle` degrees (0-359).
@@ -21,7 +21,7 @@ pub enum BackgroundFill {
 }
 
 /// `BackgroundType`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum BackgroundType {
     /// A photo (`is_blurred`: Telegram's "Blur" option).
     Wallpaper {
@@ -44,7 +44,7 @@ pub enum BackgroundType {
 }
 
 /// `background`: one installed or default wallpaper.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Background {
     pub id: i64,
     pub is_default: bool,

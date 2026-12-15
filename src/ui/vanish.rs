@@ -493,6 +493,12 @@ impl QuillApp {
             .or_else(|| self.vanish_chat_shown());
         let mut added = false;
         for ghost in vanishing.iter_mut() {
+            if self.session().is_some_and(|s| {
+                s.retained_deleted(ghost.message.chat_id, ghost.message.id)
+                    .is_some()
+            }) {
+                continue;
+            }
             if Some(ghost.message.chat_id) != chat
                 || messages.iter().any(|m| m.id == ghost.message.id)
             {
@@ -589,6 +595,12 @@ impl QuillApp {
     /// Matched by chat and message: message ids repeat across channels and
     /// supergroups, and the dissolve outlives a switch to another chat.
     pub(super) fn vanish_progress(&self, chat_id: ChatId, id: MessageId) -> Option<f32> {
+        if self
+            .session()
+            .is_some_and(|s| s.retained_deleted(chat_id, id).is_some())
+        {
+            return None;
+        }
         let now = self.vanish_now();
         let vanishing = self.history.vanishing.try_borrow().ok()?;
         vanishing

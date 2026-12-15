@@ -5,7 +5,7 @@ mod docs;
 pub use docs::{PreviewTheme, PreviewWallpaper, format_size_text, is_desktop_theme_document};
 
 /// `linkPreview` card. Photo comes from `type` when that constructor carries a `photo`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct LinkPreview {
     pub url: String,
     pub display_url: String,
@@ -27,14 +27,14 @@ pub struct LinkPreview {
     pub kind: LinkPreviewKind,
     /// The call-to-action under the card ("View channel", "View bot"...)
     /// for previews of Telegram entities, as Telegram Desktop labels them.
-    pub view_button: Option<&'static str>,
+    pub view_button: Option<String>,
 }
 
 /// MED4: `linkPreviewType*` (TDLib 1.8.67, `schema/td_api.tl:4392` album,
 /// `:4434/:4443/:4452` embedded players). Plain article/photo/video types
 /// render as the standard card; only the kinds needing distinct UI are
 /// carried here.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum LinkPreviewKind {
     #[default]
     Plain,
@@ -66,7 +66,7 @@ pub enum LinkPreviewKind {
 impl LinkPreview {
     /// The call-to-action at `now` (tdesktop `PageToPhrase`): fixed for
     /// most kinds, by the dates for a gift auction.
-    pub fn button_label(&self, now: i64) -> Option<&'static str> {
+    pub fn button_label(&self, now: i64) -> Option<&str> {
         match self.kind {
             LinkPreviewKind::GiftAuction {
                 start_date,
@@ -74,7 +74,7 @@ impl LinkPreview {
             } => Some(crate::gift_market::preview_button(
                 start_date, end_date, now,
             )),
-            _ => self.view_button,
+            _ => self.view_button.as_deref(),
         }
     }
 
@@ -106,7 +106,8 @@ pub(crate) fn parse_link_preview(value: Option<&Value>) -> (Option<LinkPreview>,
     let view_button = value
         .get("type")
         .and_then(view_button_label)
-        .filter(|_| view_button_allowed(value.get("type"), &kind));
+        .filter(|_| view_button_allowed(value.get("type"), &kind))
+        .map(str::to_owned);
     (
         Some(LinkPreview {
             url: json_field_str(value, "url"),

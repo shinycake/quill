@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 const MAX_DEPTH: usize = 64;
 
 /// A style a quote keeps (`schema/td_api.tl:3474`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum QuoteStyle {
     Bold,
     Italic,
@@ -64,7 +64,7 @@ impl QuoteStyle {
 /// plain text, the [`QuoteStyle`]s, date-times, custom emoji and math.
 /// Links, code, mentions and the other wrappers keep their text and lose
 /// the wrapper, as TDLib does when it stores a quote.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum QuoteRichText {
     Plain(String),
     Styled {

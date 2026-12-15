@@ -8,7 +8,7 @@ pub const DEFAULT_EMOJI_REACTIONS: &[&str] = &[
 ];
 
 /// `ReactionType` (TDLib 1.8.67). Phase 1 chips use emoji only.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ReactionType {
     Emoji { emoji: String },
     CustomEmoji { custom_emoji_id: i64 },
@@ -48,7 +48,7 @@ impl ReactionType {
 }
 
 /// `messageReaction` (TDLib 1.8.67). `used_sender_id` stays out.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MessageReaction {
     pub reaction_type: ReactionType,
     pub total_count: i32,
@@ -67,7 +67,7 @@ impl MessageReaction {
 }
 
 /// `messageReactions` (TDLib 1.8.67). Tags / paid reactors stay out of display.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct MessageReactions {
     pub reactions: Vec<MessageReaction>,
     pub are_tags: bool,
@@ -113,7 +113,7 @@ impl MessageReactions {
 
 /// `messageReplyInfo` (TDLib 1.8.67, schema line 2967): the comment /
 /// reply counter of a channel post or a thread root.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct MessageReplyInfo {
     pub reply_count: i32,
     /// Up to three recent repliers, newest first (the comments bar avatars).
@@ -132,7 +132,7 @@ impl MessageReplyInfo {
 }
 
 /// `messageInteractionInfo` (TDLib 1.8.67).
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct MessageInteractionInfo {
     pub view_count: i32,
     pub forward_count: i32,

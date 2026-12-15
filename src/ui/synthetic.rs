@@ -288,6 +288,8 @@ impl Render for SyntheticChat {
 /// Bundled so the bubble helpers keep one extra parameter instead of three.
 #[derive(Default)]
 pub(crate) struct MessageChrome {
+    /// Optional tint for a message retained after deletion.
+    pub highlight: Option<Rgba>,
     /// Incoming sender name → kit `MessageHeader` (above the bubble).
     /// `None` renders no header (outgoing messages never had one).
     pub sender: Option<SharedString>,
@@ -456,6 +458,7 @@ fn message_bubble_with_quote(
     let has_body = !body.is_empty();
     let rich_body = body_el.is_some();
     let MessageChrome {
+        highlight,
         sender,
         sender_color,
         sender_status,
@@ -495,7 +498,7 @@ fn message_bubble_with_quote(
     // the gradient laid over the message area.
     let gradient = look
         .out_fill
-        .filter(|_| row.outgoing && !look.plain && !bubbleless)
+        .filter(|_| row.outgoing && !look.plain && !bubbleless && highlight.is_none())
         .and_then(|fill| super::bubble_theme::gradient_layer(fill, look.joined_above));
     let bubble_content = component::bubble::BubbleContent::new()
         .relative()
@@ -514,6 +517,19 @@ fn message_bubble_with_quote(
         })
         .when(bubbleless, |this| {
             this.bg(gpui_kit::transparent_black()).border_0()
+        })
+        .when_some(highlight, |this, tint| {
+            let base = if look.plain || bubbleless {
+                tint.opacity(0.14)
+            } else {
+                let fill = if row.outgoing {
+                    look.outgoing_fill()
+                } else {
+                    bg_bubble_incoming()
+                };
+                fill.blend(tint.opacity(0.22))
+            };
+            this.bg(base)
         })
         .text_color(if look.plain {
             look.text

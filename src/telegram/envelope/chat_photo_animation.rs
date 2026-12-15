@@ -9,7 +9,7 @@ use serde_json::Value;
 /// The clip of a video profile photo. tdesktop streams the large variant
 /// both on the profile cover and in the viewer (`PhotoData::
 /// createStreamingLoader` with `PhotoSize::Large`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ChatPhotoAnimation {
     pub file_id: FileId,
     /// `main_frame_timestamp`: where playback starts, in milliseconds

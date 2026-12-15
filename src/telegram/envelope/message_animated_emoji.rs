@@ -11,7 +11,7 @@ use crate::text::{TextEntity, TextEntityKind};
 use serde_json::Value;
 
 /// `animatedEmoji` with a known sticker.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AnimatedEmoji {
     /// The emoji's sticker; for a custom emoji, the custom emoji's own.
     pub sticker: StickerItem,

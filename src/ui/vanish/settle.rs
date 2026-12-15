@@ -95,6 +95,15 @@ impl QuillApp {
         };
         let mut forgotten = Vec::new();
         vanishing.retain(|ghost| {
+            if session
+                .retained_deleted(ghost.message.chat_id, ghost.message.id)
+                .is_some()
+            {
+                if let Some(request) = held_request(ghost) {
+                    forgotten.push(request);
+                }
+                return false;
+            }
             let GhostStage::Waiting { deletion, .. } = ghost.stage else {
                 return true;
             };

@@ -4,7 +4,7 @@ use crate::rich::{RichBlock, parse_rich_message};
 use crate::text::{TextEntity, TextEntityKind, utf16_to_utf8_offset};
 use serde_json::Value;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum MessageContent {
     Text(TextContent),
     /// A chat event (member added, pinned message, gift, forum topic…):
@@ -121,7 +121,7 @@ pub enum MessageContent {
 }
 
 /// Parsed `messageWidget` (TDLib 1.8.70).
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct WidgetContent {
     /// The widget's size as the bot set it, in CSS px; 0 width fills the
     /// bubble, 0 height lets the widget size itself.
@@ -148,7 +148,7 @@ pub struct WidgetContent {
 
 /// Slice bots-games: parsed `messageGame` (TDLib 1.8.67,
 /// `schema/td_api.tl:5234` / `game` at lines 665-673).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct GameContent {
     /// `game.short_name` (schema:673) — the
     /// `callbackQueryPayloadGame.game_short_name` (schema:7743).
@@ -164,7 +164,7 @@ pub struct GameContent {
 }
 
 /// M2: parsed `richMessage` (TDLib 1.8.67, `schema/td_api.tl:123`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RichMessageContent {
     pub blocks: Vec<RichBlock>,
     pub is_full: bool,
@@ -219,14 +219,14 @@ impl RichMessageContent {
 /// `schema/td_api.tl:3115`) — content visible only to the current user,
 /// shown **instead of** the regular content (bot-built flows per the
 /// 2026-08-25 anniversary post).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct EphemeralMessageContent {
     pub content: Box<MessageContent>,
     pub reply_markup: Option<ReplyMarkup>,
 }
 
 /// `formattedText` plus optional `messageText.link_preview` (TDLib 1.8.67).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TextContent {
     pub text: String,
     pub entities: Vec<TextEntity>,
