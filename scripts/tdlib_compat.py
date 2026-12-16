@@ -15,12 +15,17 @@ What counts:
     (the envelope parsers match on it).
   * Methods and updates in an excluded bucket (the TON wallet, bot-only API,
     TDLib's self-tests) are counted on their own and never in the totals.
+  * Unused domain methods and updates matching a skipped rule (official-only,
+    native Rust helpers, mobile-only, ads telemetry, Passport, creator studio)
+    are tracked separately as skipped/N/A on desktop; anything used in src/
+    always counts as supported.
 
 Nothing here is typed in by hand: change the code or the schema and the
 numbers follow. Standard library only.
 
 Usage:
   scripts/tdlib_compat.py generate [--root DIR] [--out-dir DIR] [--generated-at ISO]
+  scripts/tdlib_compat.py check [--root DIR]
   scripts/tdlib_compat.py snapshot-names --schema PATH --version V --commit SHA
 """
 import argparse
@@ -31,6 +36,7 @@ import os
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -204,6 +210,9 @@ def scan_tree(root):
 # ---------------------------------------------------------------- classifying
 
 
+_SKIPPED_RULE_KEYS = {"descriptions", "descriptions_ci", "patterns", "names"}
+
+
 def load_manifest(text):
     manifest = json.loads(text)
     ids = [d["id"] for d in manifest["domains"]]
@@ -218,6 +227,32 @@ def load_manifest(text):
             raise ValueError(f"excluded bucket {b['id']}: unknown rule {b['rule']!r}")
     for d in manifest["domains"]:
         d["_patterns"] = [re.compile(p) for p in d["match"]]
+
+    skipped = manifest.get("skipped", [])
+    skip_ids = [s["id"] for s in skipped]
+    if len(skip_ids) != len(set(skip_ids)):
+        raise ValueError("duplicate skipped category id in manifest")
+    seen_names = {}
+    for s in skipped:
+        rules = s.get("rules")
+        if not isinstance(rules, dict) or not rules:
+            raise ValueError(f"skipped category {s['id']}: rules must be a non-empty object")
+        unknown = set(rules) - _SKIPPED_RULE_KEYS
+        if unknown:
+            raise ValueError(f"skipped category {s['id']}: unknown rule keys {sorted(unknown)}")
+        if not any(rules.get(k) for k in _SKIPPED_RULE_KEYS):
+            raise ValueError(f"skipped category {s['id']}: rules must define at least one matcher")
+        names = rules.get("names", [])
+        for name in names:
+            if name in seen_names:
+                raise ValueError(
+                    f"skipped name {name!r} appears in both {seen_names[name]!r} and {s['id']!r}"
+                )
+            seen_names[name] = s["id"]
+        s["_name_set"] = set(names)
+        s["_patterns"] = [re.compile(p) for p in rules.get("patterns", [])]
+        s["_desc"] = list(rules.get("descriptions", []))
+        s["_desc_ci"] = [sub.lower() for sub in rules.get("descriptions_ci", [])]
     return manifest
 
 
@@ -228,6 +263,25 @@ def excluded_bucket(entry, manifest, ton_words):
             return bucket["id"]
         if rule.startswith("description:") and rule[len("description:"):] in entry["description"]:
             return bucket["id"]
+    return None
+
+
+def skipped_category(entry, manifest):
+    """Matched skipped category ID for an entry, with exact names taking precedence."""
+    skipped = manifest.get("skipped", [])
+    name = entry["name"]
+    for cat in skipped:
+        if name in cat["_name_set"]:
+            return cat["id"]
+    desc = entry["description"]
+    desc_low = desc.lower()
+    for cat in skipped:
+        if any(sub in desc_low for sub in cat["_desc_ci"]):
+            return cat["id"]
+        if any(sub in desc for sub in cat["_desc"]):
+            return cat["id"]
+        if any(p.search(name) for p in cat["_patterns"]):
+            return cat["id"]
     return None
 
 
@@ -277,19 +331,43 @@ def build_report(*, pins, schema, schema_bytes, previous, manifest, ton_words, s
         | (prev_names["constructors"] - {e["name"] for e in schema["constructors"]})
     )
 
+    skip_specs = manifest.get("skipped", [])
     domains = {
         d["id"]: {
             "id": d["id"],
             "label": d["label"],
             "blurb": d["blurb"],
-            "methods": {"total": 0, "used": 0, "percent": 0.0},
-            "updates": {"total": 0, "handled": 0},
+            "methods": {
+                "total": 0, "used": 0, "skipped": 0, "remaining": 0,
+                "applicable": 0, "percent": 0.0, "desktop_percent": 0.0,
+            },
+            "updates": {
+                "total": 0, "handled": 0, "skipped": 0, "remaining": 0,
+                "applicable": 0, "percent": 0.0, "desktop_percent": 0.0,
+            },
             "highlights": [],
             "recent": [],
+            "skipped": [],
             "gaps": {"unused_methods": [], "unhandled_updates": []},
             "provenance": {"patterns": d["match"] or ["(everything no other domain matches)"]},
         }
         for d in manifest["domains"]
+    }
+    domain_skipped = {
+        d["id"]: {s["id"]: {"methods": [], "updates": []} for s in skip_specs}
+        for d in manifest["domains"]
+    }
+    skipped_cats = {
+        s["id"]: {
+            "id": s["id"],
+            "label": s["label"],
+            "short_label": s.get("short_label", s["label"]),
+            "reason": s["reason"],
+            "methods": 0,
+            "updates": 0,
+            "examples": [],
+        }
+        for s in skip_specs
     }
     excluded = {
         b["id"]: {"id": b["id"], "label": b["label"], "reason": b["reason"], "rule": b["rule"], "methods": 0, "updates": 0, "examples": []}
@@ -308,43 +386,93 @@ def build_report(*, pins, schema, schema_bytes, previous, manifest, ton_words, s
             if kind == "method":
                 used = e["name"] in scan["requests"]
                 d["methods"]["total"] += 1
-                d["methods"]["used"] += used
-                if not used:
+                # Ironclad honesty rule: anything called in src/ is ALWAYS supported.
+                skip_id = None if used else skipped_category(e, manifest)
+                if used:
+                    d["methods"]["used"] += 1
+                elif skip_id:
+                    d["methods"]["skipped"] += 1
+                    domain_skipped[bucket][skip_id]["methods"].append(e["name"])
+                    skipped_cats[skip_id]["methods"] += 1
+                    skipped_cats[skip_id]["examples"].append(e["name"])
+                else:
+                    d["methods"]["remaining"] += 1
                     d["gaps"]["unused_methods"].append(e["name"])
                 if e["name"] in added_functions:
-                    d["recent"].append({"name": e["name"], "kind": "method", "used": used})
+                    rec = {"name": e["name"], "kind": "method", "used": used}
+                    if skip_id:
+                        rec["skipped"] = True
+                    d["recent"].append(rec)
             else:
                 handled = e["name"] in scan["strings"]
                 d["updates"]["total"] += 1
-                d["updates"]["handled"] += handled
-                if not handled:
+                skip_id = None if handled else skipped_category(e, manifest)
+                if handled:
+                    d["updates"]["handled"] += 1
+                elif skip_id:
+                    d["updates"]["skipped"] += 1
+                    domain_skipped[bucket][skip_id]["updates"].append(e["name"])
+                    skipped_cats[skip_id]["updates"] += 1
+                    skipped_cats[skip_id]["examples"].append(e["name"])
+                else:
+                    d["updates"]["remaining"] += 1
                     d["gaps"]["unhandled_updates"].append(e["name"])
                 if e["name"] in added_constructors:
-                    d["recent"].append({"name": e["name"], "kind": "update", "used": handled})
+                    rec = {"name": e["name"], "kind": "update", "used": handled}
+                    if skip_id:
+                        rec["skipped"] = True
+                    d["recent"].append(rec)
 
     unmatched = []
     for spec in manifest["domains"]:
-        d = domains[spec["id"]]
-        d["methods"]["percent"] = pct(d["methods"]["used"], d["methods"]["total"])
+        did = spec["id"]
+        d = domains[did]
+        m = d["methods"]
+        u = d["updates"]
+        m["applicable"] = m["used"] + m["remaining"]
+        m["percent"] = pct(m["used"], m["total"])
+        m["desktop_percent"] = pct(m["used"], m["applicable"])
+        u["applicable"] = u["handled"] + u["remaining"]
+        u["percent"] = pct(u["handled"], u["total"])
+        u["desktop_percent"] = pct(u["handled"], u["applicable"])
         d["recent"] = sorted(d["recent"], key=lambda r: (not r["used"], r["name"]))[:RECENT_LIMIT]
+        for s in skip_specs:
+            bucket_items = domain_skipped[did][s["id"]]
+            if bucket_items["methods"] or bucket_items["updates"]:
+                d["skipped"].append({
+                    "id": s["id"],
+                    "label": s["label"],
+                    "reason": s["reason"],
+                    "methods": sorted(bucket_items["methods"]),
+                    "updates": sorted(bucket_items["updates"]),
+                })
         d["gaps"]["unused_methods"].sort()
         d["gaps"]["unhandled_updates"].sort()
         for h in spec.get("highlights", []):
             if evidence_holds(h, root, scan["requests"]):
                 d["highlights"].append(h["text"])
             else:
-                unmatched.append({"domain": spec["id"], "text": h["text"]})
+                unmatched.append({"domain": did, "text": h["text"]})
     for ex in excluded.values():
         ex["count"] = ex["methods"] + ex["updates"]
         ex["examples"] = sorted(ex["examples"])[:12]
         del ex["rule"]
+    for sc in skipped_cats.values():
+        sc["count"] = sc["methods"] + sc["updates"]
+        sc["examples"] = sorted(sc["examples"])[:12]
 
     order = manifest["display"]
     dlist = [domains[i] for i in order]
     client_methods = sum(d["methods"]["total"] for d in dlist)
     used_methods = sum(d["methods"]["used"] for d in dlist)
+    skipped_methods = sum(d["methods"]["skipped"] for d in dlist)
+    remaining_methods = sum(d["methods"]["remaining"] for d in dlist)
+    desktop_methods = used_methods + remaining_methods
     client_updates = sum(d["updates"]["total"] for d in dlist)
     handled_updates = sum(d["updates"]["handled"] for d in dlist)
+    skipped_updates = sum(d["updates"]["skipped"] for d in dlist)
+    remaining_updates = sum(d["updates"]["remaining"] for d in dlist)
+    desktop_updates = handled_updates + remaining_updates
     recent_used = sum(1 for d in dlist for r in d["recent"] if r["used"])
 
     return {
@@ -375,13 +503,22 @@ def build_report(*, pins, schema, schema_bytes, previous, manifest, ton_words, s
             "client_methods": client_methods,
             "methods_used": used_methods,
             "methods_percent": pct(used_methods, client_methods),
+            "skipped_methods": skipped_methods,
+            "remaining_methods": remaining_methods,
+            "desktop_methods": desktop_methods,
+            "desktop_percent": pct(used_methods, desktop_methods),
             "client_updates": client_updates,
             "updates_handled": handled_updates,
             "updates_percent": pct(handled_updates, client_updates),
+            "skipped_updates": skipped_updates,
+            "remaining_updates": remaining_updates,
+            "desktop_updates": desktop_updates,
+            "desktop_updates_percent": pct(handled_updates, desktop_updates),
             "excluded_methods": sum(e["methods"] for e in excluded.values()),
             "excluded_updates": sum(e["updates"] for e in excluded.values()),
         },
         "domains": dlist,
+        "skipped_categories": [skipped_cats[s["id"]] for s in skip_specs],
         "excluded": [excluded[b["id"]] for b in manifest["excluded"]],
         "provenance": {
             "pins": PINS,
@@ -405,11 +542,13 @@ def build_report(*, pins, schema, schema_bytes, previous, manifest, ton_words, s
 THEMES = {
     "dark": {
         "page": "#0d1117", "card": "#161b22", "border": "#30363d", "text": "#e6edf3",
-        "muted": "#9198a1", "track": "#21262d", "bar": "#4493f8", "dot": "#3fb950",
+        "muted": "#9198a1", "track": "#21262d", "bar": "#4493f8",
+        "skip": "#3d4756", "skip_stripe": "#58667a", "dot": "#3fb950",
     },
     "light": {
         "page": "#ffffff", "card": "#f6f8fa", "border": "#d1d9e0", "text": "#1f2328",
-        "muted": "#59636e", "track": "#e1e6eb", "bar": "#0969da", "dot": "#1a7f37",
+        "muted": "#59636e", "track": "#e6ebf1", "bar": "#0969da",
+        "skip": "#b8c4d1", "skip_stripe": "#8c9bab", "dot": "#1a7f37",
     },
 }
 FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif"
@@ -425,60 +564,182 @@ def _t(x, y, text, *, size=12, fill, weight=None, anchor=None, extra=""):
     return f"<text {attrs}{extra}>{escape(str(text))}</text>"
 
 
+def _stacked_bar(clip_id, x, y, w, h, used, skipped, total, c):
+    used_w = min(float(w), max(2.0, round(w * used / total, 1))) if (total and used > 0) else 0.0
+    if total and skipped > 0:
+        if used + skipped >= total:
+            skip_w = round(max(0.0, w - used_w), 1)
+        else:
+            skip_w = min(round(max(0.0, w - used_w), 1), max(2.0, round(w * skipped / total, 1)))
+    else:
+        skip_w = 0.0
+    parts = [f'<g clip-path="url(#{clip_id})">', f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{c["track"]}"/>']
+    if used_w > 0:
+        parts.append(f'<rect x="{x}" y="{y}" width="{used_w}" height="{h}" fill="{c["bar"]}"/>')
+    if skip_w > 0:
+        sx = round(x + used_w, 1)
+        parts.append(f'<rect x="{sx}" y="{y}" width="{skip_w}" height="{h}" fill="url(#skip-hatch)"/>')
+    parts.append("</g>")
+    return parts
+
+
 def render_svg(report, theme):
     c = THEMES[theme]
     t = report["tdlib"]
     s = report["summary"]
     domains = report["domains"]
     rows = (len(domains) + 1) // 2
-    top, row_h, pad = 70, 24, 20
+    pad, gutter = 20, 24
+    top, row_h = 120, 24
     foot = top + rows * row_h + 8
-    height = foot + 40
-    col_w = (WIDTH - 2 * pad - 24) // 2
-    label_w, count_w = 208, 60
-    bar_w = col_w - label_w - count_w - 8
+    skipped_items = [sc for sc in report.get("skipped_categories", []) if sc["count"] > 0]
+    height = foot + (52 if skipped_items else 36)
+
+    col_w = (WIDTH - 2 * pad - gutter) // 2
+    label_w, bar_w = 192, 90
+    overall_w = WIDTH - 2 * pad
 
     title = f"TDLib {t['version']} · MTProto Layer {t['mtproto_layer']}"
-    summary = f"{s['methods_used']:,} of {s['client_methods']:,} client methods used · {s['updates_handled']:,} of {s['client_updates']:,} updates handled"
+    headline = (
+        f"{s['desktop_percent']}% of desktop-applicable methods · "
+        f"{s['methods_used']:,} supported · {s['skipped_methods']:,} skipped/N/A · {s['remaining_methods']:,} remaining"
+    )
+    clips = [f'<clipPath id="bc-all"><rect x="{pad}" y="68" width="{overall_w}" height="9" rx="4.5"/></clipPath>']
+    for i in range(len(domains)):
+        col, row = divmod(i, rows)
+        bx = pad + col * (col_w + gutter) + label_w
+        by = top + row * row_h + 6
+        clips.append(f'<clipPath id="bc-{i}"><rect x="{bx}" y="{by}" width="{bar_w}" height="7" rx="3.5"/></clipPath>')
+
     out = [
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{height}" viewBox="0 0 {WIDTH} {height}" role="img" aria-labelledby="t d">',
-        f"<title id=\"t\">Quill TDLib compatibility: {escape(title)}</title>",
-        f"<desc id=\"d\">{escape(summary)}. Measured from Quill's source code against the pinned TDLib schema.</desc>",
+        f'<title id="t">Quill TDLib compatibility: {escape(title)}</title>',
+        f'<desc id="d">{escape(headline)}. Measured from Quill\'s source code against the pinned TDLib schema.</desc>',
+        "<defs>",
+        f'<pattern id="skip-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
+        f'<rect width="6" height="6" fill="{c["skip"]}"/>'
+        f'<line x1="0" y1="0" x2="0" y2="6" stroke="{c["skip_stripe"]}" stroke-width="2"/></pattern>',
+        *clips,
+        "</defs>",
         f'<rect width="{WIDTH}" height="{height}" fill="{c["page"]}"/>',
         f'<rect x="0.5" y="0.5" width="{WIDTH - 1}" height="{height - 1}" rx="10" fill="{c["card"]}" stroke="{c["border"]}"/>',
         f'<g font-family="{escape(FONT, {chr(39): "&apos;"})}">',
-        f'<circle cx="{pad + 5}" cy="27" r="5" fill="{c["dot"]}"/>',
-        _t(pad + 18, 32, title, size=15, fill=c["text"], weight="600"),
+        f'<circle cx="{pad + 5}" cy="27" r="4.5" fill="{c["dot"]}"/>',
+        _t(pad + 17, 32, title, size=15, fill=c["text"], weight="600"),
         _t(WIDTH - pad, 32, "Quill · TDLib compatibility", size=12, fill=c["muted"], anchor="end"),
-        _t(pad, 54, summary, size=12, fill=c["muted"]),
+        f'<text x="{pad}" y="56" font-size="13" font-variant-numeric="tabular-nums">'
+        f'<tspan font-weight="700" fill="{c["text"]}">{escape(str(s["desktop_percent"]))}% of desktop-applicable methods</tspan>'
+        f'<tspan fill="{c["muted"]}"> · {s["methods_used"]:,} supported · {s["skipped_methods"]:,} skipped/N/A · {s["remaining_methods"]:,} remaining</tspan>'
+        f"</text>",
+        *_stacked_bar("bc-all", pad, 68, overall_w, 9, s["methods_used"], s["skipped_methods"], s["client_methods"], c),
+        f'<rect x="{pad}" y="85" width="10" height="10" rx="2.5" fill="{c["bar"]}"/>',
+        _t(pad + 14, 94, "Supported", size=11, fill=c["muted"]),
+        f'<rect x="{pad + 92}" y="85" width="10" height="10" rx="2.5" fill="url(#skip-hatch)" stroke="{c["border"]}" stroke-width="0.6"/>',
+        _t(pad + 106, 94, "Skipped / N/A on desktop", size=11, fill=c["muted"]),
+        f'<rect x="{pad + 274}" y="85" width="10" height="10" rx="2.5" fill="{c["track"]}" stroke="{c["border"]}" stroke-width="0.6"/>',
+        _t(pad + 288, 94, "Remaining", size=11, fill=c["muted"]),
+        f'<text x="{WIDTH - pad}" y="94" font-size="11.5" text-anchor="end" font-variant-numeric="tabular-nums">'
+        f'<tspan font-weight="600" fill="{c["text"]}">{escape(str(s["desktop_updates_percent"]))}%</tspan>'
+        f'<tspan fill="{c["muted"]}"> of desktop updates ({s["updates_handled"]}/{s["desktop_updates"]})</tspan>'
+        f"</text>",
+        f'<line x1="{pad}" y1="108" x2="{WIDTH - pad}" y2="108" stroke="{c["border"]}" stroke-opacity="0.7"/>',
     ]
     for i, d in enumerate(domains):
         col, row = divmod(i, rows)
-        x = pad + col * (col_w + 24)
+        x = pad + col * (col_w + gutter)
         y = top + row * row_h
         m = d["methods"]
-        frac = m["used"] / m["total"] if m["total"] else 0.0
         bx = x + label_w
+        pct_text = f"{round(m['desktop_percent'])}%" if m["applicable"] else "–"
         out += [
-            _t(x, y + 12, d["label"], size=12, fill=c["text"]),
-            f'<rect x="{bx}" y="{y + 5}" width="{bar_w}" height="6" rx="3" fill="{c["track"]}"/>',
-            f'<rect x="{bx}" y="{y + 5}" width="{round(bar_w * frac, 1)}" height="6" rx="3" fill="{c["bar"]}"/>',
-            _t(x + col_w, y + 12, f"{m['used']}/{m['total']}", size=11.5, fill=c["muted"], anchor="end",
-               extra=' font-variant-numeric="tabular-nums"'),
+            _t(x, y + 13, d["label"], size=11.5, fill=c["text"]),
+            *_stacked_bar(f"bc-{i}", bx, y + 6, bar_w, 7, m["used"], m["skipped"], m["total"], c),
+            _t(
+                x + col_w - 38, y + 13, f"{m['used']}/{m['applicable']}",
+                size=11, fill=c["muted"], anchor="end", extra=' font-variant-numeric="tabular-nums"',
+            ),
+            _t(
+                x + col_w, y + 13, pct_text,
+                size=11.5, fill=c["text"], weight="600", anchor="end", extra=' font-variant-numeric="tabular-nums"',
+            ),
         ]
-    ex = [e for e in report["excluded"]]
-    ex_text = "Excluded by design: " + ", ".join(
-        f"{e['label']} ({e['count']})" for e in ex
-    )
+
+    ex_text = "Excluded by design: " + ", ".join(f"{e['label']} ({e['count']})" for e in report["excluded"])
     commit = (report["source"]["commit"] or "")[:7]
     out += [
         f'<line x1="{pad}" y1="{foot}" x2="{WIDTH - pad}" y2="{foot}" stroke="{c["border"]}"/>',
-        _t(pad, foot + 22, ex_text, size=11, fill=c["muted"]),
-        _t(WIDTH - pad, foot + 22, f"from src/ at {commit}" if commit else "from src/", size=11, fill=c["muted"], anchor="end"),
-        "</g>",
-        "</svg>",
+        _t(pad, foot + 20, ex_text, size=11, fill=c["muted"]),
+        _t(WIDTH - pad, foot + 20, f"from src/ at {commit}" if commit else "from src/", size=11, fill=c["muted"], anchor="end"),
     ]
+    if skipped_items:
+        sk_text = "Skipped / N/A: " + ", ".join(
+            f"{sc.get('short_label', sc['label'])} ({sc['count']})" for sc in skipped_items
+        )
+        out.append(_t(pad, foot + 37, sk_text, size=11, fill=c["muted"]))
+    out += ["</g>", "</svg>"]
     return "\n".join(out) + "\n"
+
+
+# ---------------------------------------------------------------- validation
+
+
+def validate_report(report, schema, manifest, ton_words):
+    """Verify report invariants, schema coverage of explicit skipped rules, and disjointness."""
+    schema_entries = {e["name"]: e for e in schema["functions"]}
+    schema_entries.update({c["name"]: c for c in schema["constructors"] if is_update(c)})
+    for spec in manifest.get("skipped", []):
+        for name in spec.get("rules", {}).get("names", []):
+            if name not in schema_entries:
+                raise ValueError(f"skipped category {spec['id']}: {name!r} is not a schema method or update")
+            where, bucket = classify(schema_entries[name], manifest, ton_words)
+            if where == "excluded":
+                raise ValueError(
+                    f"skipped category {spec['id']}: {name!r} is already excluded ({bucket})"
+                )
+
+    for d in report["domains"]:
+        m, u = d["methods"], d["updates"]
+        if m["used"] + m["skipped"] + m["remaining"] != m["total"]:
+            raise ValueError(f"{d['id']}: methods do not sum to total")
+        if m["applicable"] != m["used"] + m["remaining"]:
+            raise ValueError(f"{d['id']}: applicable methods mismatch")
+        if len(d["gaps"]["unused_methods"]) != m["remaining"]:
+            raise ValueError(f"{d['id']}: unused_methods length mismatch")
+        skip_m = [name for s in d["skipped"] for name in s["methods"]]
+        if len(skip_m) != m["skipped"] or len(set(skip_m)) != len(skip_m):
+            raise ValueError(f"{d['id']}: skipped methods count or uniqueness mismatch")
+        if set(skip_m) & set(d["gaps"]["unused_methods"]):
+            raise ValueError(f"{d['id']}: overlap between skipped and gap methods")
+
+        if u["handled"] + u["skipped"] + u["remaining"] != u["total"]:
+            raise ValueError(f"{d['id']}: updates do not sum to total")
+        if u["applicable"] != u["handled"] + u["remaining"]:
+            raise ValueError(f"{d['id']}: applicable updates mismatch")
+        if len(d["gaps"]["unhandled_updates"]) != u["remaining"]:
+            raise ValueError(f"{d['id']}: unhandled_updates length mismatch")
+        skip_u = [name for s in d["skipped"] for name in s["updates"]]
+        if len(skip_u) != u["skipped"] or len(set(skip_u)) != len(skip_u):
+            raise ValueError(f"{d['id']}: skipped updates count or uniqueness mismatch")
+        if set(skip_u) & set(d["gaps"]["unhandled_updates"]):
+            raise ValueError(f"{d['id']}: overlap between skipped and gap updates")
+
+    s = report["summary"]
+    if s["client_methods"] + s["excluded_methods"] != report["schema"]["functions"]:
+        raise ValueError("summary method counts do not match schema functions")
+    if s["client_updates"] + s["excluded_updates"] != report["schema"]["updates"]:
+        raise ValueError("summary update counts do not match schema updates")
+    if s["methods_used"] + s["skipped_methods"] + s["remaining_methods"] != s["client_methods"]:
+        raise ValueError("summary method buckets do not sum to client_methods")
+    if s["desktop_methods"] != s["methods_used"] + s["remaining_methods"]:
+        raise ValueError("summary desktop_methods mismatch")
+    if s["updates_handled"] + s["skipped_updates"] + s["remaining_updates"] != s["client_updates"]:
+        raise ValueError("summary update buckets do not sum to client_updates")
+    if s["desktop_updates"] != s["updates_handled"] + s["remaining_updates"]:
+        raise ValueError("summary desktop_updates mismatch")
+    if sum(sc["methods"] for sc in report["skipped_categories"]) != s["skipped_methods"]:
+        raise ValueError("skipped_categories methods sum mismatch")
+    if sum(sc["updates"] for sc in report["skipped_categories"]) != s["skipped_updates"]:
+        raise ValueError("skipped_categories updates sum mismatch")
 
 
 # ---------------------------------------------------------------- CLI
@@ -492,7 +753,7 @@ def git(root, *args):
     return res.stdout.strip() or None if res.returncode == 0 else None
 
 
-def generate(root, out_dir, generated_at=None):
+def _compute_report(root, generated_at=None):
     root = Path(root)
     schema_raw = (root / SCHEMA).read_bytes()
     schema = parse_schema(schema_raw.decode("utf-8"))
@@ -522,6 +783,11 @@ def generate(root, out_dir, generated_at=None):
         generated_at=generated_at,
         source_commit=source_commit,
     )
+    return report, schema, manifest, ton_words
+
+
+def generate(root, out_dir, generated_at=None):
+    report, _, _, _ = _compute_report(root, generated_at)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / "tdlib-compat.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -530,13 +796,27 @@ def generate(root, out_dir, generated_at=None):
     return report
 
 
+def check(root):
+    report, schema, manifest, ton_words = _compute_report(root)
+    validate_report(report, schema, manifest, ton_words)
+    for theme in THEMES:
+        svg = render_svg(report, theme)
+        elem = ET.fromstring(svg)
+        if not elem.tag.endswith("svg"):
+            raise ValueError(f"unexpected root SVG element for {theme}: {elem.tag}")
+    return report
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
+    default_root = str(Path(__file__).resolve().parent.parent)
     g = sub.add_parser("generate", help="write tdlib-compat.json and the SVG cards")
-    g.add_argument("--root", default=str(Path(__file__).resolve().parent.parent))
+    g.add_argument("--root", default=default_root)
     g.add_argument("--out-dir", default="site/data")
     g.add_argument("--generated-at", help="ISO time to stamp (default: SOURCE_DATE_EPOCH, else the HEAD commit time)")
+    c = sub.add_parser("check", help="validate manifest, invariants, and SVG output without writing")
+    c.add_argument("--root", default=default_root)
     s = sub.add_parser("snapshot-names", help="print the names in a td_api.tl, for schema/td_api.previous-names.txt")
     s.add_argument("--schema", required=True)
     s.add_argument("--version", required=True)
@@ -546,12 +826,23 @@ def main(argv=None):
         schema = parse_schema(Path(args.schema).read_text(encoding="utf-8"))
         sys.stdout.write(snapshot_names(schema, args.version, args.commit))
         return 0
+    if args.cmd == "check":
+        report = check(args.root)
+        s = report["summary"]
+        print(
+            f"tdlib-compat check: OK ({s['methods_used']}/{s['desktop_methods']} desktop methods "
+            f"[{s['desktop_percent']}%], {s['skipped_methods']} skipped, {s['remaining_methods']} remaining; "
+            f"{s['updates_handled']}/{s['desktop_updates']} desktop updates [{s['desktop_updates_percent']}%])"
+        )
+        return 0
     report = generate(args.root, args.out_dir, args.generated_at)
     s = report["summary"]
     print(
         f"tdlib-compat: TDLib {report['tdlib']['version']} layer {report['tdlib']['mtproto_layer']}: "
-        f"{s['methods_used']}/{s['client_methods']} client methods used ({s['methods_percent']}%), "
-        f"{s['updates_handled']}/{s['client_updates']} updates handled, "
+        f"{s['methods_used']}/{s['desktop_methods']} desktop methods ({s['desktop_percent']}%, "
+        f"{s['skipped_methods']} skipped/N/A, {s['remaining_methods']} remaining; "
+        f"{s['methods_used']}/{s['client_methods']} raw [{s['methods_percent']}%]), "
+        f"{s['updates_handled']}/{s['desktop_updates']} desktop updates ({s['desktop_updates_percent']}%), "
         f"{s['excluded_methods']} methods and {s['excluded_updates']} updates excluded by design"
     )
     for h in report["provenance"]["unmatched_highlights"]:

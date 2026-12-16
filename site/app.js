@@ -365,16 +365,37 @@ function setupLooks() {
 // and the section shows the SVG card.
 const REPO = "https://github.com/shinycake/quill";
 
-function meter(used, total, label) {
-  const m = el("span", label ? { class: "meter", role: "img", "aria-label": label } : { class: "meter", "aria-hidden": "true" });
-  const fill = el("span", { class: "meter-fill" });
-  fill.style.width = `${total ? (100 * used) / total : 0}%`;
-  m.append(fill);
+function meter(used, skipped, total, label, extraClass = "") {
+  const cls = extraClass ? `meter ${extraClass}` : "meter";
+  const m = el("span", label ? { class: cls, role: "img", "aria-label": label } : { class: cls, "aria-hidden": "true" });
+  if (total > 0 && used > 0) {
+    const fill = el("span", { class: "meter-fill" });
+    fill.style.width = `${(100 * used) / total}%`;
+    m.append(fill);
+  }
+  if (total > 0 && skipped > 0) {
+    const skip = el("span", { class: "meter-skip" });
+    skip.style.width = `${(100 * skipped) / total}%`;
+    m.append(skip);
+  }
   return m;
 }
 
 function percentText(used, total) {
   return total ? `${Math.round((100 * used) / total)}%` : "–";
+}
+
+function compatLegend(counts) {
+  const items = [
+    ["is-used", counts ? `Supported (${counts.used.toLocaleString("en")})` : "Supported"],
+    ["is-skip", counts ? `Skipped / N/A on desktop (${counts.skipped.toLocaleString("en")})` : "Skipped / N/A on desktop"],
+    ["is-rem", counts ? `Remaining desktop gaps (${counts.remaining.toLocaleString("en")})` : "Remaining desktop gaps"],
+  ];
+  const ul = el("ul", { class: "compat-legend", "aria-label": "Bar key" });
+  for (const [kind, text] of items) {
+    ul.append(el("li", {}, el("span", { class: `swatch ${kind}`, "aria-hidden": "true" }), text));
+  }
+  return ul;
 }
 
 function nameList(names, cls) {
@@ -390,9 +411,15 @@ function domainPanel(d, data) {
   const parts = [
     el("div", { class: "cp-head" },
       el("h3", {}, d.label),
-      el("p", { class: "cp-pct" }, percentText(m.used, m.total), el("span", {}, " of methods used"))),
-    meter(m.used, m.total, `${m.used} of ${m.total} methods used`),
-    el("p", { class: "cp-counts" }, `${m.used} of ${m.total} methods sent · ${u.handled} of ${u.total} updates read`),
+      el("p", { class: "cp-pct" }, percentText(m.used, m.applicable), el("span", {}, " of desktop methods"))),
+    meter(
+      m.used,
+      m.skipped,
+      m.total,
+      `${m.used} supported, ${m.skipped} skipped or not applicable on desktop, ${m.remaining} remaining out of ${m.total} methods`,
+    ),
+    el("p", { class: "cp-counts" },
+      `${m.used} supported · ${m.skipped} skipped/N/A · ${m.remaining} remaining (of ${m.total} methods) · ${u.handled}/${u.applicable} desktop updates${u.skipped ? ` (${u.skipped} skipped)` : ""}`),
     el("p", { class: "cp-blurb" }, d.blurb),
   ];
   if (d.highlights.length) {
@@ -403,19 +430,41 @@ function domainPanel(d, data) {
   if (d.recent.length) {
     const ul = el("ul", { class: "recent" });
     for (const r of d.recent) {
-      ul.append(el("li", { class: r.used ? "on" : "off" },
+      const stateCls = r.used ? "on" : (r.skipped ? "skip" : "off");
+      const stateLabel = r.used ? "used" : (r.skipped ? "skipped" : "not yet");
+      ul.append(el("li", { class: stateCls },
         el("code", {}, r.name),
-        el("span", { class: "state" }, r.used ? "used" : "not yet")));
+        el("span", { class: "state" }, stateLabel)));
     }
     parts.push(el("h4", {}, `New in TDLib ${ver}`), ul);
   }
+  const skippedGroups = d.skipped || [];
+  const skippedTotal = m.skipped + u.skipped;
+  if (skippedGroups.length) {
+    const det = el("details", { class: "cp-disclosure cp-skipped" },
+      el("summary", {}, `Skipped on desktop / N/A (${skippedTotal})`));
+    for (const grp of skippedGroups) {
+      const count = grp.methods.length + grp.updates.length;
+      const box = el("div", { class: "cp-skip-group" },
+        el("p", { class: "cp-skip-head" },
+          el("strong", {}, grp.label),
+          el("span", {}, ` · ${count}`)),
+        el("p", { class: "cp-skip-reason" }, grp.reason));
+      if (grp.methods.length) box.append(el("p", { class: "cp-sublabel" }, "Methods"), nameList(grp.methods, "compact"));
+      if (grp.updates.length) box.append(el("p", { class: "cp-sublabel" }, "Updates"), nameList(grp.updates, "compact"));
+      det.append(box);
+    }
+    parts.push(det);
+  }
   const gaps = d.gaps.unused_methods.length + d.gaps.unhandled_updates.length;
   if (gaps) {
-    const det = el("details", { class: "cp-gaps" },
-      el("summary", {}, `Not used yet (${gaps})`));
-    if (d.gaps.unused_methods.length) det.append(el("p", {}, "Methods"), nameList(d.gaps.unused_methods));
-    if (d.gaps.unhandled_updates.length) det.append(el("p", {}, "Updates"), nameList(d.gaps.unhandled_updates));
+    const det = el("details", { class: "cp-disclosure cp-gaps" },
+      el("summary", {}, `Remaining desktop gaps (${gaps})`));
+    if (d.gaps.unused_methods.length) det.append(el("p", { class: "cp-sublabel" }, "Methods"), nameList(d.gaps.unused_methods));
+    if (d.gaps.unhandled_updates.length) det.append(el("p", { class: "cp-sublabel" }, "Updates"), nameList(d.gaps.unhandled_updates));
     parts.push(det);
+  } else {
+    parts.push(el("p", { class: "cp-complete" }, "All desktop-applicable methods and updates in this area are covered."));
   }
   parts.push(el("p", { class: "cp-source" }, "Matched by name: ",
     el("code", {}, d.provenance.patterns.join(" | "))));
@@ -424,16 +473,32 @@ function domainPanel(d, data) {
 
 function excludedPanel(data) {
   const parts = [
-    el("div", { class: "cp-head" }, el("h3", {}, "Excluded by design")),
-    el("p", { class: "cp-blurb" }, "Left out on purpose, and kept out of every total above."),
+    el("div", { class: "cp-head" }, el("h3", {}, "Excluded & skipped by design")),
+    el("p", { class: "cp-blurb" }, "APIs kept separate from Quill's desktop-applicable denominator: global exclusions that a user client must not call, and schema-verifiable desktop-N/A categories."),
   ];
+  parts.push(el("h4", {}, "Excluded from client totals"));
   for (const e of data.excluded) {
     const count = ` · ${e.methods} methods, ${e.updates} updates`;
     const block = el("div", { class: "cp-excluded" },
-      el("h4", {}, e.label, el("span", {}, count)),
+      el("p", { class: "cp-skip-head" }, el("strong", {}, e.label), el("span", {}, count)),
       el("p", {}, e.reason));
     if (e.examples.length) block.append(nameList(e.examples, "compact"));
     parts.push(block);
+  }
+  const skipped = data.skipped_categories || [];
+  if (skipped.length) {
+    parts.push(
+      el("h4", {}, "Skipped / N/A on desktop"),
+      el("p", { class: "cp-section-note" }, "Classified only on unused methods and updates; anything Quill calls in src/ always counts as Supported."),
+    );
+    for (const sc of skipped) {
+      const count = ` · ${sc.methods} methods, ${sc.updates} updates`;
+      const block = el("div", { class: "cp-excluded" },
+        el("p", { class: "cp-skip-head" }, el("strong", {}, sc.label), el("span", {}, count)),
+        el("p", {}, sc.reason));
+      if (sc.examples && sc.examples.length) block.append(nameList(sc.examples, "compact"));
+      parts.push(block);
+    }
   }
   return parts;
 }
@@ -454,23 +519,66 @@ async function renderCompat() {
   const stats = document.getElementById("compat-stats");
   stats.replaceChildren(
     ...[
-      ["TDLib", t.version],
-      ["MTProto layer", String(t.mtproto_layer)],
-      ["Client methods used", `${s.methods_used.toLocaleString("en")} of ${s.client_methods.toLocaleString("en")}`],
-      ["Updates read", `${s.updates_handled} of ${s.client_updates}`],
-      [`New in ${t.version}, used`, `${recent.filter((r) => r.used).length} of ${recent.length}`],
-    ].map(([k, v]) => el("div", {}, el("dt", {}, k), el("dd", {}, v))),
+      ["TDLib", t.version, null],
+      ["MTProto layer", String(t.mtproto_layer), null],
+      ["Desktop methods", `${s.desktop_percent}%`, `${s.methods_used.toLocaleString("en")} of ${s.desktop_methods.toLocaleString("en")}`],
+      ["Desktop updates", `${s.desktop_updates_percent}%`, `${s.updates_handled} of ${s.desktop_updates}`],
+      ["Skipped / N/A", String(s.skipped_methods), `methods · ${s.skipped_updates} updates`],
+      [`New in ${t.version}, used`, `${recent.filter((r) => r.used).length} of ${recent.length}`, null],
+    ].map(([k, v, sub]) => el(
+      "div",
+      {},
+      el("dt", {}, k),
+      el("dd", {}, v, sub ? el("span", { class: "cs-sub" }, sub) : null),
+    )),
   );
+
+  const overall = document.getElementById("compat-overall");
+  if (overall) {
+    overall.replaceChildren(
+      el("div", { class: "compat-overall-head" },
+        el("p", { class: "co-title" }, el("strong", {}, `${s.desktop_percent}%`), " of desktop-applicable methods"),
+        el("p", { class: "co-counts" },
+          `${s.methods_used.toLocaleString("en")} supported · ${s.skipped_methods.toLocaleString("en")} skipped/N/A · ${s.remaining_methods.toLocaleString("en")} remaining`)),
+      meter(
+        s.methods_used,
+        s.skipped_methods,
+        s.client_methods,
+        `${s.methods_used} supported, ${s.skipped_methods} skipped or N/A on desktop, ${s.remaining_methods} remaining out of ${s.client_methods} client methods`,
+        "meter-lg",
+      ),
+      compatLegend({ used: s.methods_used, skipped: s.skipped_methods, remaining: s.remaining_methods }),
+    );
+    overall.hidden = false;
+  }
 
   const list = document.getElementById("compat-tabs");
   const panel = document.getElementById("compat-panel");
-  const entries = data.domains.map((d) => ({ id: d.id, label: d.label, used: d.methods.used, total: d.methods.total, render: () => domainPanel(d, data) }));
-  entries.push({ id: "excluded", label: "Excluded by design", excluded: true, render: () => excludedPanel(data) });
+  const entries = data.domains.map((d) => ({
+    id: d.id,
+    label: d.label,
+    m: d.methods,
+    render: () => domainPanel(d, data),
+  }));
+  const excludedTotal = (s.excluded_methods || 0) + (s.excluded_updates || 0);
+  const skippedTotal = (s.skipped_methods || 0) + (s.skipped_updates || 0);
+  entries.push({
+    id: "excluded",
+    label: "Excluded by design",
+    excluded: true,
+    count: excludedTotal + skippedTotal,
+    render: () => excludedPanel(data),
+  });
   const tabs = entries.map((e) => {
     const tab = el("button", { type: "button", role: "tab", id: `compat-tab-${e.id}`, "aria-controls": "compat-panel", class: e.excluded ? "excluded" : "" },
       el("span", { class: "ct-label" }, e.label));
-    if (!e.excluded) {
-      tab.append(el("span", { class: "ct-num" }, `${e.used}/${e.total}`), meter(e.used, e.total));
+    if (e.excluded) {
+      tab.append(el("span", { class: "ct-num" }, `${e.count} items`));
+    } else {
+      tab.append(
+        el("span", { class: "ct-num" }, `${percentText(e.m.used, e.m.applicable)} · ${e.m.used}/${e.m.applicable}`),
+        meter(e.m.used, e.m.skipped, e.m.total),
+      );
     }
     tab.entry = e;
     list.append(tab);

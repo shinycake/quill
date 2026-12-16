@@ -2,6 +2,7 @@
   "_comment": [
     "Domain map for scripts/tdlib_compat.py, which writes site/data/tdlib-compat.json and the README card.",
     "Every td_api.tl method and update lands in exactly one bucket: the first excluded rule that matches, else the first domain whose pattern matches the name, else the fallback domain.",
+    "Unused domain methods and updates are additionally checked against `skipped` (Skipped by design / N/A on desktop): exact names take precedence over description/pattern rules. Any method or update used in src/ ALWAYS counts as Supported.",
     "Domains are matched in the order listed and shown in the order of `display`. Patterns are Python regular expressions searched in the name. Counts are never written here: they come from the schema and from scanning src/.",
     "A highlight is shown only while its evidence holds: every method in `methods` is sent somewhere in src/, and `file` contains `pattern`."
   ],
@@ -23,6 +24,168 @@
       "label": "TDLib self-tests",
       "rule": "description:for testing only",
       "reason": "TDLib's own test objects and calls. They have no use in an app."
+    }
+  ],
+  "skipped": [
+    {
+      "id": "official-only",
+      "label": "Official Telegram apps only",
+      "short_label": "Official-only",
+      "reason": "Methods and updates restricted to official Telegram apps or Telegram support in TDLib's schema, plus bot-token sign-in.",
+      "rules": {
+        "descriptions_ci": ["for official", "for Telegram support only"],
+        "names": ["checkAuthenticationBotToken"]
+      }
+    },
+    {
+      "id": "native-rust-helpers",
+      "label": "Native Rust & TDLib plumbing",
+      "short_label": "Native Rust",
+      "reason": "Synchronous TDLib helper calls and internal logging, file-generation, local-notification, custom-language-pack, and local-database plumbing that Quill handles natively in Rust or does not need.",
+      "rules": {
+        "descriptions": ["Can be called synchronously"],
+        "names": [
+          "addLogMessage",
+          "getLogStream",
+          "getLogTags",
+          "getLogVerbosityLevel",
+          "preliminaryUploadFile",
+          "cancelPreliminaryUploadFile",
+          "finishFileGeneration",
+          "setFileGenerationProgress",
+          "writeGeneratedFilePart",
+          "readFilePart",
+          "getFileDownloadedPrefixSize",
+          "updateFileGenerationStart",
+          "updateFileGenerationStop",
+          "removeNotification",
+          "removeNotificationGroup",
+          "getSavedNotificationSound",
+          "updateNotification",
+          "updateHavePendingNotifications",
+          "deleteLanguagePack",
+          "editCustomLanguagePackInfo",
+          "setCustomLanguagePack",
+          "setCustomLanguagePackString",
+          "setChatClientData",
+          "addLocalMessage",
+          "destroy",
+          "getCurrentState",
+          "setDatabaseEncryptionKey",
+          "getDatabaseStatistics",
+          "getStorageStatisticsFast",
+          "addNetworkStatistics"
+        ]
+      }
+    },
+    {
+      "id": "mobile-only",
+      "label": "Mobile platforms & telemetry",
+      "short_label": "Mobile",
+      "reason": "Mobile push notifications, Firebase SMS, Android/iOS wake alarms, Play Integrity/App Attest, App Store/Play Store purchases, mobile WebView browser settings, camera-roll autosave, mobile chat import, and official app telemetry.",
+      "rules": {
+        "names": [
+          "registerDevice",
+          "processPushNotification",
+          "getPushReceiverId",
+          "sendAuthenticationFirebaseSms",
+          "sendPhoneNumberFirebaseSms",
+          "setAlarm",
+          "setApplicationVerificationToken",
+          "updateApplicationVerificationRequired",
+          "updateApplicationRecaptchaVerificationRequired",
+          "checkAuthenticationPremiumPurchase",
+          "setAuthenticationPremiumPurchaseTransaction",
+          "changeWebBrowserSettings",
+          "addWebBrowserSettingsException",
+          "removeWebBrowserSettingsException",
+          "removeAllWebBrowserSettingsExceptions",
+          "getLinkWebBrowserType",
+          "updateWebBrowserSettings",
+          "getAutosaveSettings",
+          "setAutosaveSettings",
+          "clearAutosaveSettingsExceptions",
+          "updateAutosaveSettings",
+          "getApplicationConfig",
+          "getApplicationDownloadLink",
+          "saveApplicationLogEvent",
+          "importMessages",
+          "getMessageImportConfirmationText",
+          "getCurrentWeather"
+        ]
+      }
+    },
+    {
+      "id": "ads-telemetry",
+      "label": "Ads & sponsored telemetry",
+      "short_label": "Ads",
+      "reason": "Video-message advertisement tracking and sponsored search chat telemetry.",
+      "rules": {
+        "names": [
+          "getVideoMessageAdvertisements",
+          "clickVideoMessageAdvertisement",
+          "viewVideoMessageAdvertisement",
+          "reportVideoMessageAdvertisement",
+          "getSearchSponsoredChats",
+          "openSponsoredChat",
+          "reportSponsoredChat"
+        ]
+      }
+    },
+    {
+      "id": "passport",
+      "label": "Telegram Passport",
+      "short_label": "Passport",
+      "reason": "Telegram Passport mobile identity verification and its temporary-password and email-verification helpers.",
+      "rules": {
+        "patterns": ["Passport"],
+        "names": [
+          "getTemporaryPasswordState",
+          "sendEmailAddressVerificationCode",
+          "checkEmailAddressVerificationCode",
+          "resendEmailAddressVerificationCode",
+          "getPreferredCountryLanguage"
+        ]
+      }
+    },
+    {
+      "id": "creator-admin",
+      "label": "Bot store & sticker creator studio",
+      "short_label": "Creator studio",
+      "reason": "Bot-owner store listing management and Sticker Pack Creator Studio authoring APIs.",
+      "rules": {
+        "names": [
+          "addBotMediaPreview",
+          "editBotMediaPreview",
+          "deleteBotMediaPreviews",
+          "getBotMediaPreviewInfo",
+          "getBotMediaPreviews",
+          "reorderBotMediaPreviews",
+          "addBotSecondaryUsername",
+          "deleteBotSecondaryUsername",
+          "reorderBotActiveUsernames",
+          "toggleBotUsernameIsActive",
+          "getBotInfoDescription",
+          "setBotInfoDescription",
+          "setBotSettings",
+          "createNewStickerSet",
+          "checkStickerSetName",
+          "uploadStickerFile",
+          "replaceStickerInSet",
+          "setCustomEmojiStickerSetThumbnail",
+          "setStickerEmojis",
+          "setStickerKeywords",
+          "setStickerMaskPosition",
+          "setStickerSetThumbnail",
+          "getOwnedStickerSets",
+          "getSuggestedStickerSetName",
+          "getStickerSetName",
+          "getAllStickerEmojis",
+          "getStickerEmojis",
+          "getStickerOutline",
+          "getStickerOutlineSvgPath"
+        ]
+      }
     }
   ],
   "fallback": "system",

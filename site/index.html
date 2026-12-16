@@ -483,11 +483,12 @@
 
     <section class="compat wrap" id="compatibility" aria-labelledby="compat-title">
       <h2 class="section-title" id="compat-title">TDLib compatibility</h2>
-      <p class="section-lede">How much of TDLib's API Quill uses, area by area. The numbers are measured from Quill's code each time the site is published: a method counts once Quill sends it, and an update counts once Quill reads it. API that a person's app can't or shouldn't use is listed apart, under Excluded by design, and left out of the totals.</p>
+      <p class="section-lede">How much of TDLib's desktop-applicable API Quill uses, area by area. Measured from Quill's code each time the site is published: a method counts once Quill sends it, and an update counts once Quill reads it. Non-desktop, official-only, mobile, telemetry, creator-studio, Passport and Rust-replaced helpers are shown separately as skipped/N/A; wallet, bot-only and self-test APIs stay excluded by design.</p>
       <dl class="compat-stats" id="compat-stats">
         <div><dt>TDLib</dt><dd id="compat-version">1.8.72</dd></div>
         <div><dt>MTProto layer</dt><dd id="compat-layer">236</dd></div>
       </dl>
+      <div class="compat-overall" id="compat-overall" hidden></div>
       <div class="compat-explorer" id="compat-explorer" hidden>
         <div class="compat-tabs" id="compat-tabs" role="tablist" aria-label="Areas of the TDLib API" aria-orientation="vertical"></div>
         <div class="compat-panel" id="compat-panel" role="tabpanel" tabindex="0"></div>
@@ -495,10 +496,10 @@
       <figure class="compat-card" id="compat-card">
         <picture>
           <source media="(prefers-color-scheme: dark)" srcset="data/tdlib-compat-dark.svg">
-          <img src="data/tdlib-compat-light.svg" width="820" height="266" loading="lazy" alt="Quill's TDLib compatibility card: the TDLib version and MTProto layer, and how many client methods Quill uses in each area">
+          <img src="data/tdlib-compat-light.svg" width="820" height="348" loading="lazy" alt="Quill's TDLib compatibility card: desktop-applicable method and update coverage across 13 areas with 3-segment bars showing supported, skipped or N/A on desktop, and remaining desktop gaps">
         </picture>
       </figure>
-      <p class="method" id="compat-method">Measured by <a href="https://github.com/shinycake/quill/blob/main/scripts/tdlib_compat.py">scripts/tdlib_compat.py</a> from <code>src/pins.rs</code>, the vendored <code>schema/td_api.tl</code> and the Rust code under <code>src/</code>, leaving out tests and demos. Which area a method belongs to is set in <a href="https://github.com/shinycake/quill/blob/main/scripts/tdlib-compat-domains.json">one checked-in map</a>. The <a href="data/tdlib-compat.json">raw data</a> lists every method that isn't used yet.</p>
+      <p class="method" id="compat-method">Measured by <a href="https://github.com/shinycake/quill/blob/main/scripts/tdlib_compat.py">scripts/tdlib_compat.py</a> from <code>src/pins.rs</code>, the vendored <code>schema/td_api.tl</code> and the Rust code under <code>src/</code>, leaving out tests and demos. Which area or skipped rule a method belongs to is set in <a href="https://github.com/shinycake/quill/blob/main/scripts/tdlib-compat-domains.json">one checked-in map</a>, and anything used in <code>src/</code> always counts as supported. The <a href="data/tdlib-compat.json">raw data</a> lists every skipped item and remaining gap.</p>
     </section>
 
     <section class="download wrap" id="download" aria-labelledby="download-title">
