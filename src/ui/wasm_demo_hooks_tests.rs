@@ -45,11 +45,7 @@ fn open(cx: &mut TestAppContext, prefix: &str) -> (impl Drop, Entity<QuillApp>, 
         let shell = cx.new(|_| QuillShell::new(view));
         Root::new(shell, window, cx)
     });
-    let app = slot.take();
-    assert!(app.is_some(), "QuillApp entity was created");
-    let Some(app) = app else {
-        unreachable!();
-    };
+    let app = slot.take().expect("QuillApp entity was created");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     frames(&mut vcx);
     (prefs, app, vcx)
@@ -57,8 +53,8 @@ fn open(cx: &mut TestAppContext, prefix: &str) -> (impl Drop, Entity<QuillApp>, 
 
 #[gpui_kit::test]
 fn setup_defaults_to_dark_floating_glass_with_coherent_hikers_chat(cx: &mut TestAppContext) {
-    let (_prefs, app, mut vcx) = open(cx, "quill-wasm-demo-setup");
-    app.read_with(&mut vcx, |app, _| {
+    let (_prefs, app, vcx) = open(cx, "quill-wasm-demo-setup");
+    app.read_with(&vcx, |app, _| {
         assert_eq!(app.appearance.theme, ThemeChoice::Dark);
         assert_eq!(app.appearance.auto_night, AutoNight::Off);
         assert_eq!(app.appearance.layout, LayoutStyle::Floating);
@@ -89,7 +85,7 @@ fn tour_cleans_user_sidebar_chaos_clears_header_and_resets_loop(cx: &mut TestApp
     });
     frames(&mut vcx);
 
-    app.read_with(&mut vcx, |app, _| {
+    app.read_with(&vcx, |app, _| {
         assert_eq!(app.chat_list.view.filter(), ChatListFilter::All);
         assert_eq!(app.chat_list.tab, SidebarTab::Chats);
         assert!(!app.search_is_open());
@@ -132,7 +128,7 @@ fn tour_cleans_user_sidebar_chaos_clears_header_and_resets_loop(cx: &mut TestApp
         app.wasm_tour_switch_chat(window, cx);
     });
     frames(&mut vcx);
-    app.read_with(&mut vcx, |app, _| {
+    app.read_with(&vcx, |app, _| {
         assert_eq!(app.open_chat_id(), Some(ChatId(MAYA)));
     });
 
@@ -145,7 +141,7 @@ fn tour_cleans_user_sidebar_chaos_clears_header_and_resets_loop(cx: &mut TestApp
     });
     frames(&mut vcx);
 
-    app.read_with(&mut vcx, |app, cx| {
+    app.read_with(&vcx, |app, cx| {
         assert_eq!(app.composer.read(cx).value().as_ref(), "");
         let Some(session) = app.session() else {
             panic!("demo session missing");
@@ -191,7 +187,7 @@ fn tour_cleans_user_sidebar_chaos_clears_header_and_resets_loop(cx: &mut TestApp
     });
     frames(&mut vcx);
 
-    app.read_with(&mut vcx, |app, _| {
+    app.read_with(&vcx, |app, _| {
         assert_eq!(app.appearance.theme, ThemeChoice::Dark);
         assert_eq!(app.appearance.layout, LayoutStyle::Floating);
         assert_eq!(app.appearance.density, Density::Compact);
