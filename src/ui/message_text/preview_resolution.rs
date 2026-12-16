@@ -107,7 +107,8 @@ impl QuillApp {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::device_edge;
+    use gpui_kit::px;
     #[test]
     fn device_pixels_include_scale_and_round_up() {
         assert_eq!(device_edge(px(180.25), 2.), 361);

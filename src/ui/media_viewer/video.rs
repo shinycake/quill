@@ -109,6 +109,7 @@ impl QuillApp {
                 item.is_video_photo()
                     .then(|| self.viewer_photo_clip_start())
             })
+            .or_else(|| item.start_timestamp.map(|secs| f64::from(secs.max(0))))
             .unwrap_or(0.0);
         self.viewer.clip.clear_error();
         if looping

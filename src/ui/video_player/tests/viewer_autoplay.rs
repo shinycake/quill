@@ -169,6 +169,30 @@ fn one_press_downloads_and_plays_the_clip(cx: &mut TestAppContext) {
     assert!(viewer_plays(&app, vcx), "the clip plays once it lands");
 }
 
+#[gpui_kit::test]
+fn a_video_starts_at_its_message_timestamp(cx: &mut TestAppContext) {
+    let scripts = scripts();
+    let (app, mut vcx) = chat_with_clip(cx);
+    app.update(&mut vcx, |app, cx| {
+        app.open_media_viewer(CHAT, CLIP, cx);
+        let mut item = app.viewer.state.current().cloned().expect("the video item");
+        item.start_timestamp = Some(4);
+        app.play_viewer_video(&item, std::path::Path::new("fixture.mp4"), cx);
+        app.viewer.pending_seek = Some((quill::ids::ChatMessage::new(CHAT, CLIP), 7.0));
+        app.play_viewer_video(&item, std::path::Path::new("fixture.mp4"), cx);
+    });
+    assert!(
+        scripts
+            .iter()
+            .any(|script| script.borrow().calls.iter().any(|call| call == "seek 4"))
+    );
+    assert!(
+        scripts
+            .iter()
+            .any(|script| script.borrow().calls.iter().any(|call| call == "seek 7"))
+    );
+}
+
 /// TDLib reports the transfer idle for a moment, then goes on and
 /// finishes it: the press still plays the clip.
 #[gpui_kit::test]

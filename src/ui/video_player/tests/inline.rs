@@ -375,11 +375,25 @@ fn only_a_shown_jump_button_covers_the_clips(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.update(|window, _| window.activate_window());
+    app.update_in(vcx, |app, _, cx| {
+        let session = app.demo_session.as_mut().expect("demo session");
+        session
+            .chats
+            .get_mut(&TILE.0)
+            .expect("the chat")
+            .unread_count = 0;
+        app.notify_conversation(cx);
+    });
     settle(vcx);
     let occluders = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
         app.read_with(vcx, |app, _| app.slices.conversation_occluders())
     };
     scroll(vcx, 20.);
+    // The floating date pill also covers clips while scrolling. Let it fade
+    // before checking whether the jump button is visible.
+    vcx.executor()
+        .advance_clock(std::time::Duration::from_secs(4));
+    settle(vcx);
     let scrolled_up = app.read_with(vcx, |app, cx| {
         app.history.scroller.read(cx).is_scrolled_up()
     });
