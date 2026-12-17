@@ -1,5 +1,6 @@
 //! GPUI UI tests for consistent muted notification indicators across
 //! explicitly muted chats, scope-muted channels, and explicit exceptions.
+#![cfg(test)]
 
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
@@ -121,4 +122,74 @@ fn muted_indicators_match_across_explicitly_muted_bot_and_scope_muted_channel(
         assert!(!session.effective_muted(scope_channel));
         assert_eq!(app.chat_swipe_label(scope_channel), SwipeLabel::Mute);
     });
+}
+
+#[gpui_kit::test]
+fn mute_menu_reports_muted_forever_for_scope_muted_channel_and_inherited_forum_topic(
+    cx: &mut TestAppContext,
+) {
+    cx.update(gpui_kit::init);
+    let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let slot_in = slot.clone();
+    let handle = cx.open_window(size(px(1100.), px(800.)), move |window, cx| {
+        let view = cx.new(|cx| {
+            QuillApp::new_with_demo(window, cx, None, Some(ScreenshotDemo::named("ready-chats")))
+        });
+        *slot_in.borrow_mut() = Some(view.clone());
+        let shell = cx.new(|_| QuillShell::new(view));
+        Root::new(shell, window, cx)
+    });
+    let app = slot.borrow().clone().unwrap();
+    let mut vcx = VisualTestContext::from_window(handle.into(), cx);
+    vcx.run_until_parked();
+
+    let seq = AtomicU64::new(20_000);
+    app.update_in(&mut vcx, |app, _, cx| {
+        let session = app.demo_session.as_mut().unwrap();
+        let setup = [
+            r#"{"@type":"updateNewChat","chat":{"id":910,"title":"Scope Forever Channel","type":{"@type":"chatTypeSupergroup","supergroup_id":910,"is_channel":true},"unread_count":0,"notification_settings":{"@type":"chatNotificationSettings","use_default_mute_for":true,"mute_for":0}}}"#,
+            r#"{"@type":"updateScopeNotificationSettings","scope":{"@type":"notificationSettingsScopeChannelChats"},"notification_settings":{"@type":"scopeNotificationSettings","mute_for":2147483647,"sound_id":"0","show_preview":true,"use_default_mute_stories":true,"mute_stories":false,"story_sound_id":"0","show_story_poster":true,"disable_pinned_message_notifications":false,"disable_mention_notifications":false}}"#,
+            r#"{"@type":"updateNewChat","chat":{"id":911,"title":"Forever Forum","type":{"@type":"chatTypeSupergroup","supergroup_id":911,"is_channel":false},"unread_count":0,"notification_settings":{"@type":"chatNotificationSettings","use_default_mute_for":false,"mute_for":2147483647}}}"#,
+        ];
+        for json in setup {
+            apply(session, &seq, json);
+        }
+        let extra = session.ask_forum_topics(ChatId(911));
+        apply(
+            session,
+            &seq,
+            &format!(
+                r#"{{"@type":"forumTopics","@extra":"{}","total_count":1,"topics":[{{"info":{{"@type":"forumTopicInfo","chat_id":911,"forum_topic_id":1,"name":"Inherited Topic","icon":{{"@type":"forumTopicIcon","color":0,"custom_emoji_id":"0"}},"is_general":true,"is_closed":false,"is_hidden":false}},"order":"1","is_pinned":false,"unread_count":0,"last_read_inbox_message_id":0,"notification_settings":{{"@type":"chatNotificationSettings","use_default_mute_for":true,"mute_for":0}}}}],"next_offset_date":0,"next_offset_message_id":0,"next_offset_forum_topic_id":0}}"#,
+                extra.0
+            ),
+        );
+
+        // Open scope-muted-forever channel and render mute menu.
+        session.open_chat(ChatId(910));
+        app.open_mute_menu(cx);
+        cx.notify();
+    });
+    vcx.run_until_parked();
+
+    app.read_with(&vcx, |app, _| {
+        let session = app.demo_session.as_ref().unwrap();
+        let channel = session.chats.get(&910).unwrap();
+        assert!(session.effective_muted(channel));
+        assert!(session.effective_muted_forever(channel));
+        let topic = session.threads.forum_topics.topic(911, 1).unwrap();
+        assert!(session.effective_forum_topic_muted(ChatId(911), topic));
+        assert!(session.effective_forum_topic_muted_forever(ChatId(911), topic));
+    });
+
+    // Switch to forum topic inheriting forever-muted parent and render mute menu.
+    app.update_in(&mut vcx, |app, _, cx| {
+        let session = app.demo_session.as_mut().unwrap();
+        session.open = quill::state::OpenView::Topic {
+            chat: ChatId(911),
+            topic: 1,
+        };
+        app.open_mute_menu(cx);
+        cx.notify();
+    });
+    vcx.run_until_parked();
 }

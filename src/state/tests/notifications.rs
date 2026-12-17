@@ -1065,3 +1065,64 @@ fn effective_muted_covers_all_scopes_exceptions_timed_expiry_and_saved_messages(
     );
     assert!(!session.effective_muted(session.chats.get(&101).unwrap()));
 }
+
+#[test]
+fn effective_forum_topic_muted_forever_inherits_parent_and_scope() {
+    let (mut session, sink) = session();
+    let seq = AtomicU64::new(0);
+
+    // Forum supergroup (200) inheriting GroupChats scope, with two topics:
+    // topic 1 inherits parent/scope; topic 2 explicitly overrides to timed 1h.
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateNewChat","chat":{"id":200,"title":"Forum","type":{"@type":"chatTypeSupergroup","supergroup_id":200,"is_channel":false},"unread_count":0,"notification_settings":{"@type":"chatNotificationSettings","use_default_mute_for":true,"mute_for":0}}}"#,
+    );
+    let extra = session.ask_forum_topics(ChatId(200));
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        &format!(
+            r#"{{"@type":"forumTopics","@extra":"{}","total_count":2,"topics":[{{"info":{{"@type":"forumTopicInfo","chat_id":200,"forum_topic_id":1,"name":"General","icon":{{"@type":"forumTopicIcon","color":0,"custom_emoji_id":"0"}},"is_general":true,"is_closed":false,"is_hidden":false}},"order":"2","is_pinned":false,"unread_count":0,"last_read_inbox_message_id":0,"notification_settings":{{"@type":"chatNotificationSettings","use_default_mute_for":true,"mute_for":0}}}},{{"info":{{"@type":"forumTopicInfo","chat_id":200,"forum_topic_id":2,"name":"Timed","icon":{{"@type":"forumTopicIcon","color":0,"custom_emoji_id":"0"}},"is_general":false,"is_closed":false,"is_hidden":false}},"order":"1","is_pinned":false,"unread_count":0,"last_read_inbox_message_id":0,"notification_settings":{{"@type":"chatNotificationSettings","use_default_mute_for":false,"mute_for":3600}}}}],"next_offset_date":0,"next_offset_message_id":0,"next_offset_forum_topic_id":0}}"#,
+            extra.0
+        ),
+    );
+
+    // GroupChats scope muted forever -> topic 1 is muted forever; topic 2 is timed-muted.
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateScopeNotificationSettings","scope":{"@type":"notificationSettingsScopeGroupChats"},"notification_settings":{"@type":"scopeNotificationSettings","mute_for":2147483647,"sound_id":"0","show_preview":true,"use_default_mute_stories":true,"mute_stories":false,"story_sound_id":"0","show_story_poster":true,"disable_pinned_message_notifications":false,"disable_mention_notifications":false}}"#,
+    );
+    let topic1 = session.threads.forum_topics.topic(200, 1).unwrap();
+    let topic2 = session.threads.forum_topics.topic(200, 2).unwrap();
+    assert!(session.effective_forum_topic_muted(ChatId(200), topic1));
+    assert!(session.effective_forum_topic_muted_forever(ChatId(200), topic1));
+    assert!(session.topic_is_muted(ChatId(200), topic1));
+    assert!(session.effective_forum_topic_muted(ChatId(200), topic2));
+    assert!(!session.effective_forum_topic_muted_forever(ChatId(200), topic2));
+
+    // Unmuting GroupChats scope clears topic 1; muting parent chat 200 forever restores it.
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateScopeNotificationSettings","scope":{"@type":"notificationSettingsScopeGroupChats"},"notification_settings":{"@type":"scopeNotificationSettings","mute_for":0,"sound_id":"0","show_preview":true,"use_default_mute_stories":true,"mute_stories":false,"story_sound_id":"0","show_story_poster":true,"disable_pinned_message_notifications":false,"disable_mention_notifications":false}}"#,
+    );
+    let topic1 = session.threads.forum_topics.topic(200, 1).unwrap();
+    assert!(!session.effective_forum_topic_muted(ChatId(200), topic1));
+    assert!(!session.effective_forum_topic_muted_forever(ChatId(200), topic1));
+
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateChatNotificationSettings","chat_id":200,"notification_settings":{"@type":"chatNotificationSettings","use_default_mute_for":false,"mute_for":2147483647,"use_default_sound":true,"sound_id":"0","use_default_show_preview":true,"show_preview":true,"use_default_mute_stories":true,"mute_stories":false,"use_default_story_sound":true,"story_sound_id":"0","use_default_show_story_poster":true,"show_story_poster":true,"use_default_disable_pinned_message_notifications":true,"disable_pinned_message_notifications":false,"use_default_disable_mention_notifications":true,"disable_mention_notifications":false}}"#,
+    );
+    let topic1 = session.threads.forum_topics.topic(200, 1).unwrap();
+    assert!(session.effective_forum_topic_muted(ChatId(200), topic1));
+    assert!(session.effective_forum_topic_muted_forever(ChatId(200), topic1));
+}

@@ -507,7 +507,6 @@ mod message_menu_ui;
 mod message_payments;
 mod message_poll;
 mod message_text;
-#[cfg(test)]
 mod muted_indicators_tests;
 mod navigation;
 mod new_chat;

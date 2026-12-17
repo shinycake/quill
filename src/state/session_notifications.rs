@@ -67,16 +67,28 @@ impl Session {
         self.scope_settings_for(scope).show_preview
     }
 
+    /// Effective `mute_for` seconds for one forum topic: the topic's own
+    /// exception when `use_default_mute_for` is cleared, otherwise the parent
+    /// chat's effective `mute_for`.
+    pub fn effective_forum_topic_mute_for(&self, chat_id: ChatId, topic: &ForumTopic) -> i32 {
+        if !topic.notification_settings.use_default_mute_for {
+            return topic.notification_settings.mute_for;
+        }
+        self.chats
+            .get(&chat_id.0)
+            .map_or(0, |chat| self.effective_mute_for(chat))
+    }
+
     /// Effective mute for one forum topic: the topic's own exception when
     /// `use_default_mute_for` is cleared, otherwise the parent chat's
     /// effective mute.
     pub fn effective_forum_topic_muted(&self, chat_id: ChatId, topic: &ForumTopic) -> bool {
-        if !topic.notification_settings.use_default_mute_for {
-            return topic.notification_settings.mute_for > 0;
-        }
-        self.chats
-            .get(&chat_id.0)
-            .is_some_and(|chat| self.effective_muted(chat))
+        self.effective_forum_topic_mute_for(chat_id, topic) > 0
+    }
+
+    /// Whether one forum topic's effective mute is "Forever" (`> 366 days`).
+    pub fn effective_forum_topic_muted_forever(&self, chat_id: ChatId, topic: &ForumTopic) -> bool {
+        self.effective_forum_topic_mute_for(chat_id, topic) > MUTE_FOREVER_AFTER_SECONDS
     }
 
     /// Effective message-preview allowance for one forum topic: the topic's
