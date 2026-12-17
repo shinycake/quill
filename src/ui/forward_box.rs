@@ -294,7 +294,7 @@ impl QuillApp {
                     .collect()
             })
             .filter(|list: &Vec<(i32, String)>| !list.is_empty())?;
-        let active = self.share.forward.folder();
+        let active = self.active_forward_folder();
         let selected = active
             .and_then(|id| {
                 folders
@@ -351,7 +351,7 @@ impl QuillApp {
             return self.schedule_popup(cx);
         }
         let query = self.share.search_input.read(cx).value().to_string();
-        let folder = self.share.forward.folder();
+        let folder = self.active_forward_folder();
         let rows = self.chooser_rows_in_folder(&query, folder);
         let searching = self
             .session()

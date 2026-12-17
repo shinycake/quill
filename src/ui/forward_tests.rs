@@ -206,3 +206,47 @@ fn forward_picker_shows_archived_chats_and_preserves_ticks_across_folders_and_se
         assert!(app.share.is_ticked(ChatId(68)));
     });
 }
+
+#[gpui_kit::test]
+fn deleted_active_folder_falls_back_to_all_destinations(cx: &mut TestAppContext) {
+    let (app, _shell, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    app.update_in(vcx, |app, window, cx| {
+        app.demo_seed_share_chats();
+        let (chat, message) = {
+            let session = app.demo_session.as_ref().expect("demo session");
+            let (chat, history) = session
+                .histories
+                .iter()
+                .find(|(_, history)| !history.messages.is_empty())
+                .expect("a chat with messages");
+            let id = history.messages.keys().next().copied().expect("a message");
+            (ChatId(*chat), MessageId(id))
+        };
+        app.share.forward =
+            ForwardDraft::from_message(chat, quill::ids::TopicId::None, message, false).map_or(
+                crate::ui::forward_stage::ForwardStage::None,
+                crate::ui::forward_stage::ForwardStage::Selecting,
+            );
+        app.open_forward_picker(window, cx);
+        app.select_forward_folder(Some(1), cx);
+        assert_eq!(app.active_forward_folder(), Some(1));
+
+        // Remove folder 1 from session.chat_list.chat_folders while the picker is open.
+        if let Some(session) = app.demo_session.as_mut() {
+            session.chat_list.chat_folders.retain(|f| f.id != 1);
+        }
+
+        // active_forward_folder() normalizes the stale folder id to None ("All").
+        assert_eq!(app.active_forward_folder(), None);
+        let rows = app.chooser_rows_in_folder("", app.active_forward_folder());
+        assert!(rows.iter().any(|r| r.id == ChatId(62)));
+        assert!(rows.iter().any(|r| r.id == ChatId(68) && r.archived));
+
+        // Enter activates the first destination from the "All" list.
+        let first_id = rows.first().expect("non-empty All list").id;
+        app.activate_first_forward_destination(cx);
+        assert_eq!(app.share.tick_count(), 1);
+        assert!(app.share.is_ticked(first_id));
+    });
+}

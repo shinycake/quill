@@ -46,6 +46,16 @@ impl QuillApp {
         cx.notify();
     }
 
+    /// Active forward folder filter, falling back to `None` (`All`) when the
+    /// stored folder id is no longer in `session.chat_list.chat_folders`.
+    pub(super) fn active_forward_folder(&self) -> Option<i32> {
+        let folder = self.share.forward.folder()?;
+        let exists = self
+            .session()
+            .is_some_and(|s| s.chat_list.chat_folders.iter().any(|f| f.id == folder));
+        exists.then_some(folder)
+    }
+
     /// The typed query changed: ask the server too (`searchChatsOnServer`).
     pub(super) fn sync_share_search(&mut self, text: &str, cx: &mut Context<Self>) {
         if !self.share.forward.picker_open()
@@ -65,7 +75,7 @@ impl QuillApp {
     /// (`setSubmittedCallback`), see `submit_share_from_search`.
     pub(super) fn activate_first_forward_destination(&mut self, cx: &mut Context<Self>) {
         let query = self.share.search_input.read(cx).value().to_string();
-        let folder = self.share.forward.folder();
+        let folder = self.active_forward_folder();
         let first = self
             .session()
             .and_then(|session| {
