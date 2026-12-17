@@ -123,7 +123,6 @@ fn the_draft_applies_its_sliders_on_save() {
     );
     draft.set_on(K::File, false);
     draft.set_group_limit(AutoDownloadLimitGroup::Download, 20 * MIB);
-    draft.set_group_limit(AutoDownloadLimitGroup::Autoplay, 5 * MIB);
     // Nothing changes before Save.
     assert_eq!(settings, AutoDownloadSettings::default());
     draft.apply(&mut settings, groups_only);
@@ -132,7 +131,10 @@ fn the_draft_applies_its_sliders_on_save() {
     // Voice and music were on: they follow the download slider.
     assert_eq!(settings.groups.voice, 20 * MIB);
     assert_eq!(settings.groups.music, 20 * MIB);
-    assert_eq!(settings.groups.video, 5 * MIB);
+    // The box does not show the autoplay kinds: they keep their limit.
+    assert_eq!(settings.groups.video, DEFAULT_AUTOPLAY_LIMIT);
+    assert_eq!(settings.groups.gif, DEFAULT_AUTOPLAY_LIMIT);
+    assert_eq!(settings.groups.video_message, DEFAULT_AUTOPLAY_LIMIT);
     assert_eq!(settings.private, SourceLimits::defaults(S::Private));
 }
 
@@ -180,4 +182,34 @@ fn the_draft_owns_only_its_sources_exceptions() {
         settings.exception(ChatId(-5)),
         Some(AutoDownloadOverride::Never)
     );
+}
+
+#[test]
+fn a_source_that_downloads_never_leaves_an_autoplay_kind_stuck_off() {
+    // The box no longer has a switch for videos, GIFs or round video
+    // messages: a source holding one at 0 (set before they moved to Battery
+    // and Animations) while its photos download follows the default limit.
+    let mut limits = SourceLimits::defaults(S::Groups);
+    limits.video = 0;
+    limits.gif = 0;
+    assert!(limits.allows(K::Video, MIB));
+    assert!(limits.allows(K::Gif, DEFAULT_AUTOPLAY_LIMIT));
+    assert!(!limits.allows(K::Gif, DEFAULT_AUTOPLAY_LIMIT + 1));
+    // A source switched off stays off for every kind.
+    assert!(!SourceLimits::DISABLED.allows(K::Video, MIB));
+    // An explicit limit is kept.
+    limits.video = 5 * MIB;
+    assert!(!limits.allows(K::Video, 6 * MIB));
+}
+
+#[test]
+fn saving_the_box_keeps_a_source_off_for_the_autoplay_kinds_too() {
+    let mut settings = AutoDownloadSettings::default();
+    let mut draft = AutoDownloadDraft::new(&settings, S::Groups, groups_only);
+    for kind in K::SHOWN {
+        draft.set_on(kind, false);
+    }
+    draft.apply(&mut settings, groups_only);
+    assert_eq!(settings.groups, SourceLimits::DISABLED);
+    assert!(!settings.groups.allows(K::Gif, MIB));
 }

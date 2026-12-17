@@ -93,17 +93,20 @@ fn the_auto_download_box_saves_its_switches_and_sliders(cx: &mut TestAppContext)
     frames(vcx);
     let before = groups_limits(&app, vcx);
     click(vcx, "auto-download-open-groups");
+    assert!(shown(vcx, "auto-download-limit-download"));
+    // Videos, GIFs and round video messages play from Battery and
+    // Animations: the box has no autoplay rows or slider.
     for id in [
-        "auto-download-limit-download",
         "auto-download-limit-autoplay",
+        "auto-download-kind-video",
+        "auto-download-kind-gif",
+        "auto-download-kind-video-message",
     ] {
-        assert!(shown(vcx, id), "{id} is shown in the box");
+        assert!(!shown(vcx, id), "{id} is not in the box");
     }
-    // Index 29 is 50 MB, index 4 is 5 MB.
+    // Index 29 is 50 MB.
     let download = StepSlider::AutoDownloadLimit(AutoDownloadLimitGroup::Download);
-    let autoplay = StepSlider::AutoDownloadLimit(AutoDownloadLimitGroup::Autoplay);
     move_slider(&app, vcx, download, 29, false);
-    move_slider(&app, vcx, autoplay, 4, true);
     click(vcx, "auto-download-kind-file");
     // Nothing applies before Save.
     assert_eq!(groups_limits(&app, vcx), before);
@@ -116,7 +119,8 @@ fn the_auto_download_box_saves_its_switches_and_sliders(cx: &mut TestAppContext)
     assert_eq!(groups.photo, 50 * MIB);
     assert_eq!(groups.file, 0);
     assert_eq!(groups.voice, 50 * MIB);
-    assert_eq!(groups.video, 5 * MIB);
+    // The autoplay kinds keep their limit, which the box no longer edits.
+    assert_eq!(groups.video, 50 * MIB);
 
     // Cancel drops the edits.
     click(vcx, "auto-download-open-groups");

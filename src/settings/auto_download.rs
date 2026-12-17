@@ -147,20 +147,33 @@ impl SourceLimits {
     /// tdesktop `Single::shouldDownload`. A size of 0 is not known yet and
     /// does not block.
     pub fn allows(&self, kind: AutoDownloadKind, size: i64) -> bool {
-        let limit = self.limit(kind);
+        let limit = self.effective_limit(kind);
         limit > 0 && size <= limit
+    }
+
+    /// The limit `allows` checks. The box no longer edits the limits of
+    /// the autoplay kinds (videos, GIFs, round video messages), so one a
+    /// source holds at 0 while its other kinds download would be stuck
+    /// there with no way to change it: it follows the default instead.
+    fn effective_limit(&self, kind: AutoDownloadKind) -> i64 {
+        let own = self.limit(kind);
+        if own > 0 || !kind.is_autoplay() {
+            return own;
+        }
+        let others = AutoDownloadKind::ALL
+            .iter()
+            .any(|other| !other.is_autoplay() && self.limit(*other) > 0);
+        if others { DEFAULT_AUTOPLAY_LIMIT } else { 0 }
     }
 }
 
 impl AutoDownloadKind {
     /// The kinds the box has a switch for, in its order.
-    pub const SHOWN: [Self; 5] = [
-        Self::Photo,
-        Self::File,
-        Self::VideoMessage,
-        Self::Video,
-        Self::Gif,
-    ];
+    ///
+    /// Videos, GIFs and round video messages are not here: whether they
+    /// play is Battery and Animations' autoplay switches, and what they
+    /// fetch follows those ([`SourceLimits::allows`]).
+    pub const SHOWN: [Self; 2] = [Self::Photo, Self::File];
     pub const ALL: [Self; 7] = [
         Self::Photo,
         Self::File,
@@ -424,6 +437,24 @@ impl AutoDownloadDraft {
         {
             if any_shown && old.limit(kind) > 0 {
                 limits.set_limit(kind, self.download_limit);
+            }
+        }
+        // The box does not show the autoplay kinds: they keep their limit
+        // while the source downloads, and go with it when it is turned off.
+        for kind in AutoDownloadKind::ALL
+            .into_iter()
+            .filter(|kind| kind.is_autoplay())
+        {
+            if any_shown {
+                let keep = old.limit(kind);
+                limits.set_limit(
+                    kind,
+                    if keep > 0 {
+                        keep
+                    } else {
+                        DEFAULT_AUTOPLAY_LIMIT
+                    },
+                );
             }
         }
         *settings.source_mut(self.source) = limits;
