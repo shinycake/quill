@@ -167,6 +167,7 @@ fn text_at(
                 first_run + start,
                 msg_key,
                 is_caption,
+                fill_all,
                 revealed,
                 emoji_paths,
                 layered,

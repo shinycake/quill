@@ -1,4 +1,5 @@
-#![cfg(all(test, feature = "demo-capture"))]
+#![cfg(test)]
+#![cfg(feature = "demo-capture")]
 #![allow(clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use super::media::{
@@ -158,6 +159,65 @@ fn truncate_expanded_post_with_entities_clamps_rtl_entities_on_word_boundary() {
     let (post_text, post_entities) = post_body_with_entities(&[msg]);
     assert_eq!(post_text, long_hebrew);
     assert_eq!(post_entities.len(), 2);
+}
+
+#[test]
+fn truncate_expanded_post_with_entities_preserves_crlf_utf8_offsets() {
+    let lines = [
+        "שורה 1 🚀",
+        "שורה 2 ✨",
+        "שורה 3 שלום",
+        "שורה 4 בוקר טוב",
+        "שורה 5 עברית",
+        "שורה 6 ערבית مرحبا",
+        "שורה 7 בדיקה",
+        "שורה 8 טקסט",
+        "שורה 9 דגש חשוב",
+        "שורה 10 نهاية",
+        "שורה 11 המשך",
+        "שורה 12 סוף",
+    ];
+    let text = lines.join("\r\n");
+    let bold_needle = "דגש חשוב";
+    let bold_start = text.find(bold_needle).expect("bold needle");
+    let across_start = text.find("نهاية").expect("across needle");
+    let across_end = text.find("המשך").expect("across end") + "המשך".len();
+    let after_start = text.find("סוף").expect("after needle");
+
+    let entities = vec![
+        TextEntity {
+            utf8_start: bold_start,
+            utf8_end: bold_start + bold_needle.len(),
+            kind: TextEntityKind::Bold,
+        },
+        TextEntity {
+            utf8_start: across_start,
+            utf8_end: across_end,
+            kind: TextEntityKind::Italic,
+        },
+        TextEntity {
+            utf8_start: after_start,
+            utf8_end: text.len(),
+            kind: TextEntityKind::Underline,
+        },
+    ];
+
+    let (cut, clamped) = truncate_expanded_post_with_entities(&text, &entities)
+        .expect("should truncate at 10 lines");
+    let prefix = cut.strip_suffix('…').expect("ellipsis suffix");
+    assert!(
+        text.starts_with(prefix),
+        "truncated prefix must be an exact UTF-8 byte prefix of the CRLF input"
+    );
+    assert_eq!(clamped.len(), 2);
+    assert_eq!(
+        cut.get(clamped[0].utf8_start..clamped[0].utf8_end),
+        Some(bold_needle)
+    );
+    assert_eq!(
+        cut.get(clamped[1].utf8_start..clamped[1].utf8_end),
+        Some("نهاية")
+    );
 }
 
 #[gpui_kit::test]
@@ -428,5 +488,82 @@ fn expanded_rtl_mixed_bidi_quotes_and_show_more_layout(cx: &mut TestAppContext) 
         assert!(rows[0].1, "first paragraph is Hebrew (RTL)");
         assert!(!rows[1].1, "second paragraph is English (LTR)");
         assert!(rows[2].1, "third paragraph is Hebrew (RTL)");
+    });
+}
+
+#[gpui_kit::test]
+fn expanded_mixed_bidi_blockquote_fills_width_in_newsfeed(cx: &mut TestAppContext) {
+    let (app, mut vcx) = new_rtl_app(cx, "newsfeed-rtl-mixed-quote");
+    let mixed_quote = "English quote line\nציטוט בעברית";
+    let entities = vec![TextEntity {
+        utf8_start: 0,
+        utf8_end: mixed_quote.len(),
+        kind: TextEntityKind::BlockQuote,
+    }];
+
+    app.update(&mut vcx, |app, cx| {
+        let session = app.demo_session.as_mut().expect("demo session");
+        session.newsfeed.availability.available = true;
+        apply_json(
+            session,
+            r#"{"@type":"updateNewChat","chat":{"id":-1007011,"title":"חדשות כאן","type":{"@type":"chatTypeSupergroup","supergroup_id":7011,"is_channel":true},"unread_count":0}}"#,
+        );
+        let msgs = vec![text_msg(-1007011, 8201, mixed_quote, entities)];
+        session.newsfeed.recommended = Fetch::Ready(vec![NewsfeedRecommendations {
+            recommendation_id: 101,
+            items: vec![NewsfeedItem::Message {
+                message: Box::new(msgs[0].clone()),
+                recommendation_rank: 1,
+            }],
+        }]);
+        session.newsfeed.feeds.insert(
+            0,
+            ChannelFeed {
+                items: msgs,
+                page: Fetch::Ready(FeedCursor::default()),
+            },
+        );
+        app.chat_prefs.newsfeed_view_mode = NewsfeedViewMode::Expanded;
+        app.open_newsfeed(cx);
+        app.newsfeed.screen = crate::ui::newsfeed_state::NewsfeedScreen::Open {
+            tab: NewsfeedTab::ForYou,
+        };
+    });
+    frames(&mut vcx);
+
+    let card_bounds = vcx
+        .debug_bounds("newsfeed-expanded-card-8201")
+        .expect("expanded card bounds");
+    let body_bounds = vcx
+        .debug_bounds("newsfeed-expanded-body-8201")
+        .expect("expanded body bounds");
+    assert!(
+        body_bounds.size.width + px(40.) >= card_bounds.size.width,
+        "mixed-bidi quote body ({:?}) must span card width ({:?})",
+        body_bounds,
+        card_bounds
+    );
+    vcx.update(|window, _| {
+        let run = TextRun {
+            len: mixed_quote.len(),
+            font: font("Helvetica"),
+            color: gpui_kit::black(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let para = BidiParagraph::layout(
+            &SharedString::from(mixed_quote),
+            &[run],
+            px(14.),
+            px(20.),
+            Some(body_bounds.size.width),
+            window,
+        )
+        .expect("mixed bidi quote paragraph");
+        let rows: Vec<(gpui_kit::Pixels, bool)> = para.row_shapes().collect();
+        assert_eq!(rows.len(), 2);
+        assert!(!rows[0].1, "first quote line is English (LTR)");
+        assert!(rows[1].1, "second quote line is Hebrew (RTL)");
     });
 }

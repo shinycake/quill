@@ -801,11 +801,13 @@ fn pre_block(run: &TextRun, id: &str, font: Pixels, cx: &mut Context<QuillApp>) 
 /// with long quotes collapsed to `QUOTE_COLLAPSE_LINES` lines and a kit
 /// "Show more"/"Show less" affordance. `start` is the group's first run
 /// index; expansion state is the quotes half of `Revealed`.
+#[allow(clippy::too_many_arguments)]
 fn quote_block(
     group: &[TextRun],
     start: usize,
     msg_key: (i64, u64),
     is_caption: bool,
+    fill_all: bool,
     revealed: &revealed::Revealed,
     emoji_paths: &HashMap<i64, ImageSource>,
     layered: &HashMap<i64, StickerView>,
@@ -842,7 +844,7 @@ fn quote_block(
         start,
         msg_key,
         is_caption,
-        false,
+        fill_all,
         revealed,
         emoji_paths,
         layered,

@@ -460,19 +460,16 @@ pub(super) fn truncate_expanded_post_with_entities(
 /// Truncates a long Expanded post at `EXPANDED_MAX_LINES` or
 /// `EXPANDED_MAX_CHARS`, returning `Some(truncated)` only when cut off.
 pub(super) fn truncate_expanded_post(text: &str) -> Option<String> {
-    let lines: Vec<&str> = text.lines().collect();
-    let line_cut = lines.len() > EXPANDED_MAX_LINES;
+    let line_cut = text.lines().nth(EXPANDED_MAX_LINES).is_some();
     let candidate = if line_cut {
-        lines
-            .iter()
-            .take(EXPANDED_MAX_LINES)
-            .copied()
-            .collect::<Vec<_>>()
-            .join("\n")
+        text.match_indices('\n')
+            .nth(EXPANDED_MAX_LINES - 1)
+            .and_then(|(idx, _)| text.get(..idx))
+            .unwrap_or(text)
     } else {
-        text.to_string()
+        text
     };
-    if let Some(char_cut) = truncate_on_word_boundary(&candidate, EXPANDED_MAX_CHARS) {
+    if let Some(char_cut) = truncate_on_word_boundary(candidate, EXPANDED_MAX_CHARS) {
         return Some(char_cut);
     }
     if line_cut {
