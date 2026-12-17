@@ -227,7 +227,9 @@ impl Session {
     pub fn topic_is_muted(&self, chat_id: ChatId, topic: &ForumTopic) -> bool {
         let settings = &topic.notification_settings;
         if settings.use_default_mute_for {
-            self.chats.get(&chat_id.0).is_some_and(|c| c.is_muted())
+            self.chats
+                .get(&chat_id.0)
+                .is_some_and(|c| self.effective_muted(c))
         } else {
             settings.is_muted()
         }

@@ -952,3 +952,116 @@ fn group_notification_names_the_sender() {
     assert_eq!(queued[0].title, "Crew");
     assert_eq!(queued[0].body, "Ada Lovelace: lunch?");
 }
+
+#[test]
+fn effective_muted_covers_all_scopes_exceptions_timed_expiry_and_saved_messages() {
+    use crate::telegram::envelope::MUTE_FOREVER;
+
+    let (mut session, sink) = session();
+    let seq = AtomicU64::new(0);
+
+    // Seed private user (101), bot (102), basic group (103), supergroup (104),
+    // inheriting channel (105), and exception channel (106), plus Saved Messages (100).
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateOption","name":"my_id","value":{"@type":"optionValueInteger","value":"100"}}"#,
+    );
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateUser","user":{"@type":"user","id":102,"first_name":"Helper","last_name":"Bot","type":{"@type":"userTypeBot"}}}"#,
+    );
+    let chats = [
+        r#"{"@type":"updateNewChat","chat":{"id":100,"title":"Saved Messages","type":{"@type":"chatTypePrivate","user_id":100},"unread_count":0,"notification_settings":{"@type":"chatNotificationSettings","use_default_mute_for":true,"mute_for":0}}}"#,
+        r#"{"@type":"updateNewChat","chat":{"id":101,"title":"Alice","type":{"@type":"chatTypePrivate","user_id":101},"unread_count":1,"notification_settings":{"@type":"chatNotificationSettings","use_default_mute_for":true,"mute_for":0}}}"#,
+        r#"{"@type":"updateNewChat","chat":{"id":102,"title":"HelperBot","type":{"@type":"chatTypePrivate","user_id":102},"unread_count":2,"notification_settings":{"@type":"chatNotificationSettings","use_default_mute_for":false,"mute_for":2147483647}}}"#,
+        r#"{"@type":"updateNewChat","chat":{"id":103,"title":"Small Group","type":{"@type":"chatTypeBasicGroup","basic_group_id":103},"unread_count":1,"notification_settings":{"@type":"chatNotificationSettings","use_default_mute_for":true,"mute_for":0}}}"#,
+        r#"{"@type":"updateNewChat","chat":{"id":104,"title":"Big Supergroup","type":{"@type":"chatTypeSupergroup","supergroup_id":104,"is_channel":false},"unread_count":1,"notification_settings":{"@type":"chatNotificationSettings","use_default_mute_for":true,"mute_for":0}}}"#,
+        r#"{"@type":"updateNewChat","chat":{"id":105,"title":"News Channel","type":{"@type":"chatTypeSupergroup","supergroup_id":105,"is_channel":true},"unread_count":1,"notification_settings":{"@type":"chatNotificationSettings","use_default_mute_for":true,"mute_for":0}}}"#,
+        r#"{"@type":"updateNewChat","chat":{"id":106,"title":"Alert Channel","type":{"@type":"chatTypeSupergroup","supergroup_id":106,"is_channel":true},"unread_count":3,"notification_settings":{"@type":"chatNotificationSettings","use_default_mute_for":false,"mute_for":0}}}"#,
+    ];
+    for json in chats {
+        apply_json(&mut session, &seq, &sink, json);
+    }
+
+    // Scenario 4: inheriting unmuted scopes -> only explicitly muted bot (102) is muted.
+    assert!(!session.effective_muted(session.chats.get(&100).unwrap()));
+    assert!(!session.effective_muted(session.chats.get(&101).unwrap()));
+    assert!(session.effective_muted(session.chats.get(&102).unwrap()));
+    assert!(session.effective_muted_forever(session.chats.get(&102).unwrap()));
+    assert!(!session.effective_muted(session.chats.get(&103).unwrap()));
+    assert!(!session.effective_muted(session.chats.get(&104).unwrap()));
+    assert!(!session.effective_muted(session.chats.get(&105).unwrap()));
+    assert!(!session.effective_muted(session.chats.get(&106).unwrap()));
+
+    // Scenario 2 & 3 & 5: runtime updateScopeNotificationSettings mutes ChannelChats forever.
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateScopeNotificationSettings","scope":{"@type":"notificationSettingsScopeChannelChats"},"notification_settings":{"@type":"scopeNotificationSettings","mute_for":2147483647,"sound_id":"0","show_preview":true,"use_default_mute_stories":true,"mute_stories":false,"story_sound_id":"0","show_story_poster":true,"disable_pinned_message_notifications":false,"disable_mention_notifications":false}}"#,
+    );
+    assert!(session.effective_muted(session.chats.get(&105).unwrap()));
+    assert!(session.effective_muted_forever(session.chats.get(&105).unwrap()));
+    assert!(!session.effective_muted(session.chats.get(&106).unwrap()));
+    assert!(!session.effective_muted(session.chats.get(&101).unwrap()));
+
+    // Mute PrivateChats (timed 1 hour) and GroupChats (forever).
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateScopeNotificationSettings","scope":{"@type":"notificationSettingsScopePrivateChats"},"notification_settings":{"@type":"scopeNotificationSettings","mute_for":3600,"sound_id":"0","show_preview":true,"use_default_mute_stories":true,"mute_stories":false,"story_sound_id":"0","show_story_poster":true,"disable_pinned_message_notifications":false,"disable_mention_notifications":false}}"#,
+    );
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateScopeNotificationSettings","scope":{"@type":"notificationSettingsScopeGroupChats"},"notification_settings":{"@type":"scopeNotificationSettings","mute_for":2147483647,"sound_id":"0","show_preview":true,"use_default_mute_stories":true,"mute_stories":false,"story_sound_id":"0","show_story_poster":true,"disable_pinned_message_notifications":false,"disable_mention_notifications":false}}"#,
+    );
+    // Saved Messages stays unmuted even when PrivateChats scope is muted.
+    assert!(!session.effective_muted(session.chats.get(&100).unwrap()));
+    // Private chat (101) is timed-muted (not forever).
+    assert!(session.effective_muted(session.chats.get(&101).unwrap()));
+    assert!(!session.effective_muted_forever(session.chats.get(&101).unwrap()));
+    // Basic group (103) and supergroup (104) inherit GroupChats mute forever.
+    assert!(session.effective_muted(session.chats.get(&103).unwrap()));
+    assert!(session.effective_muted_forever(session.chats.get(&103).unwrap()));
+    assert!(session.effective_muted(session.chats.get(&104).unwrap()));
+    assert!(session.effective_muted_forever(session.chats.get(&104).unwrap()));
+
+    // Timed mute expiry via updateScopeNotificationSettings / updateChatNotificationSettings.
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateScopeNotificationSettings","scope":{"@type":"notificationSettingsScopePrivateChats"},"notification_settings":{"@type":"scopeNotificationSettings","mute_for":0,"sound_id":"0","show_preview":true,"use_default_mute_stories":true,"mute_stories":false,"story_sound_id":"0","show_story_poster":true,"disable_pinned_message_notifications":false,"disable_mention_notifications":false}}"#,
+    );
+    assert!(!session.effective_muted(session.chats.get(&101).unwrap()));
+    // Explicitly muted bot (102) stays muted when PrivateChats scope unmutes.
+    assert!(session.effective_muted(session.chats.get(&102).unwrap()));
+    assert_eq!(
+        session.effective_mute_for(session.chats.get(&102).unwrap()),
+        MUTE_FOREVER
+    );
+
+    // Timed mute on chat 101 expires when mute_for becomes 0.
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateChatNotificationSettings","chat_id":101,"notification_settings":{"@type":"chatNotificationSettings","use_default_mute_for":false,"mute_for":3600,"use_default_sound":true,"sound_id":"0","use_default_show_preview":true,"show_preview":true,"use_default_mute_stories":true,"mute_stories":false,"use_default_story_sound":true,"story_sound_id":"0","use_default_show_story_poster":true,"show_story_poster":true,"use_default_disable_pinned_message_notifications":true,"disable_pinned_message_notifications":false,"use_default_disable_mention_notifications":true,"disable_mention_notifications":false}}"#,
+    );
+    assert!(session.effective_muted(session.chats.get(&101).unwrap()));
+    assert!(!session.effective_muted_forever(session.chats.get(&101).unwrap()));
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateChatNotificationSettings","chat_id":101,"notification_settings":{"@type":"chatNotificationSettings","use_default_mute_for":false,"mute_for":0,"use_default_sound":true,"sound_id":"0","use_default_show_preview":true,"show_preview":true,"use_default_mute_stories":true,"mute_stories":false,"use_default_story_sound":true,"story_sound_id":"0","use_default_show_story_poster":true,"show_story_poster":true,"use_default_disable_pinned_message_notifications":true,"disable_pinned_message_notifications":false,"use_default_disable_mention_notifications":true,"disable_mention_notifications":false}}"#,
+    );
+    assert!(!session.effective_muted(session.chats.get(&101).unwrap()));
+}
