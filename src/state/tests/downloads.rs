@@ -284,9 +284,8 @@ fn auto_download_media_ids_follow_per_type_flags() {
     use crate::settings::{DEFAULT_AUTOPLAY_LIMIT, DEFAULT_DOWNLOAD_LIMIT};
     let (mut session, sink) = session();
     let private = &mut session.settings.media_prefs.auto_download.private;
+    private.video = 0;
     private.file = 0;
-    // Videos are fetched while Battery and Animations plays them.
-    session.settings.media_prefs.autoplay_videos = false;
     let seq = AtomicU64::new(0);
     session.open_chat(ChatId(1));
     // Voice note (file 4), video (file 5), document (file 9).
@@ -323,7 +322,6 @@ fn auto_download_media_ids_follow_per_type_flags() {
     let private = &mut session.settings.media_prefs.auto_download.private;
     private.video = DEFAULT_AUTOPLAY_LIMIT;
     private.file = DEFAULT_DOWNLOAD_LIMIT;
-    session.settings.media_prefs.autoplay_videos = true;
     assert_eq!(
         session.auto_download_media_file_ids(),
         vec![FileId(4), FileId(5), FileId(9)]
@@ -800,41 +798,4 @@ fn download_queue_pause_all_and_clear_scopes() {
         .clear_listed(DownloadClearScope::OnlyActive);
     assert_eq!(cleared_active, vec![70, 71]);
     assert_eq!(session.media.downloads.user_count(), 0);
-}
-
-#[test]
-fn clips_download_by_themselves_only_while_they_autoplay() {
-    use crate::settings::AutoDownloadKind as K;
-    let (mut session, sink) = session();
-    let seq = AtomicU64::new(0);
-    session.open_chat(ChatId(1));
-    apply_json(
-        &mut session,
-        &seq,
-        &sink,
-        &format!(
-            r#"{{"@type":"updateNewMessage","message":{{"id":21,"chat_id":1,"is_outgoing":false,"content":{{"@type":"messageVideo","video":{{"@type":"video","duration":10,"width":320,"height":240,"file_name":"v.mp4","mime_type":"video/mp4","has_stickers":false,"video":{}}},"caption":{{"@type":"formattedText","text":"","entities":[]}},"has_spoiler":false,"is_secret":false}}}}}}"#,
-            media_file_json(5, "", false),
-        ),
-    );
-    // Downloading is on (limits and master switch at their defaults).
-    assert!(!session.settings.media_prefs.data_saver);
-    assert_eq!(session.auto_download_media_file_ids(), vec![FileId(5)]);
-    // Autoplay off in Battery and Animations: the clip is not fetched, and
-    // the other kinds are untouched.
-    session.settings.media_prefs.autoplay_videos = false;
-    assert!(session.auto_download_media_file_ids().is_empty());
-    assert!(session.auto_download_kind_wanted(K::Photo));
-    assert!(session.auto_download_kind_wanted(K::File));
-    session.settings.media_prefs.autoplay_videos = true;
-    assert_eq!(session.auto_download_media_file_ids(), vec![FileId(5)]);
-    // Each kind follows its own switch; round video messages follow the
-    // videos one until they have their own.
-    session.settings.media_prefs.autoplay_gifs = false;
-    assert!(!session.auto_download_kind_wanted(K::Gif));
-    assert!(session.auto_download_kind_wanted(K::Video));
-    assert!(session.auto_download_kind_wanted(K::VideoMessage));
-    session.settings.media_prefs.autoplay_video_messages = Some(false);
-    assert!(!session.auto_download_kind_wanted(K::VideoMessage));
-    assert!(session.auto_download_kind_wanted(K::Video));
 }

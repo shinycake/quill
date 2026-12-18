@@ -357,8 +357,7 @@ impl QuillApp {
             if autoplay
                 && size > 0
                 && size <= AUTOPLAY_PREFETCH_MAX
-                && session.should_download(file_id)
-                && session.auto_download_file_allowed(message.chat_id, kind, file_id)
+                && session.should_prefetch_clip(message.chat_id, kind, file_id)
             {
                 self.defer_screen(cx, move |this, _| {
                     if let Some(live) = this.live.as_mut() {

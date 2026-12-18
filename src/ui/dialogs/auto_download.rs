@@ -102,12 +102,10 @@ fn kind_title(kind: AutoDownloadKind) -> &'static str {
     match kind {
         AutoDownloadKind::Photo => tr(keys::MEDIA_PHOTO_TITLE),
         AutoDownloadKind::File => tr(keys::MEDIA_FILE_TITLE),
-        // Autoplay kinds and the streamed ones have no switch here.
-        AutoDownloadKind::VideoMessage
-        | AutoDownloadKind::Video
-        | AutoDownloadKind::Gif
-        | AutoDownloadKind::Voice
-        | AutoDownloadKind::Music => "",
+        AutoDownloadKind::VideoMessage => tr(keys::MEDIA_VIDEO_MESSAGES_TITLE),
+        AutoDownloadKind::Video => tr(keys::MEDIA_VIDEO_TITLE),
+        AutoDownloadKind::Gif => tr(keys::MEDIA_ANIMATION_TITLE),
+        AutoDownloadKind::Voice | AutoDownloadKind::Music => "",
     }
 }
 
@@ -265,9 +263,13 @@ impl QuillApp {
             source,
             self.auto_download_source_of(),
         );
-        let group = AutoDownloadLimitGroup::Download;
-        let start = cap_index(draft.group_limit(group));
-        self.set_step_slider(slider_key(group), start, cx);
+        for group in [
+            AutoDownloadLimitGroup::Download,
+            AutoDownloadLimitGroup::Autoplay,
+        ] {
+            let start = cap_index(draft.group_limit(group));
+            self.set_step_slider(slider_key(group), start, cx);
+        }
         self.settings.auto_download_editor = AutoDownloadEditor::Open(draft);
         cx.notify();
     }
@@ -275,8 +277,12 @@ impl QuillApp {
     /// Leaving the page or closing the box drops the box and its sliders.
     pub(crate) fn close_auto_download(&mut self) {
         self.settings.auto_download_editor = AutoDownloadEditor::Closed;
-        self.index_sliders
-            .remove(slider_key(AutoDownloadLimitGroup::Download));
+        for group in [
+            AutoDownloadLimitGroup::Download,
+            AutoDownloadLimitGroup::Autoplay,
+        ] {
+            self.index_sliders.remove(slider_key(group));
+        }
     }
 
     fn save_auto_download(&mut self, cx: &mut Context<Self>) {
@@ -285,9 +291,13 @@ impl QuillApp {
         };
         // The sliders hold the limits while the box is open (the draft only
         // seeded them): read them once, here.
-        let group = AutoDownloadLimitGroup::Download;
-        if let Some(index) = self.index_sliders.index(slider_key(group), cx) {
-            draft.set_group_limit(group, cap_at(index));
+        for group in [
+            AutoDownloadLimitGroup::Download,
+            AutoDownloadLimitGroup::Autoplay,
+        ] {
+            if let Some(index) = self.index_sliders.index(slider_key(group), cx) {
+                draft.set_group_limit(group, cap_at(index));
+            }
         }
         let mut settings = self.auto_download_settings();
         draft.apply(&mut settings, self.auto_download_source_of());
@@ -312,6 +322,7 @@ impl QuillApp {
     fn auto_download_box(&self, draft: &AutoDownloadDraft, cx: &mut Context<Self>) -> Div {
         let source = draft.source;
         let mut download = Vec::new();
+        let mut autoplay = Vec::new();
         for kind in AutoDownloadKind::SHOWN {
             let row = switch_row(
                 format!("auto-download-kind-{}", kind_slug(kind)),
@@ -326,9 +337,17 @@ impl QuillApp {
                 }),
                 cx,
             );
-            download.push(row);
+            match AutoDownloadLimitGroup::of(kind) {
+                AutoDownloadLimitGroup::Download => download.push(row),
+                AutoDownloadLimitGroup::Autoplay => autoplay.push(row),
+            }
         }
+        // One group: the photo and file rows with their size slider, then
+        // the video, round video and GIF rows with theirs. Whether a
+        // downloaded clip plays by itself is Battery and Animations' setting.
         download.extend(self.auto_download_slider(draft, AutoDownloadLimitGroup::Download, cx));
+        download.extend(autoplay);
+        download.extend(self.auto_download_slider(draft, AutoDownloadLimitGroup::Autoplay, cx));
         let exceptions = [AutoDownloadOverride::Always, AutoDownloadOverride::Never].map(|which| {
             let slug = match which {
                 AutoDownloadOverride::Always => "always",

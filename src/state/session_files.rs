@@ -639,7 +639,6 @@ impl Session {
         let mut ids = Vec::new();
         for message in history.messages.values() {
             if let Some((kind, file_id)) = auto_download_target(&message.content)
-                && self.auto_download_kind_wanted(kind)
                 && self.auto_download_file_allowed(chat_id, kind, file_id)
                 && self.should_download(file_id)
             {
@@ -676,12 +675,17 @@ impl Session {
             .allows(chat_id, source, kind, size)
     }
 
-    /// Whether a kind is fetched by itself at all: a video, GIF or round
-    /// video message only while Battery and Animations plays that kind
-    /// (they are downloaded to play, and a clip nobody autoplays is
-    /// fetched when it is opened); the other kinds always are.
-    pub fn auto_download_kind_wanted(&self, kind: AutoDownloadKind) -> bool {
-        !kind.is_autoplay() || self.settings.media_prefs.autoplays(kind)
+    /// Whether an autoplaying clip that is not on disk yet is fetched in
+    /// the background: only when Data and Storage downloads it in this
+    /// chat (its source, kind, size limit and exceptions, and the master
+    /// switch). Autoplay decides what plays, never what is downloaded.
+    pub fn should_prefetch_clip(
+        &self,
+        chat_id: ChatId,
+        kind: AutoDownloadKind,
+        file_id: FileId,
+    ) -> bool {
+        self.should_download(file_id) && self.auto_download_file_allowed(chat_id, kind, file_id)
     }
 
     /// [`Self::auto_download_allowed`] for a file whose size the session

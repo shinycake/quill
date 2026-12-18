@@ -659,6 +659,14 @@ fn run_screenshot_demo(demo: (ui::ScreenshotDemo, std::path::PathBuf)) {
     if std::env::var("QUILL_DEMO_DENSITY").as_deref() == Ok("compact") {
         prefs.insert("density".into(), "compact".into());
     }
+    // `QUILL_DEMO_LAYOUT=floating` and `QUILL_DEMO_GLASS=on` likewise.
+    if std::env::var("QUILL_DEMO_LAYOUT").as_deref() == Ok("floating") {
+        prefs.insert("layout".into(), "floating".into());
+    }
+    if std::env::var("QUILL_DEMO_GLASS").as_deref() == Ok("on") {
+        prefs.insert("material".into(), "glass".into());
+        prefs.insert("glassiness".into(), "full".into());
+    }
     if !prefs.is_empty() {
         let paths =
             quill::settings::AccountPaths::for_root(&demo_root, &quill::ids::AccountKey::primary());

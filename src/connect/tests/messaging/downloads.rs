@@ -746,7 +746,13 @@ fn only_a_claim_the_next_pass_sends_wakes_it() {
     feed(&mut driver, &avatar_user(47, 97));
     driver.session.settings.media_prefs.data_saver = true;
     assert_eq!(driver.session.user_photo_path_waking(47, &wake), None);
-    assert_eq!(wake.epoch(), 1, "data saver sends nothing");
+    assert_eq!(
+        wake.epoch(),
+        2,
+        "\"Download media automatically\" off does not hold an avatar back"
+    );
+    tick_on_screen(&mut driver);
+    assert_eq!(avatar_downloads(&recorder, 97).len(), 1);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
