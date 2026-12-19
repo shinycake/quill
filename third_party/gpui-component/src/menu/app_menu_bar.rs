@@ -76,6 +76,8 @@ pub struct AppMenuBar {
     #[cfg(not(target_os = "macos"))]
     allow_activation: Option<Rc<dyn Fn(&Window, &App) -> bool>>,
     #[cfg(not(target_os = "macos"))]
+    allow_hidden_activation: bool,
+    #[cfg(not(target_os = "macos"))]
     _keystroke_subscription: Subscription,
     window_activation_sub: Option<(WindowId, Subscription)>,
 }
@@ -101,8 +103,11 @@ impl AppMenuBar {
                         .is_some_and(|(id, _)| *id == window.window_handle().window_id());
                     if same_window && this.is_active() {
                         this.dismiss_and_restore_if_owned(window, cx);
+                        return;
                     }
-                    return;
+                    if !this.allow_hidden_activation || this.is_active() {
+                        return;
+                    }
                 }
 
                 match &this.stage {
@@ -136,6 +141,8 @@ impl AppMenuBar {
                 #[cfg(not(target_os = "macos"))]
                 allow_activation: None,
                 #[cfg(not(target_os = "macos"))]
+                allow_hidden_activation: false,
+                #[cfg(not(target_os = "macos"))]
                 _keystroke_subscription: keystroke_subscription,
                 window_activation_sub: None,
             };
@@ -167,6 +174,21 @@ impl AppMenuBar {
         #[cfg(target_os = "macos")]
         {
             let _ = guard;
+        }
+    }
+
+    /// Allow `Alt`/`F10` to activate the bar even when it is not currently
+    /// rendered, so the host app can temporarily reveal a hidden menu bar on
+    /// activation. When enabled, [`Self::set_activation_guard`] must restrict
+    /// activation to the owning window.
+    pub fn set_allow_hidden_activation(&mut self, allow: bool) {
+        #[cfg(not(target_os = "macos"))]
+        {
+            self.allow_hidden_activation = allow;
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let _ = allow;
         }
     }
 
