@@ -173,3 +173,34 @@ fn a_cut_hdr_fixture_is_seen_from_its_path() {
     assert!(!file_cut_short(&dir.join("missing.heic")));
     assert!(!file_cut_short(&fixtures.join("ultrahdr.jpg")));
 }
+
+/// Bytes after `ftyp` that are not boxes the check can follow say nothing
+/// about where the file ends: the decoder judges those.
+#[test]
+fn a_layout_without_meta_is_cut_only_when_the_file_ran_out() {
+    let ftyp = boxed(b"ftyp", b"heic\0\0\0\0");
+    let after = |tail: &[u8]| cut_short(&[ftyp.as_slice(), tail].concat(), Sniffed::Heif);
+    // A size smaller than the box's own header.
+    assert!(!after(b"\0\0\0\x04junk and more"), "not a box");
+    // A kind nobody defines, longer than the file.
+    assert!(!after(b"\0\0\x10\0abcdefgh"), "unknown box past the end");
+    // The file ends between boxes, or inside the next one's header.
+    assert!(after(b""), "nothing after ftyp");
+    assert!(after(b"\0\0\x10"), "part of a size");
+    assert!(after(b"\0\0\0\x01mdat\0\0\0\0"), "part of a long size");
+    // Inside padding or a vendor box that may stand before `meta`.
+    for kind in [b"free", b"skip", b"uuid"] {
+        let cut = [&[0, 0, 0x10, 0], kind.as_slice(), b"data"].concat();
+        assert!(after(&cut), "{kind:?} past the end");
+    }
+}
+
+/// AVIF's `mini` box holds the whole picture without a `meta`.
+#[test]
+fn a_mini_box_file_is_left_to_the_decoder() {
+    let ftyp = boxed(b"ftyp", b"mif3\0\0\0\0mif3avif");
+    let whole = [ftyp, boxed(b"mini", &[0; 32])].concat();
+    assert_eq!(sniff(&whole, None), Sniffed::Avif);
+    assert!(!cut_short(&whole, Sniffed::Avif));
+    assert!(cut_short(&whole[..whole.len() - 1], Sniffed::Avif));
+}

@@ -51,20 +51,30 @@ pub(super) fn cut_short(bytes: &[u8], sniffed: Sniffed) -> bool {
 
 /// A JPEG XL codestream says where its last frame ends; jxl-oxide reads that
 /// far without rendering anything.
+///
+/// The file is fed in one piece and the header initialised once.
+/// `JxlImageBuilder::read` feeds 4 KB at a time and parses the header and the
+/// whole ICC profile again after each piece, which a large profile turns into
+/// minutes.
 #[cfg(not(target_arch = "wasm32"))]
 fn jxl_cut_short(bytes: &[u8]) -> bool {
     super::contained(|| {
-        let read = jxl_oxide::JxlImage::builder()
+        let mut image = jxl_oxide::JxlImage::builder()
             .alloc_tracker(jxl_oxide::AllocTracker::with_limit(
                 super::rust_codecs::JXL_MEMORY_LIMIT,
             ))
-            .read(std::io::Cursor::new(bytes));
-        Ok(match read {
-            Ok(image) => !image.is_loading_done(),
+            .build_uninit();
+        // An error from here on is a file jxl-oxide cannot follow.
+        if image.feed_bytes(bytes).is_err() {
+            return Ok(false);
+        }
+        Ok(match image.try_init() {
+            Ok(jxl_oxide::InitializeResult::Initialized(mut image)) => {
+                image.finalize().is_ok() && !image.is_loading_done()
+            }
             // The file ends inside the image header.
-            Err(err) => err
-                .downcast_ref::<std::io::Error>()
-                .is_some_and(|io| io.kind() == std::io::ErrorKind::UnexpectedEof),
+            Ok(jxl_oxide::InitializeResult::NeedMoreData(_)) => true,
+            Err(_) => false,
         })
     })
     .unwrap_or(false)
@@ -107,29 +117,44 @@ fn iso_box(bytes: &[u8]) -> Option<IsoBox<'_>> {
 }
 
 /// A HEIF / AVIF file is cut when a box holding the picture or its
-/// description is incomplete or absent, or an item's data lies past the end.
+/// description is incomplete, when an item's data lies past the end, or when
+/// the file ran out before any description (`meta`, `moov`, or AVIF's `mini`).
 /// Other bytes after those (a vendor's trailer) do not matter.
+///
+/// A box longer than what is left counts as the file running out only for the
+/// kinds named here. Any other kind may not be a box at all (a trailer, or a
+/// layout this cannot follow), so the decoder judges it.
 fn heif_cut_short(bytes: &[u8]) -> bool {
     let mut rest = bytes;
     let mut meta = None;
-    let mut movie = false;
-    while let Some(next) = iso_box(rest) {
+    // A description other than `meta`.
+    let mut other = false;
+    let ran_out = loop {
+        let Some(next) = iso_box(rest) else {
+            // Nothing left, or not even a whole box header. Otherwise these
+            // bytes are not a box.
+            break rest.len() < 8 || (rest.len() < 16 && rest.starts_with(&[0, 0, 0, 1]));
+        };
         let Some(body) = next.body else {
-            if matches!(&next.kind, b"ftyp" | b"meta" | b"moov" | b"moof" | b"mdat") {
+            if matches!(
+                &next.kind,
+                b"ftyp" | b"meta" | b"moov" | b"moof" | b"mdat" | b"mini"
+            ) {
                 return true;
             }
-            break;
+            // Padding and vendor boxes may stand before `meta`.
+            break matches!(&next.kind, b"free" | b"skip" | b"uuid");
         };
         match &next.kind {
             b"meta" => meta = Some(body),
-            b"moov" => movie = true,
+            b"moov" | b"mini" => other = true,
             _ => {}
         }
         rest = next.rest;
-    }
+    };
     match meta {
         Some(meta) => items_past_end(meta, bytes.len() as u64) == Some(true),
-        None => !movie,
+        None => ran_out && !other,
     }
 }
 
