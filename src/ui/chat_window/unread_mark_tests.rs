@@ -18,8 +18,12 @@ fn mark(h: &Harness, cx: &mut TestAppContext, window: AnyWindowHandle, chat: Cha
             r#"{{"@type":"updateChatIsMarkedAsUnread","chat_id":{},"is_marked_as_unread":{marked}}}"#,
             chat.0
         );
+        let session = app.demo_session.as_mut().expect("demo");
+        app.demo_ui
+            .seq
+            .store(session.last_seq, std::sync::atomic::Ordering::SeqCst);
         let owned = copy_and_parse(&json, &app.demo_ui.seq, &sink).expect("parses");
-        app.demo_session.as_mut().expect("demo").apply(owned);
+        session.apply(owned);
         cx.notify();
     });
     let _ = cx.update_window(window, |_, window, cx| window.render_frame(cx));
@@ -48,6 +52,7 @@ fn the_open_chat_stays_for_another_chats_mark_and_for_a_removed_one(cx: &mut Tes
     let h = new_app(cx);
     mark(&h, cx, h.main, OTHER, true);
     mark(&h, cx, h.main, OPEN, false);
+    assert!(marked(&h, cx, OTHER), "the update landed");
     assert_eq!(h.open_chat(cx), Some(OPEN));
 }
 

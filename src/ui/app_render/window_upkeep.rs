@@ -34,6 +34,8 @@ impl QuillApp {
         // The reply bar's message, when it is not in memory: each window's
         // own bar (the driver asks once per message).
         self.fetch_missing_reply_target();
+        // A chat marked as unread while this window showed it.
+        self.leave_chat_marked_unread(window, cx);
         // What was open for a chat the view no longer shows goes.
         self.sync_chat_ui(cx);
         // A menu whose message or chat is gone closes with it.
@@ -387,5 +389,23 @@ impl QuillApp {
         };
         self.set_composer_markup(&text, window, cx);
         self.set_note(note);
+    }
+
+    /// Leave a chat that was just marked as unread, so the mark stays: the
+    /// main window shows no chat, a chat window closes (Telegram Desktop
+    /// `HistoryWidget::closeCurrent`).
+    fn leave_chat_marked_unread(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let session = match self.live.as_mut() {
+            Some(live) => Some(&mut live.driver.session),
+            None => self.demo_session.as_deref_mut(),
+        };
+        if !session.is_some_and(|session| session.take_marked_while_shown()) {
+            return;
+        }
+        if self.windows.scope.is_some() {
+            window.defer(cx, |window, _| window.remove_window());
+        } else {
+            self.leave_open_chat(window, cx);
+        }
     }
 }

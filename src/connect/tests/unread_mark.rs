@@ -149,3 +149,22 @@ fn opening_a_marked_chat_views_it() {
     f.new_message(11);
     assert!(f.views() > before);
 }
+
+/// A forum's row never shows the chat's own mark, and an open topic is not
+/// the chat's history: neither is left.
+#[test]
+fn a_forum_and_its_open_topic_are_not_left() {
+    for topic in [false, true] {
+        let mut f = Fixture::open();
+        f.ingest(r#"{"@type":"updateNewChat","chat":{"id":16,"title":"F","type":{"@type":"chatTypeSupergroup","supergroup_id":16,"is_channel":false},"unread_count":0}}"#);
+        f.ingest(r#"{"@type":"updateSupergroup","supergroup":{"@type":"supergroup","id":16,"is_forum":true}}"#);
+        f.driver.select_chat(ChatId(16)).unwrap();
+        if topic {
+            f.driver.select_topic(3).unwrap();
+        }
+        f.ingest(
+            r#"{"@type":"updateChatIsMarkedAsUnread","chat_id":16,"is_marked_as_unread":true}"#,
+        );
+        assert!(!f.driver.session.take_marked_while_shown(), "topic {topic}");
+    }
+}

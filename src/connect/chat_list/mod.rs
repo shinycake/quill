@@ -254,7 +254,7 @@ impl<S: JsonSender> ConnectDriver<S> {
                 previous: chat.is_marked_as_unread,
                 shown: marked,
             };
-            chat.is_marked_as_unread = marked;
+            self.session.set_chat_marked_as_unread(chat_id, marked);
             if let Some(pending) = self.session.requests.pending_mut(extra) {
                 pending.rollback = Some(rollback);
             }
