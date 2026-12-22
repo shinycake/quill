@@ -26,8 +26,12 @@ fn wrong_cuts(name: &str) -> Vec<String> {
     let decode = |bytes: &[u8]| decode_image(bytes, None, DecodeSize::FULL);
     let whole = match decode(&bytes) {
         Ok(image) => Some(image),
-        Err(DecodeError::Unsupported) if !cfg!(target_os = "macos") => None,
-        Err(err) => panic!("{name}: whole file: {err}"),
+        // Only macOS promises to read all of these: elsewhere it is up to
+        // the system's codecs (a libheif may fail on the tiled picture).
+        Err(err) => {
+            assert!(!cfg!(target_os = "macos"), "{name}: whole file: {err}");
+            None
+        }
     };
     cuts(bytes.len())
         .into_iter()
