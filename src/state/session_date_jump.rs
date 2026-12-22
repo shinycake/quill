@@ -323,7 +323,7 @@ impl Session {
                 chat_id,
                 mode,
             });
-        let need = self.begin_jump(message_id, then);
+        let need = self.begin_jump(message_id, then, JumpOrigin::View);
         if need == ChatSearchJumpNeed::AlreadyReady
             && let JumpLanding::Date { chat_id, mode } = then
         {

@@ -449,6 +449,11 @@ impl Session {
         {
             self.finish_history_around(pending, seq);
         }
+        if let Some(pending) = pending
+            && pending.purpose == RequestPurpose::Messages(MessagesPurpose::LocateJump)
+        {
+            self.fail_jump_request(pending.id);
+        }
         // A failed share box search ends that half with nothing found, as
         // "Add People" does, so the box says "No matching chats" instead of
         // "Searching..." for good. Only the current search's requests count.

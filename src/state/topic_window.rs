@@ -113,6 +113,20 @@ impl TopicHistory {
     /// the window was replaced.
     #[must_use]
     fn note_live(&mut self, row: HistoryMessage) -> bool {
+        // An old message that reached the chat's own history (a page of it,
+        // its pinned list) would sit apart from this window across a gap,
+        // and a jump to it would land there.
+        if !is_local(&row)
+            && !self.loaded_complete()
+            && !self.messages.contains_key(&row.id.0)
+            && self
+                .messages
+                .keys()
+                .find(|id| **id > 0)
+                .is_some_and(|oldest| row.id.0 < *oldest)
+        {
+            return false;
+        }
         let mut replaced = false;
         if self.has_newer() {
             if is_local(&row) {
@@ -323,7 +337,31 @@ impl Session {
         self.forget_topic_pages(chat_id, topic, ends);
     }
 
+    /// The page around a jump's target in the topic is on the way.
+    pub fn topic_around_in_flight(&self, chat_id: ChatId, topic: i32) -> bool {
+        !self.topic_around_ids(chat_id, topic).is_empty()
+    }
+
+    fn topic_around_ids(&self, chat_id: ChatId, topic: i32) -> Vec<RequestId> {
+        let purpose = RequestPurpose::Threads(ThreadsPurpose::GetViewAround);
+        self.requests
+            .ids_for_chat(&[purpose], chat_id)
+            .into_iter()
+            .filter(|id| self.requests.get(*id).and_then(|p| p.forum_topic_id()) == Some(topic))
+            .collect()
+    }
+
     fn forget_topic_pages(&mut self, chat_id: ChatId, topic: i32, ends: &[WindowEnd]) {
+        // The window a jump was loading into is replaced: the jump ends.
+        for id in self.topic_around_ids(chat_id, topic) {
+            drop(self.requests.take(id));
+            if matches!(
+                self.search.chat_search.jump,
+                ChatSearchJump::Loading { request, .. } if request == id
+            ) {
+                self.search.chat_search.jump = ChatSearchJump::None;
+            }
+        }
         for id in self.topic_page_ids(chat_id, topic, ends) {
             drop(self.requests.take(RequestId(id)));
         }

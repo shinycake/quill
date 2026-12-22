@@ -30,6 +30,8 @@ pub enum MessagesPurpose {
     /// The corner "@" / heart button: `searchChatMessages` with
     /// `searchMessagesFilterUnreadMention` / `…UnreadReaction`; the oldest
     /// hit becomes the jump target (`Session::accept_unread_jump`).
+    /// `getMessage` for a jump whose target's topic is not known.
+    LocateJump,
     JumpToUnread {
         kind: UnreadJumpKind,
     },
@@ -293,6 +295,7 @@ pub enum MessagesPurpose {
 }
 
 flat_purposes!(Messages(MessagesPurpose) {
+    LocateJump,
     GetHistory,
     SendMessage,
     SendMessageAlbum,

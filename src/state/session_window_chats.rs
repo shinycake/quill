@@ -228,6 +228,8 @@ fn lands_in_view(purpose: RequestPurpose) -> bool {
             | RequestPurpose::GetChatMessageByDate
             | RequestPurpose::Search(SearchPurpose::GetChatMessageCalendar)
             | RequestPurpose::GetHistoryAround
+            | RequestPurpose::Messages(MessagesPurpose::LocateJump)
+            | RequestPurpose::Threads(ThreadsPurpose::GetViewAround)
             | RequestPurpose::GetSharedMedia { .. }
             | RequestPurpose::Media(MediaPurpose::GetSharedMediaMore { .. })
             | RequestPurpose::Media(MediaPurpose::GetProfileGifts { .. })

@@ -1,0 +1,440 @@
+//! "Go To Message" in a forum, the way the reporter of issue 1689 does it,
+//! through the real window over a live driver whose `tdjson` only records.
+//! A small server answers what the app sends. Needs the `demo-capture`
+//! feature for gpui-kit's test support.
+use crate::ui::app::QuillApp;
+use crate::ui::shell::QuillShell;
+use gpui_kit::component::Root;
+use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext, px, size};
+use quill::connect::{LiveConnect, prepare_connect};
+use quill::credentials::TelegramCredentials;
+use quill::diagnostics::{DiagnosticSink, MemorySink};
+use quill::ids::{AccountKey, ChatId, FileId, MessageId};
+use quill::platform::MemorySecretStore;
+use quill::state::SharedMediaTab;
+use quill::telegram::client::copy_and_parse;
+use serde_json::{Value, json};
+use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
+
+pub(crate) const FORUM: ChatId = ChatId(-1_000_016);
+/// "Photos": a photo, a GIF, a photo, then 110 texts.
+pub(crate) const PHOTOS: i32 = 3;
+pub(crate) const TALK: i32 = 7;
+pub(crate) const OLD_PHOTO: i64 = 1_001;
+
+fn topic_of(id: i64) -> i32 {
+    if id < 2_000 { PHOTOS } else { TALK }
+}
+
+fn all_ids() -> Vec<i64> {
+    (1_001..1_114).chain(2_000..2_060).collect()
+}
+
+fn file(id: i64) -> Value {
+    json!({"@type": "file", "id": id, "size": 24, "expected_size": 24,
+        "local": {"@type": "localFile", "path": "", "can_be_downloaded": true,
+            "is_downloading_active": false, "is_downloading_completed": false},
+        "remote": {"@type": "remoteFile", "id": "", "unique_id": format!("u{id}")}})
+}
+
+fn content(id: i64) -> Value {
+    let caption = json!({"@type": "formattedText", "text": "", "entities": []});
+    match id {
+        1_001 | 1_003 => json!({"@type": "messagePhoto", "caption": caption,
+            "has_spoiler": false, "is_secret": false,
+            "photo": {"@type": "photo", "sizes": [{"@type": "photoSize", "type": "x",
+                "width": 800, "height": 600, "photo": file(id)}]}}),
+        1_002 => json!({"@type": "messageAnimation", "caption": caption,
+            "has_spoiler": false, "is_secret": false,
+            "animation": {"@type": "animation", "duration": 2, "width": 320, "height": 240,
+                "file_name": "g.mp4", "mime_type": "video/mp4", "animation": file(id)}}),
+        _ => json!({"@type": "messageText", "text":
+            {"@type": "formattedText", "text": format!("message {id}"), "entities": []}}),
+    }
+}
+
+fn message(id: i64) -> Value {
+    json!({"@type": "message", "id": id, "chat_id": FORUM.0, "is_outgoing": false,
+        "date": 1_790_000_000 + id,
+        "sender_id": {"@type": "messageSenderUser", "user_id": 81},
+        "topic_id": {"@type": "messageTopicForum", "forum_topic_id": topic_of(id)},
+        "content": content(id)})
+}
+
+/// TDLib's window: newest first, `offset` rows newer than `from`.
+fn page(mut ids: Vec<i64>, from: i64, offset: i64, limit: i64) -> Vec<i64> {
+    ids.sort_unstable_by(|a, b| b.cmp(a));
+    let start = if from == 0 {
+        0
+    } else {
+        let at = ids.iter().position(|id| *id <= from).unwrap_or(ids.len());
+        (at as i64 + offset).max(0) as usize
+    };
+    ids.into_iter().skip(start).take(limit as usize).collect()
+}
+
+fn topic(id: i32, name: &str) -> Value {
+    json!({"@type": "forumTopic", "info": {"@type": "forumTopicInfo", "chat_id": FORUM.0,
+        "forum_topic_id": id, "name": name,
+        "icon": {"@type": "forumTopicIcon", "color": 16766590, "custom_emoji_id": "0"},
+        "is_general": false, "is_closed": false, "is_hidden": false},
+        "order": id.to_string(), "is_pinned": false, "unread_count": 0,
+        "last_read_inbox_message_id": 0,
+        "notification_settings": {"@type": "chatNotificationSettings",
+            "use_default_mute_for": true, "mute_for": 0}})
+}
+
+pub(crate) struct Forum {
+    pub(crate) app: Entity<QuillApp>,
+    pub(crate) vcx: VisualTestContext,
+    answers: std::sync::mpsc::Sender<quill::telegram::client::OwnedEnvelope>,
+    seq: AtomicU64,
+    sink: Arc<dyn DiagnosticSink>,
+    served: usize,
+    dir: std::path::PathBuf,
+}
+
+impl Drop for Forum {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+impl Forum {
+    /// The app signed in with the forum in its chat list, on no chat.
+    pub(crate) fn new(cx: &mut TestAppContext) -> Self {
+        cx.update(gpui_kit::init);
+        cx.update(crate::ui::keybindings::bind_keys);
+        let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let slot_in = slot.clone();
+        let demo = crate::ui::screenshot_demo::ScreenshotDemo::named("ready-chats");
+        let handle = cx.open_window(size(px(1500.), px(800.)), move |window, cx| {
+            let view = cx.new(|cx| QuillApp::new_with_demo(window, cx, None, Some(demo)));
+            *slot_in.borrow_mut() = Some(view.clone());
+            let shell = cx.new(|_| QuillShell::new(view));
+            Root::new(shell, window, cx)
+        });
+        let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
+        let mut vcx = VisualTestContext::from_window(handle.into(), cx);
+        // The reporter looks at the window: an inactive one redraws late.
+        vcx.update(|window, _| window.activate_window());
+        vcx.run_until_parked();
+        let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
+        let dir = quill::scratch::unique_dir("quill-topic-jump");
+        let credentials = TelegramCredentials {
+            api_id: 99,
+            api_hash: "unit-test-hash-not-for-network".into(),
+        };
+        let prepared = prepare_connect(
+            &dir,
+            AccountKey::primary(),
+            &MemorySecretStore::new(),
+            &credentials,
+        )
+        .expect("prepare");
+        let (live, answers) = LiveConnect::stub(credentials, prepared, sink.clone()).expect("stub");
+        let mut forum = Self {
+            app,
+            vcx,
+            answers,
+            seq: AtomicU64::new(0),
+            sink,
+            served: 0,
+            dir,
+        };
+        forum.app.update(&mut forum.vcx, |app, cx| {
+            app.demo_session = None;
+            app.live = Some(live);
+            cx.notify();
+        });
+        forum.take(json!({"@type": "updateAuthorizationState",
+            "authorization_state": {"@type": "authorizationStateReady"}}));
+        forum.take(
+            json!({"@type": "updateSupergroup", "supergroup": {"@type": "supergroup",
+            "id": 16, "is_forum": true,
+            "status": {"@type": "chatMemberStatusMember"}}}),
+        );
+        forum.take(
+            json!({"@type": "updateNewChat", "chat": {"@type": "chat", "id": FORUM.0,
+            "title": "Forum", "view_as_topics": true, "unread_count": 0,
+            "type": {"@type": "chatTypeSupergroup", "supergroup_id": 16, "is_channel": false},
+            "positions": [{"@type": "chatPosition", "list": {"@type": "chatListMain"},
+                "order": "9", "is_pinned": false}]}}),
+        );
+        forum.serve();
+        forum
+    }
+
+    /// `value` arrives from TDLib and the app's own pump takes it in. What
+    /// it draws again afterwards is the app's decision: nothing here
+    /// notifies or renders, so a missing redraw fails the test.
+    pub(crate) fn take(&mut self, value: Value) {
+        let parsed =
+            copy_and_parse(&value.to_string(), &self.seq, &self.sink).expect("a parsed answer");
+        self.answers.send(parsed).expect("the app holds the bridge");
+        self.app.update(&mut self.vcx, |app, cx| {
+            app.poll_pass(cx);
+        });
+    }
+
+    pub(crate) fn sent(&mut self) -> Vec<Value> {
+        self.app.read_with(&self.vcx, |app, _| {
+            app.live
+                .as_ref()
+                .map(|live| live.stub_sent())
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|raw| serde_json::from_str(raw).ok())
+                .collect()
+        })
+    }
+
+    /// Let the app's own invalidations draw (GPUI's test platform draws a
+    /// window that was notified, and no other).
+    fn frames(&mut self) {
+        for _ in 0..4 {
+            self.vcx.run_until_parked();
+        }
+    }
+
+    /// Draw, answer what the app asked, and again until it asks nothing.
+    pub(crate) fn serve(&mut self) {
+        for _ in 0..40 {
+            self.frames();
+            let sent = self.sent();
+            if sent.len() == self.served {
+                return;
+            }
+            for ask in sent.iter().skip(self.served) {
+                if let Some(mut answer) = answer(ask) {
+                    answer["@extra"] = ask["@extra"].clone();
+                    self.take(answer);
+                }
+            }
+            self.served = sent.len();
+        }
+        let last: Vec<String> = self
+            .sent()
+            .iter()
+            .rev()
+            .take(8)
+            .map(|ask| ask.to_string().chars().take(170).collect())
+            .collect();
+        panic!("the app never stopped asking: {last:#?}");
+    }
+
+    pub(crate) fn update<R>(
+        &mut self,
+        f: impl FnOnce(&mut QuillApp, &mut gpui_kit::Window, &mut gpui_kit::Context<QuillApp>) -> R,
+    ) -> R {
+        let out = self.app.update_in(&mut self.vcx, f);
+        self.serve();
+        out
+    }
+
+    pub(crate) fn open_forum(&mut self) {
+        self.update(|app, window, cx| app.select_listed_chat(FORUM, window, cx));
+    }
+
+    pub(crate) fn open_topic(&mut self, topic: i32) {
+        self.update(|app, _, cx| app.select_topic_ui(topic, cx));
+    }
+
+    /// Group info, then its shared media on `tab`.
+    pub(crate) fn open_group_media(&mut self, tab: SharedMediaTab) {
+        self.update(|app, window, cx| {
+            let target = app
+                .session()
+                .and_then(|s| s.chat_info_target(FORUM))
+                .expect("group info");
+            app.open_info_panel_target(target, window, cx);
+            app.open_shared_media_tab(tab, cx);
+        });
+    }
+
+    /// The open view shows message `id` of `topic`, on screen and
+    /// highlighted.
+    pub(crate) fn assert_shows(&mut self, topic: i32, id: i64) {
+        self.serve();
+        let (chat, shown, rows, row, top, highlighted) =
+            self.app.read_with(&self.vcx, |app, cx| {
+                let session = app.session().expect("session");
+                (
+                    session.open_chat_id(),
+                    session.open_forum_topic(),
+                    app.history.rows.len(),
+                    app.history
+                        .rows
+                        .iter()
+                        .position(|row| row.contains(MessageId(id))),
+                    app.history
+                        .scroller
+                        .read(cx)
+                        .visible_scroll_top()
+                        .map(|top| top.item_ix),
+                    app.history.highlight_fade.get().is_some(),
+                )
+            });
+        let jump = self.app.read_with(&self.vcx, |app, _| {
+            format!("{:?}", app.session().map(|s| s.search.chat_search.jump))
+        });
+        eprintln!("JUMP {jump}");
+        assert_eq!(chat, Some(FORUM), "the chat");
+        assert_eq!(shown, Some(topic), "the topic");
+        let row = row.unwrap_or_else(|| panic!("message {id} is not in the {rows} rows"));
+        let top = top.expect("a scroll position");
+        assert!(
+            (top..top + 12).contains(&row),
+            "message {id} is row {row} of {rows}, the view starts at row {top}"
+        );
+        assert!(highlighted, "highlighted");
+    }
+}
+
+/// What TDLib would answer `ask`, or nothing.
+fn answer(ask: &Value) -> Option<Value> {
+    let number = |key: &str| ask[key].as_i64().unwrap_or(0);
+    let (from, offset, limit) = (number("from_message_id"), number("offset"), number("limit"));
+    let topic_asked = ask["topic_id"]["forum_topic_id"]
+        .as_i64()
+        .or_else(|| ask["forum_topic_id"].as_i64());
+    let of_topic = || -> Vec<i64> {
+        all_ids()
+            .into_iter()
+            .filter(|id| topic_asked.is_none_or(|t| i64::from(topic_of(*id)) == t))
+            .collect()
+    };
+    let rows = |ids: Vec<i64>| -> Vec<Value> { ids.into_iter().map(message).collect() };
+    // `next_from_message_id` 0 once nothing older is left, as TDLib says
+    // the end.
+    let found = |ids: Vec<i64>, oldest: i64| {
+        let next = ids.last().copied().filter(|id| *id > oldest).unwrap_or(0);
+        json!({"@type": "foundChatMessages", "total_count": ids.len(),
+            "messages": rows(ids), "next_from_message_id": next})
+    };
+    let history = |ids: Vec<i64>| json!({"@type": "messages", "total_count": ids.len(), "messages": rows(ids)});
+    Some(match ask["@type"].as_str()? {
+        "getForumTopics" => json!({"@type": "forumTopics", "total_count": 2,
+            "topics": [topic(PHOTOS, "Photos"), topic(TALK, "Talk")],
+            "next_offset_date": 0, "next_offset_message_id": 0, "next_offset_forum_topic_id": 0}),
+        "getMessage" => message(number("message_id")),
+        "getChatHistory" => history(page(all_ids(), from, offset, limit)),
+        "getForumTopicHistory" => history(page(of_topic(), from, offset, limit)),
+        "searchChatMessages" => {
+            let filter = ask["filter"]["@type"].as_str().unwrap_or_default();
+            let ids = match filter {
+                "searchMessagesFilterPinned" => vec![OLD_PHOTO],
+                "searchMessagesFilterPhotoAndVideo" | "searchMessagesFilterPhoto" => {
+                    vec![1_001, 1_003]
+                }
+                "searchMessagesFilterAnimation" => vec![1_002],
+                "" => of_topic(),
+                _ => Vec::new(),
+            };
+            let oldest = ids.iter().copied().min().unwrap_or(0);
+            // A search page continues below `from_message_id`.
+            let older = ids
+                .into_iter()
+                .filter(|id| from == 0 || *id < from)
+                .collect();
+            found(page(older, 0, 0, limit.max(1)), oldest)
+        }
+        _ => return None,
+    })
+}
+
+fn go_to_from_gallery(forum: &mut Forum, tab: SharedMediaTab, id: i64) {
+    forum.open_group_media(tab);
+    forum.update(|app, window, cx| {
+        app.shared_media_menu_action(
+            quill::state::MediaMenuItem::GoToMessage,
+            MessageId(id),
+            FileId(id as i32),
+            window,
+            cx,
+        )
+    });
+}
+
+#[gpui_kit::test]
+fn gallery_go_to_message_scrolls_the_open_topic_to_an_old_photo(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.open_forum();
+    forum.open_topic(PHOTOS);
+    go_to_from_gallery(&mut forum, SharedMediaTab::Media, OLD_PHOTO);
+    forum.assert_shows(PHOTOS, OLD_PHOTO);
+}
+
+#[gpui_kit::test]
+fn gallery_go_to_message_opens_the_topic_from_the_topic_list(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.open_forum();
+    go_to_from_gallery(&mut forum, SharedMediaTab::Media, OLD_PHOTO);
+    forum.assert_shows(PHOTOS, OLD_PHOTO);
+}
+
+#[gpui_kit::test]
+fn gallery_go_to_message_opens_another_topic(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.open_forum();
+    forum.open_topic(TALK);
+    go_to_from_gallery(&mut forum, SharedMediaTab::Gifs, 1_002);
+    forum.assert_shows(PHOTOS, 1_002);
+}
+
+/// Open the old photo, then "Show in chat" in the viewer.
+#[gpui_kit::test]
+fn viewer_show_in_chat_scrolls_the_open_topic_to_the_photo(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.open_forum();
+    forum.open_topic(PHOTOS);
+    forum.open_group_media(SharedMediaTab::Media);
+    forum.update(|app, _, cx| assert!(app.open_shared_media_viewer(MessageId(OLD_PHOTO), cx)));
+    forum.update(|app, window, cx| app.show_viewer_in_chat(window, cx));
+    forum.assert_shows(PHOTOS, OLD_PHOTO);
+}
+
+/// The target's topic is loaded already, so nothing is asked and no answer
+/// comes: the switch itself has to draw the view.
+#[gpui_kit::test]
+fn go_to_a_loaded_message_of_another_topic_draws_it_with_no_answer(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.open_forum();
+    forum.open_topic(PHOTOS);
+    forum.open_topic(TALK);
+    let asked = forum.sent().len();
+    forum.update(|app, window, cx| app.go_to_message_in(FORUM, MessageId(1_100), window, cx));
+    let new: Vec<String> = forum
+        .sent()
+        .iter()
+        .skip(asked)
+        .filter_map(|ask| ask["@type"].as_str().map(str::to_string))
+        .filter(|kind| kind.starts_with("get") && kind != "getMessageLink")
+        .collect();
+    forum.assert_shows(PHOTOS, 1_100);
+    assert!(new.is_empty(), "nothing had to be asked: {new:?}");
+}
+
+/// The pinned bar worked before (on a row spliced across a gap): it still
+/// does, on a loaded window around the message.
+#[gpui_kit::test]
+fn the_pinned_bar_still_jumps_to_an_old_photo(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.open_forum();
+    forum.open_topic(PHOTOS);
+    forum.update(|app, _, cx| app.jump_to_pinned_message(MessageId(OLD_PHOTO), cx));
+    forum.assert_shows(PHOTOS, OLD_PHOTO);
+    let gap = forum.app.read_with(&forum.vcx, |app, _| {
+        let session = app.session().expect("session");
+        let history = session
+            .threads
+            .topic_histories
+            .get(&(FORUM.0, PHOTOS))
+            .expect("topic rows");
+        let ids: Vec<i64> = history.messages.keys().copied().collect();
+        ids.windows(2)
+            .any(|pair| matches!(pair, [a, b] if b - a > 1))
+    });
+    assert!(!gap, "the window is one run of the topic");
+}

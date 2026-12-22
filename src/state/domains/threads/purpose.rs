@@ -17,6 +17,8 @@ pub enum ThreadsPurpose {
     /// stops short of the topic's latest (`TopicHistory::has_newer`).
     /// Correlated like `GetTopicHistory`.
     GetTopicHistoryNewer,
+    /// The page around a jump's target in a topic or thread.
+    GetViewAround,
     /// Slice G2: forum topic management (schema 1.8.67, lines
     /// 12665/12674/12713/12725/12736/12718). `createForumTopic`
     /// answers `forumTopicInfo`; the rest answer `ok`. The topic list is
@@ -137,6 +139,7 @@ flat_purposes!(Threads(ThreadsPurpose) {
     GetForumTopics,
     GetTopicHistory,
     GetTopicHistoryNewer,
+    GetViewAround,
     CreateForumTopic,
     StartBotThread,
     ToggleGeneralForumTopicHidden,

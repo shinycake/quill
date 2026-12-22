@@ -354,8 +354,9 @@ impl QuillApp {
         // A new jump (search hit, reply, pinned message) restarts the
         // highlight fade, even onto the message highlighted before.
         match (highlight_id, jump_serial) {
-            (Some(_), serial)
-                if self.history.highlight_fade.get().map(|h| h.serial) != Some(serial) =>
+            (Some(id), serial)
+                if self.history.highlight_fade.get().map(|h| h.serial) != Some(serial)
+                    && self.history.rows.iter().any(|row| row.contains(id)) =>
             {
                 self.history
                     .highlight_fade
@@ -967,9 +968,15 @@ impl QuillApp {
         if jump == self.history.anchor.landed() {
             return;
         }
-        self.history.anchor.set_landed(jump);
-        if let Some((_, target)) = jump {
-            self.start_landing(super::landing::LandingGoal::Message(target), cx);
+        // A jump counts as landed once a row holds its message: the rows of
+        // a topic or thread it opened may still be on their way.
+        match jump {
+            Some((_, target)) => {
+                if self.start_landing(super::landing::LandingGoal::Message(target), cx) {
+                    self.history.anchor.set_landed(jump);
+                }
+            }
+            None => self.history.anchor.set_landed(None),
         }
     }
 }
