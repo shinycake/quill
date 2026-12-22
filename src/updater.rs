@@ -409,7 +409,7 @@ pub fn check_latest_release() -> UpdateState {
 // Fetching is part of the UI build only.
 #[cfg_attr(not(feature = "ui"), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Fetch {
+pub enum Fetch {
     Unreachable,
     Unreadable,
 }

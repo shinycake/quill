@@ -90,19 +90,19 @@ impl Fetched {
     }
 }
 
+/// What a request for a page of the list got: status and body.
+pub type Answer = Result<(u16, Vec<u8>), Fetch>;
+
 #[cfg(feature = "ui")]
-/// The newest releases (`RELEASES_API_URL`, or the update fixture's
-/// `releases.json`). Blocking and bounded; run it off the UI thread.
-pub fn fetch() -> Result<Fetched, NotesError> {
-    collect(fetch_release_json)
+/// One page of the releases list (`RELEASES_API_URL`, or the update
+/// fixture's `releases.json`). Blocking and bounded; run it off the UI thread.
+pub fn request(url: &str) -> Answer {
+    fetch_release_json(url)
 }
 
 /// The notes from the answers `get` has for the list's pages, asking for
 /// the next only after a full one.
-#[cfg_attr(not(feature = "ui"), allow(dead_code))]
-fn collect(
-    mut get: impl FnMut(&str) -> Result<(u16, Vec<u8>), Fetch>,
-) -> Result<Fetched, NotesError> {
+pub fn collect(mut get: impl FnMut(&str) -> Answer) -> Result<Fetched, NotesError> {
     let mut listed = Vec::new();
     for page in 1..=PAGES {
         let url = format!("{RELEASES_API_URL}?per_page={PER_PAGE}&page={page}");

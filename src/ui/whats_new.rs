@@ -14,7 +14,7 @@ use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use quill::lang::{keys, tr, tr_with};
-use quill::release_notes::{Fetched, NotesError, ReleaseNote, Standing};
+use quill::release_notes::{Answer, Fetched, NotesError, ReleaseNote, Standing};
 use std::rc::Rc;
 
 #[cfg(feature = "demo-capture")]
@@ -55,10 +55,24 @@ enum WhatsNewWindow {
     Open(AnyWindowHandle),
 }
 
-#[derive(Default)]
+/// Asks for one page of the release list.
+pub(crate) type Source = std::sync::Arc<dyn Fn(&str) -> Answer + Send + Sync>;
+
 pub(crate) struct WhatsNewUi {
     window: WhatsNewWindow,
     pub(crate) notes: Notes,
+    /// GitHub; tests put their own here.
+    pub(crate) source: Source,
+}
+
+impl Default for WhatsNewUi {
+    fn default() -> Self {
+        Self {
+            window: WhatsNewWindow::default(),
+            notes: Notes::default(),
+            source: std::sync::Arc::new(quill::release_notes::request),
+        }
+    }
 }
 
 impl QuillApp {
@@ -108,9 +122,10 @@ impl QuillApp {
             Notes::Loading { stale, .. } => stale,
             Notes::Idle | Notes::Failed(_) => None,
         };
+        let source = self.preferences.whats_new.source.clone();
         let fetch = cx
             .background_executor()
-            .spawn(async move { quill::release_notes::fetch() });
+            .spawn(async move { quill::release_notes::collect(|url| source(url)) });
         let task = cx.spawn(async move |this, cx| {
             let result = fetch.await;
             let _ = this.update(cx, |app, cx| app.finish_release_notes(result, cx));
