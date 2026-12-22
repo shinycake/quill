@@ -38,7 +38,7 @@ impl<S: JsonSender> ConnectDriver<S> {
             EnvelopePayload::ChatList(ChatListPayload::UpdateChatPosition(position)) => {
                 Some(position.chat_id)
             }
-            // TDLib sends these instead of `updateChatPosition` (schema
+            // TDLib may send these instead of `updateChatPosition` (schema
             // `updateChatPosition`).
             EnvelopePayload::ChatList(ChatListPayload::UpdateChatLastMessage {
                 chat_id, ..

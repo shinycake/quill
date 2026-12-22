@@ -153,6 +153,27 @@ impl Session {
         }
     }
 
+    /// Before `status` is recorded: the account just became a member, so a
+    /// topic list TDLib refused it before is owed again. Only the change asks:
+    /// a list refused to a member waits, like any failed one.
+    pub(crate) fn note_supergroup_joined(
+        &mut self,
+        supergroup_id: i64,
+        status: ChannelMemberStatus,
+    ) {
+        let was_joined = self
+            .groups
+            .supergroup_member_status
+            .get(&supergroup_id)
+            .is_some_and(|before| before.is_joined());
+        if was_joined || !status.is_joined() {
+            return;
+        }
+        if let Some(chat_id) = self.supergroup_chat_mut(supergroup_id).map(|chat| chat.id) {
+            self.threads.forum_topics.clear_failure(chat_id.0);
+        }
+    }
+
     /// Parity slice: cache the first active username for a supergroup
     /// (`updateSupergroup` / `getSupergroup` response). An empty username is
     /// stored as an empty sentinel (not removed) so `maybe_fetch_supergroup_profile`

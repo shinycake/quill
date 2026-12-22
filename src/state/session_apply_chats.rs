@@ -302,6 +302,7 @@ impl Session {
     ) {
         self.set_supergroup_forum(supergroup_id, is_forum);
         self.set_supergroup_username(supergroup_id, username);
+        self.note_supergroup_joined(supergroup_id, status);
         // Phase A1: own member status drives the slow-mode bypass.
         self.groups
             .supergroup_member_status

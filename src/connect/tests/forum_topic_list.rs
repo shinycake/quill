@@ -74,7 +74,7 @@ impl Fixture {
     }
 
     /// The chat enters the main list by way of `update`: `updateChatPosition`
-    /// or one of the updates TDLib sends instead of it (schema
+    /// or one of the updates TDLib may send instead of it (schema
     /// `updateChatPosition`).
     fn listed_by(&mut self, update: &str) {
         let position = r#"{"@type":"chatPosition","list":{"@type":"chatListMain"},"order":"5","is_pinned":false}"#;
@@ -180,4 +180,63 @@ fn a_group_without_topics_asks_for_none() {
     f.driver.select_chat(ChatId(CHAT)).unwrap();
     f.supergroup(false);
     assert_eq!(f.topic_requests(), 0);
+}
+
+impl Fixture {
+    fn membership(&mut self, status: &str) {
+        self.ingest(&format!(
+            r#"{{"@type":"updateSupergroup","supergroup":{{"@type":"supergroup","id":16,"is_forum":true,"status":{{"@type":"{status}"}}}}}}"#
+        ));
+    }
+
+    /// A forum not joined yet, open on screen, whose topic list TDLib
+    /// refused.
+    fn refused_preview() -> Self {
+        let mut f = Self::new();
+        f.membership("chatMemberStatusLeft");
+        f.new_chat();
+        f.driver.select_chat(ChatId(CHAT)).unwrap();
+        assert_eq!(f.topic_requests(), 1);
+        f.refuse_topics();
+        f
+    }
+
+    fn refuse_topics(&mut self) {
+        let extra = self.sent("getForumTopics").last().unwrap()["@extra"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        self.ingest(&format!(
+            r#"{{"@type":"error","@extra":"{extra}","code":400,"message":"CHANNEL_PRIVATE"}}"#
+        ));
+    }
+}
+
+#[test]
+fn a_refused_topic_list_is_asked_for_again_on_joining() {
+    let mut f = Fixture::refused_preview();
+    f.membership("chatMemberStatusMember");
+    assert_eq!(f.topic_requests(), 2);
+    // Once: a refusal to a member waits, like any failed list.
+    f.refuse_topics();
+    f.membership("chatMemberStatusMember");
+    f.listed_by("updateChatPosition");
+    assert_eq!(f.topic_requests(), 2);
+}
+
+#[test]
+fn a_refused_topic_list_is_not_asked_for_again_by_other_updates() {
+    let mut f = Fixture::refused_preview();
+    for update in [
+        "updateChatPosition",
+        "updateChatLastMessage",
+        "updateChatDraftMessage",
+    ] {
+        f.listed_by(update);
+    }
+    f.membership("chatMemberStatusLeft");
+    f.ingest(&format!(
+        r#"{{"@type":"updateNewMessage","message":{{"id":200,"chat_id":{CHAT},"topic_id":{{"@type":"messageTopicForum","forum_topic_id":3}},"content":{{"@type":"messageText","text":{{"@type":"formattedText","text":"m","entities":[]}}}}}}}}"#
+    ));
+    assert_eq!(f.topic_requests(), 1);
 }
