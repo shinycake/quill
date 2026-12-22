@@ -77,8 +77,8 @@ const LOGO_NIB = [712 / 1024, 850 / 1024];
 const LOGO_LEN = 458 / 1024;
 const LOGO_ANGLE = -42.97;
 
+// Any failure, now or in a later frame, ends with the full logo.
 function setupTitleQuill() {
-  window.quillWrite = true;
   const root = document.documentElement;
   const title = document.getElementById("hero-title");
   const pen = document.getElementById("quill-pen");
@@ -131,11 +131,18 @@ function setupTitleQuill() {
   };
 
   const start = performance.now() + 150;
+  function tick(clock) {
+    try {
+      step(clock);
+    } catch {
+      finish();
+    }
+  }
   function step(clock) {
     if (done) return;
     const now = clock - start;
     if (now >= RISE + FLIGHT) return finish();
-    requestAnimationFrame(step);
+    requestAnimationFrame(tick);
     if (now < 0) return;
 
     // The nib stays on or above the headline's top edge, and the feather
@@ -164,7 +171,13 @@ function setupTitleQuill() {
     if (e > 0.9 && !landed) land();
     if (e > 0.9) pen.style.opacity = String(Math.max(0, 1 - (e - 0.9) / 0.1));
   }
-  requestAnimationFrame(step);
+  requestAnimationFrame(tick);
 }
 
-setupTitleQuill();
+try {
+  setupTitleQuill();
+  window.quillWrite = true;
+} catch {
+  document.getElementById("quill-pen")?.remove();
+  document.documentElement.classList.remove("quill-awaiting");
+}

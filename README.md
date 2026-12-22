@@ -87,7 +87,7 @@ The machine was an Apple M1 Pro with 16 GB running macOS 27.0.1.
 - **Memory:** physical footprint from macOS `footprint`, which includes GPU memory. Each comparison uses the median of three runs per app. Measured on 8 October 2026 against Telegram Desktop 7.2.9.
 - **Launch:** the time until the window is on screen. A cold launch empties the file cache first. Measured on 18 October 2026 against Telegram Desktop 7.3.1.
 
-Windows and Linux haven't been measured yet. The [comparison page](https://shinycake.github.io/quill/quill-vs-telegram-desktop.html) also lists what Quill doesn't do yet.
+Windows and Linux haven't been measured yet. The [comparison page](https://shinycake.github.io/quill/quill-vs-telegram-desktop.html) also says where Telegram Desktop is ahead.
 
 ## Privacy
 

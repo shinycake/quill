@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Quill vs Telegram Desktop: memory, launch time and missing features</title>
-  <meta name="description" content="Quill compared with Telegram Desktop: memory and launch time measured on a Mac (Windows and Linux not measured yet), and what Quill still lacks.">
+  <title>Quill vs Telegram Desktop: memory and launch time compared</title>
+  <meta name="description" content="Quill compared with Telegram Desktop: memory and launch time measured on a Mac (Windows and Linux not measured yet), and where Telegram Desktop is ahead.">
   <link rel="canonical" href="https://shinycake.github.io/quill/quill-vs-telegram-desktop.html">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#0b0f17" media="(prefers-color-scheme: dark)">
@@ -12,8 +12,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Quill">
   <meta property="og:url" content="https://shinycake.github.io/quill/quill-vs-telegram-desktop.html">
-  <meta property="og:title" content="Quill vs Telegram Desktop: memory, launch time and missing features">
-  <meta property="og:description" content="Quill compared with Telegram Desktop: memory and launch time measured on a Mac (Windows and Linux not measured yet), and what Quill still lacks.">
+  <meta property="og:title" content="Quill vs Telegram Desktop: memory and launch time compared">
+  <meta property="og:description" content="Quill compared with Telegram Desktop: memory and launch time measured on a Mac (Windows and Linux not measured yet), and where Telegram Desktop is ahead.">
   <meta property="og:image" content="https://shinycake.github.io/quill/img/og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
@@ -31,8 +31,8 @@
   "@graph": [
     {
       "@type": "WebPage",
-      "name": "Quill vs Telegram Desktop: memory, launch time and missing features",
-      "description": "Quill compared with Telegram Desktop: memory and launch time measured on a Mac (Windows and Linux not measured yet), and what Quill still lacks.",
+      "name": "Quill vs Telegram Desktop: memory and launch time compared",
+      "description": "Quill compared with Telegram Desktop: memory and launch time measured on a Mac (Windows and Linux not measured yet), and where Telegram Desktop is ahead.",
       "url": "https://shinycake.github.io/quill/quill-vs-telegram-desktop.html",
       "about": {
         "@id": "https://shinycake.github.io/quill/#app"
@@ -90,7 +90,7 @@
     <p class="lede">Telegram Desktop is Telegram's official app. Quill is an unofficial, open-source client written from scratch in Rust. Both sign in to the same Telegram account.</p>
 
     <h2 id="choose">Which to use</h2>
-    <p>Use Telegram Desktop if you want the official app or one of the features listed below. Try Quill if memory use and launch time matter to you, and keep an official Telegram app installed, because Quill is early, experimental software.</p>
+    <p>Use Telegram Desktop if you want the official app or need a feature Quill does not have yet. Try Quill if memory use and launch time matter to you, and keep an official Telegram app installed, because Quill is early, experimental software.</p>
 
     <h2 id="measured">Memory and launch time, measured on a Mac</h2>
     <p>Both apps ran on the same Mac, signed in to the same Telegram account, each with its own local cache. Windows and Linux are not measured yet.</p>
@@ -115,33 +115,7 @@
       <li>Quill for Mac needs Apple Silicon and macOS 14 or later. There is no Intel build.</li>
     </ul>
 
-    <h2 id="missing">What Quill doesn't do yet</h2>
-    <p>These are open items in <a href="https://github.com/shinycake/quill/blob/main/STATUS.md">STATUS.md</a>, the feature checklist that compares Quill with the official apps.</p>
-    <h3>Stories</h3>
-    <ul>
-      <li>No story drafts, and no timeline to trim or set the volume of a story's music.</li>
-      <li>No upload progress ring with cancel and retry in the story strip.</li>
-      <li>Some ways of starting a story are missing, such as "My Story" first in the strip and Add Story on a channel's profile.</li>
-      <li>A new story doesn't remember your last privacy choice, and a reposted post has no day and night switch.</li>
-    </ul>
-    <h3>Group calls</h3>
-    <ul>
-      <li>Live video tiles and screen sharing in group calls are built but not verified in a real group call.</li>
-    </ul>
-    <h3>Chats and groups</h3>
-    <ul>
-      <li>Dropping files on a forum row doesn't ask which topic to send them to.</li>
-      <li>You can't remove a recent inline bot from the "@" suggestions.</li>
-      <li>In communities, you can't change chat visibility or admin rights. The library Quill is built on has no method for either.</li>
-      <li>Fee-free message links are not supported.</li>
-      <li>Theme links are not previewed or applied. Background links work.</li>
-    </ul>
-    <h3>Accessibility and hardware</h3>
-    <ul>
-      <li>VoiceOver support is partial.</li>
-      <li>Most Touch Bar controls are missing.</li>
-    </ul>
-    <p>Quill also leaves some features of Telegram Desktop to the official apps. STATUS.md marks them as not planned.</p>
+    <p>Quill does not have every feature yet. <a href="https://github.com/shinycake/quill/blob/main/STATUS.md">STATUS.md</a> lists each one.</p>
 
     <h2 id="different">What Quill does differently</h2>
     <ul>

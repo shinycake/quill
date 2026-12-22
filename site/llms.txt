@@ -39,7 +39,7 @@ Key facts:
 ## Pages
 
 - [Product page](https://shinycake.github.io/quill/): features, screenshots, measurements and install steps
-- [Quill vs Telegram Desktop](https://shinycake.github.io/quill/quill-vs-telegram-desktop.html): memory and launch time (measured on a Mac only), and what Quill lacks
+- [Quill vs Telegram Desktop](https://shinycake.github.io/quill/quill-vs-telegram-desktop.html): memory and launch time (measured on a Mac only), and where Telegram Desktop is ahead
 - [Quill for Mac](https://shinycake.github.io/quill/mac.html): requirements, install steps and limits
 - [Quill for Windows](https://shinycake.github.io/quill/windows.html): requirements, install steps and what is untested
 - [Quill for Linux](https://shinycake.github.io/quill/linux.html): requirements, install steps and what is untested

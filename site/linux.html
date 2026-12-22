@@ -89,18 +89,24 @@
     <h1>Quill for Linux</h1>
     <p class="lede">An unofficial, open-source Telegram client for Linux, written in Rust. It has had little use on real Linux desktops so far, so expect rough edges.</p>
     <figure class="shot"><img src="img/shot-chat-light.webp" width="2000" height="1286" fetchpriority="high" alt="Quill showing a group chat in the light theme, with the chat list and replies"></figure>
-      <p class="method">A screenshot of the Quill window, signed in to a demo account.</p>
+      <p class="method">A screenshot of Quill's demo, taken on a Mac. On Linux the window frame looks different.</p>
 
     <h2 id="requirements">Requirements</h2>
     <ul>
-      <li>x86_64 or arm64, with a glibc-based distribution. musl systems such as Alpine can't run it.</li>
-      <li>A Vulkan driver and GTK 3. Mainstream desktops have them.</li>
+      <li>x86_64 or arm64.</li>
+      <li>A Vulkan driver.</li>
+      <li>For the tarball and the one-line installer: glibc 2.35 or later and GTK 3. They don't support musl systems such as Alpine. The Flatpak brings its own runtime.</li>
       <li>A Telegram account.</li>
     </ul>
-    <p>On a minimal Debian or Ubuntu system:</p>
+    <p>For the tarball or installer on a minimal system, on Ubuntu 22.04 or Debian 12:</p>
       <div class="cmd">
         <code id="linux-deps">sudo apt install libgtk-3-0 libxkbcommon-x11-0 libvulkan1 mesa-vulkan-drivers libfontconfig1 libasound2</code>
         <button type="button" class="copy" aria-describedby="linux-deps">Copy</button>
+      </div>
+    <p>On Ubuntu 24.04 or later, or Debian 13 or later:</p>
+      <div class="cmd">
+        <code id="linux-deps-t64">sudo apt install libgtk-3-0t64 libxkbcommon-x11-0 libvulkan1 mesa-vulkan-drivers libfontconfig1 libasound2t64</code>
+        <button type="button" class="copy" aria-describedby="linux-deps-t64">Copy</button>
       </div>
 
     <h2 id="install">Install</h2>
@@ -133,7 +139,7 @@
       <li>HDR photos are shown as the standard-range picture.</li>
       <li>Secret chats can't block screen capture. Linux has no system API for it.</li>
       <li>The tarball has no H.264 or VP9 encoder. To edit and send videos or make video stickers, also install your distribution's ffmpeg package.</li>
-      <li>Bot mini apps need WebKitGTK 4.1.</li>
+      <li>With the tarball and installer, bot mini apps need WebKitGTK 4.1.</li>
       <li>Agent access is experimental and has not been tested on a real Linux desktop.</li>
       <li>Glass effects have not run on a real Linux GPU.</li>
       <li>Screen sharing and live video in group calls have not been verified in a real group call.</li>
