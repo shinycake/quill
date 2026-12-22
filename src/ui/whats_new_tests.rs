@@ -36,6 +36,15 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     (app, VisualTestContext::from_window(handle.into(), cx))
 }
 
+fn scroll_down(window: &mut VisualTestContext, by: f32) {
+    window.simulate_event(ScrollWheelEvent {
+        position: point(px(300.), px(400.)),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-by))),
+        ..Default::default()
+    });
+    frames(window);
+}
+
 fn frames(vcx: &mut VisualTestContext) {
     vcx.run_until_parked();
     for _ in 0..2 {
@@ -62,15 +71,18 @@ fn whats_new_opens_once_from_settings_and_esc_closes_it(cx: &mut TestAppContext)
 
     let mut notes = VisualTestContext::from_window(handle, vcx);
     frames(&mut notes);
-    for version in ["2099.1.1", quill::version::APP, "2026.1018.3075"] {
+    let listed = |notes: &mut VisualTestContext, version: &str| {
         let selector: &'static str =
             Box::leak(format!("whats-new-release-{version}").into_boxed_str());
-        assert!(
-            notes.debug_bounds(selector).is_some(),
-            "{version} is listed"
-        );
+        notes.debug_bounds(selector).is_some()
+    };
+    for version in ["2099.1.1", quill::version::APP] {
+        assert!(listed(&mut notes, version), "{version} is listed");
     }
     assert!(notes.debug_bounds("whats-new-installed").is_some());
+    // The oldest is further down; only the rows near the screen are drawn.
+    scroll_down(&mut notes, 4000.);
+    assert!(listed(&mut notes, "2026.1018.3075"), "the oldest is listed");
 
     // Asking again brings the same window forward.
     app.update(vcx, |app, cx| app.open_whats_new(cx));
@@ -89,7 +101,7 @@ fn whats_new_opens_once_from_settings_and_esc_closes_it(cx: &mut TestAppContext)
 
 fn loaded_versions(app: &QuillApp) -> Option<Vec<String>> {
     match &app.preferences.whats_new.notes {
-        crate::ui::whats_new::Notes::Loaded(notes) => {
+        crate::ui::whats_new::Notes::Loaded(notes, _) => {
             Some(notes.iter().map(|n| n.version.clone()).collect())
         }
         _ => None,
@@ -104,27 +116,27 @@ fn a_refresh_replaces_the_notes_and_a_failed_one_keeps_them(cx: &mut TestAppCont
     let vcx = &mut vcx;
     app.update(vcx, |app, cx| {
         app.demo_release_notes();
-        let Notes::Loaded(shown) = std::mem::take(&mut app.preferences.whats_new.notes) else {
+        let Notes::Loaded(shown, _) = std::mem::take(&mut app.preferences.whats_new.notes) else {
             panic!("the demo notes are loaded");
         };
         let before = shown.len();
         // A refresh that fails goes back to what was shown.
         app.preferences.whats_new.notes = Notes::Loading {
-            stale: Some(shown.clone()),
+            shown: Some(shown.clone()),
             _fetch: gpui_kit::Task::ready(()),
         };
         app.finish_release_notes(Err(NotesError::Unreachable), cx);
         assert_eq!(loaded_versions(app).map(|v| v.len()), Some(before));
         // One that lands replaces them.
         app.preferences.whats_new.notes = Notes::Loading {
-            stale: Some(shown),
+            shown: Some(shown),
             _fetch: gpui_kit::Task::ready(()),
         };
         app.finish_release_notes(Ok(Fetched::All(Vec::new())), cx);
         assert_eq!(loaded_versions(app), Some(Vec::new()));
         // A first load that fails is a failure with Retry.
         app.preferences.whats_new.notes = Notes::Loading {
-            stale: None,
+            shown: None,
             _fetch: gpui_kit::Task::ready(()),
         };
         app.finish_release_notes(Err(NotesError::Unavailable), cx);
@@ -206,9 +218,9 @@ fn open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 fn shown(app: &QuillApp) -> usize {
     use crate::ui::whats_new::Notes;
     match &app.preferences.whats_new.notes {
-        Notes::Loaded(notes, ..) => notes.len(),
+        Notes::Loaded(notes, _) => notes.len(),
         Notes::Loading {
-            stale: Some(notes), ..
+            shown: Some(notes), ..
         } => notes.len(),
         _ => 0,
     }
@@ -305,12 +317,7 @@ fn a_release_added_above_does_not_move_a_scrolled_reader(cx: &mut TestAppContext
         .expect("the window opened");
     let mut notes = VisualTestContext::from_window(handle, vcx);
     frames(&mut notes);
-    notes.simulate_event(ScrollWheelEvent {
-        position: point(px(300.), px(400.)),
-        delta: ScrollDelta::Pixels(point(px(0.), px(-700.))),
-        ..Default::default()
-    });
-    frames(&mut notes);
+    scroll_down(&mut notes, 700.);
     let (selector, before) = (1..=20)
         .rev()
         .find_map(|number| {
