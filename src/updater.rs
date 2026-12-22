@@ -8,9 +8,9 @@ pub use control::UpdateControl;
 
 pub const RELEASES_URL: &str = "https://github.com/shinycake/quill/releases";
 pub const LATEST_API_URL: &str = "https://api.github.com/repos/shinycake/quill/releases/latest";
-/// The newest releases, pre-releases included (What's new reads them).
-pub const RELEASES_API_URL: &str =
-    "https://api.github.com/repos/shinycake/quill/releases?per_page=30";
+/// The releases list, newest first, pre-releases included (What's new reads
+/// it, a page at a time).
+pub const RELEASES_API_URL: &str = "https://api.github.com/repos/shinycake/quill/releases";
 pub(crate) const MAX_RESPONSE_BYTES: u64 = 1_048_576;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -406,6 +406,8 @@ pub fn check_latest_release() -> UpdateState {
 }
 
 /// Why [`fetch_release_json`] got no answer.
+// Fetching is part of the UI build only.
+#[cfg_attr(not(feature = "ui"), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Fetch {
     Unreachable,
@@ -444,7 +446,11 @@ pub(crate) fn fetch_release_json(url: &str) -> Result<(u16, Vec<u8>), Fetch> {
         .with_config()
         .limit(MAX_RESPONSE_BYTES)
         .read_to_vec()
-        .map_err(|_| Fetch::Unreadable)?;
+        .map_err(|error| match error {
+            // The connection went while the answer was still coming.
+            ureq::Error::Io(_) | ureq::Error::Timeout(_) => Fetch::Unreachable,
+            _ => Fetch::Unreadable,
+        })?;
     Ok((status, body))
 }
 
