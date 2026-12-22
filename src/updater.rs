@@ -341,21 +341,20 @@ fn release_state(release: GithubRelease, version: Version, current: &Version) ->
     })
 }
 
-/// The release list or latest-release endpoint, and whether only HTTPS is
-/// allowed: GitHub's API, or the test fixture's `releases.json` /
-/// `latest.json`.
+/// Where to ask for `url` (the latest release or a page of the list), and
+/// whether only HTTPS is allowed: GitHub's API, or the test fixture's
+/// `latest.json` / `releases.json`.
 #[cfg(feature = "ui")]
-fn check_endpoint(list: bool) -> (String, bool) {
+fn check_endpoint(url: &str) -> (String, bool) {
     #[cfg(feature = "demo-capture")]
     if let Some(base) = fixture_base() {
-        let file = if list { "releases.json" } else { "latest.json" };
+        let file = if url == LATEST_API_URL {
+            "latest.json"
+        } else {
+            "releases.json"
+        };
         return (format!("{base}/{file}"), false);
     }
-    let url = if list {
-        RELEASES_API_URL
-    } else {
-        LATEST_API_URL
-    };
     (url.to_string(), true)
 }
 
@@ -395,7 +394,7 @@ pub fn check_latest_release() -> UpdateState {
     if let Some(message) = FORCED_FAILURE.lock().ok().and_then(|forced| *forced) {
         return UpdateState::Failed(message);
     }
-    match fetch_release_json(false) {
+    match fetch_release_json(LATEST_API_URL) {
         Ok((status, body)) => interpret_release(status, &body, crate::version::APP),
         Err(Fetch::Unreachable) => UpdateState::Failed(
             "Could not reach the release server. Check your connection and retry.",
@@ -406,7 +405,6 @@ pub fn check_latest_release() -> UpdateState {
     }
 }
 
-#[cfg(feature = "ui")]
 /// Why [`fetch_release_json`] got no answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Fetch {
@@ -415,15 +413,15 @@ pub(crate) enum Fetch {
 }
 
 #[cfg(all(feature = "ui", target_arch = "wasm32"))]
-pub(crate) fn fetch_release_json(_list: bool) -> Result<(u16, Vec<u8>), Fetch> {
+pub(crate) fn fetch_release_json(_url: &str) -> Result<(u16, Vec<u8>), Fetch> {
     Err(Fetch::Unreachable)
 }
 
 #[cfg(all(feature = "ui", not(target_arch = "wasm32")))]
-/// The latest release (`list == false`) or the releases list, as status and
+/// The latest release or one page of the releases list, as status and
 /// body; the body is empty unless the status is 200. Blocking and bounded.
-pub(crate) fn fetch_release_json(list: bool) -> Result<(u16, Vec<u8>), Fetch> {
-    let (url, https_only) = check_endpoint(list);
+pub(crate) fn fetch_release_json(url: &str) -> Result<(u16, Vec<u8>), Fetch> {
+    let (url, https_only) = check_endpoint(url);
     let agent = crate::https::agent_config()
         .https_only(https_only)
         .max_redirects(0)

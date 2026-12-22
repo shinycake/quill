@@ -5,8 +5,10 @@
 
 use crate::local_time::CivilTime;
 #[cfg(feature = "ui")]
-use crate::updater::{Fetch, fetch_release_json};
-use crate::updater::{GithubRelease, MAX_RESPONSE_BYTES, RELEASES_URL, release_version};
+use crate::updater::fetch_release_json;
+use crate::updater::{
+    Fetch, GithubRelease, MAX_RESPONSE_BYTES, RELEASES_API_URL, RELEASES_URL, release_version,
+};
 use semver::Version;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,7 +55,15 @@ pub enum NotesError {
 /// The releases list (`RELEASES_API_URL`, or the update fixture's
 /// `releases.json`). Blocking and bounded; run it off the UI thread.
 pub fn fetch() -> Result<Vec<ReleaseNote>, NotesError> {
-    match fetch_release_json(true) {
+    collect(fetch_release_json)
+}
+
+/// The notes from the answers `get` has for the list's URLs.
+#[cfg_attr(not(feature = "ui"), allow(dead_code))]
+fn collect(
+    mut get: impl FnMut(&str) -> Result<(u16, Vec<u8>), Fetch>,
+) -> Result<Vec<ReleaseNote>, NotesError> {
+    match get(RELEASES_API_URL) {
         Ok((status, body)) => parse(status, &body),
         Err(Fetch::Unreachable) => Err(NotesError::Unreachable),
         Err(Fetch::Unreadable) => Err(NotesError::Invalid),
@@ -183,5 +193,73 @@ mod tests {
         assert_eq!(note("1.2.0").standing("1.2.0"), Standing::Installed);
         assert_eq!(note("1.3.0").standing("1.2.0"), Standing::Newer);
         assert_eq!(note("1.1.0").standing("1.2.0"), Standing::Older);
+    }
+
+    /// A release the size GitHub answers with today: about 65 KB, nearly all
+    /// of it the asset entries.
+    fn full_release(number: usize) -> serde_json::Value {
+        let tag = format!("v2026.1.{number}");
+        let mut value = release(&tag, false, false);
+        let assets: Vec<serde_json::Value> = (0..30)
+            .map(|asset| {
+                json!({
+                    "name": format!("asset-{asset}"),
+                    "browser_download_url": format!("{RELEASES_URL}/download/{tag}/asset-{asset}"),
+                    "size": 1,
+                    "digest": null,
+                    "uploader": "x".repeat(2_000),
+                })
+            })
+            .collect();
+        value["assets"] = json!(assets);
+        value
+    }
+
+    /// GitHub's list of `total` releases, newest first: `per_page` (30 when
+    /// not given) and `page` (1) are read from the URL.
+    fn github(total: usize, url: &str) -> (u16, Vec<u8>) {
+        let query = |name: &str, default: usize| {
+            url.split(['?', '&'])
+                .find_map(|part| part.strip_prefix(name)?.strip_prefix('='))
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(default)
+        };
+        let (per_page, page) = (query("per_page", 30), query("page", 1));
+        let list: Vec<serde_json::Value> = (1..=total)
+            .rev()
+            .skip((page - 1) * per_page)
+            .take(per_page)
+            .map(full_release)
+            .collect();
+        (200, serde_json::to_vec(&list).unwrap())
+    }
+
+    fn versions(notes: &[ReleaseNote]) -> Vec<String> {
+        notes.iter().map(|note| note.version.clone()).collect()
+    }
+
+    fn newest(total: usize, count: usize) -> Vec<String> {
+        (1..=total)
+            .rev()
+            .take(count)
+            .map(|number| format!("2026.1.{number}"))
+            .collect()
+    }
+
+    #[test]
+    fn a_long_list_of_full_releases_loads() {
+        let notes = collect(|url| Ok(github(40, url))).expect("the list loads");
+        let shown = versions(&notes);
+        assert!(shown.len() >= 30, "{} releases shown", shown.len());
+        assert_eq!(shown.get(..30), newest(40, 30).get(..));
+    }
+
+    #[test]
+    fn an_answer_over_the_limit_is_refused() {
+        let body = vec![b' '; MAX_RESPONSE_BYTES as usize + 1];
+        assert_eq!(
+            collect(|_| Ok((200, body.clone()))),
+            Err(NotesError::Invalid)
+        );
     }
 }
