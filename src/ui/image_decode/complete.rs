@@ -8,7 +8,39 @@
 //! Only positive evidence of missing bytes counts: a layout these checks
 //! cannot follow is left for the decoder to judge.
 
-use super::Sniffed;
+use super::{READ_BYTES_LIMIT, Sniffed, sniff};
+use std::io::Read;
+use std::path::Path;
+
+/// Enough of a file to tell its format (`ftyp` and its brands).
+const HEAD_BYTES: u64 = 512;
+
+/// [`cut_short`] for a file something other than `decode_image` is about to
+/// hand to a decoder. Reads all of a JPEG XL, HEIC or AVIF file and the
+/// first bytes of any other; never a FIFO or a file over
+/// [`READ_BYTES_LIMIT`]. A file that cannot be read is not called cut.
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn file_cut_short(path: &Path) -> bool {
+    let read = || -> Option<bool> {
+        let meta = std::fs::metadata(path).ok()?;
+        if !meta.is_file() || meta.len() > READ_BYTES_LIMIT as u64 {
+            return None;
+        }
+        let mut file = std::fs::File::open(path).ok()?;
+        let mut bytes = Vec::new();
+        file.by_ref()
+            .take(HEAD_BYTES)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        let sniffed = sniff(&bytes, Some(path));
+        if !matches!(sniffed, Sniffed::Heif | Sniffed::Avif | Sniffed::JpegXl) {
+            return Some(false);
+        }
+        file.read_to_end(&mut bytes).ok()?;
+        Some(cut_short(&bytes, sniffed))
+    };
+    read() == Some(true)
+}
 
 pub(super) fn cut_short(bytes: &[u8], sniffed: Sniffed) -> bool {
     match sniffed {

@@ -46,7 +46,8 @@ HDR viewer (slice B) builds on the decoder added here.
     before any decoder sees it (`image_decode/complete.rs`): ImageIO
     reports such a file complete and draws it transparent. HEIF and AVIF
     are judged by their box sizes and item locations, JPEG XL by whether
-    `jxl-oxide` reaches the last frame.
+    `jxl-oxide` reaches the last frame. The macOS HDR path,
+    which opens the file itself, makes the same check.
   - The `image` crate reads the common rasters. Their ICC profile goes to
     sRGB with `moxcms`, and EXIF orientation is applied.
   - `jxl-oxide` reads JPEG XL everywhere, converting to sRGB itself.

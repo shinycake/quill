@@ -35,6 +35,8 @@ use std::path::Path;
 
 mod complete;
 mod rust_codecs;
+#[cfg(target_os = "macos")]
+pub(crate) use complete::file_cut_short;
 #[cfg(target_arch = "wasm32")]
 mod wasm_fixtures;
 #[cfg(any(windows, test))]

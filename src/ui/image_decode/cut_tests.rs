@@ -2,7 +2,7 @@
 //! written file): each must be refused as damaged, or decode to exactly the
 //! pixels of the whole file. Never a blank or partly blank picture.
 
-use super::complete::cut_short;
+use super::complete::{cut_short, file_cut_short};
 use super::{DecodeError, DecodeSize, Sniffed, decode_image, sniff};
 use std::path::Path;
 
@@ -149,4 +149,25 @@ fn an_item_past_the_end_is_a_cut_file() {
     ));
     // Nothing that describes a picture at all.
     assert!(cut_short(&boxed(b"ftyp", b"heic\0\0\0\0"), Sniffed::Heif));
+}
+
+/// The check the HDR viewer makes from a path, on its own fixtures.
+#[test]
+fn a_cut_hdr_fixture_is_seen_from_its_path() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/hdr");
+    let dir = quill::scratch::process_dir("quill-cut-hdr-paths");
+    std::fs::create_dir_all(&dir).unwrap();
+    for name in ["pq.heic", "pq.jxl", "gainmap.heic", "sdr.heic"] {
+        assert!(!file_cut_short(&fixtures.join(name)), "{name}: whole");
+        let bytes = std::fs::read(fixtures.join(name)).unwrap();
+        for len in cuts(bytes.len()) {
+            let path = dir.join(format!("{len}-{name}"));
+            std::fs::write(&path, &bytes[..len]).unwrap();
+            assert!(file_cut_short(&path), "{name} cut to {len}");
+        }
+    }
+    // Not a regular file, not there, and another format.
+    assert!(!file_cut_short(&dir));
+    assert!(!file_cut_short(&dir.join("missing.heic")));
+    assert!(!file_cut_short(&fixtures.join("ultrahdr.jpg")));
 }
