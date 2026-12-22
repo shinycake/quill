@@ -28,10 +28,8 @@ fn wrong_cuts(name: &str) -> Vec<String> {
         Ok(image) => Some(image),
         // Only macOS promises to read all of these: elsewhere it is up to
         // the system's codecs (a libheif may fail on the tiled picture).
-        Err(err) => {
-            assert!(!cfg!(target_os = "macos"), "{name}: whole file: {err}");
-            None
-        }
+        Err(err) if cfg!(target_os = "macos") => panic!("{name}: whole file: {err}"),
+        Err(_) => None,
     };
     cuts(bytes.len())
         .into_iter()
