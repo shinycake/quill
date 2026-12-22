@@ -189,7 +189,7 @@ fn the_message_menu_saves_media_of_a_topic(cx: &mut TestAppContext) {
     let music = song(&app, vcx, 441);
     let video = format!(
         r#"{{"@type":"messageVideo","video":{{"@type":"video","duration":1,"width":320,"height":240,"file_name":"v.mp4","mime_type":"video/mp4","video":{}}},"caption":{TEXT}}}"#,
-        file(442, false)
+        file(442, true)
     );
     let video = app.update(vcx, |app, _| parsed(app, &video));
     open_topic(&app, vcx, vec![(441, music), (442, video)]);
@@ -205,14 +205,9 @@ fn the_message_menu_saves_media_of_a_topic(cx: &mut TestAppContext) {
                 .is_empty(),
             "the save rows"
         );
-        // Not on disk yet: Save As starts the download.
         app.save_message_media_as(ChatId(CHAT), MessageId(442), cx);
-        let note = app.screen.connection.toasts.visible().map(|n| n.text());
-        assert!(
-            note.is_some_and(|note| note.contains("Save As")),
-            "Save As did nothing: {note:?}"
-        );
     });
+    assert!(vcx.did_prompt_for_new_path(), "Save As asked for no place");
 }
 
 #[gpui_kit::test]
