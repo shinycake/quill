@@ -7,8 +7,8 @@ use crate::ui::shell::QuillShell;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
-    AppContext, Bounds, Entity, Pixels, PlatformInput, ScrollDelta, ScrollWheelEvent,
-    TestAppContext, VisualTestContext, point, px, size,
+    AppContext, Bounds, Entity, Pixels, PlatformInput, ScrollDelta, ScrollEvent, TestAppContext,
+    VisualTestContext, point, px, size,
 };
 use quill::updater::Fetch;
 use std::cell::RefCell;
@@ -37,7 +37,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn scroll_down(window: &mut VisualTestContext, by: f32) {
-    window.simulate_event(ScrollWheelEvent {
+    window.simulate_event(ScrollEvent {
         position: point(px(300.), px(400.)),
         delta: ScrollDelta::Pixels(point(px(0.), px(-by))),
         ..Default::default()
@@ -345,7 +345,7 @@ fn a_release_added_above_does_not_move_a_scrolled_reader(cx: &mut TestAppContext
 fn scroll_one_frame(window: &mut VisualTestContext, by: f32) {
     window.update(|window, cx| {
         window.dispatch_event(
-            PlatformInput::Scroll(ScrollWheelEvent {
+            PlatformInput::Scroll(ScrollEvent {
                 position: point(px(300.), px(400.)),
                 delta: ScrollDelta::Pixels(point(px(0.), px(-by))),
                 ..Default::default()
@@ -414,7 +414,8 @@ fn long_notes_are_never_blank_and_keep_the_readers_place(cx: &mut TestAppContext
 
     // Up into it: every row is whole in the first frame that draws it.
     let mut seen = Vec::new();
-    for _ in 0..(each * 3.5 / 500.).ceil() as usize {
+    let up = (each * 3.5 / 500.).ceil() as usize;
+    for _ in 0..up {
         scroll_one_frame(&mut notes, -500.);
         let rows = drawn(&mut notes);
         assert_eq!(blank(&rows), [], "scrolling up");
@@ -425,7 +426,7 @@ fn long_notes_are_never_blank_and_keep_the_readers_place(cx: &mut TestAppContext
 
     // And back to the one already read.
     let mut seen = Vec::new();
-    for _ in 0..steps {
+    for _ in 0..up {
         scroll_one_frame(&mut notes, 500.);
         let rows = drawn(&mut notes);
         assert_eq!(blank(&rows), [], "scrolling back down");
@@ -433,4 +434,45 @@ fn long_notes_are_never_blank_and_keep_the_readers_place(cx: &mut TestAppContext
         frames(&mut notes);
     }
     assert!(seen.contains(&8), "back to it: {seen:?}");
+}
+
+#[gpui_kit::test]
+fn a_page_arriving_does_not_move_a_scrolled_reader(cx: &mut TestAppContext) {
+    use crate::ui::whats_new::Notes;
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    let github = with_github(&app, vcx, 20);
+    github.lines.store(220, Ordering::Relaxed);
+    // The first page only, as if the second were still on its way.
+    github.down.store(2, Ordering::Relaxed);
+    open(&app, vcx);
+    let handle = app
+        .read_with(vcx, |app, _| app.whats_new_window())
+        .expect("the window opened");
+    let mut notes = VisualTestContext::from_window(handle, vcx);
+    frames(&mut notes);
+    for _ in 0..16 {
+        scroll_down(&mut notes, 500.);
+    }
+    let before = drawn(&mut notes);
+    assert!(!before.is_empty());
+    app.update(vcx, |app, cx| {
+        let Notes::Loaded(shown, _) = std::mem::take(&mut app.preferences.whats_new.notes) else {
+            panic!("the first page is shown");
+        };
+        app.preferences.whats_new.notes = Notes::Loading {
+            shown: Some(shown.clone()),
+            _fetch: gpui_kit::Task::ready(()),
+        };
+        let mut more = (*shown).clone();
+        more.extend(shown.iter().map(|note| {
+            let mut older = note.clone();
+            older.version = older.version.replace("2026.1.", "2025.1.");
+            older
+        }));
+        app.show_release_pages(more, cx);
+    });
+    frames(&mut notes);
+    assert_eq!(app.read_with(vcx, |app, _| shown(app)), 16);
+    assert_eq!(drawn(&mut notes), before);
 }

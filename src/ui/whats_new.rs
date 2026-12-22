@@ -9,14 +9,15 @@ use super::window_frame::{FrameTitleBar, titlebar_hidden, window_decorations};
 use gpui_kit::component::button::*;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tag::Tag;
-use gpui_kit::component::text::{TextView, TextViewStyle};
+use gpui_kit::component::text::{TextView, TextViewState, TextViewStyle};
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use quill::clock::{Duration, Instant};
 use quill::lang::{keys, tr, tr_with};
 use quill::release_notes::{Answer, Fetched, NotesError, Pages, ReleaseNote, Standing, Step};
+use std::collections::HashMap;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
 
 /// A whole load this young is shown again without asking GitHub.
 const RECENT: Duration = Duration::from_secs(5 * 60);
@@ -165,12 +166,18 @@ impl QuillApp {
         let task = cx.spawn(async move |this, cx| {
             let mut pages = Pages::default();
             loop {
-                let (url, source) = (pages.url(), source.clone());
-                let answer = cx
+                let source = source.clone();
+                // Asked for and parsed off the UI thread: a page is up to
+                // 1 MiB of JSON.
+                let (read, step) = cx
                     .background_executor()
-                    .spawn(async move { source(&url) })
+                    .spawn(async move {
+                        let step = pages.take(source(&pages.url()));
+                        (pages, step)
+                    })
                     .await;
-                match pages.take(answer) {
+                pages = read;
+                match step {
                     Step::More(notes) => {
                         let update = this.update(cx, |app, cx| app.show_release_pages(notes, cx));
                         if update.is_err() {
@@ -274,7 +281,8 @@ fn open_window(
             _observe: follow_app(&owner, cx),
             // The title, one row for the notes' state, and the link below.
             list: ListState::new(3, ListAlignment::Top, px(OVERDRAW)),
-            drawn: Body::Loading,
+            drawn: Body::Spinner,
+            texts: HashMap::new(),
             owner: owner.downgrade(),
             focus: cx.focus_handle(),
         });
@@ -291,12 +299,21 @@ pub(crate) struct WhatsNewView {
     /// keeps the reader on the same row when rows are added above.
     list: ListState,
     drawn: Body,
+    /// Each drawn release's parsed notes, by version. Held here because a
+    /// row the list does not draw keeps no state of its own, and notes over
+    /// 4 KB would be blank until parsed again.
+    texts: HashMap<String, ReleaseText>,
+}
+
+struct ReleaseText {
+    state: Entity<TextViewState>,
+    _parsed: Subscription,
 }
 
 /// What stands between the title and the link below.
 #[derive(Clone)]
 enum Body {
-    Loading,
+    Spinner,
     Failed(NotesError),
     Releases(Rc<Vec<ReleaseNote>>),
 }
@@ -304,7 +321,7 @@ enum Body {
 impl Body {
     fn rows(&self) -> usize {
         match self {
-            Self::Loading | Self::Failed(_) => 1,
+            Self::Spinner | Self::Failed(_) => 1,
             Self::Releases(notes) => notes.len(),
         }
     }
@@ -332,12 +349,57 @@ fn splice_body(list: &ListState, old: &Body, new: &Body) {
         }
         match before.next_if(|held| held.version == note.version) {
             Some(held) if held == note => {}
-            Some(_) => list.splice(row..row + 1, 1),
+            // Its height may differ; the reader stays where they were in it.
+            Some(_) => list.remeasure_items(row..row + 1),
             None => list.splice(row..row, 1),
         }
         row += 1;
     }
     list.splice(row..row + before.count(), 0);
+}
+
+impl WhatsNewView {
+    /// Shows `body`: splices the list, and keeps a parsed text for each
+    /// release in it. A row still being parsed is not measured as final.
+    fn show(&mut self, body: Body, cx: &mut Context<Self>) {
+        if let (Body::Releases(old), Body::Releases(new)) = (&self.drawn, &body)
+            && Rc::ptr_eq(old, new)
+        {
+            return;
+        }
+        splice_body(&self.list, &self.drawn, &body);
+        let states = match &body {
+            Body::Releases(notes) => notes.iter().map(|note| self.text(note, cx)).collect(),
+            Body::Spinner | Body::Failed(_) => Vec::new(),
+        };
+        if let Body::Releases(notes) = &body {
+            self.texts
+                .retain(|version, _| notes.iter().any(|note| note.version == *version));
+        }
+        // Row 0 is the title.
+        self.list.set_item_measurement_readiness(move |row, cx| {
+            row.checked_sub(1)
+                .and_then(|index| states.get(index))
+                .is_none_or(|state: &Entity<TextViewState>| !state.read(cx).is_parsing())
+        });
+        self.drawn = body;
+    }
+
+    fn text(&mut self, note: &ReleaseNote, cx: &mut Context<Self>) -> Entity<TextViewState> {
+        if let Some(text) = self.texts.get(&note.version) {
+            // Does nothing when the notes are the ones it has.
+            text.state
+                .update(cx, |state, cx| state.set_text(&note.notes, cx));
+            return text.state.clone();
+        }
+        let state = cx.new(|cx| TextViewState::markdown(&note.notes, cx));
+        let text = ReleaseText {
+            _parsed: cx.observe(&state, |_, _, cx| cx.notify()),
+            state: state.clone(),
+        };
+        self.texts.insert(note.version.clone(), text);
+        state
+    }
 }
 
 impl Focusable for WhatsNewView {
@@ -361,14 +423,25 @@ impl Render for WhatsNewView {
         super::window_frame::sync(window, cx, native_frame);
         if let Some(app) = owner.upgrade() {
             let body = app.read(cx).whats_new_content();
-            splice_body(&self.list, &self.drawn, &body);
-            self.drawn = body;
+            self.show(body, cx);
         }
         let rows = {
             let (owner, body) = (owner.clone(), self.drawn.clone());
+            let texts: Vec<_> = match &body {
+                Body::Releases(notes) => notes
+                    .iter()
+                    .map(|note| {
+                        let text = self.texts.get(&note.version);
+                        text.map(|text| text.state.clone())
+                    })
+                    .collect(),
+                Body::Spinner | Body::Failed(_) => Vec::new(),
+            };
             list(self.list.clone(), move |ix, _, cx| {
+                let text = ix.checked_sub(1).and_then(|index| texts.get(index));
+                let text = text.and_then(Option::as_ref);
                 owner
-                    .update(cx, |app, cx| app.whats_new_row(ix, &body, cx))
+                    .update(cx, |app, cx| app.whats_new_row(ix, &body, text, cx))
                     .unwrap_or_else(|_| div().into_any_element())
             })
             .size_full()
@@ -412,13 +485,19 @@ impl QuillApp {
             | Notes::Loading {
                 shown: Some(notes), ..
             } => Body::Releases(notes.clone()),
-            Notes::Idle | Notes::Loading { shown: None, .. } => Body::Loading,
+            Notes::Idle | Notes::Loading { shown: None, .. } => Body::Spinner,
             Notes::Failed(error) => Body::Failed(*error),
         }
     }
 
     /// Row `ix` of the window: the title, a row of `body`, or the link below.
-    fn whats_new_row(&mut self, ix: usize, body: &Body, cx: &mut Context<Self>) -> AnyElement {
+    fn whats_new_row(
+        &mut self,
+        ix: usize,
+        body: &Body,
+        text: Option<&Entity<TextViewState>>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let column = div().w_full().max_w(px(640.)).mx_auto().px_8();
         if ix == 0 {
@@ -460,10 +539,10 @@ impl QuillApp {
         }
         let content = match body {
             Body::Releases(notes) => match notes.get(index) {
-                Some(note) => release_section(note, cx),
+                Some(note) => release_section(note, text, cx),
                 None => div().into_any_element(),
             },
-            Body::Loading => div()
+            Body::Spinner => div()
                 .id("whats-new-loading")
                 .flex()
                 .items_center()
@@ -505,7 +584,11 @@ impl QuillApp {
 
 /// One release: its version, how it relates to this Quill, the date it came
 /// out, and its notes.
-fn release_section(note: &ReleaseNote, cx: &mut Context<QuillApp>) -> AnyElement {
+fn release_section(
+    note: &ReleaseNote,
+    text: Option<&Entity<TextViewState>>,
+    cx: &mut Context<QuillApp>,
+) -> AnyElement {
     let theme = cx.theme();
     let standing = note.standing(quill::version::APP);
     let date = note.published.map(|unix| {
@@ -573,6 +656,8 @@ fn release_section(note: &ReleaseNote, cx: &mut Context<QuillApp>) -> AnyElement
                 .text_color(theme.muted_foreground)
                 .child(tr(keys::Q_OPS_NO_RELEASE_NOTES_WERE_PROVIDED))
                 .into_any_element()
+        } else if let Some(text) = text {
+            styled_release_notes(TextView::new(text))
         } else {
             release_notes_markdown(format!("{id}-notes"), note.notes.clone())
         })
@@ -594,8 +679,11 @@ pub(super) fn release_notes_markdown(
     id: impl Into<SharedString>,
     notes: impl Into<SharedString>,
 ) -> AnyElement {
-    TextView::markdown(id.into(), notes.into())
-        .text_sm()
+    styled_release_notes(TextView::markdown(id.into(), notes.into()))
+}
+
+fn styled_release_notes(view: TextView) -> AnyElement {
+    view.text_sm()
         .style(
             TextViewStyle::default()
                 .heading_font_size(|level, _| px(if level <= 2 { 15. } else { 14. })),
