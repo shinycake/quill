@@ -191,3 +191,55 @@ fn the_pinned_view_keeps_the_chat_and_going_back_removes_the_mark(cx: &mut TestA
     assert_eq!(h.open_chat(cx), Some(OPEN));
     assert!(!marked(&h, cx, OPEN));
 }
+
+/// The field's text is kept per chat, though the window closes from code.
+#[gpui_kit::test]
+fn typed_text_outlives_the_closed_window(cx: &mut TestAppContext) {
+    let h = new_app(cx);
+    let window = h.open_in_new_window(OTHER, cx);
+    cx.update_window(window, |_, window, cx| {
+        h.app.update(cx, |app, cx| {
+            app.in_window_scope(Some(OTHER), cx, |app, cx| {
+                app.set_composer_markup("typed", window, cx);
+            });
+        });
+    })
+    .unwrap();
+    mark(&h, cx, window, OTHER, true);
+    assert!(!is_open(cx, window));
+    let again = h.open_in_new_window(OTHER, cx);
+    let kept = cx
+        .update_window(again, |_, _, cx| {
+            h.app.update(cx, |app, cx| {
+                app.in_window_scope(Some(OTHER), cx, |app, cx| app.composer_markup(cx))
+            })
+        })
+        .unwrap();
+    assert_eq!(kept.as_deref(), Some("typed"));
+}
+
+/// Attached files wait in the send box, which holds the chat like any box.
+#[gpui_kit::test]
+fn attached_files_hold_the_marked_chat(cx: &mut TestAppContext) {
+    let h = new_app(cx);
+    h.settle(cx);
+    let photo = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("docs/screenshots/fixtures/demo-thumb.png");
+    h.app.update(cx, |app, cx| {
+        let attachment = quill::composer::ComposerAttachment::pick(
+            &photo,
+            quill::composer::AttachmentKind::Photo,
+        );
+        app.seed_demo_attachments(attachment.into_iter().collect());
+        cx.notify();
+    });
+    frame(cx, h.main);
+    frame(cx, h.main);
+    mark(&h, cx, h.main, OPEN, true);
+    assert_eq!(h.open_chat(cx), Some(OPEN));
+    assert_eq!(
+        h.app
+            .read_with(cx, |app, _| app.pending_attachments().len()),
+        1
+    );
+}

@@ -165,7 +165,7 @@ fn a_forum_and_its_open_topic_are_not_left() {
         f.ingest(
             r#"{"@type":"updateChatIsMarkedAsUnread","chat_id":16,"is_marked_as_unread":true}"#,
         );
-        assert!(!f.driver.session.take_marked_while_shown(), "topic {topic}");
+        assert!(!f.driver.session.leave_marked_chat(false), "topic {topic}");
     }
 }
 
@@ -233,7 +233,7 @@ fn a_chat_window_that_is_closing_views_nothing() {
     f.new_message(11);
     let before = f.views();
     f.driver.with_window_chat(ChatId(CHAT), |driver| {
-        assert!(driver.session.take_marked_while_shown());
+        assert!(driver.session.leave_marked_chat(false));
     });
     f.driver
         .view_messages(ChatId(CHAT), &[crate::ids::MessageId(11)])

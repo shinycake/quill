@@ -2,13 +2,14 @@
 //! stays. TDLib clears it on the next `viewMessages` of the chat, and
 //! Telegram Desktop closes such a chat (`HistoryWidget::unreadCountUpdated`
 //! → `closeCurrent`), whether it was marked here or on another device.
-//! Opening a marked chat is different: that reads it.
+//! Opening a marked chat is different: that removes the mark
+//! (`ConnectDriver::clear_unread_mark_on_open`).
 use super::*;
 
 impl Session {
     /// `chat.is_marked_as_unread` changed, by an update or by our own toggle.
     /// Every view showing the chat's own history owes leaving it.
-    pub(crate) fn set_chat_marked_as_unread(&mut self, chat_id: ChatId, marked: bool) {
+    pub fn set_chat_marked_as_unread(&mut self, chat_id: ChatId, marked: bool) {
         let Some(chat) = self.chats.get_mut(&chat_id.0) else {
             return;
         };
@@ -16,9 +17,7 @@ impl Session {
         // A forum's row never shows the chat's own mark, only its topics'.
         let forum = chat.is_forum_chat();
         if !marked {
-            self.chat_list
-                .marked_while_shown
-                .retain(|(_, chat)| *chat != chat_id);
+            self.forget_marked_chat(chat_id);
             return;
         }
         if was_marked || forum {
@@ -50,19 +49,38 @@ impl Session {
             .any(|(_, chat)| *chat == chat_id)
     }
 
-    /// For the view in place: whether it has to leave the chat it shows
-    /// because that was just marked as unread. Answered once.
-    pub fn take_marked_while_shown(&mut self) -> bool {
+    /// Whether the view in place now leaves the chat it shows because that
+    /// was marked as unread. While it is `holding` something the person made
+    /// there, it stays, and nothing of the chat is viewed; it leaves once it
+    /// no longer is.
+    ///
+    /// The main window is told once: it leaves in the same step. A chat
+    /// window closes in a later one, so its chat stays unviewed until the
+    /// window is gone (`close_window_chat`).
+    pub fn leave_marked_chat(&mut self, holding: bool) -> bool {
         let window = self.view_in_place();
         let open = self.open_chat_id();
-        let mut leave = false;
-        self.chat_list.marked_while_shown.retain(|(view, chat)| {
-            if *view != window {
-                return true;
-            }
-            leave |= Some(*chat) == open;
-            false
-        });
+        let entries = &mut self.chat_list.marked_while_shown;
+        // Entries for a chat this view has moved off are over.
+        entries.retain(|(view, chat)| *view != window || Some(*chat) == open);
+        let leave = !holding && entries.iter().any(|(view, _)| *view == window);
+        if leave && window.is_none() {
+            entries.retain(|(view, _)| view.is_some());
+        }
         leave
+    }
+
+    /// The chat window showing `chat_id` is gone.
+    pub(crate) fn forget_marked_window(&mut self, chat_id: ChatId) {
+        self.chat_list
+            .marked_while_shown
+            .retain(|(view, _)| *view != Some(chat_id));
+    }
+
+    /// A mark of ours that did not happen: no view leaves for it.
+    pub(crate) fn forget_marked_chat(&mut self, chat_id: ChatId) {
+        self.chat_list
+            .marked_while_shown
+            .retain(|(_, chat)| *chat != chat_id);
     }
 }
