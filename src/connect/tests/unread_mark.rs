@@ -168,3 +168,99 @@ fn a_forum_and_its_open_topic_are_not_left() {
         assert!(!f.driver.session.take_marked_while_shown(), "topic {topic}");
     }
 }
+
+fn toggles(f: &Fixture) -> Vec<bool> {
+    f.sent("toggleChatIsMarkedAsUnread")
+        .iter()
+        .map(|sent| sent["is_marked_as_unread"].as_bool().unwrap())
+        .collect()
+}
+
+/// `viewMessages` clears the mark only in this client; the server's goes
+/// with `toggleChatIsMarkedAsUnread` (Telegram Desktop
+/// `HistoryWidget::showHistory`), which TDLib drops once a view has cleared
+/// its own.
+#[test]
+fn opening_a_marked_chat_removes_the_mark_on_the_server_before_viewing() {
+    let mut f = Fixture::open();
+    f.driver.deselect_chat().unwrap();
+    f.mark(true);
+    let before = f.recorder.snapshot().len();
+    f.driver.select_chat(ChatId(CHAT)).unwrap();
+    f.new_message(11);
+    f.driver.select_chat(ChatId(CHAT)).unwrap();
+    assert_eq!(toggles(&f), [false], "once");
+    let after: Vec<String> = f.recorder.snapshot().split_off(before);
+    let at = |ty: &str| after.iter().position(|sent| sent.contains(ty)).unwrap();
+    assert!(at("toggleChatIsMarkedAsUnread") < at("viewMessages"));
+}
+
+#[test]
+fn opening_a_marked_chat_in_its_own_window_removes_the_mark() {
+    let mut f = Fixture::open();
+    f.driver.deselect_chat().unwrap();
+    f.mark(true);
+    f.driver.open_chat_window(ChatId(CHAT)).unwrap();
+    assert_eq!(toggles(&f), [false]);
+}
+
+#[test]
+fn opening_an_unmarked_chat_or_a_marked_forum_sends_no_toggle() {
+    let mut f = Fixture::open();
+    f.driver.deselect_chat().unwrap();
+    f.driver.select_chat(ChatId(CHAT)).unwrap();
+    f.ingest(r#"{"@type":"updateNewChat","chat":{"id":16,"title":"F","type":{"@type":"chatTypeSupergroup","supergroup_id":16,"is_channel":false},"unread_count":0,"is_marked_as_unread":true}}"#);
+    f.ingest(r#"{"@type":"updateSupergroup","supergroup":{"@type":"supergroup","id":16,"is_forum":true}}"#);
+    f.driver.select_chat(ChatId(16)).unwrap();
+    assert!(toggles(&f).is_empty());
+}
+
+/// A chat window goes in a later step than the frame that decided to close
+/// it, and that frame still reports its rows.
+#[test]
+fn a_chat_window_that_is_closing_views_nothing() {
+    let mut f = Fixture::open();
+    f.driver.deselect_chat().unwrap();
+    f.driver.open_chat_window(ChatId(CHAT)).unwrap();
+    let extra = f.extra("getChatHistory");
+    f.ingest(&format!(
+        r#"{{"@type":"messages","@extra":"{extra}","total_count":1,"messages":[{}]}}"#,
+        message(10)
+    ));
+    // Nothing in flight: a new view would go out at once.
+    f.answer_views();
+    f.mark(true);
+    f.new_message(11);
+    let before = f.views();
+    f.driver.with_window_chat(ChatId(CHAT), |driver| {
+        assert!(driver.session.take_marked_while_shown());
+    });
+    f.driver
+        .view_messages(ChatId(CHAT), &[crate::ids::MessageId(11)])
+        .unwrap();
+    assert_eq!(f.views(), before);
+}
+
+/// A window that closed owes nothing: the chat is read in the main window.
+#[test]
+fn a_closed_window_no_longer_blocks_viewing() {
+    let mut f = Fixture::open();
+    f.driver.deselect_chat().unwrap();
+    f.driver.open_chat_window(ChatId(CHAT)).unwrap();
+    f.mark(true);
+    f.driver.session.close_window_chat(ChatId(CHAT));
+    assert!(!f.driver.session.leaving_marked_chat(ChatId(CHAT)));
+}
+
+#[test]
+fn a_refused_mark_leaves_nothing_to_leave() {
+    let mut f = Fixture::open();
+    f.driver
+        .toggle_chat_marked_as_unread(ChatId(CHAT), true)
+        .unwrap();
+    let extra = f.extra("toggleChatIsMarkedAsUnread");
+    f.ingest(&format!(
+        r#"{{"@type":"error","@extra":"{extra}","code":400,"message":"no"}}"#
+    ));
+    assert!(!f.driver.session.leaving_marked_chat(ChatId(CHAT)));
+}
