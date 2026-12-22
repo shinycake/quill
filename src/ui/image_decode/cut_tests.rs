@@ -1,0 +1,152 @@
+//! JPEG XL, HEIC and AVIF files cut short (an interrupted download, a half
+//! written file): each must be refused as damaged, or decode to exactly the
+//! pixels of the whole file. Never a blank or partly blank picture.
+
+use super::complete::cut_short;
+use super::{DecodeError, DecodeSize, Sniffed, decode_image, sniff};
+use std::path::Path;
+
+pub(super) fn cut_fixture(name: &str) -> Vec<u8> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/images/cut")
+        .join(name);
+    std::fs::read(path).unwrap()
+}
+
+/// The lengths each file is cut to: fractions of it, and a few bytes short.
+fn cuts(len: usize) -> Vec<usize> {
+    let mut cuts = vec![len / 4, len / 2, len * 3 / 4, len * 95 / 100];
+    cuts.extend([64, 16, 4, 1].map(|short| len - short));
+    cuts
+}
+
+/// Every cut of `name` that opened as something other than the whole file.
+fn wrong_cuts(name: &str) -> Vec<String> {
+    let bytes = cut_fixture(name);
+    let decode = |bytes: &[u8]| decode_image(bytes, None, DecodeSize::FULL);
+    let whole = match decode(&bytes) {
+        Ok(image) => Some(image),
+        Err(DecodeError::Unsupported) if !cfg!(target_os = "macos") => None,
+        Err(err) => panic!("{name}: whole file: {err}"),
+    };
+    cuts(bytes.len())
+        .into_iter()
+        .filter_map(|len| match decode(&bytes[..len]) {
+            Err(DecodeError::Failed(_)) => None,
+            Ok(image) if Some(&image) == whole.as_ref() => None,
+            Ok(image) => Some(format!(
+                "{name} cut to {len}/{}: opened {:?} with other pixels",
+                bytes.len(),
+                image.dimensions()
+            )),
+            Err(other) => Some(format!("{name} cut to {len}/{}: {other}", bytes.len())),
+        })
+        .collect()
+}
+
+fn assert_refused(names: &[&str]) {
+    let wrong: Vec<String> = names.iter().flat_map(|name| wrong_cuts(name)).collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_cut_jpeg_xl_is_refused() {
+    assert_refused(&[
+        "opaque.jxl",
+        "alpha.jxl",
+        "rot.jxl",
+        "anim.jxl",
+        "progressive.jxl",
+        "boxed.jxl",
+    ]);
+}
+
+/// Linux reads whole ones through libheif, which not every system has, and
+/// Windows through codecs from the Store: the cut ones need neither.
+#[test]
+fn a_cut_heic_or_avif_is_refused() {
+    assert_refused(&[
+        "opaque.heic",
+        "alpha.heic",
+        "rot.heic",
+        "opaque.avif",
+        "alpha.avif",
+        "rot.avif",
+        "anim.avif",
+        // Written by Apple's own encoder (macOS 15): a tiled picture as a
+        // phone saves it, an animation, a rotation and an alpha plane.
+        "grid.heic",
+        "sequence.heics",
+        "apple-rot.heic",
+        "apple-alpha.heic",
+    ]);
+}
+
+/// Every complete fixture passes the check, with or without a vendor's
+/// trailer after the picture.
+#[test]
+fn whole_files_are_not_taken_for_cut_ones() {
+    for name in [
+        "opaque.heic",
+        "alpha.heic",
+        "rot.heic",
+        "grid.heic",
+        "sequence.heics",
+        "apple-rot.heic",
+        "apple-alpha.heic",
+        "opaque.avif",
+        "alpha.avif",
+        "rot.avif",
+        "anim.avif",
+        "opaque.jxl",
+        "alpha.jxl",
+        "rot.jxl",
+        "anim.jxl",
+        "progressive.jxl",
+        "boxed.jxl",
+    ] {
+        let mut bytes = cut_fixture(name);
+        let sniffed = sniff(&bytes, None);
+        assert!(!cut_short(&bytes, sniffed), "{name}");
+        // A trailer some cameras append after the picture.
+        bytes.extend_from_slice(b"SEFHk\0\0\0\x12\x34trailing bytes SEFT");
+        assert!(!cut_short(&bytes, sniffed), "{name} with a trailer");
+    }
+}
+
+fn boxed(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
+    let size = u32::try_from(body.len() + 8).unwrap();
+    [&size.to_be_bytes(), kind.as_slice(), body].concat()
+}
+
+/// A HEIF file whose one item is `length` bytes at `offset`, with `mdat`
+/// after its description.
+fn heif(offset: u32, length: u32, mdat: &[u8]) -> Vec<u8> {
+    let mut iloc = vec![0, 0, 0, 0, 0x44, 0, 0, 1, 0, 1, 0, 0, 0, 1];
+    iloc.extend_from_slice(&offset.to_be_bytes());
+    iloc.extend_from_slice(&length.to_be_bytes());
+    let meta = [vec![0; 4], boxed(b"iloc", &iloc)].concat();
+    let ftyp = boxed(b"ftyp", b"heic\0\0\0\0");
+    [ftyp, boxed(b"meta", &meta), mdat.to_vec()].concat()
+}
+
+#[test]
+fn an_item_past_the_end_is_a_cut_file() {
+    let data_at = u32::try_from(heif(0, 0, &[]).len()).unwrap() + 8;
+    let whole = heif(data_at, 4, &boxed(b"mdat", b"data"));
+    assert!(!cut_short(&whole, Sniffed::Heif));
+    // Cut exactly between the description and the data.
+    assert!(cut_short(&heif(data_at, 4, &[]), Sniffed::Heif));
+    // An `mdat` that runs to the end of the file has no size to check.
+    let open_ended = |data: &[u8]| [&[0, 0, 0, 0], b"mdat".as_slice(), data].concat();
+    assert!(!cut_short(
+        &heif(data_at, 4, &open_ended(b"data")),
+        Sniffed::Heif
+    ));
+    assert!(cut_short(
+        &heif(data_at, 4, &open_ended(b"da")),
+        Sniffed::Heif
+    ));
+    // Nothing that describes a picture at all.
+    assert!(cut_short(&boxed(b"ftyp", b"heic\0\0\0\0"), Sniffed::Heif));
+}
