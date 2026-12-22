@@ -419,7 +419,9 @@ impl QuillApp {
         self.recording_here()
             || self.recording.opening_origin() == Some(self.windows.scope)
             || self.chat_ui.is_editing()
-            || window.has_active_dialog(cx)
+            // Asking a window with no kit `Root` for its boxes panics.
+            || (window.root::<gpui_kit::component::Root>().flatten().is_some()
+                && window.has_active_dialog(cx))
             || self.viewer.photo_editor.is_some()
             || self.chat_ui.pinned_view.is_some()
     }
