@@ -7,8 +7,8 @@ use crate::ui::shell::QuillShell;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
-    AppContext, Entity, ScrollDelta, ScrollWheelEvent, TestAppContext, VisualTestContext, point,
-    px, size,
+    AppContext, Bounds, Entity, Pixels, PlatformInput, ScrollDelta, ScrollWheelEvent,
+    TestAppContext, VisualTestContext, point, px, size,
 };
 use quill::updater::Fetch;
 use std::cell::RefCell;
@@ -157,6 +157,8 @@ struct Github {
     asked: Arc<AtomicUsize>,
     /// The page that cannot be reached; 0 for none.
     down: Arc<AtomicUsize>,
+    /// Lines in each release's notes.
+    lines: Arc<AtomicUsize>,
 }
 
 impl Github {
@@ -177,10 +179,13 @@ impl Github {
             .take(per_page)
             .map(|number| {
                 let tag = format!("v2026.1.{number}");
+                let body: String = (0..self.lines.load(Ordering::Relaxed).max(2))
+                    .map(|line| format!("- change number {line:03}\n"))
+                    .collect();
                 serde_json::json!({
                     "tag_name": tag,
                     "html_url": format!("{}/tag/{tag}", quill::updater::RELEASES_URL),
-                    "body": "- a change\n- another change",
+                    "body": body,
                     "draft": false,
                     "prerelease": false,
                 })
@@ -333,4 +338,99 @@ fn a_release_added_above_does_not_move_a_scrolled_reader(cx: &mut TestAppContext
     frames(&mut notes);
     assert_eq!(app.read_with(vcx, |app, _| shown(app)), 21);
     assert_eq!(notes.debug_bounds(selector), Some(before));
+}
+
+/// Scroll and draw one frame, with no background work in between: what the
+/// reader sees first.
+fn scroll_one_frame(window: &mut VisualTestContext, by: f32) {
+    window.update(|window, cx| {
+        window.dispatch_event(
+            PlatformInput::Scroll(ScrollWheelEvent {
+                position: point(px(300.), px(400.)),
+                delta: ScrollDelta::Pixels(point(px(0.), px(-by))),
+                ..Default::default()
+            }),
+            cx,
+        );
+        window.render_frame(cx);
+    });
+}
+
+/// The releases the last frame drew, newest first, with their places.
+fn drawn(window: &mut VisualTestContext) -> Vec<(usize, Bounds<Pixels>)> {
+    (1..=20)
+        .rev()
+        .filter_map(|number| {
+            let selector: &'static str =
+                Box::leak(format!("whats-new-release-2026.1.{number}").into_boxed_str());
+            Some((number, window.debug_bounds(selector)?))
+        })
+        .collect()
+}
+
+/// Notes over 4 KB are parsed in the background. A release the reader scrolls
+/// to, or back to, is not drawn blank while that happens again, and one added
+/// above does not move them.
+#[gpui_kit::test]
+fn long_notes_are_never_blank_and_keep_the_readers_place(cx: &mut TestAppContext) {
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    let github = with_github(&app, vcx, 10);
+    github.lines.store(220, Ordering::Relaxed);
+    open(&app, vcx);
+    let handle = app
+        .read_with(vcx, |app, _| app.whats_new_window())
+        .expect("the window opened");
+    let mut notes = VisualTestContext::from_window(handle, vcx);
+    frames(&mut notes);
+    let (number, first) = drawn(&mut notes)[0];
+    assert_eq!(number, 10);
+    let full = first.size.height;
+    assert!(full > px(3000.), "the notes are drawn: {full:?}");
+    let each = f32::from(full);
+    let blank = |rows: &[(usize, Bounds<Pixels>)]| {
+        rows.iter()
+            .filter(|(_, bounds)| bounds.size.height != full)
+            .map(|(number, bounds)| (*number, bounds.size.height))
+            .collect::<Vec<_>>()
+    };
+
+    // Read down to the third release, a screen at a time.
+    let steps = (each * 2.2 / 500.).ceil() as usize;
+    for _ in 0..steps {
+        scroll_down(&mut notes, 500.);
+    }
+    let before = drawn(&mut notes);
+    assert!(before.iter().any(|(number, _)| *number == 8), "{before:?}");
+
+    // A release is added above: nothing on screen moves.
+    github.total.store(11, Ordering::Relaxed);
+    vcx.executor().advance_clock(Duration::from_secs(10 * 60));
+    open(&app, vcx);
+    frames(&mut notes);
+    assert_eq!(app.read_with(vcx, |app, _| shown(app)), 11);
+    let after = drawn(&mut notes);
+    assert_eq!(after, before);
+
+    // Up into it: every row is whole in the first frame that draws it.
+    let mut seen = Vec::new();
+    for _ in 0..(each * 3.5 / 500.).ceil() as usize {
+        scroll_one_frame(&mut notes, -500.);
+        let rows = drawn(&mut notes);
+        assert_eq!(blank(&rows), [], "scrolling up");
+        seen.extend(rows.iter().map(|(number, _)| *number));
+        frames(&mut notes);
+    }
+    assert!(seen.contains(&11), "reached the new one: {seen:?}");
+
+    // And back to the one already read.
+    let mut seen = Vec::new();
+    for _ in 0..steps {
+        scroll_one_frame(&mut notes, 500.);
+        let rows = drawn(&mut notes);
+        assert_eq!(blank(&rows), [], "scrolling back down");
+        seen.extend(rows.iter().map(|(number, _)| *number));
+        frames(&mut notes);
+    }
+    assert!(seen.contains(&8), "back to it: {seen:?}");
 }
