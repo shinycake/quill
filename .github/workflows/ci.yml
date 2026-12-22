@@ -651,7 +651,13 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          if [ "$EVENT" != pull_request ] || git diff --name-only "$BASE"...HEAD | grep -qE '^third_party/gpui-platform-apple/|^third_party/gpui/|^\.github/workflows/ci\.yml$'; then
+          # The diff is taken outside the pipe: a git error fails the step, which
+          # then has no output and macos-metal runs.
+          changed=
+          if [ "$EVENT" = pull_request ]; then
+            changed=$(git diff --name-only "$BASE"...HEAD)
+          fi
+          if [ "$EVENT" != pull_request ] || grep -qE '^third_party/gpui-platform-apple/|^third_party/gpui/|^\.github/workflows/ci\.yml$' <<<"$changed"; then
             echo run=true >> "$GITHUB_OUTPUT"
           else
             echo run=false >> "$GITHUB_OUTPUT"
