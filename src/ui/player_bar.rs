@@ -332,7 +332,8 @@ impl QuillApp {
 
     /// Start a voice note or music file by message id, as a row's play
     /// button would.
-    #[cfg(all(test, feature = "demo-capture"))]
+    #[cfg(test)]
+    #[cfg(feature = "demo-capture")]
     pub(super) fn play_message(&mut self, chat: ChatId, id: MessageId, cx: &mut Context<Self>) {
         let source = self.playlist_source_in_view(chat, id);
         self.play_from(chat, id, source, cx);
