@@ -3879,6 +3879,7 @@ dependencies = [
  "itertools 0.14.0",
  "log",
  "parking_lot",
+ "quill-flag-font",
  "quill-panic-guard",
  "rand 0.9.5",
  "raw-window-handle",
@@ -7329,6 +7330,7 @@ dependencies = [
  "qrcode",
  "quill",
  "quill-calls-sys",
+ "quill-flag-font",
  "quill-panic-guard",
  "quill-webview-protocol",
  "rand 0.10.5",
@@ -7376,6 +7378,10 @@ dependencies = [
  "libloading 0.9.1",
  "serde_json",
 ]
+
+[[package]]
+name = "quill-flag-font"
+version = "0.1.0"
 
 [[package]]
 name = "quill-panic-guard"

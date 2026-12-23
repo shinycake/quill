@@ -642,3 +642,13 @@ input was lost.
 - `src/events.rs`: `handle_window_visibility_changed` resumes the window's
   frames and invalidates it (`RedrawWindow` with `RDW_INVALIDATE`) instead of
   calling `draw_window`; the message loop draws it with the next `WM_PAINT`.
+
+## Country, region and subdivision flags draw as flags
+
+Changed by the Quill project in 2026 for Quill issue #1705: Segoe UI Emoji has
+no flags, so a flag showed as two letters. `src/direct_write.rs` loads the
+flags-only font of `crates/flag-font` into its own font collection and sets it
+on exactly the flag sequences of every line it lays out, after the line's
+metrics are read. Everything else, other emoji included, shapes as before.
+`docs/decisions/windows-flags.md`; tests in
+`crates/text-conformance/tests/flags.rs`.

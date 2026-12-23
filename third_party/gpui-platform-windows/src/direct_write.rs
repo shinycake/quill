@@ -106,6 +106,9 @@ impl Drop for DirectWriteComponents {
 struct DirectWriteState {
     system_font_collection: IDWriteFontCollection1,
     custom_font_collection: IDWriteFontCollection1,
+    // QUILL: the flags Windows' emoji font lacks, apart from the app's fonts so
+    // no font list shows it and `add_fonts` can't drop it.
+    flag_font_collection: IDWriteFontCollection1,
     fonts: Vec<FontInfo>,
     font_to_font_id: FxHashMap<Font, FontId>,
     font_info_cache: FxHashMap<usize, FontId>,
@@ -155,11 +158,29 @@ impl DirectWriteTextSystem {
                 .CreateFontCollectionFromFontSet(&custom_font_set)?
         };
 
+        // QUILL: see `crates/flag-font`.
+        let flag_font_collection = unsafe {
+            let file = components
+                .in_memory_loader
+                .CreateInMemoryFontFileReference(
+                    &components.factory,
+                    quill_flag_font::FONT.as_ptr().cast(),
+                    quill_flag_font::FONT.len() as _,
+                    None,
+                )?;
+            let builder = components.factory.CreateFontSetBuilder()?;
+            builder.AddFontFile(&file)?;
+            components
+                .factory
+                .CreateFontCollectionFromFontSet(&builder.CreateFontSet()?)?
+        };
+
         Ok(Self {
             components,
             state: RwLock::new(DirectWriteState {
                 system_font_collection,
                 custom_font_collection,
+                flag_font_collection,
                 fonts: Vec::new(),
                 font_to_font_id: FxHashMap::default(),
                 font_info_cache: FxHashMap::default(),
@@ -256,7 +277,12 @@ impl DirectWriteState {
         font: &Font,
     ) -> Option<FontId> {
         let select_font = |this: &mut DirectWriteState, font: &Font| -> Option<FontId> {
-            let info = [&this.custom_font_collection, &this.system_font_collection]
+            let info = [
+                &this.custom_font_collection,
+                &this.system_font_collection,
+                // QUILL: a shaped flag's face is selected from here.
+                &this.flag_font_collection,
+            ]
                 .into_iter()
                 .find_map(|font_collection| unsafe {
                     DirectWriteState::make_font_from_font_collection(
@@ -674,6 +700,21 @@ impl DirectWriteState {
                 text_layout.SetTypography(&font_info.features, text_range)?;
 
                 break_ligatures = !break_ligatures;
+            }
+
+            // QUILL: draw flags with the flag font, whatever font the text is in
+            // (docs/decisions/windows-flags.md). After the line metrics are read, so
+            // a flag leaves the line's height as it was.
+            for range in quill_flag_font::flag_ranges(text) {
+                let (Some(before), Some(flag)) = (text.get(..range.start), text.get(range)) else {
+                    continue;
+                };
+                let text_range = DWRITE_TEXT_RANGE {
+                    startPosition: before.encode_utf16().count() as u32,
+                    length: flag.encode_utf16().count() as u32,
+                };
+                text_layout.SetFontCollection(&self.flag_font_collection, text_range)?;
+                text_layout.SetFontFamilyName(&HSTRING::from(quill_flag_font::FAMILY), text_range)?;
             }
 
             self.index_converter.reset(text);

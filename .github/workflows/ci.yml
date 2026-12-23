@@ -563,6 +563,7 @@ jobs:
         run: |
           cargo test -p quill-text-conformance --locked
           cargo test -p gpui-base --features test-support --lib --locked
+          cargo test -p quill-flag-font --locked
 
   # The message-widget runtime on Windows (docs/decisions/message-widgets.md):
   # MSVC builds of QuickJS, litehtml and the sandbox, and Intl on the system
