@@ -48,6 +48,56 @@ builds from those two tarballs and a `SHA256SUMS.txt` made from their
 checksum files, with read access only. The `flatpak` job waits for the draft,
 signs the bundles (`update-signing`) and attaches them.
 
+## Building a release ahead
+
+Almost all of a release is one compile of Quill, and the version and login
+values are compiled in. So the packages can be built before the release notes
+are written, as long as the run that builds them already knows both.
+
+Routine: merge the last PR, start the ahead run, write the notes, commit them
+to `main` as one commit, and start the release once the ahead run has passed.
+
+```sh
+gh workflow run release.yml --ref main -f ahead=true -f ahead_day=YYYY-MM-DD
+gh workflow run release.yml --ref main -f release=true
+```
+
+`ahead_day` is the UTC date of the notes commit (UTC changes day at 18:00
+Central). An ahead run sets the version to that day and the commit count plus
+one, embeds the login values, and runs everything except Mac signing, assembly
+and publishing. It creates no tag or draft, uses neither the `release` nor the
+`update-signing` environment, and a newer ahead run on the same branch cancels
+it. Its last job uploads `quill-ahead-<version>-<embedded|none>`.
+
+A release reuses an ahead run only when `scripts/release-reuse.py` confirms all
+of these:
+
+- workflow `release.yml`, event `workflow_dispatch`, this repository (no fork);
+- branch `main`, conclusion success;
+- it recorded this exact version with the login values embedded;
+- its commit is an ancestor of the release commit, and only files under
+  `release-notes/` differ;
+- every artifact the release needs exists and has not expired.
+
+Anything else, including an API error, means a full build, with the reasons in
+the job summary. A pushed tag always builds everything. A dry run makes the
+same decision for its own branch and login setting; a release takes no input
+that changes the conditions.
+
+A reusing run checks the downloaded packages (file names, checksums, version,
+embedded-login status; the Mac program in `macos-package` as before), uploads
+them again under the same names, then signs, assembles and attaches as usual.
+
+Two notes commits, a merge in between, or a different UTC date give another
+version or other files, so the release builds everything.
+
+The unsigned Mac program and libraries are kept for 3 days, the packages for
+the repository's default (90 days), as in a release run. An ahead run that is
+never released leaves one more copy of packages with the login values.
+
+`release-notes/` must stay out of the build: if the program ever compiles it
+in, ahead packages would miss it.
+
 ## Release assets
 
 | Asset | What |
