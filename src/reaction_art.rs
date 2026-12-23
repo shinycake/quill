@@ -21,6 +21,8 @@ pub struct ReactionStickers {
     /// Drawn at half size where there is no `center` (tdesktop
     /// `fromSelectAnimation`).
     pub select: Option<StickerItem>,
+    /// The effect that bursts around the chip when the reaction is added.
+    pub around: Option<StickerItem>,
 }
 
 /// Where one emoji's `getEmojiReaction` stands.
