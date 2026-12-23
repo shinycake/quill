@@ -81,6 +81,18 @@ The copies are painted from the chip's own clip, so they open and decode
 nothing of their own. Reduced motion, "Animated emoji" in chats off and
 "Effects in messages" off leave both out.
 
+## Out of focus
+
+The frame clock gives no ticks while no Quill window is active, so the effect
+and the copies end at once instead of stopping in mid-air, and do not come
+back with the focus. Moving between two Quill windows is not losing it. The
+copies' element covers all they reach, so what floats over the history covers
+them as it covers the history.
+
+The effect a custom reaction would use (its own emoji's, and the first generic
+one) is downloaded while its chip rests, so the first add has it; with effects
+or animated emoji off nothing is fetched.
+
 ## Not done here
 
 The Star reaction's animation, and which chips show photos instead of a count.

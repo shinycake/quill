@@ -30,6 +30,9 @@ impl<S: JsonSender> ConnectDriver<S> {
             }
             self.session.stickers.reaction_art.asked_generic(extra);
         }
+        for file in self.session.reaction_effects_to_fetch() {
+            self.download_file(file, 1)?;
+        }
         Ok(())
     }
 }

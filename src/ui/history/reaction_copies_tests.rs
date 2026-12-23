@@ -54,7 +54,10 @@ fn an_added_custom_reaction_bursts_and_throws_copies(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_custom(cx);
     add(&app, &mut vcx);
     assert!(bounds(&mut vcx, "reaction-art-9602-0-around").is_some());
-    assert!(bounds(&mut vcx, "reaction-art-9602-0-copies").is_some());
+    let area = bounds(&mut vcx, "reaction-art-9602-0-copies").expect("copies");
+    let chip = bounds(&mut vcx, "reaction-art-9602-0").expect("the emoji");
+    assert_eq!(area.center(), chip.center());
+    assert!(area.size.width >= gpui_kit::px(2. * 48.), "all they reach");
     run(&app, &mut vcx, 400);
     assert!(COPIES_DRAWN.get() > 0, "in the air");
     // The longest lasts 1.4s.
@@ -87,4 +90,51 @@ fn under_reduced_motion_no_copies(cx: &mut TestAppContext) {
     add(&app, &mut vcx);
     assert!(bounds(&mut vcx, "reaction-art-9602-0-around").is_none());
     assert!(bounds(&mut vcx, "reaction-art-9602-0-copies").is_none());
+}
+
+#[gpui_kit::test]
+fn the_copies_go_when_quill_loses_focus(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open_custom(cx);
+    add(&app, &mut vcx);
+    run(&app, &mut vcx, 400);
+    assert!(COPIES_DRAWN.get() > 0, "in the air");
+    vcx.deactivate_window();
+    run(&app, &mut vcx, 200);
+    assert_eq!(COPIES_DRAWN.get(), 0, "stopped in mid-air");
+}
+
+#[gpui_kit::test]
+fn the_copies_fly_on_while_another_quill_window_has_focus(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open_custom(cx);
+    let main = vcx.update(|window, _| window.window_handle());
+    vcx.update(|window, cx| {
+        app.update(cx, |app, cx| {
+            app.open_chat_in_new_window(ChatId(12), window, cx)
+        });
+    });
+    vcx.run_until_parked();
+    let other = vcx
+        .windows()
+        .into_iter()
+        .find(|window| window.window_id() != main.window_id())
+        .expect("the chat window");
+    vcx.update(|window, _| window.activate_window());
+    settle(&app, &mut vcx);
+    add(&app, &mut vcx);
+    run(&app, &mut vcx, 200);
+    VisualTestContext::from_window(other, &vcx).update(|window, _| window.activate_window());
+    run(&app, &mut vcx, 200);
+    assert!(COPIES_DRAWN.get() > 0, "still flying");
+}
+
+#[gpui_kit::test]
+fn a_custom_reactions_effect_goes_when_quill_loses_focus(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open_custom(cx);
+    add(&app, &mut vcx);
+    let showing = || super::reaction_chip_art::EFFECT_SHOWING.get();
+    run(&app, &mut vcx, 100);
+    assert!(showing(), "playing");
+    vcx.deactivate_window();
+    run(&app, &mut vcx, 200);
+    assert!(!showing(), "stopped on screen");
 }

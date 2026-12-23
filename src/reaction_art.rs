@@ -8,7 +8,8 @@
 #![deny(clippy::indexing_slicing)]
 
 use crate::clock::Instant;
-use crate::ids::{ChatId, MessageId, RequestId};
+use crate::ids::{ChatId, FileId, MessageId, RequestId};
+use crate::power_saving;
 use crate::state::{ReactionChoice, Session};
 use crate::telegram::envelope::{ReactionType, StickerItem};
 use std::collections::HashMap;
@@ -76,6 +77,7 @@ impl PlayStart {
 struct Seen {
     start: OnceLock<PlayStart>,
     over: AtomicBool,
+    effects_ended: AtomicBool,
 }
 
 /// Where a play stands, shared with the chip that draws it. Until painted
@@ -98,6 +100,16 @@ impl PlayMark {
     /// Over for good: no later build plays any part of it.
     pub fn finish(&self) {
         self.0.over.store(true, Ordering::Relaxed);
+    }
+
+    /// What bursts out of the chip is gone for good: Quill lost focus, and
+    /// no ticks come to move it.
+    pub fn end_effects(&self) {
+        self.0.effects_ended.store(true, Ordering::Relaxed);
+    }
+
+    pub fn effects_ended(&self) -> bool {
+        self.0.effects_ended.load(Ordering::Relaxed)
     }
 
     /// Painted longer ago than a play can last, whatever its clips say.
@@ -270,6 +282,44 @@ impl Session {
                 .filter_map(|message| message.interaction_info.as_ref()?.reactions.as_ref())
                 .flat_map(|reactions| &reactions.reactions)
                 .any(|reaction| matches!(reaction.reaction_type, ReactionType::CustomEmoji { .. }))
+    }
+
+    /// The effects a custom emoji reaction on screen would burst with that
+    /// are not here yet, so that its first add has one: its own emoji's,
+    /// and the first generic one (tdesktop loads it as the list arrives).
+    /// Nothing while effects or animated emoji are off.
+    pub fn reaction_effects_to_fetch(&self) -> Vec<FileId> {
+        if power_saving::on(power_saving::Flag::ChatEffects)
+            || power_saving::on(power_saving::Flag::EmojiChat)
+            || self.settings.media_prefs.data_saver
+        {
+            return Vec::new();
+        }
+        let art = &self.stickers.reaction_art;
+        let mut wanted: Vec<FileId> = self
+            .shown_messages()
+            .filter_map(|message| message.interaction_info.as_ref()?.reactions.as_ref())
+            .flat_map(|reactions| &reactions.reactions)
+            .filter_map(|reaction| match &reaction.reaction_type {
+                ReactionType::CustomEmoji { custom_emoji_id } => Some(*custom_emoji_id),
+                _ => None,
+            })
+            .flat_map(|id| {
+                let own = self
+                    .stickers
+                    .emoji
+                    .custom_emoji_stickers
+                    .lookup(id)
+                    .and_then(|item| art.stickers(&item.emoji))
+                    .and_then(|stickers| stickers.around.as_ref());
+                own.into_iter().chain(art.generic().first())
+            })
+            .map(|item| item.file_id)
+            .filter(|file| self.should_download(*file))
+            .collect();
+        wanted.sort_unstable_by_key(|file| file.0);
+        wanted.dedup();
+        wanted
     }
 
     /// The standard reactions under the shown messages whose stickers have

@@ -19,6 +19,10 @@ const SPREAD: i64 = 48;
 /// A custom emoji's side under a message, in px.
 const EMOJI: f32 = 20.;
 
+/// The side of the square around the chip's middle that no copy leaves:
+/// the spread, and half the largest copy, each way.
+pub const AREA: f32 = 2. * (SPREAD as f32 + 10.);
+
 /// The height of the path at `t` in `0..=1` (`Ui::ComputeFlyParabola`):
 /// from `from` to `to`, peaking `up` above the higher end.
 pub fn parabola(from: f32, to: f32, up: f32, t: f32) -> f32 {
@@ -116,6 +120,22 @@ mod tests {
             assert!(scale < 0.02, "shrunk away");
             assert_eq!(copy.at(copy.lasts), None);
             assert!(copy.lasts >= 0.5 && copy.lasts <= 1.);
+        }
+    }
+
+    #[test]
+    fn no_copy_leaves_its_area() {
+        for seed in 0..500 {
+            for copy in mini_copies(seed) {
+                for step in 0..=100 {
+                    let Some((x, y, scale)) = copy.at(step as f32 / 100.) else {
+                        continue;
+                    };
+                    let half = EMOJI * scale / 2.;
+                    assert!(x.abs() + half <= AREA / 2., "{seed} {x}");
+                    assert!(y.abs() + half <= AREA / 2., "{seed} {y}");
+                }
+            }
         }
     }
 

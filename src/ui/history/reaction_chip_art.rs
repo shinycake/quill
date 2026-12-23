@@ -59,6 +59,19 @@ pub(super) struct Playing {
     pub(super) copies: bool,
 }
 
+impl Playing {
+    /// Whether no Quill window has focus; what bursts out of the chip then
+    /// ends. Asked of the platform: moving between two Quill windows is not
+    /// losing focus.
+    pub(super) fn stopped(&self, cx: &App) -> bool {
+        let stopped = cx.active_window().is_none() && !crate::ui::frame_clock::assume_active();
+        if stopped {
+            self.mark.end_effects();
+        }
+        stopped
+    }
+}
+
 pub(super) enum ChipDraw {
     /// The animation layer draws it, ticking while it moves. `mark` is told
     /// when a one-time play is painted.
@@ -115,7 +128,7 @@ pub(super) fn around_head(
 
 /// `view` over the chip, drawn only while it plays (tdesktop paints the
 /// effect only while it animates).
-fn burst(name: String, view: StickerView, mark: Option<PlayMark>) -> Div {
+fn burst(name: String, view: StickerView, playing: Option<Playing>) -> Div {
     let inset = px((GLYPH_BOX - AROUND_SIDE) / 2.);
     // Set once a draw left it out, after which it needs no more: not even a
     // paint, which would open a clip closed since.
@@ -140,12 +153,14 @@ fn burst(name: String, view: StickerView, mark: Option<PlayMark>) -> Div {
                 },
                 move |bounds, window, cx| {
                     // Past the play's limit too: a clip that cannot reopen
-                    // never says it ended.
+                    // never says it ended. Out of focus no tick would move
+                    // it again.
                     let showing = !cleared.get()
                         && view.ended() != Some(true)
-                        && !mark
-                            .as_ref()
-                            .is_some_and(|mark| mark.expired(cx.background_executor().now()));
+                        && !playing.as_ref().is_some_and(|playing| {
+                            playing.stopped(cx)
+                                || playing.mark.expired(cx.background_executor().now())
+                        });
                     if showing {
                         view.paint(bounds, window);
                     } else {
@@ -244,8 +259,10 @@ impl QuillApp {
                             let ask =
                                 ViewAsk::sticker(file, item.format, head(generation), mode, side);
                             let view = self.sticker_view(ask, cx)?;
-                            let effect =
-                                around.filter(|_| effect_file.is_some()).and_then(|around| {
+                            let gone = mark.effects_ended();
+                            let effect = around
+                                .filter(|_| effect_file.is_some() && !gone)
+                                .and_then(|around| {
                                     let ask = ViewAsk::sticker(
                                         around.file_id,
                                         around.format,
@@ -396,14 +413,14 @@ pub(super) fn chip_glyph(
     };
     let inset = px((GLYPH_BOX - art.side) / 2.);
     let play = match &art.draw {
-        ChipDraw::Moving { playing, .. } => playing.as_ref().map(|playing| playing.mark.clone()),
+        ChipDraw::Moving { playing, .. } => playing.clone(),
         ChipDraw::Awaiting { .. } | ChipDraw::Still(_) => None,
     };
     let copies = art
         .copies
         .clone()
         .zip(play.clone())
-        .map(|((view, seed), mark)| copies_around(name.clone(), view, mark, seed));
+        .map(|((view, seed), playing)| copies_around(name.clone(), view, playing, seed));
     let around = art
         .around
         .clone()

@@ -69,6 +69,7 @@ impl QuillApp {
             .into_iter()
             .chain(art.generic())
             .find(|item| Some(item.file_id.0) == effect_file)
+            .filter(|_| !mark.effects_ended())
             // Past the copies, a head that went with the chat stays gone:
             // the effect never starts over. Until then its clip may still
             // be opening.
@@ -93,7 +94,8 @@ impl QuillApp {
         let bursting = around
             .as_ref()
             .is_some_and(|around| around.ended() == Some(false));
-        let flying = started.is_none_or(|s| s.copies && s.age(now) < COPIES_FOR);
+        let flying =
+            !mark.effects_ended() && started.is_none_or(|s| s.copies && s.age(now) < COPIES_FOR);
         if !flying && !bursting {
             mark.finish();
             return None;
@@ -105,7 +107,7 @@ impl QuillApp {
                 copies,
             },
             around,
-            copies: copies.then_some(seed),
+            copies: (copies && flying).then_some(seed),
         })
     }
 }

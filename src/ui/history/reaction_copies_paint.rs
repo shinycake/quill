@@ -2,11 +2,10 @@
 //! (`quill::reaction_copies`).
 #![deny(clippy::indexing_slicing)]
 
-use super::reaction_chip_art::CUSTOM_SIDE;
+use super::reaction_chip_art::{CUSTOM_SIDE, GLYPH_BOX, Playing};
 use crate::ui::sticker_player::StickerView;
 use gpui_kit::*;
-use quill::reaction_art::PlayMark;
-use quill::reaction_copies::{COPIES_FOR, mini_copies};
+use quill::reaction_copies::{AREA, COPIES_FOR, mini_copies};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -22,19 +21,26 @@ thread_local! {
 
 /// The copies over `name`'s chip, from the play's first paint until the last
 /// one is gone.
-pub(super) fn copies_around(name: String, view: StickerView, mark: PlayMark, seed: u64) -> Div {
+pub(super) fn copies_around(name: String, view: StickerView, playing: Playing, seed: u64) -> Div {
     let done = Rc::new(Cell::new(false));
     let fps_done = done.clone();
     div()
         .debug_selector(move || format!("{name}-copies"))
         .absolute()
-        .size_full()
+        // All they reach, so what floats over the history covers them.
+        .top(px((GLYPH_BOX - AREA) / 2.))
+        .left(px((GLYPH_BOX - AREA) / 2.))
+        .size(px(AREA))
         .child(
             crate::ui::anim_layer::driven_painter(
                 move || if fps_done.get() { 0 } else { FPS },
                 move |bounds, window, cx| {
                     let now = cx.background_executor().now();
-                    let progress = mark
+                    if playing.stopped(cx) {
+                        done.set(true);
+                    }
+                    let progress = playing
+                        .mark
                         .started()
                         .map(|start| start.age(now).as_secs_f32() / COPIES_FOR.as_secs_f32());
                     let mut drawn = 0;
