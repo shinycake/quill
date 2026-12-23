@@ -72,11 +72,23 @@ impl QuillApp {
         // Only the main window draws the modal (chat windows show no info
         // panel): a click in a chat window opens it there, brought forward,
         // and its search field is built with the main window.
+        let subject = self.panel_subject_here();
         if self.hand_to_main_window(cx, move |app, window, cx| {
-            app.open_avatar_profile(sender, window, cx);
+            app.open_avatar_profile_for(sender, subject, window, cx);
         }) {
             return;
         }
+        self.open_avatar_profile_for(sender, None, window, cx);
+    }
+
+    /// [`Self::open_avatar_profile`], in the main window.
+    fn open_avatar_profile_for(
+        &mut self,
+        sender: MessageSender,
+        subject: Option<(quill::ids::ChatId, quill::ids::TopicId)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(target) = self
             .session()
             .and_then(|session| session.avatar_profile_target(sender))
@@ -99,7 +111,7 @@ impl QuillApp {
             previous,
             fade: ModalFade::Open(glide),
         });
-        self.open_info_panel_target(target, window, cx);
+        self.open_info_panel_for(target, subject, window, cx);
         if let Some(live) = self.live.as_mut() {
             live.driver.show_full_profile_media();
         } else if let Some(session) = self.demo_session.as_mut() {

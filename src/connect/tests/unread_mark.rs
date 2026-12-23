@@ -4,7 +4,7 @@
 use super::super::*;
 use super::*;
 use crate::diagnostics::{DiagnosticSink, MemorySink};
-use crate::ids::ChatId;
+use crate::ids::{ChatId, MessageId};
 use crate::platform::MemorySecretStore;
 use crate::telegram::client::copy_and_parse;
 use serde_json::Value;
@@ -263,4 +263,63 @@ fn a_refused_mark_leaves_nothing_to_leave() {
         r#"{{"@type":"error","@extra":"{extra}","code":400,"message":"no"}}"#
     ));
     assert!(!f.driver.session.leaving_marked_chat(ChatId(CHAT)));
+}
+
+/// Marked elsewhere while something covers the history: the cover stays,
+/// nothing under it is viewed, and back on the history the mark is removed
+/// on every device.
+fn marked_under(cover: fn(&mut Fixture), uncover: fn(&mut Fixture)) {
+    let mut f = Fixture::open();
+    cover(&mut f);
+    let before = f.views();
+    f.mark(true);
+    f.new_message(11);
+    assert_eq!(f.views(), before, "a view would clear TDLib's copy only");
+    assert!(f.sent("toggleChatIsMarkedAsUnread").is_empty(), "stays");
+    f.driver.clear_uncovered_unread_mark();
+    assert!(
+        f.sent("toggleChatIsMarkedAsUnread").is_empty(),
+        "still covered"
+    );
+    uncover(&mut f);
+    f.driver.clear_uncovered_unread_mark();
+    let toggles = f.sent("toggleChatIsMarkedAsUnread");
+    assert_eq!(toggles.len(), 1, "removed for every device");
+    assert_eq!(toggles[0]["is_marked_as_unread"], false);
+    assert!(f.views() > before, "and the history is read again");
+}
+
+#[test]
+fn a_mark_under_a_reply_thread_is_removed_on_the_way_back() {
+    marked_under(
+        |f| {
+            f.driver.open_thread(ChatId(CHAT), MessageId(10)).unwrap();
+        },
+        |f| {
+            f.driver.close_thread();
+        },
+    );
+}
+
+#[test]
+fn a_mark_under_a_saved_messages_topic_is_removed_on_the_way_back() {
+    marked_under(
+        |f| {
+            f.ingest(
+                r#"{"@type":"updateOption","name":"my_id","value":{"@type":"optionValueInteger","value":"7"}}"#,
+            );
+            f.driver.session.open_saved_sublist(5);
+        },
+        |f| f.driver.session.close_saved_sublist(),
+    );
+}
+
+#[test]
+fn leaving_the_covered_chat_leaves_its_mark() {
+    let mut f = Fixture::open();
+    f.driver.open_thread(ChatId(CHAT), MessageId(10)).unwrap();
+    f.mark(true);
+    f.driver.deselect_chat().unwrap();
+    f.driver.clear_uncovered_unread_mark();
+    assert!(f.sent("toggleChatIsMarkedAsUnread").is_empty());
 }

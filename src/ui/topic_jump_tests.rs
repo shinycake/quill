@@ -391,7 +391,8 @@ fn answer(ask: &Value) -> Option<Value> {
             let filter = ask["filter"]["@type"].as_str().unwrap_or_default();
             let ids = match filter {
                 "searchMessagesFilterUnreadMention" => vec![OLD_PHOTO + 3],
-                "searchMessagesFilterPinned" => vec![OLD_PHOTO],
+                // Each topic has its own pin.
+                "searchMessagesFilterPinned" => in_topic(vec![OLD_PHOTO, 2_001]),
                 "searchMessagesFilterPhotoAndVideo" | "searchMessagesFilterPhoto" => {
                     in_topic(vec![1_001, 1_003, 2_001])
                 }
@@ -877,4 +878,5 @@ fn the_down_button_of_a_topic_goes_by_its_own_unread(cx: &mut TestAppContext) {
     }
 }
 
+mod fixes;
 mod media;

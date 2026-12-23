@@ -200,10 +200,10 @@ pub(crate) struct HistoryUi {
     pub(super) palette: std::cell::Cell<Option<super::chat_palette::ChatPalette>>,
     /// Pinned bar position per chat: index into the pinned list, newest
     /// first. A click on the bar jumps there and steps to the next older.
-    pub(super) pinned_cursor: HashMap<AccountChat, usize>,
+    pub(super) pinned_cursor: HashMap<(AccountChat, quill::ids::TopicId), usize>,
     /// Chats whose pinned bar was hidden, with the newest pinned message
     /// at the time: the bar returns when a newer message is pinned.
-    pub(super) hidden_pinned: HashMap<AccountChat, MessageId>,
+    pub(super) hidden_pinned: HashMap<(AccountChat, quill::ids::TopicId), MessageId>,
     /// Middle-click autoscroll over the history (`autoscroll_ui`).
     pub(super) autoscroll: super::autoscroll_ui::AutoscrollUi,
     /// Smooth reveal of a bot's streaming reply (`bot_stream`).
