@@ -527,18 +527,17 @@ impl QuillApp {
             let shown = self.story_heart_reaction(cx);
             let button = match &shown {
                 // The chosen reaction stands where the heart was.
-                Some(choice) => div()
-                    .id("story-quick-react")
-                    .debug_selector(|| "story-heart-reaction".into())
-                    .size(px(32.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded_full()
-                    .cursor_pointer()
-                    .role(gpui_kit::Role::Button)
-                    .aria_label(tr(keys::Q_MEDIA_REACT))
-                    .child(self.story_reaction_picture(choice, 22.))
+                Some(choice) => Button::new("story-quick-react")
+                    .custom(heart)
+                    .size(px(BUTTON))
+                    .rounded(px(BUTTON / 2.))
+                    .tooltip(tr(keys::Q_MEDIA_REACT))
+                    .accessibility_label(tr(keys::Q_MEDIA_REACT))
+                    .child(
+                        div()
+                            .debug_selector(|| "story-heart-reaction".into())
+                            .child(self.story_reaction_picture(choice, 22.)),
+                    )
                     .on_click(cx.listener(|this, _, _, cx| this.quick_react_story(cx)))
                     .into_any_element(),
                 None => icon_button(

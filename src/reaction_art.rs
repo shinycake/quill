@@ -317,6 +317,8 @@ impl Session {
                     .and_then(|stickers| stickers.around.as_ref());
                 own.into_iter().chain(art.generic().first())
             })
+            // The story viewer's heart, asked for as a story opens.
+            .chain(art.stickers("\u{2764}").and_then(|s| s.around.as_ref()))
             .map(|item| item.file_id)
             .filter(|file| self.should_download(*file))
             .collect();

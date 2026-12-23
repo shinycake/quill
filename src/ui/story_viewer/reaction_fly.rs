@@ -32,6 +32,13 @@ pub(in crate::ui) struct StoryReactionFx {
     opens: u32,
     /// The selector cell under the pointer.
     hover: Option<usize>,
+    /// The cells whose select animation was started, with the play's number.
+    /// One goes once it ran out and the pointer left, so the next visit
+    /// plays it again (Desktop `Strip::selectAnimated`).
+    selects: HashMap<usize, u32>,
+    plays: u32,
+    /// Flights started: each bursts with a head of its own.
+    flights: u32,
     flight: Option<StoryFlight>,
     /// Where the heart was last drawn.
     heart: Rc<Cell<Option<Bounds<Pixels>>>>,
@@ -52,6 +59,17 @@ impl StoryReactionFx {
     pub(super) fn selector_opened(&mut self) {
         self.opens = self.opens.wrapping_add(1);
         self.hover = None;
+        self.selects.clear();
+    }
+
+    /// The story on screen goes: where its heart was drawn goes with it.
+    pub(super) fn leave_story(&mut self) {
+        self.heart.set(None);
+    }
+
+    pub(super) fn close(&mut self) {
+        self.flight = None;
+        self.leave_story();
     }
 }
 
@@ -75,12 +93,8 @@ impl QuillApp {
         let Some(story) = self.stories.viewer.current().map(|item| item.key()) else {
             return;
         };
-        let number = self
-            .stories
-            .reaction_fx
-            .flight
-            .as_ref()
-            .map_or(1, |flight| flight.number.wrapping_add(1));
+        let number = self.stories.reaction_fx.flights.wrapping_add(1);
+        self.stories.reaction_fx.flights = number;
         self.stories.reaction_fx.flight = Some(StoryFlight {
             story,
             choice,
@@ -155,14 +169,17 @@ impl QuillApp {
             return None;
         }
         let session = self.session()?;
+        let mut selecting = false;
         let view = match kind {
             StoryAvailableReactionKind::Emoji(emoji) => {
                 let stickers = session.stickers.reaction_art.stickers(emoji)?;
-                let hovered = self.stories.reaction_fx.hover == Some(index);
-                let (item, mode) = match (hovered, &stickers.select, &stickers.appear) {
-                    (true, Some(select), _) => (select, PlayMode::Once(Rest::First)),
-                    (_, _, Some(appear)) => (appear, PlayMode::Once(Rest::Last)),
-                    (_, Some(select), None) => (select, PlayMode::Once(Rest::First)),
+                let fx = &self.stories.reaction_fx;
+                let hovered = fx.hover == Some(index);
+                let play = fx.selects.get(&index).copied();
+                let (item, mode, number) = match (play, &stickers.select, &stickers.appear) {
+                    (Some(n), Some(select), _) => (select, PlayMode::Once(Rest::First), n),
+                    (_, _, Some(appear)) => (appear, PlayMode::Once(Rest::Last), 0),
+                    (_, Some(select), None) => (select, PlayMode::Once(Rest::First), 0),
                     (_, None, None) => return None,
                 };
                 let head = HeadId::of(
@@ -172,15 +189,28 @@ impl QuillApp {
                         emoji,
                         item.file_id.0,
                         self.stories.reaction_fx.opens,
+                        number,
                     ),
                 );
                 let ask = ViewAsk::sticker(item.file_id, item.format, head, mode, PICKER_SIDE);
-                self.sticker_view(ask, cx)?
+                let view = self.sticker_view(ask, cx)?;
+                if number > 0 {
+                    selecting = view.ended() != Some(true);
+                    if !selecting && !hovered {
+                        self.defer_screen(cx, move |this, cx| {
+                            let selects = &mut this.stories.reaction_fx.selects;
+                            if selects.get(&index) == Some(&number) {
+                                selects.remove(&index);
+                                cx.notify();
+                            }
+                        });
+                    }
+                }
+                view
             }
             StoryAvailableReactionKind::CustomEmoji(id) => {
                 let item = session.stories.custom_emoji_stickers.get(id)?;
-                let file = item.display_file_id()?;
-                self.custom_emoji_view(file, item.format, PICKER_SIDE, Part::Chrome, cx)?
+                self.custom_emoji_view(item.file_id, item.format, PICKER_SIDE, Part::Chrome, cx)?
             }
             StoryAvailableReactionKind::Paid => return None,
         };
@@ -189,6 +219,14 @@ impl QuillApp {
                 .debug_selector(move || format!("story-reaction-animated-{index}"))
                 .size(px(PICKER_SIDE))
                 .child(crate::ui::anim_layer::frames(view).size_full())
+                .when(selecting, |cell| {
+                    cell.child(
+                        div()
+                            .absolute()
+                            .size_full()
+                            .debug_selector(move || format!("story-reaction-selecting-{index}")),
+                    )
+                })
                 .into_any_element(),
         )
     }
@@ -202,6 +240,10 @@ impl QuillApp {
         let fx = &mut self.stories.reaction_fx;
         if hovered {
             fx.hover = Some(index);
+            if !fx.selects.contains_key(&index) {
+                fx.plays = fx.plays.wrapping_add(1).max(1);
+                fx.selects.insert(index, fx.plays);
+            }
         } else if fx.hover == Some(index) {
             fx.hover = None;
         }
@@ -212,7 +254,7 @@ impl QuillApp {
     pub(super) fn story_flight_layer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let flight = self.stories.reaction_fx.flight.clone()?;
         let current = self.stories.viewer.current().map(|item| item.key());
-        let heart = self.stories.reaction_fx.heart.get()?;
+        let heart = self.stories.reaction_fx.heart.get();
         let elapsed = cx
             .background_executor()
             .now()
@@ -222,11 +264,14 @@ impl QuillApp {
         } else {
             Duration::ZERO
         };
-        if current != Some(flight.story) || elapsed >= travel + BURST_LIMIT {
+        // No ticks come to a window out of focus: it is over at once rather
+        // than stopped in mid-air.
+        let ticking = self.frame.window_active.get() || crate::ui::frame_clock::assume_active();
+        if !ticking || current != Some(flight.story) || elapsed >= travel + BURST_LIMIT {
             self.defer_end_story_flight(flight.number, cx);
             return None;
         }
-        let to = heart.center();
+        let to = heart?.center();
         let at = |x: f32, y: f32| anchored().position(point(px(x), px(y)));
         // Opened during the flight, so it is there on landing. It holds its
         // first frame until then: a head starts with its first draw.

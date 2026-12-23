@@ -1074,3 +1074,28 @@ fn story_reaction_options_come_only_from_the_request_that_asked() {
     assert!(driver.get_story_available_reactions().unwrap().is_some());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Telegram Desktop `Reactions::ready` preloads the heart: its stickers are
+/// asked for as a story opens, once.
+#[test]
+fn driver_open_story_asks_for_the_hearts_stickers_once() {
+    let store = MemorySecretStore::new();
+    let (dir, prepared) = prepared_tmp(&store);
+    let sink = Arc::new(MemorySink::new());
+    let dyn_sink: Arc<dyn DiagnosticSink> = sink.clone();
+    let recorder = Arc::new(RecordingSender::new());
+    let session = Session::new(AccountKey::primary(), dyn_sink.clone());
+    let mut driver = ConnectDriver::new(session, recorder.clone(), test_credentials(), prepared);
+    let seq = AtomicU64::new(0);
+    seed_ready_alice(&mut driver, &seq, &dyn_sink);
+
+    driver.open_story(ChatId(7), 1).unwrap();
+    driver.open_story(ChatId(7), 2).unwrap();
+    let asked = recorder
+        .snapshot()
+        .iter()
+        .filter(|line| line.contains("getEmojiReaction") && line.contains('\u{2764}'))
+        .count();
+    assert_eq!(asked, 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
