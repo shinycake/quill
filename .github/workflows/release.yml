@@ -376,17 +376,51 @@ jobs:
             echo "removed the partial draft for $TAG"
           fi
 
-  # Published releases are immutable, so the Flatpak bundles are built from
-  # the draft's tarballs and attached to the draft before the owner publishes.
-  flatpak:
-    name: flatpak
-    needs: [prepare, release]
+  # The Flatpak bundles need only the two Linux tarballs, so they build beside
+  # the other packages.
+  flatpak-build:
+    name: flatpak-build
+    needs: [prepare, linux]
     if: needs.prepare.outputs.publish == 'true'
-    permissions:
-      contents: write
     uses: ./.github/workflows/flatpak.yml
     with:
       tag: ${{ needs.prepare.outputs.tag }}
-      artifact: quill-release-${{ needs.prepare.outputs.tag }}
-    # The bundles are signed in the `update-signing` environment.
-    secrets: inherit
+      bundles: true
+
+  # Published releases are immutable, so the bundles are signed and attached
+  # to the draft before the owner publishes it.
+  flatpak:
+    name: flatpak (sign and attach)
+    needs: [prepare, release, flatpak-build]
+    if: needs.prepare.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # UPDATE_SIGNING_KEY.
+    environment: update-signing
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: quill-flatpak-*
+          merge-multiple: true
+          path: bundles
+      - name: Sign the bundles
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: bash scripts/release-sign-updates.sh bundles "${TAG#v}" quill-linux-x86_64.flatpak quill-linux-aarch64.flatpak
+      - uses: actions/upload-artifact@v7
+        with:
+          name: quill-flatpak-signatures
+          path: bundles/*.sig
+          if-no-files-found: error
+      - name: Attach the bundles to the draft
+        run: |
+          [ "$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true ] \
+            || { echo "::error::$TAG is not a draft"; exit 1; }
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber bundles/quill-linux-x86_64.flatpak bundles/quill-linux-aarch64.flatpak \
+            bundles/quill-linux-x86_64.flatpak.sig bundles/quill-linux-aarch64.flatpak.sig

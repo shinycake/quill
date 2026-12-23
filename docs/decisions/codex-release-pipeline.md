@@ -41,6 +41,13 @@ is on `main`.
   exceptions), so the Pages workflow can listen with
   `on: repository_dispatch: types: [site-refresh]`.
 
+## Flatpak bundles
+
+`flatpak-build` calls `flatpak.yml` as soon as both Linux packages are done. It
+builds from those two tarballs and a `SHA256SUMS.txt` made from their
+checksum files, with read access only. The `flatpak` job waits for the draft,
+signs the bundles (`update-signing`) and attaches them.
+
 ## Release assets
 
 | Asset | What |
