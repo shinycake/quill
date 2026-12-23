@@ -4,6 +4,7 @@ use super::reaction_chip_art::reaction_head;
 use super::reaction_chip_tests::{bounds, open, settle};
 use crate::ui::app::QuillApp;
 use crate::ui::menu_states::MessageMenuState;
+use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext, point, px};
 use quill::ids::{ChatId, MessageId};
 use quill::state::ReactionChoice;
@@ -85,8 +86,7 @@ fn a_click_in_the_menu_strip_starts_the_flight(cx: &mut TestAppContext) {
     });
     settle(&app, &mut vcx);
     // The second quick reaction is 👍.
-    let cell = bounds(&mut vcx, "reaction-strip-1").expect("the strip");
-    vcx.simulate_click(cell.center(), Default::default());
+    vcx.update(|window, cx| window.click("reaction-strip-1", cx));
     settle(&app, &mut vcx);
     assert!(bounds(&mut vcx, "reaction-flight").is_some());
 }

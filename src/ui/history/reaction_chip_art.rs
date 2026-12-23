@@ -11,7 +11,9 @@ use quill::power_saving;
 use quill::reaction_art::PlayMark;
 use quill::state::ReactionChoice;
 use quill::sticker_playback::player::{PlayMode, Rest};
+use std::cell::Cell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -22,12 +24,21 @@ pub(super) const GLYPH_BOX: f32 = 18.;
 const CENTER_SIDE: f32 = 32.;
 /// Half of it for the `select_animation` stand-in (`fromSelectAnimation`).
 const SELECT_SIDE: f32 = 16.;
+/// The rate asked for the draw that takes a finished effect away.
+const CLEAR_FPS: u32 = 30;
 const FIRST_FRAME: PlayMode = PlayMode::At(Duration::ZERO);
 /// The around animation, twice the center one (`ReactionFlyAnimation`
 /// resolves it at `size * 2`).
 const AROUND_SIDE: f32 = CENTER_SIDE * 2.;
 /// `AdjustCustomEmojiSize(emojiSize)`.
 pub(super) const CUSTOM_SIDE: f32 = 20.;
+
+// Whether the effect's painter last left a frame on screen (tests can't
+// read the scene's sprites).
+#[cfg(test)]
+thread_local! {
+    pub(super) static EFFECT_SHOWING: Cell<bool> = const { Cell::new(false) };
+}
 
 /// What one chip draws, and the side it is drawn at.
 pub(in crate::ui) struct ChipArt {
@@ -42,7 +53,8 @@ pub(super) enum ChipDraw {
     /// when a one-time play is painted.
     Moving {
         view: StickerView,
-        mark: Option<PlayMark>,
+        /// The play, and whether it has an effect.
+        mark: Option<(PlayMark, bool)>,
     },
     /// The picked emoji is on its way: nothing yet.
     Awaiting {
@@ -94,7 +106,10 @@ pub(super) fn around_head(
 /// effect only while it animates).
 fn burst(name: String, view: StickerView) -> Div {
     let inset = px((GLYPH_BOX - AROUND_SIDE) / 2.);
-    let fps = view.clone();
+    let ended = |view: &StickerView| view.progress().is_some_and(|(at, total)| at >= total);
+    // Set once a draw left it out, after which it needs no more.
+    let cleared = Rc::new(Cell::new(false));
+    let (fps_view, fps_cleared) = (view.clone(), cleared.clone());
     div()
         .debug_selector(move || format!("{name}-around"))
         .absolute()
@@ -103,11 +118,25 @@ fn burst(name: String, view: StickerView) -> Div {
         .size(px(AROUND_SIDE))
         .child(
             crate::ui::anim_layer::driven_painter(
-                move || fps.fps(),
-                move |bounds, window, _| {
-                    if view.progress().is_none_or(|(at, total)| at < total) {
-                        view.paint(bounds, window);
+                move || {
+                    if fps_cleared.get() {
+                        0
+                    } else if ended(&fps_view) {
+                        // Its last frame is still up: one more draw.
+                        CLEAR_FPS
+                    } else {
+                        fps_view.fps()
                     }
+                },
+                move |bounds, window, _| {
+                    let showing = !ended(&view);
+                    if showing {
+                        view.paint(bounds, window);
+                    } else {
+                        cleared.set(true);
+                    }
+                    #[cfg(test)]
+                    EFFECT_SHOWING.set(showing);
                 },
             )
             .size_full(),
@@ -148,9 +177,10 @@ impl QuillApp {
                     // Fetched ahead, so the first add already has it.
                     let effects = !still && !power_saving::on(power_saving::Flag::ChatEffects);
                     let around = stickers.around.as_ref().filter(|_| effects);
-                    if let Some(around) = around {
-                        self.sticker_path(around.file_id, cx);
-                    }
+                    // Also fetches it: an add has the effect only if its
+                    // file is here when it first shows.
+                    let effect_here = around
+                        .is_some_and(|around| self.sticker_path(around.file_id, cx).is_some());
                     let mut burst = None;
                     let head =
                         |generation| reaction_head(message.chat_id, message.id, emoji, generation);
@@ -178,39 +208,40 @@ impl QuillApp {
                         );
                         continue;
                     }
+                    let now = cx.background_executor().now();
                     let playing = art
-                        .play(message.chat_id, message.id, &choice, |generation| {
+                        .play(message.chat_id, message.id, &choice, now, |generation| {
                             self.players
                                 .stickers
                                 .head_known(head(generation), file.0)
                                 .is_some()
                         })
-                        .filter(|_| !still)
-                        // Both played through: back to the picture.
-                        .filter(|(generation, _)| {
-                            let over = |head: HeadId, file: FileId| {
-                                self.players
-                                    .stickers
-                                    .head_progress(head, file.0)
-                                    .is_some_and(|(at, total)| at >= total)
-                            };
-                            let around_head =
-                                around_head(message.chat_id, message.id, emoji, *generation);
-                            !over(head(*generation), file)
-                                || around.is_some_and(|around| !over(around_head, around.file_id))
-                        })
                         .and_then(|(generation, mark)| {
+                            let has_effect = mark.started().map_or(effect_here, |s| s.effect);
+                            let burst_head =
+                                around_head(message.chat_id, message.id, emoji, generation);
+                            let progress = |head: HeadId, file: FileId| {
+                                self.players.stickers.head_progress(head, file.0)
+                            };
+                            let center_over = progress(head(generation), file)
+                                .is_some_and(|(at, total)| at >= total);
+                            let bursting = has_effect
+                                && around
+                                    .and_then(|around| progress(burst_head, around.file_id))
+                                    .is_some_and(|(at, total)| at < total);
+                            if center_over && !bursting {
+                                mark.finish();
+                                return None;
+                            }
                             let mode = PlayMode::Once(Rest::First);
                             let ask =
                                 ViewAsk::sticker(file, item.format, head(generation), mode, side);
                             let view = self.sticker_view(ask, cx)?;
-                            burst = around.and_then(|around| {
-                                let head =
-                                    around_head(message.chat_id, message.id, emoji, generation);
+                            burst = around.filter(|_| has_effect).and_then(|around| {
                                 let ask = ViewAsk::sticker(
                                     around.file_id,
                                     around.format,
-                                    head,
+                                    burst_head,
                                     PlayMode::Once(Rest::Last),
                                     AROUND_SIDE,
                                 );
@@ -218,7 +249,7 @@ impl QuillApp {
                             });
                             Some(ChipDraw::Moving {
                                 view,
-                                mark: Some(mark),
+                                mark: Some((mark, has_effect)),
                             })
                         });
                     playing
@@ -325,6 +356,7 @@ pub(super) fn chip_glyph(
     };
     let inset = px((GLYPH_BOX - art.side) / 2.);
     let around = art.around.clone().map(|view| burst(name.clone(), view));
+    let still = format!("{name}-still");
     let place = div()
         .debug_selector(move || name)
         .absolute()
@@ -333,17 +365,25 @@ pub(super) fn chip_glyph(
         .size(px(art.side));
     cell.child(match &art.draw {
         ChipDraw::Moving { view, mark } => place
-            .children(mark.clone().map(|mark| {
+            .children(mark.clone().map(|(mark, effect)| {
                 // Painted only when the row is on screen.
-                canvas(|_, _, _| {}, move |_, _, _, _| mark.drawn())
-                    .absolute()
-                    .size_full()
+                canvas(
+                    |_, _, _| {},
+                    move |_, _, _, cx| mark.drawn(cx.background_executor().now(), effect),
+                )
+                .absolute()
+                .size_full()
             }))
             .child(crate::ui::anim_layer::frames(view.clone()).size_full()),
         ChipDraw::Awaiting { flight, picture } => {
             place.child(landing_spot(flight.clone(), picture.clone()))
         }
-        ChipDraw::Still(frame) => place.child(img(ImageSource::Render(frame.clone())).size_full()),
+        ChipDraw::Still(frame) => place.child(
+            div()
+                .debug_selector(move || still)
+                .size_full()
+                .child(img(ImageSource::Render(frame.clone())).size_full()),
+        ),
     })
     // Over the glyph.
     .children(around)
