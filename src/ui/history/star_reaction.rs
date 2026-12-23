@@ -87,6 +87,10 @@ impl QuillApp {
         let session = self.session()?;
         let art = &session.stickers.reaction_art;
         let (chat_id, message_id) = (message.chat_id, message.id);
+        let now = cx.background_executor().now();
+        if !art.star_play_open(chat_id, message_id, now) {
+            return None;
+        }
         if cx.reduce_motion()
             || power_saving::on(power_saving::Flag::EmojiChat)
             || power_saving::on(power_saving::Flag::ChatEffects)
@@ -94,13 +98,12 @@ impl QuillApp {
             art.skip_star(chat_id, message_id);
             return None;
         }
-        // Also fetches them: a send has the burst only if one is here.
+        // A send has the burst only if one is here.
         let here: Vec<_> = art
             .generic()
             .iter()
             .filter(|item| self.sticker_path(item.file_id, cx).is_some())
             .collect();
-        let now = cx.background_executor().now();
         let (generation, mark) = art.play_star(chat_id, message_id, now, |generation| {
             let head = burst_head(chat_id, message_id, generation);
             here.iter().any(|item| {
