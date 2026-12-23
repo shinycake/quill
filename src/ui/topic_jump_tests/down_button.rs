@@ -2,7 +2,7 @@
 //! (@BateauSD on issue 1689: "86 unread, nothing happens").
 use super::*;
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{AnyWindowHandle, ElementId, ScrollDelta, ScrollWheelEvent, point};
+use gpui_kit::{AnyWindowHandle, ElementId, ScrollDelta, ScrollEvent, point};
 
 const LONG: i32 = 9;
 const FIRST: i64 = 10_000;
@@ -182,7 +182,7 @@ impl Forum {
                 return;
             }
             let size = at.vcx.update(|window, _| window.viewport_size());
-            at.vcx.simulate_event(ScrollWheelEvent {
+            at.vcx.simulate_event(ScrollEvent {
                 position: point(size.width / 2., size.height / 2.),
                 delta: ScrollDelta::Pixels(point(px(0.), px(2_000.))),
                 ..Default::default()
