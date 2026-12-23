@@ -2089,6 +2089,18 @@ fn font_runs_in(font_runs: &[FontRun], range: Range<usize>) -> Vec<FontRun> {
 #[cfg(test)]
 mod tests {
     use super::DirectWriteTextSystem;
+    use crate::direct_write::{StringIndexConverter, glyph_utf16_start_indices};
+    use anyhow::Result;
+    use gpui::{
+        Font, FontRun, FontWeight, Pixels, PlatformTextSystem, ShapedLine, TextRun, TextSystem,
+        WindowTextSystem, px,
+    };
+    use std::sync::Arc;
+    use windows::Win32::Graphics::DirectWrite::{
+        DWRITE_FONT_STRETCH_NORMAL, DWRITE_READING_DIRECTION_RIGHT_TO_LEFT, DWRITE_TEXT_METRICS,
+        DWRITE_WORD_WRAPPING_NO_WRAP,
+    };
+
 
     #[test]
     fn a_flag_font_that_will_not_load_leaves_letters() -> Result<()> {
@@ -2113,17 +2125,6 @@ mod tests {
         );
         Ok(())
     }
-    use crate::direct_write::{StringIndexConverter, glyph_utf16_start_indices};
-    use anyhow::Result;
-    use gpui::{
-        Font, FontRun, FontWeight, Pixels, PlatformTextSystem, ShapedLine, TextRun, TextSystem,
-        WindowTextSystem, px,
-    };
-    use std::sync::Arc;
-    use windows::Win32::Graphics::DirectWrite::{
-        DWRITE_FONT_STRETCH_NORMAL, DWRITE_READING_DIRECTION_RIGHT_TO_LEFT, DWRITE_TEXT_METRICS,
-        DWRITE_WORD_WRAPPING_NO_WRAP,
-    };
 
     #[test]
     fn tab_intervals_are_cached_by_font_and_size() -> Result<()> {
