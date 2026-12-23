@@ -86,14 +86,17 @@ impl QuillApp {
         &self,
         chat_id: ChatId,
         message_id: MessageId,
+        strip: &std::rc::Rc<super::reaction_strip::StripState>,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         if !self.session()?.paid_reaction_offered(chat_id, message_id) {
             return None;
         }
+        let ring = super::pressable::focus_ring(cx.theme());
         Some(
             div()
                 .id("reaction-strip-paid")
+                .debug_selector(|| "reaction-strip-paid".into())
                 .size(px(34.))
                 .flex_none()
                 .flex()
@@ -102,6 +105,8 @@ impl QuillApp {
                 .rounded_full()
                 .cursor_pointer()
                 .hover(|style| style.bg(bg_subtle()))
+                .track_focus(&strip.claim_row(cx))
+                .focus_visible(move |style| style.shadow(vec![ring]))
                 .role(gpui_kit::Role::Button)
                 .aria_label(tr(keys::PAID_REACTION_TITLE))
                 .child(div().text_size(px(22.)).child("\u{2B50}"))

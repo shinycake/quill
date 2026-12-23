@@ -190,8 +190,8 @@ fn parse_emoji_reaction(value: &Value) -> EnvelopePayload {
     files.extend(around_files);
     EnvelopePayload::Stickers(StickersPayload::EmojiReaction {
         stickers: Box::new(crate::reaction_art::ReactionStickers {
-            appear,
             center,
+            appear,
             select,
             around,
         }),

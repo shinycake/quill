@@ -20,9 +20,10 @@ use std::time::Duration;
 /// The stickers of one `emojiReaction` a chip uses.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReactionStickers {
-    /// Played once as a selector shows the reaction.
-    pub appear: Option<StickerItem>,
     pub center: Option<StickerItem>,
+    /// Played once as a reaction strip or selector shows the reaction
+    /// (`appear_animation`).
+    pub appear: Option<StickerItem>,
     /// Drawn at half size where there is no `center` (tdesktop
     /// `fromSelectAnimation`).
     pub select: Option<StickerItem>,
@@ -327,6 +328,16 @@ impl Session {
     /// The standard reactions under the shown messages whose stickers have
     /// to be asked for, each once.
     pub fn reaction_emoji_to_fetch(&self) -> Vec<String> {
+        // And the quick reactions of an open strip.
+        let offered = self
+            .stickers
+            .message_reaction_options
+            .ready_options()
+            .flat_map(|options| &options.top)
+            .filter_map(|choice| match choice {
+                ReactionChoice::Emoji(emoji) => Some(emoji.as_str()),
+                ReactionChoice::CustomEmoji(_) => None,
+            });
         let mut wanted: Vec<&str> = self
             .shown_messages()
             .filter_map(|message| message.interaction_info.as_ref()?.reactions.as_ref())
@@ -354,6 +365,7 @@ impl Session {
                         _ => None,
                     }),
             )
+            .chain(offered)
             .collect();
         wanted.sort_unstable();
         wanted.dedup();
