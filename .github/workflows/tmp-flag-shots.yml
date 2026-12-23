@@ -34,7 +34,7 @@ jobs:
           cargo test -p quill-text-conformance --locked --test survey -- --nocapture | grep SURVEY
       - name: cosmic-text flags
         shell: bash
-        run: cargo test -p quill --features demo-capture --locked --bin quill widget_runtime::fonts
+        run: cargo test -p quill --features demo-capture --locked --bin quill widget_runtime::fonts avatar_initials
   shots:
     runs-on: windows-latest
     timeout-minutes: 90

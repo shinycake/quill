@@ -94,3 +94,5 @@ edit("src/ui/demos/messages.rs", "quote.entities = vec![", "let _ = vec![")
 edit("src/ui/demos/reaction_fixtures.rs", 'top: ["❤", "👍", "🔥",', 'top: ["🇦🇱", "🇦🇴", "🇦🇶",')
 edit("src/ui/demos/messages.rs", 'self.open_reaction_selector(', 'crate::ui::demos::reaction_fixtures::seed_reaction_options(self.demo_session.as_mut().unwrap(), ChatId(11), MessageId(101));\n                    self.open_reaction_selector(')
 edit("src/ui/demos/messages.rs", 'input.set_value("flag: A", window, cx);\n                    });\n                }\n                "toast"', 'input.set_value("", window, cx);\n                    });\n                }\n                "toast"')
+
+edit("src/ui/groups/mod.rs", '"title":"Demo supergroup"', f'"title":"{F} Demo supergroup"')
