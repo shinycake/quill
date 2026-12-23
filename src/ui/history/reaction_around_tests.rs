@@ -276,7 +276,7 @@ fn a_finished_effect_is_not_opened_again(cx: &mut TestAppContext) {
     assert!(!super::reaction_chip_art::EFFECT_SHOWING.get(), "over");
     app.read_with(&vcx, |app, _| app.players.stickers.close_file(AROUND_FILE));
     let drawn = crate::ui::frame_clock::frames_over(&mut vcx, 1);
-    assert!(drawn.get("animation layer").is_some(), "{drawn:?}");
+    assert!(drawn.contains_key("animation layer"), "{drawn:?}");
     let open = app.read_with(&vcx, |app, _| app.players.stickers.clips_of(AROUND_FILE));
     assert_eq!(open, 0);
 }
