@@ -7386,6 +7386,7 @@ name = "quill-text-conformance"
 version = "0.1.0"
 dependencies = [
  "gpui",
+ "gpui-base",
  "gpui_platform_apple",
  "gpui_platform_windows",
  "gpui_renderer_wgpu",
