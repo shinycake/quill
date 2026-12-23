@@ -64,7 +64,12 @@ impl<S: JsonSender> ConnectDriver<S> {
     fn fetch_gallery_counts(&mut self, chat_id: ChatId) -> Result<(), ConnectSendError> {
         self.fetch_chat_media_counts(chat_id)?;
         let base = crate::telegram::requests::MEDIA_COUNT_FILTERS.len() as u8;
-        self.send_chat_message_counts(chat_id, base, &EXTRA_COUNT_FILTERS)?;
+        self.send_chat_message_counts(
+            chat_id,
+            crate::ids::TopicId::None,
+            base,
+            &EXTRA_COUNT_FILTERS,
+        )?;
         Ok(())
     }
 
@@ -366,7 +371,12 @@ impl<S: JsonSender> ConnectDriver<S> {
             .media
             .shared_media
             .chat_id()
-            .and_then(|id| self.session.media.chat_media_counts.get(&id.0))
+            .and_then(|id| {
+                self.session
+                    .media
+                    .chat_media_counts
+                    .get(&(id.0, crate::ids::TopicId::None))
+            })
             .cloned();
         let moved = self
             .session
