@@ -251,8 +251,7 @@ impl QuillApp {
             mode: PlayMode::At(Duration::ZERO),
             ..ask
         };
-        let view = self.resting_sticker_view(ask, cx)?;
-        self.players.stickers.first_frame(&view)
+        self.resting_sticker_view(ask, cx)?.first_frame()
     }
 
     /// [`Self::sticker_view`] that asks for no ticks. A wake of the pump

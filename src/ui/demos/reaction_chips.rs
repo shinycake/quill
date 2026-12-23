@@ -133,7 +133,8 @@ impl QuillApp {
             self.set_appearance(cx, |a| {
                 if glass {
                     a.material = quill::glass::Material::Glass;
-                    a.glassiness = quill::glass::GlassCoverage::Notch(quill::glass::Glassiness::Full);
+                    a.glassiness =
+                        quill::glass::GlassCoverage::Notch(quill::glass::Glassiness::Full);
                 }
                 if compact {
                     a.density = quill::density::Density::Compact;

@@ -623,14 +623,6 @@ impl Player {
         shown
     }
 
-    /// The first frame of `view`'s clip, exactly: `None` until it is drawn.
-    pub(super) fn first_frame(&self, view: &StickerView) -> Option<Arc<RenderImage>> {
-        let image = view.frame_now()?;
-        let inner = self.inner.try_borrow().ok()?;
-        let head = inner.heads.get(&(view.head, view.spec.file.0))?;
-        (head.shown == Some(0)).then_some(image)
-    }
-
     /// Ask the engine for what the heads drawing `key` want next, and let
     /// go of drawn frames none of them needs any more.
     fn ask(&self, key: &ClipKey, now: Instant, retired: &mut Vec<Arc<RenderImage>>) {
