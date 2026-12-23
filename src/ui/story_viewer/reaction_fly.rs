@@ -195,6 +195,12 @@ impl QuillApp {
                 let ask = ViewAsk::sticker(item.file_id, item.format, head, mode, PICKER_SIDE);
                 let view = self.sticker_view(ask, cx)?;
                 if number > 0 {
+                    // One tick past the last frame, so that the end is seen
+                    // with the pointer gone. Not for `ended() == None`
+                    // alone: a clip that did not open would tick forever.
+                    if view.ended() == Some(false) || view.fps() > 0 {
+                        self.request_animation_tick(view.fps().max(30), cx);
+                    }
                     selecting = view.ended() != Some(true);
                     if !selecting && !hovered {
                         self.defer_screen(cx, move |this, cx| {

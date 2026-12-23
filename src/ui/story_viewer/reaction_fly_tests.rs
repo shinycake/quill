@@ -365,3 +365,30 @@ fn a_story_flight_ends_with_the_viewer_and_without_focus(cx: &mut TestAppContext
         assert!(app.stories.reaction_fx.heart.get().is_none());
     });
 }
+
+#[gpui_kit::test]
+fn a_story_reaction_left_halfway_still_plays_on_the_next_visit(cx: &mut TestAppContext) {
+    let (app, mut vcx) = selector(cx);
+    let cell = vcx.debug_bounds("story-reaction-option-0").expect("cell");
+    let point_at = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, at| {
+        vcx.simulate_mouse_move(at, None, Modifiers::default());
+        app.update(vcx, |_, cx| cx.notify());
+        frames(vcx);
+    };
+    point_at(&app, &mut vcx, cell.center());
+    play(&app, &mut vcx, Duration::from_millis(500));
+    point_at(&app, &mut vcx, gpui_kit::point(px(5.), px(5.)));
+    // It runs out with only the frame clock drawing it.
+    for _ in 0..15 {
+        app.read_with(&vcx, |app, _| {
+            app.players.stickers.skip(Duration::from_millis(100));
+        });
+        vcx.executor().advance_clock(Duration::from_millis(100));
+        vcx.run_until_parked();
+    }
+    point_at(&app, &mut vcx, cell.center());
+    assert!(
+        vcx.debug_bounds("story-reaction-selecting-0").is_some(),
+        "it plays again"
+    );
+}
