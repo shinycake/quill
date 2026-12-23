@@ -25,9 +25,17 @@
 
 - `getEmojiReaction` is asked once per emoji shown (`quill::reaction_art`).
   The same store records which chips are due to play.
-- Chips draw through the sticker player and the history's animation layer,
-  so a clip is rasterized at the drawn size, ticks only while painted, and a
-  tick redraws the layer, not the history.
+- A chip at rest is its first frame as a plain picture, kept for the session
+  per account, file and pixel size (256 at most; tdesktop
+  `Reactions::_images`). It has no layer item, so it asks for no tick.
+  `PlayMode::At` cannot be used for this: its view reports the clip's frame
+  rate.
+- A moving chip (a one-time play, a looping custom emoji) draws through the
+  sticker player and the history's animation layer, so a tick redraws the
+  layer, not the history. A play counts as seen once painted and never
+  starts over.
+- A failed `getEmojiReaction` is asked again when
+  `updateActiveEmojiReactions` arrives.
 - Reduced motion, and "Animated emoji" in chats off, keep chips still.
 - The chip keeps Quill's colors and 1px border (deliberate, see the app-theme
   work); the border is inside the 22px height.

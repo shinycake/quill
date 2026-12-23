@@ -82,6 +82,25 @@ fn text(body: &str) -> String {
     )
 }
 
+/// `QUILL_DEMO_REACTION_PHOTO=1` adds a photo without a bubble, so its
+/// chips stand outside one; a wallpaper comes with `QUILL_DEMO_BACKDROP`.
+fn photo_message() -> Option<String> {
+    std::env::var_os("QUILL_DEMO_REACTION_PHOTO")?;
+    let file = demo_file_json(FILE + 4, &fixture("demo-gif-still-wide.jpg"), true);
+    let photo = format!(
+        r#"{{"@type":"messagePhoto","photo":{{"@type":"photo","has_stickers":false,"sizes":[{{"@type":"photoSize","type":"x","photo":{file},"width":320,"height":180,"progressive_sizes":[]}}]}},"caption":{{"@type":"formattedText","text":"","entities":[]}},"has_spoiler":false,"is_secret":false}}"#
+    );
+    Some(message(
+        CHIPS_MESSAGE + 4,
+        false,
+        &photo,
+        &[
+            reaction(&emoji("✍"), 2, true, &[ME, CHAT]),
+            reaction(&emoji("👍"), 1, false, &[CHAT]),
+        ],
+    ))
+}
+
 /// Give the standard reactions their `emojiReaction` stickers, as TDLib
 /// answers `getEmojiReaction`.
 fn answer_emoji_reactions(session: &mut Session, apply: &impl Fn(&mut Session, String)) {
@@ -100,7 +119,31 @@ fn answer_emoji_reactions(session: &mut Session, apply: &impl Fn(&mut Session, S
 }
 
 impl QuillApp {
+    /// `QUILL_DEMO_LAYOUT=floating`, `QUILL_DEMO_GLASS=on`,
+    /// `QUILL_DEMO_DENSITY=compact`.
+    fn reaction_chips_appearance(&mut self, cx: &mut Context<Self>) {
+        let is = |name: &str, value: &str| std::env::var(name).is_ok_and(|v| v == value);
+        let floating = is("QUILL_DEMO_LAYOUT", "floating");
+        let glass = is("QUILL_DEMO_GLASS", "on");
+        let compact = is("QUILL_DEMO_DENSITY", "compact");
+        if floating {
+            self.set_floating_layout(true, cx);
+        }
+        if glass || compact {
+            self.set_appearance(cx, |a| {
+                if glass {
+                    a.material = quill::glass::Material::Glass;
+                    a.glassiness = quill::glass::GlassCoverage::Notch(quill::glass::Glassiness::Full);
+                }
+                if compact {
+                    a.density = quill::density::Density::Compact;
+                }
+            });
+        }
+    }
+
     fn demo_reaction_chips(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        self.reaction_chips_appearance(cx);
         let Some(session) = self.demo_session.as_mut() else {
             return;
         };
@@ -177,14 +220,14 @@ impl QuillApp {
                 &[reaction(&emoji("👍"), 2, false, &[ME, CHAT])],
             ),
         ];
-        for json in messages {
+        for json in messages.into_iter().chain(photo_message()) {
             apply(session, json);
         }
         answer_emoji_reactions(session, &apply);
         if let Some(history) = session.histories.get_mut(&CHAT) {
             history
                 .messages
-                .retain(|id, _| (CHIPS_MESSAGE..CHIPS_MESSAGE + 4).contains(id));
+                .retain(|id, _| (CHIPS_MESSAGE..CHIPS_MESSAGE + 5).contains(id));
         }
         cx.notify();
     }

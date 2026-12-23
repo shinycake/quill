@@ -29,6 +29,7 @@ impl Session {
         match payload {
             StickersPayload::UpdateActiveEmojiReactions { emojis } => {
                 self.stickers.active_reactions = emojis;
+                self.stickers.reaction_art.retry_failed();
                 self.stickers
                     .message_reaction_options
                     .mark_stale(|_, _| true);

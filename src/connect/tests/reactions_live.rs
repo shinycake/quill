@@ -451,4 +451,11 @@ fn a_shown_reaction_asks_for_its_stickers_once() {
     );
     feed(&mut driver, &seq, &sink, &message(4, "🔥"));
     assert_eq!(count(&recorder, "getEmojiReaction"), 2);
+
+    // The reaction list arrives: asked once more, and only once.
+    let list = r#"{"@type":"updateActiveEmojiReactions","emojis":["🔥","✍"]}"#;
+    feed(&mut driver, &seq, &sink, list);
+    assert_eq!(count(&recorder, "getEmojiReaction"), 3);
+    feed(&mut driver, &seq, &sink, &message(5, "🔥"));
+    assert_eq!(count(&recorder, "getEmojiReaction"), 3);
 }

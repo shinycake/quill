@@ -594,6 +594,7 @@ pub(in crate::ui) mod text_measure;
 pub(in crate::ui) use reaction_chip_art::ReactionChipArt;
 use reaction_chip_row::album_reactions_owner;
 pub(in crate::ui) use reaction_chip_row::{ChipPlace, chip_box, message_reactions_row};
+pub(crate) use reaction_stills::ReactionStills;
 mod album_tile;
 pub(in crate::ui) use album_tile::{AlbumSelect, album_tile};
 mod community_rows;
@@ -605,6 +606,7 @@ mod reaction_chip_art;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 mod reaction_chip_tests;
+mod reaction_stills;
 mod reaction_userpics;
 mod session_history_row;
 mod wrap;

@@ -22,6 +22,7 @@ const CHAT: ChatId = ChatId(11);
 /// `demos/reaction_chips.rs`: ✍ chosen with my photo, a custom emoji with
 /// two photos, counts with the Star, and chips under a sticker.
 const MINE: i64 = 9_601;
+const CUSTOM: i64 = 9_602;
 const COUNTS: i64 = 9_603;
 const CENTER_FILE: i32 = 7_601;
 const CUSTOM_FILE: i32 = 7_602;
@@ -315,4 +316,125 @@ fn a_still_custom_emoji_is_decoded_at_the_chip_size(cx: &mut TestAppContext) {
         tallest.is_some_and(|tallest| tallest <= edge + edge / 4),
         "{tallest:?} for a {edge}px box"
     );
+}
+
+/// Keep only `ids` in the chat, so nothing else on screen animates.
+fn only(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, ids: &[i64]) {
+    app.update(vcx, |app, cx| {
+        let session = app.demo_session.as_mut().expect("demo");
+        if let Some(history) = session.histories.get_mut(&CHAT.0) {
+            history.messages.retain(|id, _| ids.contains(id));
+        }
+        cx.notify();
+    });
+}
+
+/// Draws of the animation layer over a second in an active window, once
+/// the chips have had time to come to rest.
+fn layer_draws_at_rest(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> u32 {
+    vcx.update(|window, _| window.activate_window());
+    settle(app, vcx);
+    let _ = frames_over(vcx, 1);
+    settle(app, vcx);
+    frames_over(vcx, 1)
+        .get("animation layer")
+        .copied()
+        .unwrap_or(0)
+}
+
+#[gpui_kit::test]
+fn a_standard_chip_at_rest_draws_nothing_on_ticks(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open_with(cx, true);
+    only(&app, &mut vcx, &[MINE, COUNTS]);
+    assert_eq!(layer_draws_at_rest(&app, &mut vcx), 0);
+    assert!(bounds(&mut vcx, "reaction-art-9601-0").is_some());
+}
+
+#[gpui_kit::test]
+fn under_reduced_motion_no_chip_draws_on_ticks(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open_with(cx, true);
+    only(&app, &mut vcx, &[MINE, CUSTOM, COUNTS]);
+    vcx.update(|_, cx| cx.set_reduce_motion(true));
+    assert_eq!(layer_draws_at_rest(&app, &mut vcx), 0);
+    for name in ["reaction-art-9601-0", "reaction-art-9602-0"] {
+        assert!(bounds(&mut vcx, name).is_some(), "{name} still drawn");
+    }
+}
+
+#[gpui_kit::test]
+fn with_animated_emoji_off_no_chip_draws_on_ticks(cx: &mut TestAppContext) {
+    quill::power_saving::isolate_for_tests();
+    let (app, mut vcx) = open_with(cx, true);
+    only(&app, &mut vcx, &[MINE, CUSTOM, COUNTS]);
+    quill::power_saving::set(quill::power_saving::Flag::EmojiChat.bit());
+    assert_eq!(layer_draws_at_rest(&app, &mut vcx), 0);
+    for name in ["reaction-art-9601-0", "reaction-art-9602-0"] {
+        assert!(bounds(&mut vcx, name).is_some(), "{name} still drawn");
+    }
+}
+
+fn open_in_main(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: ChatId) {
+    vcx.update(|window, cx| {
+        app.update(cx, |app, cx| app.select_listed_chat(chat, window, cx));
+    });
+}
+
+/// Leave the chat for long enough that every clip closes.
+fn leave_until_the_clips_close(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
+    open_in_main(app, vcx, ChatId(12));
+    settle(app, vcx);
+    assert!(bounds(vcx, "reaction-art-9601-0").is_none(), "left");
+    for _ in 0..8 {
+        app.read_with(vcx, |app, _| {
+            app.players.stickers.skip(Duration::from_secs(1));
+        });
+        vcx.executor().advance_clock(Duration::from_secs(1));
+        frames(vcx);
+    }
+    let open = app.read_with(vcx, |app, _| app.players.stickers.engine().stats().clips);
+    assert_eq!(open, 0, "every clip closed");
+}
+
+#[gpui_kit::test]
+fn a_reopened_chat_shows_the_art_in_its_first_frame(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    leave_until_the_clips_close(&app, &mut vcx);
+    // No clip can open again: only what was kept can be drawn.
+    app.read_with(&vcx, |app, _| {
+        for file in [CENTER_FILE, CUSTOM_FILE] {
+            app.players.stickers.set_fixture(
+                file,
+                Arc::new(|_| DecodedFrames {
+                    frames: Vec::new(),
+                    fps: 30.0,
+                }),
+            );
+        }
+    });
+    open_in_main(&app, &mut vcx, CHAT);
+    vcx.update(|window, cx| window.render_frame(cx));
+    for name in ["reaction-art-9601-0", "reaction-art-9602-0"] {
+        assert!(bounds(&mut vcx, name).is_some(), "{name}");
+    }
+}
+
+#[gpui_kit::test]
+fn a_play_seen_once_does_not_run_again_when_the_chat_reopens(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    // The one frame the add draws starts the play, and nothing builds the
+    // row again before the chat is left.
+    app.update(&mut vcx, |app, cx| {
+        app.toggle_reaction(
+            CHAT,
+            MessageId(COUNTS),
+            ReactionChoice::Emoji("👍".into()),
+            cx,
+        );
+    });
+    vcx.run_until_parked();
+    assert!(position(&app, &vcx, COUNTS, "👍", 1).is_some(), "started");
+    leave_until_the_clips_close(&app, &mut vcx);
+    open_in_main(&app, &mut vcx, CHAT);
+    settle(&app, &mut vcx);
+    assert_eq!(position(&app, &vcx, COUNTS, "👍", 1), None);
 }

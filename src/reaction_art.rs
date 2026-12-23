@@ -10,8 +10,9 @@
 use crate::ids::{ChatId, MessageId, RequestId};
 use crate::state::{ReactionChoice, Session};
 use crate::telegram::envelope::{ReactionType, StickerItem};
-use std::cell::Cell;
 use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The stickers of one `emojiReaction` a chip uses.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -33,12 +34,19 @@ enum Lookup {
 /// Plays remembered at most; past it the record starts over.
 const MAX_PLAYS: usize = 256;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PlayStage {
-    /// Added, and its chip has not drawn it yet.
-    Due,
-    /// The player holds its head; it rests once that is gone.
-    Started,
+/// Set by the chip's first paint: the play is on screen. Until then it is
+/// due, however often the row is built.
+#[derive(Debug, Clone, Default)]
+pub struct PlayMark(Arc<AtomicBool>);
+
+impl PlayMark {
+    pub fn drawn(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+
+    fn was_drawn(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
 }
 
 #[derive(Debug)]
@@ -46,8 +54,7 @@ struct Play {
     /// Tells one add of a reaction from the next, so each plays from the
     /// start.
     generation: u32,
-    /// Set while the chip is drawn, which only borrows the session.
-    stage: Cell<PlayStage>,
+    mark: PlayMark,
 }
 
 /// One account's reaction stickers and the chips due to play.
@@ -110,26 +117,41 @@ impl ReactionArt {
             (chat_id, message_id, choice),
             Play {
                 generation: self.last_generation,
-                stage: Cell::new(PlayStage::Due),
+                mark: PlayMark::default(),
             },
         );
     }
 
-    /// The play the chip is on, `None` when it rests. `head_known` says
-    /// whether the player still holds the head of a generation.
+    /// The play the chip is on, `None` when it rests. A play that was
+    /// drawn goes on only while the player still holds its head
+    /// (`head_known` says, by generation): one forgotten with its chat
+    /// never starts over.
     pub fn play(
         &self,
         chat_id: ChatId,
         message_id: MessageId,
         choice: &ReactionChoice,
         head_known: impl Fn(u32) -> bool,
-    ) -> Option<u32> {
+    ) -> Option<(u32, PlayMark)> {
         let play = self.plays.get(&(chat_id, message_id, choice.clone()))?;
-        let known = head_known(play.generation);
-        if known {
-            play.stage.set(PlayStage::Started);
+        (!play.mark.was_drawn() || head_known(play.generation))
+            .then(|| (play.generation, play.mark.clone()))
+    }
+
+    /// The chip is drawn still (reduced motion, say): its play is spent
+    /// (tdesktop does not keep it for later).
+    pub fn skip(&self, chat_id: ChatId, message_id: MessageId, choice: &ReactionChoice) {
+        if let Some(play) = self.plays.get(&(chat_id, message_id, choice.clone())) {
+            play.mark.drawn();
         }
-        (known || play.stage.get() == PlayStage::Due).then_some(play.generation)
+    }
+
+    /// The reaction list arrived: ask again for what failed without it
+    /// (TDLib answers "Not Found" for every emoji while it could not load
+    /// the list). Once per update, never in a loop.
+    pub fn retry_failed(&mut self) {
+        self.lookups
+            .retain(|_, lookup| !matches!(lookup, Lookup::Failed));
     }
 }
 
@@ -172,21 +194,25 @@ mod tests {
     }
 
     #[test]
-    fn an_added_reaction_plays_until_its_head_is_gone() {
+    fn a_play_waits_to_be_drawn_and_never_starts_over() {
         let mut art = ReactionArt::default();
-        assert_eq!(art.play(CHAT, MESSAGE, &thumb(), |_| false), None);
+        let play = |art: &ReactionArt, known| art.play(CHAT, MESSAGE, &thumb(), |_| known);
+        assert!(play(&art, false).is_none());
         art.added(CHAT, MESSAGE, thumb());
-        // Not drawn yet (off screen): still due.
-        let first = art.play(CHAT, MESSAGE, &thumb(), |_| false);
-        assert!(first.is_some());
-        assert_eq!(art.play(CHAT, MESSAGE, &thumb(), |_| false), first);
-        // The player has it; once it forgets the head the chip rests.
-        assert_eq!(art.play(CHAT, MESSAGE, &thumb(), |_| true), first);
-        assert_eq!(art.play(CHAT, MESSAGE, &thumb(), |_| false), None);
+        // Built but not drawn (off screen): still due.
+        let (first, _) = play(&art, false).expect("due");
+        let (again, mark) = play(&art, false).expect("still due");
+        assert_eq!(first, again);
+        mark.drawn();
+        assert!(play(&art, true).is_some(), "playing");
+        // Its head went with the chat, with no build in between.
+        assert!(play(&art, false).is_none());
         // Adding it again plays it again, from a new head.
         art.added(CHAT, MESSAGE, thumb());
-        let second = art.play(CHAT, MESSAGE, &thumb(), |_| false);
-        assert!(second.is_some() && second != first);
+        let (second, _) = play(&art, false).expect("due");
+        assert_ne!(second, first);
+        art.skip(CHAT, MESSAGE, &thumb());
+        assert!(play(&art, false).is_none());
     }
 
     #[test]
@@ -203,5 +229,8 @@ mod tests {
         art.asked("❤", RequestId(9));
         art.failed(Some(RequestId(9)));
         assert!(!art.needs("❤", |_| false));
+        art.retry_failed();
+        assert!(art.needs("❤", |_| false));
+        assert!(!art.needs("👍", |_| false));
     }
 }
