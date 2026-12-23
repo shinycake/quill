@@ -704,6 +704,8 @@ impl QuillApp {
     /// starts with sound when the chat shows again nor holds the slot.
     fn replace_chat_ui(&mut self, next: ChatUi, cx: &mut Context<Self>) {
         let mut old = std::mem::replace(&mut *self.screen.chat_ui, next);
+        // A drag begun over the old rows must not select in the new ones.
+        self.message_ui.selection_drag.clear();
         // The reaction button goes with its chat, and so do its options.
         if let Some(at) = old.hover_reaction.target() {
             old.hover_reaction = Default::default();

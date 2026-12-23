@@ -6,6 +6,7 @@ use super::demo::{demo_file_json, demo_thumb_png_path};
 use super::message_media::{file_is_downloading, photo_display_path};
 use super::message_payments::inline_keyboard_button;
 use super::pressable::PressableDiv;
+use super::selectable_text::CopyBreaks;
 use super::sticker_player::StickerView;
 use super::*;
 use gpui_kit::component::avatar::Avatar;
@@ -570,6 +571,8 @@ pub(in crate::ui) fn custom_emoji_paths(
 /// carrying an id renders the image inline (1.25× the text size) and falls
 /// back to its text while unresolved.
 fn paint_text_run(
+    order: u64,
+    breaks: CopyBreaks,
     run: &TextRun,
     index: usize,
     msg_key: (i64, u64),
@@ -707,7 +710,7 @@ fn paint_text_run(
         el = el.font_family(MONO_FONT);
     }
     if style.pre {
-        return pre_block(run, msg_key, is_caption, index, font, cx);
+        return pre_block(order, breaks, run, msg_key, is_caption, index, font, cx);
     } else if style.code {
         el = el.bg(fill_muted()).rounded_sm().px_1();
     }
@@ -734,6 +737,8 @@ fn run_id_for_pre(msg_key: (i64, u64), is_caption: bool, index: usize) -> String
 /// there is one) above the code, and a copy button in the corner that shows
 /// while the pointer is over the block.
 fn pre_block(
+    order: u64,
+    breaks: CopyBreaks,
     run: &TextRun,
     msg_key: (i64, u64),
     is_caption: bool,
@@ -774,11 +779,8 @@ fn pre_block(
     )
     .selection_color(accent().opacity(0.35).into())
     .message(msg_key)
-    .document_order(
-        msg_key.1.saturating_mul(1024)
-            + (index & ((1 << rich_text_reserving::RUN_BITS) - 1)) as u64 * 2
-            + is_caption as u64,
-    );
+    .document_order(order)
+    .copy_breaks(breaks);
     div()
         .id(id.clone())
         .group(group.clone())
@@ -838,6 +840,8 @@ fn pre_block(
 /// index; expansion state is the quotes half of `Revealed`.
 #[allow(clippy::too_many_arguments)]
 fn quote_block(
+    order: u64,
+    breaks: CopyBreaks,
     group: &[TextRun],
     start: usize,
     msg_key: (i64, u64),
@@ -875,6 +879,8 @@ fn quote_block(
         group.to_vec()
     };
     let runs_row = inline_paragraph(
+        order,
+        breaks,
         &shown,
         start,
         msg_key,

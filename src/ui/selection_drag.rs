@@ -96,6 +96,8 @@ enum Press {
         /// Selection mode: a release without a drag toggles the press row
         /// (`needItemSelectionToggle`). Outside it a click does nothing.
         click_toggles: bool,
+        /// The press landed on message text, read once as it went down.
+        on_text: bool,
         drag: RangePress,
     },
 }
@@ -172,12 +174,14 @@ impl QuillApp {
                 draft.from_chat_id == chat && pick.iter().all(|id| draft.contains(*id))
             });
         let origin = event.position;
+        let on_text = !click_toggles && TextSelection::is_selectable_at(event.position, window, cx);
         let mode = if forward {
             Press::PickUp { origin }
         } else {
             Press::Range {
                 origin,
                 click_toggles,
+                on_text,
                 drag: RangePress::Pressed,
             }
         };
@@ -210,8 +214,9 @@ impl QuillApp {
         }
         let Press::Range {
             origin,
-            click_toggles,
+            on_text,
             drag: started,
+            ..
         } = drag.mode
         else {
             return None;
@@ -222,10 +227,6 @@ impl QuillApp {
             RangePress::Pressed => None,
             RangePress::Dragging(range) => Some(range),
         };
-        // The press landed on text: that drag selects text while it stays on
-        // its own message, and whole messages once it reaches another
-        // (tdesktop `mouseActionUpdate`, `selectingText`).
-        let text_press = !click_toggles && TextSelection::has_selection(window, cx);
         if range.is_none()
             && !moved_enough(
                 (f32::from(origin.x), f32::from(origin.y)),
@@ -237,7 +238,10 @@ impl QuillApp {
         let bands = self.history_row_bands();
         let row = row_under(&bands, f32::from(pointer.y))?;
         let hit = self.history.rows.get(row)?;
-        if text_press && hit.contains(press) {
+        // A press on text selects text while the pointer stays on its own
+        // message, and whole messages once it reaches another (tdesktop
+        // `mouseActionUpdate`, `selectingText`).
+        if on_text && hit.contains(press) {
             // Back on its own message (or never off it): the text again.
             if let Some(drag) = self.message_ui.selection_drag.get_mut()
                 && let Press::Range { drag: started, .. } = &mut drag.mode
@@ -295,6 +299,11 @@ impl QuillApp {
                 // (`updateDragSelection` → `setFocus`).
                 window.focus(&self.message_ui.history_focus, cx);
                 self.chat_ui.focus = A11yFocus::Row(press);
+                // A press beside the text selects messages only: the text
+                // the pointer has crossed goes.
+                if !on_text {
+                    TextSelection::clear(window, cx);
+                }
                 range = Some(DragRange {
                     anchor,
                     to,
@@ -312,6 +321,11 @@ impl QuillApp {
             && let Press::Range { drag: started, .. } = &mut drag.mode
         {
             *started = RangePress::Dragging(range);
+        }
+        // One edge scroll at a time: this one takes over from the text
+        // layer's, which would otherwise run beside it.
+        if beyond != 0 && on_text && range.is_some() {
+            TextSelection::end(window, cx);
         }
         (beyond != 0).then(|| autoscroll_step(beyond) as f32)
     }
@@ -542,7 +556,14 @@ impl QuillApp {
                         .flatten();
                     if let Some(anchor) = anchor {
                         let _ = handle.update(cx, |_, window, cx| {
-                            scroll_history_by(window, cx, anchor, pointer, dy);
+                            scroll_history_by(
+                                window,
+                                cx,
+                                anchor,
+                                pointer,
+                                dy,
+                                Some(MouseButton::Left),
+                            );
                         });
                     }
                 }

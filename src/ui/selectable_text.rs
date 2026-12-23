@@ -67,6 +67,41 @@ pub(super) const EMOJI_PLACEHOLDER: char = '\u{2003}';
 /// Edge of an inline custom emoji relative to its placeholder's width.
 const EMOJI_SCALE: f32 = 1.1;
 
+/// The low bits of a text's document order, under its message id: the piece
+/// of the message it is, and whether it is the caption.
+const ORDER_BITS: u32 = 12;
+
+/// The document order of the `piece`th text of the message `message`.
+pub(super) fn message_order(message: u64, piece: u64, is_caption: bool) -> u64 {
+    let piece = piece.min((1 << (ORDER_BITS - 1)) - 1);
+    message.saturating_mul(1 << ORDER_BITS) + piece * 2 + u64::from(is_caption)
+}
+
+/// The line breaks a copy of one piece of a message takes. The parts of a
+/// selection are joined with a break, so a piece gives up its own where a
+/// quote or code block follows or precedes it.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(super) struct CopyBreaks {
+    pub(super) strip_leading: bool,
+    pub(super) strip_trailing: bool,
+    /// Blank lines after this piece that no other piece will copy.
+    pub(super) after: usize,
+}
+
+impl CopyBreaks {
+    fn apply(self, copied: &mut String, from_start: bool, to_end: bool) {
+        if self.strip_leading && from_start && copied.starts_with('\n') {
+            copied.remove(0);
+        }
+        if to_end {
+            if self.strip_trailing && copied.ends_with('\n') {
+                copied.pop();
+            }
+            copied.extend(std::iter::repeat_n('\n', self.after));
+        }
+    }
+}
+
 /// A press that moved less than this is a click, not a selection drag.
 const CLICK_SLOP: f32 = 4.;
 
@@ -98,6 +133,7 @@ pub(super) struct SelectableRichText {
     emoji: Vec<InlineEmoji>,
     /// What the shaped text dropped from the message: a copy puts it back.
     source: Option<quill::display_text::SourceMap>,
+    breaks: CopyBreaks,
     /// The text is appearing line by line (`text_reveal`).
     reveal: Option<super::text_reveal::RevealPaint>,
 }
@@ -161,6 +197,7 @@ impl SelectableRichText {
             paragraph: None,
             emoji: Vec::new(),
             source: None,
+            breaks: CopyBreaks::default(),
             reveal: super::text_reveal::current(),
         }
     }
@@ -169,6 +206,11 @@ impl SelectableRichText {
     /// shaped text dropped comes back.
     pub(super) fn source_map(mut self, map: quill::display_text::SourceMap) -> Self {
         self.source = Some(map);
+        self
+    }
+
+    pub(super) fn copy_breaks(mut self, breaks: CopyBreaks) -> Self {
+        self.breaks = breaks;
         self
     }
 
@@ -652,15 +694,26 @@ impl Element for SelectableRichText {
             })
             .flatten();
         with_selected(window, cx, |selected| selected.start.note(order, before));
-        if let Some(map) = self.source.take() {
+        let (map, breaks) = (self.source.take(), self.breaks);
+        if map.is_some() || breaks != CopyBreaks::default() {
             let (text, ranges) = (self.text.clone(), projection.ranges().to_vec());
             handle.copy_with(
                 move |_| {
-                    ranges
+                    let mut copied: String = ranges
                         .iter()
                         .flatten()
-                        .filter_map(|range| map.source_of(&text, range.clone()))
-                        .collect()
+                        .filter_map(|range| match &map {
+                            Some(map) => map.source_of(&text, range.clone()),
+                            None => text.get(range.clone()).map(str::to_string),
+                        })
+                        .collect();
+                    let held = || ranges.iter().flatten().filter(|range| !range.is_empty());
+                    breaks.apply(
+                        &mut copied,
+                        held().any(|range| range.start == 0),
+                        held().any(|range| range.end == text.len()),
+                    );
+                    copied
                 },
                 cx,
             );
@@ -906,7 +959,7 @@ pub(super) fn selected_message_text(
         let fallbacks: Vec<String> = selected
             .emoji
             .iter()
-            .filter(|((order, _), _)| order >> 10 == message.1)
+            .filter(|((order, _), _)| order >> ORDER_BITS == message.1)
             .map(|(_, fallback)| fallback.clone())
             .collect();
         Some((message, fallbacks))

@@ -13,5 +13,14 @@ Issue 1689: in a code block a drag selected nothing.
   `HistoryInner::mouseActionUpdate`, `selectingText`). This supersedes the
   "stays inside one message" paragraph of `codex-selectable-text.md`.
 
+- Whether a press was on text is read once, as it goes down. A press beside
+  the text only ever selects messages.
+- At the history's edge one scroll runs. The message drag's takes over from
+  the text layer's, and its synthetic moves keep the left button held. A text
+  drag that comes back after scrolling keeps the text it had and no longer
+  follows the pointer.
+- A copy is in document order, counted as the texts are painted, and keeps
+  the message's line breaks around quotes and code.
+
 Not covered: the title and description of a link preview card are still not
 selectable, unlike tdesktop's.
