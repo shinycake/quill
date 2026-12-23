@@ -47,7 +47,9 @@
 A standard reaction's `around_animation` plays once over the chip at twice
 the center animation's size (`ReactionFlyAnimation`), and is gone when it
 ends. Its file is fetched when the chip is first shown. Reduced motion,
-"Animated emoji" in chats off and "Effects in messages" off leave it out.
+"Animated emoji" in chats off and "Effects in messages" off leave it out. Whether an add has the effect is decided at
+its first paint. A play is finished for good once its parts are over (ten
+seconds at most), so nothing plays it again.
 
 ## Not done here
 
