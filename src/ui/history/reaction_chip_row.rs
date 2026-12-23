@@ -4,6 +4,7 @@ use super::reaction_chip_art::{ReactionChipArt, chip_glyph};
 use super::reaction_userpics::userpics;
 use super::*;
 use quill::lang::{keys, tr_with};
+use quill::telegram::envelope::ChatKind;
 use quill::telegram::envelope::MessageReaction;
 
 /// Whether `message` shows reaction chips (or a paid reaction).
@@ -77,7 +78,7 @@ pub(in crate::ui) fn message_reactions_row(
     if !has_reactions(message) {
         return None;
     }
-    let chips = message.reaction_chips();
+    let mut chips = message.reaction_chips();
     // Telegram Desktop shows who reacted (small avatars) instead of a
     // count when there are at most three known reactors, outside channels.
     let in_channel = session
@@ -85,7 +86,7 @@ pub(in crate::ui) fn message_reactions_row(
         .is_some_and(|chat| {
             matches!(
                 chat.kind,
-                quill::telegram::envelope::ChatKind::Supergroup {
+                ChatKind::Supergroup {
                     is_channel: true,
                     ..
                 }
@@ -99,6 +100,11 @@ pub(in crate::ui) fn message_reactions_row(
     // tag's emoji, without a count or who reacted.
     let are_tags = reactions.is_some_and(|reactions| reactions.are_tags);
     let can_list_reactors = reactions.is_some_and(|reactions| reactions.can_get_added_reactions);
+    // Tags keep TDLib's order.
+    if !are_tags {
+        let known = session.map_or(&[][..], |s| &s.stickers.active_reactions);
+        quill::reaction_order::sort_chips(&mut chips, known);
+    }
     Some(reaction_chip_row(
         message,
         &chips,
@@ -153,23 +159,35 @@ fn reaction_chip_row(
             message, &paid, cx,
         ));
     }
+    // A private chat knows both who could have reacted.
+    let private = session.and_then(|s| {
+        match s.chats.get(&chat_id.0)?.kind {
+            ChatKind::Private { user_id } | ChatKind::Secret { user_id, .. } => Some(user_id.0),
+            _ => None,
+        }
+        .zip(s.my_user_id)
+    });
+    let photos = quill::reaction_photos::chip_photos(
+        chips,
+        private,
+        in_channel,
+        message.paid_reaction().is_some(),
+    );
     for (index, chip) in chips.iter().enumerate() {
         let Some(choice) = quill::state::ReactionChoice::from_type(&chip.reaction_type) else {
             continue;
         };
         let count = chip.total_count;
+        // Telegram Desktop `InlineList::setButtonCount`.
+        let count_text = quill::lang::format::short_count(i64::from(count));
         let chosen = chip.is_chosen;
-        let reactors: Vec<(String, Option<PathBuf>)> =
-            if !in_channel && count <= 3 && chip.recent_senders.len() == count as usize {
-                {
-                    chip.recent_senders
-                        .iter()
-                        .map(|sender| reactor_avatar(sender, session, media_roots))
-                        .collect()
-                }
-            } else {
-                Default::default()
-            };
+        let reactors: Vec<(String, Option<PathBuf>)> = photos
+            .get(index)
+            .and_then(Option::as_ref)
+            .into_iter()
+            .flatten()
+            .map(|sender| reactor_avatar(sender, session, media_roots))
+            .collect();
         let glyph = chip_glyph(
             format!("reaction-art-{}-{index}", message_id.0),
             art.get(&choice),
@@ -273,7 +291,7 @@ fn reaction_chip_row(
                 if are_tags {
                     this
                 } else if reactors.is_empty() {
-                    this.child(count.to_string())
+                    this.child(count_text)
                 } else {
                     let fill = if chosen {
                         accent_strong().into()
