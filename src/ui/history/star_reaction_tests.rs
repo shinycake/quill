@@ -4,9 +4,11 @@
 use super::reaction_chip_tests::{bounds, open, play_for, settle};
 use crate::ui::app::QuillApp;
 use crate::ui::menu_states::MessageMenuState;
+use crate::ui::topic_jump_tests::{FORUM, Forum};
 use gpui_kit::{Entity, Modifiers, TestAppContext, VisualTestContext, point, px};
 use quill::ids::{ChatId, MessageId};
 use quill::state::{MessageReactionOptions, MessageReactionsState, ReactionChoice};
+use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -139,4 +141,50 @@ fn the_menu_strip_shows_the_star_picture(cx: &mut TestAppContext) {
     });
     settle(&app, &mut vcx);
     assert!(bounds(&mut vcx, "reaction-strip-paid-star").is_some());
+}
+
+/// Only a message with a Star play looks for the bursts' files: a row
+/// without a Star chip asks for none of them.
+#[gpui_kit::test]
+fn a_row_without_a_star_asks_for_no_burst_file(cx: &mut TestAppContext) {
+    let mut forum = Forum::viewed(cx, false);
+    forum.open_forum();
+    forum.take(
+        json!({"@type": "updateNewMessage", "message": {"@type": "message",
+        "id": 7_000, "chat_id": FORUM.0, "is_outgoing": false, "date": 1,
+        "content": {"@type": "messageText",
+            "text": {"@type": "formattedText", "text": "hi", "entities": []}},
+        "interaction_info": {"@type": "messageInteractionInfo",
+            "reactions": {"@type": "messageReactions", "are_tags": false,
+                "paid_reactors": [], "can_get_added_reactions": false,
+                "reactions": [{"@type": "messageReaction", "total_count": 1,
+                    "type": {"@type": "reactionTypeCustomEmoji", "custom_emoji_id": "55"},
+                    "is_chosen": false, "recent_sender_ids": []}]}}}}),
+    );
+    forum.serve();
+    let ask = forum
+        .sent()
+        .into_iter()
+        .find(|ask| ask["@type"] == "getCustomEmojiReactionAnimations")
+        .expect("the generic list is asked for");
+    let burst = |file: i32| {
+        json!({"@type": "sticker", "id": file.to_string(), "set_id": "0",
+            "width": 512, "height": 512, "emoji": "x",
+            "format": {"@type": "stickerFormatTgs"},
+            "full_type": {"@type": "stickerFullTypeRegular"},
+            "sticker": {"@type": "file", "id": file, "size": 1,
+                "local": {"@type": "localFile", "path": "", "can_be_downloaded": true},
+                "remote": {"@type": "remoteFile", "id": format!("r{file}")}}})
+    };
+    forum.take(json!({"@type": "stickers", "@extra": ask["@extra"],
+        "stickers": [burst(90), burst(91)]}));
+    forum.update(|_, _, cx| cx.notify());
+    // The first is fetched ahead for the custom emoji chip; a row's own
+    // drawing would ask for the others too.
+    let asked: Vec<Value> = forum
+        .sent()
+        .into_iter()
+        .filter(|ask| ask["@type"] == "downloadFile" && ask["file_id"] == 91)
+        .collect();
+    assert!(asked.is_empty(), "{asked:?}");
 }

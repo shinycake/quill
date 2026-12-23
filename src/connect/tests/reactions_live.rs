@@ -627,3 +627,26 @@ fn a_shown_star_reaction_asks_for_the_bursts_and_fetches_them() {
         .collect();
     assert!(asked.contains(&90) && asked.contains(&91), "{asked:?}");
 }
+
+/// The first Star on a message bursts too (tdesktop `addPaidReaction`, then
+/// `animateReaction`): the bursts are asked for wherever Stars can be sent,
+/// with no reaction on screen yet.
+#[test]
+fn a_chat_that_takes_stars_asks_for_the_bursts_before_the_first_one() {
+    let (mut driver, recorder, sink, seq) = driver();
+    feed(
+        &mut driver,
+        &seq,
+        &sink,
+        r#"{"@type":"updateNewChat","chat":{"id":7,"title":"News","type":{"@type":"chatTypeSupergroup","supergroup_id":7,"is_channel":true},"available_reactions":{"@type":"chatAvailableReactionsSome","reactions":[{"@type":"reactionTypePaid"}],"max_reaction_count":1}}}"#,
+    );
+    driver.session.open_chat(ChatId(7));
+    feed(
+        &mut driver,
+        &seq,
+        &sink,
+        r#"{"@type":"updateNewMessage","message":{"id":1,"chat_id":7,"is_outgoing":false,"date":1,"content":{"@type":"messageText","text":{"@type":"formattedText","text":"hi","entities":[]}}}}"#,
+    );
+    assert!(driver.session.paid_reactions_enabled(ChatId(7)));
+    assert_eq!(count(&recorder, "getCustomEmojiReactionAnimations"), 1);
+}

@@ -263,6 +263,14 @@ impl ReactionArt {
         self.play_key(chat_id, message_id, Some(choice.clone()), now, head_known)
     }
 
+    /// Whether the Star chip still has a play to draw, so a row without
+    /// one does no work for it.
+    pub fn star_play_open(&self, chat_id: ChatId, message_id: MessageId, now: Instant) -> bool {
+        self.plays
+            .get(&(chat_id, message_id, None))
+            .is_some_and(|play| !play.mark.is_over(now))
+    }
+
     /// [`Self::play`] for the Star chip.
     pub fn play_star(
         &self,
@@ -321,12 +329,10 @@ impl ReactionArt {
 
 impl Session {
     /// A shown message has a Star reaction, or its chat takes them, so a
-    /// send may burst.
-    fn shows_star_chip(&self) -> bool {
+    /// send may burst: the first Star on a message does too.
+    fn shows_star_reactions(&self) -> bool {
         self.shown_messages().any(|message| {
-            message.paid_reaction().is_some()
-                || (!message.reaction_chips().is_empty()
-                    && self.paid_reactions_enabled(message.chat_id))
+            message.paid_reaction().is_some() || self.paid_reactions_enabled(message.chat_id)
         })
     }
 
@@ -336,7 +342,7 @@ impl Session {
         self.stickers
             .reaction_art
             .needs_generic(|request| self.requests.get(request).is_some())
-            && (self.shows_star_chip()
+            && (self.shows_star_reactions()
                 || self
                     .shown_messages()
                     .filter_map(|message| message.interaction_info.as_ref()?.reactions.as_ref())
@@ -358,6 +364,7 @@ impl Session {
             return Vec::new();
         }
         let art = &self.stickers.reaction_art;
+        let stars = self.shows_star_reactions();
         let mut wanted: Vec<FileId> = self
             .shown_messages()
             .filter_map(|message| message.interaction_info.as_ref()?.reactions.as_ref())
@@ -377,7 +384,7 @@ impl Session {
                 own.into_iter().chain(art.generic().first())
             })
             // The bursts a Star chip picks from.
-            .chain(art.generic().iter().filter(|_| self.shows_star_chip()))
+            .chain(art.generic().iter().filter(|_| stars))
             // The story viewer's heart, asked for as a story opens.
             .chain(art.stickers("\u{2764}").and_then(|s| s.around.as_ref()))
             .map(|item| item.file_id)
