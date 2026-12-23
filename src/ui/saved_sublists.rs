@@ -704,6 +704,18 @@ impl QuillApp {
         )
     }
 
+    /// A click on a message's tag (tdesktop `Element::refreshReactions`):
+    /// it searches Saved Messages for the tag, or offers Premium. It never
+    /// takes the tag off; the chip's menu does that.
+    pub(in crate::ui) fn open_saved_tag(&mut self, tag: ReactionType, cx: &mut Context<Self>) {
+        if self.session().is_some_and(|s| s.my_is_premium()) {
+            self.filter_saved_tag_ui(Some(tag), cx);
+            cx.notify();
+        } else {
+            self.show_saved_tags_preview(cx);
+        }
+    }
+
     /// tdesktop `ShowPremiumPreviewBox(PremiumFeature::TagsForMessages)`.
     fn show_saved_tags_preview(&mut self, cx: &mut Context<Self>) {
         self.open_premium_at(quill::premium_hub::PremiumFeature::SavedMessagesTags, cx);

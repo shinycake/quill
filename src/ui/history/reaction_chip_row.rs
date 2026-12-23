@@ -161,6 +161,7 @@ fn reaction_chip_row(
             }
         };
         let tag_type = chip.reaction_type.clone();
+        let clicked_tag = chip.reaction_type.clone();
         // Hover names who reacted; right-click opens the full list.
         let hover_text = (!are_tags).then(|| {
             let names: Vec<String> = chip
@@ -231,7 +232,11 @@ fn reaction_chip_row(
                     .text_color(cx.theme().secondary_foreground)
             })
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.toggle_reaction(chat_id, message_id, choice.clone(), cx);
+                if are_tags {
+                    this.open_saved_tag(clicked_tag.clone(), cx);
+                } else {
+                    this.toggle_reaction(chat_id, message_id, choice.clone(), cx);
+                }
             }))
             .child(glyph)
             .map(|this| {
