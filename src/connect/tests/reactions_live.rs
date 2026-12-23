@@ -579,3 +579,40 @@ fn a_custom_quick_reaction_has_its_sticker_asked_for() {
     let asked = sent_request(&recorder, "getCustomEmojiStickers");
     assert_eq!(asked["custom_emoji_ids"], serde_json::json!(["901"]));
 }
+
+/// A reaction nobody had seen before Quill started comes with its message:
+/// its chip plays when it is first drawn (tdesktop
+/// `Element::animateUnreadReactions`), and no second copy of the message
+/// starts it over.
+#[test]
+fn a_reaction_unread_since_before_launch_plays_once() {
+    let (mut driver, _recorder, sink, seq) = driver();
+    feed(
+        &mut driver,
+        &seq,
+        &sink,
+        r#"{"@type":"updateNewChat","chat":{"id":7,"title":"Ada","type":{"@type":"chatTypePrivate","user_id":7}}}"#,
+    );
+    driver.session.open_chat(ChatId(7));
+    let message = r#"{"@type":"updateNewMessage","message":{"id":1,"chat_id":7,"is_outgoing":true,"date":1,"content":{"@type":"messageText","text":{"@type":"formattedText","text":"hi","entities":[]}},"interaction_info":{"@type":"messageInteractionInfo","reactions":{"@type":"messageReactions","reactions":[{"@type":"messageReaction","type":{"@type":"reactionTypeEmoji","emoji":"👍"},"total_count":1,"is_chosen":false,"recent_sender_ids":[]}],"are_tags":false,"paid_reactors":[],"can_get_added_reactions":false}},"unread_reactions":[{"@type":"unreadReaction","type":{"@type":"reactionTypeEmoji","emoji":"👍"},"sender_id":{"@type":"messageSenderUser","user_id":7},"is_big":false}]}}"#;
+    feed(&mut driver, &seq, &sink, message);
+    let thumb = crate::state::ReactionChoice::Emoji("👍".into());
+    let due = |driver: &ConnectDriver<Recorder>| {
+        driver
+            .session
+            .stickers
+            .reaction_art
+            .play(
+                ChatId(7),
+                MessageId(1),
+                &thumb,
+                crate::clock::Instant::now(),
+                |_| true,
+            )
+            .map(|(generation, _)| generation)
+    };
+    let first = due(&driver);
+    assert!(first.is_some(), "due to play");
+    feed(&mut driver, &seq, &sink, message);
+    assert_eq!(due(&driver), first, "not started over");
+}

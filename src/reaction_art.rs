@@ -11,7 +11,7 @@ use crate::clock::Instant;
 use crate::ids::{ChatId, FileId, MessageId, RequestId};
 use crate::power_saving;
 use crate::state::{ReactionChoice, Session};
-use crate::telegram::envelope::{ReactionType, StickerItem};
+use crate::telegram::envelope::{ParsedMessage, ReactionType, StickerItem};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -231,6 +231,17 @@ impl ReactionArt {
         );
     }
 
+    /// `choice` sits unseen on a message that just arrived: its chip plays
+    /// once, however often the message is loaded again.
+    pub fn unread(&mut self, chat_id: ChatId, message_id: MessageId, choice: ReactionChoice) {
+        if !self
+            .plays
+            .contains_key(&(chat_id, message_id, choice.clone()))
+        {
+            self.added(chat_id, message_id, choice);
+        }
+    }
+
     /// The play the chip is on, `None` when it rests. A play that was
     /// drawn goes on only while it is not over and the player still holds
     /// its head (`head_known` says, by generation): it never starts over.
@@ -271,6 +282,18 @@ impl ReactionArt {
 }
 
 impl Session {
+    /// A message came with reactions nobody has seen, from before Quill
+    /// started included (tdesktop `Element::animateUnreadReactions`).
+    pub(crate) fn note_unread_reactions(&mut self, message: &ParsedMessage) {
+        for reaction_type in &message.extras.unread_reactions {
+            if let Some(choice) = ReactionChoice::from_type(reaction_type) {
+                self.stickers
+                    .reaction_art
+                    .unread(message.chat_id, message.id, choice);
+            }
+        }
+    }
+
     /// Whether the generic effects have to be asked for: a custom emoji
     /// reaction is on screen.
     pub fn reaction_generic_needed(&self) -> bool {
