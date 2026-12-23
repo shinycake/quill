@@ -620,6 +620,9 @@ mod reaction_flight_tests;
 mod reaction_flight_window_tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
+mod reaction_order_tests;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
 mod reaction_outline_tests;
 mod reaction_stills;
 mod reaction_userpics;
