@@ -133,6 +133,12 @@ impl Session {
             | StickersPayload::AnimatedEmojiMessageClicked { .. }) => {
                 self.apply_emoji_effect_payload(payload, pending);
             }
+            StickersPayload::EmojiReaction { stickers, files } => {
+                self.remember_files(&files);
+                self.stickers
+                    .reaction_art
+                    .answered(pending.map(|p| p.id), *stickers);
+            }
             StickersPayload::UpdateDefaultReactionType { reaction_type } => {
                 self.stickers.default_reaction = ReactionChoice::from_type(&reaction_type);
             }
