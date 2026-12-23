@@ -3,9 +3,9 @@ name: quill-calls
 # docs/decisions/tgcalls-engine.md) on every platform we ship, loads it, and
 # uploads it. Runs on PRs that touch it. Each package workflow
 # (package-linux, package-macos, package-windows) calls it for its own
-# targets, so a package waits only for its own library. ci.yml builds it
-# without the Rust tests and runs those in test mode beside; release.yml has
-# the package's own job run them on the library it ships.
+# targets, so a package waits only for its own library. packaging.yml builds
+# it without the Rust tests, which ci.yml runs in test mode on pushes;
+# release.yml has the package's own job run them on the library it ships.
 on:
   pull_request:
     paths:

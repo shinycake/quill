@@ -304,9 +304,9 @@ so a package waits only for its own library and a failing Windows build
 fails only the Windows package. Only `windows-package` waits for it on
 Windows; the Windows release build starts at once. In a release
 (`test_calls`) that same job runs the Rust bindings and 1:1 engine tests on
-the library before it uploads it. ci.yml builds it without them and runs
-them in `test` mode beside. The tg_owt and codec cache stays in that
-workflow.
+the library before it uploads it. `packaging.yml` builds it without them;
+ci.yml runs them in `test` mode on pushes. The tg_owt and codec cache stays
+in that workflow.
 
 - Linux: `lib/libquill_calls.so` beside `libtdjson.so` (RUNPATH
   `$ORIGIN`), linking the package's FFmpeg and OpenSSL;
