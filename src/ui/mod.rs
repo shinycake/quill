@@ -559,9 +559,6 @@ mod psa_about_ui;
 mod ptt_delay;
 mod pull_next_ui;
 mod quick_action_ui;
-#[cfg(test)]
-#[cfg(feature = "demo-capture")]
-mod quick_reaction_tests;
 mod quick_replies;
 mod reactions;
 mod recording;

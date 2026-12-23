@@ -846,3 +846,8 @@ pub(super) fn emoji_presentation(emoji: &str) -> String {
 #[cfg(feature = "demo-capture")]
 #[path = "reaction_strip_state_tests.rs"]
 mod reaction_strip_state_tests;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "quick_reaction_tests.rs"]
+mod quick_reaction_tests;
