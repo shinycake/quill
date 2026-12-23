@@ -18,6 +18,10 @@ on:
         description: 'Compile the Telegram api_id/api_hash secrets into the binary'
         type: boolean
         default: false
+      test_calls:
+        description: 'Run the call library''s Rust tests on the library this package ships'
+        type: boolean
+        default: false
     secrets:
       TELEGRAM_API_ID:
         required: false
@@ -37,7 +41,7 @@ jobs:
     uses: ./.github/workflows/quill-calls.yml
     with:
       targets: windows-x86_64
-      mode: build
+      mode: ${{ inputs.test_calls && 'test-and-build' || 'build' }}
 
   windows-build:
     name: windows-build
