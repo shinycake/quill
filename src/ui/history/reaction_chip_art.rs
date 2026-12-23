@@ -64,7 +64,7 @@ impl Playing {
     /// ends. Asked of the platform: moving between two Quill windows is not
     /// losing focus.
     pub(super) fn stopped(&self, cx: &App) -> bool {
-        let stopped = cx.active_window().is_none() && !crate::ui::frame_clock::assume_active();
+        let stopped = !crate::ui::frame_clock::focused(cx);
         if stopped {
             self.mark.end_effects();
         }

@@ -11,7 +11,9 @@ use crate::clock::Instant;
 use crate::ids::{ChatId, FileId, MessageId, RequestId};
 use crate::power_saving;
 use crate::state::{ReactionChoice, Session};
-use crate::telegram::envelope::{ParsedMessage, ReactionType, StickerItem};
+use crate::telegram::envelope::{
+    ParsedMessage, ReactionType, StickerItem, StoryAvailableReactionKind,
+};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -21,6 +23,9 @@ use std::time::Duration;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReactionStickers {
     pub center: Option<StickerItem>,
+    /// Played once as a reaction strip or selector shows the reaction
+    /// (`appear_animation`).
+    pub appear: Option<StickerItem>,
     /// Drawn at half size where there is no `center` (tdesktop
     /// `fromSelectAnimation`).
     pub select: Option<StickerItem>,
@@ -337,6 +342,8 @@ impl Session {
                     .and_then(|stickers| stickers.around.as_ref());
                 own.into_iter().chain(art.generic().first())
             })
+            // The story viewer's heart, asked for as a story opens.
+            .chain(art.stickers("\u{2764}").and_then(|s| s.around.as_ref()))
             .map(|item| item.file_id)
             .filter(|file| self.should_download(*file))
             .collect();
@@ -348,6 +355,22 @@ impl Session {
     /// The standard reactions under the shown messages whose stickers have
     /// to be asked for, each once.
     pub fn reaction_emoji_to_fetch(&self) -> Vec<String> {
+        // And the reactions an open strip or button offers.
+        let offered = self
+            .stickers
+            .message_reaction_options
+            .ready_options()
+            .flat_map(|options| {
+                options
+                    .top
+                    .iter()
+                    .chain(&options.recent)
+                    .chain(&options.popular)
+            })
+            .filter_map(|choice| match choice {
+                ReactionChoice::Emoji(emoji) => Some(emoji.as_str()),
+                ReactionChoice::CustomEmoji(_) => None,
+            });
         let mut wanted: Vec<&str> = self
             .shown_messages()
             .filter_map(|message| message.interaction_info.as_ref()?.reactions.as_ref())
@@ -364,6 +387,18 @@ impl Session {
                     .filter(|emoji| self.stickers.active_reactions.iter().any(|a| a == emoji)),
                 _ => None,
             })
+            // The story viewer's picker, once it was opened.
+            .chain(
+                self.stories
+                    .available_reactions
+                    .items()
+                    .iter()
+                    .filter_map(|reaction| match &reaction.kind {
+                        StoryAvailableReactionKind::Emoji(emoji) => Some(emoji.as_str()),
+                        _ => None,
+                    }),
+            )
+            .chain(offered)
             .collect();
         wanted.sort_unstable();
         wanted.dedup();

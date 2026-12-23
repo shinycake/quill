@@ -34,6 +34,10 @@ pub(in crate::ui) const CHIPS_CENTER_FILE: i32 = FILE + 1;
 pub(in crate::ui) const CHIPS_CUSTOM_FILE: i32 = FILE + 2;
 /// The file of every demo reaction's `around_animation`.
 pub(in crate::ui) const CHIPS_AROUND_FILE: i32 = FILE + 5;
+/// The files of every demo reaction's `appear_animation` and
+/// `select_animation`, which the strips draw.
+pub(in crate::ui) const CHIPS_APPEAR_FILE: i32 = FILE + 6;
+pub(in crate::ui) const CHIPS_SELECT_FILE: i32 = FILE + 7;
 
 fn fixture(name: &str) -> String {
     demo_media_allowlist()
@@ -106,15 +110,17 @@ fn photo_message() -> Option<String> {
 /// Give the standard reactions their `emojiReaction` stickers, as TDLib
 /// answers `getEmojiReaction`.
 fn answer_emoji_reactions(session: &mut Session, apply: &impl Fn(&mut Session, String)) {
-    for emoji in ["✍", "👍", "❤", "🔥"] {
+    for emoji in ["✍", "👍", "❤", "🔥", "😂", "😮", "😢", "🎉"] {
         let extra = session.request(RequestPurpose::GetEmojiReaction, None);
         session.stickers.reaction_art.asked(emoji, extra);
         let center = sticker_json(CHIPS_CENTER_FILE, "demo-reaction-center.tgs", emoji);
         let around = sticker_json(CHIPS_AROUND_FILE, "demo-star-burst.tgs", emoji);
+        let appear = sticker_json(CHIPS_APPEAR_FILE, "demo-sticker.tgs", emoji);
+        let select = sticker_json(CHIPS_SELECT_FILE, "demo-reaction-center.tgs", emoji);
         apply(
             session,
             format!(
-                r#"{{"@type":"emojiReaction","@extra":"{}","emoji":"{emoji}","title":"","is_active":true,"center_animation":{center},"around_animation":{around}}}"#,
+                r#"{{"@type":"emojiReaction","@extra":"{}","emoji":"{emoji}","title":"","is_active":true,"appear_animation":{appear},"select_animation":{select},"center_animation":{center},"around_animation":{around}}}"#,
                 extra.0
             ),
         );
@@ -251,6 +257,19 @@ impl QuillApp {
         }
         answer_emoji_reactions(session, &apply);
         answer_generic_animations(session, &apply);
+        // `QUILL_DEMO_REACTION_BUTTON=1`: the messages' reactions are known,
+        // so the button shows under the pointer.
+        if std::env::var_os("QUILL_DEMO_REACTION_BUTTON").is_some() {
+            session.stickers.default_reaction =
+                Some(quill::state::ReactionChoice::Emoji("👍".into()));
+            for id in CHIPS_MESSAGE..CHIPS_MESSAGE + 5 {
+                super::reaction_fixtures::seed_reaction_options(
+                    session,
+                    quill::ids::ChatId(CHAT),
+                    quill::ids::MessageId(id),
+                );
+            }
+        }
         // `QUILL_DEMO_REACTION_ADD=1`: the 👍 under the counts was just
         // added, so it plays as the window opens; `=custom`, the custom
         // emoji.
@@ -295,6 +314,22 @@ impl QuillApp {
                 });
             })
             .detach();
+        }
+        // `QUILL_DEMO_REACTION_MENU=1`: the message menu is open on the
+        // counts, its strip leading it.
+        if std::env::var_os("QUILL_DEMO_REACTION_MENU").is_some() {
+            let chat_id = quill::ids::ChatId(CHAT);
+            let message_id = quill::ids::MessageId(CHIPS_MESSAGE + 2);
+            if let Some(session) = self.demo_session.as_mut() {
+                super::reaction_fixtures::seed_reaction_options(session, chat_id, message_id);
+            }
+            self.message_ui
+                .menu
+                .open_at(crate::ui::menu_states::MessageMenuState {
+                    chat_id,
+                    message_id,
+                    position: point(px(520.), px(250.)),
+                });
         }
         cx.notify();
     }
