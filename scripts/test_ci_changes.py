@@ -29,6 +29,8 @@ TABLE = [
     (["Cargo.lock"], True),
     (["rust-toolchain.toml"], True),
     (["README.md"], True),
+    (["THIRD_PARTY.md"], True),
+    (["THIRD_PARTY_LICENSES.md"], True),
     (["docs/screenshots/fixtures/demo-thumb.png"], True),
     (["src/agent/guide.md"], True),
     (["third_party/gpui/README.md"], True),

@@ -22,8 +22,9 @@ is on `main`.
 - `package-linux.yml`, `package-windows.yml`, `package-macos.yml`: reusable
   (`workflow_call`) packaging workflows. Linux and Windows are the former
   `ci.yml` jobs moved verbatim (same job ids, so the Rust caches carry over),
-  plus the credential input. `ci.yml` calls all three on every PR without
-  secrets (none is a required check; the required checks are unchanged).
+  plus the credential input. `packaging.yml` calls all three from `main` every
+  few hours when code changed, or by hand, without secrets (none is a required
+  check).
   `release.yml` calls them with `embed_credentials`.
 - `release.yml`: `prepare` (version = tag or input, must equal `Cargo.toml`;
   credential mode), the three package workflows, `lgpl-sources`, and

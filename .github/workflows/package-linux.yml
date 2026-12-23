@@ -1,6 +1,6 @@
 name: package-linux
 # Reusable: builds the UI plus native libs and assembles the relocatable Linux
-# package (docs/decisions/codex-linux-package.md). Called by ci.yml (no
+# package (docs/decisions/codex-linux-package.md). Called by packaging.yml (no
 # credentials) and release.yml (credentials embedded only when asked). The
 # calls job builds libquill_calls (quill-calls.yml) first, and the package
 # ships it.

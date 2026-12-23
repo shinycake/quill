@@ -342,6 +342,7 @@ jobs:
         with:
           shared-key: linux-ui-tests
           lookup-only: true
+          save-if: false
       - name: apt dependencies (UI build + launch smoke)
         run: |
           sudo apt-get update

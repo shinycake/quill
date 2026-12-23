@@ -28,6 +28,8 @@ NOT_CODE = {
 CODE_ANYWAY = (
     "docs/screenshots/fixtures/",  # include_bytes! and tests read these
     "README.md",  # a gpui-base test includes it
+    "THIRD_PARTY.md",  # the packages ship these two
+    "THIRD_PARTY_LICENSES.md",
 )
 
 
