@@ -765,6 +765,14 @@ impl QuillApp {
                         cx.stop_propagation();
                     }));
         }
+        // What the column holds is cut to its shape inside the rim, whoever
+        // draws the rim (a border, or the glass): `overflow_hidden` alone
+        // clips to the square.
+        let mut inside = div()
+            .absolute()
+            .inset_0()
+            .rounded(px(f32::from(bounds.size.width) / 2. - 1.))
+            .clip_rounded();
         let showing = if open > 0. { items.len() } else { 1 };
         let skip = EXPANDED_SKIP * open;
         for (ix, item) in items.into_iter().take(showing).enumerate() {
@@ -831,7 +839,7 @@ impl QuillApp {
                         this.hover_reaction_pick(target, item.clone(), from, cx);
                     }));
             }
-            column = column.child(cell);
+            inside = inside.child(cell);
         }
         // `paintInnerGradients`: over each end the column goes on past.
         if open > 0. {
@@ -848,7 +856,7 @@ impl QuillApp {
                     linear_color_stop(fill.opacity(open), 0.),
                     linear_color_stop(fill.opacity(0.), 1.),
                 );
-                column = column.child(
+                inside = inside.child(
                     div()
                         .absolute()
                         .left_0()
@@ -860,6 +868,7 @@ impl QuillApp {
                 );
             }
         }
+        let column = column.child(inside);
         let around = geometry.open_box(open).dilate(px(NEAR));
         let hit = button.hit.clone();
         let hitbox = div()

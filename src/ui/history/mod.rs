@@ -469,7 +469,7 @@ fn message_corner_actions(
             )),
         );
     }
-    let mut row = div().flex().items_center().gap_1();
+    let mut row = div().relative().flex().items_center().gap_1();
     if summary {
         row = row.child(crate::ui::summary_ui::summary_button(
             chat_id, message_id, session, cx,
@@ -520,7 +520,20 @@ fn message_corner_actions(
         row = if tree_only {
             row.child(button)
         } else {
-            row.child(div().absolute().invisible().child(button))
+            // A screen reader's Click is a mouse click at its middle, and
+            // nothing unseen takes it: it lies over "…", which opens the
+            // same menu.
+            row.child(
+                div()
+                    .absolute()
+                    .right_0()
+                    .top_0()
+                    .bottom_0()
+                    .flex()
+                    .items_center()
+                    .invisible()
+                    .child(button),
+            )
         };
     }
     let span = quill::corner_buttons::span(

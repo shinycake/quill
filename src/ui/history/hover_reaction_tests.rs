@@ -3,6 +3,7 @@
 
 use super::reaction_chip_tests::{bounds, frames, open, open_with, play_for, settle};
 use crate::ui::app::QuillApp;
+use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Bounds, Entity, Modifiers, Pixels, TestAppContext, VisualTestContext, point, px};
 use quill::ids::{ChatId, MessageId};
 use quill::state::ReactionChoice;
@@ -555,4 +556,88 @@ fn a_screen_reader_keeps_react_on_the_hovered_row(cx: &mut TestAppContext) {
     move_to(&mut vcx, at);
     settle(&app, &mut vcx);
     assert_eq!(count(&mut vcx), before);
+}
+
+/// A screen reader's Click is a mouse click at the node's middle unless the
+/// element listens for it: "React" must open the menu, not press whatever
+/// lies over it.
+#[gpui_kit::test]
+fn a_screen_readers_react_opens_the_message_menu(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    seed(&app, &mut vcx);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    let at = on_message(&mut vcx);
+    move_to(&mut vcx, at);
+    settle(&app, &mut vcx);
+    let label = quill::lang::tr(quill::lang::keys::Q_MEDIA_REACT_2);
+    let react = vcx.update(|window, cx| {
+        let more = window.find("message-actions-9603").bounds().center();
+        window.draw(cx).clear(cx);
+        let tree = window.a11y_tree_snapshot().expect("a tree");
+        // Every row has one: the hovered row's is beside its "…".
+        tree.nodes
+            .iter()
+            .filter(|node| node.label.as_deref() == Some(label))
+            .filter_map(|node| Some((node.id, node.bounds?.center())))
+            .min_by_key(|(_, center)| {
+                let (dx, dy) = (center.x - more.x, center.y - more.y);
+                (f32::from(dx).abs() + f32::from(dy).abs()) as i64
+            })
+            .expect("the hovered row's React")
+            .0
+    });
+    vcx.update(|window, cx| {
+        window.simulate_a11y_action(react, gpui_kit::accesskit::Action::Click, None, cx);
+    });
+    settle(&app, &mut vcx);
+    app.read_with(&vcx, |app, _| {
+        assert!(app.chat_ui.reply().is_none(), "no reply started");
+        assert_eq!(
+            app.message_ui.menu.at().map(|menu| menu.message_id),
+            Some(COUNTS),
+            "the message menu opened"
+        );
+    });
+}
+
+/// Nothing of the column shows outside its rounded shape: the fades over
+/// its ends are cut by the shape too (a plain `overflow_hidden` clips to
+/// the square).
+#[gpui_kit::test]
+fn the_fades_keep_inside_the_columns_rounded_ends(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    seed(&app, &mut vcx);
+    let column = open_column(&app, &mut vcx);
+    // Scrolled, so both ends go on.
+    vcx.simulate_event(gpui_kit::ScrollEvent {
+        position: column.center(),
+        delta: gpui_kit::ScrollDelta::Pixels(point(px(0.), px(28.))),
+        ..Default::default()
+    });
+    frames(&mut vcx);
+    let fades: Vec<f32> = vcx.update(|window, _| {
+        let scale = window.scale_factor();
+        // `reactionGradientSize` over the column's 36px.
+        let (width, height) = (36. * scale, 24. * scale);
+        window
+            .rendered_scene()
+            .quads
+            .iter()
+            .filter(|quad| {
+                (quad.bounds.size.width.0 - width).abs() < 0.5
+                    && (quad.bounds.size.height.0 - height).abs() < 0.5
+            })
+            // How wide the shape that cuts it is (0: not cut).
+            .map(|quad| {
+                let shape = quad.content_mask.rounded;
+                if shape.is_none() {
+                    0.
+                } else {
+                    shape.bounds.size.width.0 / scale
+                }
+            })
+            .collect()
+    });
+    // Both fades are cut to the shape inside the 1px rim.
+    assert_eq!(fades, [34., 34.]);
 }
