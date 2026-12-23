@@ -185,7 +185,7 @@ pub(in crate::ui) fn session_history_row(
         if bubbleless {
             ChipPlace::Outside
         } else {
-            ChipPlace::InBubble(&footer_meta)
+            ChipPlace::InBubble(&footer_meta, (!look.plain).then(|| look.outgoing_fill()))
         },
         session,
         files,

@@ -4,6 +4,7 @@ use super::reaction_chip_art::{ReactionChipArt, chip_glyph};
 use super::reaction_userpics::userpics;
 use super::*;
 use quill::lang::{keys, tr_with};
+use quill::telegram::envelope::ChatKind;
 use quill::telegram::envelope::MessageReaction;
 
 /// Whether `message` shows reaction chips (or a paid reaction).
@@ -36,7 +37,9 @@ pub(in crate::ui) fn under_media(chips: Stateful<Div>) -> Stateful<Div> {
 #[derive(Clone, Copy)]
 pub(in crate::ui) enum ChipPlace<'a> {
     /// Inside the bubble, closing it: the time rides on the row's line.
-    InBubble(&'a super::super::message_text::FooterMeta),
+    /// With the bubble's fill when it is your own; `None` when message
+    /// bubbles are off.
+    InBubble(&'a super::super::message_text::FooterMeta, Option<Rgba>),
     /// On the chat background, under bubble-less media or a service
     /// message: the chips take the service pill colors and the time stays
     /// elsewhere (tdesktop reactions without `Flag::InBubble`).
@@ -85,7 +88,7 @@ pub(in crate::ui) fn message_reactions_row(
         .is_some_and(|chat| {
             matches!(
                 chat.kind,
-                quill::telegram::envelope::ChatKind::Supergroup {
+                ChatKind::Supergroup {
                     is_channel: true,
                     ..
                 }
@@ -158,26 +161,38 @@ fn reaction_chip_row(
             message, &paid, cx,
         ));
     }
-    // The chosen chip is the color of your own bubble, which hides its edge
-    // on the light theme.
-    let ringed = message.is_outgoing && !outside && !cx.theme().is_dark();
+    // Where your chosen chip and its border are both the color of your own
+    // bubble, it has no edge.
+    let ringed = message.is_outgoing
+        && matches!(place, ChipPlace::InBubble(_, Some(fill))
+            if fill == accent_strong() && fill == accent());
+    // A private chat knows both who could have reacted.
+    let private = session.and_then(|s| {
+        match s.chats.get(&chat_id.0)?.kind {
+            ChatKind::Private { user_id } | ChatKind::Secret { user_id, .. } => Some(user_id.0),
+            _ => None,
+        }
+        .zip(s.my_user_id)
+    });
+    let photos = quill::reaction_photos::chip_photos(
+        chips,
+        private,
+        in_channel,
+        message.paid_reaction().is_some(),
+    );
     for (index, chip) in chips.iter().enumerate() {
         let Some(choice) = quill::state::ReactionChoice::from_type(&chip.reaction_type) else {
             continue;
         };
         let count = chip.total_count;
         let chosen = chip.is_chosen;
-        let reactors: Vec<(String, Option<PathBuf>)> =
-            if !in_channel && count <= 3 && chip.recent_senders.len() == count as usize {
-                {
-                    chip.recent_senders
-                        .iter()
-                        .map(|sender| reactor_avatar(sender, session, media_roots))
-                        .collect()
-                }
-            } else {
-                Default::default()
-            };
+        let reactors: Vec<(String, Option<PathBuf>)> = photos
+            .get(index)
+            .and_then(Option::as_ref)
+            .into_iter()
+            .flatten()
+            .map(|sender| reactor_avatar(sender, session, media_roots))
+            .collect();
         let glyph = chip_glyph(
             format!("reaction-art-{}-{index}", message_id.0),
             art.get(&choice),
@@ -333,7 +348,7 @@ fn reaction_chip_row(
         });
     }
     // Telegram Desktop keeps the time on the reactions' line.
-    if let ChipPlace::InBubble(footer_meta) = place
+    if let ChipPlace::InBubble(footer_meta, _) = place
         && let Some(footer) = message_footer_meta(footer_meta)
     {
         row = row.child(div().ml_auto().pl_2().child(footer));

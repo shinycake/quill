@@ -259,7 +259,7 @@ pub(super) fn album_history_row(
             if bubbleless {
                 ChipPlace::Outside
             } else {
-                ChipPlace::InBubble(&footer_meta)
+                ChipPlace::InBubble(&footer_meta, (!look.plain).then(|| look.outgoing_fill()))
             },
             session,
             files,
@@ -624,6 +624,9 @@ mod reaction_order_tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 mod reaction_outline_tests;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod reaction_photos_tests;
 mod reaction_stills;
 mod reaction_userpics;
 mod session_history_row;
