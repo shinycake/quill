@@ -210,10 +210,19 @@ impl<S: JsonSender> ConnectDriver<S> {
         &mut self,
         chat_id: crate::ids::ChatId,
     ) -> Result<(), ConnectSendError> {
+        let topic = self.session.media_scope(chat_id);
+        self.fetch_media_counts_of(chat_id, topic)
+    }
+
+    /// [`Self::fetch_chat_media_counts`] for the list `topic` names.
+    pub(super) fn fetch_media_counts_of(
+        &mut self,
+        chat_id: crate::ids::ChatId,
+        topic: crate::ids::TopicId,
+    ) -> Result<(), ConnectSendError> {
         if !self.chats_path_active() {
             return Ok(());
         }
-        let topic = self.session.media_scope(chat_id);
         let first = !self
             .session
             .media
@@ -260,6 +269,18 @@ impl<S: JsonSender> ConnectDriver<S> {
                 .media
                 .chat_media_counts
                 .contains_key(&(chat_id.0, scope))
+        {
+            let _ = self.fetch_chat_media_counts(chat_id);
+        }
+    }
+
+    /// A full profile opened over the view is about the whole chat, not
+    /// the open topic: its counts, and the gallery its rows open. The next
+    /// panel opened follows the view again.
+    pub fn show_full_profile_media(&mut self) {
+        self.session.show_full_profile_media();
+        if let Some(chat_id) = self.session.open_chat_id()
+            && self.session.chat_has_topics(chat_id)
         {
             let _ = self.fetch_chat_media_counts(chat_id);
         }

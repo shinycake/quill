@@ -332,6 +332,7 @@ impl Session {
                 .as_ref()
                 .is_some_and(|view| view.topic_id == topic_id)
             {
+                session.leave_topic_media();
                 session.threads.saved.close_views();
             }
         });

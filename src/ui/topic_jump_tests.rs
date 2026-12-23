@@ -354,6 +354,20 @@ fn answer(ask: &Value) -> Option<Value> {
         "getMessage" => message(number("message_id")),
         "getChatMessageCounts" => {
             let count = |filter: &str| {
+                // "Photos" also holds files, polls and voice messages, as
+                // far as counting goes.
+                let extra = match filter {
+                    "searchMessagesFilterDocument" => Some(20),
+                    "searchMessagesFilterPoll" => Some(3),
+                    "searchMessagesFilterVoiceNote" | "searchMessagesFilterVoiceAndVideoNote" => {
+                        Some(4)
+                    }
+                    _ => None,
+                };
+                if let Some(extra) = extra {
+                    let talk = topic_asked == Some(i64::from(TALK));
+                    return if talk { 0 } else { extra };
+                }
                 let kind = match filter {
                     "searchMessagesFilterPhoto" => "messagePhoto",
                     "searchMessagesFilterAnimation" => "messageAnimation",

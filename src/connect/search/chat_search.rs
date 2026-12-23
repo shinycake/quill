@@ -73,8 +73,14 @@ impl<S: JsonSender> ConnectDriver<S> {
         if needs_fetch {
             self.fetch_shared_media(tab)?;
         }
-        if !reopening && topic == TopicId::None {
-            self.fetch_profile_tabs()?;
+        // The tab bar goes by the counts of the list it is over. Stories,
+        // gifts and the like are the chat's own: a topic has none.
+        if !reopening {
+            if topic == TopicId::None {
+                self.fetch_profile_tabs()?;
+            } else {
+                self.fetch_gallery_counts(chat_id, topic)?;
+            }
         }
         Ok(true)
     }

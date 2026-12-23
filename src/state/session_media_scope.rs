@@ -41,6 +41,12 @@ impl Session {
         }
     }
 
+    /// A full profile over the view is the whole chat's. Unlike
+    /// [`Self::set_panel_scope`] a gallery behind it stays as it was.
+    pub fn show_full_profile_media(&mut self) {
+        self.users_state.panel_scope = PanelScope::WholeChat;
+    }
+
     /// Turn the panel between the open topic and the whole chat. The
     /// gallery over it was the other one's list and closes.
     pub fn set_panel_scope(&mut self, scope: PanelScope) {

@@ -408,3 +408,255 @@ fn a_forum_topics_gallery_offers_no_whole_group_calendar(cx: &mut TestAppContext
     forum.update(|app, _, cx| app.open_shared_media_tab(SharedMediaTab::Files, cx));
     assert!(forum.has_calendar_button());
 }
+
+impl Forum {
+    /// Open the header's "⋮" menu and click its row `label`.
+    fn click_header_menu(&mut self, label: &str) {
+        use gpui_kit::test::TestWindowExt as _;
+        self.serve();
+        let button = self
+            .vcx
+            .update(|window, _| window.find("chat-more-menu").bounds().center());
+        self.vcx
+            .simulate_click(button, gpui_kit::Modifiers::default());
+        self.serve();
+        self.click_menu_row(label);
+    }
+
+    /// Click the row `label` of the menu that is open.
+    fn click_menu_row(&mut self, label: &str) {
+        use gpui_kit::test::TestWindowExt as _;
+        let at = self.vcx.update(|window, _| {
+            (0..40usize).find_map(|ix| {
+                window
+                    .find_all(ix)
+                    .into_iter()
+                    .find(|row| row.label() == Some(label))
+                    .map(|row| row.bounds().center())
+            })
+        });
+        let at = at.unwrap_or_else(|| panic!("no menu row `{label}`"));
+        self.vcx.simulate_click(at, gpui_kit::Modifiers::default());
+        self.serve();
+    }
+
+    fn tabs(&mut self) -> Vec<SharedMediaTab> {
+        self.serve();
+        self.app.read_with(&self.vcx, |app, _| {
+            app.session().expect("session").shared_media_visible_tabs()
+        })
+    }
+
+    fn active_tab(&mut self) -> SharedMediaTab {
+        self.serve();
+        self.app.read_with(&self.vcx, |app, _| {
+            app.session()
+                .expect("session")
+                .media
+                .shared_media
+                .active_tab
+        })
+    }
+
+    fn select_tab(&mut self, tab: SharedMediaTab) {
+        self.update(|app, _, cx| app.select_shared_media_tab_ui(tab, cx));
+    }
+
+    fn gallery_topic(&mut self) -> Option<quill::ids::TopicId> {
+        self.serve();
+        self.app.read_with(&self.vcx, |app, _| {
+            let gallery = &app.session()?.media.shared_media;
+            gallery.chat_id().map(|_| gallery.topic)
+        })
+    }
+
+    /// The gallery is Photos' own, with its tabs and a search field.
+    fn assert_full_topic_gallery(&mut self) {
+        assert_eq!(
+            self.gallery_topic(),
+            Some(quill::ids::TopicId::forum(PHOTOS))
+        );
+        let tabs = self.tabs();
+        for tab in [
+            SharedMediaTab::Media,
+            SharedMediaTab::Files,
+            SharedMediaTab::Voice,
+            SharedMediaTab::Gifs,
+            SharedMediaTab::Polls,
+        ] {
+            assert!(tabs.contains(&tab), "{tab:?} in {tabs:?}");
+        }
+        self.select_tab(SharedMediaTab::Files);
+        assert!(self.drawn("shared-media-search"), "the search field");
+    }
+}
+
+fn shared_media_label() -> &'static str {
+    quill::lang::tr(quill::lang::keys::Q_CHAT_SHARED_MEDIA)
+}
+
+/// Point 2: no info panel was ever opened.
+#[gpui_kit::test]
+fn the_header_menus_gallery_of_a_topic_has_its_tabs_and_search(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.open_forum();
+    forum.open_topic(PHOTOS);
+    forum.click_header_menu(shared_media_label());
+    forum.assert_full_topic_gallery();
+}
+
+/// Point 2, from the viewer's "View all media".
+#[gpui_kit::test]
+fn view_all_media_opens_the_topics_gallery_with_its_tabs(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.open_forum();
+    forum.open_topic(PHOTOS);
+    forum.update(|app, _, cx| app.jump_to_pinned_message(MessageId(OLD_PHOTO), cx));
+    forum.update(|app, _, cx| app.open_media_viewer(FORUM, MessageId(OLD_PHOTO), cx));
+    let middle = gpui_kit::point(px(700.), px(400.));
+    forum
+        .vcx
+        .simulate_mouse_down(middle, gpui_kit::MouseButton::Right, Default::default());
+    forum
+        .vcx
+        .simulate_mouse_up(middle, gpui_kit::MouseButton::Right, Default::default());
+    forum.serve();
+    forum.click_menu_row(quill::viewer_extras::view_all_label(true));
+    forum.assert_full_topic_gallery();
+}
+
+/// Point 1.
+#[gpui_kit::test]
+fn a_topics_polls_and_voice_tabs_stay_after_switching(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.open_forum();
+    forum.open_topic(PHOTOS);
+    forum.click_info();
+    forum.click(PHOTO_ROW);
+    for tab in [
+        SharedMediaTab::Voice,
+        SharedMediaTab::Media,
+        SharedMediaTab::Polls,
+        SharedMediaTab::Files,
+    ] {
+        forum.select_tab(tab);
+        let tabs = forum.tabs();
+        assert!(
+            tabs.contains(&SharedMediaTab::Voice) && tabs.contains(&SharedMediaTab::Polls),
+            "after {tab:?}: {tabs:?}"
+        );
+    }
+    let counts = forum.asked("getChatMessageCounts");
+    assert_eq!(counts["topic_id"]["forum_topic_id"], PHOTOS);
+}
+
+/// Point 3: the topic has only videos, the group has photos too.
+#[gpui_kit::test]
+fn expand_in_a_topic_of_videos_lands_on_videos(cx: &mut TestAppContext) {
+    let _prefs = crate::ui::appearance::own_appearance_prefs("topic-media-expand");
+    let mut forum = Forum::served_by(cx, true, Some("getChatMessageCounts"));
+    forum.open_forum();
+    // The group's counts are held from a look at its info.
+    forum.click_info();
+    forum.answer_counts();
+    forum.open_topic(PHOTOS);
+    forum.click_header_menu(shared_media_label());
+    forum.answer_counts();
+    forum.update(|app, _, cx| {
+        app.set_experimental_option(quill::advanced::experimental::SPLIT_MEDIA_ID, true, cx)
+    });
+    assert_eq!(forum.active_tab(), SharedMediaTab::Videos);
+}
+
+impl Forum {
+    /// Answer every count ask so far: photos for the group, videos only
+    /// for a topic.
+    fn answer_counts(&mut self) {
+        self.serve();
+        for ask in self.sent() {
+            if ask["@type"] != "getChatMessageCounts" {
+                continue;
+            }
+            let has = if ask["topic_id"].is_null() {
+                "searchMessagesFilterPhoto"
+            } else {
+                "searchMessagesFilterVideo"
+            };
+            let counts: Vec<i64> = ask["filters"]
+                .as_array()
+                .expect("filters")
+                .iter()
+                .map(|filter| if filter["@type"] == has { 5 } else { 0 })
+                .collect();
+            self.take(
+                json!({"@type": "chatMessageCounts", "@extra": ask["@extra"],
+                "counts": counts}),
+            );
+        }
+        self.serve();
+    }
+
+    /// A Saved Messages topic of the account, opened.
+    fn open_saved_topic(&mut self) {
+        self.take(json!({"@type": "updateOption", "name": "my_id",
+            "value": {"@type": "optionValueInteger", "value": "99"}}));
+        self.open_private(ME.0, json!({"@type": "userTypeRegular"}));
+        self.take(
+            json!({"@type": "updateSavedMessagesTopic", "topic": {"@type": "savedMessagesTopic",
+            "id": "77", "type": {"@type": "savedMessagesTopicTypeSavedFromChat",
+                "chat_id": FORUM.0},
+            "is_pinned": false, "order": "5"}}),
+        );
+        self.update(|app, _, cx| app.open_saved_sublist_ui(77, cx));
+    }
+}
+
+/// Point 4.
+#[gpui_kit::test]
+fn a_saved_messages_topics_gallery_starts_on_media(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.open_saved_topic();
+    // The account's own profile opens on its gifts.
+    forum.take(
+        json!({"@type": "updateUserFullInfo", "user_id": ME.0, "user_full_info":
+        {"@type": "userFullInfo", "main_profile_tab": {"@type": "profileTabGifts"}}}),
+    );
+    forum.click_header_menu(shared_media_label());
+    assert_eq!(forum.active_tab(), SharedMediaTab::Media);
+}
+
+/// Point 5.
+#[gpui_kit::test]
+fn deleting_the_open_saved_topic_closes_its_gallery(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.open_saved_topic();
+    forum.click_header_menu(shared_media_label());
+    assert!(forum.gallery_topic().is_some());
+    forum.update(|app, _, cx| {
+        let live = app.live.as_mut().expect("live");
+        live.driver.delete_saved_topic_history(77).expect("sent");
+        cx.notify();
+    });
+    let ask = forum.asked("deleteSavedMessagesTopicHistory");
+    forum.take(json!({"@type": "ok", "@extra": ask["@extra"]}));
+    assert_eq!(forum.gallery_topic(), None);
+}
+
+/// Point 6: a click on the bot's photo beside its message.
+#[gpui_kit::test]
+fn a_bots_full_profile_over_its_topic_shows_the_whole_chat(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.open_private(BOT.0, json!({"@type": "userTypeBot", "has_topics": true}));
+    forum.open_topic(PHOTOS);
+    forum.update(|app, window, cx| {
+        app.open_avatar_profile(
+            quill::telegram::envelope::MessageSender::User { user_id: BOT.0 },
+            window,
+            cx,
+        )
+    });
+    assert!(forum.asked("getChatMessageCounts")["topic_id"].is_null());
+    forum.click(PHOTO_ROW);
+    assert_eq!(forum.gallery_topic(), Some(quill::ids::TopicId::None));
+    assert!(forum.asked("searchChatMessages")["topic_id"].is_null());
+}
