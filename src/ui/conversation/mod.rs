@@ -497,12 +497,9 @@ impl QuillApp {
             .session()
             .and_then(|session| session.histories.get(&chat_id.0))
             .map_or(0, |history| history.views.epoch());
-        if self
-            .history
-            .reported_visible
-            .as_ref()
-            .is_some_and(|last| last.chat == chat_id && last.open == open && last.ids == ids)
-        {
+        if self.history.reported_visible.as_ref().is_some_and(|last| {
+            last.chat == chat_id && last.view == view && last.open == open && last.ids == ids
+        }) {
             return;
         }
         // Before `viewMessages`, while the rows still count as unread: an
@@ -519,6 +516,7 @@ impl QuillApp {
             let queued = matches!(live.driver.view_messages(chat_id, &ids), Ok(Some(_)));
             self.history.reported_visible = Some(ReportedVisible {
                 chat: chat_id,
+                view,
                 open,
                 ids,
             });
@@ -529,6 +527,7 @@ impl QuillApp {
             session.autoplay_emoji_effects(chat_id, &ids, paused, rand::random());
             self.history.reported_visible = Some(ReportedVisible {
                 chat: chat_id,
+                view,
                 open,
                 ids,
             });

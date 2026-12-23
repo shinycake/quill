@@ -352,6 +352,9 @@ pub(super) struct SeenRows {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct ReportedVisible {
     pub(super) chat: ChatId,
+    /// The view the report was made for: the same rows in another view
+    /// of the chat are reported again.
+    pub(super) view: HistoryViewId,
     pub(super) open: u64,
     pub(super) ids: Vec<MessageId>,
 }

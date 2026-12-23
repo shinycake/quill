@@ -84,6 +84,8 @@ fn views(forum: &mut Forum, from: usize) -> Vec<(String, Vec<i64>)> {
         .collect()
 }
 
+type Server = Box<dyn Fn(&Value) -> Option<Value>>;
+
 /// Which window a case drives: the main one, or the group's own.
 #[derive(Clone, Copy)]
 struct Pane {
@@ -115,7 +117,12 @@ impl Forum {
 
     /// The group, 50 messages unread, in the main window or its own.
     fn open_unread_group(&mut self, own_window: bool) -> Pane {
-        self.custom = Some(Box::new(group_answer));
+        self.open_group_with(own_window, Box::new(group_answer))
+    }
+
+    /// The same, with `server` answering for the group.
+    fn open_group_with(&mut self, own_window: bool, server: Server) -> Pane {
+        self.custom = Some(server);
         self.take(
             json!({"@type": "updateSupergroup", "supergroup": {"@type": "supergroup",
             "id": 14, "status": {"@type": "chatMemberStatusMember"}}}),
@@ -263,4 +270,157 @@ fn leaving_a_topic_for_view_as_messages_sends_none_of_its_rows(cx: &mut TestAppC
         }
         cx.notify();
     });
+}
+
+/// `viewMessages` from `from` on: the ids each source was sent, merged.
+fn sent_as(forum: &mut Forum, from: usize, source: &str) -> Vec<i64> {
+    let mut ids: Vec<i64> = views(forum, from)
+        .into_iter()
+        .filter(|(sent, _)| sent == source)
+        .flat_map(|(_, ids)| ids)
+        .collect();
+    ids.sort_unstable();
+    ids
+}
+
+/// A forced redraw of the same view with the same rows sends nothing.
+fn expect_no_second_report(forum: &mut Forum) {
+    let before = forum.sent().len();
+    for _ in 0..3 {
+        forum.app.update(&mut forum.vcx, |_, cx| cx.notify());
+        forum.frames();
+    }
+    assert_eq!(views(forum, before), []);
+}
+
+const SMALL: ChatId = ChatId(-1_000_000_000_017);
+const SAME: [i64; 3] = [1_010, 1_011, 1_012];
+
+/// A forum of three messages, all of "Photos".
+fn small_forum_answer(ask: &Value) -> Option<Value> {
+    if ask["@type"] == "viewMessages" {
+        return Some(json!({"@type": "ok"}));
+    }
+    if ask["chat_id"] != SMALL.0 {
+        return None;
+    }
+    let number = |key: &str| ask[key].as_i64().unwrap_or(0);
+    Some(match ask["@type"].as_str()? {
+        // A topic's page is a search with no filter.
+        "getChatHistory" | "getForumTopicHistory" | "searchChatMessages"
+            if ask["filter"].is_null() =>
+        {
+            let rows: Vec<Value> = page(
+                SAME.to_vec(),
+                number("from_message_id"),
+                number("offset"),
+                number("limit"),
+            )
+            .into_iter()
+            .map(|id| {
+                let mut row = message(id);
+                row["chat_id"] = json!(SMALL.0);
+                row
+            })
+            .collect();
+            let kind = if ask["@type"] == "searchChatMessages" {
+                "foundChatMessages"
+            } else {
+                "messages"
+            };
+            json!({"@type": kind, "total_count": rows.len(), "messages": rows,
+                "next_from_message_id": 0})
+        }
+        "getForumTopics" => {
+            let mut photos = topic(PHOTOS, "Photos");
+            photos["info"]["chat_id"] = json!(SMALL.0);
+            json!({"@type": "forumTopics", "total_count": 1, "topics": [photos],
+                "next_offset_date": 0, "next_offset_message_id": 0,
+                "next_offset_forum_topic_id": 0})
+        }
+        _ => return None,
+    })
+}
+
+/// Every row loaded is in one topic and on screen: "All" and the topic
+/// paint the same ids, and each view reads them as itself.
+#[gpui_kit::test]
+fn the_same_rows_in_all_and_in_their_topic_are_read_in_each(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.custom = Some(Box::new(small_forum_answer));
+    forum.take(
+        json!({"@type": "updateSupergroup", "supergroup": {"@type": "supergroup",
+        "id": 17, "is_forum": true, "status": {"@type": "chatMemberStatusMember"}}}),
+    );
+    forum.take(
+        json!({"@type": "updateNewChat", "chat": {"@type": "chat", "id": SMALL.0,
+        "title": "Small", "view_as_topics": false, "unread_count": 0,
+        "type": {"@type": "chatTypeSupergroup", "supergroup_id": 17, "is_channel": false},
+        "positions": [{"@type": "chatPosition", "list": {"@type": "chatListMain"},
+            "order": "7", "is_pinned": false}]}}),
+    );
+    forum.serve();
+    forum.update(|app, window, cx| app.select_listed_chat(SMALL, window, cx));
+    assert_eq!(sent_as(&mut forum, 0, "messageSourceChatHistory"), SAME);
+    expect_no_second_report(&mut forum);
+
+    let before = forum.sent().len();
+    forum.open_topic(PHOTOS);
+    assert_eq!(
+        sent_as(&mut forum, before, "messageSourceForumTopicHistory"),
+        SAME
+    );
+    expect_no_second_report(&mut forum);
+
+    let before = forum.sent().len();
+    forum.update(|app, _, cx| app.deselect_topic_ui(cx));
+    assert_eq!(
+        sent_as(&mut forum, before, "messageSourceChatHistory"),
+        SAME
+    );
+    expect_no_second_report(&mut forum);
+}
+
+/// A thread opened from its own group, when both paint the same rows.
+#[gpui_kit::test]
+fn the_same_rows_in_a_group_and_its_thread_are_read_in_each(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.open_group_with(
+        false,
+        Box::new(|ask| {
+            if ask["@type"] == "getChatHistory" && ask["chat_id"] == GROUP.0 {
+                let number = |key: &str| ask[key].as_i64().unwrap_or(0);
+                let rows: Vec<Value> = page(
+                    vec![ROOT, REPLY],
+                    number("from_message_id"),
+                    number("offset"),
+                    number("limit"),
+                )
+                .into_iter()
+                .map(group_message)
+                .collect();
+                return Some(
+                    json!({"@type": "messages", "total_count": rows.len(), "messages": rows}),
+                );
+            }
+            // No root ahead of the history, so the thread's first painted
+            // rows are already the group's two.
+            let mut answer = group_answer(ask)?;
+            if ask["@type"] == "getMessageThread" {
+                answer["messages"] = json!([]);
+            }
+            Some(answer)
+        }),
+    );
+    assert_eq!(
+        sent_as(&mut forum, 0, "messageSourceChatHistory"),
+        [ROOT, REPLY]
+    );
+    let before = forum.sent().len();
+    forum.update(|app, window, cx| app.open_thread_view(GROUP, MessageId(ROOT), window, cx));
+    assert_eq!(
+        sent_as(&mut forum, before, "messageSourceMessageThreadHistory"),
+        [ROOT, REPLY]
+    );
+    expect_no_second_report(&mut forum);
 }

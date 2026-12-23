@@ -190,8 +190,9 @@ impl ViewBook {
         ids
     }
 
-    /// The UI shows `ids` in `view`: they become due. What another view
-    /// showed and did not get sent, or has on its way, is dropped.
+    /// The UI shows `ids` in `view`: they become due. After another view
+    /// the book starts over: what that one did not send is never sent, and
+    /// what it viewed is viewed again as this one.
     pub fn report(&mut self, view: HistoryViewId, ids: impl IntoIterator<Item = i64>) {
         let on_screen: BTreeSet<i64> = ids.into_iter().filter(|id| *id > 0).collect();
         let (mut stages, shown_in) =
@@ -202,7 +203,7 @@ impl ViewBook {
                 } => (stages, shown_in),
             };
         if shown_in.is_some_and(|shown| shown != view) {
-            stages.retain(|_, stage| *stage == ViewStage::Done);
+            stages.clear();
         }
         for id in &on_screen {
             if id > &0 && matches!(stages.get(id), None | Some(ViewStage::Due)) {
