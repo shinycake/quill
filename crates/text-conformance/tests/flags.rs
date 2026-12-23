@@ -249,6 +249,25 @@ fn the_input_edits_a_flag_as_one_character() {
         assert_eq!(field.cursor(), want, "clicked {share} into the flag");
     }
 
+    // A subdivision flag is seven code points; what follows it keeps its place.
+    let england = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
+    let end = 1 + england.len();
+    field.set("x\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}yz");
+    let (start, stop, next) = (field.caret_x(1), field.caret_x(end), field.caret_x(end + 1));
+    assert!(
+        stop - start > emoji * 0.6 && stop - start < emoji * 1.3 && next > stop,
+        "England from {start} to {stop}, then {next}; emoji {emoji}"
+    );
+    field.click(start + (stop - start) * 0.8);
+    assert_eq!(field.cursor(), end);
+    field.click(next);
+    assert_eq!(field.cursor(), end + 1);
+    field.keys("home right right");
+    assert_eq!(field.cursor(), end);
+    field.keys("backspace");
+    assert_eq!(field.value(), "xyz");
+    field.set("x🇦🇱y");
+
     // Selection, copy, backspace and paste keep the flag whole.
     field.keys("home right shift-right ctrl-c");
     let copied = field

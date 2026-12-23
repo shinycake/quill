@@ -504,18 +504,23 @@ mod tests {
         let mut fonts = Fonts::default();
         for (weight, italic) in [(400, false), (600, false), (400, true)] {
             let (font, _) = fonts.create("sans-serif", 32.0, weight, italic, "");
-            let flag = fonts
-                .shape(font, "🇦🇱", 1.0, &mut GlyphBudget::frame())
-                .unwrap();
-            assert!(flag.outline.is_none(), "letters, not a flag");
-            assert_eq!(flag.color.len(), 1);
-            assert!(
-                flag.color[0]
-                    .rgba
-                    .chunks_exact(4)
-                    .any(|p| p[3] > 200 && p[0] > 150 && p[1] < 100 && p[2] < 100),
-                "no red in Albania's flag"
-            );
+            for text in [
+                "🇦🇱",
+                "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}",
+            ] {
+                let flag = fonts
+                    .shape(font, text, 1.0, &mut GlyphBudget::frame())
+                    .unwrap();
+                assert!(flag.outline.is_none(), "letters, not a flag");
+                assert_eq!(flag.color.len(), 1, "{text}");
+                assert!(
+                    flag.color[0]
+                        .rgba
+                        .chunks_exact(4)
+                        .any(|p| p[3] > 200 && p[0] > 150 && p[1] < 100 && p[2] < 100),
+                    "no red in {text}"
+                );
+            }
         }
     }
 

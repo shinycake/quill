@@ -54,6 +54,21 @@ fn subdivision_len(rest: &str) -> Option<usize> {
     None
 }
 
+/// For a subdivision flag, the font's private-use code point for it, to be
+/// shaped in the black flag's place: DirectWrite drops tag characters before
+/// shaping, so the sequence alone never becomes the flag. It takes as many
+/// UTF-16 units as U+1F3F4, so no text position moves.
+pub fn stand_in(flag: &str) -> Option<char> {
+    let code: String = flag
+        .strip_prefix(BLACK_FLAG)?
+        .strip_suffix(CANCEL_TAG)?
+        .chars()
+        .filter_map(|tag| char::from_u32(u32::from(tag).checked_sub(0xE0000)?))
+        .collect();
+    let index = codes::SUBDIVISIONS.binary_search(&code.as_str()).ok()?;
+    char::from_u32(0x100000 + u32::try_from(index).ok()?)
+}
+
 /// Byte ranges of the flag sequences in `text` the font draws, in order.
 /// Regional indicators pair from the start of their run, as grapheme
 /// segmentation pairs them, so a pair that is no flag stays two letters and
@@ -126,6 +141,23 @@ mod tests {
         for flag in flags {
             assert_eq!(found(flag), [flag]);
         }
+    }
+
+    #[test]
+    fn each_subdivision_flag_has_its_own_stand_in_as_long_as_the_black_flag() {
+        let tags = |code: &str| -> String {
+            code.chars()
+                .filter_map(|c| char::from_u32(0xE0000 + u32::from(c)))
+                .collect()
+        };
+        for (index, code) in ["gbeng", "gbsct", "gbwls"].into_iter().enumerate() {
+            let flag = format!("{BLACK_FLAG}{}{CANCEL_TAG}", tags(code));
+            let stand_in = stand_in(&flag).unwrap();
+            assert_eq!(u32::from(stand_in), 0x100000 + index as u32);
+            assert_eq!(stand_in.len_utf16(), BLACK_FLAG.len_utf16());
+        }
+        assert_eq!(stand_in("🇦🇱"), None);
+        assert_eq!(stand_in("🏴"), None);
     }
 
     #[test]

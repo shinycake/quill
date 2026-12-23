@@ -609,6 +609,24 @@ impl DirectWriteState {
                     0x2028 | 0x2029 => 0x200B,
                     unit => unit,
                 }));
+            // QUILL: subdivision flags are shaped as the flag font's stand-in
+            // (`quill_flag_font::stand_in`), which keeps every UTF-16 position.
+            let flags = quill_flag_font::flag_ranges(text);
+            for range in &flags {
+                let (Some(before), Some(stand_in)) = (
+                    text.get(..range.start),
+                    text.get(range.clone())
+                        .and_then(quill_flag_font::stand_in),
+                ) else {
+                    continue;
+                };
+                let at = before.encode_utf16().count();
+                let mut units = [0; 2];
+                let units = stand_in.encode_utf16(&mut units);
+                if let Some(slot) = self.layout_line_scratch.get_mut(at..at + units.len()) {
+                    slot.copy_from_slice(units);
+                }
+            }
             let text_wide = &*self.layout_line_scratch;
 
             // DirectWrite lays a paragraph out left to right unless told otherwise; `rtl`
@@ -705,7 +723,7 @@ impl DirectWriteState {
             // QUILL: draw flags with the flag font, whatever font the text is in
             // (docs/decisions/windows-flags.md). After the line metrics are read, so
             // a flag leaves the line's height as it was.
-            for range in quill_flag_font::flag_ranges(text) {
+            for range in flags {
                 let (Some(before), Some(flag)) = (text.get(..range.start), text.get(range)) else {
                     continue;
                 };
