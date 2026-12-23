@@ -174,3 +174,18 @@ fn an_ordinary_file_is_not_copied() {
         std::borrow::Cow::Borrowed(_)
     ));
 }
+
+/// jxl-oxide 0.12.6 on a thread pool can wait for ever: a worker that is
+/// still rendering a reference frame takes, while it waits for its own
+/// jobs, the job that waits for that frame. Without the pool there is no
+/// other job to take. Every reader is covered, so the default is checked.
+#[test]
+fn jpeg_xl_is_never_rendered_on_a_thread_pool() {
+    let bytes = cut_fixture("progressive.jxl");
+    let ours = super::rust_codecs::read_jxl(&bytes, 64 << 20).expect("read");
+    assert!(!ours.pool().is_multithreaded());
+    let by_default = jxl_oxide::JxlImage::builder()
+        .read(bytes.as_slice())
+        .expect("read");
+    assert!(!by_default.pool().is_multithreaded());
+}
