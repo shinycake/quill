@@ -7,6 +7,7 @@ use gpui_kit::component::message_scroller::MessageScrollerState;
 use gpui_kit::*;
 use quill::ids::MessageId;
 use quill::ids::{AccountChat, ChatId};
+use quill::state::HistoryViewId;
 use std::collections::HashMap;
 
 /// A place the reader asked the history to go that may have to wait for
@@ -110,7 +111,7 @@ pub(crate) struct HistoryUi {
     /// paint (tdesktop `HistoryInner` reads an unread message once its
     /// bottom is shown), not the list's overdraw. Reported as
     /// `viewMessages` on the next render.
-    pub(super) seen: std::rc::Rc<std::cell::RefCell<Option<(ChatId, Vec<MessageId>)>>>,
+    pub(super) seen: std::rc::Rc<std::cell::RefCell<Option<SeenRows>>>,
     /// Messages of the rows inside the viewport at the last paint.
     pub(super) on_screen: std::rc::Rc<std::cell::RefCell<Vec<MessageId>>>,
     /// What was last reported as visible, to skip repeats within one open.
@@ -334,6 +335,16 @@ impl HistoryUi {
             subsection_tabs: Default::default(),
         }
     }
+}
+
+/// The rows seen at the last paint, and the view they were painted in: a
+/// chat's thread, topics and history share its id, so the id alone would
+/// let one view's rows be reported for the next.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct SeenRows {
+    pub(super) chat: ChatId,
+    pub(super) view: HistoryViewId,
+    pub(super) ids: Vec<MessageId>,
 }
 
 /// The rows last reported as visible, and the open of the chat's history

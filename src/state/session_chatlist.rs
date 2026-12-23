@@ -284,7 +284,13 @@ impl Session {
         };
         let due = |id: i64| history.views.is_due(id);
         if history.views.reported() {
-            return history.views.due_ids().into_iter().map(MessageId).collect();
+            let view = self.history_view_id(chat_id);
+            return history
+                .views
+                .due_ids(&view)
+                .into_iter()
+                .map(MessageId)
+                .collect();
         }
         // Opened at the first unread message: nothing is read until the
         // UI reports what is actually on screen.
@@ -314,8 +320,9 @@ impl Session {
         if self.mark_under_view(chat_id) {
             return true;
         }
+        let view = self.history_view_id(chat_id);
         let history = self.history_entry(chat_id);
-        history.views.report(ids.iter().map(|id| id.0));
+        history.views.report(view, ids.iter().map(|id| id.0));
         // Thread rows on screen also move the thread's own read position.
         self.thread_read_till(chat_id, ids);
         true

@@ -477,3 +477,37 @@ fn a_thread_row_still_due_is_not_viewed_after_the_thread_is_left() {
     f.driver.maybe_view_messages_for(ChatId(GROUP)).unwrap();
     assert_eq!(views_after(&f, before), []);
 }
+
+/// Row 20 went out, row 21 waits behind it; `leave` changes the view.
+fn nothing_more_is_sent_after(f: &mut Fixture, chat: i64, leave: fn(&mut Fixture)) {
+    for id in [20, 21] {
+        f.driver
+            .view_messages(ChatId(chat), &[MessageId(id)])
+            .unwrap();
+    }
+    let before = f.views();
+    leave(f);
+    f.answer_views();
+    f.driver.maybe_view_messages_for(ChatId(chat)).unwrap();
+    assert_eq!(views_after(f, before), []);
+}
+
+#[test]
+fn a_topic_row_still_due_is_not_viewed_after_the_topic_is_left() {
+    let mut f = Fixture::open();
+    f.ingest(r#"{"@type":"updateNewChat","chat":{"id":16,"title":"F","type":{"@type":"chatTypeSupergroup","supergroup_id":16,"is_channel":false},"unread_count":0}}"#);
+    f.ingest(r#"{"@type":"updateSupergroup","supergroup":{"@type":"supergroup","id":16,"is_forum":true}}"#);
+    f.driver.select_chat(ChatId(16)).unwrap();
+    f.driver.select_topic(3).unwrap();
+    nothing_more_is_sent_after(&mut f, 16, |f| f.driver.deselect_topic());
+}
+
+#[test]
+fn a_saved_topic_row_still_due_is_not_viewed_in_the_whole_list() {
+    let mut f = Fixture::open();
+    f.ingest(
+        r#"{"@type":"updateOption","name":"my_id","value":{"@type":"optionValueInteger","value":"7"}}"#,
+    );
+    f.driver.session.open_saved_sublist(5);
+    nothing_more_is_sent_after(&mut f, CHAT, |f| f.driver.session.close_saved_sublist());
+}

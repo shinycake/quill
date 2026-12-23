@@ -481,8 +481,16 @@ impl QuillApp {
         let Some(chat_id) = self.viewed_chat() else {
             return;
         };
+        // Rows painted by another view (a thread just left, the topic
+        // before) are not seen in this one: the next paint brings its own.
+        let view = self
+            .session()
+            .map(|session| session.history_view_id(chat_id))
+            .unwrap_or_default();
         let ids = match self.history.seen.try_borrow().as_deref() {
-            Ok(Some((chat, ids))) if *chat == chat_id && !ids.is_empty() => ids.clone(),
+            Ok(Some(rows)) if rows.chat == chat_id && rows.view == view && !rows.ids.is_empty() => {
+                rows.ids.clone()
+            }
             _ => return,
         };
         let open = self

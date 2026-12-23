@@ -888,3 +888,4 @@ fn the_down_button_of_a_topic_goes_by_its_own_unread(cx: &mut TestAppContext) {
 mod down_button;
 mod fixes;
 mod media;
+mod seen;
