@@ -511,6 +511,10 @@ pub struct SharedMediaState {
     pub media_split: bool,
     /// The ticked rows and tiles, in the order they were ticked.
     pub selection: Vec<SelectedMedia>,
+    /// The thumbnails the list asked for that may still be on their way:
+    /// the ones it no longer shows are cancelled. Kept across `close`, so
+    /// closing the gallery cancels them too.
+    pub asked_thumbs: std::collections::HashSet<crate::ids::FileId>,
 }
 
 impl SharedMediaState {

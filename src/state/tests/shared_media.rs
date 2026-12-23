@@ -62,7 +62,8 @@ fn shared_media_empty_ready_failed_and_stale_drop() {
         files.items[0].meta,
         SharedMediaMeta::File {
             name: "report.pdf".into(),
-            size: 1
+            size: 1,
+            picture: None
         }
     );
     // Stale generation → dropped, tab keeps its old state.

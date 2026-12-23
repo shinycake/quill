@@ -623,6 +623,7 @@ mod shared_media_row;
 mod shared_media_search;
 mod shared_media_search_state;
 mod shared_media_select;
+mod shared_media_upkeep;
 mod sharing_request_demo;
 mod shell;
 mod shell_layout;

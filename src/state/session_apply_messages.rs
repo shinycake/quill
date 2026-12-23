@@ -365,7 +365,6 @@ impl Session {
                 .iter()
                 .map(|message| SharedMediaItem::from_parsed(tab, message))
                 .collect();
-            self.want_shared_media_thumbs(&items);
             self.media.shared_media.accept(
                 chat_id,
                 tab,
@@ -387,7 +386,6 @@ impl Session {
                 .iter()
                 .map(|message| SharedMediaItem::from_parsed(tab, message))
                 .collect();
-            self.want_shared_media_thumbs(&items);
             self.media.shared_media.accept_more(
                 chat_id,
                 tab,
