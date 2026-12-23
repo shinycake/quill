@@ -72,9 +72,41 @@ impl Session {
         let Some(chat_id) = pending.chat_id else {
             return;
         };
-        // Nothing older in an around page means only that TDLib's run in
-        // memory ends there: older pages still ask the server.
-        self.store_first_page(chat_id, messages);
+        // The rows on screen go only for the page of the jump being waited
+        // for, and only when it has what the jump looks for.
+        let ChatSearchJump::Loading {
+            request,
+            message_id,
+            then,
+        } = self.search.chat_search.jump
+        else {
+            self.record_stale_search_jump(pending, seq);
+            return;
+        };
+        if request != pending.id {
+            self.record_stale_search_jump(pending, seq);
+            return;
+        }
+        let held = messages.iter().any(|message| message.id == message_id);
+        if held || matches!(then, JumpLanding::Date { .. }) {
+            // Rows the page does not meet are replaced, and what was learned
+            // about their ends goes with them.
+            let ids = messages.iter().map(|message| message.id.0);
+            let (low, high) = (ids.clone().min(), ids.max());
+            let history = self.history_entry(chat_id);
+            let meets = match (low, high, history.oldest_id(), history.newest_id()) {
+                (Some(low), Some(high), Some(oldest), Some(newest)) => {
+                    low <= newest.0 && oldest.0 <= high
+                }
+                _ => true,
+            };
+            if !meets {
+                history.window = Default::default();
+            }
+            // Nothing older in an around page means only that TDLib's run in
+            // memory ends there: older pages still ask the server.
+            self.store_first_page(chat_id, messages);
+        }
         self.finish_history_around(pending, seq);
     }
 

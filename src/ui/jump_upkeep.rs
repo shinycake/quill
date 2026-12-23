@@ -11,7 +11,14 @@ use quill::lang::{keys, tr};
 impl QuillApp {
     /// Run by every window's frame with that window's state in place.
     pub(in crate::ui) fn jump_upkeep(&mut self, cx: &mut Context<Self>) {
-        if self.session_mut().is_some_and(|s| s.take_missing_jump()) {
+        let missed = match self.live.as_mut() {
+            Some(live) => live.driver.settle_missed_jump(),
+            None => self
+                .demo_session
+                .as_mut()
+                .is_some_and(|session| session.take_missing_jump()),
+        };
+        if missed {
             self.set_note(StatusNote::error(tr(
                 keys::Q_CHAT_THIS_MESSAGE_IS_UNAVAILABLE,
             )));

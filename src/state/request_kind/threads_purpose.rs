@@ -10,6 +10,7 @@ impl ThreadsPurpose {
             | Self::GetTopicHistory
             | Self::GetTopicHistoryNewer
             | Self::GetViewAround
+            | Self::GetThreadAround { .. }
             | Self::GetForumTopic { .. }
             | Self::GetForumTopicDefaultIcons
             | Self::GetForumTopicLink

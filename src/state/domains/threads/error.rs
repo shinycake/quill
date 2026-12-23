@@ -32,7 +32,9 @@ impl Session {
             })) if err.premium_limit == Some(PremiumLimitKind::Pins) => {
                 self.open_premium_limit(PremiumLimitKind::SavedPins, 0);
             }
-            Some(RequestPurpose::Threads(ThreadsPurpose::GetViewAround)) => {
+            Some(RequestPurpose::Threads(
+                ThreadsPurpose::GetViewAround | ThreadsPurpose::GetThreadAround { .. },
+            )) => {
                 if let Some(pending) = pending {
                     self.fail_jump_request(pending.id);
                 }

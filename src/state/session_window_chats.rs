@@ -230,6 +230,7 @@ fn lands_in_view(purpose: RequestPurpose) -> bool {
             | RequestPurpose::GetHistoryAround
             | RequestPurpose::Messages(MessagesPurpose::LocateJump)
             | RequestPurpose::Threads(ThreadsPurpose::GetViewAround)
+            | RequestPurpose::Threads(ThreadsPurpose::GetThreadAround { .. })
             | RequestPurpose::GetSharedMedia { .. }
             | RequestPurpose::Media(MediaPurpose::GetSharedMediaMore { .. })
             | RequestPurpose::Media(MediaPurpose::GetProfileGifts { .. })

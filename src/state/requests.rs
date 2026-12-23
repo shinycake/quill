@@ -124,6 +124,8 @@ impl RequestPurpose {
                 | RequestPurpose::GetHistoryNewer
                 | RequestPurpose::Messages(MessagesPurpose::LocateJump)
                 | RequestPurpose::Threads(ThreadsPurpose::GetViewAround)
+                | RequestPurpose::Threads(ThreadsPurpose::GetThreadAround { .. })
+                | RequestPurpose::GetSavedMessagesTopicHistory { .. }
                 | RequestPurpose::GetTopicHistory
                 | RequestPurpose::GetTopicHistoryNewer
                 | RequestPurpose::GetMessageThreadHistory { .. }

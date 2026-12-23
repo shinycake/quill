@@ -13,20 +13,20 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 
-const CHAT: ChatId = ChatId(16);
+pub(super) const CHAT: ChatId = ChatId(16);
 const ME: i64 = 13;
 
 /// One message the server holds: its id and `topic_id`.
 type Row = (i64, Value);
 
-struct Server {
-    driver: ConnectDriver<Arc<RecordingSender>>,
-    recorder: Arc<RecordingSender>,
+pub(super) struct Server {
+    pub(super) driver: ConnectDriver<Arc<RecordingSender>>,
+    pub(super) recorder: Arc<RecordingSender>,
     dyn_sink: Arc<dyn DiagnosticSink>,
     seq: AtomicU64,
-    served: usize,
-    chat: i64,
-    rows: Vec<Row>,
+    pub(super) served: usize,
+    pub(super) chat: i64,
+    pub(super) rows: Vec<Row>,
     /// The messages a corner button's search finds.
     unread: Vec<i64>,
     dir: std::path::PathBuf,
@@ -38,7 +38,7 @@ impl Drop for Server {
     }
 }
 
-fn forum_row(id: i64, topic: i32) -> Row {
+pub(super) fn forum_row(id: i64, topic: i32) -> Row {
     (
         id,
         json!({"@type": "messageTopicForum", "forum_topic_id": topic}),
@@ -47,7 +47,7 @@ fn forum_row(id: i64, topic: i32) -> Row {
 
 /// General (1) holds 500..560, topic 3 holds 1000..1100, topic 7 holds
 /// 2000..2100: the chat's latest page is topic 7's alone.
-fn forum_rows() -> Vec<Row> {
+pub(super) fn forum_rows() -> Vec<Row> {
     (500..560)
         .map(|id| forum_row(id, 1))
         .chain((1_000..1_100).map(|id| forum_row(id, 3)))
@@ -67,7 +67,7 @@ fn page(mut ids: Vec<i64>, from: i64, offset: i64, limit: i64) -> Vec<i64> {
 }
 
 impl Server {
-    fn new(chat: i64, rows: Vec<Row>) -> Self {
+    pub(super) fn new(chat: i64, rows: Vec<Row>) -> Self {
         let store = MemorySecretStore::new();
         let (dir, prepared) = prepared_tmp(&store);
         let dyn_sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
@@ -87,7 +87,12 @@ impl Server {
         }
     }
 
-    fn supergroup(view_as_topics: bool, is_forum: bool, tabs: bool, rows: Vec<Row>) -> Self {
+    pub(super) fn supergroup(
+        view_as_topics: bool,
+        is_forum: bool,
+        tabs: bool,
+        rows: Vec<Row>,
+    ) -> Self {
         let mut s = Self::new(CHAT.0, rows);
         s.ingest(
             &json!({"@type": "updateSupergroup", "supergroup": {"@type": "supergroup",
@@ -101,11 +106,11 @@ impl Server {
         s
     }
 
-    fn forum() -> Self {
+    pub(super) fn forum() -> Self {
         Self::supergroup(true, true, false, forum_rows())
     }
 
-    fn open(&mut self, topic: Option<i32>) {
+    pub(super) fn open(&mut self, topic: Option<i32>) {
         self.driver.select_chat(ChatId(self.chat)).unwrap();
         self.serve();
         if let Some(topic) = topic {
@@ -114,12 +119,12 @@ impl Server {
         }
     }
 
-    fn ingest(&mut self, value: &Value) {
+    pub(super) fn ingest(&mut self, value: &Value) {
         let parsed = copy_and_parse(&value.to_string(), &self.seq, &self.dyn_sink).unwrap();
         self.driver.ingest(parsed).unwrap();
     }
 
-    fn message(&self, id: i64) -> Option<Value> {
+    pub(super) fn message(&self, id: i64) -> Option<Value> {
         let (_, topic) = self.rows.iter().find(|(row, _)| *row == id)?;
         Some(
             json!({"@type": "message", "id": id, "chat_id": self.chat, "is_outgoing": false,
@@ -129,7 +134,7 @@ impl Server {
         )
     }
 
-    fn answer(&self, ask: &Value) -> Option<Value> {
+    pub(super) fn answer(&self, ask: &Value) -> Option<Value> {
         let number = |key: &str| {
             ask[key]
                 .as_i64()
@@ -206,7 +211,7 @@ impl Server {
     }
 
     /// What the window's frame and TDLib do until neither has anything left.
-    fn serve(&mut self) {
+    pub(super) fn serve(&mut self) {
         for _ in 0..200 {
             self.driver.advance_jump().unwrap();
             let sent = self.recorder.snapshot();
@@ -230,11 +235,55 @@ impl Server {
         self.serve();
     }
 
-    fn outside(&mut self, id: i64) {
+    pub(super) fn outside(&mut self, id: i64) {
         self.driver
             .jump_to_message_from_outside(MessageId(id))
             .unwrap();
         self.serve();
+    }
+
+    /// Jump from inside the view, answer `getMessage` if it has to ask, and
+    /// leave the page it then asks for unanswered.
+    pub(super) fn inside_unserved(&mut self, id: i64) {
+        let before = self.recorder.snapshot().len();
+        self.driver
+            .jump_to_chat_search_message(MessageId(id))
+            .unwrap();
+        let locate = self
+            .recorder
+            .snapshot()
+            .iter()
+            .skip(before)
+            .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
+            .find(|ask| ask["@type"] == "getMessage");
+        if let Some(ask) = locate {
+            let mut answer = self.answer(&ask).unwrap();
+            answer["@extra"] = ask["@extra"].clone();
+            self.ingest(&answer);
+        }
+        self.driver.advance_jump().unwrap();
+        self.served = self.recorder.snapshot().len();
+    }
+
+    /// The forum's topic list answers with `topics`.
+    pub(super) fn ingest_topic_list(&mut self, topics: &[i32]) {
+        let ask = self
+            .recorder
+            .snapshot()
+            .iter()
+            .rev()
+            .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
+            .find(|ask| ask["@type"] == "getForumTopics")
+            .unwrap();
+        let topics: Vec<Value> = topics
+            .iter()
+            .map(|id| {
+                json!({"@type": "forumTopic", "info": {"@type": "forumTopicInfo",
+                    "chat_id": self.chat, "forum_topic_id": id, "name": "t"}, "order": "1"})
+            })
+            .collect();
+        self.ingest(&json!({"@type": "forumTopics", "@extra": ask["@extra"],
+            "total_count": topics.len(), "topics": topics}));
     }
 
     /// The view shows `id` in its rows, ready to scroll to, in `topic`.

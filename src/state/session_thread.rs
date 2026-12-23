@@ -219,7 +219,7 @@ impl Session {
             // newest reply whatever the server reported before.
             if added == 0 {
                 thread.history.newer_exists(false);
-            } else {
+            } else if thread.last_message_id > 0 {
                 thread.refresh_has_newer();
             }
         } else {

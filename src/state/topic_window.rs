@@ -147,11 +147,13 @@ impl TopicHistory {
     /// A newer page landed: `added` rows past the old newest end. An empty
     /// page says the window reached the latest whatever was seen before.
     fn settle_newer_page(&mut self, added: usize) {
+        // `latest_seen` 0: a jump's window, whose newest nobody knows.
         self.newer_exists(
             added > 0
-                && self
-                    .newest_loaded_id()
-                    .is_some_and(|newest| newest.0 < self.latest_seen),
+                && (self.latest_seen == 0
+                    || self
+                        .newest_loaded_id()
+                        .is_some_and(|newest| newest.0 < self.latest_seen)),
         );
     }
 }
@@ -352,16 +354,25 @@ impl Session {
     }
 
     fn forget_topic_pages(&mut self, chat_id: ChatId, topic: i32, ends: &[WindowEnd]) {
-        // The window a jump was loading into is replaced: the jump ends.
+        // The window a jump was loading into is replaced: the jump ends, in
+        // whichever window asked for it, and says it found nothing there.
         for id in self.topic_around_ids(chat_id, topic) {
-            drop(self.requests.take(id));
-            if matches!(
-                self.search.chat_search.jump,
-                ChatSearchJump::Loading { request, .. } if request == id
-            ) {
-                self.search.chat_search.jump = ChatSearchJump::None;
+            if let Some(pending) = self.requests.take(id) {
+                self.with_view(pending.asked_in.chat(), |session| {
+                    session.fail_jump_request(id);
+                });
             }
         }
+        self.drop_topic_page_requests(chat_id, topic, ends);
+    }
+
+    /// Forget the topic's history pages in flight for `ends`.
+    pub(crate) fn drop_topic_page_requests(
+        &mut self,
+        chat_id: ChatId,
+        topic: i32,
+        ends: &[WindowEnd],
+    ) {
         for id in self.topic_page_ids(chat_id, topic, ends) {
             drop(self.requests.take(RequestId(id)));
         }

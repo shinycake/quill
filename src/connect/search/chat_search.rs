@@ -693,6 +693,29 @@ impl<S: JsonSender> ConnectDriver<S> {
         self.send_jump(need, message_id)
     }
 
+    /// The jump found nothing, once; true when the UI should say so. A view
+    /// the jump left with no rows asks for its latest messages.
+    pub fn settle_missed_jump(&mut self) -> bool {
+        if !self.session.take_missing_jump() {
+            return false;
+        }
+        let Some(chat_id) = self.session.open_chat_id() else {
+            return true;
+        };
+        let empty = self
+            .session
+            .shown_history(chat_id)
+            .is_none_or(|rows| rows.keys().next().is_none());
+        if empty {
+            if self.session.open_forum_topic().is_some() {
+                let _ = self.fetch_topic_history();
+            } else if self.session.thread_for_chat(chat_id).is_none() {
+                let _ = self.fetch_history();
+            }
+        }
+        true
+    }
+
     /// Carry on a jump that waits for its view to move (or for the next
     /// page of a sublist). The UI saves the composer draft before this.
     pub fn advance_jump(&mut self) -> Result<Option<RequestId>, ConnectSendError> {
@@ -707,6 +730,8 @@ impl<S: JsonSender> ConnectDriver<S> {
         // rows; the page around the target goes below.
         let _ = self.maybe_download_open_thumbs();
         let _ = self.maybe_download_open_chat_media();
+        // The topic list holds its first page only.
+        self.ask_unlisted_open_topics();
         self.send_jump(need, message_id)
     }
 
