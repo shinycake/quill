@@ -7,10 +7,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use gpui::{
-    AnyWindowHandle, App, AppContext as _, Context, DevicePixels, Entity, EntityInputHandler,
-    FontRun, HeadlessAppContext, IntoElement, Keystroke, LineLayout, MouseButton, MouseDownEvent,
-    MouseUpEvent, ParentElement, PlatformInput, PlatformTextSystem, Render, RenderGlyphParams,
-    Styled, Window, div, font, point, px, size,
+    AnyWindowHandle, App, AppContext as _, Context, DevicePixels, Entity, EntityInputHandler, Font,
+    FontRun, FontStyle, FontWeight, HeadlessAppContext, IntoElement, Keystroke, LineLayout,
+    MouseButton, MouseDownEvent, MouseUpEvent, ParentElement, PlatformInput, PlatformTextSystem,
+    Render, RenderGlyphParams, Styled, Window, div, font, point, px, size,
 };
 use gpui_base::input::InputState;
 
@@ -104,6 +104,107 @@ fn flags_stay_one_glyph_among_other_text() {
             }
         }
     }
+}
+
+const ENGLAND: &str = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
+const SCOTLAND: &str = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}";
+
+/// The black flag subdivision flags are made of has no direction of its own, so
+/// in Hebrew or Arabic the first of two stands on the right; whatever the text
+/// system shapes in its place must not change that.
+#[test]
+fn subdivision_flags_keep_their_order_in_right_to_left_text() {
+    let system = gpui_platform_windows::shaping_text_system().unwrap();
+    for (before, between, after, right_to_left) in [
+        ("שלום ", "", " שלום", true),
+        ("שלום ", " ", " שלום", true),
+        ("مرحبا ", "", " مرحبا", true),
+        ("hello ", "", " hello", false),
+    ] {
+        let text = format!("{before}{ENGLAND}{between}{SCOTLAND}{after}");
+        let layout = lay_out(system.as_ref(), "Segoe UI", &text);
+        let x = |flag: &str| {
+            let start = text.find(flag).unwrap();
+            let glyphs: Vec<_> = layout
+                .runs
+                .iter()
+                .flat_map(|run| &run.glyphs)
+                .filter(|glyph| {
+                    glyph.is_emoji && (start..start + flag.len()).contains(&glyph.index)
+                })
+                .collect();
+            assert_eq!(glyphs.len(), 1, "{text:?} {flag}");
+            f32::from(glyphs[0].position.x)
+        };
+        let (england, scotland) = (x(ENGLAND), x(SCOTLAND));
+        assert_eq!(
+            england > scotland,
+            right_to_left,
+            "{text:?}: England at {england}, Scotland at {scotland}"
+        );
+    }
+}
+
+/// The width of `flag` in `font` and the picture of its one glyph.
+fn picture(system: &dyn PlatformTextSystem, font: &Font, flag: &str) -> (f32, Vec<u8>) {
+    let font_id = system.font_id(font).unwrap();
+    let layout = system.layout_line(
+        flag,
+        px(SIZE),
+        &[FontRun {
+            len: flag.len(),
+            font_id,
+        }],
+    );
+    let run = &layout.runs[0];
+    let params = RenderGlyphParams {
+        font_id: run.font_id,
+        glyph_id: run.glyphs[0].id,
+        font_size: px(SIZE),
+        subpixel_variant: point(0, 0),
+        scale_factor: 1.,
+        is_emoji: run.glyphs[0].is_emoji,
+        subpixel_rendering: false,
+        dilation: 0,
+    };
+    let bounds = system.glyph_raster_bounds(&params).unwrap();
+    let (_, pixels) = system.rasterize_glyph(&params, bounds).unwrap();
+    (f32::from(layout.width), pixels)
+}
+
+/// A flag in `styled` text must look as it does in regular text.
+fn assert_flags_unchanged_by(styled: &Font) {
+    let system = gpui_platform_windows::shaping_text_system().unwrap();
+    for flag in ["🇦🇱", ENGLAND] {
+        let plain = picture(system.as_ref(), &font("Segoe UI"), flag);
+        let drawn = picture(system.as_ref(), styled, flag);
+        assert!(
+            drawn == plain,
+            "{flag} is {} wide and {} bytes, regular text has {} and {}",
+            drawn.0,
+            drawn.1.len(),
+            plain.0,
+            plain.1.len()
+        );
+    }
+}
+
+#[test]
+fn bold_text_does_not_thicken_a_flag() {
+    for weight in [FontWeight::SEMIBOLD, FontWeight::BOLD] {
+        assert_flags_unchanged_by(&Font {
+            weight,
+            ..font("Segoe UI")
+        });
+    }
+}
+
+#[test]
+fn italic_text_does_not_slant_a_flag() {
+    assert_flags_unchanged_by(&Font {
+        style: FontStyle::Italic,
+        ..font("Segoe UI")
+    });
 }
 
 struct Field(Entity<InputState>);
