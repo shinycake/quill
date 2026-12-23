@@ -524,7 +524,7 @@ impl QuillApp {
             } else {
                 chrome::ghost(cx)
             };
-            let shown = self.story_heart_reaction();
+            let shown = self.story_heart_reaction(cx);
             let button = match &shown {
                 // The chosen reaction stands where the heart was.
                 Some(choice) => div()

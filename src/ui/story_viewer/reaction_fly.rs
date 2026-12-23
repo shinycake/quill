@@ -39,7 +39,7 @@ pub(in crate::ui) struct StoryReactionFx {
 
 #[derive(Clone)]
 struct StoryFlight {
-    story: (i64, i32),
+    story: (ChatId, i32),
     choice: ReactionChoice,
     /// The picked cell; `None` for a click on the heart itself, which only
     /// bursts.
@@ -93,7 +93,7 @@ impl QuillApp {
 
     /// The reaction the heart shows in place of itself: what was chosen,
     /// unless that is the heart or still on its way.
-    pub(super) fn story_heart_reaction(&self) -> Option<ReactionChoice> {
+    pub(super) fn story_heart_reaction(&self, cx: &App) -> Option<ReactionChoice> {
         let story = self.current_story()?;
         let chosen = match story.chosen_reaction_extra() {
             Some(StoryChosenExtraReaction::CustomEmoji(id)) => ReactionChoice::CustomEmoji(id),
@@ -109,7 +109,13 @@ impl QuillApp {
             .reaction_fx
             .flight
             .as_ref()
-            .is_some_and(|flight| flight.from.is_some() && flight.choice == chosen);
+            .is_some_and(|flight| {
+                let travelled = cx
+                    .background_executor()
+                    .now()
+                    .saturating_duration_since(flight.started);
+                flight.from.is_some() && flight.choice == chosen && travelled < FLY
+            });
         (!flying).then_some(chosen)
     }
 
@@ -222,8 +228,23 @@ impl QuillApp {
         }
         let to = heart.center();
         let at = |x: f32, y: f32| anchored().position(point(px(x), px(y)));
+        // Opened during the flight, so it is there on landing. It holds its
+        // first frame until then: a head starts with its first draw.
+        let around = match &flight.choice {
+            ReactionChoice::Emoji(emoji) => self
+                .session()
+                .and_then(|s| s.stickers.reaction_art.stickers(emoji))
+                .and_then(|stickers| stickers.around.clone()),
+            ReactionChoice::CustomEmoji(_) => None,
+        };
+        let burst = around.as_ref().map(|item| {
+            let head = HeadId::of(Part::Chrome, ("story-burst", flight.number));
+            let mode = PlayMode::Once(Rest::Last);
+            let ask = ViewAsk::sticker(item.file_id, item.format, head, mode, BURST_SIDE);
+            self.sticker_view(ask, cx)
+        });
+        self.request_animation_tick(60, cx);
         if let Some(from) = flight.from.filter(|_| elapsed < FLY) {
-            self.request_animation_tick(60, cx);
             let t = elapsed.as_secs_f32() / FLY.as_secs_f32();
             let side = PICKER_SIDE + (HEART_SIDE - PICKER_SIDE) * t;
             let x = f32::from(from.x) + (f32::from(to.x) - f32::from(from.x)) * t;
@@ -239,24 +260,16 @@ impl QuillApp {
                     .into_any_element(),
             );
         }
-        let around = match &flight.choice {
-            ReactionChoice::Emoji(emoji) => self
-                .session()
-                .and_then(|s| s.stickers.reaction_art.stickers(emoji))
-                .and_then(|stickers| stickers.around.clone()),
-            ReactionChoice::CustomEmoji(_) => None,
+        // No effect, or it played out.
+        let over = match &burst {
+            None => true,
+            Some(view) => view.as_ref().is_some_and(|view| view.ended() == Some(true)),
         };
-        let view = around.and_then(|item| {
-            let head = HeadId::of(Part::Chrome, ("story-burst", flight.number));
-            let mode = PlayMode::Once(Rest::Last);
-            let ask = ViewAsk::sticker(item.file_id, item.format, head, mode, BURST_SIDE);
-            self.sticker_view(ask, cx)
-        });
-        let Some(view) = view.filter(|view| view.ended() != Some(true)) else {
+        if over {
             self.defer_end_story_flight(flight.number, cx);
             return None;
-        };
-        self.request_animation_tick(60, cx);
+        }
+        let view = burst.flatten()?;
         Some(
             at(
                 f32::from(to.x) - BURST_SIDE / 2.,
@@ -283,3 +296,8 @@ impl QuillApp {
         });
     }
 }
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "reaction_fly_tests.rs"]
+mod tests;
