@@ -384,9 +384,12 @@ pub(super) fn chip_glyph(
                 .size_full()
             }))
             .child(crate::ui::anim_layer::frames(view.clone()).size_full()),
-        ChipDraw::Awaiting { flight, picture } => {
-            place.child(landing_spot(flight.clone(), picture.clone()))
-        }
+        ChipDraw::Awaiting { flight, picture } => place.child(
+            div()
+                .debug_selector(move || format!("{still}-awaiting"))
+                .size_full()
+                .child(landing_spot(flight.clone(), picture.clone())),
+        ),
         ChipDraw::Still(frame) => place.child(
             div()
                 .debug_selector(move || still)

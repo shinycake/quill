@@ -542,14 +542,19 @@ impl QuillApp {
         chosen: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let selector = id.to_string();
         let label = match &choice {
             ReactionChoice::Emoji(emoji) => {
                 tr_with(keys::Q_MISC_REACT, &[("emoji", &emoji.to_string())])
             }
             ReactionChoice::CustomEmoji(_) => tr(keys::Q_MISC_REACT_WITH_CUSTOM_EMOJI).to_string(),
         };
+        let pressed = crate::ui::history::PressedCell::default();
+        let probe = crate::ui::history::press_probe(&pressed);
         div()
             .id(id)
+            .debug_selector(move || selector)
+            .relative()
             .size(px(STRIP_CELL))
             .flex_none()
             .flex()
@@ -562,10 +567,11 @@ impl QuillApp {
             .role(gpui_kit::Role::Button)
             .aria_label(label)
             .child(self.reaction_glyph(&choice, STRIP_GLYPH))
+            .child(probe)
             .on_click(cx.listener(move |this, _, window, cx| {
                 // Toggle first: closing the menu resets the strip's
                 // options, which a locked emoji's Premium upsell reads.
-                let from = window.mouse_position();
+                let from = pressed.get().unwrap_or_else(|| window.mouse_position());
                 this.pick_reaction(chat_id, message_id, choice.clone(), from, cx);
                 this.close_message_menu();
             }))

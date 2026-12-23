@@ -45,6 +45,7 @@ fn advance(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, by: u64) {
 #[gpui_kit::test]
 fn a_picked_reaction_flies_to_its_chip_and_then_plays(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
+    vcx.update(|window, _| window.activate_window());
     pick_thumb(&app, &mut vcx);
     let chip = bounds(&mut vcx, "reaction-chip-9603-0").expect("the chip");
     let leaving = bounds(&mut vcx, "reaction-flight").expect("in the air");
@@ -84,6 +85,7 @@ fn a_click_in_the_menu_strip_starts_the_flight(cx: &mut TestAppContext) {
             );
         });
     });
+    vcx.update(|window, _| window.activate_window());
     settle(&app, &mut vcx);
     // The second quick reaction is 👍.
     vcx.update(|window, cx| window.click("reaction-strip-1", cx));

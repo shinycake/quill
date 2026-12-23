@@ -59,7 +59,11 @@ chip: 300 ms (`kFlyDuration`) on the parabola of `ComputeFlyParabola`, peaking
 picture fades in. The chip stays empty until it lands, then plays. The flight
 is one value with stages (aimed, flying, over) in `ui/history/reaction_flight.rs`,
 is drawn outside the history so the messages are not redrawn while it moves,
-and is dropped if the chip is not drawn within a second. Taking a reaction
+and belongs to the window it was picked in. It starts at the pressed cell and
+heads for where the chip is, scrolling included. A chip hidden behind the
+header or the composer is no landing place, a window out of focus ends the
+flight at once (it gets no ticks), and one whose chip is not seen within a
+second is dropped. Taking a reaction
 back, reduced motion, "Animated emoji" in chats off and "Effects in messages"
 off fly nothing. This replaces the earlier rise-and-fade over the message.
 
