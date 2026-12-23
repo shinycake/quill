@@ -250,6 +250,19 @@ impl QuillApp {
         }
         answer_emoji_reactions(session, &apply);
         answer_generic_animations(session, &apply);
+        // `QUILL_DEMO_REACTION_BUTTON=1`: the messages' reactions are known,
+        // so the button shows under the pointer.
+        if std::env::var_os("QUILL_DEMO_REACTION_BUTTON").is_some() {
+            session.stickers.default_reaction =
+                Some(quill::state::ReactionChoice::Emoji("👍".into()));
+            for id in CHIPS_MESSAGE..CHIPS_MESSAGE + 5 {
+                super::reaction_fixtures::seed_reaction_options(
+                    session,
+                    quill::ids::ChatId(CHAT),
+                    quill::ids::MessageId(id),
+                );
+            }
+        }
         // `QUILL_DEMO_REACTION_ADD=1`: the 👍 under the counts was just
         // added, so it plays as the window opens; `=custom`, the custom
         // emoji.

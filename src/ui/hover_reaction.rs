@@ -809,7 +809,8 @@ impl QuillApp {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{ADDED_MAX, Geometry, MIN_SKIP, STEP};
+    use gpui_kit::{Bounds, Pixels, point, px, size};
 
     fn bounds(x: f32, y: f32, w: f32, h: f32) -> Bounds<Pixels> {
         Bounds::new(point(px(x), px(y)), size(px(w), px(h)))
