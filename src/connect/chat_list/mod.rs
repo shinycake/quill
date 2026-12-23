@@ -262,10 +262,10 @@ impl<S: JsonSender> ConnectDriver<S> {
 
     /// The view in place is back on the history of a chat that was marked
     /// as unread while something covered it: the mark goes, as on opening.
+    /// Nothing is viewed until the history's rows are reported.
     pub fn clear_uncovered_unread_mark(&mut self) {
         if let Some(chat_id) = self.session.take_uncovered_mark() {
             self.clear_unread_mark_on_open(chat_id);
-            let _ = self.maybe_view_messages_for(chat_id);
         }
     }
 

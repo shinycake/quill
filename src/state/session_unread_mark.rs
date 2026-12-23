@@ -83,7 +83,12 @@ impl Session {
             return None;
         }
         let at = entries.iter().position(|(view, _)| *view == window)?;
-        Some(entries.remove(at).1)
+        let (_, chat_id) = entries.remove(at);
+        // Nothing reported under the cover counts as seen.
+        if let Some(history) = self.histories.get_mut(&chat_id.0) {
+            history.views.await_reports();
+        }
+        Some(chat_id)
     }
 
     /// A view still has to leave `chat_id`: nothing of it is viewed meanwhile.

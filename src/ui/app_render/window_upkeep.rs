@@ -42,9 +42,9 @@ impl QuillApp {
         }
         // A jump whose message is in another topic or thread.
         self.jump_upkeep(cx);
-        // The pinned bar of a topic is asked for on arrival.
+        // The pinned list the view shows is asked for when it needs it.
         if let Some(live) = self.live.as_mut() {
-            live.driver.sync_topic_pins();
+            live.driver.sync_shown_pins();
         }
         // The info panel is the main window's.
         if self.windows.scope.is_none()

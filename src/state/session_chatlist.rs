@@ -310,6 +310,10 @@ impl Session {
         if !self.chat_is_shown(chat_id) {
             return false;
         }
+        // Under a marked chat's cover the rows are not its history's.
+        if self.mark_under_view(chat_id) {
+            return true;
+        }
         let history = self.history_entry(chat_id);
         history.views.report(ids.iter().map(|id| id.0));
         // Thread rows on screen also move the thread's own read position.

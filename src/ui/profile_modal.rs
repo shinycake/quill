@@ -51,12 +51,19 @@ impl ModalFade {
     }
 }
 
+/// The chat and topic a panel was opened for from a chat window; `None`:
+/// the panel follows the view.
+type PanelSubject = Option<(quill::ids::ChatId, quill::ids::TopicId)>;
+
+/// What the info column shows and is about.
+type PanelShown = (InfoPanelTarget, PanelSubject);
+
 /// The open profile modal: which panel it shows and its fade.
 pub(super) struct ProfileModal {
     pub(super) target: InfoPanelTarget,
     /// What the info column showed before the modal took it over: the
     /// modal's close puts it back.
-    previous: Option<InfoPanelTarget>,
+    previous: Option<PanelShown>,
     fade: ModalFade,
 }
 
@@ -85,7 +92,7 @@ impl QuillApp {
     fn open_avatar_profile_for(
         &mut self,
         sender: MessageSender,
-        subject: Option<(quill::ids::ChatId, quill::ids::TopicId)>,
+        subject: PanelSubject,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -102,9 +109,10 @@ impl QuillApp {
         // A modal opened from inside another keeps the column it found.
         let previous = match self.dialogs.profile_modal.take() {
             Some(modal) => modal.previous,
-            None => self
-                .session()
-                .and_then(|session| session.users_state.open_info_panel),
+            None => self.session().and_then(|session| {
+                let users = &session.users_state;
+                Some((users.open_info_panel?, users.panel_subject))
+            }),
         };
         self.dialogs.profile_modal = Some(ProfileModal {
             target,
@@ -175,8 +183,8 @@ impl QuillApp {
 
     /// The modal's close: the info column goes back to what it showed
     /// before (closed, or the chat's own info), not closed whatever it was.
-    fn restore_info_panel(&mut self, previous: Option<InfoPanelTarget>, cx: &mut Context<Self>) {
-        let Some(previous) = previous else {
+    fn restore_info_panel(&mut self, previous: Option<PanelShown>, cx: &mut Context<Self>) {
+        let Some((previous, subject)) = previous else {
             self.close_info_panel(cx);
             return;
         };
@@ -191,7 +199,7 @@ impl QuillApp {
                 let _ = app.update(cx, |this, cx| {
                     this.in_screen_scope(screen, cx, |this, cx| {
                         this.in_window_scope(None, cx, |this, cx| {
-                            this.open_info_panel_target(previous, window, cx);
+                            this.open_info_panel_for(previous, subject, window, cx);
                         });
                     });
                 });
@@ -221,10 +229,14 @@ impl QuillApp {
         let Some(modal) = self.dialogs.profile_modal.take() else {
             return;
         };
+        let previous = modal.previous.map(|(target, _)| target);
+        let subject = modal.previous.and_then(|(_, subject)| subject);
         if let Some(live) = self.live.as_mut() {
-            live.driver.set_info_panel(modal.previous);
+            live.driver.set_info_panel(previous);
+            live.driver.session.users_state.panel_subject = subject;
         } else if let Some(session) = self.demo_session.as_mut() {
-            session.users_state.open_info_panel = modal.previous;
+            session.users_state.open_info_panel = previous;
+            session.users_state.panel_subject = subject;
         }
         if modal.previous.is_none() {
             self.common_groups.close();

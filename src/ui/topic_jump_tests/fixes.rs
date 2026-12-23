@@ -53,8 +53,9 @@ fn unpin_all_in_a_topic_unpins_that_topic_only(cx: &mut TestAppContext) {
     assert_eq!(forum.pins(), [OLD_PHOTO]);
 }
 
-#[gpui_kit::test]
-fn group_info_from_a_chat_window_is_about_that_windows_topic(cx: &mut TestAppContext) {
+/// Group info asked for in the forum's chat window on Talk, while the main
+/// window, which draws it, is on another chat.
+fn group_info_from_a_window_on_talk(cx: &mut TestAppContext) -> Forum {
     let mut forum = Forum::new(cx);
     forum.open_forum();
     forum.update(|app, window, cx| app.open_chat_in_new_window(FORUM, window, cx));
@@ -108,6 +109,12 @@ fn group_info_from_a_chat_window_is_about_that_windows_topic(cx: &mut TestAppCon
     window.simulate_click(row.expect("the menu row"), gpui_kit::Modifiers::default());
     forum.serve();
 
+    forum
+}
+
+#[gpui_kit::test]
+fn group_info_from_a_chat_window_is_about_that_windows_topic(cx: &mut TestAppContext) {
+    let mut forum = group_info_from_a_window_on_talk(cx);
     let counts = forum
         .sent()
         .into_iter()
@@ -155,4 +162,46 @@ fn group_info_from_a_chat_window_is_about_that_windows_topic(cx: &mut TestAppCon
     });
     assert_eq!(topic, Some(TALK));
     assert!(row && highlighted, "row {row}, highlighted {highlighted}");
+}
+
+/// A member's profile over that panel is closed, or left by one of its
+/// buttons: the panel is still about the window's chat and topic.
+#[gpui_kit::test]
+fn closing_a_members_profile_keeps_the_panels_chat_and_topic(cx: &mut TestAppContext) {
+    let mut forum = group_info_from_a_window_on_talk(cx);
+    let subject = |forum: &mut Forum| {
+        forum.app.read_with(&forum.vcx, |app, _| {
+            let session = app.session().expect("session");
+            (session.panel_chat(), session.panel_topic(FORUM))
+        })
+    };
+    let before = subject(&mut forum);
+    assert_eq!(before.0, Some(FORUM));
+    for close in [true, false] {
+        forum.update(|app, window, cx| {
+            app.open_avatar_profile(
+                quill::telegram::envelope::MessageSender::User { user_id: 55 },
+                window,
+                cx,
+            )
+        });
+        if close {
+            forum.update(|app, _, cx| app.close_profile_modal(cx));
+            forum
+                .vcx
+                .executor()
+                .advance_clock(std::time::Duration::from_secs(1));
+        } else {
+            forum.update(|app, _, cx| {
+                app.dismiss_profile_modal();
+                cx.notify();
+            });
+        }
+        forum.serve();
+        assert_eq!(subject(&mut forum), before, "closed {close}");
+        assert!(
+            forum.vcx.debug_bounds("info-media-count-0").is_some(),
+            "Talk's photos row, closed {close}"
+        );
+    }
 }

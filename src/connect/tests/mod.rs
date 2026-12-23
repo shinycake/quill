@@ -194,6 +194,7 @@ mod topic_jump_faults;
 mod topic_jump_views;
 mod topic_media;
 mod translate;
+mod pinned_views;
 mod unread_mark;
 mod update_batch;
 mod voice_restricted;

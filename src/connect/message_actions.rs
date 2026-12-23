@@ -545,14 +545,14 @@ impl<S: JsonSender> ConnectDriver<S> {
         }
     }
 
-    /// The pinned list of the view in place is asked for when the topic it
-    /// shows has none held, or a pin changed since. A refused ask is left to
-    /// the next opening or pin.
-    pub fn sync_topic_pins(&mut self) {
+    /// The pinned list the view in place shows (its topic's, else the
+    /// chat's) is asked for when none is held, or a pin changed since. A
+    /// refused ask is left to the next opening or pin.
+    pub fn sync_shown_pins(&mut self) {
         let Some(chat_id) = self.session.open_chat_id() else {
             return;
         };
-        if !self.chats_path_active() || self.session.pinned_topic(chat_id) == TopicId::None {
+        if !self.chats_path_active() {
             return;
         }
         if self

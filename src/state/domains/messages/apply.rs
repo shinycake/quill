@@ -419,13 +419,12 @@ impl Session {
                 // refetch the driver sends for the open chat. A fetch in
                 // flight asked before the unpin: its answer would bring the
                 // message back, so it is outdated and asked again.
-                // A pin in another window's topic is asked for when that
-                // view next looks: the update does not name the topic.
-                for (topic, fetch) in self.messages.pinned_pages_of(chat_id.0) {
+                // The update does not name the topic, so every list may
+                // have gained it: each is asked for again when a view
+                // next shows it.
+                for (_, fetch) in self.messages.pinned_pages_of(chat_id.0) {
                     if is_pinned {
-                        if topic != crate::ids::TopicId::None {
-                            fetch.outdate();
-                        }
+                        fetch.outdate();
                         continue;
                     }
                     if let Some(page) = fetch.data_mut() {

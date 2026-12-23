@@ -74,6 +74,16 @@ impl ViewBook {
         };
     }
 
+    /// The history is shown again after rows that are not its own (a
+    /// thread, a Saved Messages view) were over it: what was due or on
+    /// screen goes, and nothing is viewed, not even the newest row, until
+    /// the history's rows are reported. A new epoch, so the same rows are
+    /// reported again.
+    pub fn await_reports(&mut self) {
+        self.restart();
+        self.restart_reported();
+    }
+
     /// Which open of the history this is (changes on every `restart`).
     pub fn epoch(&self) -> u64 {
         self.epoch
