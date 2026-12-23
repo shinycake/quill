@@ -75,7 +75,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: macos-package
-          save-if: ${{ !inputs.embed_credentials }}
+          # Never saved: the cache is for the jobs pull requests wait for.
+          save-if: false
       - name: Metal toolchain
         run: bash scripts/ensure-metal-toolchain.sh
       # The secrets reach only this step, as compile-time env read by
