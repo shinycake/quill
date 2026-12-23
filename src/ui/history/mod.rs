@@ -619,6 +619,9 @@ mod reaction_flight_tests;
 #[cfg(feature = "demo-capture")]
 mod reaction_flight_window_tests;
 mod reaction_stills;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod reaction_strip_tests;
 mod reaction_userpics;
 mod session_history_row;
 mod wrap;
