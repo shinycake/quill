@@ -683,3 +683,37 @@ fn an_unanswered_topic_list_says_loading_not_no_topics(cx: &mut TestAppContext) 
     forum.serve();
     assert!(forum.vcx.debug_bounds("forum-topics-failed").is_some());
 }
+
+/// A refused page leaves the view its messages, and the window says so.
+#[gpui_kit::test]
+fn a_refused_jump_keeps_the_messages_and_says_so(cx: &mut TestAppContext) {
+    let mut forum = Forum::served_by(cx, true, Some("getForumTopicHistory"));
+    forum.open_forum();
+    forum.open_topic(PHOTOS);
+    let before = forum
+        .app
+        .read_with(&forum.vcx, |app, _| app.history.rows.len());
+    assert!(before > 0);
+    go_to_from_gallery(&mut forum, SharedMediaTab::Media, OLD_PHOTO);
+    let ask = forum
+        .sent()
+        .into_iter()
+        .rfind(|ask| ask["@type"] == "getForumTopicHistory")
+        .expect("the page was asked");
+    forum.take(
+        json!({"@type": "error", "@extra": ask["@extra"], "code": 500,
+        "message": "no"}),
+    );
+    forum.serve();
+    let (rows, note) = forum.app.read_with(&forum.vcx, |app, _| {
+        (
+            app.history.rows.len(),
+            app.connection.status_note().to_string(),
+        )
+    });
+    assert_eq!(rows, before);
+    assert_eq!(
+        note,
+        quill::lang::tr(quill::lang::keys::Q_CHAT_THIS_MESSAGE_IS_UNAVAILABLE)
+    );
+}
