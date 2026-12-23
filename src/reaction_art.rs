@@ -206,12 +206,18 @@ impl Session {
     /// The standard reactions under the shown messages whose stickers have
     /// to be asked for, each once.
     pub fn reaction_emoji_to_fetch(&self) -> Vec<String> {
-        // And the quick reactions of an open strip.
+        // And the reactions an open strip or button offers.
         let offered = self
             .stickers
             .message_reaction_options
             .ready_options()
-            .flat_map(|options| &options.top)
+            .flat_map(|options| {
+                options
+                    .top
+                    .iter()
+                    .chain(&options.recent)
+                    .chain(&options.popular)
+            })
             .filter_map(|choice| match choice {
                 ReactionChoice::Emoji(emoji) => Some(emoji.as_str()),
                 ReactionChoice::CustomEmoji(_) => None,

@@ -443,6 +443,8 @@ fn message_corner_actions(
     message_id: MessageId,
     message: &HistoryMessage,
     session: Option<&Session>,
+    // Built for screen readers alone: they keep a "React" button.
+    tree_only: bool,
     cx: &mut Context<QuillApp>,
 ) -> (AnyElement, Pixels) {
     let more = message_actions_button(chat_id, message_id, cx);
@@ -462,7 +464,9 @@ fn message_corner_actions(
     if !reply && !react && fast_share.is_none() && !summary {
         return (
             more,
-            px(quill::corner_buttons::span(false, false, false, false)),
+            px(quill::corner_buttons::span(
+                false, false, false, false, false,
+            )),
         );
     }
     let mut row = div().flex().items_center().gap_1();
@@ -491,7 +495,10 @@ fn message_corner_actions(
             cx,
         ));
     }
-    if react {
+    // Under the pointer the reaction button sits on the bubble's corner
+    // instead (`hover_reaction`).
+    let listed = react && tree_only;
+    if listed {
         row = row.child(corner_button(
             format!("message-react-{}", message_id.0),
             gpui_kit::assets::IconName::FaceSlightlySmilingPlus,
@@ -511,7 +518,7 @@ fn message_corner_actions(
             cx,
         ));
     }
-    let span = quill::corner_buttons::span(summary, fast_share.is_some(), reply, react);
+    let span = quill::corner_buttons::span(summary, fast_share.is_some(), reply, listed, react);
     (row.child(more).into_any_element(), px(span))
 }
 
@@ -596,6 +603,13 @@ pub(in crate::ui) use reaction_chip_art::ReactionChipArt;
 use reaction_chip_row::album_reactions_owner;
 pub(in crate::ui) use reaction_chip_row::{ChipPlace, chip_box, message_reactions_row};
 pub(crate) use reaction_flight::ReactionFlight;
+
+/// Whether the round share button stands beside `message`'s bubble.
+pub(in crate::ui) fn fast_share_shown(message: &HistoryMessage, session: &Session) -> bool {
+    fast_share::facts(message, Some(session))
+        .and_then(quill::corner_buttons::fast_share)
+        .is_some()
+}
 pub(in crate::ui) use reaction_flight::{PressedCell, press_probe};
 pub(crate) use reaction_stills::ReactionStills;
 mod album_tile;

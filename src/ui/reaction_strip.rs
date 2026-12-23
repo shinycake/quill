@@ -41,8 +41,10 @@ pub(super) const HOVER_SCALE: f32 = 1.24;
 const GROW: Duration = Duration::from_millis(200);
 /// Columns of the expanded grid.
 const GRID_COLS: usize = 8;
-/// Cells that animate: the quick reactions shown collapsed.
-const ART_CELLS: usize = 7;
+/// The quick reactions shown collapsed.
+const QUICK: usize = 7;
+/// Cells that can play: past this a strip's pictures stay still.
+const ART_CELLS: usize = 64;
 
 /// What one art cell is playing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -117,7 +119,7 @@ impl Default for StripState {
                     CellPlay::Appear
                 }))
             }),
-            grow: Default::default(),
+            grow: std::array::from_fn(|_| Cell::default()),
             selects: Cell::default(),
             targets: Cell::default(),
             drawn: Cell::default(),
@@ -284,12 +286,14 @@ impl QuillApp {
     }
 
     /// The picture of art cell `ix`: its animation while one plays, else the
-    /// first frame of `select_animation`, else the font emoji.
-    fn strip_picture(
+    /// first frame of `select_animation`, else the font emoji. Drawn
+    /// `side` wide (`glyph` for the font emoji), before growth.
+    pub(super) fn strip_picture(
         &self,
         strip: &Rc<StripState>,
         ix: usize,
         choice: &ReactionChoice,
+        (art_side, glyph_side): (f32, f32),
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let still = self.strip_still(cx);
@@ -319,7 +323,7 @@ impl QuillApp {
                 CellPlay::Rest => return None,
             };
             let head = HeadId::of(Part::Chat, ("reaction-strip", strip.serial, ix, generation));
-            let ask = ViewAsk::sticker(item.file_id, item.format, head, mode, ART);
+            let ask = ViewAsk::sticker(item.file_id, item.format, head, mode, art_side);
             let view = self.sticker_view(ask, cx)?;
             if view.ended() == Some(true) {
                 play.set(CellPlay::Rest);
@@ -329,7 +333,7 @@ impl QuillApp {
             self.request_animation_tick(view.fps().max(30), cx);
             Some(view)
         });
-        let side = px(ART * scale);
+        let side = px(art_side * scale);
         let frame = |name: &str| {
             let selector = format!("reaction-art-{ix}-{name}");
             div()
@@ -357,7 +361,7 @@ impl QuillApp {
             let item = art.select;
             let mode = PlayMode::At(Duration::ZERO);
             self.sticker_still(
-                ViewAsk::sticker(item.file_id, item.format, head, mode, ART),
+                ViewAsk::sticker(item.file_id, item.format, head, mode, art_side),
                 cx,
             )
         });
@@ -369,7 +373,7 @@ impl QuillApp {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(self.reaction_glyph(choice, GLYPH * scale))
+                .child(self.reaction_glyph(choice, glyph_side * scale))
                 .into_any_element(),
         }
     }
@@ -437,7 +441,7 @@ impl QuillApp {
         let pressed = crate::ui::history::PressedCell::default();
         let probe = crate::ui::history::press_probe(&pressed);
         let picture = match art {
-            Some(ix) => self.strip_picture(strip, ix, &choice, cx),
+            Some(ix) => self.strip_picture(strip, ix, &choice, (ART, GLYPH), cx),
             None => self.reaction_glyph(&choice, GLYPH),
         };
         self.strip_button(id, strip, row, label.into(), cx)
@@ -511,7 +515,7 @@ impl QuillApp {
             .py_1();
         if !self.message_ui.menu.reactions_expanded() {
             let mut row = div().flex().items_center().gap(px(2.));
-            for (ix, choice) in options.top.iter().take(ART_CELLS).enumerate() {
+            for (ix, choice) in options.top.iter().take(QUICK).enumerate() {
                 let chosen = message.chosen_reaction(choice);
                 row = row.child(self.reaction_cell(
                     format!("reaction-strip-{ix}").into(),
@@ -525,7 +529,7 @@ impl QuillApp {
                 ));
             }
             row = row.children(self.paid_picker_cell(chat_id, message_id, &strip, cx));
-            let more = options.all().len() > options.top.len().min(ART_CELLS)
+            let more = options.all().len() > options.top.len().min(QUICK)
                 || (options.allow_custom_emoji
                     && session.is_some_and(|s| s.premium_badges_shown()));
             if more {
