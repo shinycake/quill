@@ -528,9 +528,19 @@ fn driver_get_story_available_reactions_dedupes_and_caches() {
         cached[0].kind,
         crate::telegram::envelope::StoryAvailableReactionKind::Emoji("❤".into())
     );
-    // Cached: no new request.
+    // The picker's stickers are asked for, to play them.
+    let asked = |ty: &str| {
+        recorder
+            .snapshot()
+            .iter()
+            .filter(|json| json.contains(&format!("\"@type\":\"{ty}\"")))
+            .count()
+    };
+    assert_eq!(asked("getEmojiReaction"), 1);
+    // Cached: the list is not asked for again.
+    let lists = asked("getStoryAvailableReactions");
     assert!(driver.get_story_available_reactions().unwrap().is_none());
-    assert_eq!(recorder.snapshot().len(), sent);
+    assert_eq!(asked("getStoryAvailableReactions"), lists);
 
     let _ = std::fs::remove_dir_all(&dir);
 }

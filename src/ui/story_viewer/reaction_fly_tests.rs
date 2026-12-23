@@ -1,9 +1,7 @@
 //! The story viewer's selector plays its reactions, a pick flies to the
 //! heart, and the heart shows what was chosen.
 use crate::ui::app::QuillApp;
-use crate::ui::demos::reaction_chips::{
-    CHIPS_AROUND_FILE, CHIPS_CENTER_FILE, answer_emoji_reactions,
-};
+use crate::ui::demo::{demo_file_json, demo_media_allowlist};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use gpui_kit::component::Root;
@@ -14,6 +12,33 @@ use std::sync::Arc;
 use std::time::Duration;
 
 const FIRE: &str = "\u{1f525}";
+const CLIP: i32 = 7_601;
+const BURST: i32 = 7_605;
+
+fn sticker(file: i32, name: &str) -> String {
+    let path = demo_media_allowlist().join(name);
+    let file_json = demo_file_json(file, &path.to_string_lossy(), true);
+    format!(
+        r#"{{"@type":"sticker","id":"{file}","set_id":"0","width":512,"height":512,"emoji":"{FIRE}","format":{{"@type":"stickerFormatTgs"}},"full_type":{{"@type":"stickerFullTypeRegular","premium_animation":null}},"thumbnail":null,"sticker":{file_json}}}"#
+    )
+}
+
+/// TDLib's `getEmojiReaction` answer for the reaction, with its stickers.
+fn answer_fire(session: &mut quill::state::Session) {
+    let extra = session.request(quill::state::RequestPurpose::GetEmojiReaction, None);
+    session.stickers.reaction_art.asked(FIRE, extra);
+    let clip = sticker(CLIP, "demo-reaction-center.tgs");
+    let burst = sticker(BURST, "demo-star-burst.tgs");
+    let json = format!(
+        r#"{{"@type":"emojiReaction","@extra":"{}","emoji":"{FIRE}","title":"","is_active":true,"appear_animation":{clip},"select_animation":{clip},"center_animation":{clip},"around_animation":{burst}}}"#,
+        extra.0
+    );
+    let sink: Arc<dyn quill::diagnostics::DiagnosticSink> =
+        Arc::new(quill::diagnostics::MemorySink::new());
+    let seq = std::sync::atomic::AtomicU64::new(session.last_seq);
+    let parsed = quill::telegram::client::copy_and_parse(&json, &seq, &sink);
+    session.apply(parsed.expect("an answer"));
+}
 
 fn frames(vcx: &mut VisualTestContext) {
     for _ in 0..3 {
@@ -30,7 +55,7 @@ fn selector(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     let handle = cx.open_window(size(px(1100.), px(900.)), move |window, cx| {
         let demo = ScreenshotDemo::named("ready-story-photo");
         let view = cx.new(|cx| QuillApp::new_with_demo(window, cx, None, Some(demo)));
-        for file in [CHIPS_CENTER_FILE, CHIPS_AROUND_FILE] {
+        for file in [CLIP, BURST] {
             view.read(cx).players.stickers.set_fixture(
                 file,
                 Arc::new(|edge| DecodedFrames {
@@ -52,13 +77,7 @@ fn selector(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     frames(&mut vcx);
     app.update(&mut vcx, |app, cx| {
         let session = app.demo_session.as_mut().expect("demo session");
-        let sink: Arc<dyn quill::diagnostics::DiagnosticSink> =
-            Arc::new(quill::diagnostics::MemorySink::new());
-        let seq = std::sync::atomic::AtomicU64::new(session.last_seq);
-        answer_emoji_reactions(session, &|session, json| {
-            let parsed = quill::telegram::client::copy_and_parse(&json, &seq, &sink);
-            session.apply(parsed.expect("an answer"));
-        });
+        answer_fire(session);
         session.stories.available_reactions = quill::state::fetch::Fetch::Ready(vec![
             quill::telegram::envelope::StoryAvailableReactionView {
                 kind: quill::telegram::envelope::StoryAvailableReactionKind::Emoji(FIRE.into()),

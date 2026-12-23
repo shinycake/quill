@@ -105,10 +105,7 @@ fn photo_message() -> Option<String> {
 
 /// Give the standard reactions their `emojiReaction` stickers, as TDLib
 /// answers `getEmojiReaction`.
-pub(in crate::ui) fn answer_emoji_reactions(
-    session: &mut Session,
-    apply: &impl Fn(&mut Session, String),
-) {
+fn answer_emoji_reactions(session: &mut Session, apply: &impl Fn(&mut Session, String)) {
     for emoji in ["✍", "👍", "❤", "🔥"] {
         let extra = session.request(RequestPurpose::GetEmojiReaction, None);
         session.stickers.reaction_art.asked(emoji, extra);
@@ -117,7 +114,7 @@ pub(in crate::ui) fn answer_emoji_reactions(
         apply(
             session,
             format!(
-                r#"{{"@type":"emojiReaction","@extra":"{}","emoji":"{emoji}","title":"","is_active":true,"appear_animation":{center},"select_animation":{center},"center_animation":{center},"around_animation":{around}}}"#,
+                r#"{{"@type":"emojiReaction","@extra":"{}","emoji":"{emoji}","title":"","is_active":true,"center_animation":{center},"around_animation":{around}}}"#,
                 extra.0
             ),
         );
