@@ -573,13 +573,13 @@ impl Session {
         // The tab lists its own pages: the chat's loaded list is shared with
         // the stories page, whose first page restarts it. An older page adds
         // what is not listed yet (a pinned story comes round again).
-        let listed: HashSet<i32> = state
+        let mut listed: HashSet<i32> = state
             .filter(|_| older)
             .map(|state| state.items.iter().filter_map(story_of).collect())
             .unwrap_or_default();
         let items: Vec<SharedMediaItem> = page
             .iter()
-            .filter(|id| !listed.contains(id))
+            .filter(|id| listed.insert(**id))
             .map(|id| story_item(self.stories.stories.get(&(chat_id.0, *id)), *id))
             .collect();
         let thumbs: Vec<FileId> = items
