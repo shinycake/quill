@@ -104,9 +104,10 @@ pub(super) fn around_head(
 
 /// `view` over the chip, drawn only while it plays (tdesktop paints the
 /// effect only while it animates).
-fn burst(name: String, view: StickerView) -> Div {
+fn burst(name: String, view: StickerView, mark: Option<PlayMark>) -> Div {
     let inset = px((GLYPH_BOX - AROUND_SIDE) / 2.);
-    // Set once a draw left it out, after which it needs no more.
+    // Set once a draw left it out, after which it needs no more: not even a
+    // paint, which would open a clip closed since.
     let cleared = Rc::new(Cell::new(false));
     let (fps_view, fps_cleared) = (view.clone(), cleared.clone());
     div()
@@ -126,8 +127,14 @@ fn burst(name: String, view: StickerView) -> Div {
                         fps_view.fps().max(CLEAR_FPS)
                     }
                 },
-                move |bounds, window, _| {
-                    let showing = view.ended() != Some(true);
+                move |bounds, window, cx| {
+                    // Past the play's limit too: a clip that cannot reopen
+                    // never says it ended.
+                    let showing = !cleared.get()
+                        && view.ended() != Some(true)
+                        && !mark
+                            .as_ref()
+                            .is_some_and(|mark| mark.expired(cx.background_executor().now()));
                     if showing {
                         view.paint(bounds, window);
                     } else {
@@ -350,7 +357,14 @@ pub(super) fn chip_glyph(
         return cell.child(fallback());
     };
     let inset = px((GLYPH_BOX - art.side) / 2.);
-    let around = art.around.clone().map(|view| burst(name.clone(), view));
+    let play = match &art.draw {
+        ChipDraw::Moving { mark, .. } => mark.as_ref().map(|(mark, _)| mark.clone()),
+        ChipDraw::Awaiting { .. } | ChipDraw::Still(_) => None,
+    };
+    let around = art
+        .around
+        .clone()
+        .map(|view| burst(name.clone(), view, play));
     let still = format!("{name}-still");
     let place = div()
         .debug_selector(move || name)

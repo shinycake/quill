@@ -11,6 +11,7 @@ use std::time::Duration;
 
 const CHAT: ChatId = ChatId(11);
 const COUNTS: i64 = 9_603;
+const CUSTOM: i64 = 9_602;
 const AROUND_FILE: i32 = 7_605;
 
 fn played(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> Option<(Duration, Duration)> {
@@ -239,4 +240,43 @@ fn a_play_ending_just_short_of_its_length_is_over(cx: &mut TestAppContext) {
         bounds(&mut vcx, "reaction-art-9603-0-still").is_some(),
         "back to its picture, well before the ten seconds"
     );
+}
+
+#[gpui_kit::test]
+fn an_effect_that_cannot_reopen_stops_asking_for_draws(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open_with(cx, true);
+    only(&app, &mut vcx, &[COUNTS]);
+    vcx.update(|window, _| window.activate_window());
+    add_thumb(&app, &mut vcx);
+    app.read_with(&vcx, |app, _| {
+        // Closed with a frame on screen, and no file to open it from again.
+        app.players.stickers.close_file(AROUND_FILE);
+        app.players.stickers.set_fixture(
+            AROUND_FILE,
+            std::sync::Arc::new(|_| quill::sticker_playback::player::DecodedFrames {
+                frames: Vec::new(),
+                fps: 30.0,
+            }),
+        );
+    });
+    // Only the frame clock from here, past the longest a play lasts.
+    let _ = crate::ui::frame_clock::frames_over(&mut vcx, 12);
+    let after = crate::ui::frame_clock::frames_over(&mut vcx, 1);
+    assert_eq!(after.get("animation layer"), None, "{after:?}");
+}
+
+#[gpui_kit::test]
+fn a_finished_effect_is_not_opened_again(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open_with(cx, true);
+    // The custom emoji loops, so the layer goes on drawing.
+    only(&app, &mut vcx, &[CUSTOM, COUNTS]);
+    vcx.update(|window, _| window.activate_window());
+    add_thumb(&app, &mut vcx);
+    let _ = crate::ui::frame_clock::frames_over(&mut vcx, 3);
+    assert!(!super::reaction_chip_art::EFFECT_SHOWING.get(), "over");
+    app.read_with(&vcx, |app, _| app.players.stickers.close_file(AROUND_FILE));
+    let drawn = crate::ui::frame_clock::frames_over(&mut vcx, 1);
+    assert!(drawn.get("animation layer").is_some(), "{drawn:?}");
+    let open = app.read_with(&vcx, |app, _| app.players.stickers.clips_of(AROUND_FILE));
+    assert_eq!(open, 0);
 }
