@@ -2101,7 +2101,6 @@ mod tests {
         DWRITE_WORD_WRAPPING_NO_WRAP,
     };
 
-
     #[test]
     fn a_flag_font_that_will_not_load_leaves_letters() -> Result<()> {
         let text_system = DirectWriteTextSystem::with_flag_font(b"not a font")?;
