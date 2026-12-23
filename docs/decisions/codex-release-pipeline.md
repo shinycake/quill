@@ -95,6 +95,15 @@ The unsigned Mac program and libraries are kept for 3 days, the packages for
 the repository's default (90 days), as in a release run. An ahead run that is
 never released leaves one more copy of packages with the login values.
 
+Two things the conditions cannot see:
+
+- Changed `TELEGRAM_API_ID` / `TELEGRAM_API_HASH` secrets. The record and the
+  packages only say that values are embedded. After changing them, start a new
+  ahead run.
+- A damaged artifact. The checks after the download stop the release, and the
+  next run picks the same ahead run again. Delete that ahead run, and the
+  release builds everything.
+
 `release-notes/` must stay out of the build: if the program ever compiles it
 in, ahead packages would miss it.
 
