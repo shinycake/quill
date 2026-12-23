@@ -82,12 +82,14 @@ impl QuillApp {
             .child(div().font_semibold().child(tr(text)))
             .when(failed && !listed, |this| {
                 this.child(
-                    Button::new("forum-topics-retry")
-                        .label(tr(keys::Q_MEDIA_RETRY))
-                        .ghost()
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.retry_forum_topics(chat_id, cx);
-                        })),
+                    div().debug_selector(|| "forum-topics-retry".into()).child(
+                        Button::new("forum-topics-retry")
+                            .label(tr(keys::Q_MEDIA_RETRY))
+                            .ghost()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.retry_forum_topics(chat_id, cx);
+                            })),
+                    ),
                 )
             })
             .into_any_element()

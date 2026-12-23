@@ -717,3 +717,110 @@ fn a_refused_jump_keeps_the_messages_and_says_so(cx: &mut TestAppContext) {
         quill::lang::tr(quill::lang::keys::Q_CHAT_THIS_MESSAGE_IS_UNAVAILABLE)
     );
 }
+
+/// The pane's Retry, clicked twice, and the row's (the same handler): one
+/// request.
+#[gpui_kit::test]
+fn retry_on_a_refused_topic_list_sends_one_request(cx: &mut TestAppContext) {
+    let mut forum = Forum::served_by(cx, true, Some("getForumTopics"));
+    forum.open_forum();
+    let lists = |forum: &mut Forum| {
+        let sent = forum.sent();
+        sent.into_iter()
+            .filter(|ask| ask["@type"] == "getForumTopics")
+            .collect::<Vec<_>>()
+    };
+    let ask = lists(&mut forum).pop().expect("the list was asked");
+    forum.take(
+        json!({"@type": "error", "@extra": ask["@extra"], "code": 500,
+        "message": "no"}),
+    );
+    forum.serve();
+    let before = lists(&mut forum).len();
+    let retry = forum
+        .vcx
+        .debug_bounds("forum-topics-retry")
+        .expect("a Retry button");
+    forum
+        .vcx
+        .simulate_click(retry.center(), gpui_kit::Modifiers::none());
+    forum.serve();
+    forum.update(|app, _, cx| app.retry_forum_topics(FORUM, cx));
+    assert_eq!(lists(&mut forum).len(), before + 1);
+}
+
+/// TDLib's unread count and read position for one topic of the list.
+fn set_unread(forum: &mut Forum, topic: i32, read: i64, unread: i32) {
+    forum.update(|app, _, cx| {
+        let live = app.live.as_mut().expect("live");
+        let session = &mut live.driver.session;
+        session.threads.forum_topics.update(FORUM.0, |topics| {
+            for held in topics.iter_mut().filter(|t| t.forum_topic_id == topic) {
+                held.unread_count = unread;
+                held.last_read_inbox_message_id = read;
+                held.last_message_id = 1_113;
+            }
+        });
+        cx.notify();
+    });
+}
+
+/// The button's own handler in the window in place: where it took the view.
+fn press_down(forum: &mut Forum, window: Option<ChatId>) -> Vec<i64> {
+    forum.update(|app, _, cx| {
+        app.in_window_scope(window, cx, |app, cx| app.jump_down_messages(cx))
+            .expect("the window");
+    });
+    forum.app.read_with(&forum.vcx, |app, _| {
+        let histories = &app.session().expect("session").threads.topic_histories;
+        histories
+            .get(&(FORUM.0, PHOTOS))
+            .map(|h| h.messages.keys().copied().collect())
+            .unwrap_or_default()
+    })
+}
+
+/// Down in a topic goes by the topic's own unread messages: to the first of
+/// them, else to the latest, whatever the chat or another topic holds.
+#[gpui_kit::test]
+fn the_down_button_of_a_topic_goes_by_its_own_unread(cx: &mut TestAppContext) {
+    for (window, case) in [
+        (false, "this topic"),
+        (false, "another topic"),
+        (false, "nowhere"),
+        (true, "this topic"),
+        (true, "nowhere"),
+    ] {
+        let mut forum = Forum::new(cx);
+        forum.open_forum();
+        let scope = window.then_some(FORUM);
+        if window {
+            forum.update(|app, window, cx| app.open_chat_in_new_window(FORUM, window, cx));
+        }
+        forum.update(|app, _, cx| {
+            app.in_window_scope(scope, cx, |app, cx| {
+                app.select_topic_ui(PHOTOS, cx);
+                app.jump_to_message_from_outside(MessageId(OLD_PHOTO), cx);
+            })
+            .expect("the window");
+        });
+        match case {
+            "this topic" => set_unread(&mut forum, PHOTOS, 1_060, 53),
+            "another topic" => set_unread(&mut forum, TALK, 2_010, 49),
+            _ => {}
+        }
+        if case != "nowhere" {
+            forum.take(json!({"@type": "updateChatReadInbox", "chat_id": FORUM.0,
+                "last_read_inbox_message_id": 1_010, "unread_count": 53}));
+        }
+        let ids = press_down(&mut forum, scope);
+        if case == "this topic" {
+            assert!(ids.contains(&1_061), "{case}, window {window}: {ids:?}");
+        } else {
+            assert_eq!(ids.last(), Some(&1_113), "{case}, window {window}");
+        }
+        if window {
+            forum.update(|app, window, cx| app.open_chat_in_new_window(FORUM, window, cx));
+        }
+    }
+}

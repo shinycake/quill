@@ -693,6 +693,12 @@ impl<S: JsonSender> ConnectDriver<S> {
         self.send_jump(need, message_id)
     }
 
+    /// Retry of a topic list that failed: asked again, once.
+    pub fn retry_forum_topics(&mut self, chat_id: ChatId) -> Result<(), ConnectSendError> {
+        self.session.threads.forum_topics.clear_failure(chat_id.0);
+        self.load_forum_topics(chat_id)
+    }
+
     /// The jump found nothing, once; true when the UI should say so. A view
     /// the jump left with no rows asks for its latest messages.
     pub fn settle_missed_jump(&mut self) -> bool {

@@ -114,6 +114,10 @@ impl QuillApp {
         };
         let unread_count = match &thread_window {
             Some(thread) => thread.unread_count,
+            None if viewed_topic.is_some() => chat
+                .zip(viewed_topic)
+                .and_then(|(chat, topic)| session.map(|s| s.topic_unread(chat.id, topic)))
+                .unwrap_or(0),
             None => chat.map_or(0, |chat| {
                 session
                     .and_then(|s| s.direct_unread_count(chat.id))

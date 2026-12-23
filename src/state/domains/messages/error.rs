@@ -234,6 +234,7 @@ impl Session {
                 if let Some(pending) = pending
                     && let Some(chat_id) = pending.chat_id
                     && !self.history_request_stale(pending)
+                    && !self.jump_failed_over_rows(pending)
                 {
                     // R5: the empty window shows "Couldn't load messages ·
                     // Retry" instead of a skeleton that never settles.

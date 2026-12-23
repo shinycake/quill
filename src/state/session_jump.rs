@@ -35,6 +35,9 @@ pub enum JumpOrigin {
     Outside,
 }
 
+/// `Data::ForumTopic::kGeneralId`.
+const GENERAL_TOPIC: i32 = 1;
+
 /// The size of the page asked around a jump's target, and how much of it
 /// is newer than the target (`getChatHistory` offset of the main history).
 pub const JUMP_PAGE: i32 = 50;
@@ -64,6 +67,28 @@ impl Session {
             }
         }
         JumpView::History
+    }
+
+    /// The unread messages of a topic, as its badge counts them.
+    pub fn topic_unread(&self, chat_id: ChatId, topic: i32) -> i32 {
+        self.threads
+            .forum_topics
+            .get(&chat_id.0)
+            .and_then(|topics| topics.iter().find(|t| t.forum_topic_id == topic))
+            .filter(|t| t.last_read_inbox_message_id > 0)
+            .map_or(0, |t| t.unread_count)
+    }
+
+    /// The read position of a topic with unread messages.
+    pub fn topic_unread_anchor(&self, chat_id: ChatId, topic: i32) -> Option<MessageId> {
+        if self.topic_unread(chat_id, topic) <= 0 {
+            return None;
+        }
+        self.threads
+            .forum_topics
+            .get(&chat_id.0)
+            .and_then(|topics| topics.iter().find(|t| t.forum_topic_id == topic))
+            .map(|t| MessageId(t.last_read_inbox_message_id))
     }
 
     /// The forum topic the corner buttons count and walk: the open one.
@@ -210,6 +235,16 @@ impl Session {
         }
         match topic? {
             Some(MessageTopic::Forum(topic)) => Some(JumpView::Topic(topic)),
+            // TDLib names General for a forum's other messages
+            // (`MessageTopic.cpp`); Telegram Desktop reads a missing one as
+            // General too.
+            _ if self
+                .chats
+                .get(&chat_id.0)
+                .is_some_and(|chat| chat.is_forum_chat()) =>
+            {
+                Some(JumpView::Topic(GENERAL_TOPIC))
+            }
             _ => Some(JumpView::History),
         }
     }
@@ -302,10 +337,12 @@ impl Session {
             self.search.chat_search.jump = ChatSearchJump::Ready { message_id };
             return ChatSearchJumpNeed::AlreadyReady;
         }
-        // The view keeps its rows until the page lands, which then replaces
-        // them: a jump that fails, is lost or is overtaken leaves them.
+        // A topic or thread keeps its rows until the page lands, which then
+        // replaces them. The chat's own history clears first, as it always
+        // has: its page handling and Retry row depend on that.
         let (request, need) = match view {
             JumpView::History => {
+                self.reset_history_window(chat_id);
                 let request = self.request_history_around(chat_id, message_id);
                 (request, ChatSearchJumpNeed::LoadAround { request, chat_id })
             }
@@ -435,6 +472,11 @@ impl Session {
         self.jump_in(chat_id, message_id, to, then)
     }
 
+    /// The down button is a newer wish than a jump still on its way.
+    pub(crate) fn cancel_jump(&mut self) {
+        self.search.chat_search.jump = ChatSearchJump::None;
+    }
+
     fn switch_jump_view(&mut self, chat_id: ChatId, to: JumpView) {
         if !matches!(to, JumpView::Thread(_)) && self.thread_for_chat(chat_id).is_some() {
             self.close_thread();
@@ -524,44 +566,29 @@ impl Session {
     }
 
     /// The page around a jump's target in a topic or thread: it replaces the
-    /// view's window when it holds the target.
+    /// view's window when it holds the target. A view with no rows takes the
+    /// page it asked for even once that jump is overtaken or cancelled.
     pub(crate) fn apply_view_around(
         &mut self,
         messages: Vec<ParsedMessage>,
         pending: &PendingRequest,
     ) {
-        let ChatSearchJump::Loading {
-            request,
-            message_id,
-            then,
-        } = self.search.chat_search.jump
-        else {
-            return;
+        let waiting = match self.search.chat_search.jump {
+            ChatSearchJump::Loading {
+                request,
+                message_id,
+                then,
+            } if request == pending.id => Some((message_id, then)),
+            _ => None,
         };
-        if request != pending.id {
-            return;
-        }
-        let Some(chat_id) = self.search.chat_search.chat_id().or(self.open_chat_id()) else {
-            return;
-        };
-        let view = self.current_jump_view(chat_id);
-        // The topic or thread the page was asked for must still be the one
-        // shown: otherwise it belongs to no view.
-        let asked_for_view = match (view, pending.purpose) {
-            (JumpView::Topic(topic), RequestPurpose::Threads(ThreadsPurpose::GetViewAround)) => {
-                pending.forum_topic_id() == Some(topic)
+        let Some((chat_id, view)) = self.view_asked_for(pending) else {
+            // The topic or thread the page was asked for is not shown.
+            if waiting.is_some() {
+                self.search.chat_search.jump = ChatSearchJump::None;
             }
-            (
-                JumpView::Thread(_),
-                RequestPurpose::Threads(ThreadsPurpose::GetThreadAround { message_id }),
-            ) => self.threads.thread.as_ref().is_some_and(|thread| {
-                thread.origin_message_id.0 == message_id
-                    && Some(thread.origin_chat_id) == pending.chat_id
-            }),
-            _ => false,
+            return;
         };
-        if !asked_for_view {
-            self.search.chat_search.jump = ChatSearchJump::None;
+        if waiting.is_none() && !self.view_is_empty(chat_id, view) {
             return;
         }
         for message in &messages {
@@ -570,18 +597,22 @@ impl Session {
         }
         let mut ids: Vec<i64> = messages.iter().map(|m| m.id.0).collect();
         ids.sort_unstable();
-        let target = match then {
+        let target = waiting.and_then(|(message_id, then)| match then {
             JumpLanding::Date { .. } => ids
                 .iter()
                 .find(|id| **id > message_id.0)
                 .or(ids.last())
                 .copied(),
             JumpLanding::Message => ids.contains(&message_id.0).then_some(message_id.0),
-        };
-        let Some(target) = target else {
+        });
+        if let Some((message_id, _)) = waiting
+            && target.is_none()
+        {
             self.search.chat_search.jump = ChatSearchJump::Missing { message_id };
-            return;
-        };
+            if !self.view_is_empty(chat_id, view) {
+                return;
+            }
+        }
         let older_than = ids.iter().copied().find(|id| *id > 0);
         let rows: Vec<HistoryMessage> = messages
             .into_iter()
@@ -623,9 +654,55 @@ impl Session {
         history.latest_seen = 0;
         history.newer_exists(true);
         history.total_count = history.total_count.max(history.messages.len() as i32);
-        self.search.chat_search.jump = ChatSearchJump::Ready {
-            message_id: MessageId(target),
-        };
+        if let Some(target) = target {
+            self.search.chat_search.jump = ChatSearchJump::Ready {
+                message_id: MessageId(target),
+            };
+        }
+    }
+
+    /// The topic or thread `pending` asked a page of, if the view in place
+    /// still shows it.
+    fn view_asked_for(&self, pending: &PendingRequest) -> Option<(ChatId, JumpView)> {
+        match pending.purpose {
+            RequestPurpose::Threads(ThreadsPurpose::GetViewAround) => {
+                let chat_id = pending.chat_id?;
+                let topic = pending.forum_topic_id()?;
+                (self.current_jump_view(chat_id) == JumpView::Topic(topic))
+                    .then_some((chat_id, JumpView::Topic(topic)))
+            }
+            RequestPurpose::Threads(ThreadsPurpose::GetThreadAround { message_id }) => {
+                let thread = self.threads.thread.as_ref().filter(|thread| {
+                    thread.origin_message_id.0 == message_id
+                        && Some(thread.origin_chat_id) == pending.chat_id
+                })?;
+                let view = JumpView::Thread(thread.thread_id);
+                (self.current_jump_view(thread.chat_id) == view).then_some((thread.chat_id, view))
+            }
+            _ => None,
+        }
+    }
+
+    fn view_is_empty(&self, chat_id: ChatId, view: JumpView) -> bool {
+        self.jump_rows(chat_id, view)
+            .is_none_or(|rows| rows.keys().next().is_none())
+    }
+
+    /// A page around a jump's target failed or was lost: a topic it leaves
+    /// with no rows offers Retry, unless its own jump reports the miss (and
+    /// then loads the latest page).
+    pub(crate) fn fail_view_around(&mut self, pending: &PendingRequest) {
+        let waiting = matches!(
+            self.search.chat_search.jump,
+            ChatSearchJump::Loading { request, .. } if request == pending.id
+        );
+        if !waiting
+            && let Some((chat_id, view @ JumpView::Topic(topic))) = self.view_asked_for(pending)
+            && self.view_is_empty(chat_id, view)
+        {
+            self.topic_history_entry(chat_id, topic).fail_older();
+        }
+        self.fail_jump_request(pending.id);
     }
 
     fn drop_thread_newer_requests(&mut self) {
@@ -676,6 +753,19 @@ impl Session {
                 then,
             }
         };
+    }
+
+    /// The request a jump waits on, for a history that has rows anyway (a
+    /// message arrived meanwhile): no page of those rows failed.
+    pub(crate) fn jump_failed_over_rows(&self, pending: &PendingRequest) -> bool {
+        matches!(
+            self.search.chat_search.jump,
+            ChatSearchJump::Loading { request, .. } if request == pending.id
+        ) && pending.chat_id.is_some_and(|chat| {
+            self.histories
+                .get(&chat.0)
+                .is_some_and(|history| history.messages.keys().next().is_some())
+        })
     }
 
     /// The jump found nothing, once: the UI says so.

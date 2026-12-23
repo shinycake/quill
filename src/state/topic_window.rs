@@ -63,7 +63,12 @@ impl TopicHistory {
             }
             WindowEnd::Newest => {
                 let newest = doomed.iter().copied().max().unwrap_or(0);
-                self.latest_seen = self.latest_seen.max(newest);
+                // The newest dropped row is the newest message only when the
+                // window reached it, or an even newer one is known: after a
+                // jump (`latest_seen` 0, more to load) nobody knows.
+                if !self.has_newer() || self.latest_seen > 0 {
+                    self.latest_seen = self.latest_seen.max(newest);
+                }
                 self.newer = NewerEnd::More;
             }
         }

@@ -36,7 +36,7 @@ impl Session {
                 ThreadsPurpose::GetViewAround | ThreadsPurpose::GetThreadAround { .. },
             )) => {
                 if let Some(pending) = pending {
-                    self.fail_jump_request(pending.id);
+                    self.fail_view_around(pending);
                 }
             }
             Some(RequestPurpose::GetTopicHistory | RequestPurpose::GetTopicHistoryNewer) => {

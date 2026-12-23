@@ -286,6 +286,30 @@ impl Server {
             "total_count": topics.len(), "topics": topics}));
     }
 
+    /// TDLib's count and read position of a topic of the list.
+    pub(super) fn ingest_topic_read(&mut self, topic: i32, read: i64, unread: i32) {
+        let list = self
+            .driver
+            .session
+            .threads
+            .forum_topics
+            .get(&self.chat)
+            .cloned()
+            .unwrap_or_default();
+        assert!(list.iter().any(|t| t.forum_topic_id == topic));
+        self.driver
+            .session
+            .threads
+            .forum_topics
+            .update(self.chat, |topics| {
+                for held in topics.iter_mut().filter(|t| t.forum_topic_id == topic) {
+                    held.unread_count = unread;
+                    held.last_read_inbox_message_id = read;
+                    held.last_message_id = 1_099;
+                }
+            });
+    }
+
     /// The view shows `id` in its rows, ready to scroll to, in `topic`.
     fn assert_landed(&self, topic: Option<i32>, id: i64) {
         let session = &self.driver.session;
