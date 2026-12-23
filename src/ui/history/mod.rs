@@ -585,6 +585,8 @@ pub(in crate::ui) mod bubble_width;
 #[path = "demo_chat_tests.rs"]
 pub(in crate::ui) mod demo_chat;
 mod reaction_chip_row;
+mod reaction_copies_paint;
+mod reaction_custom_play;
 mod reaction_flight;
 mod row_parts;
 pub(in crate::ui) use row_parts::row_header;
@@ -614,10 +616,19 @@ mod reaction_chip_art;
 mod reaction_chip_tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
+mod reaction_copies_tests;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
 mod reaction_flight_tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 mod reaction_flight_window_tests;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod reaction_order_tests;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod reaction_photos_tests;
 mod reaction_stills;
 mod reaction_userpics;
 mod session_history_row;
