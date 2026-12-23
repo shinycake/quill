@@ -93,6 +93,8 @@ pub(crate) struct Forum {
     seq: AtomicU64,
     sink: Arc<dyn DiagnosticSink>,
     served: usize,
+    /// A request type the server does not answer.
+    silent: Option<&'static str>,
     dir: std::path::PathBuf,
 }
 
@@ -111,6 +113,14 @@ impl Forum {
     /// `as_topics` false: the forum is read as one list ("View as
     /// Messages").
     pub(crate) fn viewed(cx: &mut TestAppContext, as_topics: bool) -> Self {
+        Self::served_by(cx, as_topics, None)
+    }
+
+    pub(crate) fn served_by(
+        cx: &mut TestAppContext,
+        as_topics: bool,
+        silent: Option<&'static str>,
+    ) -> Self {
         cx.update(gpui_kit::init);
         cx.update(crate::ui::keybindings::bind_keys);
         let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
@@ -148,6 +158,7 @@ impl Forum {
             seq: AtomicU64::new(0),
             sink,
             served: 0,
+            silent,
             dir,
         };
         forum.app.update(&mut forum.vcx, |app, cx| {
@@ -214,7 +225,9 @@ impl Forum {
                 return;
             }
             for ask in sent.iter().skip(self.served) {
-                if let Some(mut answer) = answer(ask) {
+                if self.silent != ask["@type"].as_str()
+                    && let Some(mut answer) = answer(ask)
+                {
                     answer["@extra"] = ask["@extra"].clone();
                     self.take(answer);
                 }
@@ -384,6 +397,14 @@ fn gallery_go_to_message_opens_the_topic_from_the_topic_list(cx: &mut TestAppCon
     forum.open_forum();
     go_to_from_gallery(&mut forum, SharedMediaTab::Media, OLD_PHOTO);
     forum.assert_shows(PHOTOS, OLD_PHOTO);
+    // Issue 1689's first report holds here too: the old photo's file is
+    // asked for.
+    assert!(
+        forum
+            .sent()
+            .iter()
+            .any(|ask| ask["@type"] == "downloadFile" && ask["file_id"] == OLD_PHOTO)
+    );
 }
 
 #[gpui_kit::test]
@@ -638,4 +659,24 @@ fn a_chat_window_scrolls_to_the_message_in_its_topic(cx: &mut TestAppContext) {
     let row = row.expect("the window's rows hold the photo");
     let top = top.expect("the window drew its list");
     assert!((top..top + 12).contains(&row), "row {row}, top {top}");
+}
+
+/// Until TDLib answers, the pane says it is loading; a refusal offers Retry.
+#[gpui_kit::test]
+fn an_unanswered_topic_list_says_loading_not_no_topics(cx: &mut TestAppContext) {
+    let mut forum = Forum::served_by(cx, true, Some("getForumTopics"));
+    forum.open_forum();
+    assert!(forum.vcx.debug_bounds("forum-topics-loading").is_some());
+    assert!(forum.vcx.debug_bounds("forum-topics-empty").is_none());
+    let ask = forum
+        .sent()
+        .into_iter()
+        .rfind(|ask| ask["@type"] == "getForumTopics")
+        .expect("the list was asked");
+    forum.take(
+        json!({"@type": "error", "@extra": ask["@extra"], "code": 400,
+        "message": "CHANNEL_PRIVATE"}),
+    );
+    forum.serve();
+    assert!(forum.vcx.debug_bounds("forum-topics-failed").is_some());
 }
