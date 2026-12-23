@@ -809,6 +809,7 @@ fn active_notifications_from_a_previous_launch_can_be_cleared() {
 
 const REACTION_SETTINGS_ALL: &str = r#"{"@type":"updateReactionNotificationSettings","notification_settings":{"@type":"reactionNotificationSettings","message_reaction_source":{"@type":"reactionNotificationSourceAll"},"story_reaction_source":{"@type":"reactionNotificationSourceNone"},"poll_vote_source":{"@type":"reactionNotificationSourceNone"},"sound_id":"-1","show_preview":true}}"#;
 const REACTION_UPDATE: &str = r#"{"@type":"updateMessageUnreadReactions","chat_id":14,"message_id":7,"unread_reactions":[{"@type":"unreadReaction","type":{"@type":"reactionTypeEmoji","emoji":"❤"},"sender_id":{"@type":"messageSenderUser","user_id":31},"is_big":false}],"unread_reaction_count":COUNT}"#;
+const OWN_MESSAGE: &str = r#"{"@type":"updateNewMessage","message":{"id":7,"chat_id":14,"is_outgoing":true,"content":{"@type":"messageText","text":{"@type":"formattedText","text":"See you","entities":[]}}}}"#;
 const REACTOR: &str = r#"{"@type":"updateUser","user":{"id":31,"first_name":"Ada","last_name":"Lovelace","is_contact":false,"type":{"@type":"userTypeRegular"},"status":{"@type":"userStatusOffline","was_online":1}}}"#;
 
 fn reaction_update(count: u32) -> String {
@@ -821,6 +822,7 @@ fn a_new_reaction_notifies_when_the_setting_allows_it() {
     let seq = AtomicU64::new(0);
     apply_json(&mut session, &seq, &sink, GROUP_CHAT);
     apply_json(&mut session, &seq, &sink, REACTOR);
+    apply_json(&mut session, &seq, &sink, OWN_MESSAGE);
     session.app_active = false;
     // The default source is "none": the reaction badge updates silently.
     apply_json(&mut session, &seq, &sink, &reaction_update(1));
@@ -832,10 +834,7 @@ fn a_new_reaction_notifies_when_the_setting_allows_it() {
     let queued = &session.settings.pending_notifications;
     assert_eq!(queued.len(), 1);
     assert_eq!(queued[0].title, "Crew");
-    assert_eq!(
-        queued[0].body,
-        "Ada Lovelace reacted \u{2764} to your message"
-    );
+    assert_eq!(queued[0].body, "Ada Lovelace: \u{2764} to your \"See you\"");
 }
 
 #[test]
