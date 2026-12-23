@@ -2,6 +2,9 @@
 //! through the real window over a live driver whose `tdjson` only records.
 //! A small server answers what the app sends. Needs the `demo-capture`
 //! feature for gpui-kit's test support.
+#![cfg(test)]
+#![cfg(feature = "demo-capture")]
+
 use crate::ui::app::QuillApp;
 use crate::ui::shell::QuillShell;
 use gpui_kit::component::Root;

@@ -736,6 +736,4 @@ mod device_layer;
 mod device_qr;
 mod tdlib_parity_slice1_demo;
 
-#[cfg(test)]
-#[cfg(feature = "demo-capture")]
 mod topic_jump_tests;
