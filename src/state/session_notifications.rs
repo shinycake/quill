@@ -260,9 +260,14 @@ impl Session {
     /// notifications: drop what is still queued and ask the UI to
     /// withdraw anything already shown.
     pub(crate) fn clear_chat_notifications(&mut self, chat_id: ChatId) {
-        self.settings
-            .pending_notifications
-            .retain(|queued| queued.chat_id != chat_id);
+        let notices = &mut self.settings.reaction_notices;
+        self.settings.pending_notifications.retain(|queued| {
+            let keep = queued.chat_id != chat_id;
+            if let (false, Some(message_id)) = (keep, queued.reacted_message) {
+                notices.not_shown(chat_id, message_id);
+            }
+            keep
+        });
         self.settings.reaction_notices.clear_chat(chat_id);
         self.settings.notified.clear(chat_id);
     }

@@ -211,3 +211,92 @@ fn a_message_that_cannot_be_read_is_your_message() {
     );
     assert_eq!(rig.bodies(), ["Ada: \u{2764} to your message"]);
 }
+
+fn custom(id: i64) -> Value {
+    json!({"@type": "reactionTypeCustomEmoji", "custom_emoji_id": id.to_string()})
+}
+
+/// The poll loop's timed work, `seconds` from now.
+fn ticks_after(rig: &mut Rig, seconds: u64) {
+    let later = crate::clock::Instant::now() + std::time::Duration::from_secs(seconds);
+    let network = crate::net_watch::NetworkState {
+        epoch: 0,
+        available: true,
+    };
+    rig.driver.poll_ticks(TickScope::Background, later, network);
+}
+
+#[test]
+fn a_reaction_taken_back_while_its_notice_waits_is_not_announced() {
+    let mut rig = Rig::new(true);
+    rig.react(5, heart(), 1);
+    rig.react(5, heart(), 0);
+    rig.answer_message(5, text("hi"));
+    assert_eq!(rig.bodies(), Vec::<String>::new());
+}
+
+/// An answer that never comes, for this emoji or for another one, holds
+/// nothing back for long.
+#[test]
+fn a_lost_emoji_lookup_does_not_hold_the_notice() {
+    let mut rig = Rig::new(true);
+    rig.driver.lookup_custom_emoji(&[111]).expect("sent");
+    rig.react(5, custom(900), 1);
+    rig.answer_message(5, text("hi"));
+    let ask = rig.asked("getCustomEmojiStickers").expect("asked");
+    assert_eq!(
+        ask["custom_emoji_ids"],
+        json!(["900"]),
+        "its own lookup goes out beside the lost one"
+    );
+    assert_eq!(rig.bodies(), Vec::<String>::new(), "still waiting");
+    assert!(
+        rig.driver
+            .next_deadline(crate::clock::Instant::now(), 0)
+            .is_some(),
+        "the poll loop wakes for it"
+    );
+    ticks_after(&mut rig, 11);
+    assert_eq!(rig.bodies(), ["Ada: Reaction to your \"hi\""]);
+}
+
+#[test]
+fn a_spoiler_in_a_rich_message_stays_masked() {
+    let rich = json!({"@type": "messageRichMessage", "message": {"@type": "richMessage",
+    "is_full": true, "is_rtl": false, "blocks": [{"@type": "pageBlockParagraph",
+    "text": {"@type": "richTexts", "texts": [
+        {"@type": "richTextPlain", "text": "it was "},
+        {"@type": "richTextSpoiler", "text": {"@type": "richTextPlain", "text": "Bo"}}
+    ]}}]}});
+    let mut rig = Rig::new(true);
+    assert_eq!(
+        said(&mut rig, rich.clone()),
+        ["Ada: \u{2764} to your \"it was \u{259a}\u{259a}\""]
+    );
+    // An ordinary message notification, too.
+    rig.ingest(
+        json!({"@type": "updateNewMessage", "message": {"id": 1048576,
+        "chat_id": GROUP, "is_outgoing": false, "content": rich,
+        "sender_id": {"@type": "messageSenderUser", "user_id": ADA}}}),
+    );
+    let bodies = rig.bodies();
+    assert_eq!(bodies.len(), 1);
+    assert!(bodies[0].ends_with("it was \u{259a}\u{259a}"), "{bodies:?}");
+}
+
+/// A notice dropped before it was shown silences nothing.
+#[test]
+fn a_dropped_notice_leaves_the_next_one_to_show() {
+    let mut rig = Rig::new(true);
+    rig.react(5, heart(), 1);
+    // The person looks at the chat before the message arrives.
+    rig.driver.select_chat(crate::ids::ChatId(GROUP)).unwrap();
+    rig.driver.session.app_active = true;
+    rig.answer_message(5, text("hi"));
+    assert_eq!(rig.bodies(), Vec::<String>::new());
+    rig.driver.session.app_active = false;
+    rig.react(5, heart(), 0);
+    rig.react(5, heart(), 1);
+    rig.answer_message(5, text("hi"));
+    assert_eq!(rig.bodies().len(), 1);
+}

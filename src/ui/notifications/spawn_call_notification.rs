@@ -155,6 +155,7 @@ impl QuillApp {
         let account = self.notification_account(account);
         let key = (account, chat_id);
         self.delivery.reply_targets.remove(&key);
+        self.delivery.reaction_targets.remove(&key);
         // One still waiting for its photo never shows.
         self.delivery.preview_waits.remove(&key);
         let (account, chat_id) = key;

@@ -1,6 +1,7 @@
 //! What a reaction notification says was reacted to (Telegram Desktop
 //! `Manager::ComposeReactionNotification`, the `lng_reaction_*` phrases).
 use crate::lang::{keys, tr_with};
+use crate::rich::RichBlock;
 use crate::telegram::envelope::{MessageContent, PollType};
 use crate::text::{TextEntity, TextEntityKind};
 
@@ -43,9 +44,45 @@ fn masked(text: &str, entities: &[TextEntity]) -> String {
         .collect()
 }
 
+/// [`MessageContent::preview`] with what is under a spoiler masked: the OS
+/// keeps a notification on screen and in its history.
+pub fn masked_preview(content: &MessageContent) -> String {
+    let styled: Option<(&str, &[TextEntity])> = match content {
+        MessageContent::Text(text) => Some((&text.text, &text.entities)),
+        MessageContent::Photo(media) => Some((&media.caption, &media.caption_entities)),
+        MessageContent::Document(media) => Some((&media.caption, &media.caption_entities)),
+        MessageContent::Animation(media) => Some((&media.caption, &media.caption_entities)),
+        MessageContent::Video(media) => Some((&media.caption, &media.caption_entities)),
+        MessageContent::VoiceNote(media) => Some((&media.caption, &media.caption_entities)),
+        MessageContent::Audio(media) => Some((&media.caption, &media.caption_entities)),
+        // The block `preview` quotes: the first with any text.
+        MessageContent::RichMessage(rich) => rich
+            .blocks
+            .iter()
+            .find(|block| block.preview_text().is_some())
+            .and_then(|block| match block {
+                RichBlock::Paragraph { text, entities, .. }
+                | RichBlock::Heading { text, entities, .. } => {
+                    Some((text.as_str(), entities.as_slice()))
+                }
+                RichBlock::Collapsible {
+                    header,
+                    header_entities,
+                    ..
+                } => Some((header.as_str(), header_entities.as_slice())),
+                _ => None,
+            }),
+        _ => None,
+    };
+    match styled {
+        Some((text, entities)) if !text.is_empty() => masked(text, entities),
+        _ => content.preview(),
+    }
+}
+
 pub fn reacted_to(content: &MessageContent) -> ReactedTo {
     match content {
-        MessageContent::Text(text) => ReactedTo::Quoted(masked(&text.text, &text.entities)),
+        MessageContent::Text(_) => ReactedTo::Quoted(masked_preview(content)),
         MessageContent::Photo(_) => ReactedTo::Photo,
         MessageContent::Video(_) => ReactedTo::Video,
         MessageContent::VideoNote(_) => ReactedTo::VideoMessage,
@@ -65,7 +102,7 @@ pub fn reacted_to(content: &MessageContent) -> ReactedTo {
         MessageContent::Game(_) => ReactedTo::Game,
         MessageContent::Invoice(_) => ReactedTo::Invoice,
         MessageContent::Dice(_) | MessageContent::Checklist(_) | MessageContent::RichMessage(_) => {
-            ReactedTo::Quoted(content.preview())
+            ReactedTo::Quoted(masked_preview(content))
         }
         _ => ReactedTo::Message,
     }

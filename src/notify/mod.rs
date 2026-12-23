@@ -368,7 +368,8 @@ pub fn decide_notify(input: &NotifyInput) -> Option<OsNotification> {
     }
     let body = if input.view.shows_text() {
         let content = effective_content(&message.content, message.ephemeral.as_ref());
-        let preview = wallet_transfer_body(content, chat_id).unwrap_or_else(|| content.preview());
+        let preview = wallet_transfer_body(content, chat_id)
+            .unwrap_or_else(|| reacted::masked_preview(content));
         if preview.trim().is_empty() {
             GENERIC_BODY.to_string()
         } else {

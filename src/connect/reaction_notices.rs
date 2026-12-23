@@ -1,6 +1,7 @@
 //! Asks for what waiting reaction notifications name
 //! (`state::session_reaction_notices`).
 use super::*;
+use crate::clock::Instant;
 use crate::ids::{ChatId, MessageId};
 use crate::state::{MessagesPurpose, NoticeStage, RequestPurpose};
 use crate::telegram::envelope::ReactionType;
@@ -49,9 +50,20 @@ impl<S: JsonSender> ConnectDriver<S> {
             })
             .filter(|id| self.session.custom_emoji_needs_resolving(*id))
             .collect();
-        // One lookup at a time: the rest go on a later envelope.
-        let sent = self.lookup_custom_emoji(&emoji);
-        self.session.settle_reaction_notices();
-        sent.map(|_| ())
+        // Beside whatever other lookup is out: one whose answer is lost
+        // must not hold a notification back.
+        let sent = if emoji.is_empty() || self.custom_emoji_hold.is_some() {
+            Ok(())
+        } else {
+            self.send_custom_emoji_lookup(&emoji).map(|_| ())
+        };
+        self.session.settle_reaction_notices(Instant::now());
+        sent
+    }
+
+    /// The poll loop's turn: a notice that waited long enough for its
+    /// emoji shows without it.
+    pub(super) fn reaction_notice_tick(&mut self, now: Instant) -> bool {
+        self.session.settle_reaction_notices(now)
     }
 }

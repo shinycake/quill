@@ -967,3 +967,4 @@
 "lng_reaction_video" = "{reaction} to your video";
 "lng_reaction_video_message" = "{reaction} to your video message";
 "lng_reaction_voice_message" = "{reaction} to your voice message";
+"qll_prefs_reaction_without_emoji" = "Reaction";

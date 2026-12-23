@@ -1125,3 +1125,31 @@ fn effective_forum_topic_muted_forever_inherits_parent_and_scope() {
     assert!(session.effective_forum_topic_muted(ChatId(200), topic1));
     assert!(session.effective_forum_topic_muted_forever(ChatId(200), topic1));
 }
+
+/// Telegram Desktop `skipSentNotification` keeps the time of the
+/// notification it showed: a toggle every 50 minutes notifies again after
+/// the hour.
+#[test]
+fn the_hour_runs_from_the_notification_shown() {
+    let (mut session, sink) = session();
+    let seq = AtomicU64::new(0);
+    for json in [GROUP_CHAT, REACTOR, OWN_MESSAGE, REACTION_SETTINGS_ALL] {
+        apply_json(&mut session, &seq, &sink, json);
+    }
+    session.app_active = false;
+    let reaction = crate::telegram::envelope::UnreadReaction {
+        reaction_type: crate::telegram::envelope::ReactionType::emoji("\u{2764}"),
+        sender: Some(crate::telegram::envelope::MessageSender::User { user_id: 31 }),
+    };
+    let start = crate::clock::Instant::now();
+    let mut shown = Vec::new();
+    for minutes in [0, 50, 100, 150] {
+        let now = start + std::time::Duration::from_secs(minutes * 60);
+        session.queue_reaction_notification(ChatId(14), MessageId(7), &reaction, now);
+        if !session.settings.pending_notifications.is_empty() {
+            shown.push(minutes);
+            session.settings.pending_notifications.clear();
+        }
+    }
+    assert_eq!(shown, [0, 100]);
+}

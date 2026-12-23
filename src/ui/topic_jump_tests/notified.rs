@@ -68,3 +68,14 @@ fn a_reactions_notification_goes_to_the_message_in_the_chats_own_window(cx: &mut
     assert_eq!(topic, Some(PHOTOS));
     assert!(row && highlighted, "row {row}, highlighted {highlighted}");
 }
+
+/// Withdrawing the notification forgets where its click would go.
+#[gpui_kit::test]
+fn a_dismissed_notification_leaves_no_message_to_go_to(cx: &mut TestAppContext) {
+    let mut forum = notified(cx);
+    forum.update(|app, _, cx| {
+        assert!(!app.delivery.reaction_targets.is_empty());
+        app.dismiss_os_notification(FORUM, cx);
+        assert!(app.delivery.reaction_targets.is_empty());
+    });
+}

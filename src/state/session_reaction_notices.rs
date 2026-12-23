@@ -1,15 +1,20 @@
 //! Reaction notifications: one per message an hour (Telegram Desktop
 //! `kReactionNotificationEach`), naming what was reacted to. A notification
 //! waits for what it names: the message, when it is not loaded, and a custom
-//! emoji's plain character, which Telegram Desktop writes in its place.
+//! emoji's plain character, which Telegram Desktop writes in its place. A
+//! reaction taken back meanwhile is not announced, and an emoji that does
+//! not arrive is left out.
 use super::*;
 use crate::clock::Instant;
+use crate::lang::{keys, tr};
 use crate::notify::reacted::{ReactedTo, reacted_to, reaction_phrase};
 use crate::telegram::envelope::{ReactionType, UnreadReaction, effective_content};
 use std::collections::HashMap;
 use std::time::Duration;
 
 const ONCE_EACH: Duration = Duration::from_secs(60 * 60);
+/// How long a notice waits for its custom emoji.
+const EMOJI_WAIT: Duration = Duration::from_secs(10);
 
 /// What a waiting reaction notification still needs.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,8 +23,9 @@ pub enum NoticeStage {
     NeedsMessage,
     /// `getMessage` is out.
     FetchingMessage(RequestId),
-    /// What was reacted to is known; a custom emoji may still be on its way.
-    NeedsEmoji(ReactedTo),
+    /// What was reacted to is known; a custom emoji may still be on its
+    /// way, and is waited for till `until`.
+    NeedsEmoji { what: ReactedTo, until: Instant },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,13 +39,29 @@ pub struct ReactionNotice {
 #[derive(Debug, Clone, Default)]
 pub struct ReactionNotices {
     pub waiting: Vec<ReactionNotice>,
-    /// When each message was last notified about.
+    /// When each message's notification was last shown.
     told: HashMap<(i64, i64), Instant>,
 }
 
 impl ReactionNotices {
     pub(crate) fn clear_chat(&mut self, chat_id: ChatId) {
         self.waiting.retain(|notice| notice.chat_id != chat_id);
+    }
+
+    /// A notification of `message_id` was dropped before it was shown.
+    pub(crate) fn not_shown(&mut self, chat_id: ChatId, message_id: MessageId) {
+        self.told.remove(&(chat_id.0, message_id.0));
+    }
+
+    /// The next time a notice stops waiting for its emoji.
+    pub(crate) fn next_due(&self) -> Option<Instant> {
+        self.waiting
+            .iter()
+            .filter_map(|notice| match notice.stage {
+                NoticeStage::NeedsEmoji { until, .. } => Some(until),
+                _ => None,
+            })
+            .min()
     }
 }
 
@@ -107,19 +129,51 @@ impl Session {
         {
             return;
         }
-        let told = &mut self.settings.reaction_notices.told;
-        told.retain(|_, at| now.saturating_duration_since(*at) < ONCE_EACH);
-        if told.insert((chat_id.0, message_id.0), now).is_some() {
-            // Keep the first time: the hour runs from the notification.
+        let notices = &mut self.settings.reaction_notices;
+        notices
+            .told
+            .retain(|_, at| now.saturating_duration_since(*at) < ONCE_EACH);
+        if notices.told.contains_key(&(chat_id.0, message_id.0)) {
             return;
         }
-        self.settings.reaction_notices.waiting.push(ReactionNotice {
-            chat_id,
-            message_id,
-            reaction: reaction.clone(),
-            stage: NoticeStage::NeedsMessage,
+        match notices
+            .waiting
+            .iter_mut()
+            .find(|notice| notice.chat_id == chat_id && notice.message_id == message_id)
+        {
+            Some(waiting) => waiting.reaction = reaction.clone(),
+            None => notices.waiting.push(ReactionNotice {
+                chat_id,
+                message_id,
+                reaction: reaction.clone(),
+                stage: NoticeStage::NeedsMessage,
+            }),
+        }
+        self.settle_reaction_notices(now);
+    }
+
+    /// The message's unread reactions are now `unread`: a waiting notice
+    /// whose sender has none left is dropped, else it names what they have
+    /// now (Telegram Desktop `lookupUnreadReaction` as it shows one).
+    pub(crate) fn keep_unread_reaction_notices(
+        &mut self,
+        chat_id: ChatId,
+        message_id: MessageId,
+        unread: &[UnreadReaction],
+    ) {
+        self.settings.reaction_notices.waiting.retain_mut(|notice| {
+            if notice.chat_id != chat_id || notice.message_id != message_id {
+                return true;
+            }
+            let theirs = unread
+                .iter()
+                .rev()
+                .find(|held| held.sender == notice.reaction.sender);
+            if let Some(held) = theirs {
+                notice.reaction = held.clone();
+            }
+            theirs.is_some()
         });
-        self.settle_reaction_notices();
     }
 
     /// The text of the loaded message a notice is about.
@@ -140,8 +194,9 @@ impl Session {
                 if let Some(sticker) = emoji.custom_emoji_stickers.lookup(*custom_emoji_id) {
                     return Some(sticker.emoji.clone());
                 }
+                // Its own lookup only: not yet sent, or still out.
                 let waiting = !emoji.custom_lookups.attempted(*custom_emoji_id)
-                    || emoji.custom_emoji_lookup_in_flight();
+                    || emoji.custom_lookups.asking(*custom_emoji_id);
                 (!waiting).then(String::new)
             }
             ReactionType::Paid => Some("\u{2b50}".to_owned()),
@@ -149,51 +204,70 @@ impl Session {
         }
     }
 
-    /// Queue every waiting notice that has all it names.
-    pub(crate) fn settle_reaction_notices(&mut self) {
+    /// Queue every waiting notice that has, at `now`, all it will get.
+    /// Returns whether one was queued.
+    pub(crate) fn settle_reaction_notices(&mut self, now: Instant) -> bool {
+        let mut queued = false;
         for mut notice in std::mem::take(&mut self.settings.reaction_notices.waiting) {
             if notice.stage == NoticeStage::NeedsMessage
                 && let Some(what) = self.loaded_reacted_to(notice.chat_id, notice.message_id)
             {
-                notice.stage = NoticeStage::NeedsEmoji(what);
+                notice.stage = NoticeStage::NeedsEmoji {
+                    what,
+                    until: now + EMOJI_WAIT,
+                };
             }
-            let NoticeStage::NeedsEmoji(what) = &notice.stage else {
+            let NoticeStage::NeedsEmoji { what, until } = &notice.stage else {
                 self.settings.reaction_notices.waiting.push(notice);
                 continue;
             };
-            let Some(emoji) = self.reaction_character(&notice.reaction.reaction_type) else {
-                self.settings.reaction_notices.waiting.push(notice);
-                continue;
+            let emoji = match self.reaction_character(&notice.reaction.reaction_type) {
+                Some(emoji) => emoji,
+                None if now >= *until => String::new(),
+                None => {
+                    self.settings.reaction_notices.waiting.push(notice);
+                    continue;
+                }
             };
             let what = if self.settings.notify_view.shows_text() {
                 what.clone()
             } else {
                 ReactedTo::Message
             };
-            let phrase = if emoji.is_empty() {
-                String::new()
+            // With no character to write, the sentence still names what
+            // was reacted to.
+            let emoji = if emoji.is_empty() {
+                tr(keys::Q_PREFS_REACTION_WITHOUT_EMOJI)
             } else {
-                reaction_phrase(&emoji, &what)
+                emoji.as_str()
             };
-            if let Some(notification) = self.reaction_notification(
+            let phrase = reaction_phrase(emoji, &what);
+            let Some(notification) = self.reaction_notification(
                 notice.chat_id,
                 notice.message_id,
                 &notice.reaction,
                 &phrase,
-            ) {
-                // The reaction sound follows `reactionNotificationSettings`:
-                // 0 = silent, anything else the default tone.
-                let sound = (self.settings.inapp_sounds_enabled
-                    && !self.app_active
-                    && self
-                        .settings
-                        .reaction_notification_settings
-                        .as_ref()
-                        .is_some_and(|settings| settings.sound_id != 0))
-                .then_some(notify::NotificationSoundKind::Default);
-                self.queue_notification_with_sound(notification, sound, None);
-            }
+            ) else {
+                continue;
+            };
+            // The reaction sound follows `reactionNotificationSettings`:
+            // 0 = silent, anything else the default tone.
+            let sound = (self.settings.inapp_sounds_enabled
+                && !self.app_active
+                && self
+                    .settings
+                    .reaction_notification_settings
+                    .as_ref()
+                    .is_some_and(|settings| settings.sound_id != 0))
+            .then_some(notify::NotificationSoundKind::Default);
+            self.settings
+                .reaction_notices
+                .told
+                .insert((notice.chat_id.0, notice.message_id.0), now);
+            self.queue_notification_with_sound(notification, sound, None);
+            queued = true;
         }
+        queued
     }
 
     /// The `getMessage` a notice waited for answered, or failed (`None`:
@@ -209,11 +283,15 @@ impl Session {
                 message.ephemeral.as_ref(),
             ))
         });
+        let now = Instant::now();
         for notice in &mut self.settings.reaction_notices.waiting {
             if notice.stage == NoticeStage::FetchingMessage(request) {
-                notice.stage = NoticeStage::NeedsEmoji(what.clone());
+                notice.stage = NoticeStage::NeedsEmoji {
+                    what: what.clone(),
+                    until: now + EMOJI_WAIT,
+                };
             }
         }
-        self.settle_reaction_notices();
+        self.settle_reaction_notices(now);
     }
 }

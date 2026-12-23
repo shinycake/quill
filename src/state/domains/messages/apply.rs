@@ -150,8 +150,10 @@ impl Session {
                 chat_id,
                 message_id,
                 unread_reaction_count,
-                newest,
+                unread,
             } => {
+                self.keep_unread_reaction_notices(chat_id, message_id, &unread);
+                let newest = unread.into_iter().next_back();
                 if newest.is_some() {
                     self.reaction_unread(chat_id, message_id);
                 }
