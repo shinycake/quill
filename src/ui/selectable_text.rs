@@ -27,6 +27,10 @@ mod selection_start;
 use selection_record::{WindowSelected, with_selected};
 pub(super) use selection_start::selected_occurrence;
 
+mod copy_order;
+use copy_order::ORDER_BITS;
+pub(super) use copy_order::{CopyBreaks, message_order};
+
 /// Called with the index of the clicked range.
 type ClickHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
@@ -66,41 +70,6 @@ pub(super) const EMOJI_PLACEHOLDER: char = '\u{2003}';
 
 /// Edge of an inline custom emoji relative to its placeholder's width.
 const EMOJI_SCALE: f32 = 1.1;
-
-/// The low bits of a text's document order, under its message id: the piece
-/// of the message it is, and whether it is the caption.
-const ORDER_BITS: u32 = 12;
-
-/// The document order of the `piece`th text of the message `message`.
-pub(super) fn message_order(message: u64, piece: u64, is_caption: bool) -> u64 {
-    let piece = piece.min((1 << (ORDER_BITS - 1)) - 1);
-    message.saturating_mul(1 << ORDER_BITS) + piece * 2 + u64::from(is_caption)
-}
-
-/// The line breaks a copy of one piece of a message takes. The parts of a
-/// selection are joined with a break, so a piece gives up its own where a
-/// quote or code block follows or precedes it.
-#[derive(Clone, Copy, Default, PartialEq)]
-pub(super) struct CopyBreaks {
-    pub(super) strip_leading: bool,
-    pub(super) strip_trailing: bool,
-    /// Blank lines after this piece that no other piece will copy.
-    pub(super) after: usize,
-}
-
-impl CopyBreaks {
-    fn apply(self, copied: &mut String, from_start: bool, to_end: bool) {
-        if self.strip_leading && from_start && copied.starts_with('\n') {
-            copied.remove(0);
-        }
-        if to_end {
-            if self.strip_trailing && copied.ends_with('\n') {
-                copied.pop();
-            }
-            copied.extend(std::iter::repeat_n('\n', self.after));
-        }
-    }
-}
 
 /// A press that moved less than this is a click, not a selection drag.
 const CLICK_SLOP: f32 = 4.;
@@ -697,26 +666,7 @@ impl Element for SelectableRichText {
         let (map, breaks) = (self.source.take(), self.breaks);
         if map.is_some() || breaks != CopyBreaks::default() {
             let (text, ranges) = (self.text.clone(), projection.ranges().to_vec());
-            handle.copy_with(
-                move |_| {
-                    let mut copied: String = ranges
-                        .iter()
-                        .flatten()
-                        .filter_map(|range| match &map {
-                            Some(map) => map.source_of(&text, range.clone()),
-                            None => text.get(range.clone()).map(str::to_string),
-                        })
-                        .collect();
-                    let held = || ranges.iter().flatten().filter(|range| !range.is_empty());
-                    breaks.apply(
-                        &mut copied,
-                        held().any(|range| range.start == 0),
-                        held().any(|range| range.end == text.len()),
-                    );
-                    copied
-                },
-                cx,
-            );
+            handle.copy_with(move |_| breaks.copied(map.as_ref(), &text, &ranges), cx);
         }
         let picked = selected_fallbacks(&self.emoji, projection.ranges());
         with_selected(window, cx, |selected| {
