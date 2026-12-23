@@ -98,6 +98,12 @@ never released leaves one more copy of packages with the login values.
 `release-notes/` must stay out of the build: if the program ever compiles it
 in, ahead packages would miss it.
 
+## One call library build
+
+A release builds libquill_calls once for each target, inside the package
+workflow (`test_calls`), and that job runs the Rust tests on it before the
+upload. It finishes well before the Quill compile beside it.
+
 ## Release assets
 
 | Asset | What |

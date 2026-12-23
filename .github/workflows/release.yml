@@ -192,16 +192,9 @@ jobs:
             || echo "### Full build: the reuse check failed to run" >> "$GITHUB_STEP_SUMMARY"
 
   # Each package builds the call library it ships for its own targets
-  # (quill-calls.yml), so no platform waits on another's. The library's Rust
-  # tests run here beside the packages, and the release waits for them.
-  calls-tests:
-    name: calls-tests
-    needs: prepare
-    if: needs.prepare.outputs.reuse_run == ''
-    uses: ./.github/workflows/quill-calls.yml
-    with:
-      mode: test
-
+  # (quill-calls.yml), so no platform waits on another's. With test_calls the
+  # same job runs the library's Rust tests before it uploads it, so a package
+  # only ever takes a tested library.
   linux:
     name: linux
     needs: prepare
@@ -210,6 +203,7 @@ jobs:
     with:
       version: ${{ needs.prepare.outputs.version }}
       embed_credentials: ${{ needs.prepare.outputs.embed == 'true' }}
+      test_calls: true
     # TELEGRAM_API_ID/HASH live in the `build-credentials` environment.
     secrets: inherit
 
@@ -221,6 +215,7 @@ jobs:
     with:
       version: ${{ needs.prepare.outputs.version }}
       embed_credentials: ${{ needs.prepare.outputs.embed == 'true' }}
+      test_calls: true
     # TELEGRAM_API_ID/HASH live in the `build-credentials` environment.
     secrets: inherit
 
@@ -234,6 +229,7 @@ jobs:
     with:
       version: ${{ needs.prepare.outputs.version }}
       embed_credentials: ${{ needs.prepare.outputs.embed == 'true' }}
+      test_calls: true
       # An ahead run stops at the unsigned program and the native libraries; a
       # reusing run already holds them and only packages.
       build_only: ${{ needs.prepare.outputs.ahead == 'true' }}
@@ -450,10 +446,10 @@ jobs:
   # one, for which version and with which login setting.
   ahead-record:
     name: ahead-record
-    needs: [prepare, calls-tests, linux, windows, macos, sources, flatpak-build]
+    needs: [prepare, linux, windows, macos, sources, flatpak-build]
     if: >-
       !cancelled() && needs.prepare.outputs.ahead == 'true'
-      && needs.calls-tests.result == 'success' && needs.linux.result == 'success'
+      && needs.linux.result == 'success'
       && needs.windows.result == 'success' && needs.macos.result == 'success'
       && needs.sources.result == 'success' && needs.flatpak-build.result == 'success'
     runs-on: ubuntu-latest
@@ -474,18 +470,18 @@ jobs:
 
   release:
     name: assemble release
-    needs: [prepare, calls-tests, linux, windows, macos, sources, reuse-inputs, reuse-linux, reuse-windows]
+    needs: [prepare, linux, windows, macos, sources, reuse-inputs, reuse-linux, reuse-windows]
     # "skipped" counts only for the side reuse decided: the build jobs when an
     # ahead run is reused, the reuse jobs in a full build.
     if: >-
       !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.ahead != 'true'
       && needs.macos.result == 'success' && needs.reuse-inputs.result == 'success'
       && ((needs.prepare.outputs.reuse_run == ''
-      && needs.calls-tests.result == 'success' && needs.linux.result == 'success'
+      && needs.linux.result == 'success'
       && needs.windows.result == 'success' && needs.sources.result == 'success'
       && needs.reuse-linux.result == 'skipped' && needs.reuse-windows.result == 'skipped')
       || (needs.prepare.outputs.reuse_run != ''
-      && needs.calls-tests.result == 'skipped' && needs.linux.result == 'skipped'
+      && needs.linux.result == 'skipped'
       && needs.windows.result == 'skipped' && needs.sources.result == 'skipped'
       && needs.reuse-linux.result == 'success' && needs.reuse-windows.result == 'success'))
     runs-on: ubuntu-latest

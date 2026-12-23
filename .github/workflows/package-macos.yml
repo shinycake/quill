@@ -21,6 +21,10 @@ on:
         description: 'Compile the Telegram api_id/api_hash secrets into the binary'
         type: boolean
         default: false
+      test_calls:
+        description: 'Run the call library''s Rust tests on the library this package ships'
+        type: boolean
+        default: false
       build_only:
         description: 'Stop before packaging: no signing, no `release` environment (release.yml ahead runs)'
         type: boolean
@@ -65,7 +69,7 @@ jobs:
     uses: ./.github/workflows/quill-calls.yml
     with:
       targets: macos-arm64
-      mode: build
+      mode: ${{ inputs.test_calls && 'test-and-build' || 'build' }}
 
   macos-build:
     name: macos-build
