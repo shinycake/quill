@@ -79,7 +79,10 @@ fn focused(
 }
 
 /// The chat in a window of its own.
-pub(super) fn open_chat_window(app: &Entity<QuillApp>, main: &mut VisualTestContext) -> VisualTestContext {
+pub(super) fn open_chat_window(
+    app: &Entity<QuillApp>,
+    main: &mut VisualTestContext,
+) -> VisualTestContext {
     // The tall messages under the chips would push them off the small window.
     only(app, main, &[COUNTS.0]);
     let main_window = main.update(|window, _| window.window_handle());

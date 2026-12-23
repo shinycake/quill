@@ -188,8 +188,6 @@ pub(crate) struct HistoryUi {
     /// message, elsewhere on the row the whole album (`album_select`).
     pub(super) tile_hits: super::album_select::TileHits,
     pub(super) row_hover: super::history::RowHover,
-    /// The reaction button on the hovered message.
-    pub(super) hover_reaction: super::hover_reaction::HoverReaction,
     /// The list's window bounds at the last paint, whole and less what
     /// floats over it (drag selection autoscrolls when the pointer leaves
     /// the whole; reads and landings use what a reader sees).
@@ -318,7 +316,6 @@ impl HistoryUi {
             hit_rows: Default::default(),
             tile_hits: Default::default(),
             row_hover: Default::default(),
-            hover_reaction: Default::default(),
             viewport: Default::default(),
             insets_laid: std::cell::Cell::new(super::chrome::frame::HistoryInsets::ZERO),
             palette: Default::default(),

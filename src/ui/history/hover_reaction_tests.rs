@@ -105,7 +105,10 @@ fn a_click_on_the_button_gives_the_quick_reaction(cx: &mut TestAppContext) {
     vcx.simulate_click(at, Modifiers::default());
     settle(&app, &mut vcx);
     assert!(chosen(&app, &vcx, "👍"));
-    assert!(bounds(&mut vcx, "reaction-flight").is_some(), "and it flies");
+    assert!(
+        bounds(&mut vcx, "reaction-flight").is_some(),
+        "and it flies"
+    );
     advance(&app, &mut vcx, 400);
     assert!(button(&mut vcx).is_none(), "gone after the pick");
 }
@@ -254,11 +257,7 @@ fn an_open_menu_takes_the_button_away(cx: &mut TestAppContext) {
     seed(&app, &mut vcx);
     let shown = show_button(&app, &mut vcx);
     let at = on_message(&mut vcx);
-    vcx.simulate_mouse_down(
-        at,
-        gpui_kit::MouseButton::Right,
-        Modifiers::default(),
-    );
+    vcx.simulate_mouse_down(at, gpui_kit::MouseButton::Right, Modifiers::default());
     settle(&app, &mut vcx);
     app.read_with(&vcx, |app, _| assert!(app.message_ui.menu.is_open()));
     assert!(button(&mut vcx).is_none(), "{shown:?}");
@@ -274,4 +273,42 @@ fn the_button_works_in_a_chat_window(cx: &mut TestAppContext) {
     vcx.simulate_click(at, Modifiers::default());
     settle(&app, &mut vcx);
     assert!(chosen(&app, &vcx, "👍"));
+}
+
+/// In Saved Messages the reactions are tags, in their own order
+/// (`LookupPossibleReactions`): the quick reaction is not moved to the front.
+#[gpui_kit::test]
+fn saved_messages_tags_keep_their_order(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    seed(&app, &mut vcx);
+    app.update(&mut vcx, |app, cx| {
+        if let Some(session) = app.demo_session.as_mut() {
+            session.my_user_id = Some(CHAT.0);
+        }
+        cx.notify();
+    });
+    settle(&app, &mut vcx);
+    let at = show_button(&app, &mut vcx).center();
+    move_to(&mut vcx, at);
+    vcx.simulate_click(at, Modifiers::default());
+    settle(&app, &mut vcx);
+    assert!(!chosen(&app, &vcx, "👍"), "not the quick reaction");
+    // The first offered is ❤, chosen already on this message.
+    assert!(!chosen(&app, &vcx, "❤"));
+}
+
+#[gpui_kit::test]
+fn a_chat_windows_button_goes_when_the_setting_does(cx: &mut TestAppContext) {
+    let (app, mut main) = open(cx);
+    let mut vcx = super::reaction_strip_tests::open_chat_window(&app, &mut main);
+    seed(&app, &mut vcx);
+    show_button(&app, &mut vcx);
+    app.update(&mut vcx, |app, cx| {
+        if let Some(session) = app.demo_session.as_mut() {
+            session.settings.media_prefs.corner_reaction = false;
+        }
+        cx.notify();
+    });
+    settle(&app, &mut vcx);
+    assert!(button(&mut vcx).is_none());
 }

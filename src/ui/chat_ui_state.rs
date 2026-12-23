@@ -232,6 +232,8 @@ pub(crate) struct ChatUi {
     /// The address tooltip of the link under the pointer. It goes with the
     /// chat: another chat under a resting pointer shows none.
     pub(super) link_tooltip: Option<super::entity_links::LinkTooltip>,
+    /// The reaction button on the hovered message.
+    pub(super) hover_reaction: super::hover_reaction::HoverReaction,
     /// A topic menu action whose note waits for its answer. It goes with
     /// the chat, so another chat never shows it.
     pub(super) topic_action: super::forum_extras::TopicAction,

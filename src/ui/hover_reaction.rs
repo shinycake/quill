@@ -11,9 +11,11 @@ use super::app::QuillApp;
 use super::menu_surface::MenuSurface;
 use super::reaction_strip::StripState;
 use super::vanish::painted_now;
+use gpui_kit::component::ActiveTheme;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use quill::clock::Instant;
-use quill::ids::{ChatMessage, MessageId};
+use quill::ids::{ChatId, ChatMessage, MessageId};
 use quill::lang::{keys, tr, tr_with};
 use quill::state::ReactionChoice;
 use std::cell::Cell;
@@ -44,6 +46,8 @@ const EXPANDED_SKIP: f32 = 2.;
 const NEAR: f32 = 10.;
 /// Half the button with its shadow: its center stays that far inside.
 const MIN_SKIP: f32 = 22.;
+/// `reactionGradientSize`: the fade over an end with more beyond it.
+const FADE: f32 = 24.;
 /// The scale of a button the pointer is not near.
 const SMALL: f32 = 2. / 3.;
 
@@ -202,25 +206,37 @@ impl HoverButton {
 
 /// The window's pointer, for the button: registered by each paint of the
 /// history.
-pub(super) fn listen(app: WeakEntity<QuillApp>, window: &mut Window, cx: &mut App) {
+pub(super) fn listen(
+    app: WeakEntity<QuillApp>,
+    window_chat: Option<ChatId>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let moved = app.clone();
     window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
         if phase.bubble() {
             let held = event.pressed_button.is_some();
             let _ = moved.update(cx, |this, cx| {
-                this.hover_reaction_pointer(event.position, held, cx);
+                this.in_window_scope(window_chat, cx, |this, cx| {
+                    this.hover_reaction_pointer(event.position, held, cx);
+                });
             });
         }
     });
     let left = app.clone();
     window.on_mouse_event(move |_: &MouseExitEvent, phase, _, cx| {
         if phase.bubble() {
-            let _ = left.update(cx, |this, cx| this.hover_reaction_away(cx));
+            let _ = left.update(cx, |this, cx| {
+                this.in_window_scope(window_chat, cx, |this, cx| this.hover_reaction_away(cx));
+            });
         }
     });
     // The bubbles just painted may have moved under the button.
+    // screen-scope: follows whatever history this window has just painted.
     cx.defer(move |cx| {
-        let _ = app.update(cx, |this, cx| this.hover_reaction_follow(cx));
+        let _ = app.update(cx, |this, cx| {
+            this.in_window_scope(window_chat, cx, |this, cx| this.hover_reaction_follow(cx));
+        });
     });
 }
 
@@ -228,7 +244,9 @@ impl QuillApp {
     /// The message a button on the row `first` reacts to, and the id its
     /// bubble is painted under. `None`: that row gets no button.
     fn hover_reaction_message(&self, first: MessageId) -> Option<(ChatMessage, ChatMessage)> {
-        let chat = self.viewed_chat()?;
+        // The row's own chat: a thread's messages need not be of the chat
+        // viewed.
+        let chat = self.hover_reaction_chat(first)?;
         let session = self.session()?;
         if !session.settings.media_prefs.corner_reaction
             || self.selecting_in(chat)
@@ -256,6 +274,26 @@ impl QuillApp {
             ChatMessage::new(chat, target.id),
             ChatMessage::new(chat, bubble),
         ))
+    }
+
+    /// The chat of the row `first` of this window's history.
+    fn hover_reaction_chat(&self, first: MessageId) -> Option<ChatId> {
+        self.history
+            .rows
+            .iter()
+            .find(|row| row.first_id() == Some(first))?
+            .messages()
+            .first()
+            .map(|message| message.chat_id)
+    }
+
+    /// Whether this window's history still holds the button's message.
+    fn hover_reaction_listed(&self, at: ChatMessage) -> bool {
+        self.history.rows.iter().any(|row| {
+            row.messages()
+                .iter()
+                .any(|m| m.chat_id == at.chat && m.id == at.message)
+        })
     }
 
     /// What the button offers, the quick reaction first
@@ -315,7 +353,7 @@ impl QuillApp {
     ) {
         let now = cx.background_executor().now();
         // On the button, or close enough to keep it.
-        let (over, near) = match &self.history.hover_reaction {
+        let (over, near) = match &self.chat_ui.hover_reaction {
             HoverReaction::Shown(button) => {
                 let count = self.hover_reaction_items(button.target).len();
                 let area = self
@@ -351,11 +389,11 @@ impl QuillApp {
                 bounds.contains(&at).then_some((bubble, bounds))
             });
         let open_due = matches!(
-            &self.history.hover_reaction,
+            &self.chat_ui.hover_reaction,
             HoverReaction::Shown(button) if matches!(button.shape, Shape::Collapsed | Shape::Closing { .. })
         ) && over;
         let due = open_due.then(|| self.hover_reaction_open_later(cx));
-        let other = match &mut self.history.hover_reaction {
+        let other = match &mut self.chat_ui.hover_reaction {
             HoverReaction::Shown(button) => {
                 let same = on_message.is_some_and(|(bubble, _)| bubble == button.bubble);
                 if near || same {
@@ -395,8 +433,8 @@ impl QuillApp {
             self.hover_reaction_hide(cx);
         }
         let Some((bubble, _)) = on_message else {
-            if matches!(self.history.hover_reaction, HoverReaction::Resting { .. }) {
-                self.history.hover_reaction = HoverReaction::Idle;
+            if matches!(self.chat_ui.hover_reaction, HoverReaction::Resting { .. }) {
+                self.chat_ui.hover_reaction = HoverReaction::Idle;
             }
             return;
         };
@@ -404,7 +442,7 @@ impl QuillApp {
             bubble: resting,
             pointer,
             ..
-        } = &self.history.hover_reaction
+        } = &self.chat_ui.hover_reaction
             && *resting == bubble
             && *pointer == at
         {
@@ -415,11 +453,11 @@ impl QuillApp {
             cx.background_executor().timer(SHOW_DELAY).await;
             let _ = app.update(cx, |this, cx| this.hover_reaction_show(cx));
         });
-        let fading = std::mem::take(&mut self.history.hover_reaction);
-        self.history.hover_reaction = match fading {
+        let fading = std::mem::take(&mut self.chat_ui.hover_reaction);
+        self.chat_ui.hover_reaction = match fading {
             // The one fading out is gone as the next starts.
             HoverReaction::Leaving { button, .. } => {
-                self.hover_reaction_forget(button.target);
+                self.hover_reaction_forget(button.target, cx);
                 HoverReaction::Resting {
                     bubble,
                     pointer: at,
@@ -439,7 +477,7 @@ impl QuillApp {
             cx.background_executor().timer(EXPAND_DELAY).await;
             let _ = app.update(cx, |this, cx| {
                 let now = cx.background_executor().now();
-                if let HoverReaction::Shown(button) = &mut this.history.hover_reaction
+                if let HoverReaction::Shown(button) = &mut this.chat_ui.hover_reaction
                     && matches!(button.shape, Shape::Opening { .. })
                 {
                     button.shape = Shape::Open { since: now };
@@ -451,7 +489,7 @@ impl QuillApp {
 
     /// The pointer rested: show the button and ask what it offers.
     fn hover_reaction_show(&mut self, cx: &mut Context<Self>) {
-        let HoverReaction::Resting { bubble, .. } = &self.history.hover_reaction else {
+        let HoverReaction::Resting { bubble, .. } = &self.chat_ui.hover_reaction else {
             return;
         };
         let bubble = *bubble;
@@ -461,7 +499,7 @@ impl QuillApp {
             .filter(|(_, found)| *found == bubble)
             .and_then(|(target, _)| Some((target, painted_now(bubble)?.1?)));
         let Some((target, at)) = found else {
-            self.history.hover_reaction = HoverReaction::Idle;
+            self.chat_ui.hover_reaction = HoverReaction::Idle;
             return;
         };
         if let Some(live) = self.live.as_mut() {
@@ -469,7 +507,7 @@ impl QuillApp {
                 .driver
                 .fetch_message_reactions(target.chat, target.message);
         }
-        self.history.hover_reaction = HoverReaction::Shown(Box::new(HoverButton {
+        self.chat_ui.hover_reaction = HoverReaction::Shown(Box::new(HoverButton {
             target,
             bubble,
             at,
@@ -485,9 +523,9 @@ impl QuillApp {
 
     /// The pointer left the button and its message: gone after a moment.
     fn hover_reaction_away(&mut self, cx: &mut Context<Self>) {
-        match &self.history.hover_reaction {
+        match &self.chat_ui.hover_reaction {
             HoverReaction::Resting { .. } => {
-                self.history.hover_reaction = HoverReaction::Idle;
+                self.chat_ui.hover_reaction = HoverReaction::Idle;
                 return;
             }
             HoverReaction::Shown(button) if button.leave.is_none() => {}
@@ -497,7 +535,7 @@ impl QuillApp {
             cx.background_executor().timer(HIDE_DELAY).await;
             let _ = app.update(cx, |this, cx| this.hover_reaction_hide(cx));
         });
-        if let HoverReaction::Shown(button) = &mut self.history.hover_reaction {
+        if let HoverReaction::Shown(button) = &mut self.chat_ui.hover_reaction {
             button.leave = Some(leave);
         }
     }
@@ -505,39 +543,42 @@ impl QuillApp {
     /// Start fading out (or drop a wait).
     pub(super) fn hover_reaction_hide(&mut self, cx: &mut Context<Self>) {
         let since = cx.background_executor().now();
-        match std::mem::take(&mut self.history.hover_reaction) {
+        match std::mem::take(&mut self.chat_ui.hover_reaction) {
             HoverReaction::Shown(mut button) => {
                 button.leave = None;
                 if matches!(button.shape, Shape::Opening { .. }) {
                     button.shape = Shape::Collapsed;
                 }
-                self.history.hover_reaction = HoverReaction::Leaving { button, since };
+                self.chat_ui.hover_reaction = HoverReaction::Leaving { button, since };
                 cx.notify();
             }
-            leaving @ HoverReaction::Leaving { .. } => self.history.hover_reaction = leaving,
+            leaving @ HoverReaction::Leaving { .. } => self.chat_ui.hover_reaction = leaving,
             HoverReaction::Resting { .. } | HoverReaction::Idle => {}
         }
     }
 
     /// Drop the button now.
     fn hover_reaction_drop(&mut self, cx: &mut Context<Self>) {
-        match std::mem::take(&mut self.history.hover_reaction) {
+        match std::mem::take(&mut self.chat_ui.hover_reaction) {
             HoverReaction::Shown(button) | HoverReaction::Leaving { button, .. } => {
-                self.hover_reaction_forget(button.target);
+                self.hover_reaction_forget(button.target, cx);
                 cx.notify();
             }
             HoverReaction::Resting { .. } | HoverReaction::Idle => {}
         }
     }
 
-    /// The options the button asked for go with it, unless the menu that
-    /// is open now reads them.
-    fn hover_reaction_forget(&mut self, at: ChatMessage) {
-        let menu = self
-            .message_ui
-            .menu
-            .at()
-            .is_some_and(|menu| menu.chat_id == at.chat && menu.message_id == at.message);
+    /// The options the button asked for go with it, unless a menu open now,
+    /// in any window, reads them.
+    fn hover_reaction_forget(&mut self, at: ChatMessage, cx: &mut Context<Self>) {
+        let mut menu = false;
+        self.in_every_window(cx, |app, _| {
+            menu |= app
+                .message_ui
+                .menu
+                .at()
+                .is_some_and(|menu| menu.chat_id == at.chat && menu.message_id == at.message);
+        });
         // A demo's options are seeded once; only a driver can ask again.
         if !menu && self.live.is_some() {
             self.forget_message_reactions(at.chat, at.message);
@@ -547,10 +588,10 @@ impl QuillApp {
     /// The history painted: keep the button on its bubble, or drop it with
     /// the message (another chat, scrolled away, a menu, the setting off).
     fn hover_reaction_follow(&mut self, cx: &mut Context<Self>) {
-        let HoverReaction::Shown(button) = &self.history.hover_reaction else {
+        let HoverReaction::Shown(button) = &self.chat_ui.hover_reaction else {
             return;
         };
-        let gone = self.viewed_chat() != Some(button.target.chat)
+        let gone = !self.hover_reaction_listed(button.target)
             || self.message_ui.menu.is_open()
             || self.selecting_in(button.target.chat)
             || !self
@@ -560,7 +601,7 @@ impl QuillApp {
         match at.filter(|_| !gone) {
             None => self.hover_reaction_drop(cx),
             Some(at) => {
-                if let HoverReaction::Shown(button) = &mut self.history.hover_reaction
+                if let HoverReaction::Shown(button) = &mut self.chat_ui.hover_reaction
                     && button.at != at
                 {
                     button.at = at;
@@ -588,7 +629,7 @@ impl QuillApp {
     }
 
     fn hover_reaction_wheel(&mut self, delta: f32, max: f32, cx: &mut Context<Self>) {
-        if let HoverReaction::Shown(button) = &mut self.history.hover_reaction
+        if let HoverReaction::Shown(button) = &mut self.chat_ui.hover_reaction
             && matches!(button.shape, Shape::Open { .. })
         {
             let toward = if delta > 0. { 1. } else { -1. };
@@ -601,12 +642,12 @@ impl QuillApp {
 
     /// The button over the window, when this window has one.
     pub(super) fn hover_reaction_layer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (button, leaving) = match &self.history.hover_reaction {
+        let (button, leaving) = match &self.chat_ui.hover_reaction {
             HoverReaction::Shown(button) => (button, None),
             HoverReaction::Leaving { button, since } => (button, Some(*since)),
             HoverReaction::Idle | HoverReaction::Resting { .. } => return None,
         };
-        if self.viewed_chat() != Some(button.target.chat) || self.message_ui.menu.is_open() {
+        if !self.hover_reaction_listed(button.target) || self.message_ui.menu.is_open() {
             return None;
         }
         let items = self.hover_reaction_items(button.target);
@@ -648,7 +689,7 @@ impl QuillApp {
             let window = self.windows.scope;
             self.defer_screen(cx, move |this, cx| {
                 this.in_window_scope(window, cx, |this, cx| {
-                    if matches!(this.history.hover_reaction, HoverReaction::Leaving { .. }) {
+                    if matches!(this.chat_ui.hover_reaction, HoverReaction::Leaving { .. }) {
                         this.hover_reaction_drop(cx);
                     }
                 });
@@ -790,6 +831,33 @@ impl QuillApp {
                     }));
             }
             column = column.child(cell);
+        }
+        // `paintInnerGradients`: over each end the column goes on past.
+        if open > 0. {
+            let fill = cx.theme().popover;
+            let (near, far) = (scroll > 0., scroll < geometry.max_scroll());
+            for (shown, top) in [(far, geometry.up), (near, !geometry.up)] {
+                if !shown {
+                    continue;
+                }
+                // Opaque at the box's edge: 180deg runs top to bottom.
+                let angle = if top { 180. } else { 0. };
+                let fade = linear_gradient(
+                    angle,
+                    linear_color_stop(fill.opacity(open), 0.),
+                    linear_color_stop(fill.opacity(0.), 1.),
+                );
+                column = column.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .w(bounds.size.width)
+                        .h(px(FADE.min(height)))
+                        .when(top, |this| this.top_0())
+                        .when(!top, |this| this.bottom_0())
+                        .bg(fade),
+                );
+            }
         }
         Some(
             anchored()

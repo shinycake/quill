@@ -631,7 +631,12 @@ impl QuillApp {
                     |_, _, _| {},
                     move |bounds, _, window, cx| {
                         row_hover.rows_painted(window, cx);
-                        super::super::hover_reaction::listen(hover_app.clone(), window, cx);
+                        super::super::hover_reaction::listen(
+                            hover_app.clone(),
+                            window_chat,
+                            window,
+                            cx,
+                        );
                         // Take the rows out so no guard is held across the
                         // calls below; a re-entrant borrow skips one frame.
                         let Ok(mut slot) = probe.try_borrow_mut() else {
