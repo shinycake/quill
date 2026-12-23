@@ -327,3 +327,59 @@ fn opening_shared_media_on_photos_or_videos_uses_the_strict_filter() {
     drop(driver);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// The Stories tab continues from the last story of the last page, a pinned
+/// old one among them or not, and an empty page ends it even when the total
+/// stays higher (tdesktop `Stories::albumIdsLoadMore`).
+#[test]
+fn a_stories_tab_pages_from_its_last_story_and_ends_on_an_empty_page() {
+    let (dir, prepared) = prepared_tmp(&MemorySecretStore::new());
+    let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
+    let recorder = Arc::new(RecordingSender::new());
+    let seq = AtomicU64::new(0);
+    let mut driver = ready_driver(&recorder, prepared, &sink, &seq);
+    let chat = r#"{"@type":"updateNewChat","chat":{"id":7,"title":"Ada","type":{"@type":"chatTypePrivate","user_id":31},"unread_count":0}}"#;
+    driver
+        .ingest(copy_and_parse(chat, &seq, &sink).unwrap())
+        .unwrap();
+    driver.session.open = crate::state::OpenView::of(Some(ChatId(7)));
+    driver.open_shared_media().unwrap();
+    let pages = || {
+        recorder
+            .sent
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
+            .filter(|ask| ask["@type"] == "getChatPostedToChatPageStories")
+            .collect::<Vec<_>>()
+    };
+    let answer = |driver: &mut ConnectDriver<Arc<RecordingSender>>, ids: &[i32]| {
+        let stories: Vec<serde_json::Value> = ids
+            .iter()
+            .map(|id| {
+                serde_json::json!({"@type": "story", "id": id, "poster_chat_id": 7,
+                    "date": 1_790_000_000, "content": {"@type": "storyContentUnsupported"}})
+            })
+            .collect();
+        let ask = pages().pop().expect("a page was asked");
+        let page = serde_json::json!({"@type": "stories", "@extra": ask["@extra"],
+            "total_count": 100, "stories": stories, "pinned_story_ids": [3]});
+        driver
+            .ingest(copy_and_parse(&page.to_string(), &seq, &sink).unwrap())
+            .unwrap();
+    };
+    // Story 3 is pinned, so it leads the first page.
+    answer(&mut driver, &[3, 90, 89]);
+    driver
+        .fetch_more_shared_media(SharedMediaTab::Stories)
+        .unwrap();
+    assert_eq!(pages().pop().unwrap()["from_story_id"], 89);
+    answer(&mut driver, &[]);
+    let asked = pages().len();
+    driver
+        .fetch_more_shared_media(SharedMediaTab::Stories)
+        .unwrap();
+    assert_eq!(pages().len(), asked, "the empty page ended the list");
+    let _ = std::fs::remove_dir_all(dir);
+}

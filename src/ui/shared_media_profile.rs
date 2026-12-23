@@ -12,6 +12,7 @@ use super::scroll_load::watch_scroll;
 use super::shared_media_grid_state::PageKey;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::assets::IconName;
+use gpui_kit::base::{A11yDisabledExt, Scrollbar, ScrollbarAxis};
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
@@ -24,6 +25,7 @@ use quill::state::{
     track_name,
 };
 use quill::telegram::envelope::{ChatKind, MessageSender};
+use std::rc::Rc;
 
 /// Tile side in the Stories and Gifts grids (three per row in the panel).
 const TILE: f32 = 96.;
@@ -165,15 +167,14 @@ impl QuillApp {
         let chat = session.media.shared_media.chat_id();
         // The tiles are the scroll container's own children, so the upkeep
         // can read where each one is.
+        let scroll = self
+            .shared_media_grid
+            .list_scroll(tab, PageKey::of(chat, state));
         let mut body = div()
             .id(("shared-media-items", tab.index() as u64))
             .flex_1()
             .overflow_y_scroll()
-            .when_some(
-                self.shared_media_grid
-                    .list_scroll(tab, PageKey::of(chat, state)),
-                |body, scroll| body.track_scroll(scroll),
-            )
+            .when_some(scroll, |body, scroll| body.track_scroll(scroll))
             .flex()
             .flex_wrap()
             .content_start()
@@ -185,21 +186,33 @@ impl QuillApp {
             let tile = self
                 .shared_media_tile(tab, index, item, &roots, cx)
                 .id(("shared-media-tile", index as u64))
+                .debug_selector(move || format!("shared-media-profile-tile-{index}"))
                 .role(gpui_kit::Role::Button)
                 .aria_label(item.label.clone())
                 .tab_index(0)
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.activate_shared_media_item(action, MessageId(0), cx);
-                }));
+                }))
+                // Tells the list where it is, so Tab scrolls to it.
+                .a11y_disabled(false);
             body = body.child(tile);
         }
-        body.children(
-            self.shared_media_last_row(tab, cx)
-                .map(|row| div().w_full().child(row)),
-        )
-        .on_scroll(watch_scroll(cx, Self::shared_media_upkeep))
-        .into_any_element()
+        let body = body
+            .children(
+                self.shared_media_last_row(tab, cx)
+                    .map(|row| div().w_full().child(row)),
+            )
+            .on_scroll(watch_scroll(cx, Self::shared_media_upkeep));
+        match scroll {
+            Some(scroll) => Scrollbar::bind_scroll_parent(
+                body,
+                Rc::new(scroll.clone()),
+                ScrollbarAxis::Vertical,
+            )
+            .into_any_element(),
+            None => body.into_any_element(),
+        }
     }
 
     fn shared_media_tile(

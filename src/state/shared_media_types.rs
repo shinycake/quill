@@ -345,7 +345,8 @@ pub struct SharedMediaTabState {
     /// Local day number the list starts at after a calendar jump; `None`
     /// for the newest media.
     pub anchor_day: Option<i64>,
-    /// `receivedGifts.next_offset` of the Gifts tab; empty at the end.
+    /// `receivedGifts.next_offset` of the Gifts tab, or the last story of the
+    /// Stories tab's last page; empty at the end.
     pub next_offset: String,
     /// A profile tab (Stories, Gifts, Playlist) has more pages.
     pub has_more: bool,

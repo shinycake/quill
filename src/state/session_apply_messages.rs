@@ -232,7 +232,7 @@ impl Session {
                     self.clear_story_page_op(pending);
                     // The shared-media gallery's Stories tab lists the same
                     // chat-page stories.
-                    self.apply_profile_stories(chat_id, request, total_count);
+                    self.apply_profile_stories(chat_id, request, &ids, total_count);
                 }
             }
             _ => {}

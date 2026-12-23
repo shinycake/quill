@@ -558,6 +558,7 @@ impl Session {
         &mut self,
         chat_id: ChatId,
         request: RequestId,
+        page: &[i32],
         total_count: i32,
     ) {
         let ids = self
@@ -578,13 +579,21 @@ impl Session {
             })
             .collect();
         self.want_profile_thumbs(thumbs);
-        let has_more = (items.len() as i32) < total_count;
+        // tdesktop `Stories::albumIdsLoadMore`: the next page continues
+        // from the last story of this one, and an empty page ends the list.
+        // The total can stay above what TDLib still returns.
+        let next = page.last().map(i32::to_string);
+        let tab = SharedMediaTab::Stories;
+        let state = self.media.shared_media.tab_at(tab);
+        let older = state.is_some_and(|state| state.more_page_waits_for(request));
+        let cursor = state.map(|state| state.next_offset.as_str());
+        let has_more = next.is_some() && !(older && next.as_deref() == cursor);
         self.set_profile_count(chat_id, COUNT_KEY_STORIES, total_count);
         // Only the gallery's own request fills the tab: a page the stories
         // page asked for is not the request the tab waits for.
-        self.media.shared_media.accept_profile(
+        let accepted = self.media.shared_media.accept_profile(
             chat_id,
-            SharedMediaTab::Stories,
+            tab,
             request,
             ProfilePage {
                 items,
@@ -593,6 +602,9 @@ impl Session {
                 append: false,
             },
         );
+        if accepted {
+            self.media.shared_media.tab_state(tab).next_offset = next.unwrap_or_default();
+        }
     }
 
     /// A `receivedGifts` page asked for by the gallery's Gifts tab.

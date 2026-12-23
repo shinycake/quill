@@ -889,5 +889,6 @@ mod down_button;
 mod fixes;
 mod media;
 mod media_list;
+mod media_profile;
 mod notified;
 mod seen;

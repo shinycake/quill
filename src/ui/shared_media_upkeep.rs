@@ -65,8 +65,13 @@ impl QuillApp {
     /// retried on its own.
     pub(super) fn shared_media_upkeep(&mut self, cx: &mut Context<Self>, _scrolled: bool) {
         // Paging and downloads need a live connection; a demo session has
-        // nothing to ask.
-        if self.live.is_none() {
+        // nothing to ask, and neither has one logging out or closing (an ask
+        // would fail and redraw, frame after frame).
+        if !self
+            .live
+            .as_ref()
+            .is_some_and(|live| live.driver.chats_path_active())
+        {
             return;
         }
         let wanted = self.shared_media_wanted_pictures();
