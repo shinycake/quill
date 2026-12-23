@@ -113,7 +113,7 @@ pub(super) fn open_chat_window(
 }
 
 /// Give `file` a clip that does not decode until the returned sender drops.
-fn hold_back(
+pub(super) fn hold_back(
     app: &Entity<QuillApp>,
     vcx: &VisualTestContext,
     file: i32,

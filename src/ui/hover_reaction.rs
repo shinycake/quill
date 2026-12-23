@@ -22,6 +22,10 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
+#[path = "hover_reaction_geometry.rs"]
+mod geometry;
+use geometry::{EXPANDED_SKIP, Geometry, HEIGHT, STEP, WIDTH};
+
 /// `kButtonShowDelay`, `kButtonExpandDelay`, `kButtonHideDelay`.
 const SHOW_DELAY: Duration = Duration::from_millis(300);
 const EXPAND_DELAY: Duration = Duration::from_millis(25);
@@ -30,22 +34,10 @@ const HIDE_DELAY: Duration = Duration::from_millis(300);
 const TOGGLE: Duration = Duration::from_millis(120);
 const EXPAND: Duration = Duration::from_millis(300);
 const COLLAPSE: Duration = Duration::from_millis(250);
-/// `reactionCornerSize`, `reactionCornerCenter`, `reactionCornerImage`.
-const WIDTH: f32 = 36.;
-const HEIGHT: f32 = 32.;
-const CENTER: (f32, f32) = (7., -9.);
 const IMAGE: f32 = 22.;
 const GLYPH: f32 = 19.;
-/// From one reaction of the column to the next (`reactionCornerSkip` -4).
-const STEP: f32 = 28.;
-/// `reactionCornerAddedHeightMax`.
-const ADDED_MAX: f32 = 100.;
-/// `reactionExpandedSkip`.
-const EXPANDED_SKIP: f32 = 2.;
 /// `reactionCornerActiveAreaPadding`.
 const NEAR: f32 = 10.;
-/// Half the button with its shadow: its center stays that far inside.
-const MIN_SKIP: f32 = 22.;
 /// `reactionGradientSize`: the fade over an end with more beyond it.
 const FADE: f32 = 24.;
 /// The scale of a button the pointer is not near.
@@ -65,12 +57,18 @@ enum Shape {
     /// The pointer came onto it: it opens after `EXPAND_DELAY`.
     Opening {
         _due: Task<()>,
+        /// Still closing from an earlier open while it waits: since when,
+        /// and from how far open.
+        closing: Option<(Instant, f32)>,
     },
+    /// Opening from `from` of the way (not 0 when it turned back).
     Open {
         since: Instant,
+        from: f32,
     },
     Closing {
         since: Instant,
+        from: f32,
     },
 }
 
@@ -90,6 +88,9 @@ pub(super) struct HoverButton {
     shown: Cell<Option<Instant>>,
     /// How far the column is scrolled from the quick reaction.
     scroll: f32,
+    /// The button and the room around it, as last painted: not hovered
+    /// when something covers it.
+    hit: Rc<Cell<Option<Hitbox>>>,
     strip: Rc<StripState>,
 }
 
@@ -112,6 +113,16 @@ pub(super) enum HoverReaction {
     },
 }
 
+impl HoverReaction {
+    /// The message of the button, while there is one.
+    pub(super) fn target(&self) -> Option<ChatMessage> {
+        match self {
+            Self::Shown(button) | Self::Leaving { button, .. } => Some(button.target),
+            Self::Idle | Self::Resting { .. } => None,
+        }
+    }
+}
+
 fn ease_out_circ(t: f32) -> f32 {
     (1. - (1. - t) * (1. - t)).max(0.).sqrt()
 }
@@ -120,86 +131,34 @@ fn progress(since: Instant, over: Duration, now: Instant) -> f32 {
     (now.saturating_duration_since(since).as_secs_f32() / over.as_secs_f32()).min(1.)
 }
 
-/// Where the button's parts are, in window coordinates.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Geometry {
-    /// The collapsed box.
-    base: Bounds<Pixels>,
-    /// The column opens upwards.
-    up: bool,
-    /// Its full added height, and what of it shows when open.
-    added: f32,
-    visible: f32,
-}
-
-impl Geometry {
-    /// `updateExpandDirection` and `reactionButtonParameters`: `right` is a
-    /// message on the right, whose button sits on its left.
-    fn new(
-        bubble: Bounds<Pixels>,
-        view: Bounds<Pixels>,
-        right: bool,
-        fast_share: bool,
-        count: usize,
-    ) -> Self {
-        let x = if right {
-            f32::from(bubble.left()) - CENTER.0
-        } else {
-            f32::from(bubble.right()) + if fast_share { 0. } else { CENTER.0 }
-        };
-        let x = x
-            .min(f32::from(view.right()) - MIN_SKIP)
-            .max(f32::from(view.left()) + MIN_SKIP);
-        let y = f32::from(bubble.bottom()) + CENTER.1;
-        let base = Bounds::new(
-            point(px(x - WIDTH / 2.), px(y - HEIGHT / 2.)),
-            size(px(WIDTH), px(HEIGHT)),
-        );
-        let added = if count > 1 {
-            (count - 1) as f32 * STEP + 2. * EXPANDED_SKIP
-        } else {
-            0.
-        };
-        let visible = added.min(ADDED_MAX);
-        let up = f32::from(base.top()) - visible >= f32::from(view.top())
-            || f32::from(base.bottom()) + visible > f32::from(view.bottom());
-        Self {
-            base,
-            up,
-            added,
-            visible,
-        }
-    }
-
-    /// The box with `open` (0 to 1) of the column showing.
-    fn open_box(&self, open: f32) -> Bounds<Pixels> {
-        let extra = px(self.visible * open);
-        let mut bounds = self.base;
-        if self.up {
-            bounds.origin.y -= extra;
-        }
-        bounds.size.height += extra;
-        bounds
-    }
-
-    fn max_scroll(&self) -> f32 {
-        self.added - self.visible
-    }
-}
-
 impl HoverButton {
     /// How much of the column shows, and whether that still changes.
     fn open(&self, now: Instant) -> (f32, bool) {
+        let closing = |since, from: f32| {
+            let t = progress(since, COLLAPSE, now);
+            (from * (1. - ease_out_circ(t)), t < 1.)
+        };
         match self.shape {
-            Shape::Collapsed | Shape::Opening { .. } => (0., false),
-            Shape::Open { since } => {
+            Shape::Collapsed => (0., false),
+            Shape::Opening { closing: was, .. } => {
+                was.map_or((0., false), |(since, from)| closing(since, from))
+            }
+            Shape::Open { since, from } => {
                 let t = progress(since, EXPAND, now);
-                (ease_out_circ(t), t < 1.)
+                (from + (1. - from) * ease_out_circ(t), t < 1.)
             }
-            Shape::Closing { since } => {
-                let t = progress(since, COLLAPSE, now);
-                (1. - ease_out_circ(t), t < 1.)
-            }
+            Shape::Closing { since, from } => closing(since, from),
+        }
+    }
+
+    /// The pointer is not on it: it no longer waits to open (tdesktop
+    /// cancels `_expandTimer`).
+    fn cancel_opening(&mut self) {
+        if let Shape::Opening { closing, .. } = self.shape {
+            self.shape = closing.map_or(Shape::Collapsed, |(since, from)| Shape::Closing {
+                since,
+                from,
+            });
         }
     }
 }
@@ -213,12 +172,13 @@ pub(super) fn listen(
     cx: &mut App,
 ) {
     let moved = app.clone();
-    window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
         if phase.bubble() {
             let held = event.pressed_button.is_some();
             let _ = moved.update(cx, |this, cx| {
                 this.in_window_scope(window_chat, cx, |this, cx| {
-                    this.hover_reaction_pointer(event.position, held, cx);
+                    let covered = this.hover_reaction_covered(window);
+                    this.hover_reaction_pointer(event.position, held, covered, cx);
                 });
             });
         }
@@ -325,12 +285,20 @@ impl QuillApp {
         }
         if !session.is_saved_messages(at.chat)
             && let Some(quick) = session.stickers.default_reaction.clone()
-            && let Some(ix) = items
-                .iter()
-                .position(|item| *item == Item::Reaction(quick.clone()))
         {
-            let quick = items.remove(ix);
-            items.insert(0, quick);
+            let listed = items
+                .iter()
+                .position(|item| *item == Item::Reaction(quick.clone()));
+            // A custom favourite is offered where custom emoji may be.
+            let custom = matches!(quick, ReactionChoice::CustomEmoji(_))
+                && options.allow_custom_emoji
+                && premium;
+            if let Some(ix) = listed {
+                let quick = items.remove(ix);
+                items.insert(0, quick);
+            } else if custom {
+                items.insert(0, Item::Reaction(quick));
+            }
         }
         items
     }
@@ -344,11 +312,25 @@ impl QuillApp {
         Some(Geometry::new(button.at, view, right, fast_share, count))
     }
 
-    /// The pointer moved to `at`; `held` with a button down.
-    pub(super) fn hover_reaction_pointer(
+    /// Whether the pointer is off the button's own hitbox: elsewhere, or
+    /// under something drawn over it.
+    fn hover_reaction_covered(&self, window: &Window) -> bool {
+        let HoverReaction::Shown(button) = &self.chat_ui.hover_reaction else {
+            return false;
+        };
+        let hit = button.hit.take();
+        let covered = hit.as_ref().is_some_and(|hit| !hit.is_hovered(window));
+        button.hit.set(hit);
+        covered
+    }
+
+    /// The pointer moved to `at`; `held` with a button down, `covered` when
+    /// the button's hitbox does not have it.
+    fn hover_reaction_pointer(
         &mut self,
         at: Point<Pixels>,
         held: bool,
+        covered: bool,
         cx: &mut Context<Self>,
     ) {
         let now = cx.background_executor().now();
@@ -362,8 +344,8 @@ impl QuillApp {
                     .map(|g| g.open_box(button.open(now).0));
                 let inflated = area.map(|area| area.dilate(px(NEAR)));
                 (
-                    area.is_some_and(|area| area.contains(&at)),
-                    inflated.is_some_and(|area| area.contains(&at)),
+                    !covered && area.is_some_and(|area| area.contains(&at)),
+                    !covered && inflated.is_some_and(|area| area.contains(&at)),
                 )
             }
             _ => (false, false),
@@ -393,6 +375,9 @@ impl QuillApp {
             HoverReaction::Shown(button) if matches!(button.shape, Shape::Collapsed | Shape::Closing { .. })
         ) && over;
         let due = open_due.then(|| self.hover_reaction_open_later(cx));
+        if !over && let HoverReaction::Shown(button) = &mut self.chat_ui.hover_reaction {
+            button.cancel_opening();
+        }
         let other = match &mut self.chat_ui.hover_reaction {
             HoverReaction::Shown(button) => {
                 let same = on_message.is_some_and(|(bubble, _)| bubble == button.bubble);
@@ -403,16 +388,15 @@ impl QuillApp {
                         cx.notify();
                     }
                     if let Some(due) = due {
-                        button.shape = Shape::Opening { _due: due };
-                    } else if !near {
-                        match button.shape {
-                            Shape::Open { .. } => {
-                                button.shape = Shape::Closing { since: now };
-                                cx.notify();
-                            }
-                            Shape::Opening { .. } => button.shape = Shape::Collapsed,
-                            Shape::Collapsed | Shape::Closing { .. } => {}
-                        }
+                        let closing = match button.shape {
+                            Shape::Closing { since, from } => Some((since, from)),
+                            _ => None,
+                        };
+                        button.shape = Shape::Opening { _due: due, closing };
+                    } else if !near && matches!(button.shape, Shape::Open { .. }) {
+                        let from = button.open(now).0;
+                        button.shape = Shape::Closing { since: now, from };
+                        cx.notify();
                     }
                     return;
                 }
@@ -480,7 +464,12 @@ impl QuillApp {
                 if let HoverReaction::Shown(button) = &mut this.chat_ui.hover_reaction
                     && matches!(button.shape, Shape::Opening { .. })
                 {
-                    button.shape = Shape::Open { since: now };
+                    let from = button.open(now).0;
+                    // Closed all the way: it starts from the quick reaction.
+                    if from <= 0. {
+                        button.scroll = 0.;
+                    }
+                    button.shape = Shape::Open { since: now, from };
                     cx.notify();
                 }
             });
@@ -516,6 +505,7 @@ impl QuillApp {
             leave: None,
             shown: Cell::default(),
             scroll: 0.,
+            hit: Rc::default(),
             strip: Default::default(),
         }));
         cx.notify();
@@ -523,6 +513,9 @@ impl QuillApp {
 
     /// The pointer left the button and its message: gone after a moment.
     fn hover_reaction_away(&mut self, cx: &mut Context<Self>) {
+        if let HoverReaction::Shown(button) = &mut self.chat_ui.hover_reaction {
+            button.cancel_opening();
+        }
         match &self.chat_ui.hover_reaction {
             HoverReaction::Resting { .. } => {
                 self.chat_ui.hover_reaction = HoverReaction::Idle;
@@ -546,9 +539,7 @@ impl QuillApp {
         match std::mem::take(&mut self.chat_ui.hover_reaction) {
             HoverReaction::Shown(mut button) => {
                 button.leave = None;
-                if matches!(button.shape, Shape::Opening { .. }) {
-                    button.shape = Shape::Collapsed;
-                }
+                button.cancel_opening();
                 self.chat_ui.hover_reaction = HoverReaction::Leaving { button, since };
                 cx.notify();
             }
@@ -558,7 +549,7 @@ impl QuillApp {
     }
 
     /// Drop the button now.
-    fn hover_reaction_drop(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn hover_reaction_drop(&mut self, cx: &mut Context<Self>) {
         match std::mem::take(&mut self.chat_ui.hover_reaction) {
             HoverReaction::Shown(button) | HoverReaction::Leaving { button, .. } => {
                 self.hover_reaction_forget(button.target, cx);
@@ -568,19 +559,26 @@ impl QuillApp {
         }
     }
 
-    /// The options the button asked for go with it, unless a menu open now,
-    /// in any window, reads them.
-    fn hover_reaction_forget(&mut self, at: ChatMessage, cx: &mut Context<Self>) {
-        let mut menu = false;
+    /// The options the button asked for go with it, unless a menu, the full
+    /// selector or a button, in any window, still reads them.
+    pub(super) fn hover_reaction_forget(&mut self, at: ChatMessage, cx: &mut Context<Self>) {
+        let mut read = false;
         self.in_every_window(cx, |app, _| {
-            menu |= app
+            let menu = app
                 .message_ui
                 .menu
                 .at()
                 .is_some_and(|menu| menu.chat_id == at.chat && menu.message_id == at.message);
+            let selector =
+                app.pickers.media_panel.reaction().is_some_and(|target| {
+                    target.chat_id == at.chat && target.message_id == at.message
+                });
+            let button = app.chat_ui.hover_reaction.target() == Some(at);
+            read |= menu || selector || button;
         });
-        // A demo's options are seeded once; only a driver can ask again.
-        if !menu && self.live.is_some() {
+        // A demo's options are seeded once; only a driver can ask again
+        // (the tests seed their own, and watch them go).
+        if !read && (self.live.is_some() || cfg!(test)) {
             self.forget_message_reactions(at.chat, at.message);
         }
     }
@@ -647,6 +645,15 @@ impl QuillApp {
             HoverReaction::Leaving { button, since } => (button, Some(*since)),
             HoverReaction::Idle | HoverReaction::Resting { .. } => return None,
         };
+        // Settings or another page in the conversation's place: the history
+        // no longer paints under it, so it goes.
+        if !self.slices.window.conversation_shown() {
+            let window = self.windows.scope;
+            self.defer_screen(cx, move |this, cx| {
+                this.in_window_scope(window, cx, |this, cx| this.hover_reaction_drop(cx));
+            });
+            return None;
+        }
         if !self.hover_reaction_listed(button.target) || self.message_ui.menu.is_open() {
             return None;
         }
@@ -774,13 +781,9 @@ impl QuillApp {
                 continue;
             }
             let picture = match &item {
-                Item::Reaction(choice) => self.strip_picture(
-                    &button.strip,
-                    ix,
-                    choice,
-                    (IMAGE * scale.min(1.), GLYPH * scale.min(1.)),
-                    cx,
-                ),
+                Item::Reaction(choice) => {
+                    self.strip_picture(&button.strip, ix, choice, (IMAGE, GLYPH), scale.min(1.), cx)
+                }
                 Item::Paid => super::history::star_picture("hover-reaction-star", GLYPH * scale)
                     .into_any_element(),
             };
@@ -857,6 +860,21 @@ impl QuillApp {
                 );
             }
         }
+        let around = geometry.open_box(open).dilate(px(NEAR));
+        let hit = button.hit.clone();
+        let hitbox = div()
+            .absolute()
+            .left(around.origin.x - view.origin.x)
+            .top(around.origin.y - view.origin.y)
+            .w(around.size.width)
+            .h(around.size.height)
+            .child(
+                canvas(
+                    |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+                    move |_, hitbox, _, _| hit.set(Some(hitbox)),
+                )
+                .size_full(),
+            );
         Some(
             anchored()
                 .position(view.origin)
@@ -866,46 +884,10 @@ impl QuillApp {
                         .w(view.size.width)
                         .h(view.size.height)
                         .overflow_hidden()
-                        .child(column),
+                        .child(column)
+                        .child(hitbox),
                 )
                 .into_any_element(),
         )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{ADDED_MAX, Geometry, MIN_SKIP, STEP};
-    use gpui_kit::{Bounds, Pixels, point, px, size};
-
-    fn bounds(x: f32, y: f32, w: f32, h: f32) -> Bounds<Pixels> {
-        Bounds::new(point(px(x), px(y)), size(px(w), px(h)))
-    }
-
-    #[test]
-    fn the_button_sits_on_the_outer_lower_corner() {
-        let view = bounds(0., 0., 800., 600.);
-        let bubble = bounds(100., 200., 200., 50.);
-        let center = |right, fast_share| {
-            let base = Geometry::new(bubble, view, right, fast_share, 5).base;
-            (f32::from(base.center().x), f32::from(base.center().y))
-        };
-        assert_eq!(center(false, false), (307., 241.));
-        assert_eq!(center(false, true), (300., 241.));
-        assert_eq!(center(true, false), (93., 241.));
-        let flush = bounds(0., 200., 800., 50.);
-        let base = Geometry::new(flush, view, false, false, 5).base;
-        assert_eq!(f32::from(base.center().x), 800. - MIN_SKIP);
-    }
-
-    #[test]
-    fn the_column_opens_up_unless_only_down_has_room() {
-        let view = bounds(0., 100., 800., 500.);
-        let up = |y, count| Geometry::new(bounds(100., y, 200., 40.), view, false, false, count);
-        assert!(up(300., 8).up);
-        assert!(!up(110., 8).up);
-        assert_eq!(up(300., 8).visible, ADDED_MAX);
-        assert_eq!(up(300., 8).max_scroll(), 7. * STEP + 4. - ADDED_MAX);
-        assert_eq!(up(300., 1).visible, 0.);
     }
 }

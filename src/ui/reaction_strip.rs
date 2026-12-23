@@ -286,14 +286,16 @@ impl QuillApp {
     }
 
     /// The picture of art cell `ix`: its animation while one plays, else the
-    /// first frame of `select_animation`, else the font emoji. Drawn
-    /// `side` wide (`glyph` for the font emoji), before growth.
+    /// first frame of `select_animation`, else the font emoji. Its clips
+    /// are asked for `art_side` wide, and drawn that wide (`glyph_side` for
+    /// the font emoji) times `shrink` and the cell's growth.
     pub(super) fn strip_picture(
         &self,
         strip: &Rc<StripState>,
         ix: usize,
         choice: &ReactionChoice,
         (art_side, glyph_side): (f32, f32),
+        shrink: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let still = self.strip_still(cx);
@@ -364,7 +366,7 @@ impl QuillApp {
                 cx,
             )
         });
-        let side = px(art_side * scale);
+        let side = px(art_side * scale * shrink);
         let frame = |name: &str| {
             let selector = format!("reaction-art-{ix}-{name}");
             div()
@@ -390,7 +392,7 @@ impl QuillApp {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(self.reaction_glyph(choice, glyph_side * scale))
+                .child(self.reaction_glyph(choice, glyph_side * scale * shrink))
                 .into_any_element(),
         }
     }
@@ -461,7 +463,7 @@ impl QuillApp {
         let pressed = crate::ui::history::PressedCell::default();
         let probe = crate::ui::history::press_probe(&pressed);
         let picture = match art {
-            Some(ix) => self.strip_picture(strip, ix, &choice, (ART, GLYPH), cx),
+            Some(ix) => self.strip_picture(strip, ix, &choice, (ART, GLYPH), 1., cx),
             None => self.reaction_glyph(&choice, GLYPH),
         };
         self.strip_button(id, strip, row, label.into(), cx)
