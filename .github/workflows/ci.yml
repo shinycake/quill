@@ -596,7 +596,7 @@ jobs:
       - name: widget runtime tests (painter)
         shell: pwsh
         run: |
-          & "${{ steps.build.outputs.exe }}" widget_runtime:: widgets_state --skip smoke_tests
+          & "${{ steps.build.outputs.exe }}" widget_runtime:: widgets_state avatar_initials --skip smoke_tests
           exit $LASTEXITCODE
       # One at a time under the debugger, so a native crash leaves its stack.
       - name: widget runtime tests (boot real widgets)

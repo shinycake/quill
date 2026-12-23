@@ -69,6 +69,16 @@ pub fn stand_in(flag: &str) -> Option<char> {
     char::from_u32(0x100000 + u32::try_from(index).ok()?)
 }
 
+/// What an avatar takes as `word`'s initial: its first character, or the
+/// whole flag it starts with, since half of one reads as a letter.
+pub fn initial(word: &str) -> &str {
+    let len = match flag_ranges(word).first() {
+        Some(flag) if flag.start == 0 => flag.end,
+        _ => word.chars().next().map_or(0, char::len_utf8),
+    };
+    word.get(..len).unwrap_or_default()
+}
+
 /// Byte ranges of the flag sequences in `text` the font draws, in order.
 /// Regional indicators pair from the start of their run, as grapheme
 /// segmentation pairs them, so a pair that is no flag stays two letters and
@@ -158,6 +168,14 @@ mod tests {
         }
         assert_eq!(stand_in("🇦🇱"), None);
         assert_eq!(stand_in("🏴"), None);
+    }
+
+    #[test]
+    fn an_initial_is_a_character_or_a_whole_flag() {
+        assert_eq!(initial("Albania"), "A");
+        assert_eq!(initial("🇦🇱Team"), "🇦🇱");
+        assert_eq!(initial("😀"), "😀");
+        assert_eq!(initial(""), "");
     }
 
     #[test]
