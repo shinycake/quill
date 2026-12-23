@@ -153,6 +153,9 @@ fn reaction_chip_row(
             message, &paid, cx,
         ));
     }
+    // The chosen chip is the color of your own bubble, which hides its edge
+    // on the light theme.
+    let ringed = message.is_outgoing && !outside && !cx.theme().is_dark();
     for (index, chip) in chips.iter().enumerate() {
         let Some(choice) = quill::state::ReactionChoice::from_type(&chip.reaction_type) else {
             continue;
@@ -260,6 +263,14 @@ fn reaction_chip_row(
                 this.bg(unchosen_bg)
                     .text_color(cx.theme().secondary_foreground)
                     .border_color(gpui_kit::transparent_black())
+            })
+            .when(chosen && ringed, |this| {
+                this.border_color(text_on_fill().opacity(0.75)).child(
+                    // Says so to the tests, which cannot read a color.
+                    div().absolute().debug_selector(move || {
+                        format!("reaction-chip-ring-{}-{index}", message_id.0)
+                    }),
+                )
             })
             .on_click(cx.listener(move |this, _, _, cx| {
                 if are_tags {
