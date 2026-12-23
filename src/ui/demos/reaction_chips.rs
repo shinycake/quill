@@ -19,7 +19,8 @@ register_demos![
         "screenshot demo — reaction chips under messages"
     )
     .setup(QuillApp::demo_reaction_chips)
-    .timing(900, 3000)
+    // The column of `QUILL_DEMO_REACTION_BUTTON=open` is open by then.
+    .timing(2500, 3000)
 ];
 
 const CHAT: i64 = 11;
@@ -258,7 +259,8 @@ impl QuillApp {
         answer_emoji_reactions(session, &apply);
         answer_generic_animations(session, &apply);
         // `QUILL_DEMO_REACTION_BUTTON=1`: the messages' reactions are known,
-        // so the button shows under the pointer.
+        // so the button shows under the pointer. `=closed` and `=open` show
+        // it on the counts with no pointer at hand.
         if std::env::var_os("QUILL_DEMO_REACTION_BUTTON").is_some() {
             session.stickers.default_reaction =
                 Some(quill::state::ReactionChoice::Emoji("👍".into()));
@@ -331,6 +333,45 @@ impl QuillApp {
                     position: point(px(520.), px(250.)),
                 });
         }
+        match std::env::var("QUILL_DEMO_REACTION_BUTTON").as_deref() {
+            Ok("closed") => self.demo_point_at_counts(false, window, cx),
+            Ok("open") => self.demo_point_at_counts(true, window, cx),
+            _ => {}
+        }
         cx.notify();
     }
+
+    /// Move a scripted pointer onto the counts, so the reaction button
+    /// shows; with `open`, onto the button too, so its column does.
+    fn demo_point_at_counts(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.spawn_screen_in(window, cx, async move |_, cx| {
+            let clock = cx.background_executor().clone();
+            let wait = |ms| clock.timer(std::time::Duration::from_millis(ms));
+            let counts = quill::ids::ChatMessage::new(
+                quill::ids::ChatId(CHAT),
+                quill::ids::MessageId(CHIPS_MESSAGE + 2),
+            );
+            wait(300).await;
+            let Some((_, Some(bubble))) = crate::ui::vanish::painted_now(counts) else {
+                return;
+            };
+            // Over the text: a chip would show its names.
+            demo_move(cx, point(bubble.center().x, bubble.top() + px(12.)));
+            if open {
+                wait(600).await;
+                // The button, on the lower corner of an incoming bubble.
+                demo_move(cx, point(bubble.right() + px(7.), bubble.bottom() - px(9.)));
+            }
+        })
+        .detach();
+    }
+}
+
+fn demo_move(cx: &mut AsyncWindowContext, position: Point<Pixels>) {
+    let event = gpui_kit::gpui::PlatformInput::MouseMove(gpui_kit::gpui::MouseMoveEvent {
+        position,
+        pressed_button: None,
+        modifiers: gpui_kit::gpui::Modifiers::default(),
+    });
+    let _ = cx.update(|window, cx| window.dispatch_event(event, cx));
 }

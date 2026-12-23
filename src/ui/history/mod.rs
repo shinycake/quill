@@ -496,10 +496,10 @@ fn message_corner_actions(
         ));
     }
     // Under the pointer the reaction button sits on the bubble's corner
-    // instead (`hover_reaction`).
-    let listed = react && tree_only;
-    if listed {
-        row = row.child(corner_button(
+    // instead (`hover_reaction`). A screen reader keeps "React" there all
+    // the same: unseen, taking no room.
+    if react {
+        let button = corner_button(
             format!("message-react-{}", message_id.0),
             gpui_kit::assets::IconName::FaceSlightlySmilingPlus,
             tr(keys::Q_MEDIA_REACT_2),
@@ -516,9 +516,20 @@ fn message_corner_actions(
                 );
             }),
             cx,
-        ));
+        );
+        row = if tree_only {
+            row.child(button)
+        } else {
+            row.child(div().absolute().invisible().child(button))
+        };
     }
-    let span = quill::corner_buttons::span(summary, fast_share.is_some(), reply, listed, react);
+    let span = quill::corner_buttons::span(
+        summary,
+        fast_share.is_some(),
+        reply,
+        react && tree_only,
+        react,
+    );
     (row.child(more).into_any_element(), px(span))
 }
 

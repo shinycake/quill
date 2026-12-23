@@ -312,3 +312,247 @@ fn a_chat_windows_button_goes_when_the_setting_does(cx: &mut TestAppContext) {
     settle(&app, &mut vcx);
     assert!(button(&mut vcx).is_none());
 }
+
+/// The file of the demo's `select_animation`.
+const SELECT_FILE: i32 = 7_607;
+const CUSTOM_ID: i64 = 8_901;
+
+fn height(vcx: &mut VisualTestContext) -> f32 {
+    f32::from(button(vcx).expect("the button").size.height)
+}
+
+/// Move the timers' clock alone and draw, waiting for no clip.
+fn tick(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, ms: u64) {
+    vcx.executor().advance_clock(Duration::from_millis(ms));
+    app.update(vcx, |_, cx| cx.notify());
+    frames(vcx);
+}
+
+fn offered(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> bool {
+    app.read_with(vcx, |app, _| {
+        app.session().is_some_and(|s| {
+            s.stickers
+                .message_reaction_options
+                .state(CHAT, COUNTS)
+                .is_some()
+        })
+    })
+}
+
+fn turn_off(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
+    app.update(vcx, |app, cx| {
+        if let Some(session) = app.demo_session.as_mut() {
+            session.settings.media_prefs.corner_reaction = false;
+        }
+        cx.notify();
+    });
+    settle(app, vcx);
+}
+
+#[gpui_kit::test]
+fn settings_cover_the_button_and_take_it_away(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    seed(&app, &mut vcx);
+    show_button(&app, &mut vcx);
+    app.update(&mut vcx, |app, cx| {
+        app.open_settings(None, cx);
+        cx.notify();
+    });
+    settle(&app, &mut vcx);
+    assert!(button(&mut vcx).is_none());
+    assert!(!offered(&app, &vcx), "dropped, not only hidden");
+}
+
+#[gpui_kit::test]
+fn the_growing_button_keeps_its_picture(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    seed(&app, &mut vcx);
+    let at = show_button(&app, &mut vcx).center();
+    // Another size would have to be decoded anew: none can.
+    let _release = super::reaction_strip_tests::hold_back(&app, &vcx, SELECT_FILE);
+    assert!(bounds(&mut vcx, "reaction-art-0-still").is_some(), "before");
+    // Near, not on it: it grows to full size.
+    move_to(&mut vcx, at + point(px(23.), px(0.)));
+    for _ in 0..3 {
+        tick(&app, &mut vcx, 40);
+        assert!(bounds(&mut vcx, "reaction-art-0-glyph").is_none());
+        assert!(bounds(&mut vcx, "reaction-art-0-still").is_some());
+    }
+}
+
+#[gpui_kit::test]
+fn the_column_stays_shut_once_the_pointer_left_the_button(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    seed(&app, &mut vcx);
+    let at = show_button(&app, &mut vcx).center();
+    move_to(&mut vcx, at);
+    // Still near, no longer on it.
+    move_to(&mut vcx, at + point(px(23.), px(0.)));
+    advance(&app, &mut vcx, 25);
+    advance(&app, &mut vcx, 300);
+    assert!(height(&mut vcx) <= 32.);
+    move_to(&mut vcx, at);
+    vcx.simulate_event(gpui_kit::MouseExitEvent {
+        position: at,
+        pressed_button: None,
+        modifiers: Modifiers::default(),
+    });
+    frames(&mut vcx);
+    advance(&app, &mut vcx, 25);
+    assert!(height(&mut vcx) <= 32.);
+}
+
+#[gpui_kit::test]
+fn a_chat_switch_gives_the_options_back(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    seed(&app, &mut vcx);
+    show_button(&app, &mut vcx);
+    assert!(offered(&app, &vcx));
+    app.update(&mut vcx, |app, cx| {
+        app.leave_chat_ui(cx);
+        cx.notify();
+    });
+    assert!(!offered(&app, &vcx));
+}
+
+#[gpui_kit::test]
+fn closing_a_chat_window_gives_the_options_back(cx: &mut TestAppContext) {
+    let (app, mut main) = open(cx);
+    let mut vcx = super::reaction_strip_tests::open_chat_window(&app, &mut main);
+    seed(&app, &mut vcx);
+    show_button(&app, &mut vcx);
+    assert!(offered(&app, &vcx));
+    vcx.update(|window, _| window.remove_window());
+    main.run_until_parked();
+    settle(&app, &mut main);
+    assert!(!offered(&app, &main));
+}
+
+#[gpui_kit::test]
+fn the_full_selector_keeps_the_options_it_reads(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    seed(&app, &mut vcx);
+    show_button(&app, &mut vcx);
+    vcx.update(|window, cx| {
+        app.update(cx, |app, cx| {
+            app.open_reaction_selector(CHAT, COUNTS, point(px(420.), px(160.)), window, cx);
+        });
+    });
+    turn_off(&app, &mut vcx);
+    advance(&app, &mut vcx, 400);
+    assert!(button(&mut vcx).is_none());
+    assert!(offered(&app, &vcx));
+}
+
+/// Point 6: what covers the button takes the pointer from it.
+#[gpui_kit::test]
+fn a_covered_button_does_not_open(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    seed(&app, &mut vcx);
+    let at = show_button(&app, &mut vcx).center();
+    vcx.update(|window, cx| {
+        app.update(cx, |app, cx| {
+            app.open_reaction_selector(CHAT, COUNTS, point(px(20.), px(20.)), window, cx);
+        });
+    });
+    settle(&app, &mut vcx);
+    move_to(&mut vcx, at);
+    advance(&app, &mut vcx, 25);
+    advance(&app, &mut vcx, 300);
+    assert!(button(&mut vcx).is_none_or(|b| b.size.height <= px(32.)));
+}
+
+#[gpui_kit::test]
+fn a_custom_quick_reaction_leads_even_if_not_listed(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    seed(&app, &mut vcx);
+    let custom = ReactionChoice::CustomEmoji(CUSTOM_ID);
+    app.update(&mut vcx, |app, cx| {
+        if let Some(session) = app.demo_session.as_mut() {
+            session.payments.premium_option = Some(true);
+            session.stickers.default_reaction = Some(custom.clone());
+            if let Some(options) = session
+                .stickers
+                .message_reaction_options
+                .ready_mut(CHAT, COUNTS)
+            {
+                options.allow_custom_emoji = true;
+            }
+        }
+        cx.notify();
+    });
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    show_button(&app, &mut vcx);
+    // The closed button holds the first item alone.
+    let tree =
+        vcx.update(|window, _| format!("{:?}", window.a11y_tree_snapshot().expect("a tree").nodes));
+    let label = quill::lang::tr(quill::lang::keys::Q_MISC_REACT_WITH_CUSTOM_EMOJI);
+    assert!(tree.contains(label), "the custom favourite leads");
+}
+
+#[gpui_kit::test]
+fn a_column_reopened_while_closing_goes_on_from_there(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    seed(&app, &mut vcx);
+    let column = open_column(&app, &mut vcx);
+    let inside = point(column.center().x, column.bottom() - px(10.));
+    // Off it, still on the message.
+    let at = on_message(&mut vcx);
+    move_to(&mut vcx, at);
+    advance(&app, &mut vcx, 100);
+    let closing = height(&mut vcx);
+    assert!(closing > 40. && closing < 132., "{closing}");
+    move_to(&mut vcx, inside);
+    assert!(height(&mut vcx) > 40., "it does not jump shut");
+    advance(&app, &mut vcx, 25);
+    advance(&app, &mut vcx, 300);
+    assert_eq!(height(&mut vcx), 132.);
+}
+
+#[gpui_kit::test]
+fn a_closed_column_forgets_how_far_it_was_scrolled(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    seed(&app, &mut vcx);
+    let column = open_column(&app, &mut vcx);
+    let first = bounds(&mut vcx, "hover-reaction-item-2").expect("third");
+    vcx.simulate_event(gpui_kit::ScrollEvent {
+        position: column.center(),
+        delta: gpui_kit::ScrollDelta::Pixels(point(px(0.), px(56.))),
+        ..Default::default()
+    });
+    frames(&mut vcx);
+    let at = on_message(&mut vcx);
+    move_to(&mut vcx, at);
+    advance(&app, &mut vcx, 400);
+    open_column_again(&app, &mut vcx);
+    let again = bounds(&mut vcx, "hover-reaction-item-2").expect("third");
+    assert_eq!(again.top(), first.top());
+}
+
+fn open_column_again(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
+    let at = button(vcx).expect("still shown").center();
+    move_to(vcx, at);
+    advance(app, vcx, 25);
+    advance(app, vcx, 300);
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_keeps_react_on_the_hovered_row(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    seed(&app, &mut vcx);
+    vcx.update(|window, _| window.set_a11y_forced(true));
+    settle(&app, &mut vcx);
+    let label = quill::lang::tr(quill::lang::keys::Q_MEDIA_REACT_2);
+    let count = |vcx: &mut VisualTestContext| {
+        vcx.update(|window, _| {
+            format!("{:?}", window.a11y_tree_snapshot().expect("a tree").nodes)
+                .matches(label)
+                .count()
+        })
+    };
+    let before = count(&mut vcx);
+    let at = on_message(&mut vcx);
+    move_to(&mut vcx, at);
+    settle(&app, &mut vcx);
+    assert_eq!(count(&mut vcx), before);
+}
