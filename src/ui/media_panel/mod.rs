@@ -349,6 +349,25 @@ impl QuillApp {
         cx.notify();
     }
 
+    /// Settings, "Quick reaction": the full selector, for Premium.
+    pub(super) fn open_quick_reaction_selector(
+        &mut self,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.pickers.reaction_search_input.update(cx, |input, cx| {
+            input.set_value("", window, cx);
+            input.focus(window, cx);
+        });
+        self.enter_selector_mode(PanelMode::QuickReaction(position));
+        if let Some(live) = self.live.as_mut() {
+            // Loads the installed custom emoji packs.
+            let _ = live.driver.open_media_panel();
+        }
+        cx.notify();
+    }
+
     /// In reaction mode a cell reacts (and closes) instead of inserting.
     pub(super) fn react_from_panel(
         &mut self,
@@ -356,6 +375,11 @@ impl QuillApp {
         from: Point<Pixels>,
         cx: &mut Context<Self>,
     ) -> bool {
+        if self.pickers.media_panel.quick_reaction() {
+            self.set_default_reaction(choice, cx);
+            self.close_media_panel(cx);
+            return true;
+        }
         let Some(target) = self.pickers.media_panel.reaction() else {
             return false;
         };
@@ -420,13 +444,14 @@ impl QuillApp {
                 .value()
                 .trim()
                 .to_string(),
-            PanelTab::Emoji if usage == PanelUse::Reaction => self
-                .pickers
-                .reaction_search_input
-                .read(cx)
-                .value()
-                .trim()
-                .to_string(),
+            PanelTab::Emoji if matches!(usage, PanelUse::Reaction | PanelUse::QuickReaction) => {
+                self.pickers
+                    .reaction_search_input
+                    .read(cx)
+                    .value()
+                    .trim()
+                    .to_string()
+            }
             PanelTab::Emoji => self
                 .pickers
                 .emoji_search_input
@@ -481,6 +506,9 @@ impl QuillApp {
         let (rows, sections) = match key.tab {
             PanelTab::Emoji if key.usage == PanelUse::Reaction => self.build_reaction_rows(&query),
             PanelTab::Emoji if key.usage == PanelUse::Status => self.build_status_rows(&query),
+            PanelTab::Emoji if key.usage == PanelUse::QuickReaction => {
+                self.build_quick_reaction_rows(&query)
+            }
             PanelTab::Emoji => self.build_emoji_rows(&query),
             PanelTab::Stickers => self.build_sticker_rows(&query),
             PanelTab::Gifs => (Vec::new(), Vec::new()),
@@ -835,7 +863,7 @@ impl QuillApp {
     fn emoji_cell(&self, id: u64, emoji: SharedString, cx: &mut Context<Self>) -> AnyElement {
         // A recently used emoji offers "Reset recent emoji" (the list is
         // local; tdesktop clears it from the same section).
-        let in_recent = self.pickers.media_panel.reaction().is_none()
+        let in_recent = !self.pickers.media_panel.picks_reaction()
             && self.session().is_some_and(|s| {
                 s.settings
                     .media_prefs
