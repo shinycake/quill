@@ -67,7 +67,20 @@ second is dropped. Taking a reaction
 back, reduced motion, "Animated emoji" in chats off and "Effects in messages"
 off fly nothing. This replaces the earlier rise-and-fade over the message.
 
+## Custom emoji
+
+The chip's emoji loops as before. An add also bursts an effect around it and
+throws seven small copies of the emoji (`paintMiniCopies`: 0.6 to 0.9 of its
+size, 700 to 1400 ms each, growing and shrinking over 200 ms). The effect is
+`chooseGenericAnimation`: the `around_animation` of the standard reaction the
+emoji stands for when that is there, else one of
+`getCustomEmojiReactionAnimations`, asked for once when a custom reaction is on
+screen. Which way each copy goes, and which generic effect, come from a seed of
+the message, the emoji and the add, so a redraw finds them where they were.
+The copies are painted from the chip's own clip, so they open and decode
+nothing of their own. Reduced motion, "Animated emoji" in chats off and
+"Effects in messages" off leave both out.
+
 ## Not done here
 
-The Star reaction's animation, custom emoji mini copies, and which chips show
-photos instead of a count.
+The Star reaction's animation, and which chips show photos instead of a count.

@@ -35,6 +35,17 @@ enum Lookup {
     Failed,
 }
 
+/// Where `getCustomEmojiReactionAnimations` stands: the effects custom
+/// emoji reactions burst with.
+#[derive(Debug, Default)]
+enum Generic {
+    #[default]
+    Unasked,
+    Asked(RequestId),
+    Known(Vec<StickerItem>),
+    Failed,
+}
+
 /// Plays remembered at most; past it the record starts over.
 const MAX_PLAYS: usize = 256;
 
@@ -46,9 +57,19 @@ const PLAY_LIMIT: Duration = Duration::from_secs(10);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlayStart {
     pub at: Instant,
-    /// Whether the effect around the chip is part of it: its file was there
-    /// then (tdesktop `ReactionFlyAnimation` resolves it once, at the add).
-    pub effect: bool,
+    /// The effect around the chip, when it is part of the play: the file
+    /// that was there then (tdesktop `ReactionFlyAnimation` resolves it
+    /// once, at the add).
+    pub effect: Option<i32>,
+    /// Whether small copies fly out with it (a custom emoji).
+    pub copies: bool,
+}
+
+impl PlayStart {
+    /// How long ago the play was first painted.
+    pub fn age(&self, now: Instant) -> Duration {
+        now.saturating_duration_since(self.at)
+    }
 }
 
 #[derive(Debug, Default)]
@@ -64,8 +85,10 @@ pub struct PlayMark(Arc<Seen>);
 
 impl PlayMark {
     /// The chip painted it; only the first time counts.
-    pub fn drawn(&self, at: Instant, effect: bool) {
-        self.0.start.get_or_init(|| PlayStart { at, effect });
+    pub fn drawn(&self, at: Instant, effect: Option<i32>, copies: bool) {
+        self.0
+            .start
+            .get_or_init(|| PlayStart { at, effect, copies });
     }
 
     pub fn started(&self) -> Option<PlayStart> {
@@ -105,6 +128,7 @@ pub struct ReactionArt {
     lookups: HashMap<String, Lookup>,
     plays: HashMap<(ChatId, MessageId, ReactionChoice), Play>,
     last_generation: u32,
+    generic: Generic,
 }
 
 impl ReactionArt {
@@ -145,6 +169,37 @@ impl ReactionArt {
         match self.lookups.get(emoji) {
             Some(Lookup::Known(stickers)) => Some(stickers),
             _ => None,
+        }
+    }
+
+    pub fn needs_generic(&self, live: impl Fn(RequestId) -> bool) -> bool {
+        match &self.generic {
+            Generic::Unasked => true,
+            Generic::Asked(request) => !live(*request),
+            Generic::Known(_) | Generic::Failed => false,
+        }
+    }
+
+    pub fn asked_generic(&mut self, request: RequestId) {
+        self.generic = Generic::Asked(request);
+    }
+
+    /// The answer to `request`, `None` for a refusal.
+    pub fn generic_answered(
+        &mut self,
+        request: Option<RequestId>,
+        found: Option<Vec<StickerItem>>,
+    ) {
+        if matches!(self.generic, Generic::Asked(id) if Some(id) == request) {
+            self.generic = found.map_or(Generic::Failed, Generic::Known);
+        }
+    }
+
+    /// The effects a custom emoji reaction may burst with.
+    pub fn generic(&self) -> &[StickerItem] {
+        match &self.generic {
+            Generic::Known(found) => found,
+            Generic::Unasked | Generic::Asked(_) | Generic::Failed => &[],
         }
     }
 
@@ -197,10 +252,26 @@ impl ReactionArt {
     pub fn retry_failed(&mut self) {
         self.lookups
             .retain(|_, lookup| !matches!(lookup, Lookup::Failed));
+        if matches!(self.generic, Generic::Failed) {
+            self.generic = Generic::Unasked;
+        }
     }
 }
 
 impl Session {
+    /// Whether the generic effects have to be asked for: a custom emoji
+    /// reaction is on screen.
+    pub fn reaction_generic_needed(&self) -> bool {
+        self.stickers
+            .reaction_art
+            .needs_generic(|request| self.requests.get(request).is_some())
+            && self
+                .shown_messages()
+                .filter_map(|message| message.interaction_info.as_ref()?.reactions.as_ref())
+                .flat_map(|reactions| &reactions.reactions)
+                .any(|reaction| matches!(reaction.reaction_type, ReactionType::CustomEmoji { .. }))
+    }
+
     /// The standard reactions under the shown messages whose stickers have
     /// to be asked for, each once.
     pub fn reaction_emoji_to_fetch(&self) -> Vec<String> {
@@ -210,6 +281,14 @@ impl Session {
             .flat_map(|reactions| &reactions.reactions)
             .filter_map(|reaction| match &reaction.reaction_type {
                 ReactionType::Emoji { emoji } => Some(emoji.as_str()),
+                // Its own emoji's effect, where that is a reaction too.
+                ReactionType::CustomEmoji { custom_emoji_id } => self
+                    .stickers
+                    .emoji
+                    .custom_emoji_stickers
+                    .lookup(*custom_emoji_id)
+                    .map(|item| item.emoji.as_str())
+                    .filter(|emoji| self.stickers.active_reactions.iter().any(|a| a == emoji)),
                 _ => None,
             })
             .collect();
@@ -250,9 +329,9 @@ mod tests {
         let (again, mark) = play(&art, start, false).expect("still due");
         assert_eq!(first, again);
         // What was decided at the first paint stays.
-        mark.drawn(start, false);
-        mark.drawn(start + PLAY_LIMIT, true);
-        assert_eq!(mark.started().map(|s| s.effect), Some(false));
+        mark.drawn(start, None, false);
+        mark.drawn(start + PLAY_LIMIT, Some(1), true);
+        assert_eq!(mark.started().map(|s| s.effect), Some(None));
         assert!(play(&art, start, true).is_some(), "playing");
         // Its head went with the chat, with no build in between.
         assert!(play(&art, start, false).is_none());
@@ -261,7 +340,7 @@ mod tests {
         art.added(CHAT, MESSAGE, thumb());
         let (second, mark) = play(&art, start, false).expect("due");
         assert_ne!(second, first);
-        mark.drawn(start, true);
+        mark.drawn(start, Some(1), false);
         let later = start + PLAY_LIMIT + Duration::from_millis(1);
         assert!(play(&art, later, true).is_none());
         assert!(play(&art, start, true).is_none(), "for good");
