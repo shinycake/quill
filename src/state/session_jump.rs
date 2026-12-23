@@ -2,10 +2,11 @@
 //! 1689). A message of a forum or bot topic, a comment thread or a Saved
 //! Messages sublist is shown by that view, not by the chat's own history.
 //!
-//! Telegram Desktop `MainWidget::showMessage`: a jump from inside a view
-//! that can show the message stays there; one from outside it (shared
-//! media, the media viewer, search, links, notifications) opens the
-//! message's topic (`SessionController::showTopic`), else the chat's history.
+//! Telegram Desktop `MainWidget::showMessage`: a jump that names where it
+//! came from (a reply header, the gallery's "Go To Message") stays in a view
+//! that can show the message; one that does not (the media viewer, search,
+//! links, notifications) opens the message's topic
+//! (`SessionController::showTopic`), else the chat's history.
 use super::*;
 use crate::telegram::envelope::{MessageTopic, ParsedMessage};
 
@@ -28,7 +29,7 @@ pub enum JumpView {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JumpOrigin {
     /// A control of the open view: a reply header, the pinned bar, in-chat
-    /// search, the date box, the corner buttons.
+    /// search, the date box, the corner buttons, the gallery.
     View,
     /// Anywhere else.
     Outside,

@@ -360,7 +360,7 @@ impl QuillApp {
             }
         } else if let Some(session) = self.demo_session.as_mut() {
             session.media.shared_media.close();
-            session.begin_jump_from(message_id, quill::state::JumpOrigin::Outside);
+            session.begin_jump_from(message_id, quill::state::JumpOrigin::View);
         }
         self.leave_pinned_view();
         cx.notify();

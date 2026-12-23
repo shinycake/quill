@@ -178,6 +178,12 @@ impl Server {
                     let scoped = ids(&in_forum_topic);
                     let unread = self.unread.iter().copied();
                     unread.filter(|id| scoped.contains(id)).collect()
+                } else if offset < 0 {
+                    // A newer page: `-offset` messages above `from`.
+                    let rows = page(ids(&in_forum_topic), from, offset, limit);
+                    return Some(json!({"@type": "foundChatMessages",
+                        "total_count": rows.len(), "messages": messages(rows),
+                        "next_from_message_id": 0}));
                 } else {
                     let oldest = ids(&in_forum_topic).into_iter().min().unwrap_or(0);
                     let older: Vec<i64> = ids(&in_forum_topic)
@@ -545,4 +551,152 @@ fn a_late_topic_answer_after_the_person_moved_on_is_dropped() {
         s.driver.session.search.chat_search.jump,
         ChatSearchJump::None
     );
+}
+
+/// The gallery's "Go To Message" keeps a forum read as one list as it is.
+#[test]
+fn the_gallery_stays_in_view_as_messages() {
+    let mut s = Server::supergroup(false, true, false, forum_rows());
+    s.open(None);
+    s.driver
+        .jump_to_shared_media_item(MessageId(1_001))
+        .unwrap();
+    s.serve();
+    s.assert_landed(None, 1_001);
+}
+
+/// A reply header, in-chat search or the pinned bar inside a topic, to a
+/// message of another one: loaded here already, and not.
+#[test]
+fn an_inside_jump_to_another_topic_opens_it() {
+    let mut s = Server::forum();
+    s.open(Some(3));
+    s.open(Some(7));
+    // Topic 3's latest page stays cached.
+    s.inside(1_095);
+    s.assert_landed(Some(3), 1_095);
+    let mut s = Server::forum();
+    s.open(Some(7));
+    s.inside(1_001);
+    s.assert_landed(Some(3), 1_001);
+}
+
+#[test]
+fn the_mention_button_lands_in_a_forum_read_as_one_list() {
+    let mut s = Server::supergroup(false, true, false, forum_rows());
+    s.unread = vec![1_003];
+    s.open(None);
+    s.driver
+        .jump_to_unread_marker(UnreadJumpKind::Mention)
+        .unwrap();
+    s.serve();
+    s.assert_landed(None, 1_003);
+}
+
+fn jump(s: &mut Server, id: i64) {
+    s.driver
+        .jump_to_message_from_outside(MessageId(id))
+        .unwrap();
+}
+
+/// The last wish wins, however early it comes.
+#[test]
+fn two_quick_jumps_land_on_the_second() {
+    for (first, second, topic) in [(1_001, 1_002, 3), (1_001, 510, 1), (510, 2_001, 7)] {
+        let mut s = Server::forum();
+        s.open(Some(7));
+        jump(&mut s, first);
+        jump(&mut s, second);
+        s.serve();
+        s.assert_landed(Some(topic), second);
+    }
+    // The second asked while the first's page is out.
+    let mut s = Server::forum();
+    s.open(Some(3));
+    jump(&mut s, 1_001);
+    jump(&mut s, 1_040);
+    s.serve();
+    s.assert_landed(Some(3), 1_040);
+}
+
+#[test]
+fn a_jump_while_the_topics_first_page_loads_lands() {
+    let mut s = Server::forum();
+    s.open(None);
+    s.driver.select_topic(3).unwrap();
+    // The first page is out and unanswered.
+    jump(&mut s, 1_001);
+    s.serve();
+    s.assert_landed(Some(3), 1_001);
+    assert!(!s.driver.session.topic_around_in_flight(CHAT, 3));
+}
+
+#[test]
+fn a_chat_switched_while_get_message_is_out_drops_the_jump() {
+    let mut s = Server::forum();
+    s.ingest(
+        &json!({"@type": "updateNewChat", "chat": {"id": 7, "title": "A",
+        "type": {"@type": "chatTypePrivate", "user_id": 7}, "unread_count": 0}}),
+    );
+    s.open(Some(7));
+    jump(&mut s, 1_001);
+    s.driver.select_chat(ChatId(7)).unwrap();
+    s.serve();
+    assert_eq!(s.driver.session.open_chat_id(), Some(ChatId(7)));
+    assert_eq!(
+        s.driver.session.search.chat_search.jump,
+        ChatSearchJump::None
+    );
+}
+
+/// A lost request ends the wait too.
+#[test]
+fn a_jump_whose_answer_never_comes_is_reported_missing() {
+    let mut s = Server::forum();
+    s.open(Some(7));
+    s.ingest(&json!({"@type": "updateConnectionState",
+        "state": {"@type": "connectionStateReady"}}));
+    jump(&mut s, 1_001);
+    let later = crate::clock::Instant::now() + std::time::Duration::from_secs(600);
+    s.driver
+        .session
+        .sweep_stale_requests(later, std::time::Duration::from_secs(1), |_| false);
+    assert!(s.driver.session.take_missing_jump());
+}
+
+/// After a jump into the middle of a topic, the newer pages reach the
+/// newest message with no gap, and a live message waits its turn.
+#[test]
+fn scrolling_down_from_a_jump_reaches_the_newest_with_no_gap() {
+    let mut s = Server::forum();
+    s.open(Some(3));
+    s.outside(1_001);
+    let ids = |s: &Server| -> Vec<i64> {
+        let rows = s.driver.session.shown_history(CHAT).unwrap();
+        rows.keys().copied().collect()
+    };
+    let newest = *ids(&s).last().unwrap();
+    assert!(newest < 1_099, "the window stops short: {newest}");
+    s.rows.push(forum_row(1_100, 3));
+    let live = s.message(1_100).unwrap();
+    s.ingest(&json!({"@type": "updateNewMessage", "message": live}));
+    assert_eq!(*ids(&s).last().unwrap(), newest, "held out of the window");
+    for _ in 0..20 {
+        s.driver.fetch_topic_history_newer().unwrap();
+        s.serve();
+    }
+    assert_eq!(ids(&s), (1_000..=1_100).collect::<Vec<_>>());
+}
+
+#[test]
+fn the_down_button_after_a_jump_shows_the_latest_page() {
+    let mut s = Server::forum();
+    s.open(Some(3));
+    s.outside(1_001);
+    s.driver.topic_jump_to_latest().unwrap();
+    s.serve();
+    let rows = s.driver.session.shown_history(CHAT).unwrap();
+    let ids: Vec<i64> = rows.keys().copied().collect();
+    assert_eq!(ids.last(), Some(&1_099));
+    assert!(ids.windows(2).all(|pair| pair[1] == pair[0] + 1), "{ids:?}");
 }

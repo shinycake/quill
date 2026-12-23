@@ -194,7 +194,11 @@ impl<S: JsonSender> ConnectDriver<S> {
         message_id: MessageId,
     ) -> Result<Option<RequestId>, ConnectSendError> {
         self.session.media.shared_media.close();
-        self.jump_to_message_from_outside(message_id)
+        // The gallery's "Go To Message" keeps a list that can show the
+        // message (tdesktop `JumpToMessageClickHandler` names an origin, so
+        // `MainWidget::showMessage` stays in the shown history or topic):
+        // a forum read as one list stays one list.
+        self.jump_to_chat_search_message(message_id)
     }
 
     /// Empty query: clear immediately (tdesktop ComposeSearch skips empty).

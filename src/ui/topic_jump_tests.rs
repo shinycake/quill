@@ -105,6 +105,12 @@ impl Drop for Forum {
 impl Forum {
     /// The app signed in with the forum in its chat list, on no chat.
     pub(crate) fn new(cx: &mut TestAppContext) -> Self {
+        Self::viewed(cx, true)
+    }
+
+    /// `as_topics` false: the forum is read as one list ("View as
+    /// Messages").
+    pub(crate) fn viewed(cx: &mut TestAppContext, as_topics: bool) -> Self {
         cx.update(gpui_kit::init);
         cx.update(crate::ui::keybindings::bind_keys);
         let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
@@ -158,7 +164,7 @@ impl Forum {
         );
         forum.take(
             json!({"@type": "updateNewChat", "chat": {"@type": "chat", "id": FORUM.0,
-            "title": "Forum", "view_as_topics": true, "unread_count": 0,
+            "title": "Forum", "view_as_topics": as_topics, "unread_count": 0,
             "type": {"@type": "chatTypeSupergroup", "supergroup_id": 16, "is_channel": false},
             "positions": [{"@type": "chatPosition", "list": {"@type": "chatListMain"},
                 "order": "9", "is_pinned": false}]}}),
@@ -334,6 +340,10 @@ fn answer(ask: &Value) -> Option<Value> {
                 "" => of_topic(),
                 _ => Vec::new(),
             };
+            if offset < 0 {
+                // A newer page: `-offset` messages above `from`.
+                return Some(found(page(ids, from, offset, limit), i64::MAX));
+            }
             let oldest = ids.iter().copied().min().unwrap_or(0);
             // A search page continues below `from_message_id`.
             let older = ids
@@ -515,4 +525,117 @@ fn a_jump_to_another_topic_saves_the_draft_of_the_one_left(cx: &mut TestAppConte
         .app
         .read_with(&forum.vcx, |app, cx| app.composer_markup(cx));
     assert_eq!(field, "typed in Talk");
+}
+
+/// The open view is the forum's one list and shows `id` there.
+fn assert_in_the_list(forum: &mut Forum, id: i64) {
+    forum.serve();
+    let (topic, row, top) = forum.app.read_with(&forum.vcx, |app, cx| {
+        (
+            app.session().and_then(|s| s.open_forum_topic()),
+            app.history
+                .rows
+                .iter()
+                .position(|row| row.contains(MessageId(id))),
+            app.history
+                .scroller
+                .read(cx)
+                .visible_scroll_top()
+                .map(|top| top.item_ix),
+        )
+    });
+    assert_eq!(topic, None, "still one list");
+    let row = row.expect("the message is in the list");
+    let top = top.expect("a scroll position");
+    assert!((top..top + 12).contains(&row), "row {row}, top {top}");
+}
+
+/// Telegram Desktop's gallery "Go To Message" stays in "View as Messages";
+/// the viewer's "Show in chat" opens the topic.
+#[gpui_kit::test]
+fn view_as_messages_gallery_stays_and_the_viewer_opens_the_topic(cx: &mut TestAppContext) {
+    let mut forum = Forum::viewed(cx, false);
+    forum.open_forum();
+    go_to_from_gallery(&mut forum, SharedMediaTab::Media, OLD_PHOTO);
+    assert_in_the_list(&mut forum, OLD_PHOTO);
+    forum.open_group_media(SharedMediaTab::Media);
+    forum.update(|app, _, cx| assert!(app.open_shared_media_viewer(MessageId(1_003), cx)));
+    forum.update(|app, window, cx| app.show_viewer_in_chat(window, cx));
+    forum.assert_shows(PHOTOS, 1_003);
+}
+
+#[gpui_kit::test]
+fn the_mention_button_scrolls_the_one_list_to_the_mention(cx: &mut TestAppContext) {
+    let mut forum = Forum::viewed(cx, false);
+    forum.take(
+        json!({"@type": "updateChatUnreadMentionCount", "chat_id": FORUM.0,
+        "unread_mention_count": 1}),
+    );
+    forum.open_forum();
+    assert_eq!(corner_counts(&mut forum), (1, 0, 0));
+    forum.update(|app, _, cx| app.jump_to_unread_marker(quill::state::UnreadJumpKind::Mention, cx));
+    assert_in_the_list(&mut forum, OLD_PHOTO + 3);
+}
+
+#[gpui_kit::test]
+fn the_down_button_after_a_jump_reaches_the_newest(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.open_forum();
+    forum.open_topic(PHOTOS);
+    go_to_from_gallery(&mut forum, SharedMediaTab::Media, OLD_PHOTO);
+    forum.assert_shows(PHOTOS, OLD_PHOTO);
+    forum.update(|app, _, cx| app.jump_to_latest_messages(cx));
+    let (newest, row, top, rows) = forum.app.read_with(&forum.vcx, |app, cx| {
+        (
+            app.history.rows.last().and_then(|row| row.last_id()),
+            app.history.rows.len(),
+            app.history
+                .scroller
+                .read(cx)
+                .visible_scroll_top()
+                .map(|top| top.item_ix),
+            app.history.rows.len(),
+        )
+    });
+    assert_eq!(newest, Some(MessageId(1_113)), "the newest of the topic");
+    assert!(
+        top.expect("top") + 30 > row,
+        "at the bottom of {rows} rows: {top:?}"
+    );
+}
+
+/// A chat window runs the jump's step in its own frame, and draws it.
+#[gpui_kit::test]
+fn a_chat_window_scrolls_to_the_message_in_its_topic(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.open_forum();
+    forum.update(|app, window, cx| app.open_chat_in_new_window(FORUM, window, cx));
+    forum.update(|app, _, cx| {
+        app.in_window_scope(Some(FORUM), cx, |app, cx| {
+            app.jump_to_message_from_outside(MessageId(OLD_PHOTO), cx)
+        })
+        .expect("the forum has a window");
+    });
+    forum.serve();
+    let (topic, row, top) = forum.app.update(&mut forum.vcx, |app, cx| {
+        app.in_window_scope(Some(FORUM), cx, |app, cx| {
+            (
+                app.session().and_then(|s| s.open_forum_topic()),
+                app.history
+                    .rows
+                    .iter()
+                    .position(|row| row.contains(MessageId(OLD_PHOTO))),
+                app.history
+                    .scroller
+                    .read(cx)
+                    .visible_scroll_top()
+                    .map(|top| top.item_ix),
+            )
+        })
+        .expect("the forum has a window")
+    });
+    assert_eq!(topic, Some(PHOTOS));
+    let row = row.expect("the window's rows hold the photo");
+    let top = top.expect("the window drew its list");
+    assert!((top..top + 12).contains(&row), "row {row}, top {top}");
 }
