@@ -649,6 +649,10 @@ Changed by the Quill project in 2026 for Quill issue #1705: Segoe UI Emoji has
 no flags, so a flag showed as two letters. `src/direct_write.rs` loads the
 flags-only font of `crates/flag-font` into its own font collection and sets it
 on exactly the flag sequences of every line it lays out, after the line's
-metrics are read. Everything else, other emoji included, shapes as before.
+metrics are read, as regular upright text. Subdivision flags are shaped as
+stand-ins of the black flag's bidi class and UTF-16 length, since DirectWrite
+drops tag characters. If the font fails to load, the text system still starts
+and flags show as letters. Everything else, other emoji included, shapes as
+before.
 `docs/decisions/windows-flags.md`; tests in
 `crates/text-conformance/tests/flags.rs`.

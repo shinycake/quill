@@ -33,8 +33,14 @@ other emoji included, still comes from the system's fonts.
   circle and the kit's fallback), since half of one is a letter. Windows only.
 - The text itself is never changed, so editing, copy and paste are too.
 - DirectWrite drops tag characters before shaping, so a subdivision flag can't
-  ligate there. The font maps a private-use code point to each, and DirectWrite
-  is given it in the black flag's place, at the same UTF-16 length.
+  ligate there. The font maps a stand-in to each, the domino tiles U+1F030 to
+  U+1F032, and DirectWrite is given it in the black flag's place. A stand-in
+  must have the black flag's UTF-16 length, so no position moves, and its bidi
+  class (ON), so flags keep their order in right-to-left text; a private-use
+  code point is class L and swapped them.
+- A flag's range is set regular and upright, so bold or italic text does not
+  thicken or slant it.
+- If the font fails to load, the log says so and flags show as letters.
 
 ## Not chosen
 

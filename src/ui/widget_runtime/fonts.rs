@@ -524,6 +524,21 @@ mod tests {
         }
     }
 
+    /// The flag font maps three domino tiles to its subdivision flags for
+    /// DirectWrite; a widget's own domino must still come from a system font.
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_domino_tile_is_not_drawn_as_a_flag() {
+        let mut fonts = Fonts::default();
+        let (font, _) = fonts.create("sans-serif", 32.0, 400, false, "");
+        for tile in ["\u{1F030}", "\u{1F031}", "\u{1F032}"] {
+            let shaped = fonts
+                .shape(font, tile, 1.0, &mut GlyphBudget::frame())
+                .unwrap();
+            assert!(shaped.color.is_empty(), "{tile} drew in color");
+        }
+    }
+
     #[test]
     fn css_family_lists_resolve_generics_and_skip_unknown_names() {
         let mut system = quill::locks::lock_or_recover(system());

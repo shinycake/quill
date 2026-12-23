@@ -9,8 +9,10 @@ emoji font lacks (docs/decisions/windows-flags.md).
 COLR version 0 is what Quill's DirectWrite rasterizer draws.
 
 DirectWrite drops tag characters before shaping, so no ligature can match a
-subdivision flag there: each also gets a private-use code point, from
-U+100000 in code order, that Quill shapes in the black flag's place.
+subdivision flag there: each also gets a stand-in code point, from U+1F030 in
+code order, that Quill shapes in the black flag's place. The domino tiles
+there share the black flag's bidi class (ON) and UTF-16 length, and no flag
+sequence holds one.
 """
 import os
 import pathlib
@@ -26,13 +28,13 @@ from fontTools.ttLib import TTFont
 REV = "b6b55fef1e8636b540a6d016a4729ca8cdf2e60b"
 CRATE = pathlib.Path(__file__).resolve().parent.parent / "crates" / "flag-font"
 FAMILY = "Quill Flags"
-STAND_IN = 0x100000
+STAND_IN = 0x1F030
 PAIR = re.compile(r"^1f1([e-f][0-9a-f])-1f1([e-f][0-9a-f])$")
 TAGGED = re.compile(r"^1f3f4-(e00[67][0-9a-f]-)+e007f$")
 
 
 def add_stand_ins(built: pathlib.Path, tags: list[str]) -> None:
-    """Maps one private-use code point to each subdivision flag's glyph."""
+    """Maps one stand-in code point to each subdivision flag's glyph."""
     font = TTFont(built, recalcTimestamp=False)
     order = font.getGlyphOrder()
     cmap = font.getBestCmap()

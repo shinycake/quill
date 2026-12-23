@@ -7383,6 +7383,9 @@ dependencies = [
 [[package]]
 name = "quill-flag-font"
 version = "0.1.0"
+dependencies = [
+ "unicode-bidi",
+]
 
 [[package]]
 name = "quill-panic-guard"

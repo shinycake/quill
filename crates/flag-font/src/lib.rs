@@ -15,6 +15,10 @@ pub const FONT: &[u8] = include_bytes!("../assets/QuillFlags.ttf");
 
 const BLACK_FLAG: char = '\u{1F3F4}';
 const CANCEL_TAG: char = '\u{E007F}';
+/// One for each of [`codes::SUBDIVISIONS`], in its order: domino tiles, which
+/// have the black flag's bidi class (ON) and UTF-16 length and are no part of
+/// any flag sequence. `scripts/build-flag-font.py` maps the same ones.
+const STAND_INS: [char; 3] = ['\u{1F030}', '\u{1F031}', '\u{1F032}'];
 
 fn region_letter(c: char) -> Option<char> {
     let offset = u32::from(c).checked_sub(0x1F1E6)?;
@@ -54,10 +58,11 @@ fn subdivision_len(rest: &str) -> Option<usize> {
     None
 }
 
-/// For a subdivision flag, the font's private-use code point for it, to be
+/// For a subdivision flag, the font's stand-in code point for it, to be
 /// shaped in the black flag's place: DirectWrite drops tag characters before
 /// shaping, so the sequence alone never becomes the flag. It takes as many
-/// UTF-16 units as U+1F3F4, so no text position moves.
+/// UTF-16 units as U+1F3F4, so no text position moves, and reads in the same
+/// direction, so two flags keep their order in right-to-left text.
 pub fn stand_in(flag: &str) -> Option<char> {
     let code: String = flag
         .strip_prefix(BLACK_FLAG)?
@@ -66,7 +71,7 @@ pub fn stand_in(flag: &str) -> Option<char> {
         .filter_map(|tag| char::from_u32(u32::from(tag).checked_sub(0xE0000)?))
         .collect();
     let index = codes::SUBDIVISIONS.binary_search(&code.as_str()).ok()?;
-    char::from_u32(0x100000 + u32::try_from(index).ok()?)
+    STAND_INS.get(index).copied()
 }
 
 /// What an avatar takes as `word`'s initial: its first character, or the
@@ -126,6 +131,7 @@ pub fn flag_ranges(text: &str) -> Vec<Range<usize>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use unicode_bidi::bidi_class;
 
     const ENGLAND: &str = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
 
@@ -154,7 +160,8 @@ mod tests {
     }
 
     #[test]
-    fn each_subdivision_flag_has_its_own_stand_in_as_long_as_the_black_flag() {
+    fn each_subdivision_flag_has_its_own_stand_in_like_the_black_flag() {
+        assert_eq!(codes::SUBDIVISIONS.len(), STAND_INS.len());
         let tags = |code: &str| -> String {
             code.chars()
                 .filter_map(|c| char::from_u32(0xE0000 + u32::from(c)))
@@ -163,7 +170,8 @@ mod tests {
         for (index, code) in ["gbeng", "gbsct", "gbwls"].into_iter().enumerate() {
             let flag = format!("{BLACK_FLAG}{}{CANCEL_TAG}", tags(code));
             let stand_in = stand_in(&flag).unwrap();
-            assert_eq!(u32::from(stand_in), 0x100000 + index as u32);
+            assert_eq!(Some(&stand_in), STAND_INS.get(index));
+            assert_eq!(bidi_class(stand_in), bidi_class(BLACK_FLAG));
             assert_eq!(stand_in.len_utf16(), BLACK_FLAG.len_utf16());
         }
         assert_eq!(stand_in("🇦🇱"), None);
