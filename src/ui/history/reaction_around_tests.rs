@@ -179,7 +179,7 @@ fn the_last_frame_goes_with_nothing_else_redrawing(cx: &mut TestAppContext) {
     only(&app, &mut vcx, &[COUNTS]);
     add_thumb(&app, &mut vcx);
     vcx.update(|window, _| window.activate_window());
-    let showing = || super::reaction_chip_art::probe::EFFECT_SHOWING.get();
+    let showing = || super::reaction_chip_art::EFFECT_SHOWING.get();
     assert!(showing(), "playing");
     // Only the frame clock's ticks from here.
     let _ = crate::ui::frame_clock::frames_over(&mut vcx, 3);

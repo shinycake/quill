@@ -32,6 +32,13 @@ const AROUND_SIDE: f32 = CENTER_SIDE * 2.;
 /// `AdjustCustomEmojiSize(emojiSize)`.
 pub(super) const CUSTOM_SIDE: f32 = 20.;
 
+// Whether the effect's painter last left a frame on screen (tests can't
+// read the scene's sprites).
+#[cfg(test)]
+thread_local! {
+    pub(super) static EFFECT_SHOWING: Cell<bool> = const { Cell::new(false) };
+}
+
 /// What one chip draws, and the side it is drawn at.
 pub(in crate::ui) struct ChipArt {
     pub(super) draw: ChipDraw,
@@ -89,16 +96,6 @@ pub(super) fn around_head(
     )
 }
 
-/// Whether the effect's painter last left a frame on screen (tests can't
-/// read the scene's sprites).
-#[cfg(test)]
-pub(super) mod probe {
-    thread_local! {
-        pub(in crate::ui) static EFFECT_SHOWING: std::cell::Cell<bool> =
-            const { std::cell::Cell::new(false) };
-    }
-}
-
 /// `view` over the chip, drawn only while it plays (tdesktop paints the
 /// effect only while it animates).
 fn burst(name: String, view: StickerView) -> Div {
@@ -133,7 +130,7 @@ fn burst(name: String, view: StickerView) -> Div {
                         cleared.set(true);
                     }
                     #[cfg(test)]
-                    probe::EFFECT_SHOWING.set(showing);
+                    EFFECT_SHOWING.set(showing);
                 },
             )
             .size_full(),

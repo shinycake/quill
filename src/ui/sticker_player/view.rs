@@ -245,3 +245,13 @@ impl StickerView {
         Some((head.pos(), total))
     }
 }
+
+#[cfg(test)]
+impl super::Player {
+    /// Take `file`'s frames away again (a test without the file).
+    pub(in crate::ui) fn remove_fixture(&self, file: i32) {
+        if let Ok(mut fixtures) = self.fixtures.try_borrow_mut() {
+            fixtures.remove(&file);
+        }
+    }
+}
