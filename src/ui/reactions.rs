@@ -260,7 +260,12 @@ impl QuillApp {
         let can_react = session
             .loaded_message(chat_id, message_id)
             .is_some_and(|m| session.can_react_to(m));
-        if can_react {
+        // The Premium step comes first, as `toggleFavoriteReaction` has it.
+        let offered = session
+            .react_premium_feature(chat_id, message_id, &choice)
+            .is_some()
+            || session.quick_reaction_possible(chat_id, message_id, &choice);
+        if can_react && offered {
             self.toggle_reaction(chat_id, message_id, choice, cx);
         }
     }

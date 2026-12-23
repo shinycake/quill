@@ -807,6 +807,10 @@ impl QuillApp {
         let probe = crate::ui::history::press_probe(&pressed);
         let cell = div()
             .id(("panel-emoji", id))
+            .debug_selector({
+                let emoji = emoji.replace('\u{fe0f}', "");
+                move || format!("panel-emoji-{emoji}")
+            })
             .relative()
             .size(px(EMOJI_CELL))
             .flex()

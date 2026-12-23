@@ -60,6 +60,16 @@ impl QuillApp {
         from: Point<Pixels>,
         cx: &mut Context<Self>,
     ) -> bool {
+        // A cell draws an emoji with U+FE0F; the reaction goes by the name
+        // TDLib offered it under, or a pick is refused.
+        let choice = match (choice, self.session()) {
+            (quill::state::ReactionChoice::Emoji(shown), Some(session)) => {
+                let target = self.pickers.media_panel.reaction();
+                let name = session.reaction_name(target.map(|t| (t.chat_id, t.message_id)), &shown);
+                quill::state::ReactionChoice::Emoji(name)
+            }
+            (choice, _) => choice,
+        };
         if self.pickers.media_panel.quick_reaction() {
             self.set_default_reaction(choice, cx);
             self.close_media_panel(cx);

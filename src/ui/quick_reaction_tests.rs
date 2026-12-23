@@ -7,7 +7,9 @@ use crate::ui::shell::QuillShell;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
+use quill::ids::{ChatId, MessageId};
 use quill::settings_catalog::Page;
+use quill::state::ReactionChoice;
 
 fn frames(vcx: &mut VisualTestContext) {
     for _ in 0..3 {
@@ -102,4 +104,100 @@ fn an_account_without_premium_is_offered_no_custom_emoji(cx: &mut TestAppContext
     let (_app, mut vcx) = settings(cx, false);
     assert!(vcx.debug_bounds("quick-reaction-strip").is_some());
     assert!(vcx.debug_bounds("quick-reaction-more").is_none());
+}
+
+/// The cell draws "❤\u{fe0f}"; TDLib knows the reaction without U+FE0F.
+#[gpui_kit::test]
+fn the_heart_picked_in_the_selector_is_the_reaction_tdlib_knows(cx: &mut TestAppContext) {
+    let (app, mut vcx) = settings(cx, true);
+    let more = vcx.debug_bounds("quick-reaction-more").expect("more");
+    vcx.simulate_click(more.center(), Modifiers::default());
+    frames(&mut vcx);
+    let heart = vcx.debug_bounds("panel-emoji-\u{2764}").expect("the heart");
+    vcx.simulate_click(heart.center(), Modifiers::default());
+    frames(&mut vcx);
+    app.read_with(&vcx, |app, _| {
+        assert_eq!(
+            app.session()
+                .and_then(|s| s.stickers.default_reaction.clone()),
+            Some(ReactionChoice::Emoji("\u{2764}".into()))
+        );
+    });
+}
+
+const CHAT: ChatId = ChatId(11);
+
+/// The newest message of the open demo chat, and its chips' emoji.
+fn chips(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (MessageId, Vec<String>) {
+    app.read_with(vcx, |app, _| {
+        let message = app
+            .session()
+            .and_then(|s| s.histories.get(&CHAT.0))
+            .and_then(|h| h.messages.values().next_back())
+            .expect("a message");
+        let chips = message
+            .reaction_chips()
+            .iter()
+            .filter_map(|chip| chip.reaction_type.emoji_text().map(str::to_string))
+            .collect();
+        (message.id, chips)
+    })
+}
+
+#[gpui_kit::test]
+fn the_heart_picked_for_a_message_is_the_reaction_tdlib_knows(cx: &mut TestAppContext) {
+    let (app, mut vcx) = settings(cx, true);
+    app.update_in(&mut vcx, |app, window, cx| {
+        app.close_settings();
+        app.select_listed_chat(CHAT, window, cx);
+    });
+    frames(&mut vcx);
+    let (message, _) = chips(&app, &mut vcx);
+    app.update_in(&mut vcx, |app, window, cx| {
+        let session = app.demo_session.as_mut().expect("demo session");
+        crate::ui::demos::reaction_fixtures::seed_reaction_options(session, CHAT, message);
+        app.open_reaction_selector(
+            CHAT,
+            message,
+            gpui_kit::point(px(300.), px(300.)),
+            window,
+            cx,
+        );
+    });
+    frames(&mut vcx);
+    let heart = vcx.debug_bounds("panel-emoji-\u{2764}").expect("the heart");
+    vcx.simulate_click(heart.center(), Modifiers::default());
+    frames(&mut vcx);
+    let (_, chips) = chips(&app, &mut vcx);
+    assert!(chips.iter().any(|emoji| emoji == "\u{2764}"), "{chips:?}");
+}
+
+/// Telegram Desktop `toggleFavoriteReaction`: a quick reaction the message
+/// does not allow does nothing.
+#[gpui_kit::test]
+fn a_double_click_with_a_reaction_not_allowed_does_nothing(cx: &mut TestAppContext) {
+    let (app, mut vcx) = settings(cx, false);
+    app.update_in(&mut vcx, |app, window, cx| {
+        app.close_settings();
+        app.select_listed_chat(CHAT, window, cx);
+    });
+    frames(&mut vcx);
+    let (message, before) = chips(&app, &mut vcx);
+    app.update(&mut vcx, |app, cx| {
+        let session = app.demo_session.as_mut().expect("demo session");
+        session.stickers.default_reaction = Some(ReactionChoice::Emoji("\u{1f525}".into()));
+        let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> =
+            std::sync::Arc::new(quill::diagnostics::MemorySink::new());
+        let seq = std::sync::atomic::AtomicU64::new(session.last_seq);
+        let update = quill::telegram::client::copy_and_parse(
+            r#"{"@type":"updateChatAvailableReactions","chat_id":11,"available_reactions":{"@type":"chatAvailableReactionsSome","reactions":[{"@type":"reactionTypeEmoji","emoji":"👍"}],"max_reaction_count":11}}"#,
+            &seq,
+            &sink,
+        )
+        .expect("the update");
+        session.apply(update);
+        app.quick_react(CHAT, message, cx);
+    });
+    frames(&mut vcx);
+    assert_eq!(chips(&app, &mut vcx).1, before);
 }
