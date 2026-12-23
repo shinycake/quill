@@ -781,9 +781,7 @@ impl QuillApp {
                     (IMAGE * scale.min(1.), GLYPH * scale.min(1.)),
                     cx,
                 ),
-                Item::Paid => div()
-                    .text_size(px(GLYPH * scale))
-                    .child("\u{2B50}")
+                Item::Paid => super::history::star_picture("hover-reaction-star", GLYPH * scale)
                     .into_any_element(),
             };
             let label: SharedString = match &item {
