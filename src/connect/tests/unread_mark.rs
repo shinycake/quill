@@ -352,9 +352,7 @@ fn unread_group(f: &mut Fixture, open: fn(&mut Fixture)) {
 
 /// The thread under message 10 is open and read, with reply 20 loaded.
 fn resolved_thread(f: &mut Fixture) {
-    f.driver
-        .open_thread(ChatId(GROUP), MessageId(10))
-        .unwrap();
+    f.driver.open_thread(ChatId(GROUP), MessageId(10)).unwrap();
     let extra = f.extra("getMessageThread");
     f.ingest(&format!(
         r#"{{"@type":"messageThreadInfo","@extra":"{extra}","chat_id":{GROUP},"message_thread_id":10,"unread_message_count":0,"messages":[{}]}}"#,
