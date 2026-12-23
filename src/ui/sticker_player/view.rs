@@ -110,6 +110,25 @@ impl StickerView {
         matches!(&clip.shown, Some((0, own)) if Arc::ptr_eq(own, &image)).then_some(image)
     }
 
+    /// Whether its one-shot is over, by the head's own rule
+    /// ([`head::over`]): the last paint showed the frame it rests on. `None`
+    /// before its first frame, and while its clip is not open.
+    pub(in crate::ui) fn ended(&self) -> Option<bool> {
+        let inner = self.player.inner.try_borrow().ok()?;
+        let ViewState::Open(open) = self.state(&inner) else {
+            return None;
+        };
+        open.head.started().then(|| {
+            let hz = display_of(self.window).hz;
+            quill::sticker_playback::player::head::over(
+                open.head.pos(),
+                open.timeline,
+                open.high,
+                hz,
+            )
+        })
+    }
+
     fn state(&self, inner: &super::Inner) -> ViewState {
         let key = self.spec.key(self.edge);
         // The clip drawn at the painted size, else the one asked for while
@@ -253,5 +272,14 @@ impl super::Player {
         if let Ok(mut fixtures) = self.fixtures.try_borrow_mut() {
             fixtures.remove(&file);
         }
+    }
+}
+
+#[cfg(test)]
+impl super::Player {
+    /// The frame `head` of `file` showed last.
+    pub(in crate::ui) fn head_shown(&self, head: super::HeadId, file: i32) -> Option<u32> {
+        let inner = self.inner.try_borrow().ok()?;
+        inner.heads.get(&(head, file))?.shown
     }
 }

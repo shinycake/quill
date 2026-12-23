@@ -185,3 +185,58 @@ fn the_last_frame_goes_with_nothing_else_redrawing(cx: &mut TestAppContext) {
     let _ = crate::ui::frame_clock::frames_over(&mut vcx, 3);
     assert!(!showing(), "the last frame is still on screen");
 }
+
+/// Play the one-second clips to 900ms, painting on the way: a head advances
+/// only between paints less than 200ms apart.
+fn to_just_before_the_end(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
+    for _ in 0..6 {
+        app.read_with(vcx, |app, _| {
+            app.players.stickers.skip(Duration::from_millis(150));
+        });
+        app.update(vcx, |_, cx| cx.notify());
+        settle(app, vcx);
+    }
+    // 2ms short of the length, which the head already counts as the end.
+    app.read_with(vcx, |app, _| {
+        app.players.stickers.skip(Duration::from_millis(98));
+    });
+}
+
+#[gpui_kit::test]
+fn an_effect_ending_just_short_of_its_length_leaves_no_frame(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    only(&app, &mut vcx, &[COUNTS]);
+    vcx.update(|window, _| window.activate_window());
+    add_thumb(&app, &mut vcx);
+    to_just_before_the_end(&app, &mut vcx);
+    // Only the frame clock from here.
+    let _ = crate::ui::frame_clock::frames_over(&mut vcx, 2);
+    let shown = app.read_with(&vcx, |app, _| {
+        app.players
+            .stickers
+            .head_shown(around_head(CHAT, MessageId(COUNTS), "👍", 1), AROUND_FILE)
+    });
+    assert_eq!(shown, Some(29), "its last frame was still shown");
+    assert!(
+        !super::reaction_chip_art::EFFECT_SHOWING.get(),
+        "and then left"
+    );
+}
+
+#[gpui_kit::test]
+fn a_play_ending_just_short_of_its_length_is_over(cx: &mut TestAppContext) {
+    quill::power_saving::isolate_for_tests();
+    let (app, mut vcx) = open(cx);
+    quill::power_saving::set(quill::power_saving::Flag::ChatEffects.bit());
+    only(&app, &mut vcx, &[COUNTS]);
+    vcx.update(|window, _| window.activate_window());
+    add_thumb(&app, &mut vcx);
+    to_just_before_the_end(&app, &mut vcx);
+    let _ = crate::ui::frame_clock::frames_over(&mut vcx, 1);
+    app.update(&mut vcx, |_, cx| cx.notify());
+    settle(&app, &mut vcx);
+    assert!(
+        bounds(&mut vcx, "reaction-art-9603-0-still").is_some(),
+        "back to its picture, well before the ten seconds"
+    );
+}
