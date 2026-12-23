@@ -42,7 +42,7 @@ pub(crate) use complete::file_cut_short;
 mod wasm_fixtures;
 #[cfg(any(windows, test))]
 pub(crate) use jxl_boxes::picture_only as jxl_picture_only;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), any(windows, test)))]
 pub(crate) use rust_codecs::read_jxl;
 #[cfg(any(windows, test))]
 pub(crate) use rust_codecs::to_srgb;
