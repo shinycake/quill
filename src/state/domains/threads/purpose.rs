@@ -76,6 +76,10 @@ pub enum ThreadsPurpose {
     ReadAllForumTopicReactions {
         forum_topic_id: i32,
     },
+    /// `readAllForumTopicPollVotes`: `ok`.
+    ReadAllForumTopicPollVotes {
+        forum_topic_id: i32,
+    },
     /// `unpinAllForumTopicMessages` (schema 1.8.67, line 12756): `ok`.
     UnpinAllForumTopicMessages {
         forum_topic_id: i32,

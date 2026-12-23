@@ -371,14 +371,12 @@ impl QuillApp {
         }
         let count = self.history.rows.len();
         self.sync_sponsored_spots(id, cx);
-        let corner_buttons = self.jump_corner_buttons(
-            chat.as_ref().map_or(0, |c| c.unread_mention_count),
-            chat.as_ref().map_or(0, |c| c.unread_reaction_count),
-            chat.as_ref().map_or(0, |c| c.unread_poll_vote_count),
-            unread_count,
-            has_newer,
-            cx,
-        );
+        let (mentions, reactions, poll_votes) = chat
+            .as_ref()
+            .and_then(|c| self.session().map(|s| s.corner_counts(c.id)))
+            .unwrap_or((0, 0, 0));
+        let corner_buttons =
+            self.jump_corner_buttons(mentions, reactions, poll_votes, unread_count, has_newer, cx);
         // kit Phase 3: only visible rows render. Row 0 becoming visible
         // pages older history (the driver dedupes in-flight requests and
         // reports exhaustion; the loader notifies only when a request was

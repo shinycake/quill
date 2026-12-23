@@ -188,6 +188,7 @@ mod ton_wallet_own;
 mod tone_upload;
 mod topic_actions;
 mod topic_jump;
+mod topic_jump_views;
 mod topic_media;
 mod translate;
 mod unread_mark;

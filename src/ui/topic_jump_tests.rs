@@ -80,6 +80,7 @@ fn topic(id: i32, name: &str) -> Value {
         "icon": {"@type": "forumTopicIcon", "color": 16766590, "custom_emoji_id": "0"},
         "is_general": false, "is_closed": false, "is_hidden": false},
         "order": id.to_string(), "is_pinned": false, "unread_count": 0,
+        "unread_mention_count": i32::from(id == PHOTOS),
         "last_read_inbox_message_id": 0,
         "notification_settings": {"@type": "chatNotificationSettings",
             "use_default_mute_for": true, "mute_for": 0}})
@@ -324,6 +325,7 @@ fn answer(ask: &Value) -> Option<Value> {
         "searchChatMessages" => {
             let filter = ask["filter"]["@type"].as_str().unwrap_or_default();
             let ids = match filter {
+                "searchMessagesFilterUnreadMention" => vec![OLD_PHOTO + 3],
                 "searchMessagesFilterPinned" => vec![OLD_PHOTO],
                 "searchMessagesFilterPhotoAndVideo" | "searchMessagesFilterPhoto" => {
                     vec![1_001, 1_003]
@@ -437,4 +439,80 @@ fn the_pinned_bar_still_jumps_to_an_old_photo(cx: &mut TestAppContext) {
             .any(|pair| matches!(pair, [a, b] if b - a > 1))
     });
     assert!(!gap, "the window is one run of the topic");
+}
+
+fn corner_counts(forum: &mut Forum) -> (i32, i32, i32) {
+    forum.app.read_with(&forum.vcx, |app, _| {
+        app.session().expect("session").corner_counts(FORUM)
+    })
+}
+
+/// The reporter's mention button: it shows in the topic with the mention
+/// and takes the view to it.
+#[gpui_kit::test]
+fn the_mention_button_of_a_topic_scrolls_to_its_mention(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.open_forum();
+    forum.open_topic(TALK);
+    assert_eq!(corner_counts(&mut forum), (0, 0, 0), "no button in Talk");
+    forum.open_topic(PHOTOS);
+    assert_eq!(corner_counts(&mut forum), (1, 0, 0));
+    forum.update(|app, _, cx| app.jump_to_unread_marker(quill::state::UnreadJumpKind::Mention, cx));
+    forum.assert_shows(PHOTOS, OLD_PHOTO + 3);
+}
+
+#[gpui_kit::test]
+fn a_reply_header_scrolls_the_topic_to_the_old_message(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.open_forum();
+    forum.open_topic(PHOTOS);
+    forum.update(|app, _, cx| app.jump_to_replied_message(MessageId(OLD_PHOTO), cx));
+    forum.assert_shows(PHOTOS, OLD_PHOTO);
+}
+
+/// A search result or a forward header, from another chat.
+#[gpui_kit::test]
+fn a_search_result_from_another_chat_opens_the_topic(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.update(|app, window, cx| {
+        app.select_search_message(FORUM, MessageId(OLD_PHOTO), window, cx)
+    });
+    forum.assert_shows(PHOTOS, OLD_PHOTO);
+}
+
+/// What a notification click and a message link do: open the chat at the
+/// message, from nowhere and again with the forum already open.
+#[gpui_kit::test]
+fn opening_the_chat_at_a_message_opens_its_topic(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    let open = |forum: &mut Forum, id: i64| {
+        forum.update(|app, window, cx| {
+            let open = crate::ui::chat_window::ChatOpen::new(FORUM).at(MessageId(id));
+            app.select_chat_request(open, window, cx);
+        });
+    };
+    open(&mut forum, OLD_PHOTO);
+    forum.assert_shows(PHOTOS, OLD_PHOTO);
+    open(&mut forum, 2_001);
+    forum.assert_shows(TALK, 2_001);
+}
+
+/// The composer's text stays with the topic it was typed in.
+#[gpui_kit::test]
+fn a_jump_to_another_topic_saves_the_draft_of_the_one_left(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.open_forum();
+    forum.open_topic(TALK);
+    forum.update(|app, window, cx| app.set_composer_markup("typed in Talk", window, cx));
+    go_to_from_gallery(&mut forum, SharedMediaTab::Media, OLD_PHOTO);
+    forum.assert_shows(PHOTOS, OLD_PHOTO);
+    let field = forum
+        .app
+        .read_with(&forum.vcx, |app, cx| app.composer_markup(cx));
+    assert_eq!(field, "", "Photos has its own draft");
+    forum.open_topic(TALK);
+    let field = forum
+        .app
+        .read_with(&forum.vcx, |app, cx| app.composer_markup(cx));
+    assert_eq!(field, "typed in Talk");
 }

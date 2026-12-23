@@ -63,6 +63,7 @@ impl Session {
                         | RequestPurpose::Threads(
                             ThreadsPurpose::ReadAllForumTopicMentions { .. }
                                 | ThreadsPurpose::ReadAllForumTopicReactions { .. }
+                                | ThreadsPurpose::ReadAllForumTopicPollVotes { .. }
                                 | ThreadsPurpose::UnpinAllForumTopicMessages { .. }
                         )
                 )

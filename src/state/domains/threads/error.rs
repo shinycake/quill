@@ -132,6 +132,7 @@ impl Session {
                 | RequestPurpose::SetPinnedForumTopics
                 | RequestPurpose::Threads(ThreadsPurpose::ReadAllForumTopicMentions { .. })
                 | RequestPurpose::Threads(ThreadsPurpose::ReadAllForumTopicReactions { .. })
+                | RequestPurpose::Threads(ThreadsPurpose::ReadAllForumTopicPollVotes { .. })
                 | RequestPurpose::Threads(ThreadsPurpose::UnpinAllForumTopicMessages { .. })
                 | RequestPurpose::Threads(ThreadsPurpose::DeleteSavedMessagesTopicHistory { .. })
                 | RequestPurpose::Threads(ThreadsPurpose::ToggleSavedMessagesTopicPinned { .. })

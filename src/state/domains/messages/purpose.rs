@@ -27,11 +27,11 @@ pub enum MessagesPurpose {
     /// Older page of pinned messages (`searchChatMessages` with
     /// `searchMessagesFilterPinned` and `from_message_id` = cursor).
     GetPinnedMessagesMore,
+    /// `getMessage` for a jump whose target's topic is not known.
+    LocateJump,
     /// The corner "@" / heart button: `searchChatMessages` with
     /// `searchMessagesFilterUnreadMention` / `…UnreadReaction`; the oldest
     /// hit becomes the jump target (`Session::accept_unread_jump`).
-    /// `getMessage` for a jump whose target's topic is not known.
-    LocateJump,
     JumpToUnread {
         kind: UnreadJumpKind,
     },

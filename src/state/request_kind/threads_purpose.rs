@@ -30,6 +30,7 @@ impl ThreadsPurpose {
             | Self::SetPinnedForumTopics
             | Self::ReadAllForumTopicMentions { .. }
             | Self::ReadAllForumTopicReactions { .. }
+            | Self::ReadAllForumTopicPollVotes { .. }
             | Self::UnpinAllForumTopicMessages { .. }
             | Self::DeleteSavedMessagesTopicHistory { .. }
             | Self::ToggleSavedMessagesTopicPinned { .. }

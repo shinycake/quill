@@ -65,6 +65,41 @@ impl Session {
         JumpView::History
     }
 
+    /// The forum topic the corner buttons count and walk: the open one.
+    pub fn corner_topic(&self, chat_id: ChatId) -> Option<i32> {
+        match self.current_jump_view(chat_id) {
+            JumpView::Topic(topic) => Some(topic),
+            _ => None,
+        }
+    }
+
+    /// Unread mentions, reactions and poll votes of what the view shows:
+    /// the open topic's, none in a comment thread, else the chat's.
+    pub fn corner_counts(&self, chat_id: ChatId) -> (i32, i32, i32) {
+        match self.current_jump_view(chat_id) {
+            JumpView::Topic(topic) => self
+                .threads
+                .forum_topics
+                .get(&chat_id.0)
+                .and_then(|topics| topics.iter().find(|t| t.forum_topic_id == topic))
+                .map_or((0, 0, 0), |t| {
+                    (
+                        t.unread_mention_count,
+                        t.unread_reaction_count,
+                        t.unread_poll_vote_count,
+                    )
+                }),
+            JumpView::Thread(_) => (0, 0, 0),
+            _ => self.chats.get(&chat_id.0).map_or((0, 0, 0), |chat| {
+                (
+                    chat.unread_mention_count,
+                    chat.unread_reaction_count,
+                    chat.unread_poll_vote_count,
+                )
+            }),
+        }
+    }
+
     /// Whether the chat's own history is what a view with no topic draws: a
     /// forum viewed as topics, without tabs, draws its topic list instead.
     fn history_drawn(&self, chat_id: ChatId) -> bool {
