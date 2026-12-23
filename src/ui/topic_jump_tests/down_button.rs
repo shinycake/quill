@@ -245,6 +245,11 @@ fn first_unread_then_newest(
     forum.select_long(&at);
     let newest = FIRST + len - 1;
     let first_unread = newest - UNREAD + 1;
+    // The forum's own count and read position, as TDLib gives a chat whose
+    // topics have unread messages.
+    forum.take(json!({"@type": "updateChatReadInbox", "chat_id": FORUM.0,
+        "last_read_inbox_message_id": newest - UNREAD, "unread_count": UNREAD}));
+    forum.serve();
     forum.scroll_up_until(&mut at, far);
     let before = forum.shown(&at);
     assert_eq!(before.newest_loaded < newest, newest_dropped, "the case");
