@@ -1,6 +1,6 @@
 //! Drag selection over history rows, as in Telegram Desktop's
-//! `HistoryInner`: a press on a row that is not on text, moved onto other
-//! rows, selects (or deselects) the contiguous range between the press row
+//! `HistoryInner`: a press on a row, moved onto other rows (from text too,
+//! once it leaves its message), selects (or deselects) the contiguous range between the press row
 //! and the pointer; the range previews while the button is down and
 //! applies on release. Near the list's edges the history autoscrolls
 //! (`Ui::DraggingScrollManager`). The rules are in
@@ -222,22 +222,32 @@ impl QuillApp {
             RangePress::Pressed => None,
             RangePress::Dragging(range) => Some(range),
         };
-        if range.is_none() {
-            if !click_toggles && TextSelection::has_selection(window, cx) {
-                // The press landed on text: that drag selects text.
-                self.message_ui.selection_drag.clear();
-                return None;
-            }
-            if !moved_enough(
+        // The press landed on text: that drag selects text while it stays on
+        // its own message, and whole messages once it reaches another
+        // (tdesktop `mouseActionUpdate`, `selectingText`).
+        let text_press = !click_toggles && TextSelection::has_selection(window, cx);
+        if range.is_none()
+            && !moved_enough(
                 (f32::from(origin.x), f32::from(origin.y)),
                 (f32::from(pointer.x), f32::from(pointer.y)),
-            ) {
-                return None;
-            }
+            )
+        {
+            return None;
         }
         let bands = self.history_row_bands();
         let row = row_under(&bands, f32::from(pointer.y))?;
         let hit = self.history.rows.get(row)?;
+        if text_press && hit.contains(press) {
+            // Back on its own message (or never off it): the text again.
+            if let Some(drag) = self.message_ui.selection_drag.get_mut()
+                && let Press::Range { drag: started, .. } = &mut drag.mode
+                && matches!(started, RangePress::Dragging(_))
+            {
+                *started = RangePress::Pressed;
+                cx.notify();
+            }
+            return None;
+        }
         // The row's far end from the press, so a whole album row counts.
         let to = if hit.contains(press) {
             press
@@ -352,6 +362,8 @@ impl QuillApp {
                     .unwrap_or_default();
                 let next = apply_drag(&ids, &selected, &range, LIMIT);
                 self.set_selection(drag.chat, next, cx);
+                // Messages replace the text the drag started in.
+                TextSelection::clear(window, cx);
                 // The release ends the drag, not a swipe to reply.
                 self.chat_ui.swipe_reply.clear();
                 self.set_selection_anchor(range.to);
