@@ -237,7 +237,7 @@ fn leave_talk_for(cx: &mut TestAppContext, leave: fn(&mut QuillApp, &mut Context
     forum.open_forum();
     forum.open_topic(TALK);
     let before = forum.sent().len();
-    forum.app.update(&mut forum.vcx, |app, cx| leave(app, cx));
+    forum.app.update(&mut forum.vcx, leave);
     forum.frames();
     let talk =
         |(source, ids): &(String, Vec<i64>)| (source.clone(), ids.iter().any(|id| *id >= 2_000));
