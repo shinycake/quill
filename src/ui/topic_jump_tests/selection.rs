@@ -25,22 +25,44 @@ fn formatted(id: i64, outgoing: bool, text: &str, entities: &[(&str, &str)]) -> 
 
 fn open_talk(cx: &mut TestAppContext, messages: Vec<Value>) -> Forum {
     let mut forum = Forum::new(cx);
-    forum.vcx.update(|_, cx| cx.set_reduce_motion(true));
+    forum.still();
     forum.open_forum();
     forum.open_topic(TALK);
     for message in messages {
         forum.take(json!({"@type": "updateNewMessage", "message": message}));
     }
     forum.serve();
-    // The history settles at its end on the next redraw.
-    forum
-        .vcx
-        .simulate_mouse_move(point(px(700.), px(300.)), None, Modifiers::none());
-    forum.serve();
+    forum.settle();
     forum
 }
 
 impl Forum {
+    /// No interface animations: a new row would otherwise rise into place
+    /// on the wall clock.
+    fn still(&mut self) {
+        quill::power_saving::isolate_for_tests();
+        quill::power_saving::set(quill::power_saving::Flag::Animations.bit());
+        self.vcx.update(|_, cx| cx.set_reduce_motion(true));
+    }
+
+    /// Redraw until no row of the history moves any more: the list reaches
+    /// its end over several frames.
+    fn settle(&mut self) {
+        let mut before = Vec::new();
+        for _ in 0..20 {
+            self.vcx.update(|window, _| window.refresh());
+            self.serve();
+            let now = self
+                .app
+                .read_with(&self.vcx, |app, _| app.history.hit_rows.borrow().clone());
+            if now == before {
+                return;
+            }
+            before = now;
+        }
+        panic!("the history never settled");
+    }
+
     /// The box of the element drawn under `id`.
     fn boxed(&mut self, id: String) -> gpui_kit::Bounds<Pixels> {
         self.serve();
@@ -64,11 +86,11 @@ impl Forum {
         self.serve();
     }
 
-    /// Ctrl+C, and what reached the clipboard.
+    /// The platform's copy key, and what reached the clipboard.
     fn copied(&mut self) -> Option<String> {
         self.vcx
             .update(|_, cx| cx.write_to_clipboard(gpui_kit::ClipboardItem::new_string("-".into())));
-        self.vcx.simulate_keystrokes("ctrl-c");
+        self.vcx.simulate_keystrokes("secondary-c");
         self.vcx
             .update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()))
             .filter(|text| text != "-")
@@ -136,9 +158,7 @@ fn a_drag_from_the_text_into_a_code_block_takes_both(cx: &mut TestAppContext) {
     let first = forum.paragraph(MSG, 0);
     let last = forum.paragraph(MSG, 2);
     forum.drag(start_of(first), end_of(last));
-    let copied = forum.copied().expect("copied");
-    let lines: Vec<&str> = copied.lines().filter(|line| !line.is_empty()).collect();
-    assert_eq!(lines, TEXT.lines().collect::<Vec<_>>());
+    assert_eq!(forum.copied().as_deref(), Some(TEXT));
 }
 
 #[gpui_kit::test]
@@ -213,7 +233,7 @@ fn a_text_drag_that_comes_back_to_its_message_keeps_the_text(cx: &mut TestAppCon
 fn a_chat_window_selects_code_and_across_messages(cx: &mut TestAppContext) {
     // The forum read as one list: a chat window shows it.
     let mut forum = Forum::viewed(cx, false);
-    forum.vcx.update(|_, cx| cx.set_reduce_motion(true));
+    forum.still();
     forum.open_forum();
     for message in [
         code_message(MSG, false),
@@ -232,11 +252,7 @@ fn a_chat_window_selects_code_and_across_messages(cx: &mut TestAppContext) {
         .expect("the chat window");
     forum.vcx = VisualTestContext::from_window(other, &forum.vcx);
     forum.vcx.update(|window, _| window.activate_window());
-    forum.serve();
-    forum
-        .vcx
-        .simulate_mouse_move(point(px(200.), px(100.)), None, Modifiers::none());
-    forum.serve();
+    forum.settle();
     let (from, to) = code_ends(forum.pre(MSG));
     forum.drag(from, to);
     assert_eq!(forum.copied().as_deref(), Some(CODE));
@@ -292,4 +308,154 @@ fn a_drag_selects_formatted_text_and_a_click_on_inline_code_copies(cx: &mut Test
     let quote = forum.paragraph(MSG + 1, 0);
     forum.drag(start_of(quote), end_of(quote));
     assert_eq!(forum.copied().as_deref(), Some("quoted words"));
+}
+
+#[gpui_kit::test]
+fn a_copy_keeps_the_blank_lines_around_quotes_and_code(cx: &mut TestAppContext) {
+    let text = "intro\n\nquoted\n\nlet a = 1;\n\nafter";
+    let mut forum = open_talk(
+        cx,
+        vec![formatted(
+            MSG,
+            false,
+            text,
+            &[
+                ("quoted", "textEntityTypeBlockQuote"),
+                ("let a = 1;", "textEntityTypePre"),
+            ],
+        )],
+    );
+    // Runs: intro, quote, the gap, code, the rest.
+    let first = forum.paragraph(MSG, 0);
+    let last = forum.paragraph(MSG, 4);
+    forum.drag(start_of(first), end_of(last));
+    assert_eq!(forum.copied().as_deref(), Some(text));
+}
+
+#[gpui_kit::test]
+fn a_copy_across_the_blocks_of_a_rich_message_reads_in_order(cx: &mut TestAppContext) {
+    let words = ["one", "two", "three", "four", "five", "six"];
+    let blocks: Vec<Value> = words
+        .iter()
+        .map(|word| {
+            json!({"@type": "pageBlockParagraph",
+                "text": {"@type": "richTextPlain", "text": word}})
+        })
+        .collect();
+    let mut rich = formatted(MSG, false, "x", &[]);
+    rich["content"] = json!({"@type": "messageRichMessage",
+        "message": {"@type": "richMessage", "blocks": blocks, "is_full": true}});
+    let mut forum = open_talk(cx, vec![rich]);
+    let paragraph = |forum: &mut Forum, block: usize| forum.paragraph(MSG, (block + 1) << 40);
+    let first = paragraph(&mut forum, 0);
+    let last = paragraph(&mut forum, words.len() - 1);
+    forum.drag(
+        start_of(first),
+        point(last.right() - px(1.), last.center().y),
+    );
+    assert_eq!(forum.copied(), Some(words.join("\n")));
+}
+
+impl Forum {
+    /// Press at `from` and pass through `path` with the button held.
+    fn hold(&mut self, from: Point<Pixels>, path: &[Point<Pixels>]) {
+        let none = Modifiers::none();
+        self.vcx.simulate_mouse_move(from, None, none);
+        self.vcx.simulate_mouse_down(from, MouseButton::Left, none);
+        for to in path {
+            self.vcx.simulate_mouse_move(*to, MouseButton::Left, none);
+            self.serve();
+        }
+    }
+
+    fn release(&mut self, at: Point<Pixels>) {
+        self.vcx
+            .simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+        self.serve();
+    }
+
+    /// The top message row wholly or partly on screen.
+    fn top_message(&mut self) -> i64 {
+        self.app.read_with(&self.vcx, |app, cx| {
+            let top = app
+                .history
+                .scroller
+                .read(cx)
+                .visible_scroll_top()
+                .map_or(0, |top| top.item_ix);
+            app.history
+                .rows
+                .iter()
+                .skip(top)
+                .find_map(|row| row.first_id())
+                .map_or(0, |id| id.0)
+        })
+    }
+}
+
+/// A point beside the bubble of the paragraph `of`, on its row.
+fn beside(of: gpui_kit::Bounds<Pixels>) -> Point<Pixels> {
+    point(of.right() + px(300.), of.center().y)
+}
+
+#[gpui_kit::test]
+fn a_drag_held_past_the_top_scrolls_and_selects(cx: &mut TestAppContext) {
+    for from_text in [true, false] {
+        let mut forum = two_messages(cx, false);
+        let second = forum.paragraph(MSG + 1, 0);
+        // The words, not the time beside them (that picks the message up).
+        let from = if from_text {
+            start_of(second)
+        } else {
+            beside(second)
+        };
+        let shown = forum.top_message();
+        // Above the history, over its header.
+        let past = point(from.x, px(120.));
+        forum.hold(from, &[past]);
+        for _ in 0..40 {
+            forum
+                .vcx
+                .executor()
+                .advance_clock(std::time::Duration::from_millis(15));
+            forum.serve();
+        }
+        forum.release(past);
+        let selected = forum.selected_messages();
+        assert!(
+            selected.contains(&(MSG + 1)),
+            "text {from_text}: {selected:?}"
+        );
+        assert!(
+            selected.first().is_some_and(|id| *id < shown),
+            "text {from_text}: scrolled from {shown}: {selected:?}"
+        );
+    }
+}
+
+#[gpui_kit::test]
+fn a_drag_from_beside_a_message_keeps_it_when_it_comes_back(cx: &mut TestAppContext) {
+    let mut forum = two_messages(cx, false);
+    let first = forum.paragraph(MSG, 0);
+    let second = forum.paragraph(MSG + 1, 0);
+    let from = beside(first);
+    // Over the next message's text, and back beside the first.
+    forum.hold(from, &[second.center(), end_of(second), from]);
+    forum.release(from);
+    assert_eq!(forum.selected_messages(), [MSG]);
+}
+
+#[gpui_kit::test]
+fn a_drag_ends_when_the_view_changes_under_it(cx: &mut TestAppContext) {
+    let mut forum = two_messages(cx, false);
+    let first = forum.paragraph(MSG, 0);
+    let second = forum.paragraph(MSG + 1, 0);
+    forum.hold(beside(first), &[beside(second)]);
+    forum.open_topic(PHOTOS);
+    let selecting = forum
+        .app
+        .read_with(&forum.vcx, |app, _| app.selection_visible_in(FORUM));
+    assert!(!selecting, "the new view is in selection mode");
+    forum.release(beside(second));
+    assert_eq!(forum.selected_messages(), Vec::<i64>::new());
 }
