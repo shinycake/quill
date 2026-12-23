@@ -700,3 +700,31 @@ fn the_down_button_after_a_jump_shows_the_latest_page() {
     assert_eq!(ids.last(), Some(&1_099));
     assert!(ids.windows(2).all(|pair| pair[1] == pair[0] + 1), "{ids:?}");
 }
+
+/// Each corner button lands on its message: with the topic open and in the
+/// forum read as one list. Another topic's marks show no button here.
+#[test]
+fn every_corner_button_lands_on_its_message() {
+    for kind in [UnreadJumpKind::Reaction, UnreadJumpKind::PollVote] {
+        for as_topics in [true, false] {
+            let mut s = Server::supergroup(as_topics, true, false, forum_rows());
+            s.unread = vec![1_003];
+            let topic = as_topics.then_some(3);
+            s.open(topic);
+            s.driver.jump_to_unread_marker(kind).unwrap();
+            s.serve();
+            s.assert_landed(topic, 1_003);
+        }
+    }
+}
+
+#[test]
+fn a_topic_without_marks_has_no_corner_count() {
+    let mut s = Server::forum();
+    s.ingest(
+        &json!({"@type": "updateChatUnreadMentionCount", "chat_id": CHAT.0,
+        "unread_mention_count": 2}),
+    );
+    s.open(Some(7));
+    assert_eq!(s.driver.session.corner_counts(CHAT), (0, 0, 0));
+}
