@@ -312,6 +312,8 @@ impl QuillApp {
         {
             play.set(CellPlay::Rest);
         }
+        // An appear whose file is here and whose clip is only opening.
+        let mut opening = false;
         let moving = art.as_ref().zip(play).and_then(|(art, play)| {
             let (item, mode, generation) = match play.get() {
                 CellPlay::Appear => (art.appear.as_ref()?, PlayMode::Once(Rest::Last), 0),
@@ -320,7 +322,16 @@ impl QuillApp {
             };
             let head = HeadId::of(Part::Chat, ("reaction-strip", strip.serial, ix, generation));
             let ask = ViewAsk::sticker(item.file_id, item.format, head, mode, ART);
-            let view = self.sticker_view(ask, cx)?;
+            let Some(view) = self.sticker_view(ask, cx) else {
+                if play.get() == CellPlay::Appear {
+                    opening = self.sticker_opening(ask, cx);
+                    // A clip that failed leaves the cell free to play select.
+                    if !opening && self.sticker_path(item.file_id, cx).is_some() {
+                        play.set(CellPlay::Rest);
+                    }
+                }
+                return None;
+            };
             if view.ended() == Some(true) {
                 play.set(CellPlay::Rest);
                 return None;
@@ -328,6 +339,26 @@ impl QuillApp {
             // Until the draw after its last frame, which takes it away.
             self.request_animation_tick(view.fps().max(30), cx);
             Some(view)
+        });
+        // A cell without an appear animation (or with no art yet) rests at
+        // once. An appear whose file is still downloading starts when it
+        // arrives, late, as Telegram Desktop's does.
+        if let Some(play) = play
+            && play.get() == CellPlay::Appear
+            && art.as_ref().is_none_or(|art| art.appear.is_none())
+        {
+            play.set(CellPlay::Rest);
+        }
+        // Asked for while an animation shows too, so it is there when that
+        // ends.
+        let rest = art.and_then(|art| {
+            let head = HeadId::of(Part::Chat, ("reaction-strip-still", art.select.file_id.0));
+            let item = art.select;
+            let mode = PlayMode::At(Duration::ZERO);
+            self.sticker_still(
+                ViewAsk::sticker(item.file_id, item.format, head, mode, ART),
+                cx,
+            )
         });
         let side = px(ART * scale);
         let frame = |name: &str| {
@@ -344,23 +375,9 @@ impl QuillApp {
             };
             return frame(name).child(moving_picture(view)).into_any_element();
         }
-        // An appear that has not opened yet shows the still meanwhile, and
-        // does not start later.
-        if let Some(play) = play
-            && play.get() == CellPlay::Appear
-            && art.as_ref().is_none_or(|art| art.appear.is_none())
-        {
-            play.set(CellPlay::Rest);
+        if opening {
+            return frame("opening").into_any_element();
         }
-        let rest = art.and_then(|art| {
-            let head = HeadId::of(Part::Chat, ("reaction-strip-still", art.select.file_id.0));
-            let item = art.select;
-            let mode = PlayMode::At(Duration::ZERO);
-            self.sticker_still(
-                ViewAsk::sticker(item.file_id, item.format, head, mode, ART),
-                cx,
-            )
-        });
         match rest {
             Some(picture) => frame("still")
                 .child(img(ImageSource::Render(picture)).size_full())
@@ -389,6 +406,7 @@ impl QuillApp {
         let target = strip.drawn.get();
         let handle = strip.claim(row, cx);
         let hovered = strip.clone();
+        let held = handle.clone();
         div()
             .id(id)
             .debug_selector(move || selector)
@@ -405,11 +423,13 @@ impl QuillApp {
             .focus_visible(move |style| style.shadow(vec![ring]))
             .role(gpui_kit::Role::Button)
             .aria_label(label)
-            .on_hover(cx.listener(move |_, over: &bool, _, cx| {
+            .on_hover(cx.listener(move |_, over: &bool, window, cx| {
                 let now = cx.background_executor().now();
                 if *over {
                     hovered.select(Some(target), now);
-                } else if hovered.over() == Some(target) {
+                } else if hovered.over() == Some(target) && !held.is_focused(window) {
+                    // GPUI reports the pointer gone after a key press; the
+                    // cell the keys are on stays.
                     hovered.select(None, now);
                 }
                 cx.notify();

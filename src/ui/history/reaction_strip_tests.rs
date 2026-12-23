@@ -1,17 +1,21 @@
 //! UI tests of the message menu's reaction strip, on the reaction chips
 //! demo: its animations, the growth under the pointer, and the keys.
 
-use super::reaction_chip_tests::{bounds, frames, open, open_with, play_for, settle};
+use super::reaction_chip_tests::{bounds, frames, only, open, open_with, play_for, settle};
 use crate::ui::app::QuillApp;
 use crate::ui::menu_states::MessageMenuState;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Entity, Modifiers, TestAppContext, VisualTestContext, point, px};
 use quill::ids::{ChatId, MessageId};
 use quill::state::ReactionChoice;
+use quill::sticker_playback::player::DecodedFrames;
+use std::sync::Arc;
 use std::time::Duration;
 
 const CHAT: ChatId = ChatId(11);
 const COUNTS: MessageId = MessageId(9_603);
+/// The files of the demo's `appear_animation` and `select_animation`.
+const APPEAR_FILE: i32 = 7_606;
 
 /// Press `key` and let go: a keyboard click completes on key up.
 fn press(vcx: &mut VisualTestContext, key: &str) {
@@ -24,25 +28,112 @@ fn press(vcx: &mut VisualTestContext, key: &str) {
 }
 
 fn open_menu(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
+    show_menu(app, vcx, None);
+    settle(app, vcx);
+}
+
+/// Open the menu in `window` without waiting for any clip.
+fn show_menu(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, window_chat: Option<ChatId>) {
     vcx.update(|window, _| window.activate_window());
     vcx.run_until_parked();
     vcx.update(|window, cx| {
         app.update(cx, |app, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
-                crate::ui::demos::reaction_fixtures::seed_reaction_options(session, CHAT, COUNTS);
-            }
-            app.open_message_menu(
-                MessageMenuState {
-                    chat_id: CHAT,
-                    message_id: COUNTS,
-                    position: point(px(500.), px(300.)),
-                },
-                window,
-                cx,
-            );
+            app.in_window_scope(window_chat, cx, |app, cx| {
+                if let Some(session) = app.demo_session.as_mut() {
+                    crate::ui::demos::reaction_fixtures::seed_reaction_options(
+                        session, CHAT, COUNTS,
+                    );
+                }
+                app.open_message_menu(
+                    MessageMenuState {
+                        chat_id: CHAT,
+                        message_id: COUNTS,
+                        position: point(px(500.), px(300.)),
+                    },
+                    window,
+                    cx,
+                );
+            });
         });
     });
-    settle(app, vcx);
+    frames(vcx);
+}
+
+/// The strip's focused target in `window_chat`'s menu.
+fn focused(
+    app: &Entity<QuillApp>,
+    vcx: &mut VisualTestContext,
+    window_chat: Option<ChatId>,
+) -> Option<usize> {
+    vcx.update(|window, cx| {
+        app.update(cx, |app, cx| {
+            app.in_window_scope(window_chat, cx, |app, _| {
+                app.message_ui
+                    .menu
+                    .open()
+                    .and_then(|open| open.strip.focused_target(window))
+            })
+            .flatten()
+        })
+    })
+}
+
+/// The chat in a window of its own.
+fn open_chat_window(app: &Entity<QuillApp>, main: &mut VisualTestContext) -> VisualTestContext {
+    // The tall messages under the chips would push them off the small window.
+    only(app, main, &[COUNTS.0]);
+    let main_window = main.update(|window, _| window.window_handle());
+    // The demo has no server to load the chat from again.
+    let history = app.update(main, |app, _| {
+        let session = app.demo_session.as_mut().expect("demo");
+        session.histories.remove(&CHAT.0)
+    });
+    main.update(|window, cx| {
+        app.update(cx, |app, cx| app.open_chat_in_new_window(CHAT, window, cx));
+    });
+    main.run_until_parked();
+    app.update(main, |app, cx| {
+        let session = app.demo_session.as_mut().expect("demo");
+        session
+            .histories
+            .insert(CHAT.0, history.expect("the loaded chat"));
+        cx.notify();
+    });
+    let chat_window = main
+        .windows()
+        .into_iter()
+        .find(|window| window.window_id() != main_window.window_id())
+        .expect("the chat window");
+    let mut vcx = VisualTestContext::from_window(chat_window, main);
+    settle(app, &mut vcx);
+    vcx
+}
+
+/// Give `file` a clip that does not decode until the returned sender drops.
+fn hold_back(
+    app: &Entity<QuillApp>,
+    vcx: &VisualTestContext,
+    file: i32,
+) -> std::sync::mpsc::Sender<()> {
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    let held = std::sync::Mutex::new(held);
+    app.read_with(vcx, |app, _| {
+        app.players.stickers.set_fixture(
+            file,
+            Arc::new(move |edge| {
+                if let Ok(held) = held.lock() {
+                    let _ = held.recv();
+                }
+                DecodedFrames {
+                    frames: (0..30u8)
+                        .map(|i| vec![i; (edge as usize).pow(2) * 4])
+                        .collect(),
+                    fps: 30.0,
+                }
+            }),
+        );
+    });
+    release
 }
 
 /// Move both clocks: the clips' and the one growth runs on.
@@ -173,35 +264,112 @@ fn the_keys_reach_the_strip_and_pick(cx: &mut TestAppContext) {
     );
 }
 
+fn leave_and_open_the_grid(
+    app: &Entity<QuillApp>,
+    vcx: &mut VisualTestContext,
+    window_chat: Option<ChatId>,
+) {
+    vcx.simulate_keystrokes("up end");
+    frames(vcx);
+    assert_eq!(focused(app, vcx, window_chat), Some(7), "the chevron");
+    vcx.simulate_keystrokes("down");
+    frames(vcx);
+    assert_eq!(focused(app, vcx, window_chat), None, "a menu row has it");
+    vcx.simulate_keystrokes("up end");
+    press(vcx, "enter");
+    settle(app, vcx);
+    assert!(bounds(vcx, "reaction-grid-0").is_some());
+    assert_eq!(
+        focused(app, vcx, window_chat),
+        Some(0),
+        "the grid's first cell"
+    );
+    vcx.simulate_keystrokes("down");
+    frames(vcx);
+    // The row under the single "recently used" cell.
+    assert_eq!(focused(app, vcx, window_chat), Some(1));
+}
+
 #[gpui_kit::test]
 fn down_leaves_the_strip_for_the_menu_and_the_keys_open_the_grid(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     open_menu(&app, &mut vcx);
-    let focused = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        vcx.update(|window, cx| {
-            app.read_with(cx, |app, _| {
-                app.message_ui
-                    .menu
-                    .open()
-                    .and_then(|open| open.strip.focused_target(window))
-            })
-        })
-    };
-    vcx.simulate_keystrokes("up end");
-    frames(&mut vcx);
-    assert_eq!(focused(&app, &mut vcx), Some(7), "the chevron");
-    vcx.simulate_keystrokes("down");
-    frames(&mut vcx);
-    assert_eq!(focused(&app, &mut vcx), None, "a menu row has it");
-    vcx.simulate_keystrokes("up end");
-    press(&mut vcx, "enter");
+    leave_and_open_the_grid(&app, &mut vcx, None);
+}
+
+#[gpui_kit::test]
+fn the_keys_open_the_grid_in_a_chat_window_too(cx: &mut TestAppContext) {
+    let (app, mut main) = open(cx);
+    let mut vcx = open_chat_window(&app, &mut main);
+    show_menu(&app, &mut vcx, Some(CHAT));
     settle(&app, &mut vcx);
-    assert!(bounds(&mut vcx, "reaction-grid-0").is_some());
-    assert_eq!(focused(&app, &mut vcx), Some(0), "the grid's first cell");
-    vcx.simulate_keystrokes("down");
-    frames(&mut vcx);
-    // The row under the single "recently used" cell.
-    assert_eq!(focused(&app, &mut vcx), Some(1));
+    leave_and_open_the_grid(&app, &mut vcx, Some(CHAT));
+}
+
+#[gpui_kit::test]
+fn a_cell_is_empty_while_its_appear_clip_opens(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    let release = hold_back(&app, &vcx, APPEAR_FILE);
+    show_menu(&app, &mut vcx, None);
+    assert!(bounds(&mut vcx, "reaction-art-1-opening").is_some());
+    assert!(bounds(&mut vcx, "reaction-art-1-glyph").is_none());
+    assert!(bounds(&mut vcx, "reaction-art-1-still").is_none());
+    drop(release);
+    settle(&app, &mut vcx);
+    assert!(bounds(&mut vcx, "reaction-art-1-appear").is_some());
+}
+
+#[gpui_kit::test]
+fn a_cell_whose_appear_clip_fails_rests_and_still_plays(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    app.read_with(&vcx, |app, _| {
+        app.players.stickers.set_fixture(
+            APPEAR_FILE,
+            Arc::new(|_| DecodedFrames {
+                frames: Vec::new(),
+                fps: 30.0,
+            }),
+        );
+    });
+    open_menu(&app, &mut vcx);
+    assert!(bounds(&mut vcx, "reaction-art-1-still").is_some());
+    hover(&mut vcx, "reaction-strip-1");
+    settle(&app, &mut vcx);
+    assert!(bounds(&mut vcx, "reaction-art-1-select").is_some());
+}
+
+#[gpui_kit::test]
+fn the_keys_reaching_the_pointers_cell_leave_it_grown(cx: &mut TestAppContext) {
+    let first = |vcx: &mut VisualTestContext| {
+        let art = bounds(vcx, "reaction-art-0-still")
+            .or_else(|| bounds(vcx, "reaction-art-0-select"))
+            .expect("the first cell's art");
+        f32::from(art.size.width)
+    };
+    let (app, mut vcx) = open(cx);
+    open_menu(&app, &mut vcx);
+    advance(&app, &mut vcx, 1_500);
+    hover(&mut vcx, "reaction-strip-0");
+    advance(&app, &mut vcx, 1_500);
+    assert!(first(&mut vcx) > 31., "grown under the pointer");
+    // Up focuses the cell the pointer is on; after a key GPUI reports the
+    // pointer gone.
+    vcx.simulate_keystrokes("up");
+    settle(&app, &mut vcx);
+    assert!(
+        bounds(&mut vcx, "reaction-art-0-select").is_none(),
+        "never left, so it does not play again"
+    );
+    advance(&app, &mut vcx, 300);
+    assert_eq!(focused(&app, &mut vcx, None), Some(0));
+    assert!(first(&mut vcx) > 31., "stays grown");
+    // The keys had it first, then the pointer: a key that leaves the focus
+    // where it is leaves the cell grown too.
+    hover(&mut vcx, "reaction-strip-0");
+    vcx.simulate_keystrokes("left");
+    settle(&app, &mut vcx);
+    advance(&app, &mut vcx, 300);
+    assert!(first(&mut vcx) > 31., "still focused");
 }
 
 #[gpui_kit::test]
