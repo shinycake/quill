@@ -707,14 +707,15 @@ impl QuillApp {
             .opacity(presence);
         // The column takes the pointer while it stands.
         if leaving.is_none() {
-            column = column.occlude().on_scroll(cx.listener(
-                move |this, event: &ScrollEvent, _, cx| {
-                    let delta = f32::from(event.delta.pixel_delta(px(STEP)).y);
-                    let delta = if geometry.up { delta } else { -delta };
-                    this.hover_reaction_wheel(delta, geometry.max_scroll(), cx);
-                    cx.stop_propagation();
-                },
-            ));
+            column =
+                column
+                    .occlude()
+                    .on_scroll(cx.listener(move |this, event: &ScrollEvent, _, cx| {
+                        let delta = f32::from(event.delta.pixel_delta(px(STEP)).y);
+                        let delta = if geometry.up { delta } else { -delta };
+                        this.hover_reaction_wheel(delta, geometry.max_scroll(), cx);
+                        cx.stop_propagation();
+                    }));
         }
         let showing = if open > 0. { items.len() } else { 1 };
         let skip = EXPANDED_SKIP * open;
