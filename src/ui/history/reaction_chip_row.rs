@@ -158,7 +158,10 @@ fn reaction_chip_row(
         super::super::paid_reaction_chip::row_paid_reaction(message, session, !chips.is_empty())
     {
         row = row.child(super::super::paid_reaction_chip::paid_reaction_chip(
-            message, &paid, cx,
+            message,
+            &paid,
+            art.star.as_ref(),
+            cx,
         ));
     }
     // Where your chosen chip and its border are both the color of your own

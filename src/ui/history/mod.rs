@@ -602,9 +602,11 @@ mod row_hover;
 pub(in crate::ui) use row_hover::{CornerActions, RowHover};
 pub(in crate::ui) mod text_measure;
 pub(in crate::ui) use reaction_chip_art::ReactionChipArt;
+mod star_reaction;
 use reaction_chip_row::album_reactions_owner;
 pub(in crate::ui) use reaction_chip_row::{ChipPlace, chip_box, message_reactions_row};
 pub(crate) use reaction_flight::ReactionFlight;
+pub(in crate::ui) use star_reaction::{StarBurst, star_chip_glyph, star_picture};
 
 /// Whether the round share button stands beside `message`'s bubble.
 pub(in crate::ui) fn fast_share_shown(message: &HistoryMessage, session: &Session) -> bool {
@@ -658,6 +660,9 @@ mod reaction_stills;
 mod reaction_strip_tests;
 mod reaction_userpics;
 mod session_history_row;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod star_reaction_tests;
 mod wrap;
 #[allow(unused_imports)]
 pub use session_history_row::*;

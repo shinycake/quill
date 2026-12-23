@@ -602,7 +602,9 @@ impl QuillApp {
                     .into_any_element(),
                 None => div().text_xl().child("✨").into_any_element(),
             },
-            StoryChosenExtraReaction::Paid => div().text_xl().child("⭐").into_any_element(),
+            StoryChosenExtraReaction::Paid => {
+                crate::ui::history::star_picture("story-chosen-star", 20.).into_any_element()
+            }
         }
     }
 

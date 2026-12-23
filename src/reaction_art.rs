@@ -143,7 +143,8 @@ struct Play {
 #[derive(Debug, Default)]
 pub struct ReactionArt {
     lookups: HashMap<String, Lookup>,
-    plays: HashMap<(ChatId, MessageId, ReactionChoice), Play>,
+    /// `None` is the Star reaction, which is no [`ReactionChoice`].
+    plays: HashMap<(ChatId, MessageId, Option<ReactionChoice>), Play>,
     last_generation: u32,
     generic: Generic,
 }
@@ -223,6 +224,20 @@ impl ReactionArt {
     /// `choice` was just added to the message: its chip plays once, when it
     /// is next drawn.
     pub fn added(&mut self, chat_id: ChatId, message_id: MessageId, choice: ReactionChoice) {
+        self.added_key(chat_id, message_id, Some(choice));
+    }
+
+    /// Stars were just sent: the Star chip bursts once. Every send does.
+    pub fn added_star(&mut self, chat_id: ChatId, message_id: MessageId) {
+        self.added_key(chat_id, message_id, None);
+    }
+
+    fn added_key(
+        &mut self,
+        chat_id: ChatId,
+        message_id: MessageId,
+        choice: Option<ReactionChoice>,
+    ) {
         if self.plays.len() >= MAX_PLAYS {
             self.plays.clear();
         }
@@ -241,7 +256,7 @@ impl ReactionArt {
     pub fn unread(&mut self, chat_id: ChatId, message_id: MessageId, choice: ReactionChoice) {
         if !self
             .plays
-            .contains_key(&(chat_id, message_id, choice.clone()))
+            .contains_key(&(chat_id, message_id, Some(choice.clone())))
         {
             self.added(chat_id, message_id, choice);
         }
@@ -258,7 +273,29 @@ impl ReactionArt {
         now: Instant,
         head_known: impl Fn(u32) -> bool,
     ) -> Option<(u32, PlayMark)> {
-        let play = self.plays.get(&(chat_id, message_id, choice.clone()))?;
+        self.play_key(chat_id, message_id, Some(choice.clone()), now, head_known)
+    }
+
+    /// [`Self::play`] for the Star chip.
+    pub fn play_star(
+        &self,
+        chat_id: ChatId,
+        message_id: MessageId,
+        now: Instant,
+        head_known: impl Fn(u32) -> bool,
+    ) -> Option<(u32, PlayMark)> {
+        self.play_key(chat_id, message_id, None, now, head_known)
+    }
+
+    fn play_key(
+        &self,
+        chat_id: ChatId,
+        message_id: MessageId,
+        choice: Option<ReactionChoice>,
+        now: Instant,
+        head_known: impl Fn(u32) -> bool,
+    ) -> Option<(u32, PlayMark)> {
+        let play = self.plays.get(&(chat_id, message_id, choice))?;
         if play.mark.is_over(now) {
             return None;
         }
@@ -269,7 +306,16 @@ impl ReactionArt {
     /// The chip is drawn still (reduced motion, say): its play is spent
     /// (tdesktop does not keep it for later).
     pub fn skip(&self, chat_id: ChatId, message_id: MessageId, choice: &ReactionChoice) {
-        if let Some(play) = self.plays.get(&(chat_id, message_id, choice.clone())) {
+        self.skip_key(chat_id, message_id, Some(choice.clone()));
+    }
+
+    /// [`Self::skip`] for the Star chip.
+    pub fn skip_star(&self, chat_id: ChatId, message_id: MessageId) {
+        self.skip_key(chat_id, message_id, None);
+    }
+
+    fn skip_key(&self, chat_id: ChatId, message_id: MessageId, choice: Option<ReactionChoice>) {
+        if let Some(play) = self.plays.get(&(chat_id, message_id, choice)) {
             play.mark.finish();
         }
     }
@@ -299,17 +345,30 @@ impl Session {
         }
     }
 
+    /// A shown message has a Star reaction, or its chat takes them, so a
+    /// send may burst.
+    fn shows_star_chip(&self) -> bool {
+        self.shown_messages().any(|message| {
+            message.paid_reaction().is_some()
+                || (!message.reaction_chips().is_empty()
+                    && self.paid_reactions_enabled(message.chat_id))
+        })
+    }
+
     /// Whether the generic effects have to be asked for: a custom emoji
-    /// reaction is on screen.
+    /// reaction or a Star chip is on screen.
     pub fn reaction_generic_needed(&self) -> bool {
         self.stickers
             .reaction_art
             .needs_generic(|request| self.requests.get(request).is_some())
-            && self
-                .shown_messages()
-                .filter_map(|message| message.interaction_info.as_ref()?.reactions.as_ref())
-                .flat_map(|reactions| &reactions.reactions)
-                .any(|reaction| matches!(reaction.reaction_type, ReactionType::CustomEmoji { .. }))
+            && (self.shows_star_chip()
+                || self
+                    .shown_messages()
+                    .filter_map(|message| message.interaction_info.as_ref()?.reactions.as_ref())
+                    .flat_map(|reactions| &reactions.reactions)
+                    .any(|reaction| {
+                        matches!(reaction.reaction_type, ReactionType::CustomEmoji { .. })
+                    }))
     }
 
     /// The effects a custom emoji reaction on screen would burst with that
@@ -342,6 +401,8 @@ impl Session {
                     .and_then(|stickers| stickers.around.as_ref());
                 own.into_iter().chain(art.generic().first())
             })
+            // The bursts a Star chip picks from.
+            .chain(art.generic().iter().filter(|_| self.shows_star_chip()))
             // The story viewer's heart, asked for as a story opens.
             .chain(art.stickers("\u{2764}").and_then(|s| s.around.as_ref()))
             .map(|item| item.file_id)

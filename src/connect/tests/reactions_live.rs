@@ -616,3 +616,51 @@ fn a_reaction_unread_since_before_launch_plays_once() {
     feed(&mut driver, &seq, &sink, message);
     assert_eq!(due(&driver), first, "not started over");
 }
+
+/// A Star reaction on screen: the bursts a send picks from are asked for
+/// and downloaded ahead.
+#[test]
+fn a_shown_star_reaction_asks_for_the_bursts_and_fetches_them() {
+    crate::power_saving::isolate_for_tests();
+    crate::power_saving::set(0);
+    let (mut driver, recorder, sink, seq) = driver();
+    feed(
+        &mut driver,
+        &seq,
+        &sink,
+        r#"{"@type":"updateNewChat","chat":{"id":7,"title":"Ada","type":{"@type":"chatTypePrivate","user_id":7}}}"#,
+    );
+    driver.session.open_chat(ChatId(7));
+    feed(
+        &mut driver,
+        &seq,
+        &sink,
+        r#"{"@type":"updateNewMessage","message":{"id":1,"chat_id":7,"is_outgoing":false,"date":1,"content":{"@type":"messageText","text":{"@type":"formattedText","text":"hi","entities":[]}},"interaction_info":{"@type":"messageInteractionInfo","reactions":{"@type":"messageReactions","reactions":[{"@type":"messageReaction","type":{"@type":"reactionTypePaid"},"total_count":5,"is_chosen":false,"recent_sender_ids":[]}],"are_tags":false,"paid_reactors":[],"can_get_added_reactions":false}}}}"#,
+    );
+    assert_eq!(count(&recorder, "getCustomEmojiReactionAnimations"), 1);
+    let sent = sent_request(&recorder, "getCustomEmojiReactionAnimations");
+    let burst = |file: i32| {
+        format!(
+            r#"{{"@type":"sticker","id":"{file}","set_id":"0","width":512,"height":512,"emoji":"⭐","format":{{"@type":"stickerFormatTgs"}},"full_type":{{"@type":"stickerFullTypeRegular"}},"sticker":{{"@type":"file","id":{file},"size":1,"local":{{"@type":"localFile","path":"","can_be_downloaded":true}},"remote":{{"@type":"remoteFile","id":"r{file}"}}}}}}"#
+        )
+    };
+    feed(
+        &mut driver,
+        &seq,
+        &sink,
+        &format!(
+            r#"{{"@type":"stickers","@extra":{},"stickers":[{},{}]}}"#,
+            sent["@extra"],
+            burst(90),
+            burst(91)
+        ),
+    );
+    let asked: Vec<i64> = recorder
+        .snapshot()
+        .iter()
+        .filter_map(|json| serde_json::from_str::<Value>(json).ok())
+        .filter(|v| v["@type"] == "downloadFile")
+        .filter_map(|v| v["file_id"].as_i64())
+        .collect();
+    assert!(asked.contains(&90) && asked.contains(&91), "{asked:?}");
+}
