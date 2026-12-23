@@ -6,7 +6,7 @@
 use super::reaction_flight::{ReactionFlight, landing_spot};
 use super::*;
 use crate::ui::sticker_player::{HeadId, Part, StickerView, ViewAsk};
-use quill::ids::{ChatId, FileId, MessageId};
+use quill::ids::{ChatId, MessageId};
 use quill::power_saving;
 use quill::reaction_art::PlayMark;
 use quill::state::ReactionChoice;
@@ -24,7 +24,7 @@ pub(super) const GLYPH_BOX: f32 = 18.;
 const CENTER_SIDE: f32 = 32.;
 /// Half of it for the `select_animation` stand-in (`fromSelectAnimation`).
 const SELECT_SIDE: f32 = 16.;
-/// The rate asked for the draw that takes a finished effect away.
+/// The rate asked for until a draw takes a finished effect away.
 const CLEAR_FPS: u32 = 30;
 const FIRST_FRAME: PlayMode = PlayMode::At(Duration::ZERO);
 /// The around animation, twice the center one (`ReactionFlyAnimation`
@@ -106,7 +106,6 @@ pub(super) fn around_head(
 /// effect only while it animates).
 fn burst(name: String, view: StickerView) -> Div {
     let inset = px((GLYPH_BOX - AROUND_SIDE) / 2.);
-    let ended = |view: &StickerView| view.progress().is_some_and(|(at, total)| at >= total);
     // Set once a draw left it out, after which it needs no more.
     let cleared = Rc::new(Cell::new(false));
     let (fps_view, fps_cleared) = (view.clone(), cleared.clone());
@@ -121,15 +120,14 @@ fn burst(name: String, view: StickerView) -> Div {
                 move || {
                     if fps_cleared.get() {
                         0
-                    } else if ended(&fps_view) {
-                        // Its last frame is still up: one more draw.
-                        CLEAR_FPS
                     } else {
-                        fps_view.fps()
+                        // Every tick until a draw leaves it out: near the
+                        // end the view itself already asks for none.
+                        fps_view.fps().max(CLEAR_FPS)
                     }
                 },
                 move |bounds, window, _| {
-                    let showing = !ended(&view);
+                    let showing = view.ended() != Some(true);
                     if showing {
                         view.paint(bounds, window);
                     } else {
@@ -220,24 +218,11 @@ impl QuillApp {
                             let has_effect = mark.started().map_or(effect_here, |s| s.effect);
                             let burst_head =
                                 around_head(message.chat_id, message.id, emoji, generation);
-                            let progress = |head: HeadId, file: FileId| {
-                                self.players.stickers.head_progress(head, file.0)
-                            };
-                            let center_over = progress(head(generation), file)
-                                .is_some_and(|(at, total)| at >= total);
-                            let bursting = has_effect
-                                && around
-                                    .and_then(|around| progress(burst_head, around.file_id))
-                                    .is_some_and(|(at, total)| at < total);
-                            if center_over && !bursting {
-                                mark.finish();
-                                return None;
-                            }
                             let mode = PlayMode::Once(Rest::First);
                             let ask =
                                 ViewAsk::sticker(file, item.format, head(generation), mode, side);
                             let view = self.sticker_view(ask, cx)?;
-                            burst = around.filter(|_| has_effect).and_then(|around| {
+                            let effect = around.filter(|_| has_effect).and_then(|around| {
                                 let ask = ViewAsk::sticker(
                                     around.file_id,
                                     around.format,
@@ -247,6 +232,16 @@ impl QuillApp {
                                 );
                                 self.sticker_view(ask, cx)
                             });
+                            // Over once the emoji ended and no effect still
+                            // runs; one that never started does not count.
+                            let bursting = effect
+                                .as_ref()
+                                .is_some_and(|effect| effect.ended() == Some(false));
+                            if view.ended() == Some(true) && !bursting {
+                                mark.finish();
+                                return None;
+                            }
+                            burst = effect;
                             Some(ChipDraw::Moving {
                                 view,
                                 mark: Some((mark, has_effect)),
