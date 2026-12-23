@@ -44,7 +44,6 @@ fn the_effect_over_leaves_nothing_ticking(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_with(cx, true);
     only(&app, &mut vcx, &[COUNTS]);
     add_thumb(&app, &mut vcx);
-    app.read_with(&vcx, |app, _| app.history.reaction_fly.set(None));
     vcx.executor().advance_clock(Duration::from_secs(2));
     assert_eq!(layer_draws_at_rest(&app, &mut vcx), 0);
 }

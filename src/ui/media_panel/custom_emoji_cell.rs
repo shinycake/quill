@@ -290,7 +290,11 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.react_from_panel(quill::state::ReactionChoice::Emoji(emoji.to_string()), cx) {
+        if self.react_from_panel(
+            quill::state::ReactionChoice::Emoji(emoji.to_string()),
+            window.mouse_position(),
+            cx,
+        ) {
             return;
         }
         if self.route_story_reply_emoji(emoji.as_ref(), window, cx)
@@ -333,7 +337,11 @@ impl QuillApp {
             return;
         }
         if let Some(id) = item.custom_emoji_id
-            && self.react_from_panel(quill::state::ReactionChoice::CustomEmoji(id), cx)
+            && self.react_from_panel(
+                quill::state::ReactionChoice::CustomEmoji(id),
+                window.mouse_position(),
+                cx,
+            )
         {
             return;
         }

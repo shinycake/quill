@@ -3,6 +3,7 @@
 //! of its `center_animation`, played once when added; a custom emoji loops.
 #![deny(clippy::indexing_slicing)]
 
+use super::reaction_flight::{ReactionFlight, landing_spot};
 use super::*;
 use crate::ui::sticker_player::{HeadId, Part, StickerView, ViewAsk};
 use quill::ids::{ChatId, FileId, MessageId};
@@ -42,6 +43,11 @@ pub(super) enum ChipDraw {
     Moving {
         view: StickerView,
         mark: Option<PlayMark>,
+    },
+    /// The picked emoji is on its way: nothing yet.
+    Awaiting {
+        flight: ReactionFlight,
+        picture: Option<Arc<RenderImage>>,
     },
     /// Its first frame, a picture like any other: at rest it costs nothing.
     Still(Arc<RenderImage>),
@@ -156,6 +162,22 @@ impl QuillApp {
                     if still {
                         art.skip(message.chat_id, message.id, &choice);
                     }
+                    if let Some(flight) = self.flight_to(message.chat_id, message.id, &choice) {
+                        // The play stays due until it lands.
+                        let draw = ChipDraw::Awaiting {
+                            flight,
+                            picture: rest,
+                        };
+                        out.insert(
+                            choice,
+                            ChipArt {
+                                draw,
+                                side,
+                                around: None,
+                            },
+                        );
+                        continue;
+                    }
                     let playing = art
                         .play(message.chat_id, message.id, &choice, |generation| {
                             self.players
@@ -227,6 +249,21 @@ impl QuillApp {
                         },
                         cx,
                     );
+                    if let Some(flight) = self.flight_to(message.chat_id, message.id, &choice) {
+                        let draw = ChipDraw::Awaiting {
+                            flight,
+                            picture: rest,
+                        };
+                        out.insert(
+                            choice,
+                            ChipArt {
+                                draw,
+                                side: CUSTOM_SIDE,
+                                around: None,
+                            },
+                        );
+                        continue;
+                    }
                     let looping = (!still)
                         .then(|| self.sticker_view(ask, cx))
                         .flatten()
@@ -303,6 +340,9 @@ pub(super) fn chip_glyph(
                     .size_full()
             }))
             .child(crate::ui::anim_layer::frames(view.clone()).size_full()),
+        ChipDraw::Awaiting { flight, picture } => {
+            place.child(landing_spot(flight.clone(), picture.clone()))
+        }
         ChipDraw::Still(frame) => place.child(img(ImageSource::Render(frame.clone())).size_full()),
     })
     // Over the glyph.

@@ -353,6 +353,7 @@ impl QuillApp {
     pub(super) fn react_from_panel(
         &mut self,
         choice: quill::state::ReactionChoice,
+        from: Point<Pixels>,
         cx: &mut Context<Self>,
     ) -> bool {
         let Some(target) = self.pickers.media_panel.reaction() else {
@@ -360,7 +361,7 @@ impl QuillApp {
         };
         // React first: the Premium gate reads the message's options, which
         // closing the panel forgets.
-        self.toggle_reaction(target.chat_id, target.message_id, choice, cx);
+        self.pick_reaction(target.chat_id, target.message_id, choice, from, cx);
         self.close_media_panel(cx);
         true
     }
