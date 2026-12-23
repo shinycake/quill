@@ -1,41 +1,37 @@
-//! TEMPORARY: how DirectWrite shapes a tag sequence.
+//! TEMPORARY: which emoji Windows' own fonts can't draw as one picture.
 #![cfg(target_os = "windows")]
 #![allow(clippy::unwrap_used)]
 use gpui::{FontRun, font, px};
-use std::borrow::Cow;
 
 #[test]
-fn survey_tags() {
+fn survey_emoji_without_flags() {
     let system = gpui_platform_windows::shaping_text_system().unwrap();
-    system
-        .add_fonts(vec![
-            Cow::Borrowed(quill_flag_font_bytes()),
-            Cow::Borrowed(include_bytes!("../../../tmp-ci/a.ttf")),
-            Cow::Borrowed(include_bytes!("../../../tmp-ci/b.ttf")),
-        ])
-        .unwrap();
-    let tags = "\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
-    let england = format!("\u{1F3F4}{tags}");
-    let private = format!("\u{100000}{tags}");
-    for (family, text) in [
-        ("Quill Flags", &england),
-        ("Variant A", &england),
-        ("Variant B", &private),
-        ("Quill Flags", &"\u{1F3F4}".to_string()),
-        ("Quill Flags", &tags.to_string()),
-        ("Segoe UI", &england),
-    ] {
-        let font_id = system.font_id(&font(family)).unwrap();
-        let layout = system.layout_line(text, px(32.), &[FontRun { len: text.len(), font_id }]);
-        let glyphs: Vec<_> = layout
-            .runs
-            .iter()
-            .flat_map(|run| run.glyphs.iter().map(|g| (run.font_id.0, g.id.0, g.index, g.is_emoji)))
-            .collect();
-        println!("SURVEY {family} len={} width={:?}: {glyphs:?}", text.len(), layout.width);
+    let font_id = system.font_id(&font("Segoe UI")).unwrap();
+    let mut total = 0;
+    let mut bad = Vec::new();
+    for line in include_str!("../../../assets/emoji/emoji-17.tsv").lines() {
+        let mut fields = line.split('\t');
+        let (Some(group), Some(emoji), Some(name)) = (fields.next(), fields.next(), fields.next())
+        else {
+            continue;
+        };
+        if group.starts_with('#') || (group == "Flags" && name.starts_with("flag: ")) {
+            continue;
+        }
+        total += 1;
+        let layout = system.layout_line(
+            emoji,
+            px(32.),
+            &[FontRun { len: emoji.len(), font_id }],
+        );
+        let glyphs: Vec<_> = layout.runs.iter().flat_map(|run| &run.glyphs).collect();
+        let shown = glyphs.iter().filter(|g| g.id.0 != 0).count();
+        if glyphs.len() != 1 || shown != 1 || !glyphs[0].is_emoji {
+            bad.push(format!("{name}\t{} glyphs\tcolor={}", glyphs.len(), glyphs.iter().any(|g| g.is_emoji)));
+        }
     }
-}
-
-fn quill_flag_font_bytes() -> &'static [u8] {
-    include_bytes!("../../../crates/flag-font/assets/QuillFlags.ttf")
+    println!("SURVEY total={total} not-one-color-glyph={}", bad.len());
+    for line in bad {
+        println!("SURVEY {line}");
+    }
 }

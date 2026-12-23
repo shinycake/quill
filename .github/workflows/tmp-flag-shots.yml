@@ -17,13 +17,25 @@ jobs:
         with:
           toolchain: 1.100.1
       - uses: Swatinem/rust-cache@v2
+      - name: red (tests on main's code)
+        shell: bash
+        run: |
+          git checkout -q 308be41d219548c2c403290496eecb242abee5c3
+          git checkout -q $GITHUB_SHA -- crates/text-conformance/tests/flags.rs
+          cargo test -p quill-text-conformance --locked --test flags -- --nocapture 2>&1 | tail -60 || true
+          git checkout -qf $GITHUB_SHA
+      - name: green
+        shell: bash
+        run: cargo test -p quill-text-conformance --locked --test flags
       - name: survey
         shell: bash
         run: |
           cp tmp-ci/survey.rs crates/text-conformance/tests/survey.rs
           cargo test -p quill-text-conformance --locked --test survey -- --nocapture | grep SURVEY
+      - name: cosmic-text flags
+        shell: bash
+        run: cargo test -p quill --features demo-capture --locked --bin quill widget_runtime::fonts
   shots:
-    if: "!contains(github.event.head_commit.message, 'experiment')"
     runs-on: windows-latest
     timeout-minutes: 90
     strategy:
