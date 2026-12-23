@@ -352,6 +352,7 @@ pub(super) fn inline_paragraph(
             "msg-par-wrap-{}-{}-{first_index}",
             msg_key.1, is_caption as u8
         ))
+        .debug_selector(move || format!("msg-par-{}-{}-{first_index}", msg_key.1, is_caption as u8))
         .role(Role::Label)
         .aria_label(label)
         .min_w_0()
