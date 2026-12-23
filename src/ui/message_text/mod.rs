@@ -967,11 +967,11 @@ mod footer_alpha_tests {
 
 #[cfg(test)]
 mod avatar_flag_tests {
-    use super::avatar_initials;
-
     #[cfg(target_os = "windows")]
     #[test]
     fn avatar_initials_take_a_flag_whole() {
+        use super::avatar_initials;
+
         assert_eq!(avatar_initials("🇦🇱 Demo chat"), "🇦🇱D");
         assert_eq!(avatar_initials("Demo 🇦🇴"), "D🇦🇴");
         assert_eq!(avatar_initials("Demo chat"), "DC");
