@@ -1,0 +1,285 @@
+//! The story viewer's reactions move (Telegram Desktop
+//! `Media::Stories::Reactions`): the selector plays each reaction, a picked
+//! one flies to the heart and bursts there, and the heart then shows it.
+#![deny(clippy::indexing_slicing)]
+
+use super::*;
+use crate::ui::sticker_player::{HeadId, Part, ViewAsk};
+use quill::clock::Instant;
+use quill::power_saving;
+use quill::reaction_copies::parabola;
+use quill::state::ReactionChoice;
+use quill::sticker_playback::player::head::{PlayMode, Rest};
+use quill::telegram::envelope::{StoryAvailableReactionKind, StoryChosenExtraReaction};
+use std::cell::Cell;
+use std::rc::Rc;
+use std::time::Duration;
+
+/// `kFlyDuration` and `st::reactionFlyUp`.
+const FLY: Duration = Duration::from_millis(300);
+const FLY_UP: f32 = 50.;
+/// A burst that never reports its end goes after this.
+const BURST_LIMIT: Duration = Duration::from_secs(3);
+/// The picker's cell and the heart's glyph.
+const PICKER_SIDE: f32 = 32.;
+const HEART_SIDE: f32 = 22.;
+const BURST_SIDE: f32 = 64.;
+
+/// The motion of the viewer's reactions.
+#[derive(Default)]
+pub(in crate::ui) struct StoryReactionFx {
+    /// Times the selector opened: each opening plays the appearance anew.
+    opens: u32,
+    /// The selector cell under the pointer.
+    hover: Option<usize>,
+    flight: Option<StoryFlight>,
+    /// Where the heart was last drawn.
+    heart: Rc<Cell<Option<Bounds<Pixels>>>>,
+}
+
+#[derive(Clone)]
+struct StoryFlight {
+    story: (i64, i32),
+    choice: ReactionChoice,
+    /// The picked cell; `None` for a click on the heart itself, which only
+    /// bursts.
+    from: Option<Point<Pixels>>,
+    started: Instant,
+    number: u32,
+}
+
+impl StoryReactionFx {
+    pub(super) fn selector_opened(&mut self) {
+        self.opens = self.opens.wrapping_add(1);
+        self.hover = None;
+    }
+}
+
+fn moving(cx: &App) -> bool {
+    !cx.reduce_motion()
+        && !power_saving::on(power_saving::Flag::EmojiReactions)
+        && !power_saving::on(power_saving::Flag::ChatEffects)
+}
+
+impl QuillApp {
+    /// `choice` was added to the story on screen, picked at `from`.
+    pub(super) fn start_story_flight(
+        &mut self,
+        choice: ReactionChoice,
+        from: Option<Point<Pixels>>,
+        cx: &mut Context<Self>,
+    ) {
+        if !moving(cx) {
+            return;
+        }
+        let Some(story) = self.stories.viewer.current().map(|item| item.key()) else {
+            return;
+        };
+        let number = self
+            .stories
+            .reaction_fx
+            .flight
+            .as_ref()
+            .map_or(1, |flight| flight.number.wrapping_add(1));
+        self.stories.reaction_fx.flight = Some(StoryFlight {
+            story,
+            choice,
+            from,
+            started: cx.background_executor().now(),
+            number,
+        });
+        cx.notify();
+    }
+
+    /// The reaction the heart shows in place of itself: what was chosen,
+    /// unless that is the heart or still on its way.
+    pub(super) fn story_heart_reaction(&self) -> Option<ReactionChoice> {
+        let story = self.current_story()?;
+        let chosen = match story.chosen_reaction_extra() {
+            Some(StoryChosenExtraReaction::CustomEmoji(id)) => ReactionChoice::CustomEmoji(id),
+            _ => ReactionChoice::Emoji(
+                story
+                    .chosen_reaction_emoji()
+                    .filter(|emoji| *emoji != "\u{2764}")?
+                    .to_string(),
+            ),
+        };
+        let flying = self
+            .stories
+            .reaction_fx
+            .flight
+            .as_ref()
+            .is_some_and(|flight| flight.from.is_some() && flight.choice == chosen);
+        (!flying).then_some(chosen)
+    }
+
+    /// Notes where the heart is, for the flight to land on.
+    pub(super) fn story_heart_probe(&self) -> impl IntoElement + use<> {
+        let heart = self.stories.reaction_fx.heart.clone();
+        canvas(move |bounds, _, _| heart.set(Some(bounds)), |_, _, _, _| {})
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+    }
+
+    /// One reaction as a still or playing picture, `side` square.
+    pub(super) fn story_reaction_picture(&self, choice: &ReactionChoice, side: f32) -> AnyElement {
+        match choice {
+            ReactionChoice::CustomEmoji(id) => match self.story_custom_emoji_path(*id) {
+                Some(path) => img(path)
+                    .size(px(side))
+                    .object_fit(ObjectFit::Contain)
+                    .into_any_element(),
+                None => self.reaction_glyph(choice, side),
+            },
+            ReactionChoice::Emoji(_) => self.reaction_glyph(choice, side),
+        }
+    }
+
+    /// A selector cell's picture: the standard reaction's appearance, then
+    /// its select animation while pointed at; a custom emoji loops.
+    pub(super) fn story_picker_art(
+        &self,
+        index: usize,
+        kind: &StoryAvailableReactionKind,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if !moving(cx) {
+            return None;
+        }
+        let session = self.session()?;
+        let view = match kind {
+            StoryAvailableReactionKind::Emoji(emoji) => {
+                let stickers = session.stickers.reaction_art.stickers(emoji)?;
+                let hovered = self.stories.reaction_fx.hover == Some(index);
+                let (item, mode) = match (hovered, &stickers.select, &stickers.appear) {
+                    (true, Some(select), _) => (select, PlayMode::Once(Rest::First)),
+                    (_, _, Some(appear)) => (appear, PlayMode::Once(Rest::Last)),
+                    (_, Some(select), None) => (select, PlayMode::Once(Rest::First)),
+                    (_, None, None) => return None,
+                };
+                let head = HeadId::of(
+                    Part::Chrome,
+                    (
+                        "story-reaction",
+                        emoji,
+                        item.file_id.0,
+                        self.stories.reaction_fx.opens,
+                    ),
+                );
+                let ask = ViewAsk::sticker(item.file_id, item.format, head, mode, PICKER_SIDE);
+                self.sticker_view(ask, cx)?
+            }
+            StoryAvailableReactionKind::CustomEmoji(id) => {
+                let item = session.stories.custom_emoji_stickers.get(id)?;
+                let file = item.display_file_id()?;
+                self.custom_emoji_view(file, item.format, PICKER_SIDE, Part::Chrome, cx)?
+            }
+            StoryAvailableReactionKind::Paid => return None,
+        };
+        Some(
+            div()
+                .debug_selector(move || format!("story-reaction-animated-{index}"))
+                .size(px(PICKER_SIDE))
+                .child(crate::ui::anim_layer::frames(view).size_full())
+                .into_any_element(),
+        )
+    }
+
+    pub(super) fn story_picker_hover(
+        &mut self,
+        index: usize,
+        hovered: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let fx = &mut self.stories.reaction_fx;
+        if hovered {
+            fx.hover = Some(index);
+        } else if fx.hover == Some(index) {
+            fx.hover = None;
+        }
+        cx.notify();
+    }
+
+    /// The reaction on its way to the heart, then the burst around it.
+    pub(super) fn story_flight_layer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let flight = self.stories.reaction_fx.flight.clone()?;
+        let current = self.stories.viewer.current().map(|item| item.key());
+        let heart = self.stories.reaction_fx.heart.get()?;
+        let elapsed = cx
+            .background_executor()
+            .now()
+            .saturating_duration_since(flight.started);
+        let travel = if flight.from.is_some() {
+            FLY
+        } else {
+            Duration::ZERO
+        };
+        if current != Some(flight.story) || elapsed >= travel + BURST_LIMIT {
+            self.defer_end_story_flight(flight.number, cx);
+            return None;
+        }
+        let to = heart.center();
+        let at = |x: f32, y: f32| anchored().position(point(px(x), px(y)));
+        if let Some(from) = flight.from.filter(|_| elapsed < FLY) {
+            self.request_animation_tick(60, cx);
+            let t = elapsed.as_secs_f32() / FLY.as_secs_f32();
+            let side = PICKER_SIDE + (HEART_SIDE - PICKER_SIDE) * t;
+            let x = f32::from(from.x) + (f32::from(to.x) - f32::from(from.x)) * t;
+            let y = parabola(f32::from(from.y), f32::from(to.y), FLY_UP, t);
+            return Some(
+                at(x - side / 2., y - side / 2.)
+                    .child(
+                        div()
+                            .debug_selector(|| "story-reaction-flight".into())
+                            .size(px(side))
+                            .child(self.story_reaction_picture(&flight.choice, side)),
+                    )
+                    .into_any_element(),
+            );
+        }
+        let around = match &flight.choice {
+            ReactionChoice::Emoji(emoji) => self
+                .session()
+                .and_then(|s| s.stickers.reaction_art.stickers(emoji))
+                .and_then(|stickers| stickers.around.clone()),
+            ReactionChoice::CustomEmoji(_) => None,
+        };
+        let view = around.and_then(|item| {
+            let head = HeadId::of(Part::Chrome, ("story-burst", flight.number));
+            let mode = PlayMode::Once(Rest::Last);
+            let ask = ViewAsk::sticker(item.file_id, item.format, head, mode, BURST_SIDE);
+            self.sticker_view(ask, cx)
+        });
+        let Some(view) = view.filter(|view| view.ended() != Some(true)) else {
+            self.defer_end_story_flight(flight.number, cx);
+            return None;
+        };
+        self.request_animation_tick(60, cx);
+        Some(
+            at(
+                f32::from(to.x) - BURST_SIDE / 2.,
+                f32::from(to.y) - BURST_SIDE / 2.,
+            )
+            .child(
+                div()
+                    .debug_selector(|| "story-reaction-burst".into())
+                    .size(px(BURST_SIDE))
+                    .child(crate::ui::anim_layer::frames(view).size_full()),
+            )
+            .into_any_element(),
+        )
+    }
+
+    /// The flight `number` is over: the heart takes over.
+    fn defer_end_story_flight(&self, number: u32, cx: &mut Context<Self>) {
+        self.defer_screen(cx, move |this, cx| {
+            let fx = &mut this.stories.reaction_fx;
+            if fx.flight.as_ref().is_some_and(|f| f.number == number) {
+                fx.flight = None;
+                cx.notify();
+            }
+        });
+    }
+}

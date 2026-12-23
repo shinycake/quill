@@ -11,7 +11,7 @@ use crate::clock::Instant;
 use crate::ids::{ChatId, FileId, MessageId, RequestId};
 use crate::power_saving;
 use crate::state::{ReactionChoice, Session};
-use crate::telegram::envelope::{ReactionType, StickerItem};
+use crate::telegram::envelope::{ReactionType, StickerItem, StoryAvailableReactionKind};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -20,6 +20,8 @@ use std::time::Duration;
 /// The stickers of one `emojiReaction` a chip uses.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReactionStickers {
+    /// Played once as a selector shows the reaction.
+    pub appear: Option<StickerItem>,
     pub center: Option<StickerItem>,
     /// Drawn at half size where there is no `center` (tdesktop
     /// `fromSelectAnimation`).
@@ -341,6 +343,17 @@ impl Session {
                     .filter(|emoji| self.stickers.active_reactions.iter().any(|a| a == emoji)),
                 _ => None,
             })
+            // The story viewer's picker, once it was opened.
+            .chain(
+                self.stories
+                    .available_reactions
+                    .items()
+                    .iter()
+                    .filter_map(|reaction| match &reaction.kind {
+                        StoryAvailableReactionKind::Emoji(emoji) => Some(emoji.as_str()),
+                        _ => None,
+                    }),
+            )
             .collect();
         wanted.sort_unstable();
         wanted.dedup();
