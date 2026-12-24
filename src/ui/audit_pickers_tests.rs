@@ -662,3 +662,41 @@ fn the_discard_answer_decides_the_chat_switch(cx: &mut TestAppContext) {
     assert!(!app.read_with(vcx, |app, _| app.recording_active()));
     assert_eq!(open(&app, vcx), Some(OTHER));
 }
+
+/// The silent choice covers every kind of send, GIFs and voice messages
+/// included, and a send toggled to sound stays with sound.
+#[gpui_kit::test]
+fn a_silent_channels_gif_and_voice_message_are_silent(cx: &mut TestAppContext) {
+    let mut rig = Live::new(cx);
+    rig.open(CHANNEL);
+    rig.app.update(&mut rig.vcx, |app, cx| {
+        app.send_gif_pick(FileId(42), 2, 320, 240, cx)
+    });
+    let sent = rig.sent("sendMessage").pop().unwrap();
+    assert_eq!(sent["options"]["disable_notification"], true, "GIF: {sent}");
+    let path = quill::scratch::unique_dir("quill-silent-voice").join("v.ogg");
+    std::fs::write(&path, b"ogg").unwrap();
+    rig.app.update(&mut rig.vcx, |app, _| {
+        let draft = quill::voice::VoiceDraft {
+            path,
+            duration_secs: 1,
+            bars: vec![1, 2],
+        };
+        let live = app.live.as_mut().unwrap();
+        live.driver
+            .send_voice_note(&draft, "", None, false)
+            .expect("sent");
+    });
+    let sent = rig.sent("sendMessage").pop().unwrap();
+    assert_eq!(
+        sent["options"]["disable_notification"], true,
+        "voice: {sent}"
+    );
+    rig.app
+        .update(&mut rig.vcx, |app, _| app.toggle_composer_silent());
+    rig.app.update(&mut rig.vcx, |app, cx| {
+        app.send_sticker_pick(FileId(41), EMOJI.into(), 512, 512, None, cx)
+    });
+    let sent = rig.sent("sendMessage").pop().unwrap();
+    assert_eq!(sent["options"]["disable_notification"], false, "{sent}");
+}

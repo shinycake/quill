@@ -1,6 +1,6 @@
 //! The next send's choices, kept per account, chat and topic: the
 //! attachment tray and its options, the schedule and the link preview
-//! choice, plus each chat's "send silently" override. The composer reads
+//! choice. The composer reads
 //! the entry for the open chat on every render, so opening another chat
 //! (or account) by any path shows that chat's entry and nothing chosen
 //! elsewhere goes with its messages
@@ -289,10 +289,6 @@ pub(crate) struct TrayItem {
 struct AccountSends {
     /// Keyed like the text draft (tdesktop's `Data::DraftKey`).
     slots: HashMap<DraftKey, PendingSend>,
-    /// "Send silently" chosen against the chat's
-    /// `default_disable_notification`, per chat (tdesktop's silent toggle
-    /// is the channel's own setting).
-    silent: HashMap<ChatId, bool>,
     /// The sends whose acknowledgement clears their slot's draft, one per
     /// slot, whichever window sent them (a slot is one chat and topic of
     /// this account). An entry goes with its ack; a newer send of the slot
@@ -312,7 +308,6 @@ const KEPT_LEFT_SENDS: usize = 8;
 impl AccountSends {
     fn is_empty(&self) -> bool {
         self.slots.is_empty()
-            && self.silent.is_empty()
             && self.draft_clears.is_empty()
             && self.left_sends.is_empty()
             && self.parked.is_empty()
@@ -517,31 +512,6 @@ impl ComposerSends {
             .flat_map(|account| account.slots.values())
             .flat_map(|send| send.attachments.iter())
             .any(|attachment| attachment.path == path)
-    }
-
-    pub(super) fn silent_override(&self, account: &AccountKey, chat_id: ChatId) -> Option<bool> {
-        self.accounts.get(account)?.silent.get(&chat_id).copied()
-    }
-
-    pub(super) fn set_silent(
-        &mut self,
-        account: &AccountKey,
-        chat_id: ChatId,
-        silent: bool,
-        chat_default: bool,
-    ) {
-        if silent == chat_default {
-            if let Some(sends) = self.accounts.get_mut(account) {
-                sends.silent.remove(&chat_id);
-            }
-            self.drop_if_empty(account);
-        } else {
-            self.accounts
-                .entry(account.clone())
-                .or_default()
-                .silent
-                .insert(chat_id, silent);
-        }
     }
 
     /// A send of `slot` was made: its ack clears the slot's draft. `None`
@@ -884,6 +854,9 @@ impl QuillApp {
         };
         if saw_logging_out || session_ended(prev, &session.auth) {
             let account = session.account.clone();
+            if let Some(session) = self.session_mut() {
+                session.sync.forget_silent_choices(&account);
+            }
             self.forget_account_sends(&account);
         }
     }
@@ -930,15 +903,10 @@ impl QuillApp {
     }
 
     /// Whether a send to `chat_id` of the account on screen goes without
-    /// sound: the user's "send silently" choice for that chat, else its
-    /// `default_disable_notification`.
+    /// sound (`UpdatesSync::sends_silent`, which the driver also applies).
     pub(in crate::ui) fn chat_sends_silent(&self, chat_id: ChatId) -> bool {
-        let Some(account) = self.session().map(|session| &session.account) else {
-            return false;
-        };
-        self.composer_sends
-            .silent_override(account, chat_id)
-            .unwrap_or_else(|| self.chat_default_silent(chat_id))
+        self.session()
+            .is_some_and(|session| session.sync.sends_silent(&session.account, chat_id.0))
     }
 
     /// Flip "send silently" for the open chat; stays until flipped back.
@@ -946,15 +914,11 @@ impl QuillApp {
         let Some(slot) = self.send_slot() else {
             return;
         };
-        let chat_id = ChatId(slot.draft.chat_id);
         let next = !self.composer_effective_silent();
-        let chat_default = self.chat_default_silent(chat_id);
-        self.composer_sends
-            .set_silent(&slot.account, chat_id, next, chat_default);
-    }
-
-    fn chat_default_silent(&self, chat_id: ChatId) -> bool {
-        self.session()
-            .is_some_and(|session| session.sync.is_default_silent(chat_id.0))
+        if let Some(session) = self.session_mut() {
+            session
+                .sync
+                .choose_silent(&slot.account, slot.draft.chat_id, next);
+        }
     }
 }

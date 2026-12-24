@@ -185,7 +185,7 @@ impl QuillApp {
             return;
         };
         self.select_listed_chat(chat_id, window, cx);
-        self.send_command_text(chat_id, &format!("/{command}"), cx);
+        self.send_command_text(chat_id, &format!("/{command}"), None, cx);
     }
 
     /// Bot Privacy Policy: the published link, else `/privacy`, else the

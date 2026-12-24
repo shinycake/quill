@@ -477,10 +477,14 @@ impl QuillApp {
             input.set_value(String::new(), window, cx);
         });
         self.chat_ui.inline.close();
+        let reply = self.send_reply_for(chat_id, cx);
         let sent = self.live.as_mut().map(|live| {
             live.driver
-                .send_inline_query_result(chat_id, query_id, &result_id)
+                .send_inline_query_result(chat_id, query_id, &result_id, reply)
         });
+        if matches!(sent, Some(Ok(_))) {
+            self.consume_sent_reply(chat_id, cx);
+        }
         match sent {
             // TDLib's answer gives the text back if it refuses the pick
             // (`settle_sent_text`).
