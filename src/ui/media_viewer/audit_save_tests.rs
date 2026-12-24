@@ -2,7 +2,9 @@
 //! (issue #1689). tdesktop `OverlayWidget::saveAs` returns while the large
 //! photo is not loaded; it never writes a smaller size as the photo.
 use super::wheel_ui_tests::{new_app, open};
+use crate::ui::app::QuillApp;
 use crate::ui::demo::demo_media_allowlist;
+use gpui_kit::{Entity, VisualTestContext};
 use quill::ids::{FileId, MessageId};
 use quill::telegram::envelope::{
     LocalFileState, MessageContent, ParsedFile, PhotoContent, PhotoSizeView,
@@ -20,10 +22,12 @@ fn size(type_name: &str, width: i32, file_id: i32) -> PhotoSizeView {
     }
 }
 
-#[gpui_kit::test]
-fn save_does_not_write_the_thumbnail_as_the_photo(cx: &mut gpui_kit::TestAppContext) {
-    let (app, mut vcx) = new_app(cx);
-    let vcx = &mut vcx;
+/// The viewer open on a photo whose 320 px size alone is on disk.
+fn open_on_a_half_loaded_photo(
+    cx: &mut gpui_kit::TestAppContext,
+) -> (Entity<QuillApp>, VisualTestContext) {
+    let (app, mut context) = new_app(cx);
+    let vcx = &mut context;
     let small_path = demo_media_allowlist().join("demo-gif-still-photo.jpg");
     app.update_in(vcx, |app, _, cx| {
         let session = app.demo_session.as_mut().expect("demo session");
@@ -56,6 +60,13 @@ fn save_does_not_write_the_thumbnail_as_the_photo(cx: &mut gpui_kit::TestAppCont
         cx.notify();
     });
     open(&app, vcx, 9200);
+    (app, context)
+}
+
+#[gpui_kit::test]
+fn save_does_not_write_the_thumbnail_as_the_photo(cx: &mut gpui_kit::TestAppContext) {
+    let (app, mut vcx) = open_on_a_half_loaded_photo(cx);
+    let vcx = &mut vcx;
     app.update(vcx, |app, cx| app.save_viewer_media(cx));
     let saved = app.read_with(vcx, |app, _| {
         app.viewer.extra.saved_toast.toast().map(|toast| {
@@ -69,4 +80,18 @@ fn save_does_not_write_the_thumbnail_as_the_photo(cx: &mut gpui_kit::TestAppCont
         saved, None,
         "the 320 px size was saved and reported as saved"
     );
+}
+
+/// Copy and the message menu's Save / Copy wait for the full photo too.
+#[gpui_kit::test]
+fn copy_does_not_take_the_thumbnail_for_the_photo(cx: &mut gpui_kit::TestAppContext) {
+    let (app, mut vcx) = open_on_a_half_loaded_photo(cx);
+    let vcx = &mut vcx;
+    app.update(vcx, |app, cx| app.copy_viewer_photo(cx));
+    vcx.run_until_parked();
+    assert!(vcx.read_from_clipboard().is_none());
+    let menu = app.read_with(vcx, |app, _| {
+        app.menu_media_local(quill::ids::ChatId(11), MessageId(9200))
+    });
+    assert_eq!(menu, None);
 }

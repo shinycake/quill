@@ -374,13 +374,12 @@ impl QuillApp {
             message.ephemeral.as_ref(),
         );
         let target = media_target(content)?;
+        // A photo is its largest size; a smaller one on disk is a preview,
+        // never what Save or Copy writes (tdesktop `media->loaded()`).
         if let MessageContent::Photo(photo) = content {
-            let mut sizes: Vec<_> = photo.sizes.iter().collect();
-            sizes.sort_by_key(|s| std::cmp::Reverse(i64::from(s.width) * i64::from(s.height)));
-            return sizes.into_iter().find_map(|size| {
-                let path = session.file(size.file_id)?.usable_path()?;
-                Some((size.file_id, PathBuf::from(path)))
-            });
+            let full = photo.open_file_id()?;
+            let path = session.file(full)?.usable_path()?;
+            return Some((full, PathBuf::from(path)));
         }
         let path = session.local_file_path(target.file_id)?;
         Some((target.file_id, path.to_path_buf()))

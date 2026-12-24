@@ -6,6 +6,16 @@ use crate::ui::image_decode::DecodeSize;
 use crate::ui::status_note::StatusNote;
 use quill::lang::{keys, tr, tr_with};
 
+/// `item` with only its own file to show: Save and Copy write the picture
+/// itself, never a smaller size standing in while it downloads (tdesktop
+/// `OverlayWidget::saveAs` / `copyMedia` wait for `loaded()`).
+fn full_size_only(item: &MediaViewerItem) -> MediaViewerItem {
+    MediaViewerItem {
+        display_file_ids: vec![item.download_file_id],
+        ..item.clone()
+    }
+}
+
 impl QuillApp {
     /// MED1: rotate the viewer photo 90° clockwise (photos only).
     pub(in crate::ui) fn rotate_viewer_photo(&mut self, cx: &mut Context<Self>) {
@@ -157,7 +167,7 @@ impl QuillApp {
                 .map(PathBuf::from),
             MediaViewerKind::Photo => {
                 let roots = self.media_display_roots();
-                viewer_display_path(&item, files, &roots)
+                viewer_display_path(&full_size_only(&item), files, &roots)
             }
             // Video: save the full clip only — falling back to the
             // thumbnail would write a JPEG as the "video". If the clip
@@ -351,7 +361,8 @@ impl QuillApp {
         let roots = self.media_display_roots();
         let saves = self.session().map(|s| &s.media.folder_saves);
         let orientation = self.viewer.reorient.orientation();
-        let Some(path) = viewer_display_path_or_saved(&item, files, saves, &roots) else {
+        let full = full_size_only(&item);
+        let Some(path) = viewer_display_path_or_saved(&full, files, saves, &roots) else {
             self.set_note(StatusNote::error(tr(
                 keys::Q_AV_DOWNLOAD_THE_PHOTO_FIRST_TO_2,
             )));
