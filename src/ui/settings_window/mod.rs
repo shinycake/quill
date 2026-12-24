@@ -282,6 +282,11 @@ impl QuillApp {
                 if this.preferences.keybinding.waiting().is_some() {
                     return;
                 }
+                // An open menu or list on the page closes first.
+                if crate::ui::esc_stack::escape_belongs_to_popover(window) {
+                    cx.propagate();
+                    return;
+                }
                 if this.search_field_focused(window, cx) {
                     this.clear_settings_search(window, cx);
                 } else {

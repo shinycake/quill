@@ -531,3 +531,77 @@ fn the_block_picker_has_a_cancel(cx: &mut TestAppContext) {
     assert!(!ui.read(|app| app.privacy.layer.block_picker_open()));
     assert_eq!(ui.page(), Some(Page::Privacy));
 }
+
+/// Whether an open kit menu or list holds the focus.
+fn popup_open(ui: &mut Ui) -> bool {
+    ui.vcx
+        .update(|window, _| crate::ui::esc_stack::escape_belongs_to_popover(window))
+}
+
+/// Escape closes the popup alone; the next one steps back as before.
+fn popup_closes_first(ui: &mut Ui, page: Page, width: f32) {
+    ui.frames();
+    assert!(popup_open(ui), "it opened");
+    ui.escape();
+    assert!(!popup_open(ui), "it closed");
+    assert!(ui.settings_open(), "Settings stays");
+    assert_eq!(ui.page(), Some(page), "the page stays");
+    ui.escape();
+    if width == NARROW {
+        assert!(ui.settings_open() && ui.page().is_none(), "then the list");
+    } else {
+        assert!(!ui.settings_open(), "then out of Settings");
+    }
+}
+
+#[gpui_kit::test]
+fn escape_closes_an_open_menu_first(cx: &mut TestAppContext) {
+    for width in [WIDE, NARROW] {
+        let mut ui = Ui::new(cx, width);
+        ui.set(|app, _| {
+            app.demo_session
+                .as_mut()
+                .expect("demo session")
+                .settings
+                .scope_notification_settings
+                .insert(NotificationSettingsScope::PrivateChats, Default::default());
+        });
+        ui.open_page(Page::Notifications);
+        ui.click("scope-mute-PrivateChats");
+        popup_closes_first(&mut ui, Page::Notifications, width);
+    }
+}
+
+/// Focus a kit field of the Appearance page and open it with Enter.
+fn open_field(ui: &mut Ui, focus: fn(&QuillApp, &gpui_kit::App) -> gpui_kit::FocusHandle) {
+    ui.open_page(Page::Appearance);
+    let focus = ui.app.read_with(&ui.vcx, focus);
+    ui.vcx.update(|window, cx| window.focus(&focus, cx));
+    ui.frames();
+    assert!(!popup_open(ui), "closed, it does not take Escape");
+    ui.vcx.simulate_keystrokes("enter");
+}
+
+#[gpui_kit::test]
+fn escape_closes_the_open_font_list_first(cx: &mut TestAppContext) {
+    use gpui_kit::Focusable;
+    for width in [WIDE, NARROW] {
+        let mut ui = Ui::new(cx, width);
+        open_field(&mut ui, |app, cx| {
+            app.preferences.font_picker.read(cx).focus_handle(cx)
+        });
+        popup_closes_first(&mut ui, Page::Appearance, width);
+    }
+}
+
+#[gpui_kit::test]
+fn escape_closes_the_open_color_picker_first(cx: &mut TestAppContext) {
+    use gpui_kit::Focusable;
+    for width in [WIDE, NARROW] {
+        let mut ui = Ui::new(cx, width);
+        open_field(&mut ui, |app, cx| {
+            app.preferences.accent_picker.read(cx).focus_handle(cx)
+        });
+        popup_closes_first(&mut ui, Page::Appearance, width);
+    }
+}

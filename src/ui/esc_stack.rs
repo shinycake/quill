@@ -589,15 +589,15 @@ impl QuillApp {
     }
 }
 
-/// Whether the key focus is inside a kit popover (a speed dial): its own
-/// Escape (`PopoverContent`'s `Cancel`) closes it, and nothing under it.
-/// The app's context-free Escape binding outranks it, so it hands the key
-/// on (`cx.propagate()`) to the popover's binding.
+/// Whether the key focus is inside an open kit popup (a popover, a menu, a
+/// color picker, a `Select`'s list): its own Escape (`Cancel`) closes it,
+/// and nothing under it. The app's context-free Escape binding outranks
+/// that, so it hands the key on (`cx.propagate()`) to the popup's binding.
+/// A closed `Select` that only holds the focus does not take the key.
 pub(super) fn escape_belongs_to_popover(window: &Window) -> bool {
-    window
-        .context_stack()
-        .iter()
-        .any(|context| context.contains("PopoverContent"))
+    let stack = window.context_stack();
+    let inside = |name| stack.iter().any(|context| context.contains(name));
+    inside("PopoverContent") || (inside("Select") && inside("List"))
 }
 
 #[cfg(test)]
