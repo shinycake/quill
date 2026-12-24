@@ -33,8 +33,8 @@ pub(in crate::ui) enum UnreadSeek {
         searched: MessageId,
         request: RequestId,
     },
-    /// A chat never read: older pages are loading until TDLib says where
-    /// it starts. `oldest` is where the last one was asked from.
+    /// A chat never read: the one page older than `oldest` is loading, to
+    /// say whether the page around message 1 was its start.
     Older {
         from: SeekFrom,
         oldest: MessageId,
@@ -195,9 +195,20 @@ impl QuillApp {
             UnreadSeek::Older { oldest, .. } => (MessageId(0), false, Some(*oldest)),
             UnreadSeek::Idle | UnreadSeek::Reached { .. } => return,
         };
-        let found = session.first_unread(chat, searched);
+        let mut found = session.first_unread(chat, searched);
         let newest = session.newest_loaded_in_view(chat);
         let oldest = session.oldest_loaded_in_chat(chat);
+        // The older page brought more and the start is still not in: the
+        // walk ends here, at the first incoming message held.
+        if let FirstUnread::Before { read } = found
+            && older_from.is_some_and(|from| oldest.0 < from.0)
+            && let Some(message) = session
+                .histories
+                .get(&chat.0)
+                .and_then(quill::state::HistoryState::unread_bar_message)
+        {
+            found = FirstUnread::Loaded { read, message };
+        }
         self.chat_ui.unread_seek = UnreadSeek::Idle;
         match found {
             // Never up: an unread message above where the press was made
@@ -207,17 +218,14 @@ impl QuillApp {
             }
             FirstUnread::Nothing => self.jump_to_latest_messages(cx),
             FirstUnread::Loaded { .. } => self.seek_unread(chat, found, top),
-            // Never read: only an older page can say the start is in. One
-            // that brought nothing older and left it open failed.
-            FirstUnread::Before { read }
-                if read.0 == 0 && older_from.is_none_or(|from| oldest.0 < from.0) =>
-            {
+            // Never read: the page from message 1 need not be the start,
+            // and only one older page is asked to find out.
+            FirstUnread::Before { read } if around && read.0 == 0 && oldest.0 > 0 => {
                 self.seek_older(chat, oldest, top);
             }
-            FirstUnread::Before { read } if read.0 == 0 => {}
-            // The page around it did not bring the read position in: it
-            // failed, and asking again would only loop.
-            FirstUnread::Before { .. } if around => {}
+            // The page asked for did not bring the read position in: it
+            // failed, or the walk is over. Asking again would only loop.
+            FirstUnread::Before { .. } if around || older_from.is_some() => {}
             // A newer page that brought nothing new failed.
             FirstUnread::After { .. }
                 if !around && older_from.is_none() && newest.0 <= searched.0 => {}

@@ -4,7 +4,8 @@ use super::*;
 use crate::ui::conversation::unread_jump::UnreadSeek;
 use crate::ui::history_state::{ScrollAim, ScrollGoal};
 use crate::ui::shortcut_pack::HistoryKey;
-use gpui_kit::{Modifiers, point};
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{ElementId, Modifiers, point};
 
 /// A reply tapped, or another control of the open view, pointing at
 /// `target`.
@@ -291,4 +292,138 @@ fn a_never_read_chat_still_loads_older_messages(cx: &mut TestAppContext) {
     }
     let top = run.shown();
     assert!(top.on_screen.contains(&(FIRST + 1)), "{top:?}");
+}
+
+/// Every history request the app has sent since `from`, as (type, chat,
+/// message asked from).
+fn asked_since(run: &mut Run, from: usize) -> Vec<(String, i64, i64)> {
+    run.forum
+        .sent()
+        .into_iter()
+        .skip(from)
+        .filter_map(|ask| {
+            let kind = ask["@type"].as_str()?.to_owned();
+            (kind.ends_with("History") || kind == "searchChatMessages").then(|| {
+                (
+                    kind,
+                    ask["chat_id"].as_i64().unwrap_or(0),
+                    ask["from_message_id"].as_i64().unwrap_or(-1),
+                )
+            })
+        })
+        .collect()
+}
+
+/// A view never read, one incoming message and then a page and more of the
+/// reader's own: nothing walks back for it, and the press goes to the end.
+fn never_read_with_own_messages_after(cx: &mut TestAppContext, view: View) {
+    let mut case = Case::new(view)
+        .own(&[Body::Short; 70])
+        .unread(&[Body::Short]);
+    case.read = 0;
+    case.unread_first = true;
+    let mut run = Run::open(cx, case);
+    for _ in 0..40 {
+        run.wheel(-600.);
+    }
+    // Far enough from the end for the button to show without a count.
+    run.wheel(1_500.);
+    run.wheel(1_500.);
+    let before = run.forum.sent().len();
+    let button = (ElementId::from(run.list), "jump-to-latest");
+    run.vcx.update(|window, cx| window.render_frame(cx));
+    assert!(
+        run.vcx
+            .update(|window, _| window.try_find(button).is_some())
+    );
+    run.press();
+    let asked = asked_since(&mut run, before);
+    assert!(
+        asked
+            .iter()
+            .all(|(kind, _, from)| kind != "getChatHistory" && *from != 0),
+        "{asked:?}"
+    );
+    let newest = run.with(|server| server.newest());
+    let end = run.shown();
+    assert!(end.on_screen.contains(&newest), "{end:?}");
+}
+
+#[gpui_kit::test]
+fn a_topic_never_read_walks_no_history(cx: &mut TestAppContext) {
+    never_read_with_own_messages_after(cx, View::Topic);
+}
+
+#[gpui_kit::test]
+fn a_thread_never_read_walks_no_history(cx: &mut TestAppContext) {
+    never_read_with_own_messages_after(cx, View::Thread);
+}
+
+#[gpui_kit::test]
+fn direct_messages_never_read_walk_no_history(cx: &mut TestAppContext) {
+    never_read_with_own_messages_after(cx, View::Direct);
+}
+
+/// The pages of the chat's own history asked since `from`, by the message
+/// each was asked from.
+fn chat_pages_since(run: &mut Run, from: usize) -> Vec<i64> {
+    asked_since(run, from)
+        .into_iter()
+        .filter(|(kind, _, _)| kind == "getChatHistory")
+        .map(|(_, _, from)| from)
+        .collect()
+}
+
+/// A chat never read whose page from message 1 is not its start, and whose
+/// one older page holds no incoming message: two requests, and the view is
+/// left at the end. The rest still loads on the way up.
+#[gpui_kit::test]
+fn a_never_read_chat_asks_one_older_page(cx: &mut TestAppContext) {
+    let mut case = Case::new(View::Private)
+        .own(&[Body::Short; 200])
+        .unread(&[Body::Short; 3]);
+    case.read = 0;
+    case.unread_first = true;
+    let mut run = Run::open(cx, case);
+    run.with(|server| server.short_start = true);
+    for _ in 0..3 {
+        run.wheel(-600.);
+    }
+    run.wheel(600.);
+    let before = run.forum.sent().len();
+    run.press();
+    let asked = chat_pages_since(&mut run, before);
+    assert_eq!(asked.len(), 2, "one around, one older: {asked:?}");
+    assert_eq!(asked[0], 1, "{asked:?}");
+    let newest = run.with(|server| server.newest());
+    let end = run.shown();
+    assert!(end.on_screen.contains(&newest), "{end:?}");
+    assert_eq!(end.bar, None);
+    for _ in 0..60 {
+        run.wheel(2_000.);
+    }
+    let top = run.shown();
+    assert!(top.on_screen.contains(&(FIRST + 1)), "{top:?}");
+}
+
+/// The same with incoming messages in what the two pages hold: the first of
+/// them goes under the bar.
+#[gpui_kit::test]
+fn a_never_read_chat_shows_the_first_incoming_of_the_older_page(cx: &mut TestAppContext) {
+    let mut case = Case::new(View::Private)
+        .own(&[Body::Short; 200])
+        .unread(&[Body::Tall; 3]);
+    case.read = 0;
+    let first = FIRST + 200 + 1;
+    let mut run = Run::open(cx, case);
+    run.with(|server| server.short_start = true);
+    run.wheel(600.);
+    run.receive();
+    let before = run.forum.sent().len();
+    run.press();
+    let asked = chat_pages_since(&mut run, before);
+    assert_eq!(asked.len(), 2, "one around, one older: {asked:?}");
+    let shown = run.shown();
+    assert!(shown.on_screen.contains(&first), "{shown:?}");
+    assert_eq!(shown.bar, Some(first), "{shown:?}");
 }
