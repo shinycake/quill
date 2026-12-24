@@ -31,11 +31,11 @@ use std::time::Duration;
 
 // ------------------------------------------------------------ the demo rig
 
-const CHAT: ChatId = ChatId(11);
-const OTHER: ChatId = ChatId(12);
+pub(super) const CHAT: ChatId = ChatId(11);
+pub(super) const OTHER: ChatId = ChatId(12);
 const EMOJI: &str = "\u{1fae0}";
 
-fn window_with(
+pub(super) fn window_with(
     cx: &mut TestAppContext,
     demo: &'static str,
 ) -> (Entity<QuillApp>, VisualTestContext) {
@@ -59,7 +59,7 @@ fn window_with(
     (app, vcx)
 }
 
-fn demo_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
+pub(super) fn demo_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     let (app, mut vcx) = window_with(cx, "ready-chats");
     app.update_in(&mut vcx, |app, window, cx| {
         app.select_listed_chat(CHAT, window, cx)
@@ -68,31 +68,31 @@ fn demo_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     (app, vcx)
 }
 
-fn frames(vcx: &mut VisualTestContext) {
+pub(super) fn frames(vcx: &mut VisualTestContext) {
     for _ in 0..3 {
         vcx.update(|window, cx| window.render_frame(cx));
         vcx.run_until_parked();
     }
 }
 
-fn focus_field(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
+pub(super) fn focus_field(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     app.update_in(vcx, |app, window, cx| {
         app.composer.update(cx, |input, cx| input.focus(window, cx));
     });
 }
 
-fn typed(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, text: &str) {
+pub(super) fn typed(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, text: &str) {
     focus_field(app, vcx);
     vcx.simulate_input(text);
     frames(vcx);
 }
 
-fn field(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String {
+pub(super) fn field(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String {
     app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string())
 }
 
 /// A voice message being recorded in the open chat (no microphone).
-fn record(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
+pub(super) fn record(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     app.update(vcx, |app, cx| {
         let path = std::env::temp_dir().join("quill-pickers-audit.ogg");
         app.hold_capture(
@@ -123,7 +123,7 @@ fn voice_captions(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<St
     })
 }
 
-fn edit_last(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
+pub(super) fn edit_last(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     app.update_in(vcx, |app, window, cx| {
         let edit = app
             .session()
@@ -153,14 +153,14 @@ fn sticker(id: i64) -> StickerItem {
 
 // ------------------------------------------------------------ the live rig
 
-const FORUM: ChatId = ChatId(-1_000_016);
-const GROUP: ChatId = ChatId(-1_000_017);
-const CHANNEL: ChatId = ChatId(-1_000_018);
-const BOT_CHAT: ChatId = ChatId(71);
+pub(super) const FORUM: ChatId = ChatId(-1_000_016);
+pub(super) const GROUP: ChatId = ChatId(-1_000_017);
+pub(super) const CHANNEL: ChatId = ChatId(-1_000_018);
+pub(super) const BOT_CHAT: ChatId = ChatId(71);
 
-struct Live {
-    app: Entity<QuillApp>,
-    vcx: VisualTestContext,
+pub(super) struct Live {
+    pub(super) app: Entity<QuillApp>,
+    pub(super) vcx: VisualTestContext,
     answers: std::sync::mpsc::Sender<OwnedEnvelope>,
     seq: AtomicU64,
     sink: Arc<dyn DiagnosticSink>,
@@ -175,7 +175,7 @@ impl Drop for Live {
 
 impl Live {
     /// Signed in with a forum, a group, a channel of ours and a bot.
-    fn new(cx: &mut TestAppContext) -> Self {
+    pub(super) fn new(cx: &mut TestAppContext) -> Self {
         let (app, mut vcx) = window_with(cx, "ready-chats");
         let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
         let dir = quill::scratch::unique_dir("quill-pickers-audit");
@@ -253,7 +253,7 @@ impl Live {
         rig
     }
 
-    fn take(&mut self, value: Value) {
+    pub(super) fn take(&mut self, value: Value) {
         let parsed =
             copy_and_parse(&value.to_string(), &self.seq, &self.sink).expect("a parsed update");
         self.answers.send(parsed).expect("the app holds the bridge");
@@ -263,7 +263,7 @@ impl Live {
         frames(&mut self.vcx);
     }
 
-    fn open(&mut self, chat: ChatId) {
+    pub(super) fn open(&mut self, chat: ChatId) {
         self.app.update_in(&mut self.vcx, |app, window, cx| {
             app.select_listed_chat(chat, window, cx)
         });
@@ -271,7 +271,7 @@ impl Live {
     }
 
     /// Every request of `kind` sent so far, oldest first.
-    fn sent(&mut self, kind: &str) -> Vec<Value> {
+    pub(super) fn sent(&mut self, kind: &str) -> Vec<Value> {
         self.app.read_with(&self.vcx, |app, _| {
             app.live
                 .as_ref()
@@ -285,7 +285,7 @@ impl Live {
     }
 
     /// TDLib answers the newest request of `kind`.
-    fn answer(&mut self, kind: &str, mut value: Value) {
+    pub(super) fn answer(&mut self, kind: &str, mut value: Value) {
         let ask = self.sent(kind).pop().unwrap_or_else(|| panic!("no {kind}"));
         value["@extra"] = ask["@extra"].clone();
         self.take(value);

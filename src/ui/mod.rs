@@ -746,3 +746,5 @@ mod topic_jump_tests;
 mod audit_pickers_tests;
 #[cfg(all(test, feature = "demo-capture"))]
 mod audit_send_tests;
+#[cfg(all(test, feature = "demo-capture"))]
+mod audit_menu_tests;
