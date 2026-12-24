@@ -700,3 +700,19 @@ fn a_silent_channels_gif_and_voice_message_are_silent(cx: &mut TestAppContext) {
     let sent = rig.sent("sendMessage").pop().unwrap();
     assert_eq!(sent["options"]["disable_notification"], false, "{sent}");
 }
+
+/// Esc closes a list for the text it was closed on; typing on opens it again.
+#[gpui_kit::test]
+fn typing_on_reopens_a_list_that_escape_closed(cx: &mut TestAppContext) {
+    let (app, mut vcx) = window_with(cx, "ready-bot-chat");
+    let vcx = &mut vcx;
+    let open = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
+        app.read_with(vcx, |app, _| app.chat_ui.command_menu.is_open())
+    };
+    typed(&app, vcx, "/");
+    vcx.simulate_keystrokes("escape");
+    frames(vcx);
+    assert!(!open(&app, vcx));
+    typed(&app, vcx, "st");
+    assert!(open(&app, vcx), "the list is back for \"/st\"");
+}

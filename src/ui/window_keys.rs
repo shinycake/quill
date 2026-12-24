@@ -146,6 +146,17 @@ pub(in crate::ui) fn intercept_window_keys(cx: &mut Context<QuillApp>) {
                 return;
             }
         }
+        if !capturing && event.keystroke.key == "enter" {
+            let taken = menu_app
+                .update(cx, |this, cx| {
+                    this.composer_enter_key(&event.keystroke, window, cx)
+                })
+                .unwrap_or(false);
+            if taken {
+                cx.stop_propagation();
+                return;
+            }
+        }
         if capturing || event.keystroke.modifiers.modified() {
             return;
         }

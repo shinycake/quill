@@ -271,6 +271,8 @@ pub(crate) struct ChatUi {
     /// The bot command list above the composer: closed, opened by a typed
     /// `/` token, or opened by the bot's Menu button.
     pub(super) command_menu: super::composer::CommandMenu,
+    /// Esc closed the `@` suggestions while the field held this text.
+    pub(super) mention_dismissed: Option<SharedString>,
     /// Bots slice: `@botname query` inline-mode results dropdown above the
     /// composer: closed, or open with its highlighted row and what its
     /// query waits for (the 100ms debounce timer of TGX, or the session).

@@ -65,6 +65,7 @@ mod chat_window;
 mod chrome;
 mod clipboard_files;
 mod code_highlight;
+mod composer_enter;
 mod composer_events;
 mod composer_rtl;
 mod composer_sends;
