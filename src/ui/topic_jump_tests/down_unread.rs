@@ -65,7 +65,7 @@ fn first_unread_then_end(run: &mut Run, first: i64) {
 /// the reader a little above the end: the unread ones arrive below the
 /// view.
 fn arriving(cx: &mut TestAppContext, case: Case) {
-    let first = FIRST + case.read as i64 + case.own.len() as i64 + 1;
+    let first = FIRST + case.read + case.own.len() as i64 + 1;
     let mut run = Run::open(cx, case);
     // Off the tail, so the new messages do not scroll into view.
     run.wheel(120.);
