@@ -30,7 +30,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         // Sent already: the answer decides, so there is nothing to cancel.
-        if self.chat_ui.edit_sending().is_some() {
+        if self.chat_ui.edit_sending().is_some() || self.chat_ui.save_waits_for().is_some() {
             return;
         }
         if self.edit_text_is_changed(cx) {

@@ -374,6 +374,9 @@ fn driver_edit_snapshot_with_replacement_sends_edit_message_media() {
             replacement: Some(EditMediaReplacement {
                 probe: crate::composer::ReplacementProbe::NotNeeded,
                 preview: None,
+                converted: None,
+                read_by: None,
+                as_file: false,
                 path: picked.clone(),
                 file_name: "replacement.png".into(),
                 kind: EditMediaKind::Photo,

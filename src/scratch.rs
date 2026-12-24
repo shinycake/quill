@@ -79,6 +79,51 @@ impl Drop for TempFile {
     }
 }
 
+/// A file made for something not sent yet: removed when the last copy of
+/// this handle goes, unless it was sent meanwhile (TDLib reads it then, and
+/// the startup sweep takes it later).
+#[derive(Debug, Clone)]
+pub struct UnsentFile(std::sync::Arc<Unsent>);
+
+#[derive(Debug)]
+struct Unsent {
+    path: PathBuf,
+    sent: std::sync::atomic::AtomicBool,
+}
+
+impl Drop for Unsent {
+    fn drop(&mut self) {
+        if !self.sent.load(Ordering::Relaxed) {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+}
+
+impl UnsentFile {
+    pub fn new(path: PathBuf) -> Self {
+        Self(std::sync::Arc::new(Unsent {
+            path,
+            sent: false.into(),
+        }))
+    }
+
+    pub fn path(&self) -> &std::path::Path {
+        &self.0.path
+    }
+
+    pub fn mark_sent(&self) {
+        self.0.sent.store(true, Ordering::Relaxed);
+    }
+}
+
+impl PartialEq for UnsentFile {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.path == other.0.path
+    }
+}
+
+impl Eq for UnsentFile {}
+
 /// Records `dir` for removal at process exit.
 pub fn remove_at_exit(dir: PathBuf) {
     register_hook();
@@ -114,7 +159,7 @@ pub fn process_dir(prefix: &str) -> PathBuf {
 
 /// Subfolders of the work root that the startup sweep empties of stale entries.
 #[cfg(not(any(test, feature = "test-support")))]
-const WORK_NAMES: [&str; 7] = [
+const WORK_NAMES: [&str; 8] = [
     "quill-send-photos",
     "quill-edits",
     "quill-video-edits",
@@ -122,6 +167,7 @@ const WORK_NAMES: [&str; 7] = [
     "quill-sticker-video",
     "quill-editor-sticker",
     "quill-story-editor",
+    "quill-send-previews",
 ];
 
 /// How old an entry must be before the sweep removes it. A send or edit

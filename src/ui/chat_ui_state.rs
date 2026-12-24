@@ -148,12 +148,21 @@ pub(super) enum EditStage {
     /// sent, and so does closing the edit.
     Waiting {
         read: quill::composer::RenderJob,
+        /// The field as it was when Save was pressed: that is what goes.
+        asked: Box<AskedSave>,
     },
     Sending {
         request: quill::ids::RequestId,
         /// What went out, to tell what was changed since.
         sent: Box<SentEdit>,
     },
+}
+
+/// What the field held when Save was pressed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct AskedSave {
+    pub(super) text: quill::composer::FormattedText,
+    pub(super) markup: String,
 }
 
 /// An edit and the field's markup as they were sent.
@@ -514,15 +523,38 @@ impl ChatUi {
     /// The read a pressed Save waits for.
     pub(super) fn save_waits_for(&self) -> Option<&quill::composer::RenderToken> {
         match &self.edit_mode.as_ref()?.stage {
-            EditStage::Waiting { read } => Some(read.token()),
+            EditStage::Waiting { read, .. } => Some(read.token()),
             EditStage::Editing | EditStage::ConfirmingCancel | EditStage::Sending { .. } => None,
         }
     }
 
-    pub(super) fn wait_to_save(&mut self, read: quill::composer::RenderJob) {
+    pub(super) fn wait_to_save(&mut self, read: quill::composer::RenderJob, asked: AskedSave) {
         if let Some(mode) = self.edit_mode.as_mut() {
-            mode.stage = EditStage::Waiting { read };
+            mode.stage = EditStage::Waiting {
+                read,
+                asked: Box::new(asked),
+            };
         }
+    }
+
+    /// What the waiting Save was asked with, ending the wait.
+    pub(super) fn end_save_wait(&mut self) -> Option<AskedSave> {
+        let mode = self.edit_mode.as_mut()?;
+        match std::mem::replace(&mut mode.stage, EditStage::Editing) {
+            EditStage::Waiting { asked, .. } => Some(*asked),
+            other => {
+                mode.stage = other;
+                None
+            }
+        }
+    }
+
+    /// The edit and what was asked of it, when a Save still waits: for an
+    /// edit whose bar is going away.
+    pub(super) fn take_waiting_save(&mut self) -> Option<(ComposerEdit, AskedSave)> {
+        self.save_waits_for()?;
+        let asked = self.end_save_wait()?;
+        Some((self.edit_mode.take()?.edit, asked))
     }
 
     pub(super) fn stop_waiting_to_save(&mut self) {
@@ -754,23 +786,9 @@ impl QuillApp {
             .pending_reply
             .take()
             .filter(|bar| bar.reply.belongs_to(chat));
-        // An edit of another chat's message does not come along; one that
-        // was already sent stops waiting for its answer.
-        let dropped = match old.edit_mode.take() {
-            Some(mode) if mode.edit.chat_id == chat => {
-                next.edit_mode = Some(mode);
-                None
-            }
-            other => other.and_then(|mode| match mode.stage {
-                EditStage::Sending { request, .. } => Some(request),
-                _ => None,
-            }),
-        };
-        if let Some(request) = dropped
-            && let Some(live) = self.live.as_mut()
-        {
-            live.driver.session.acks.forget(request);
-        }
+        // An edit of another chat's message does not come along
+        // (`replace_chat_ui` sees to its save).
+        next.edit_mode = old.edit_mode.take_if(|mode| mode.edit.chat_id == chat);
         self.replace_chat_ui(next);
     }
 
@@ -806,6 +824,10 @@ impl QuillApp {
             && let Some(live) = self.live.as_mut()
         {
             live.driver.session.acks.forget(request);
+        }
+        // A Save still waiting for its file finishes without the bar.
+        if let Some((edit, asked)) = old.take_waiting_save() {
+            self.park_save(edit, asked.text);
         }
         // A rich send still waiting goes on waiting off the view, so a
         // refusal after the chat changed still gives the text back.

@@ -117,11 +117,8 @@ pub enum ReplacementProbe {
     },
     Ready(crate::video::VideoProbe),
     /// A picture that was read: the file that goes out, itself or the copy
-    /// made for Telegram, and the read that found it.
-    Picture {
-        file: PathBuf,
-        read: super::RenderToken,
-    },
+    /// made for Telegram.
+    Picture(PathBuf),
 }
 
 impl ReplacementProbe {
@@ -151,6 +148,9 @@ pub struct EditMediaReplacement {
     pub path: PathBuf,
     pub file_name: String,
     pub kind: EditMediaKind,
+    /// The user asked for "Send as a document". A picture Telegram only
+    /// takes as a file is `Document` without it.
+    pub as_file: bool,
     pub spoiler: bool,
     /// A cover picked with "Edit Cover" for this replacement video. It goes
     /// with the replacement: a different file or a cleared replacement
@@ -162,7 +162,11 @@ pub struct EditMediaReplacement {
     /// The video's probe, for a replacement of kind `Video`.
     pub probe: ReplacementProbe,
     /// A video's first frame, for the preview in the edit bar.
-    pub preview: Option<PathBuf>,
+    pub preview: Option<crate::scratch::UnsentFile>,
+    /// The copy made of a picture, removed with the replacement unless sent.
+    pub converted: Option<crate::scratch::UnsentFile>,
+    /// The read that filled `probe`, for a Save that waited for it.
+    pub read_by: Option<super::RenderToken>,
 }
 
 impl EditMediaReplacement {
@@ -170,7 +174,7 @@ impl EditMediaReplacement {
     /// picture.
     pub fn sent_file(&self) -> &Path {
         match &self.probe {
-            ReplacementProbe::Picture { file, .. } if self.kind == EditMediaKind::Photo => file,
+            ReplacementProbe::Picture(file) if self.kind == EditMediaKind::Photo => file,
             _ => &self.path,
         }
     }
@@ -378,6 +382,9 @@ impl ComposerEdit {
             kind,
             probe: ReplacementProbe::for_kind(kind),
             preview: None,
+            converted: None,
+            read_by: None,
+            as_file,
             spoiler: false,
             cover: None,
             video_extras: AttachmentExtras::default(),
@@ -396,10 +403,9 @@ impl ComposerEdit {
     /// is the replacement's own choice, read from what was staged, so
     /// dropping the replacement drops the choice with it.
     pub fn replacement_as_file(&self) -> bool {
-        self.media_edit
-            .replacement
-            .as_ref()
-            .is_some_and(|rep| self.can_toggle_as_file(rep) && rep.kind == EditMediaKind::Document)
+        self.media_edit.replacement.as_ref().is_some_and(|rep| {
+            rep.as_file && self.can_toggle_as_file(rep) && rep.kind == EditMediaKind::Document
+        })
     }
 
     /// Whether the (possibly replaced) media carries the caption-position flag.

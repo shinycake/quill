@@ -1,25 +1,69 @@
 //! Reading the file that replaces an edited message's media, in the
 //! background: a video is probed, and a picture goes through what the
 //! ordinary send does to one (`check_photo`, then the photo size limit).
+//! A Save whose edit bar went away while that ran is finished from here.
 
 use super::*;
 use crate::ui::send_box_media_check::{MediaCheck, check_photo};
-use quill::composer::{EditMediaKind, RenderJob, RenderToken, ReplacementProbe};
-use quill::scratch::TempFile;
+use crate::ui::status_note::StatusNote;
+use quill::composer::{
+    EditMediaKind, EditMediaReplacement, FormattedText, RenderJob, RenderToken, ReplacementProbe,
+};
+use quill::ids::AccountKey;
+use quill::lang::{keys, tr};
+use quill::scratch::{TempFile, UnsentFile};
 use std::path::Path;
 
-/// What the read of a replacement file found.
+/// What the read of a replacement file found. A file it made is removed if
+/// nobody takes the answer.
 #[derive(Debug)]
 pub(in crate::ui) enum Read {
     /// The probe, and the first frame for the preview.
     Video(Result<quill::video::VideoProbe, String>, Option<TempFile>),
     /// The picture goes out as it is.
     Picture,
-    /// It goes out as this copy, which is removed if nobody takes it.
+    /// It goes out as this copy.
     Converted(TempFile),
     /// A picture Telegram takes only as a file (too narrow, too large).
     FileOnly,
     Unreadable,
+}
+
+/// The save of an edit whose bar went away while its file was read. It
+/// belongs to the app, so a chat change or a closed window keeps it.
+pub(crate) struct ParkedSave {
+    edit: ComposerEdit,
+    text: FormattedText,
+    state: Parked,
+}
+
+enum Parked {
+    /// Its bar just went; frame upkeep starts the read.
+    Left,
+    Reading(#[allow(dead_code)] Task<()>),
+}
+
+/// The files made for `edit`'s replacement are TDLib's to read now.
+pub(super) fn mark_files_sent(edit: &ComposerEdit) {
+    if let Some(copy) = edit
+        .media_edit
+        .replacement
+        .as_ref()
+        .and_then(|rep| rep.converted.as_ref())
+    {
+        copy.mark_sent();
+    }
+}
+
+fn read_file(path: &Path, kind: EditMediaKind) -> Read {
+    if kind != EditMediaKind::Video {
+        return read_picture(path);
+    }
+    let frame = crate::ui::send_card::read_preview(path).frame;
+    Read::Video(
+        quill::video::probe_local_video(path),
+        frame.map(|frame| TempFile::new(frame.path)),
+    )
 }
 
 fn read_picture(path: &Path) -> Read {
@@ -46,6 +90,41 @@ fn read_picture(path: &Path) -> Read {
     }
 }
 
+/// Put what `token`'s read found on `replacement`, or say why the file can't
+/// replace the media.
+fn apply_read(
+    replacement: &mut EditMediaReplacement,
+    in_album: bool,
+    token: &RenderToken,
+    read: Read,
+) -> Result<(), String> {
+    match read {
+        Read::Video(Ok(probe), frame) => {
+            replacement.preview = frame.map(|file| UnsentFile::new(file.claim()));
+            replacement.probe = ReplacementProbe::Ready(probe);
+        }
+        Read::Video(Err(reason), _) => return Err(reason),
+        Read::Picture => {
+            replacement.probe = ReplacementProbe::Picture(replacement.path.clone());
+        }
+        Read::Converted(file) => {
+            let file = file.claim();
+            replacement.converted = Some(UnsentFile::new(file.clone()));
+            replacement.probe = ReplacementProbe::Picture(file);
+        }
+        Read::FileOnly if in_album => {
+            return Err(quill::composer::EDIT_MEDIA_ALBUM_ERROR.to_string());
+        }
+        Read::FileOnly => {
+            replacement.kind = EditMediaKind::Document;
+            replacement.probe = ReplacementProbe::NotNeeded;
+        }
+        Read::Unreadable => return Err(quill::composer::EDIT_MEDIA_INVALID_FILE.to_string()),
+    }
+    replacement.read_by = Some(token.clone());
+    Ok(())
+}
+
 impl QuillApp {
     /// Read the staged replacement when it is `Staged`. The answer is applied
     /// only while the replacement still waits for this read, and a read that
@@ -63,18 +142,7 @@ impl QuillApp {
         };
         let worker = cx.background_executor().spawn({
             let path = path.clone();
-            async move {
-                match kind {
-                    EditMediaKind::Video => {
-                        let frame = crate::ui::send_card::read_preview(&path).frame;
-                        Read::Video(
-                            quill::video::probe_local_video(&path),
-                            frame.map(|frame| TempFile::new(frame.path)),
-                        )
-                    }
-                    _ => read_picture(&path),
-                }
-            }
+            async move { read_file(&path, kind) }
         });
         let token = RenderToken::new();
         let task = self.spawn_scoped(cx, {
@@ -104,6 +172,12 @@ impl QuillApp {
         read: Read,
         cx: &mut Context<Self>,
     ) {
+        // While a save is on its way, the file it carries is what a refused
+        // one gives way to.
+        let sent = self
+            .chat_ui
+            .sent_edit()
+            .map(|sent| sent.media_edit.replacement.clone());
         let Some(edit) = self.chat_ui.pending_edit_mut() else {
             return;
         };
@@ -116,40 +190,125 @@ impl QuillApp {
         else {
             return;
         };
-        let refusal = match read {
-            Read::Video(Ok(probe), frame) => {
-                replacement.preview = frame.map(TempFile::claim);
-                replacement.probe = ReplacementProbe::Ready(probe);
-                None
-            }
-            Read::Video(Err(reason), _) => Some(reason),
-            Read::Picture => {
-                replacement.probe = ReplacementProbe::Picture {
-                    file: replacement.path.clone(),
-                    read: token.clone(),
-                };
-                None
-            }
-            Read::Converted(file) => {
-                replacement.probe = ReplacementProbe::Picture {
-                    file: file.claim(),
-                    read: token.clone(),
-                };
-                None
-            }
-            Read::FileOnly if in_album => Some(quill::composer::EDIT_MEDIA_ALBUM_ERROR.to_string()),
-            Read::FileOnly => {
-                replacement.kind = EditMediaKind::Document;
-                replacement.probe = ReplacementProbe::NotNeeded;
-                None
-            }
-            Read::Unreadable => Some(quill::composer::EDIT_MEDIA_INVALID_FILE.to_string()),
-        };
-        if let Some(reason) = refusal {
-            edit.media_edit.replacement = None;
+        if let Err(reason) = apply_read(replacement, in_album, token, read) {
+            edit.media_edit.replacement = sent.flatten();
             // A Save that waited for this file is not sent without it.
-            self.chat_ui.back_to_editing();
+            self.chat_ui.stop_waiting_to_save();
             self.set_note(StatusNote::error(reason));
+        }
+        cx.notify();
+    }
+
+    /// Whether an upload for `edit`'s message is out or about to go.
+    pub(in crate::ui) fn media_save_running(&self, edit: &ComposerEdit) -> bool {
+        let Some(session) = self.session() else {
+            return false;
+        };
+        session
+            .requests
+            .media_edit_pending(edit.chat_id, edit.message_id)
+            || self
+                .composer_sends
+                .parked(&session.account)
+                .iter()
+                .any(|parked| {
+                    parked.edit.chat_id == edit.chat_id && parked.edit.message_id == edit.message_id
+                })
+    }
+
+    /// Keep a waiting Save whose edit bar is going away.
+    pub(in crate::ui) fn park_save(&mut self, edit: ComposerEdit, text: FormattedText) {
+        let Some(account) = self.session().map(|session| session.account.clone()) else {
+            return;
+        };
+        self.composer_sends.parked_mut(&account).push(ParkedSave {
+            edit,
+            text,
+            state: Parked::Left,
+        });
+    }
+
+    /// Frame upkeep: read the file of each Save just left behind.
+    pub(in crate::ui) fn start_parked_saves(&mut self, cx: &mut Context<Self>) {
+        let Some(account) = self.session().map(|session| session.account.clone()) else {
+            return;
+        };
+        while let Some((index, path, kind)) = self
+            .composer_sends
+            .parked(&account)
+            .iter()
+            .enumerate()
+            .find_map(|(index, parked)| {
+                let rep = parked.edit.media_edit.replacement.as_ref()?;
+                matches!(parked.state, Parked::Left).then(|| (index, rep.path.clone(), rep.kind))
+            })
+        {
+            let worker = cx
+                .background_executor()
+                .spawn(async move { read_file(&path, kind) });
+            let token = RenderToken::new();
+            let name = token.clone();
+            let asked = account.clone();
+            // screen-scope: the save outlives the window it was asked in;
+            // the account is checked when it lands.
+            let task = Self::spawn_app(cx, async move |this, cx| {
+                let read = worker.await;
+                let _ = this.update(cx, |this, cx| {
+                    this.send_parked_save(&asked, &name, read, cx)
+                });
+            });
+            if let Some(parked) = self.composer_sends.parked_mut(&account).get_mut(index) {
+                // The old read's token goes; this one names the save.
+                if let Some(rep) = parked.edit.media_edit.replacement.as_mut() {
+                    rep.read_by = Some(token);
+                    rep.probe = ReplacementProbe::Staged;
+                }
+                parked.state = Parked::Reading(task);
+            }
+        }
+    }
+
+    /// The file of a parked save was read: send it, or say why not.
+    fn send_parked_save(
+        &mut self,
+        account: &AccountKey,
+        name: &RenderToken,
+        read: Read,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(index) = self
+            .composer_sends
+            .parked(account)
+            .iter()
+            .position(|parked| {
+                parked
+                    .edit
+                    .media_edit
+                    .replacement
+                    .as_ref()
+                    .is_some_and(|rep| rep.read_by.as_ref() == Some(name))
+            })
+        else {
+            return;
+        };
+        let mut parked = self.composer_sends.parked_mut(account).remove(index);
+        let in_album = parked.edit.media_edit.in_album;
+        let applied = match parked.edit.media_edit.replacement.as_mut() {
+            Some(rep) => apply_read(rep, in_album, name, read),
+            None => return,
+        };
+        let failed = || tr(keys::Q_CHAT_COULD_NOT_EDIT_MESSAGE).to_string();
+        let sent = applied.and_then(|()| match self.live.as_mut() {
+            Some(live) if live.driver.session.account == *account => live
+                .driver
+                .edit_snapshot(&parked.edit, &parked.text)
+                .map_err(|_| failed()),
+            _ => Err(failed()),
+        });
+        match sent {
+            // No bar waits: a refusal is said by the session.
+            Ok(_) => mark_files_sent(&parked.edit),
+            Err(reason) => self.set_note(StatusNote::error(reason)),
         }
         cx.notify();
     }
@@ -159,17 +318,15 @@ impl QuillApp {
     /// keeps the paperclip.
     pub(in crate::ui) fn edit_replacement_preview(
         &self,
-        replacement: &quill::composer::EditMediaReplacement,
+        replacement: &EditMediaReplacement,
     ) -> Option<AnyElement> {
         let file = replacement.sent_file();
         let picture = match replacement.kind {
             EditMediaKind::Video => replacement
                 .cover
-                .as_ref()
-                .or(replacement.preview.as_ref())?,
-            EditMediaKind::Photo
-                if matches!(replacement.probe, ReplacementProbe::Picture { .. }) =>
-            {
+                .as_deref()
+                .or(replacement.preview.as_ref().map(UnsentFile::path))?,
+            EditMediaKind::Photo if matches!(replacement.probe, ReplacementProbe::Picture(_)) => {
                 file
             }
             EditMediaKind::Document

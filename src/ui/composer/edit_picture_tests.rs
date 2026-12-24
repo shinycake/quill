@@ -66,7 +66,7 @@ fn staged(chat: &mut Chat) -> Option<PathBuf> {
             .replacement
             .as_ref()?;
         Some(match &replacement.probe {
-            ReplacementProbe::Picture { file, .. } => file.clone(),
+            ReplacementProbe::Picture(path) => path.clone(),
             _ => replacement.path.clone(),
         })
     })
@@ -124,7 +124,11 @@ fn answer_error(chat: &mut Chat, request: &Value, message: &str) {
 }
 
 fn answer_ok(chat: &mut Chat, request: &Value) {
-    let mut message = chat.message_json(MESSAGE, photo("", false));
+    answer_with(chat, request, photo("", false));
+}
+
+fn answer_with(chat: &mut Chat, request: &Value, content: Value) {
+    let mut message = chat.message_json(MESSAGE, content);
     if let Some(map) = message.as_object_mut() {
         map.insert("@extra".into(), request["@extra"].clone());
     }
@@ -596,4 +600,333 @@ fn a_chat_window_saves_a_pasted_picture(cx: &mut gpui_kit::TestAppContext) {
         })
     });
     assert_eq!(still_editing, Some(false), "the window's edit is over");
+}
+
+fn staged_replacement<R>(
+    chat: &mut Chat,
+    read: impl FnOnce(&quill::composer::EditMediaReplacement) -> R,
+) -> Option<R> {
+    chat.0.app.read_with(&chat.0.vcx, |app, _| {
+        app.chat_ui
+            .pending_edit()?
+            .media_edit
+            .replacement
+            .as_ref()
+            .map(read)
+    })
+}
+
+fn said_failed(chat: &mut Chat) -> bool {
+    let said = quill::lang::tr(quill::lang::keys::Q_CHAT_COULD_NOT_EDIT_MESSAGE);
+    note(chat).starts_with(said)
+}
+
+fn add_other_chat(chat: &mut Chat) {
+    chat.0.take(
+        json!({"@type": "updateNewChat", "chat": {"@type": "chat", "id": OTHER,
+        "title": "Bob", "unread_count": 0,
+        "type": {"@type": "chatTypePrivate", "user_id": OTHER},
+        "positions": [{"@type": "chatPosition", "list": {"@type": "chatListMain"},
+            "order": "98", "is_pinned": false}]}}),
+    );
+}
+
+/// A chat window for `ALICE` with the message open for editing.
+fn window_editing(chat: &mut Chat) -> gpui_kit::VisualTestContext {
+    let main = chat.0.vcx.update(|window, _| window.window_handle());
+    chat.act(|app, window, cx| app.open_chat_in_new_window(ChatId(ALICE), window, cx));
+    let own = chat
+        .0
+        .vcx
+        .windows()
+        .into_iter()
+        .find(|window| window.window_id() != main.window_id())
+        .expect("the chat window");
+    let app = chat.0.app.clone();
+    let mut vcx = gpui_kit::VisualTestContext::from_window(own, &chat.0.vcx);
+    vcx.run_until_parked();
+    vcx.update(|window, cx| {
+        window.activate_window();
+        app.update(cx, |app, cx| {
+            app.in_window_of(window, cx, |app, window, cx| {
+                let edit = app
+                    .session()
+                    .and_then(|s| s.last_editable_message(ChatId(ALICE)))
+                    .expect("an own message to edit");
+                app.begin_edit(edit, window, cx);
+                cx.notify();
+            });
+        });
+    });
+    vcx.run_until_parked();
+    vcx
+}
+
+/// Paste A, Save, drop a broken picture during the upload, paste B, Save.
+#[gpui_kit::test]
+fn a_refused_file_during_an_upload_brings_back_the_sent_one(cx: &mut gpui_kit::TestAppContext) {
+    let mut chat = editing_photo(cx, "");
+    let mut edits = Edits::default();
+    paste_png(&mut chat, 40);
+    chat.keys("enter");
+    let broken = file_named("broken.png", b"not a picture");
+    chat.act(move |app, _, cx| app.attach_dropped_files(std::slice::from_ref(&broken), cx));
+    assert_eq!(staged_width(&mut chat), Some(40), "the file on its way");
+    chat.act(|app, _, _| assert!(app.chat_ui.edit_sending().is_some()));
+    paste_png(&mut chat, 50);
+    chat.keys("enter");
+    let sent = edits.read(&mut chat).to_vec();
+    assert_eq!(sent.len(), 1, "no second upload");
+    answer_ok(&mut chat, &sent[0]);
+    chat.act(|app, _, _| assert!(app.chat_ui.edit_sending().is_none()));
+    assert!(editing(&mut chat));
+    assert_eq!(staged_width(&mut chat), Some(50), "still to be saved");
+}
+
+/// The same message open in both windows: save in one, then in the other.
+#[gpui_kit::test]
+fn a_second_window_cannot_start_a_second_upload(cx: &mut gpui_kit::TestAppContext) {
+    let mut chat = Chat::with(cx, photo("", false));
+    let mut edits = Edits::default();
+    let mut vcx = window_editing(&mut chat);
+    chat.0.vcx.update(|window, _| window.activate_window());
+    chat.act(|app, window, cx| app.select_listed_chat(ChatId(ALICE), window, cx));
+    chat.edit();
+    chat.act(|app, window, cx| {
+        app.composer
+            .update(cx, |input, cx| input.set_value("x", window, cx));
+    });
+    assert!(editing(&mut chat), "the main window edits it too");
+    let app = chat.0.app.clone();
+    let picked = png("window.png");
+    vcx.update(|window, cx| {
+        window.activate_window();
+        app.update(cx, |app, cx| {
+            app.in_window_of(window, cx, |app, _, cx| {
+                app.set_edit_replacement(&picked, cx)
+            });
+        });
+    });
+    vcx.run_until_parked();
+    vcx.update(|window, cx| {
+        app.update(cx, |app, cx| {
+            app.in_window_of(window, cx, |app, window, cx| app.submit_edit(window, cx));
+        });
+    });
+    vcx.run_until_parked();
+    assert_eq!(edits.read(&mut chat).len(), 1);
+    chat.0.vcx.update(|window, _| window.activate_window());
+    chat.act(|app, window, cx| app.submit_edit(window, cx));
+    assert_eq!(edits.read(&mut chat).len(), 1, "nothing more goes out");
+    assert!(editing(&mut chat));
+    assert_eq!(chat.field().trim(), "x");
+    assert_eq!(
+        note(&mut chat),
+        quill::lang::tr(quill::lang::keys::Q_CHAT_SAVING_EDIT)
+    );
+}
+
+/// Paste a large picture, Save, open another chat at once.
+#[gpui_kit::test]
+fn a_waiting_save_finishes_after_leaving_the_chat(cx: &mut gpui_kit::TestAppContext) {
+    let mut chat = editing_photo(cx, "cap");
+    let mut edits = Edits::default();
+    add_other_chat(&mut chat);
+    let large = file_named(
+        "large.png",
+        &picture_bytes(2000, 1000, image::ImageFormat::Png),
+    );
+    chat.act(move |app, window, cx| {
+        app.set_edit_replacement(&large, cx);
+        app.submit_edit(window, cx);
+        assert!(app.chat_ui.save_waits_for().is_some());
+        app.select_listed_chat(ChatId(OTHER), window, cx);
+    });
+    assert!(!editing(&mut chat));
+    let sent = edits.read(&mut chat).to_vec();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["chat_id"], ALICE);
+    assert_eq!(sent[0]["input_message_content"]["caption"]["text"], "cap");
+    assert_eq!(
+        image::image_dimensions(sent_path(&sent[0])).ok(),
+        Some((1280, 640))
+    );
+    answer_error(&mut chat, &sent[0], "MEDIA_PREV_INVALID");
+    assert!(said_failed(&mut chat), "{}", note(&mut chat));
+}
+
+#[gpui_kit::test]
+fn a_waiting_save_finishes_after_its_window_closes(cx: &mut gpui_kit::TestAppContext) {
+    let mut chat = Chat::with(cx, photo("", false));
+    let mut edits = Edits::default();
+    let mut vcx = window_editing(&mut chat);
+    let app = chat.0.app.clone();
+    let picked = png("window.png");
+    vcx.update(|window, cx| {
+        app.update(cx, |app, cx| {
+            app.in_window_of(window, cx, |app, window, cx| {
+                app.set_edit_replacement(&picked, cx);
+                app.submit_edit(window, cx);
+                assert!(app.chat_ui.save_waits_for().is_some());
+            });
+        });
+        window.remove_window();
+    });
+    chat.0.vcx.run_until_parked();
+    chat.act(|_, _, _| {});
+    assert_eq!(edits.read(&mut chat).len(), 1);
+}
+
+#[gpui_kit::test]
+fn escape_does_not_drop_a_waiting_save(cx: &mut gpui_kit::TestAppContext) {
+    let mut chat = editing_photo(cx, "");
+    let mut edits = Edits::default();
+    let picked = png("escape.png");
+    chat.act(move |app, window, cx| {
+        app.set_edit_replacement(&picked, cx);
+        app.submit_edit(window, cx);
+        app.request_cancel_edit(window, cx);
+        assert!(app.chat_ui.save_waits_for().is_some());
+    });
+    assert_eq!(edits.read(&mut chat).len(), 1);
+}
+
+/// One message per failure: the bar says it, the session only without one.
+#[gpui_kit::test]
+fn a_failure_is_said_once(cx: &mut gpui_kit::TestAppContext) {
+    let mut chat = editing_photo(cx, "");
+    let mut edits = Edits::default();
+    paste_png(&mut chat, 40);
+    chat.keys("enter");
+    let sent = edits.read(&mut chat).to_vec();
+    chat.0.app.update(&mut chat.0.vcx, |app, _| {
+        let live = app.live.as_mut().expect("live");
+        assert!(
+            live.driver
+                .session
+                .messages
+                .message_action_note
+                .take_all()
+                .is_empty()
+        );
+    });
+    answer_error(&mut chat, &sent[0], "MEDIA_PREV_INVALID");
+    assert!(said_failed(&mut chat));
+    chat.0.app.read_with(&chat.0.vcx, |app, _| {
+        let live = app.live.as_ref().expect("live");
+        assert!(live.driver.session.messages.message_action_note.is_empty());
+    });
+}
+
+/// Paste a 210x10 picture, then a normal screenshot.
+#[gpui_kit::test]
+fn a_picture_forced_to_a_file_does_not_tick_send_as_a_document(cx: &mut gpui_kit::TestAppContext) {
+    let mut chat = editing_photo(cx, "");
+    let mut edits = Edits::default();
+    let narrow = picture_bytes(210, 10, image::ImageFormat::Png);
+    paste(&mut chat, ImageFormat::Png, narrow);
+    paste_png(&mut chat, 40);
+    chat.keys("enter");
+    let sent = edits.read(&mut chat).to_vec();
+    assert_eq!(
+        sent[0]["input_message_content"]["@type"],
+        "inputMessagePhoto"
+    );
+}
+
+fn paste_bmp(chat: &mut Chat) -> PathBuf {
+    let bytes = picture_bytes(40, 30, image::ImageFormat::Bmp);
+    paste(chat, ImageFormat::Bmp, bytes);
+    let copy = staged(chat).expect("a converted copy");
+    assert!(copy.exists() && copy.extension().is_some_and(|e| e == "jpg"));
+    copy
+}
+
+#[gpui_kit::test]
+fn files_made_for_a_picture_go_unless_it_was_sent(cx: &mut gpui_kit::TestAppContext) {
+    let mut chat = editing_photo(cx, "");
+    let mut edits = Edits::default();
+    let replaced = paste_bmp(&mut chat);
+    let removed = paste_bmp(&mut chat);
+    assert!(!replaced.exists(), "replaced before it was sent");
+    chat.act(|app, _, cx| app.clear_edit_replacement(cx));
+    assert!(!removed.exists(), "removed before it was sent");
+    let sent_copy = paste_bmp(&mut chat);
+    chat.keys("enter");
+    let sent = edits.read(&mut chat).to_vec();
+    chat.act(|app, window, cx| app.clear_edit(window, cx));
+    assert!(sent_copy.exists(), "TDLib is reading it");
+    answer_ok(&mut chat, &sent[0]);
+}
+
+fn clip() -> PathBuf {
+    let path = quill::scratch::unique_dir("quill-edit-picture").join("clip.mp4");
+    let status = quill::media_tools::command("ffmpeg")
+        .args(["-y", "-loglevel", "error", "-f", "lavfi", "-i"])
+        .args([
+            "testsrc=size=64x48:rate=10",
+            "-t",
+            "1",
+            "-pix_fmt",
+            "yuv420p",
+        ])
+        .arg(&path)
+        .status()
+        .expect("ffmpeg runs");
+    assert!(status.success());
+    path
+}
+
+#[gpui_kit::test]
+fn a_video_preview_frame_goes_with_the_replacement(cx: &mut gpui_kit::TestAppContext) {
+    let mut chat = editing_photo(cx, "");
+    let picked = clip();
+    chat.act(move |app, _, cx| app.set_edit_replacement(&picked, cx));
+    let frame = staged_replacement(&mut chat, |rep| {
+        rep.preview.as_ref().map(|file| file.path().to_path_buf())
+    })
+    .flatten()
+    .expect("a first frame");
+    assert!(frame.exists());
+    chat.act(|app, _, cx| app.clear_edit_replacement(cx));
+    // The bar keeps a copy while it slides shut.
+    chat.act(|_, _, _| {});
+    assert!(!frame.exists());
+}
+
+#[gpui_kit::test]
+fn save_waits_for_a_video_being_read(cx: &mut gpui_kit::TestAppContext) {
+    let mut chat = editing_photo(cx, "");
+    let mut edits = Edits::default();
+    let picked = clip();
+    chat.act(move |app, window, cx| {
+        app.set_edit_replacement(&picked, cx);
+        app.submit_edit(window, cx);
+        assert!(app.chat_ui.save_waits_for().is_some());
+    });
+    let sent = edits.read(&mut chat).to_vec();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        sent[0]["input_message_content"]["@type"],
+        "inputMessageVideo"
+    );
+}
+
+/// Save A with a spoiler, type during the upload, paste B.
+#[gpui_kit::test]
+fn the_next_picture_keeps_the_saved_spoiler(cx: &mut gpui_kit::TestAppContext) {
+    let mut chat = editing_photo(cx, "");
+    let mut edits = Edits::default();
+    paste_png(&mut chat, 40);
+    chat.act(|app, _, cx| app.toggle_edit_replace_spoiler(cx));
+    chat.keys("enter");
+    chat.keys("x");
+    let sent = edits.read(&mut chat).to_vec();
+    chat.0
+        .take(json!({"@type": "updateMessageContent", "chat_id": ALICE,
+        "message_id": MESSAGE, "new_content": photo("", true)}));
+    answer_with(&mut chat, &sent[0], photo("", true));
+    assert!(editing(&mut chat));
+    paste_png(&mut chat, 50);
+    assert_eq!(staged_replacement(&mut chat, |rep| rep.spoiler), Some(true));
 }

@@ -94,3 +94,73 @@ fn every_usual_dib_becomes_the_same_picture() {
 fn a_header_cut_short_is_refused() {
     assert_eq!(dib::convert_dib_to_bmp(&[0; 39]), None);
 }
+
+/// Microsoft also documents the masks written again after a V4 or V5 header.
+#[test]
+fn masks_after_a_v4_or_v5_header_are_skipped() {
+    let wanted: Vec<[u8; 3]> = PIXELS.concat();
+    for header in [108, 124] {
+        for top_down in [false, true] {
+            let mut bytes = dib(header, 32, BI_BITFIELDS, top_down);
+            let masks: Vec<u8> = bytes[40..52].to_vec();
+            let at = header as usize;
+            bytes.splice(at..at, masks);
+            assert_eq!(decoded(&bytes), wanted, "{header} {top_down}");
+        }
+    }
+}
+
+fn pixel_offset(bytes: &[u8]) -> Option<u32> {
+    let bmp = dib::convert_dib_to_bmp(bytes)?;
+    Some(u32::from_le_bytes(bmp[10..14].try_into().expect("offset")))
+}
+
+/// A 3x2 picture's header of 40 bytes with `tail` after it.
+fn bare(header: u32, bits: u16, compression: u32, colors: u32, tail: usize) -> Vec<u8> {
+    let mut out = dib(header, bits, BI_RGB, false);
+    out.truncate(header as usize);
+    out[16..20].copy_from_slice(&compression.to_le_bytes());
+    out[32..36].copy_from_slice(&colors.to_le_bytes());
+    out.resize(header as usize + tail, 0);
+    out
+}
+
+#[test]
+fn sixteen_bit_palettes_and_alpha_masks() {
+    // 16 bit, 5-6-5: masks after a 40-byte header, pixels in two rows of 8.
+    let mut bytes = bare(40, 16, BI_BITFIELDS, 0, 0);
+    for mask in [0xF800_u32, 0x07E0, 0x001F] {
+        bytes.extend_from_slice(&mask.to_le_bytes());
+    }
+    for pixel in [0xF800_u16, 0x07E0, 0x001F, 0, 0x001F, 0x07E0, 0xF800, 0] {
+        bytes.extend_from_slice(&pixel.to_le_bytes());
+    }
+    assert_eq!(pixel_offset(&bytes), Some(14 + 40 + 12));
+    let blue_green_red = [[0, 0, 255], [0, 255, 0], [255, 0, 0]];
+    let red_green_blue = [[255, 0, 0], [0, 255, 0], [0, 0, 255]];
+    assert_eq!(decoded(&bytes), [blue_green_red, red_green_blue].concat());
+    // 8 bit with a palette of two colors, and one with every value.
+    let mut bytes = bare(40, 8, BI_RGB, 2, 0);
+    bytes.extend_from_slice(&[0, 0, 255, 0, 0, 255, 0, 0]);
+    bytes.extend_from_slice(&[0, 1, 0, 0, 1, 0, 1, 0]);
+    assert_eq!(pixel_offset(&bytes), Some(14 + 40 + 8));
+    let (red, green) = ([255, 0, 0], [0, 255, 0]);
+    assert_eq!(decoded(&bytes), [green, red, green, red, green, red]);
+    assert_eq!(
+        pixel_offset(&bare(40, 8, BI_RGB, 0, 1032)),
+        Some(14 + 40 + 1024)
+    );
+    // A palette of a deeper picture is skipped too.
+    assert_eq!(
+        pixel_offset(&bare(40, 24, BI_RGB, 3, 36)),
+        Some(14 + 40 + 12)
+    );
+    assert_eq!(pixel_offset(&bare(40, 32, 6, 0, 40)), Some(14 + 40 + 16));
+}
+
+#[test]
+fn a_header_under_forty_bytes_is_refused() {
+    let mut bytes = dib(40, 32, BI_RGB, false);
+    bytes[0..4].copy_from_slice(&12_u32.to_le_bytes());
+    assert_eq!(dib::convert_dib_to_bmp(&bytes), None);
+}

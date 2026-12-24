@@ -204,14 +204,14 @@ impl Session {
                         .fail(chat_id, message_id, pending.id);
                 }
             }
-            // Said here too, so a save whose edit bar is closed still
-            // reports. An edit that changed nothing has what it asked for.
+            // Said here only when no edit bar waits for the answer: the one
+            // that does says it in its own window. An edit that changed nothing has what it asked for.
             Some(RequestPurpose::EditMessage) => {
                 if err.server_type.as_deref() == Some(MESSAGE_NOT_MODIFIED) {
                     if let Some(p) = pending {
                         self.acks.count_as_done(p.id);
                     }
-                } else {
+                } else if !pending.is_some_and(|p| self.acks.is_waited(p.id)) {
                     self.messages.message_action_note.push(format!(
                         "{}: {}",
                         crate::lang::tr(crate::lang::keys::Q_CHAT_COULD_NOT_EDIT_MESSAGE),

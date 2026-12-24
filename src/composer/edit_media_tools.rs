@@ -211,6 +211,9 @@ mod tests {
         EditMediaReplacement {
             probe: crate::composer::ReplacementProbe::NotNeeded,
             preview: None,
+            converted: None,
+            read_by: None,
+            as_file: false,
             path: PathBuf::from("/tmp/x.png"),
             file_name: "x.png".into(),
             kind,

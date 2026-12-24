@@ -560,13 +560,16 @@ impl QuillApp {
     fn edit_replacement_chip_body(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let edit = self.chat_ui.pending_edit()?;
         let replacement = edit.media_edit.replacement.as_ref()?;
-        let as_file_toggle = edit.can_toggle_as_file(replacement);
+        // A picture that can only go as a file has no choice to offer.
+        let forced =
+            !replacement.as_file && replacement.kind == quill::composer::EditMediaKind::Document;
+        let as_file_toggle = edit.can_toggle_as_file(replacement) && !forced;
         let spoiler_toggle = matches!(
             replacement.kind,
             quill::composer::EditMediaKind::Photo | quill::composer::EditMediaKind::Video
         );
         let spoiler = replacement.spoiler;
-        let as_file = replacement.kind == quill::composer::EditMediaKind::Document;
+        let as_file = replacement.as_file;
         Some(
             div()
                 .id("composer-edit-replacement")
