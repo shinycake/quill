@@ -3,6 +3,7 @@
 //! going back saves nothing (#1726).
 
 mod behind;
+mod composer;
 mod place;
 
 use crate::ui::app::QuillApp;
