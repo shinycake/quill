@@ -800,6 +800,12 @@ pub(super) fn demo_thumb_png_path() -> String {
         .into_owned()
 }
 
+/// The folder of `QUILL_DEMO_STAR_EFFECT`'s file (`demos/reaction_chips`).
+pub(super) fn demo_star_effect_dir() -> Option<PathBuf> {
+    let file = std::env::var_os("QUILL_DEMO_STAR_EFFECT")?;
+    PathBuf::from(file).parent().map(Into::into)
+}
+
 pub(super) fn demo_media_allowlist() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs/screenshots/fixtures")
 }
