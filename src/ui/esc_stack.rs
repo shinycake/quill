@@ -229,6 +229,13 @@ pub(super) static ESC_LAYERS: &[EscLayer] = &[
         |app| app.privacy.layer.is_open(),
         |app, _, cx| app.close_privacy_top(cx)
     ),
+    // What a settings page has open inside it (`settings_window/views.rs`):
+    // over the chat's layers, which Settings hides.
+    layer!(
+        "settings-view",
+        |app| app.settings_view().is_some(),
+        |app, _, cx| app.close_settings_view(cx)
+    ),
     layer!(
         "mute-menu",
         |app| app.notify.mute_box().is_some(),
@@ -396,6 +403,7 @@ pub(super) static ESC_LAYERS: &[EscLayer] = &[
 const MENU_BAR_OPEN_LAYERS: &[&str] = &[
     "first-run-intro",
     "first-run-style",
+    "settings-view",
     "sidebar-peek",
     "shared-media",
     "chat-search-list",

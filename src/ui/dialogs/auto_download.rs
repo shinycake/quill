@@ -271,7 +271,15 @@ impl QuillApp {
             self.set_step_slider(slider_key(group), start, cx);
         }
         self.settings.auto_download_editor = AutoDownloadEditor::Open(draft);
+        self.show_download_view_from_top();
         cx.notify();
+    }
+
+    /// The box and its picker take the page's place: they start at the top,
+    /// where the title and its back arrow are.
+    fn show_download_view_from_top(&self) {
+        let page = &self.settings.storage_scroll.page;
+        page.set_offset(point(px(0.), px(0.)));
     }
 
     /// Leaving the page or closing the box drops the box and its sliders.
@@ -365,6 +373,7 @@ impl QuillApp {
                             which,
                             picked,
                         };
+                        this.show_download_view_from_top();
                     }
                     cx.notify();
                 }),
