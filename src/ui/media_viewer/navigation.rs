@@ -670,5 +670,5 @@ mod topic_action_tests;
 
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
-#[path = "audit_save_tests.rs"]
-mod audit_save_tests;
+#[path = "full_photo_tests.rs"]
+mod full_photo_tests;

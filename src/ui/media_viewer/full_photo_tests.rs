@@ -1,5 +1,5 @@
 //! "Save" in the viewer before the photo has finished downloading
-//! (issue #1689). tdesktop `OverlayWidget::saveAs` returns while the large
+//! . tdesktop `OverlayWidget::saveAs` returns while the large
 //! photo is not loaded; it never writes a smaller size as the photo.
 use super::wheel_ui_tests::{new_app, open};
 use crate::ui::app::QuillApp;

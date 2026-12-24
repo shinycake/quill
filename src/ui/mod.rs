@@ -742,8 +742,16 @@ mod device_layer;
 mod device_qr;
 mod tdlib_parity_slice1_demo;
 
+mod composer_enter_tests;
+mod draft_keeping_tests;
+mod forum_rig_tests;
+mod message_keys_tests;
+mod message_rig_tests;
+mod recording_leave_tests;
+mod scheduled_refusal_tests;
+mod send_paths_tests;
+mod send_rights_tests;
+mod slow_mode_tests;
+mod suggestion_lists_tests;
+mod task_rig_tests;
 mod topic_jump_tests;
-
-mod audit_menu_tests;
-mod audit_pickers_tests;
-mod audit_send_tests;

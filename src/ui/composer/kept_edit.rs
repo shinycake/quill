@@ -148,3 +148,8 @@ impl QuillApp {
         true
     }
 }
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "kept_edit_tests.rs"]
+mod tests;
