@@ -6,6 +6,7 @@
 use crate::ui::app::{PaneMode, QuillApp};
 use crate::ui::scheduled::ScheduleTarget;
 use crate::ui::topic_jump_tests::{FORUM, Forum, TALK};
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Focusable, TestAppContext};
 use quill::composer::ComposerScheduling;
 use quill::ids::{ChatId, MessageId};
@@ -275,7 +276,10 @@ fn slow_mode_holds_a_second_message_while_the_first_is_sent(cx: &mut TestAppCont
     keys(&mut forum, "enter");
     accept_send(&mut forum, CLUB, 5, text("one"));
     typed(&mut forum, "two");
-    keys(&mut forum, "enter");
+    // `press`, not `keys`: a simulated keystroke that no send consumes
+    // also types its newline, which no platform does for Enter.
+    forum.vcx.update(|window, cx| window.press("enter", cx));
+    forum.vcx.run_until_parked();
     assert_eq!(
         sent(&mut forum, "sendMessage").len(),
         1,

@@ -334,9 +334,14 @@ impl QuillApp {
                         }
                     }
                     // Phase A1: slow-mode gate (centralized in
-                    // `slow_mode_blocked`).
-                    if self.slow_mode_refuses(chat_id, snaps.len(), cx)
-                        || self.slow_mode_blocked(chat_id, cx)
+                    // `slow_mode_blocked`). A scheduled message goes later
+                    // and is not held (tdesktop `HistoryWidget::send`).
+                    let scheduled = snaps.first().is_some_and(|snap| {
+                        snap.send_options.scheduling != ComposerScheduling::None
+                    });
+                    if !scheduled
+                        && (self.slow_mode_refuses(chat_id, snaps.len(), cx)
+                            || self.slow_mode_blocked(chat_id, cx))
                     {
                         return;
                     }
@@ -500,7 +505,8 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.slow_mode_blocked(chat_id, cx) {
+        let scheduled = self.composer_post_options(once).scheduling != ComposerScheduling::None;
+        if !scheduled && self.slow_mode_blocked(chat_id, cx) {
             return;
         }
         // M2: an explicitly attached document becomes an inline document
