@@ -96,10 +96,11 @@ impl<S: JsonSender> ConnectDriver<S> {
         chat_id: ChatId,
     ) -> Result<Option<RequestId>, ConnectSendError> {
         let view = self.session.current_jump_view(chat_id);
+        // A press is a new wish: a page that failed is asked for again.
         let sent = match view {
-            JumpView::History => self.fetch_history_newer()?,
-            JumpView::Topic(_) => self.fetch_topic_history_newer()?,
-            JumpView::Thread(_) => self.fetch_thread_history_newer()?,
+            JumpView::History => self.retry_history_newer()?,
+            JumpView::Topic(_) => self.retry_topic_newer()?,
+            JumpView::Thread(_) => self.retry_thread_newer()?,
             JumpView::Sublist(_) | JumpView::Tagged => None,
         };
         if sent.is_some() {

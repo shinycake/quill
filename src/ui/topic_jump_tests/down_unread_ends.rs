@@ -427,3 +427,52 @@ fn a_never_read_chat_shows_the_first_incoming_of_the_older_page(cx: &mut TestApp
     assert!(shown.on_screen.contains(&first), "{shown:?}");
     assert_eq!(shown.bar, Some(first), "{shown:?}");
 }
+
+/// A newer page that failed on the way to the first unread message: the next
+/// press is a new wish, and asks again.
+fn down_after_a_failed_newer_page(cx: &mut TestAppContext, view: View) {
+    let case = Case::new(view).own(&[Body::Short; 70]);
+    let first = FIRST + 60 + 70 + 1;
+    let mut run = Run::open_unread(cx, case, Hold::Newer);
+    run.wheel(600.);
+    run.press();
+    run.refuse();
+    let failed = run.shown();
+    assert!(!failed.on_screen.contains(&first), "{failed:?}");
+    run.press();
+    let shown = run.shown();
+    assert!(shown.on_screen.contains(&first), "{shown:?}");
+}
+
+#[gpui_kit::test]
+fn down_asks_again_after_a_failed_page_in_a_chat(cx: &mut TestAppContext) {
+    down_after_a_failed_newer_page(cx, View::Private);
+}
+
+/// The step a press takes in a topic whose newer page failed: it asks for
+/// the page again instead of having nothing to wait for. (A topic's window
+/// can't be held short of its unread messages by clicks alone.)
+#[gpui_kit::test]
+fn down_asks_again_after_a_failed_page_in_a_topic(cx: &mut TestAppContext) {
+    let mut case = Case::new(View::Topic).unread(&[]);
+    case.read = 300;
+    let mut run = Run::open(cx, case);
+    tap(&mut run, FIRST + 20);
+    run.in_view(|app, _, _| {
+        let live = app.live.as_mut().expect("live");
+        let mut short = 0;
+        for history in live.driver.session.threads.topic_histories.values_mut() {
+            history.fail_newer();
+            short += usize::from(history.has_newer());
+        }
+        assert!(short > 0, "the window stops short of the topic's end");
+        let found = quill::state::FirstUnread::After { read: MessageId(0) };
+        let sent = live.driver.step_to_first_unread(found).expect("a step");
+        assert!(sent.is_some(), "the failed page is asked for again");
+    });
+}
+
+#[gpui_kit::test]
+fn down_asks_again_after_a_failed_page_in_a_thread(cx: &mut TestAppContext) {
+    down_after_a_failed_newer_page(cx, View::Thread);
+}

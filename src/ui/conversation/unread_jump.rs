@@ -82,7 +82,7 @@ impl QuillApp {
             .get()
             .and_then(|(first, _)| self.history.rows.get(first))
             .and_then(HistoryRow::first_id);
-        self.seek_unread(chat, found, top);
+        self.seek_unread(chat, found, top, cx);
         cx.notify();
     }
 
@@ -124,7 +124,13 @@ impl QuillApp {
     }
 
     /// Take a step to `found` and remember where that got to.
-    fn seek_unread(&mut self, chat: ChatId, found: FirstUnread, top: Option<MessageId>) {
+    fn seek_unread(
+        &mut self,
+        chat: ChatId,
+        found: FirstUnread,
+        top: Option<MessageId>,
+        cx: &mut Context<Self>,
+    ) {
         // The position held while a page loaded would take the bar's place.
         self.forget_scroll_on_return_to_latest();
         let newest = self
@@ -150,6 +156,18 @@ impl QuillApp {
             jumps_seen: session.search.chat_search.jump_serial,
             top,
         };
+        // No page to wait for, and none that can be asked: the end.
+        let stuck = self.live.is_some()
+            && sent.is_none()
+            && matches!(
+                found,
+                FirstUnread::Before { .. } | FirstUnread::After { .. }
+            );
+        if stuck {
+            self.chat_ui.unread_seek = UnreadSeek::Idle;
+            self.jump_to_latest_messages(cx);
+            return;
+        }
         self.chat_ui.unread_seek = match (found, sent) {
             (FirstUnread::Loaded { message, .. }, _) => UnreadSeek::Reached { from, message },
             (FirstUnread::Before { .. }, Some(request)) => UnreadSeek::Around { from, request },
@@ -217,7 +235,7 @@ impl QuillApp {
                 self.jump_to_latest_messages(cx);
             }
             FirstUnread::Nothing => self.jump_to_latest_messages(cx),
-            FirstUnread::Loaded { .. } => self.seek_unread(chat, found, top),
+            FirstUnread::Loaded { .. } => self.seek_unread(chat, found, top, cx),
             // Never read: the page from message 1 need not be the start,
             // and only one older page is asked to find out.
             FirstUnread::Before { read } if around && read.0 == 0 && oldest.0 > 0 => {
@@ -230,7 +248,7 @@ impl QuillApp {
             FirstUnread::After { .. }
                 if !around && older_from.is_none() && newest.0 <= searched.0 => {}
             FirstUnread::Before { .. } | FirstUnread::After { .. } => {
-                self.seek_unread(chat, found, top)
+                self.seek_unread(chat, found, top, cx)
             }
         }
         cx.notify();
