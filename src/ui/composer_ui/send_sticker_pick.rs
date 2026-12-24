@@ -88,6 +88,7 @@ impl QuillApp {
         let preview = self
             .session()
             .and_then(|session| session.edit_target_text(edit))
+            .map(|formatted| formatted.text)
             .unwrap_or_default();
         let kind = match edit.kind {
             quill::composer::ComposerEditKind::Text => tr(keys::Q_CHAT_EDITING_MESSAGE),

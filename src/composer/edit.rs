@@ -1,6 +1,7 @@
 //! Editing sent messages: text edits, media replacement and the link
 //! preview choice.
 
+use super::FormattedText;
 use super::*;
 
 /// Which TDLib edit constructor an own-message edit uses.
@@ -362,17 +363,26 @@ impl ComposerEdit {
     /// message's current text or caption. `None` when the content is not
     /// editable here. The composer reads this from the live message each
     /// time it needs it; the edit itself keeps only ids.
-    pub fn editable_text(content: &MessageContent) -> Option<(ComposerEditKind, String)> {
+    pub fn editable_text(content: &MessageContent) -> Option<(ComposerEditKind, FormattedText)> {
+        let caption = |caption: &str, entities: &[crate::text::TextEntity]| {
+            (
+                ComposerEditKind::Caption,
+                FormattedText::new(caption, entities.to_vec()),
+            )
+        };
         Some(match content {
-            MessageContent::Text(text) => (ComposerEditKind::Text, text.text.clone()),
-            MessageContent::Photo(photo) => (ComposerEditKind::Caption, photo.caption.clone()),
-            MessageContent::Document(doc) => (ComposerEditKind::Caption, doc.caption.clone()),
-            MessageContent::VoiceNote(note) => (ComposerEditKind::Caption, note.caption.clone()),
+            MessageContent::Text(text) => (
+                ComposerEditKind::Text,
+                FormattedText::new(text.text.clone(), text.entities.clone()),
+            ),
+            MessageContent::Photo(photo) => caption(&photo.caption, &photo.caption_entities),
+            MessageContent::Document(doc) => caption(&doc.caption, &doc.caption_entities),
+            MessageContent::VoiceNote(note) => caption(&note.caption, &note.caption_entities),
             MessageContent::Animation(animation) => {
-                (ComposerEditKind::Caption, animation.caption.clone())
+                caption(&animation.caption, &animation.caption_entities)
             }
-            MessageContent::Video(video) => (ComposerEditKind::Caption, video.caption.clone()),
-            MessageContent::Audio(audio) => (ComposerEditKind::Caption, audio.caption.clone()),
+            MessageContent::Video(video) => caption(&video.caption, &video.caption_entities),
+            MessageContent::Audio(audio) => caption(&audio.caption, &audio.caption_entities),
             MessageContent::VideoNote(_)
             | MessageContent::Sticker(_)
             | MessageContent::Poll(_)
@@ -718,7 +728,7 @@ mod tests {
             )),
             Some((
                 ComposerEditKind::Text,
-                "Reply from the session reducer.".to_string()
+                "Reply from the session reducer.".into()
             ))
         );
         assert!(

@@ -19,7 +19,7 @@ impl QuillApp {
         else {
             return false;
         };
-        edit_text_changed(&original, &self.composer_markup(cx))
+        edit_text_changed(&original, self.composer_formatted(cx))
     }
 
     /// Escape in the composer while editing: cancel, or confirm first when

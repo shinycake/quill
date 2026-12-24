@@ -285,10 +285,10 @@ impl QuillApp {
         // Flush while the reply is still set so a reply-only draft is not wiped.
         self.note_open_draft(false, cx);
         let reply = self.chat_ui.take_reply();
-        let (edit, field, saved, stashed) =
-            begin_edit_keeping_reply(current, edit, original, reply);
+        let (edit, _, saved, stashed) =
+            begin_edit_keeping_reply(current, edit, original.text.clone(), reply);
         self.chat_ui.enter_edit(edit, saved, stashed);
-        self.set_composer_markup(&field, window, cx);
+        self.set_composer_formatted(&original, window, cx);
         self.composer.update(cx, |input, cx| {
             let end = input.value().len();
             input.set_selected_range(end..end, cx);
@@ -340,12 +340,7 @@ impl QuillApp {
         self.set_composer_markup(&saved, window, cx);
     }
 
-    pub(in crate::ui) fn submit_edit(
-        &mut self,
-        text: String,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(in crate::ui) fn submit_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(edit) = self.chat_ui.pending_edit().cloned() else {
             return;
         };
@@ -372,6 +367,8 @@ impl QuillApp {
             cx.notify();
             return;
         }
+        // The field's text and formatting, as shown: not read as markup.
+        let text = self.composer_formatted(cx);
         // A media message still being sent keeps the new caption until
         // it has its real id (tdesktop edits the local item).
         let pending = self.session().is_some_and(|s| {
@@ -407,7 +404,8 @@ impl QuillApp {
                 Err(quill::connect::ConnectSendError::TextTooLong { limit }) => {
                     // R8: tdesktop `lng_edit_limit_reached` — the edit stays
                     // open so the text can be shortened.
-                    let over = quill::text_split::units_over_limit(&text, limit);
+                    let limit_units = usize::try_from(limit.max(0)).unwrap_or(0);
+                    let over = text.utf16_len().saturating_sub(limit_units);
                     self.set_note(StatusNote::info(tr_with(
                         keys::Q_CHAT_MESSAGE_TOO_LONG_MAX_CHARACTERS,
                         &[("limit", &limit.to_string()), ("over", &over.to_string())],
@@ -421,7 +419,7 @@ impl QuillApp {
             return;
         }
         if self.demo_session.is_some() {
-            self.apply_demo_edit(&edit, text.trim());
+            self.apply_demo_edit(&edit, &text);
             self.finish_edit_restore_draft(window, cx);
             self.set_note(StatusNote::silent(tr(
                 keys::Q_CHAT_DEMO_EDIT_APPLIED_LOCALLY_NO,

@@ -1,6 +1,6 @@
 use crate::composer::{
-    ComposerEntity, ComposerScheduling, FormatKind, LinkPreviewChoice, PreviewMediaSize,
-    QuoteSelection, ReplyItem, SendOptions, parse_format_markup,
+    ComposerEntity, ComposerScheduling, FormatKind, FormattedText, LinkPreviewChoice,
+    PreviewMediaSize, QuoteSelection, ReplyItem, SendOptions, parse_format_markup,
 };
 use crate::ids::TopicId;
 use crate::ids::{ChatId, MessageId, RequestId};
@@ -586,16 +586,12 @@ pub fn edit_message_text(
     extra: RequestId,
     chat_id: ChatId,
     message_id: MessageId,
-    text: &str,
+    text: impl Into<FormattedText>,
     strip_blockquote: bool,
     preview: &LinkPreviewChoice,
 ) -> String {
-    // M1: edits carry the same markup→entities conversion as sends.
-    // M1 fix-up: secret chats strip `textEntityTypeBlockQuote`
-    // (unsupported there), same as sends.
-    let (clean_text, entities) = parse_format_markup(text);
-    let entities = secret_chat_entities(entities, strip_blockquote);
-    let entities_json: Vec<Value> = entities.iter().map(format_entity_json).collect();
+    // Secret chats have no quote entities, as on sends.
+    let text = text.into();
     json!({
         "@type": "editMessageText",
         "@extra": extra.as_extra(),
@@ -604,12 +600,8 @@ pub fn edit_message_text(
         "reply_markup": Value::Null,
         "input_message_content": {
             "@type": "inputMessageText",
-            "text": {
-                "@type": "formattedText",
-                "text": clean_text,
-                "entities": entities_json
-            },
-            "link_preview_options": link_preview_options_value(preview, text),
+            "text": text.to_json(strip_blockquote),
+            "link_preview_options": link_preview_options_value(preview, &text.text),
             "clear_draft": false
         }
     })
@@ -618,13 +610,11 @@ pub fn edit_message_text(
 
 /// `editMessageCaption` (TDLib 1.8.67). Caption-only media edit.
 /// `show_caption_above_media` is false unless the original already inverted it.
-/// M1 fix-up: the caption gets the same markup→entities treatment as
-/// sends (blocker: `**bold**` went out literal).
 pub fn edit_message_caption(
     extra: RequestId,
     chat_id: ChatId,
     message_id: MessageId,
-    caption: &str,
+    caption: impl Into<FormattedText>,
     show_caption_above_media: bool,
     strip_blockquote: bool,
 ) -> String {
@@ -634,7 +624,7 @@ pub fn edit_message_caption(
         "chat_id": chat_id.0,
         "message_id": message_id.0,
         "reply_markup": Value::Null,
-        "caption": formatted_caption(caption, strip_blockquote),
+        "caption": caption.into().to_json(strip_blockquote),
         "show_caption_above_media": show_caption_above_media
     })
     .to_string()

@@ -6,7 +6,7 @@ impl<S: JsonSender> ConnectDriver<S> {
     pub fn edit_snapshot(
         &mut self,
         edit: &ComposerEdit,
-        text: &str,
+        text: impl Into<crate::composer::FormattedText>,
     ) -> Result<RequestId, ConnectSendError> {
         if !self.chats_path_active() {
             return Err(ConnectSendError::InvalidRequest);
@@ -44,7 +44,8 @@ impl<S: JsonSender> ConnectDriver<S> {
         {
             return Err(ConnectSendError::InvalidRequest);
         }
-        let caption = text.trim();
+        let formatted = text.into().trimmed();
+        let caption = formatted.text.as_str();
         if matches!(edit.kind, ComposerEditKind::Text) && caption.is_empty() {
             return Err(ConnectSendError::InvalidRequest);
         }
@@ -54,10 +55,10 @@ impl<S: JsonSender> ConnectDriver<S> {
             self.check_caption_length(caption)?;
         }
         // R8: text edits are bounded by `message_text_length_max`
-        // (counted after markup parsing, in UTF-16 units).
+        // (in UTF-16 units).
         if matches!(edit.kind, ComposerEditKind::Text) {
             let limit = self.session.messages.message_text_length_max;
-            if crate::text_split::units_over_limit(caption, limit) > 0 {
+            if formatted.utf16_len() > usize::try_from(limit.max(0)).unwrap_or(0) && limit > 0 {
                 return Err(ConnectSendError::TextTooLong { limit });
             }
         }
@@ -96,17 +97,17 @@ impl<S: JsonSender> ConnectDriver<S> {
             } else {
                 None
             };
-            replacement_content = Some(
-                edit_media_content(
-                    rep,
-                    &path,
-                    caption,
-                    edit.caption_above && !strip_blockquote,
-                    video.as_ref(),
-                    strip_blockquote,
-                )
-                .ok_or(ConnectSendError::InvalidRequest)?,
-            );
+            let mut content = edit_media_content(
+                rep,
+                &path,
+                "",
+                edit.caption_above && !strip_blockquote,
+                video.as_ref(),
+                strip_blockquote,
+            )
+            .ok_or(ConnectSendError::InvalidRequest)?;
+            crate::json_access::set(&mut content, "caption", formatted.to_json(strip_blockquote));
+            replacement_content = Some(content);
         }
         // The cover frame chosen in the video editor.
         if let (Some(content), Some(rep)) = (replacement_content.take(), replacement) {
@@ -135,13 +136,19 @@ impl<S: JsonSender> ConnectDriver<S> {
                     &cover_path,
                 )),
                 (None, Some(video)) => {
-                    Some(crate::telegram::requests::existing_video_cover_content(
+                    let mut content = crate::telegram::requests::existing_video_cover_content(
                         video,
                         &cover_path,
-                        caption,
+                        "",
                         caption_above,
                         strip_blockquote,
-                    ))
+                    );
+                    crate::json_access::set(
+                        &mut content,
+                        "caption",
+                        formatted.to_json(strip_blockquote),
+                    );
+                    Some(content)
                 }
                 (None, None) => return Err(ConnectSendError::InvalidRequest),
             };
@@ -159,7 +166,7 @@ impl<S: JsonSender> ConnectDriver<S> {
                 extra,
                 edit.chat_id,
                 edit.message_id,
-                caption,
+                &formatted,
                 strip_blockquote,
                 // Secret chats never get previews (same rule as sends).
                 &LinkPreviewChoice {
@@ -171,7 +178,7 @@ impl<S: JsonSender> ConnectDriver<S> {
                 extra,
                 edit.chat_id,
                 edit.message_id,
-                caption,
+                &formatted,
                 // MED4 review nit: secret chats force caption-below on send
                 // too (TGX `allowShowCaptionAboveMedia`).
                 edit.caption_above && !strip_blockquote,

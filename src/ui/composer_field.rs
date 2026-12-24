@@ -22,6 +22,7 @@ use gpui_base::input::{InlineToken, InputContent, TextSpan, TextSpanStyle, TextS
 use gpui_kit::component::input::{InlineTokenContext, TextareaState};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use quill::composer::FormattedText;
 use quill::composer_doc::{ComposerDoc, ComposerTag, DocEmoji, DocSpan};
 use std::collections::HashMap;
 use std::ops::Range;
@@ -128,10 +129,10 @@ pub(super) fn span_styler() -> TextSpanStyler {
                 highlight.background_color = Some(fill_muted().into());
                 style.font_family = Some(super::message_text::MONO_FONT.into());
             }
-            ComposerTag::Quote => {
+            ComposerTag::Quote | ComposerTag::ExpandableQuote => {
                 highlight.background_color = Some(Hsla::from(accent_info()).opacity(0.12));
             }
-            ComposerTag::Link(_) | ComposerTag::Mention(_) => {
+            ComposerTag::Link(_) | ComposerTag::Mention(_) | ComposerTag::Date(..) => {
                 highlight.color = Some(accent_info().into());
             }
         }
@@ -216,6 +217,33 @@ impl QuillApp {
             return state.value().to_string();
         }
         field_doc(state).to_markup()
+    }
+
+    /// The composer's content as an edit sends it: the text as shown, with
+    /// its formatting and nothing read as markup.
+    pub(super) fn composer_formatted(&self, cx: &App) -> FormattedText {
+        let state = self.composer.read(cx);
+        if self.chat_ui.rich.editor_open() {
+            return FormattedText::from(state.value().as_ref()).trimmed();
+        }
+        field_doc(state).to_formatted()
+    }
+
+    /// Load a message's text and formatting into the composer.
+    pub(super) fn set_composer_formatted(
+        &mut self,
+        formatted: &FormattedText,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.chat_ui.rich.editor_open() {
+            let markup = quill::composer::entities_to_markup(&formatted.text, &formatted.entities);
+            return self.set_composer_markup(&markup, window, cx);
+        }
+        let content = doc_content(&ComposerDoc::from_formatted(formatted));
+        self.composer_ui.echo.drop_revert();
+        self.composer
+            .update(cx, |input, cx| input.set_value(content, window, cx));
     }
 
     /// Load markup into the composer (formatting shown, history cleared).
@@ -340,7 +368,7 @@ impl QuillApp {
         self.composer.update(cx, |input, cx| {
             let doc = field_doc(input);
             let range = input.selected_range();
-            if range.is_empty() && !matches!(tag, ComposerTag::Quote) {
+            if range.is_empty() && !tag.is_quote() {
                 if matches!(tag, ComposerTag::Link(_)) {
                     return;
                 }
