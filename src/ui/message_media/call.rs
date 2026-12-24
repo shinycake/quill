@@ -88,7 +88,7 @@ pub(in crate::ui) fn call_card(
     let missed = call_missed(reason);
     let on_fill = outgoing && !plain;
     let arrow_color: Hsla = match (missed, on_fill) {
-        (true, true) => danger_soft().into(),
+        (true, true) => crate::ui::chat_palette::on_bubble(danger_soft()).into(),
         (true, false) => danger().into(),
         (false, true) => text_on_fill().into(),
         (false, false) => success().into(),

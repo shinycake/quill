@@ -1,0 +1,141 @@
+//! The color of the controls inside your own messages (the play disc, the
+//! waveform, the transcribe button, actions and icons), decided from the
+//! fill the bubble really has. Text takes its color from the theme
+//! (`chat_theme::text_on_fill`); this is the same choice for everything
+//! else, and the only one.
+//!
+//! Telegram Desktop gives outgoing controls their own palette keys, not
+//! white: a disc of `msgFileOutBg` with the icon in the bubble's color
+//! (`historyFileOutIconFg: msgOutBg`, lib_ui `ui/colors.palette:392,416`),
+//! the waveform in `msgWaveformOutActive` / `Inactive` (`:431,433`) and a
+//! transcribe button of `msgFileOutBg` at 18%
+//! (`history_view_transcribe_button.cpp:35,281`), all shifted to the
+//! theme's bubble accent (`ui/chat/chat_theme.cpp:417-458`).
+#![deny(clippy::indexing_slicing)]
+
+use super::bubble_theme::OutgoingFill;
+use gpui_kit::{Hsla, rgb};
+use quill::theme_colorize::{contrast, readable};
+
+/// The least contrast a solid mark may have with what is right behind it:
+/// tdesktop's lowest floor for an outgoing reply bar on a light bubble
+/// (`ui/chat/chat_theme_readability.cpp`, `GlobalFloors`). White on every
+/// dark bubble, and on the accent colors white text already sits on,
+/// passes it.
+pub(super) const MARK_MIN: f64 = 2.0;
+/// What a color picked here reaches on the fill: WCAG 2.1 SC 1.4.11,
+/// non-text contrast.
+pub(super) const TINT_MIN: f64 = 3.0;
+/// Today's translucent white disc.
+const FROST: f32 = 0.22;
+/// tdesktop `kOutNonChosenOpacity`.
+const WASH: f32 = 0.18;
+
+/// What outgoing rows' controls sit on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub(crate) enum OutgoingSurface {
+    /// The accent bubble, no chat theme.
+    #[default]
+    Accent,
+    /// A theme's fill: one color, or a gradient's stops.
+    Theme(OutgoingFill),
+    /// Bubbles are off: no fill behind the message.
+    Plain,
+}
+
+/// The colors of one outgoing bubble's controls.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct BubbleInk {
+    /// Waveform, seek line, icons and text actions.
+    pub accent: Hsla,
+    /// The round action disc, its icon and its progress ring.
+    pub disc: Hsla,
+    pub on_disc: Hsla,
+    /// The small button behind an accent icon (transcribe).
+    pub wash: Hsla,
+}
+
+impl BubbleInk {
+    /// White on a translucent white disc: a dark fill.
+    fn frosted() -> Self {
+        let white = gpui_kit::white();
+        Self {
+            accent: white,
+            disc: white.opacity(FROST),
+            on_disc: white,
+            wash: white.opacity(FROST),
+        }
+    }
+
+    /// The ink for a fill of `stops` (0xRRGGBB, at least one). `solid`
+    /// stands for the whole fill and `tone` is the hue a tinted ink takes.
+    fn on_fill(stops: &[u32], solid: u32, tone: u32) -> Self {
+        let every = |ok: &dyn Fn(u32) -> bool| stops.iter().all(|&stop| ok(stop));
+        if every(&|stop| contrast(0xffffff, over(0xffffff, FROST, stop)) >= MARK_MIN) {
+            return Self::frosted();
+        }
+        // White still reads on the fill itself, but not through the frost:
+        // a solid white disc with the icon in the bubble's color. Else the
+        // fill is light: a tone dark enough for it.
+        let accent = if every(&|stop| contrast(0xffffff, stop) >= MARK_MIN) {
+            0xffffff
+        } else {
+            let tinted = stops
+                .iter()
+                .fold(tone, |color, &stop| readable(color, stop, TINT_MIN));
+            if every(&|stop| contrast(tinted, stop) >= TINT_MIN) {
+                tinted
+            } else {
+                0x000000
+            }
+        };
+        let color: Hsla = rgb(accent).into();
+        // A wash of a dark ink darkens the fill under its own icon; under
+        // white it must darken too.
+        let wash = if accent == 0xffffff {
+            gpui_kit::black().opacity(WASH)
+        } else {
+            color.opacity(WASH)
+        };
+        Self {
+            accent: color,
+            disc: color,
+            on_disc: rgb(solid).into(),
+            wash,
+        }
+    }
+
+    /// The ink of outgoing rows on `surface`; `accent` is the accent
+    /// bubble's fill.
+    pub(super) fn of(surface: OutgoingSurface, accent: u32) -> Self {
+        match surface {
+            OutgoingSurface::Plain => Self::frosted(),
+            OutgoingSurface::Accent => Self::on_fill(&[accent], accent, accent),
+            OutgoingSurface::Theme(fill) => Self::on_fill(fill.colors(), fill.solid(), fill.tone()),
+        }
+    }
+}
+
+/// Whether a theme color drawn straight on a chat theme's fill (a link, a
+/// grey caption) is lost there, so the bubble's text color has to stand in,
+/// as tdesktop's black or white fallback does (`chat_theme.cpp:494-537`).
+/// The accent bubble keeps its colors.
+pub(super) fn lost_on(surface: OutgoingSurface, color: u32) -> bool {
+    match surface {
+        OutgoingSurface::Theme(fill) => fill
+            .colors()
+            .iter()
+            .any(|&stop| contrast(color, stop) < MARK_MIN),
+        OutgoingSurface::Accent | OutgoingSurface::Plain => false,
+    }
+}
+
+/// `top` at `alpha` over `bottom`, both 0xRRGGBB.
+pub(super) fn over(top: u32, alpha: f32, bottom: u32) -> u32 {
+    let channel = |shift: u32| {
+        let top = ((top >> shift) & 0xff) as f32;
+        let bottom = ((bottom >> shift) & 0xff) as f32;
+        (top * alpha + bottom * (1. - alpha)).round() as u32
+    };
+    (channel(16) << 16) | (channel(8) << 8) | channel(0)
+}
