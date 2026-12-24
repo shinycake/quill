@@ -153,7 +153,7 @@ pub(super) fn burst(name: String, view: StickerView, playing: Option<Playing>) -
         .left(inset)
         .size(px(AROUND_SIDE))
         .child(
-            crate::ui::anim_layer::driven_painter(
+            crate::ui::anim_layer::effect_painter(
                 move || {
                     if fps_cleared.get() {
                         0

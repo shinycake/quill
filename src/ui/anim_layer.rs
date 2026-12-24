@@ -56,6 +56,15 @@ use quill::ids::ChatId;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+#[path = "anim_layer_occluder.rs"]
+mod occluder;
+pub(super) use occluder::occluder;
+
+#[path = "anim_layer_effects.rs"]
+mod effects;
+use effects::Reach;
+pub(super) use effects::effect_area;
+
 thread_local! {
     /// The layer of the slice being rendered, laid out or painted.
     static CURRENT: Cell<Option<Layer>> = const { Cell::new(None) };
@@ -176,6 +185,8 @@ struct Item {
     slot: Cell<Slot>,
     /// Its place in the slice's hit test (a [`hover_tile`]).
     hitbox: Option<Hitbox>,
+    /// Whether it draws past its row.
+    reach: Reach,
 }
 
 /// Where an item stands in the slice's frame: registered by its prepaint,
@@ -329,6 +340,7 @@ impl Layer {
         mask: ContentMask<Pixels>,
         text: Option<TextStyleRefinement>,
         hitbox: Option<Hitbox>,
+        reach: Reach,
     ) -> Option<usize> {
         self.write(|frame| {
             let items = frame.items_mut();
@@ -339,6 +351,7 @@ impl Layer {
                 text,
                 slot: Cell::new(Slot::Registered { inline: false }),
                 hitbox,
+                reach,
             });
             items.len().saturating_sub(1)
         })
@@ -375,7 +388,7 @@ impl Layer {
         if inline {
             content.paint_inline(bounds, window, None);
         }
-        let Some(index) = self.register(content, bounds, mask, None, None) else {
+        let Some(index) = self.register(content, bounds, mask, None, None, Reach::Row) else {
             return;
         };
         self.read(|frame| {
@@ -445,10 +458,12 @@ impl Layer {
                 };
                 let mirror = item.content.is_mirror();
                 if !replay {
+                    // An effect is never the slice's to draw: its row would
+                    // cut it, and the rows after would cover it.
                     item.set_inline(if mirror {
                         !drawn.iter().any(|r| r.intersects(&visible))
                     } else {
-                        self.occluded(visible)
+                        item.reach == Reach::Row && self.occluded(visible)
                     });
                 }
                 let layered = !item.inline();
@@ -512,7 +527,17 @@ impl Layer {
                 Some((ix, seq, opacity))
             })
             .collect();
-        order.sort_by_key(|&(_, seq, _)| seq);
+        // Effects go over everything else the layer draws.
+        order.sort_by_key(|&(ix, seq, _)| {
+            let effect = items.get(ix).is_some_and(|item| item.reach == Reach::List);
+            (effect, seq)
+        });
+        let covered = self
+            .0
+            .occluders
+            .try_borrow()
+            .map(|occluders| occluders.clone())
+            .unwrap_or_default();
         let painter_opacity = window.element_opacity();
         for (ix, _, item_opacity) in order {
             let Some(item) = items.get(ix) else {
@@ -522,20 +547,34 @@ impl Layer {
                 continue;
             }
             let opacity = (painter_opacity > 0.).then(|| item_opacity / painter_opacity);
-            window.with_element_opacity(opacity, |window| {
-                window.with_content_mask(Some(item.mask), |window| match &item.content {
-                    Content::Frames(view) => view.paint(item.bounds, window),
-                    Content::Paint { paint, .. } => paint(item.bounds, window),
-                    Content::DrivenPaint { paint, .. } => paint(item.bounds, window, cx),
-                    Content::Tile { .. } | Content::Mirror { .. } => {
-                        if let Some(element) = built.get_mut(ix).and_then(Option::as_mut) {
-                            window.with_text_style(item.text.clone(), |window| {
-                                element.paint(window, cx);
-                            });
+            // An effect goes around what floats over the list.
+            let masks = match item.reach {
+                Reach::Row => vec![item.mask.clone()],
+                Reach::List => effects::uncovered(item.mask.bounds, &covered)
+                    .into_iter()
+                    .map(|bounds| {
+                        let mut mask = item.mask.clone();
+                        mask.bounds = bounds;
+                        mask
+                    })
+                    .collect(),
+            };
+            for mask in masks {
+                window.with_element_opacity(opacity, |window| {
+                    window.with_content_mask(Some(mask), |window| match &item.content {
+                        Content::Frames(view) => view.paint(item.bounds, window),
+                        Content::Paint { paint, .. } => paint(item.bounds, window),
+                        Content::DrivenPaint { paint, .. } => paint(item.bounds, window, cx),
+                        Content::Tile { .. } | Content::Mirror { .. } => {
+                            if let Some(element) = built.get_mut(ix).and_then(Option::as_mut) {
+                                window.with_text_style(item.text.clone(), |window| {
+                                    element.paint(window, cx);
+                                });
+                            }
                         }
-                    }
+                    });
                 });
-            });
+            }
         }
     }
 }
@@ -548,6 +587,7 @@ pub(super) struct Layered {
     child: Option<AnyElement>,
     style: StyleRefinement,
     hover: bool,
+    reach: Reach,
 }
 
 /// An animated sticker or custom emoji, sized by its style.
@@ -579,6 +619,17 @@ pub(super) fn driven_painter(
         },
         None,
     )
+}
+
+/// A [`driven_painter`] that draws past its row, anywhere in the message
+/// list: the effects of a reaction.
+pub(super) fn effect_painter(
+    fps: impl Fn() -> u32 + 'static,
+    paint: impl Fn(Bounds<Pixels>, &mut Window, &App) + 'static,
+) -> Layered {
+    let mut layered = driven_painter(fps, paint);
+    layered.reach = Reach::List;
+    layered
 }
 
 /// A live tile: `child` as the slice draws it, `build` the same from the
@@ -628,6 +679,7 @@ impl Layered {
             child,
             style: StyleRefinement::default(),
             hover: false,
+            reach: Reach::Row,
         }
     }
 }
@@ -689,13 +741,12 @@ impl Element for Layered {
         let hitbox = self
             .hover
             .then(|| window.insert_hitbox(bounds, HitboxBehavior::Normal));
-        layer.register(
-            self.content.clone(),
-            bounds,
-            window.content_mask(),
-            text,
-            hitbox,
-        )
+        let mask = match self.reach {
+            Reach::Row => None,
+            Reach::List => effects::area(),
+        }
+        .unwrap_or_else(|| window.content_mask());
+        layer.register(self.content.clone(), bounds, mask, text, hitbox, self.reach)
     }
 
     fn paint(
@@ -731,72 +782,6 @@ impl Element for Layered {
         if !drawn_by_layer {
             self.content.paint_inline(bounds, window, Some(cx));
         }
-    }
-}
-
-/// Something the slice paints over its content (a popover, a floating
-/// button): layered items under it are drawn by the slice instead.
-pub(super) struct Occluder {
-    layer: Option<Layer>,
-    child: AnyElement,
-}
-
-pub(super) fn occluder(child: impl IntoElement) -> Occluder {
-    Occluder {
-        layer: current(),
-        child: child.into_any_element(),
-    }
-}
-
-impl Element for Occluder {
-    type RequestLayoutState = ();
-    type PrepaintState = ();
-
-    fn id(&self) -> Option<ElementId> {
-        None
-    }
-
-    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
-        None
-    }
-
-    fn request_layout(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, Self::RequestLayoutState) {
-        (self.child.request_layout(window, cx), ())
-    }
-
-    fn prepaint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        _: &mut Self::RequestLayoutState,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Self::PrepaintState {
-        if let Some(layer) = &self.layer {
-            let covered = bounds.intersect(&window.content_mask().bounds);
-            layer.add_occluder(covered);
-        }
-        self.child.prepaint(window, cx);
-    }
-
-    fn paint(
-        &mut self,
-        _: Option<&GlobalElementId>,
-        _: Option<&InspectorElementId>,
-        _: Bounds<Pixels>,
-        _: &mut Self::RequestLayoutState,
-        _: &mut Self::PrepaintState,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.child.paint(window, cx);
     }
 }
 
@@ -934,7 +919,7 @@ pub(in crate::ui) mod layer_tick_tests;
 
 #[cfg(test)]
 mod tests {
-    use super::{Content, Layer, Slot};
+    use super::{Content, Layer, Reach, Slot};
     use gpui_kit::{Bounds, ContentMask, point, px, size};
     use std::rc::Rc;
 
@@ -986,8 +971,22 @@ mod tests {
         let layer = Layer::default();
         layer.begin_frame();
         layer.add_occluder(rect(0., 0., 50., 50.));
-        layer.register(frames(), rect(40., 40., 20., 20.), mask(), None, None);
-        layer.register(frames(), rect(100., 100., 20., 20.), mask(), None, None);
+        layer.register(
+            frames(),
+            rect(40., 40., 20., 20.),
+            mask(),
+            None,
+            None,
+            Reach::Row,
+        );
+        layer.register(
+            frames(),
+            rect(100., 100., 20., 20.),
+            mask(),
+            None,
+            None,
+            Reach::Row,
+        );
         // Hidden by its mask: neither drawn nor ticking.
         layer.register(
             frames(),
@@ -995,6 +994,7 @@ mod tests {
             ContentMask::rect(rect(0., 0., 10., 10.)),
             None,
             None,
+            Reach::Row,
         );
         layer.plan();
         paint_all(&layer);
@@ -1013,9 +1013,30 @@ mod tests {
     fn mirrors_are_built_only_over_layered_tiles() {
         let layer = Layer::default();
         layer.begin_frame();
-        layer.register(tile(), rect(0., 0., 100., 100.), mask(), None, None);
-        layer.register(mirror(), rect(80., 80., 10., 10.), mask(), None, None);
-        layer.register(mirror(), rect(500., 500., 10., 10.), mask(), None, None);
+        layer.register(
+            tile(),
+            rect(0., 0., 100., 100.),
+            mask(),
+            None,
+            None,
+            Reach::Row,
+        );
+        layer.register(
+            mirror(),
+            rect(80., 80., 10., 10.),
+            mask(),
+            None,
+            None,
+            Reach::Row,
+        );
+        layer.register(
+            mirror(),
+            rect(500., 500., 10., 10.),
+            mask(),
+            None,
+            None,
+            Reach::Row,
+        );
         assert_eq!(layer.plan(), vec![true, true, false]);
         {
             // The pill over the video is the layer's alone (the slice skips
@@ -1028,8 +1049,22 @@ mod tests {
         // Covered, the tile is the slice's: no copy of the pill either.
         layer.begin_frame();
         layer.add_occluder(rect(0., 0., 10., 10.));
-        layer.register(tile(), rect(0., 0., 100., 100.), mask(), None, None);
-        layer.register(mirror(), rect(80., 80., 10., 10.), mask(), None, None);
+        layer.register(
+            tile(),
+            rect(0., 0., 100., 100.),
+            mask(),
+            None,
+            None,
+            Reach::Row,
+        );
+        layer.register(
+            mirror(),
+            rect(80., 80., 10., 10.),
+            mask(),
+            None,
+            None,
+            Reach::Row,
+        );
         assert_eq!(layer.plan(), vec![false, false]);
     }
 
@@ -1037,11 +1072,25 @@ mod tests {
     fn a_replay_keeps_what_the_slice_painted() {
         let layer = Layer::default();
         layer.begin_frame();
-        layer.register(tile(), rect(0., 0., 100., 100.), mask(), None, None);
+        layer.register(
+            tile(),
+            rect(0., 0., 100., 100.),
+            mask(),
+            None,
+            None,
+            Reach::Row,
+        );
         layer.plan();
         paint_all(&layer);
         // A prepaint the slice discarded left an item it never painted.
-        layer.register(tile(), rect(200., 0., 100., 100.), mask(), None, None);
+        layer.register(
+            tile(),
+            rect(200., 0., 100., 100.),
+            mask(),
+            None,
+            None,
+            Reach::Row,
+        );
         assert_eq!(layer.plan(), vec![true, false]);
         assert_eq!(layer.demand(), (30, 0));
         // Nothing animates once the slice prepaints an empty frame.

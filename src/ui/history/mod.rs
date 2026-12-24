@@ -653,6 +653,9 @@ mod hover_reaction_tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 mod reaction_around_tests;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod reaction_burst_tests;
 mod reaction_chip_art;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
