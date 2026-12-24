@@ -14,6 +14,11 @@ pub(in crate::ui) fn message_order(message: u64, piece: u64, is_caption: bool) -
         .saturating_add(piece * 2 + u64::from(is_caption))
 }
 
+/// Where the fact check's pieces stand in its message's order: after the
+/// message's own, which count up from 0. A shared place would let an
+/// unselected text drop a selected one's part of the copy.
+pub(in crate::ui) const FACT_CHECK_PIECE: u64 = 1_800;
+
 /// The line breaks a copy of one piece of a message takes. The parts of a
 /// selection are joined with a break, so a piece gives up its own where a
 /// quote or code block follows or precedes it.

@@ -40,6 +40,39 @@ pub(in crate::ui) fn rich_text_reserving(
     )
 }
 
+/// The text of a message's fact check: after the message's own texts in its
+/// order, with runs of its own.
+pub(in crate::ui) fn fact_check_text(
+    text: &str,
+    entities: &[TextEntity],
+    msg_key: (i64, u64),
+    revealed: &super::revealed::Revealed,
+    font: Pixels,
+    cx: &mut Context<QuillApp>,
+) -> AnyElement {
+    let pieces = Cell::new(super::super::selectable_text::FACT_CHECK_PIECE);
+    let part = RichPart {
+        pieces: &pieces,
+        block: 0,
+        part: 0,
+    };
+    text_at(
+        &pieces,
+        part.first_run(),
+        text,
+        entities,
+        msg_key,
+        true,
+        false,
+        revealed,
+        font,
+        &HashMap::new(),
+        &HashMap::new(),
+        None,
+        cx,
+    )
+}
+
 /// Full-width rich text for containers (such as Newsfeed cards) where each
 /// paragraph fills the available column width and aligns to its own reading
 /// direction (RTL flush-right, LTR flush-left).

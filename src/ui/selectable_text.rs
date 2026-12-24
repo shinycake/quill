@@ -29,7 +29,7 @@ pub(super) use selection_start::selected_occurrence;
 
 mod copy_order;
 use copy_order::ORDER_BITS;
-pub(super) use copy_order::{CopyBreaks, message_order};
+pub(super) use copy_order::{CopyBreaks, FACT_CHECK_PIECE, message_order};
 
 /// Called with the index of the clicked range.
 type ClickHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
