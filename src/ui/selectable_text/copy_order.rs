@@ -9,7 +9,9 @@ pub(super) const ORDER_BITS: u32 = 12;
 /// The document order of the `piece`th text of the message `message`.
 pub(in crate::ui) fn message_order(message: u64, piece: u64, is_caption: bool) -> u64 {
     let piece = piece.min((1 << (ORDER_BITS - 1)) - 1);
-    message.saturating_mul(1 << ORDER_BITS) + piece * 2 + u64::from(is_caption)
+    message
+        .saturating_mul(1 << ORDER_BITS)
+        .saturating_add(piece * 2 + u64::from(is_caption))
 }
 
 /// The line breaks a copy of one piece of a message takes. The parts of a
