@@ -127,3 +127,86 @@ fn a_reply_survives_a_chat_switch(cx: &mut TestAppContext) {
             .read_with(&rig.vcx, |app, _| app.chat_ui.has_reply())
     );
 }
+
+fn edit_mine(rig: &mut Live) {
+    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+        let edit = app
+            .session()
+            .and_then(|session| session.last_editable_message(GROUP))
+            .expect("an own message");
+        app.begin_edit(edit, window, cx);
+    });
+    frames(&mut rig.vcx);
+}
+
+fn editing(rig: &mut Live) -> bool {
+    rig.app
+        .read_with(&rig.vcx, |app, _| app.chat_ui.is_editing())
+}
+
+/// A Save sent, the chat left, the answer while away: accepted, the edit is
+/// over; refused, it is said at once and the text waits to be fixed.
+#[gpui_kit::test]
+fn a_sent_save_is_settled_while_the_chat_is_away(cx: &mut TestAppContext) {
+    for refused in [false, true] {
+        let mut rig = group(cx);
+        edit_mine(&mut rig);
+        let app = rig.app.clone();
+        typed(&app, &mut rig.vcx, " too");
+        keys(&mut rig, "enter");
+        let save = rig.sent("editMessageText").pop().expect("the save");
+        rig.open(super::audit_pickers_tests::CHANNEL);
+        assert!(!editing(&mut rig));
+        rig.take(if refused {
+            json!({"@type": "error", "code": 400, "message": "MESSAGE_ID_INVALID",
+                "@extra": save["@extra"]})
+        } else {
+            json!({"@type": "ok", "@extra": save["@extra"]})
+        });
+        rig.app
+            .update(&mut rig.vcx, |app, cx| app.settle_kept_edits(cx));
+        rig.open(GROUP);
+        assert_eq!(editing(&mut rig), refused);
+        let expected = if refused { "mine too" } else { "" };
+        // Enter may leave its newline in the field after the send.
+        assert_eq!(field(&app, &mut rig.vcx).trim_end(), expected);
+    }
+}
+
+/// Formatting comes back with the edit, and cancelling then restores the
+/// draft that was set aside.
+#[gpui_kit::test]
+fn a_kept_edit_keeps_its_formatting_and_the_draft_under_it(cx: &mut TestAppContext) {
+    let mut rig = group(cx);
+    let app = rig.app.clone();
+    typed(&app, &mut rig.vcx, "a draft");
+    edit_mine(&mut rig);
+    keys(&mut rig, "secondary-a");
+    keys(&mut rig, "secondary-b");
+    let spans = |rig: &mut Live| {
+        rig.app.read_with(&rig.vcx, |app, cx| {
+            app.composer_formatted(cx).entities.len()
+        })
+    };
+    assert_eq!(spans(&mut rig), 1, "bold");
+    rig.open(super::audit_pickers_tests::CHANNEL);
+    rig.open(GROUP);
+    assert_eq!(spans(&mut rig), 1, "still bold");
+    rig.app
+        .update_in(&mut rig.vcx, |app, window, cx| app.clear_edit(window, cx));
+    assert_eq!(field(&app, &mut rig.vcx), "a draft");
+}
+
+/// Logging out drops the edits kept for the account.
+#[gpui_kit::test]
+fn a_log_out_drops_kept_edits(cx: &mut TestAppContext) {
+    let mut rig = group(cx);
+    edit_mine(&mut rig);
+    rig.open(super::audit_pickers_tests::CHANNEL);
+    rig.app.update(&mut rig.vcx, |app, _| {
+        let account = app.session().expect("a session").account.clone();
+        app.forget_account_sends(&account);
+    });
+    rig.open(GROUP);
+    assert!(!editing(&mut rig));
+}

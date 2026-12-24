@@ -17,6 +17,7 @@
 use super::app::QuillApp;
 use super::composer::LeftSend;
 use super::composer::edit_picture::ParkedSave;
+use super::composer::kept_edit::KeptEdit;
 use super::composer_state::{DraftClear, Reservation};
 use quill::composer::{
     AttachmentId, ComposerAttachment, ComposerScheduling, DraftKey, LinkPreviewChoice,
@@ -300,6 +301,9 @@ struct AccountSends {
     /// Saves of edits whose bar went away while their file was read
     /// (`composer/edit_picture.rs`); each goes when its file was read.
     parked: Vec<ParkedSave>,
+    /// Edits of chats the view left, one per slot, until it shows them
+    /// again (tdesktop `setLocalEditDraft`).
+    edits: HashMap<DraftKey, KeptEdit>,
 }
 
 /// How many left sends an account keeps waiting; an older one is forgotten.
@@ -311,6 +315,7 @@ impl AccountSends {
             && self.draft_clears.is_empty()
             && self.left_sends.is_empty()
             && self.parked.is_empty()
+            && self.edits.is_empty()
     }
 }
 
@@ -381,6 +386,40 @@ impl ComposerSends {
         self.accounts
             .get(account)
             .map_or(&[], |sends| sends.parked.as_slice())
+    }
+
+    pub(super) fn keep_edit(&mut self, slot: SendSlot, edit: KeptEdit) {
+        self.accounts
+            .entry(slot.account)
+            .or_default()
+            .edits
+            .insert(slot.draft, edit);
+    }
+
+    pub(super) fn take_kept_edit(&mut self, slot: &SendSlot) -> Option<KeptEdit> {
+        let edit = self
+            .accounts
+            .get_mut(&slot.account)?
+            .edits
+            .remove(&slot.draft)?;
+        self.drop_if_empty(&slot.account);
+        Some(edit)
+    }
+
+    /// The kept edits whose Save is out, with the request each waits for.
+    pub(super) fn kept_edits_sending(&self) -> Vec<(SendSlot, RequestId)> {
+        self.accounts
+            .iter()
+            .flat_map(|(account, sends)| {
+                sends.edits.iter().filter_map(|(draft, edit)| {
+                    let slot = SendSlot {
+                        account: account.clone(),
+                        draft: *draft,
+                    };
+                    Some((slot, edit.sending()?))
+                })
+            })
+            .collect()
     }
 
     pub(super) fn parked_mut(&mut self, account: &AccountKey) -> &mut Vec<ParkedSave> {

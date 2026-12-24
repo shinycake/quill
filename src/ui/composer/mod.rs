@@ -825,6 +825,7 @@ mod bar_clicks;
 pub(in crate::ui) mod bot_thread;
 mod cancel_edit_confirm;
 mod command_menu;
+pub(in crate::ui) mod kept_edit;
 mod mention_menu;
 pub(super) use command_menu::CommandMenu;
 mod copy_inline_text;

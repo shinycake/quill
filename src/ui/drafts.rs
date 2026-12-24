@@ -307,7 +307,7 @@ impl QuillApp {
     }
 
     pub(super) fn restore_open_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.chat_ui.is_editing() {
+        if self.chat_ui.is_editing() || self.resume_kept_edit(window, cx) {
             return;
         }
         let Some(chat_id) = self.open_chat_id() else {

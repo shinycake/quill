@@ -216,6 +216,7 @@ mod direct_messages_admin;
 mod direct_messages_chat;
 mod direct_messages_state;
 mod direct_messages_tabs;
+mod edit_mode;
 
 pub(crate) use dialogs::*;
 mod format_helpers;
