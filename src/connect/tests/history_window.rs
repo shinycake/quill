@@ -542,12 +542,33 @@ fn jump_down_shows_the_first_unread_message_in_the_window() {
     assert_eq!(h.recorder.snapshot().len(), sent);
 }
 
+/// The window reaches the read position: it is kept and pages forward to
+/// the first unread message, then the bar goes above it.
 #[test]
-fn jump_down_loads_around_a_first_unread_message_past_the_window() {
+fn jump_down_pages_forward_to_a_first_unread_message_past_the_window() {
     let mut h = Harness::with_unread_chat();
     let first = h.driver.select_chat(ChatId(7)).unwrap().unwrap();
     h.answer(first, &[20, 30, 40]);
     h.ingest(r#"{"@type":"updateChatReadInbox","chat_id":7,"last_read_inbox_message_id":40,"unread_count":1}"#);
+    h.ingest(&format!(
+        r#"{{"@type":"updateChatLastMessage","chat_id":7,"last_message":{},"positions":[]}}"#,
+        message_json(60, false)
+    ));
+
+    let newer = h.driver.jump_down().unwrap().expect("the next page");
+    assert_eq!(h.last_history_request()["from_message_id"], 40);
+    assert!(!h.history().messages.is_empty());
+    h.answer(newer, &[40, 50, 60]);
+    assert_eq!(h.driver.jump_down().unwrap(), None);
+    assert_eq!(h.history().unread_bar_message(), Some(MessageId(50)));
+}
+
+#[test]
+fn jump_down_loads_around_a_read_position_older_than_the_window() {
+    let mut h = Harness::with_unread_chat();
+    let first = h.driver.select_chat(ChatId(7)).unwrap().unwrap();
+    h.answer(first, &[50, 60]);
+    h.ingest(r#"{"@type":"updateChatReadInbox","chat_id":7,"last_read_inbox_message_id":40,"unread_count":2}"#);
 
     let around = h
         .driver
