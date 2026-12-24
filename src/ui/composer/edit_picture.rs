@@ -12,6 +12,7 @@ use quill::composer::{
 use quill::ids::AccountKey;
 use quill::lang::{keys, tr};
 use quill::scratch::{TempFile, UnsentFile};
+use quill::telegram::envelope::AuthorizationState;
 use std::path::Path;
 
 /// What the read of a replacement file found. A file it made is removed if
@@ -228,47 +229,79 @@ impl QuillApp {
         });
     }
 
-    /// Frame upkeep: read the file of each Save just left behind.
-    pub(in crate::ui) fn start_parked_saves(&mut self, cx: &mut Context<Self>) {
-        let Some(account) = self.session().map(|session| session.account.clone()) else {
-            return;
-        };
-        while let Some((index, path, kind)) = self
-            .composer_sends
-            .parked(&account)
-            .iter()
-            .enumerate()
-            .find_map(|(index, parked)| {
-                let rep = parked.edit.media_edit.replacement.as_ref()?;
-                matches!(parked.state, Parked::Left).then(|| (index, rep.path.clone(), rep.kind))
-            })
+    /// The client of `account`, on screen or in the background.
+    fn client_of(&mut self, account: &AccountKey) -> Option<&mut quill::connect::LiveConnect> {
+        if self
+            .live
+            .as_ref()
+            .is_some_and(|live| live.driver.session.account == *account)
         {
-            let worker = cx
-                .background_executor()
-                .spawn(async move { read_file(&path, kind) });
-            let token = RenderToken::new();
-            let name = token.clone();
-            let asked = account.clone();
-            // screen-scope: the save outlives the window it was asked in;
-            // the account is checked when it lands.
-            let task = Self::spawn_app(cx, async move |this, cx| {
-                let read = worker.await;
-                let _ = this.update(cx, |this, cx| {
-                    this.send_parked_save(&asked, &name, read, cx)
-                });
-            });
-            if let Some(parked) = self.composer_sends.parked_mut(&account).get_mut(index) {
-                // The old read's token goes; this one names the save.
-                if let Some(rep) = parked.edit.media_edit.replacement.as_mut() {
-                    rep.read_by = Some(token);
-                    rep.probe = ReplacementProbe::Staged;
-                }
-                parked.state = Parked::Reading(task);
+            return self.live.as_mut();
+        }
+        self.background.live_of(account)
+    }
+
+    /// Frame upkeep: read the file of each Save just left behind, whichever
+    /// account it was asked on.
+    pub(in crate::ui) fn start_parked_saves(&mut self, cx: &mut Context<Self>) {
+        for account in self.composer_sends.accounts_with_parked() {
+            // Its client is needed to send; a save waits for one.
+            let ready = self
+                .client_of(&account)
+                .is_some_and(|live| matches!(live.driver.session.auth, AuthorizationState::Ready));
+            if !ready {
+                continue;
+            }
+            while let Some((index, path, kind)) = self
+                .composer_sends
+                .parked(&account)
+                .iter()
+                .enumerate()
+                .find_map(|(index, parked)| {
+                    let rep = parked.edit.media_edit.replacement.as_ref()?;
+                    matches!(parked.state, Parked::Left)
+                        .then(|| (index, rep.path.clone(), rep.kind))
+                })
+            {
+                self.start_parked_save(&account, index, path, kind, cx);
             }
         }
     }
 
-    /// The file of a parked save was read: send it, or say why not.
+    fn start_parked_save(
+        &mut self,
+        account: &AccountKey,
+        index: usize,
+        path: std::path::PathBuf,
+        kind: EditMediaKind,
+        cx: &mut Context<Self>,
+    ) {
+        let worker = cx
+            .background_executor()
+            .spawn(async move { read_file(&path, kind) });
+        let token = RenderToken::new();
+        let name = token.clone();
+        let asked = account.clone();
+        // screen-scope: the save outlives the window and the account screen
+        // it was asked on; the client is picked by account when it lands.
+        let task = Self::spawn_app(cx, async move |this, cx| {
+            let read = worker.await;
+            let _ = this.update(cx, |this, cx| {
+                this.send_parked_save(&asked, &name, read, cx)
+            });
+        });
+        if let Some(parked) = self.composer_sends.parked_mut(account).get_mut(index) {
+            // The old read's token goes; this one names the save.
+            if let Some(rep) = parked.edit.media_edit.replacement.as_mut() {
+                rep.read_by = Some(token);
+                rep.probe = ReplacementProbe::Staged;
+            }
+            parked.state = Parked::Reading(task);
+        }
+    }
+
+    /// The file of a parked save was read: send it through its account's
+    /// client, or say why not, to that account.
     fn send_parked_save(
         &mut self,
         account: &AccountKey,
@@ -291,24 +324,53 @@ impl QuillApp {
         else {
             return;
         };
+        if self.client_of(account).is_none() {
+            // No client just now: it is read and sent when there is one.
+            if let Some(parked) = self.composer_sends.parked_mut(account).get_mut(index) {
+                parked.state = Parked::Left;
+            }
+            return;
+        }
         let mut parked = self.composer_sends.parked_mut(account).remove(index);
         let in_album = parked.edit.media_edit.in_album;
         let applied = match parked.edit.media_edit.replacement.as_mut() {
             Some(rep) => apply_read(rep, in_album, name, read),
             None => return,
         };
+        let on_screen = self
+            .live
+            .as_ref()
+            .is_some_and(|live| live.driver.session.account == *account);
+        let Some(live) = self.client_of(account) else {
+            return;
+        };
         let failed = || tr(keys::Q_CHAT_COULD_NOT_EDIT_MESSAGE).to_string();
-        let sent = applied.and_then(|()| match self.live.as_mut() {
-            Some(live) if live.driver.session.account == *account => live
+        let sent = applied.and_then(|()| {
+            // Another save of this message started meanwhile: a second
+            // upload would cancel it.
+            if live
                 .driver
+                .session
+                .requests
+                .media_edit_pending(parked.edit.chat_id, parked.edit.message_id)
+            {
+                return Err(format!("{}: {}", failed(), tr(keys::Q_CHAT_SAVING_EDIT)));
+            }
+            live.driver
                 .edit_snapshot(&parked.edit, &parked.text)
-                .map_err(|_| failed()),
-            _ => Err(failed()),
+                .map_err(|_| failed())
         });
         match sent {
             // No bar waits: a refusal is said by the session.
             Ok(_) => mark_files_sent(&parked.edit),
-            Err(reason) => self.set_note(StatusNote::error(reason)),
+            Err(reason) if on_screen => self.set_note(StatusNote::error(reason)),
+            // It waits in its own account's notes until that one is shown.
+            Err(reason) => live
+                .driver
+                .session
+                .messages
+                .message_action_note
+                .push(reason),
         }
         cx.notify();
     }

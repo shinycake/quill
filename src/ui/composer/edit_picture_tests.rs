@@ -6,7 +6,7 @@
 use super::edit_format_tests::{ALICE, Chat, formatted};
 use gpui_kit::{ClipboardItem, Image, ImageFormat};
 use quill::composer::ReplacementProbe;
-use quill::ids::ChatId;
+use quill::ids::{AccountKey, ChatId};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 
@@ -974,5 +974,236 @@ fn closing_the_bar_does_not_drop_a_waiting_save(cx: &mut gpui_kit::TestAppContex
         app.close_edit_bar(window, cx);
         assert!(app.chat_ui.save_waits_for().is_some());
     });
+    assert_eq!(edits.read(&mut chat).len(), 1);
+}
+
+/// A second account signed in and waiting in the background, so the real
+/// switch brings it forward.
+fn second_account(chat: &mut Chat) -> AccountKey {
+    use crate::ui::background_accounts::{BackgroundClient, ClientStage};
+    use quill::notify_accounts::AccountUnread;
+    let root = quill::scratch::unique_dir("quill-edit-switch");
+    let key = quill::settings::add_account(&root, "Work").expect("a second account");
+    let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> =
+        std::sync::Arc::new(quill::diagnostics::MemorySink::new());
+    let credentials = quill::credentials::TelegramCredentials {
+        api_id: 99,
+        api_hash: "unit-test-hash-not-for-network".into(),
+    };
+    let prepared = quill::connect::prepare_connect(
+        &root,
+        key.clone(),
+        &quill::platform::MemorySecretStore::new(),
+        &credentials,
+    )
+    .expect("prepare");
+    let (mut live, answers) =
+        quill::connect::LiveConnect::stub(credentials.clone(), prepared, sink.clone())
+            .expect("stub");
+    live.driver.session.account = key.clone();
+    let ready = json!({"@type": "updateAuthorizationState",
+        "authorization_state": {"@type": "authorizationStateReady"}});
+    let seq = std::sync::atomic::AtomicU64::new(0);
+    let parsed =
+        quill::telegram::client::copy_and_parse(&ready.to_string(), &seq, &sink).expect("parsed");
+    let _ = live.driver.ingest(parsed);
+    // The bridge lives as long as the client does.
+    std::mem::forget(answers);
+    let other = key.clone();
+    chat.act(move |app, _, _| {
+        app.credentials = Some(credentials);
+        app.background.test_root = Some(root);
+        app.background.clients_mut().push(BackgroundClient {
+            key: other,
+            stage: ClientStage::Ready(live),
+            unread: AccountUnread::default(),
+        });
+    });
+    key
+}
+
+/// The media edits `account`'s client has sent, on screen or behind.
+fn edits_of(chat: &mut Chat, account: &AccountKey) -> Vec<Value> {
+    let account = account.clone();
+    chat.0.app.update(&mut chat.0.vcx, |app, _| {
+        let live = if app
+            .live
+            .as_ref()
+            .is_some_and(|live| live.driver.session.account == account)
+        {
+            app.live.as_ref()
+        } else {
+            app.background.live_of(&account).map(|live| &*live)
+        };
+        live.map(|live| live.stub_sent())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
+            .filter(|request| request["@type"] == "editMessageMedia")
+            .collect()
+    })
+}
+
+fn screen_account(chat: &mut Chat) -> Option<AccountKey> {
+    chat.0.app.read_with(&chat.0.vcx, |app, _| {
+        app.live
+            .as_ref()
+            .map(|live| live.driver.session.account.clone())
+    })
+}
+
+/// Paste on account A, Save, switch to B at once; `reading` says whether the
+/// read had started by then.
+fn save_then_switch(cx: &mut gpui_kit::TestAppContext, reading: bool) {
+    let mut chat = editing_photo(cx, "cap");
+    add_other_chat(&mut chat);
+    let a = AccountKey::primary();
+    let b = second_account(&mut chat);
+    let large = file_named(
+        "large.png",
+        &picture_bytes(2000, 1000, image::ImageFormat::Png),
+    );
+    let other = b.clone();
+    chat.act(move |app, window, cx| {
+        app.set_edit_replacement(&large, cx);
+        app.submit_edit(window, cx);
+        assert!(app.chat_ui.save_waits_for().is_some());
+        if reading {
+            app.select_listed_chat(ChatId(OTHER), window, cx);
+            app.start_parked_saves(cx);
+        }
+        app.switch_account(&other, "", window, cx);
+    });
+    assert_eq!(
+        screen_account(&mut chat),
+        Some(b.clone()),
+        "B is on screen: {}",
+        note(&mut chat)
+    );
+    chat.act(|_, _, _| {});
+    let sent = edits_of(&mut chat, &a);
+    assert_eq!(sent.len(), 1, "once, through A's client");
+    assert_eq!(sent[0]["chat_id"], ALICE);
+    assert_eq!(sent[0]["message_id"], MESSAGE);
+    assert!(edits_of(&mut chat, &b).is_empty());
+    // A refusal is A's: nothing of it shows on B's screen.
+    let extra = sent[0]["@extra"].clone();
+    chat.0.app.update(&mut chat.0.vcx, |app, cx| {
+        let live = app.background.live_of(&a).expect("A in the background");
+        let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> =
+            std::sync::Arc::new(quill::diagnostics::MemorySink::new());
+        let seq = std::sync::atomic::AtomicU64::new(1_000);
+        let error = json!({"@type": "error", "code": 400, "message": "MEDIA_PREV_INVALID",
+            "@extra": extra});
+        let parsed = quill::telegram::client::copy_and_parse(&error.to_string(), &seq, &sink)
+            .expect("parsed");
+        let _ = live.driver.ingest(parsed);
+        assert!(
+            !live.driver.session.messages.message_action_note.is_empty(),
+            "kept for A"
+        );
+        cx.notify();
+    });
+    chat.act(|_, _, _| {});
+    assert!(!said_failed(&mut chat), "{}", note(&mut chat));
+}
+
+#[gpui_kit::test]
+fn a_waiting_save_goes_out_after_an_account_switch(cx: &mut gpui_kit::TestAppContext) {
+    save_then_switch(cx, false);
+}
+
+#[gpui_kit::test]
+fn a_save_being_read_goes_out_after_an_account_switch(cx: &mut gpui_kit::TestAppContext) {
+    save_then_switch(cx, true);
+}
+
+#[gpui_kit::test]
+fn logging_out_drops_the_parked_save(cx: &mut gpui_kit::TestAppContext) {
+    let mut chat = editing_photo(cx, "");
+    let mut edits = Edits::default();
+    add_other_chat(&mut chat);
+    let picked = png("logout.png");
+    chat.act(move |app, window, cx| {
+        app.set_edit_replacement(&picked, cx);
+        app.submit_edit(window, cx);
+        app.select_listed_chat(ChatId(OTHER), window, cx);
+        app.forget_account_sends(&AccountKey::primary());
+    });
+    assert!(edits.read(&mut chat).is_empty());
+    chat.act(|app, _, _| {
+        assert!(app.composer_sends.accounts_with_parked().is_empty());
+    });
+}
+
+/// Window 1 waits for its file, window 2 saves another picture for the same
+/// message, window 1 closes.
+#[gpui_kit::test]
+fn a_parked_save_never_starts_a_second_upload(cx: &mut gpui_kit::TestAppContext) {
+    let mut chat = Chat::with(cx, photo("", false));
+    let mut edits = Edits::default();
+    let mut vcx = window_editing(&mut chat);
+    chat.0.vcx.update(|window, _| window.activate_window());
+    chat.act(|app, window, cx| app.select_listed_chat(ChatId(ALICE), window, cx));
+    chat.edit();
+    let app = chat.0.app.clone();
+    let (first, second) = (png("one.png"), png("two.png"));
+    vcx.update(|window, cx| {
+        app.update(cx, |app, cx| {
+            app.in_window_of(window, cx, |app, window, cx| {
+                app.set_edit_replacement(&first, cx);
+                app.submit_edit(window, cx);
+                assert!(app.chat_ui.save_waits_for().is_some());
+            });
+            // The main window's save goes out before window 1's file is read.
+            app.set_edit_replacement(&second, cx);
+            let token = match app
+                .chat_ui
+                .pending_edit()
+                .and_then(|e| e.media_edit.replacement.as_ref())
+                .map(|r| (r.path.clone(), &r.probe))
+            {
+                Some((path, ReplacementProbe::Probing { job })) => (path, job.token().clone()),
+                _ => panic!("the second picture is being read"),
+            };
+            app.finish_edit_replacement_read(
+                &token.0,
+                &token.1,
+                crate::ui::composer::edit_picture::Read::Picture,
+                cx,
+            );
+            app.submit_edit(window, cx);
+        });
+        // Before window 1's file is read.
+        window.remove_window();
+    });
+    chat.0.vcx.run_until_parked();
+    chat.act(|_, _, _| {});
+    let sent = edits.read(&mut chat).to_vec();
+    assert_eq!(sent.len(), 1, "one upload");
+    assert_eq!(
+        sent_path(&sent[0]).file_name().and_then(|n| n.to_str()),
+        Some("two.png")
+    );
+    assert!(said_failed(&mut chat), "{}", note(&mut chat));
+}
+
+/// Replying to another message while a Save waits.
+#[gpui_kit::test]
+fn a_reply_does_not_drop_a_waiting_save(cx: &mut gpui_kit::TestAppContext) {
+    let mut chat = editing_photo(cx, "");
+    let mut edits = Edits::default();
+    let picked = png("reply.png");
+    chat.act(move |app, window, cx| {
+        app.set_edit_replacement(&picked, cx);
+        app.submit_edit(window, cx);
+        app.begin_reply_to(
+            quill::composer::ComposerReplyTo::new(ChatId(ALICE), quill::ids::MessageId(MESSAGE)),
+            window,
+            cx,
+        );
+    });
+    assert!(!editing(&mut chat));
+    chat.act(|_, _, _| {});
     assert_eq!(edits.read(&mut chat).len(), 1);
 }

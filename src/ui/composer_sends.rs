@@ -373,6 +373,14 @@ impl ComposerSends {
         }
     }
 
+    pub(super) fn accounts_with_parked(&self) -> Vec<AccountKey> {
+        self.accounts
+            .iter()
+            .filter(|(_, sends)| !sends.parked.is_empty())
+            .map(|(account, _)| account.clone())
+            .collect()
+    }
+
     /// The parked saves of `account`.
     pub(super) fn parked(&self, account: &AccountKey) -> &[ParkedSave] {
         self.accounts
