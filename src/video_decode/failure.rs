@@ -2,6 +2,8 @@
 //! viewer can say it in plain words.
 #![deny(clippy::indexing_slicing)]
 
+use super::Player;
+
 /// The shim's words for a video codec this FFmpeg has no decoder for,
 /// followed by FFmpeg's name of the codec (`quillvideo.c`).
 const NO_DECODER: &str = "no video decoder for ";
@@ -17,6 +19,26 @@ pub enum FailureCause {
     /// The file can't be read: damaged or cut short.
     Damaged,
     Other,
+}
+
+/// Why a [`Player`] stopped, for whoever shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PlaybackError {
+    /// The download behind the clip failed, in the stream's own words. The
+    /// decoder saw a file cut short, which says nothing about the file.
+    Download(String),
+    /// The decoder could not play the file ([`failure_cause`]).
+    Decoder(String),
+}
+
+impl Player {
+    pub fn failure(&self) -> Option<PlaybackError> {
+        let error = self.error()?;
+        Some(match self.stream.as_ref().and_then(|s| s.failure()) {
+            Some(reason) => PlaybackError::Download(reason),
+            None => PlaybackError::Decoder(error),
+        })
+    }
 }
 
 pub fn failure_cause(error: &str) -> FailureCause {

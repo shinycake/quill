@@ -70,6 +70,8 @@ typedef struct Ctx {
   int keep_skipped;
   AVFrame *skipped;
   int bad_packets_in_a_row;
+  /* The same for decoders that report it with the frame (libdav1d). */
+  int bad_frames_in_a_row;
   AVPacket *held[HELD_MAX_PACKETS];
   int held_first;
   int held_count;
@@ -968,6 +970,7 @@ static int restart(Ctx *c, double target, double vskip, double askip) {
   c->vdone = 0;
   c->adone = 0;
   c->bad_packets_in_a_row = 0;
+  c->bad_frames_in_a_row = 0;
   av_frame_unref(c->skipped);
   c->vskip = c->vdec ? vskip : -1.0;
   c->askip = c->adec ? askip : -1.0;
@@ -1046,8 +1049,14 @@ static int drain(Ctx *c, int video, QvItem *out) {
       *done = 1;
       return video ? emit_skipped(c, out) : 0;
     }
-    if (r < 0)
-      return video && c->info.hw ? fall_back_to_software(c) : r;
+    if (r < 0) {
+      if (video && c->info.hw)
+        return fall_back_to_software(c);
+      if (video && r == AVERROR_INVALIDDATA &&
+          ++c->bad_frames_in_a_row < SKIP_INVALID_PACKETS)
+        continue;
+      return r;
+    }
     if (!video) {
       int k = emit_audio(c, out);
       av_frame_unref(c->frame);
@@ -1055,6 +1064,7 @@ static int drain(Ctx *c, int video, QvItem *out) {
         return k;
       continue;
     }
+    c->bad_frames_in_a_row = 0;
     const AVFrame *pic = NULL;
     int k = picture_in_memory(c, &pic);
     if (k < 0) {

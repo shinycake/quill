@@ -553,6 +553,7 @@ pub(super) fn viewer_error_message(
         (keys::Q_AV_NOUN_VIDEO, keys::Q_AV_NOUN_VIDEO_GEN)
     };
     match error.kind {
+        ErrorKind::Download => error.detail.clone(),
         ErrorKind::Unsupported => {
             tr_with(keys::Q_AV_FORMAT_NOT_SUPPORTED, &[("noun", tr(noun_gen))])
         }

@@ -6,7 +6,7 @@
 use super::*;
 use crate::ids::FileId;
 use crate::telegram::envelope::{LocalFileState, ParsedFile};
-use crate::video_decode::{FailureCause, failure_cause};
+use crate::video_decode::{FailureCause, PlaybackError, Player, failure_cause};
 use crate::video_stream::StreamBuffer;
 use std::sync::mpsc;
 
@@ -144,4 +144,70 @@ fn ffmpeg_decodes_av1_while_it_is_still_downloading() {
     woken.recv().expect("asks for more");
     stream.on_file_update(&downloaded(&path, total, total));
     assert_eq!(decode.join().expect("decode thread"), 15);
+}
+
+/// A download that fails 1,000 bytes in, before the first picture: the
+/// player gives the download's reason, not a verdict on the file.
+fn fails_before_the_first_picture(name: &str) {
+    let path = fixture(name);
+    let total = std::fs::metadata(&path).expect("fixture").len();
+    let stream = StreamBuffer::new(FileId(1), total, "video/mp4");
+    let (wake, woken) = mpsc::channel();
+    stream.set_need_data_wake(Box::new(move |_| {
+        let _ = wake.send(());
+    }));
+    stream.on_file_update(&downloaded(&path, total, 1000));
+    let player = Player::open_stream(stream.clone(), OpenOptions::viewer()).expect("open");
+    woken.recv().expect("asks for more");
+    stream.fail("Download stopped without progress");
+    player.wait_frame_settled();
+    assert_eq!(
+        player.failure(),
+        Some(PlaybackError::Download(
+            "Download stopped without progress".into()
+        ))
+    );
+}
+
+#[test]
+fn a_failed_av1_download_is_not_called_a_damaged_file() {
+    if !decoder() {
+        return;
+    }
+    fails_before_the_first_picture(CLIP);
+}
+
+#[test]
+fn a_failed_h264_download_is_not_called_a_damaged_file() {
+    if !decoder() {
+        return;
+    }
+    fails_before_the_first_picture("clip-h264-aac.mp4");
+}
+
+#[test]
+fn av1_plays_on_past_one_damaged_packet() {
+    if !decoder() {
+        return;
+    }
+    let mut bytes = std::fs::read(fixture(CLIP)).expect("fixture");
+    // One bit of the picture at 0.6 s (ffprobe's packet `pos` 4117).
+    bytes[4117] ^= 0x08;
+    let copy = std::env::temp_dir().join(format!("quill-av1-damaged-{}.mp4", std::process::id()));
+    std::fs::write(&copy, bytes).expect("write the copy");
+    let mut demuxer =
+        super::super::ffi::FfiDemuxer::open(&copy, &OpenOptions::viewer()).expect("the file opens");
+    let mut last = 0.0;
+    let outcome = loop {
+        match demuxer.next() {
+            Ok(Some(Item::Video(frame))) => last = frame.pts,
+            Ok(Some(Item::Audio(_))) => {}
+            Ok(None) => break Ok(()),
+            Err(err) => break Err(err),
+        }
+    };
+    drop(demuxer);
+    let _ = std::fs::remove_file(&copy);
+    assert_eq!(outcome, Ok(()));
+    assert!((last - 1.4).abs() < 1e-6, "{last}");
 }
