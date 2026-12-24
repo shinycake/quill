@@ -32,7 +32,7 @@ fn until_text(unix: i32) -> String {
 
 impl QuillApp {
     /// The open chat's rights, `None` without a chat.
-    fn open_send_rights(&self) -> Option<SendRights> {
+    pub(in crate::ui) fn open_send_rights(&self) -> Option<SendRights> {
         let session = self.session()?;
         let chat = session.chats.get(&session.open_chat_id()?.0)?;
         Some(SendRights::for_chat(session, chat, now_unix()))

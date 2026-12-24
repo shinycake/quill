@@ -56,7 +56,7 @@ impl<S: JsonSender> ConnectDriver<S> {
             .forum_topics
             .get(&chat_id.0)
             .and_then(|topics| topics.iter().find(|t| t.forum_topic_id == topic_id))
-            .is_some_and(|topic| topic.is_closed)
+            .is_some_and(|topic| self.session.topic_closed_to_viewer(chat_id, topic))
     }
 
     /// [`ConnectDriver::thread_routed`] for `place` instead of what is open:
