@@ -84,11 +84,12 @@ fn opaque_if_alpha_is_nowhere(bmp: &mut [u8], pixel_offset: u32) {
         return;
     };
     let alpha = mask.to_le_bytes();
-    let clear = |pixel: &[u8]| pixel.iter().zip(alpha).all(|(byte, mask)| byte & mask == 0);
-    if !pixels.chunks_exact(4).all(clear) {
+    let (pixels, _) = pixels.as_chunks_mut::<4>();
+    let clear = |pixel: &[u8; 4]| pixel.iter().zip(alpha).all(|(byte, mask)| byte & mask == 0);
+    if !pixels.iter().all(clear) {
         return;
     }
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels {
         for (byte, mask) in pixel.iter_mut().zip(alpha) {
             *byte |= mask;
         }
