@@ -6,8 +6,36 @@
 use super::*;
 use crate::ids::FileId;
 use crate::telegram::envelope::{LocalFileState, ParsedFile};
+use crate::video_decode::{FailureCause, failure_cause};
 use crate::video_stream::StreamBuffer;
 use std::sync::mpsc;
+
+#[test]
+fn a_codec_without_a_decoder_is_named() {
+    if !decoder() {
+        return;
+    }
+    let err =
+        super::super::ffi::FfiDemuxer::open(&fixture("clip-ffv1.mkv"), &OpenOptions::viewer())
+            .err()
+            .expect("no FFV1 decoder is built");
+    assert_eq!(failure_cause(&err), FailureCause::Format("FFV1".into()));
+}
+
+#[test]
+fn a_file_that_is_no_video_reads_as_damaged() {
+    if !decoder() {
+        return;
+    }
+    let junk = std::env::temp_dir().join(format!("quill-junk-{}.mp4", std::process::id()));
+    std::fs::write(&junk, [0x5Au8; 4096]).expect("write");
+    let err = super::super::ffi::FfiDemuxer::open(&junk, &OpenOptions::viewer()).err();
+    let _ = std::fs::remove_file(&junk);
+    assert_eq!(
+        err.map(|err| failure_cause(&err)),
+        Some(FailureCause::Damaged)
+    );
+}
 
 const CLIP: &str = "clip-av1-aac.mp4";
 
@@ -40,8 +68,15 @@ fn ffmpeg_decodes_10_bit_av1_to_the_colours_of_the_8_bit_clip() {
     let (eight, ten) = (eight[0].pixels.bgra(), ten[0].pixels.bgra());
     let (eight, ten) = (eight.expect("BGRA"), ten.expect("BGRA"));
     assert_eq!(ten.len(), 96 * 64 * 4);
-    let worst = eight.iter().zip(ten).map(|(a, b)| a.abs_diff(*b)).max();
-    assert!(worst.is_some_and(|d| d <= 24), "{worst:?}");
+    // Two lossy encodes: single pixels differ at edges, the picture as a
+    // whole does not (a wrong depth or range would move every pixel).
+    let off: u64 = eight
+        .iter()
+        .zip(ten)
+        .map(|(a, b)| u64::from(a.abs_diff(*b)))
+        .sum();
+    let mean = off as f64 / ten.len() as f64;
+    assert!(mean < 3.0, "{mean}");
 }
 
 #[test]

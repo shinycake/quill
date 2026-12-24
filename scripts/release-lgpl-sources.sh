@@ -65,6 +65,8 @@ FFmpeg $FFMPEG_TAG (LGPL-2.1-or-later), all packages
   Archive: quill-source-ffmpeg-$FFMPEG_TAG.tar.xz
   Built unmodified by scripts/build-ffmpeg.sh in the Quill tree; the exact
   configure line is in licenses/ffmpeg/FFMPEG-SOURCE.txt inside each package.
+  The Linux and Windows libavcodec also contains dav1d (BSD-2-Clause),
+  which scripts/dav1d.sh fetches and builds when you rebuild it.
 
 tgcalls (LGPL-3.0), inside libquill_calls (libquill_calls.so, libquill_calls.dylib)
   Telegram's call library, built with Quill's C API by scripts/build-tgcalls.sh

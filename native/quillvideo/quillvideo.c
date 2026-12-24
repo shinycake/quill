@@ -305,7 +305,14 @@ static void *finish_open(Ctx *c, const QvOptions *options, char *err,
       c->vdec = open_decoder(c, st, options->threads, 0, &code);
     }
     if (!c->vdec) {
-      set_err(err, err_len, "can't decode the video", code);
+      if (code == AVERROR_DECODER_NOT_FOUND) {
+        /* Read back by failure_cause (src/video_decode/failure.rs). */
+        if (err && err_len > 0)
+          snprintf(err, (size_t)err_len, "no video decoder for %s",
+                   avcodec_get_name(st->codecpar->codec_id));
+      } else {
+        set_err(err, err_len, "can't decode the video", code);
+      }
       qv_close(c);
       return NULL;
     }
