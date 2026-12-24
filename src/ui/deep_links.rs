@@ -439,6 +439,16 @@ impl QuillApp {
             self.open_boost_box_for(chat_id, cx);
             return;
         }
+        if !self.windows.has_window(chat_id) && self.leaving_needs_question(Some(chat_id)) {
+            let action = action.clone();
+            self.ask_before_discard(
+                move |this, window, cx| {
+                    this.open_deep_link_chat_now(chat_id, &action, flow, window, cx);
+                },
+                cx,
+            );
+            return;
+        }
         let (text, reply, now_ms) = self.leaving_draft_parts(cx);
         // Jump to the linked message / post once the chat is open.
         let jump_to = match action {

@@ -10,6 +10,7 @@
 //! ends when that window closes.
 
 use super::super::app::QuillApp;
+use crate::ui::recording_state::CaptureFor;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::*;
 use quill::ids::ChatId;
@@ -30,6 +31,31 @@ impl QuillApp {
         }
     }
 
+    /// A message is being recorded in this window: a move that would end it
+    /// asks first (tdesktop `HistoryWidget::preventsClose`).
+    pub(in crate::ui) fn recording_needs_leave_question(&self) -> bool {
+        self.recording_here() && self.recording.purpose() == Some(CaptureFor::Message)
+    }
+
+    /// The same for a move that shows `chat` here (`None`: no chat): one
+    /// that stays in the chat ends nothing.
+    pub(in crate::ui) fn leaving_needs_question(&self, chat: Option<ChatId>) -> bool {
+        (chat.is_none() || self.open_chat_id() != chat) && self.recording_needs_leave_question()
+    }
+
+    /// Ask whether to discard the recording, and do `then` only if the user
+    /// does.
+    pub(in crate::ui) fn ask_before_discard(
+        &mut self,
+        then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        // The question is in the record bar, so the conversation shows.
+        self.close_settings();
+        self.recording.ask_discard(Some(Box::new(then)));
+        cx.notify();
+    }
+
     /// Send the finished recording to the chat of the window it was
     /// recorded in, whichever window asks.
     pub(in crate::ui) fn send_recording(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -46,6 +72,11 @@ impl QuillApp {
     /// now through the window it was recorded in. GPUI does not draw a
     /// covered or minimized window, so this does not wait for a draw.
     pub(in crate::ui) fn send_recording_at_time_limit(&mut self, cx: &mut Context<Self>) {
+        // The user is being asked whether to discard it: their answer
+        // decides (`keep_recording` sends).
+        if self.recording.discard_confirming() {
+            return;
+        }
         let Some(origin) = self.recording.origin() else {
             return;
         };

@@ -575,6 +575,16 @@ impl QuillApp {
         // one that lets go of the chat.
         let outer = self.windows.scope;
         self.set_window_scope(None);
+        if self.open_chat_id() == Some(chat_id) && self.leaving_needs_question(None) {
+            self.ask_before_discard(
+                move |this, window, cx| {
+                    this.try_open_chat_window_at(chat_id, bounds, window, cx);
+                },
+                cx,
+            );
+            self.set_window_scope(outer);
+            return false;
+        }
         // The session side first: the chat is a window chat before the main
         // window lets go of it, so TDLib keeps it open.
         if let Some(live) = self.live.as_mut() {

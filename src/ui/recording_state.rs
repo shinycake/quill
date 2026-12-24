@@ -109,11 +109,16 @@ enum RecordMode {
     Locked,
 }
 
-/// MED2: the record bar's discard-confirmation row.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What the user was doing when the recording stood in the way, done once
+/// they discard it (tdesktop `preventsClose`'s `continueCallback`).
+pub(super) type AfterDiscard =
+    Box<dyn FnOnce(&mut QuillApp, &mut gpui_kit::Window, &mut gpui_kit::Context<QuillApp>)>;
+
+/// MED2: the record bar's discard-confirmation row, with the move it holds
+/// back. Keeping the recording drops the move.
 enum DiscardRow {
     Hidden,
-    Confirming,
+    Confirming(Option<AfterDiscard>),
 }
 
 /// "Play once": the voice message goes out as a one-time message.
@@ -272,16 +277,29 @@ impl RecordingUi {
 
     pub(super) fn discard_confirming(&self) -> bool {
         self.capture()
-            .is_some_and(|capture| capture.discard == DiscardRow::Confirming)
+            .is_some_and(|capture| matches!(capture.discard, DiscardRow::Confirming(_)))
     }
 
-    pub(super) fn set_discard_confirming(&mut self, confirming: bool) {
+    /// Show the discard row; `then` runs if the user discards.
+    pub(super) fn ask_discard(&mut self, then: Option<AfterDiscard>) {
         if let Some(capture) = self.capture_mut() {
-            capture.discard = if confirming {
-                DiscardRow::Confirming
-            } else {
-                DiscardRow::Hidden
-            };
+            capture.discard = DiscardRow::Confirming(then);
+        }
+    }
+
+    /// The recording is kept: the row goes, and the move it held with it.
+    pub(super) fn keep(&mut self) {
+        if let Some(capture) = self.capture_mut() {
+            capture.discard = DiscardRow::Hidden;
+        }
+    }
+
+    /// The move held back by the discard row, for a confirmed discard.
+    pub(super) fn take_after_discard(&mut self) -> Option<AfterDiscard> {
+        let capture = self.capture_mut()?;
+        match std::mem::replace(&mut capture.discard, DiscardRow::Hidden) {
+            DiscardRow::Confirming(then) => then,
+            DiscardRow::Hidden => None,
         }
     }
 
@@ -344,7 +362,13 @@ impl RecordingUi {
         let now = quill::clock::Instant::now();
         let (acting, limit) = match &capture.media {
             CaptureMedia::Voice(voice) => (!voice.is_paused(), None),
-            CaptureMedia::Video(video) => (true, Some(video.time_left())),
+            // At the limit with the discard row up, the answer decides what
+            // happens next: nothing to wake for.
+            CaptureMedia::Video(video) => {
+                let left = video.time_left();
+                let waiting = left.is_zero() && self.discard_confirming();
+                (true, (!waiting).then_some(left))
+            }
         };
         super::record_wake::Deadlines {
             acting,

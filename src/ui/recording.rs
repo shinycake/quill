@@ -195,13 +195,36 @@ impl QuillApp {
         if !self.recording_active() {
             return;
         }
-        self.recording.set_discard_confirming(true);
+        self.recording.ask_discard(None);
         cx.notify();
     }
 
-    /// MED2: the confirm row's Discard button — performs the discard.
-    pub(super) fn confirm_discard_recording(&mut self, cx: &mut Context<Self>) {
+    /// MED2: the confirm row's Discard button — performs the discard, then
+    /// whatever it was holding back.
+    pub(super) fn confirm_discard_recording(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let then = self.recording.take_after_discard();
         self.cancel_recording(cx);
+        if let Some(then) = then {
+            then(self, window, cx);
+        }
+    }
+
+    /// "Keep": the recording goes on. One that reached its limit while the
+    /// question was up is sent now, as the limit would have sent it.
+    pub(super) fn keep_recording(&mut self, cx: &mut Context<Self>) {
+        self.recording.keep();
+        if self
+            .recording
+            .video()
+            .is_some_and(|video| video.time_left().is_zero())
+        {
+            self.send_recording_at_time_limit(cx);
+        }
+        cx.notify();
     }
 
     /// MED2: Lock ↔ unlock the in-progress recording (TGX `RecordLockView`,
@@ -652,8 +675,8 @@ impl QuillApp {
                         .label(tr(keys::Q_MISC_DISCARD))
                         .danger()
                         .small()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.confirm_discard_recording(cx);
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.confirm_discard_recording(window, cx);
                         })),
                 )
                 .child(
@@ -662,8 +685,7 @@ impl QuillApp {
                         .ghost()
                         .small()
                         .on_click(cx.listener(|this, _, _, cx| {
-                            this.recording.set_discard_confirming(false);
-                            cx.notify();
+                            this.keep_recording(cx);
                         })),
                 )
                 .into_any_element();

@@ -310,6 +310,11 @@ impl QuillApp {
     }
 
     pub(super) fn open_media_panel(&mut self, tab: PanelTab, cx: &mut Context<Self>) {
+        if self.recording_needs_leave_question() {
+            self.ask_before_discard(move |this, _, cx| this.open_media_panel(tab, cx), cx);
+            return;
+        }
+        // A camera or microphone still starting has nothing to lose.
         self.cancel_recording_here(cx);
         self.set_media_panel_mode(PanelMode::Compose);
         self.set_media_panel_tab(tab, true, cx);

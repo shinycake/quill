@@ -208,7 +208,14 @@ impl QuillApp {
         if self.send_story_reply_voice_recording(cx) {
             return;
         }
-        let caption = self.composer_markup(cx);
+        // An edit half done is not the recording's caption: it stays in the
+        // field (the recording takes the composer only when composing).
+        let editing = self.chat_ui.is_editing();
+        let caption = if editing {
+            String::new()
+        } else {
+            self.composer_markup(cx)
+        };
         let Some(target) = self.begin_recording_send(&caption, cx) else {
             return;
         };
@@ -216,8 +223,13 @@ impl QuillApp {
         let Some(capture) = self.take_voice_capture() else {
             return;
         };
-        let target = self.reserve_draft_clear_for(target);
-        self.consume_composer_for_send(&target, true, window, cx);
+        // The draft an edit set aside is still the user's: no clear for it.
+        let target = if editing {
+            target
+        } else {
+            self.reserve_draft_clear_for(target)
+        };
+        self.consume_composer_for_send(&target, !editing, window, cx);
         let finish = capture.close_microphone();
         self.sync_voice_action();
         cx.notify();
@@ -367,7 +379,11 @@ impl QuillApp {
         let Some(capture) = self.recording.take_video() else {
             return;
         };
-        let target = self.reserve_draft_clear_for(target);
+        let target = if self.chat_ui.is_editing() {
+            target
+        } else {
+            self.reserve_draft_clear_for(target)
+        };
         self.consume_composer_for_send(&target, false, window, cx);
         self.sync_voice_action();
         cx.notify();

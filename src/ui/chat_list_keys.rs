@@ -766,6 +766,10 @@ impl QuillApp {
     /// Close the open chat and give the list the keyboard (Escape in the
     /// chat, and the one-column back button).
     pub(super) fn back_to_chat_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.leaving_needs_question(None) {
+            self.ask_before_discard(Self::back_to_chat_list, cx);
+            return;
+        }
         if let Some(chat) = self.session().and_then(|s| s.open_chat_id()) {
             // The closed chat's row becomes the selection (tdesktop
             // keeps `_selected` on it), the one state the list paints

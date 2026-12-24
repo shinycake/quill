@@ -165,6 +165,15 @@ impl QuillApp {
         let Some(open) = self.route_chat_open(open, cx) else {
             return false;
         };
+        if self.leaving_needs_question(Some(open.chat_id)) {
+            self.ask_before_discard(
+                move |this, window, cx| {
+                    this.select_chat_request(open, window, cx);
+                },
+                cx,
+            );
+            return false;
+        }
         if self.newsfeed.is_open() {
             self.close_newsfeed_view(cx);
         }

@@ -79,6 +79,10 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.chat_ui.newsfeed_return.is_some() && self.leaving_needs_question(None) {
+            self.ask_before_discard(Self::return_to_newsfeed, cx);
+            return;
+        }
         let Some(ret) = self.chat_ui.newsfeed_return.take() else {
             return;
         };

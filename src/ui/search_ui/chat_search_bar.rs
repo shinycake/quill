@@ -440,6 +440,13 @@ impl QuillApp {
         {
             return;
         }
+        if self.leaving_needs_question(Some(chat_id)) {
+            self.ask_before_discard(
+                move |this, window, cx| this.select_search_chat(chat_id, window, cx),
+                cx,
+            );
+            return;
+        }
         let (text, reply, now_ms) = self.leaving_draft_parts(cx);
         let open = self.chat_open_at(chat_id, None);
         if let Some(live) = self.live.as_mut() {
@@ -494,6 +501,13 @@ impl QuillApp {
         }
         let open = crate::ui::chat_window::ChatOpen::new(chat_id).at(message_id);
         if self.route_chat_open(open, cx).is_none() {
+            return;
+        }
+        if self.leaving_needs_question(Some(chat_id)) {
+            self.ask_before_discard(
+                move |this, window, cx| this.select_search_message(chat_id, message_id, window, cx),
+                cx,
+            );
             return;
         }
         let (text, reply, now_ms) = self.leaving_draft_parts(cx);

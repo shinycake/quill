@@ -628,3 +628,37 @@ fn enter_picks_a_mention_when_ctrl_enter_sends(cx: &mut TestAppContext) {
     frames(&mut rig.vcx);
     assert_eq!(field(&app, &mut rig.vcx), "hi @alice_a ");
 }
+
+/// Discard carries out the move that was asked for; Keep drops it.
+#[gpui_kit::test]
+fn the_discard_answer_decides_the_chat_switch(cx: &mut TestAppContext) {
+    let (app, mut vcx) = demo_app(cx);
+    let vcx = &mut vcx;
+    let open = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
+        app.read_with(vcx, |app, _| app.open_chat_id())
+    };
+    let ask = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
+        record(app, vcx);
+        app.update_in(vcx, |app, window, cx| {
+            app.select_listed_chat(OTHER, window, cx)
+        });
+        frames(vcx);
+    };
+    ask(&app, vcx);
+    assert_eq!(open(&app, vcx), Some(CHAT), "the chat waits for the answer");
+    app.update(vcx, |app, cx| app.keep_recording(cx));
+    frames(vcx);
+    assert!(app.read_with(vcx, |app, _| app.recording_active()));
+    app.update_in(vcx, |app, window, cx| {
+        app.confirm_discard_recording(window, cx)
+    });
+    frames(vcx);
+    assert_eq!(open(&app, vcx), Some(CHAT), "keeping dropped the switch");
+    ask(&app, vcx);
+    app.update_in(vcx, |app, window, cx| {
+        app.confirm_discard_recording(window, cx)
+    });
+    frames(vcx);
+    assert!(!app.read_with(vcx, |app, _| app.recording_active()));
+    assert_eq!(open(&app, vcx), Some(OTHER));
+}
