@@ -55,8 +55,16 @@ fn unchanged(marks: &MessageMarks, text: &str, cursor: usize, what: &str) {
     assert_eq!(out, field, "{what}");
 }
 
-/// However a message with literal markers is edited around them, none turns
-/// into formatting.
+/// Remove one marker and what stands beside it, if the text holds one.
+fn remove_a_marker(numbers: &mut Numbers, text: &mut String) -> Option<usize> {
+    let marks: Vec<usize> = super::markers(text).map(|(at, _)| at).collect();
+    let at = *marks.get(numbers.below(marks.len()))?;
+    text.remove(at);
+    Some(at)
+}
+
+/// However a message with literal markers is edited around them, with undo
+/// and redo, none turns into formatting.
 #[test]
 fn an_untouched_marker_never_formats() {
     let mut numbers = Numbers(0x9E37_79B9_7F4A_7C15);
@@ -64,14 +72,46 @@ fn an_untouched_marker_never_formats() {
         let original = some(&mut numbers, PIECES.len(), 30);
         let mut followed = MessageMarks::new(&original);
         let at_once = followed.clone();
+        let mut undo = vec![original.clone()];
+        let mut redo: Vec<String> = Vec::new();
         let mut text = original.clone();
-        for _ in 0..numbers.below(8) {
-            let cursor = edit_outside_markers(&mut numbers, &mut text);
+        for _ in 0..numbers.below(12) {
+            let step = numbers.below(6);
+            let cursor = match (step, undo.len(), redo.pop()) {
+                (0, 2.., waiting) => {
+                    redo.extend(waiting);
+                    redo.extend(undo.pop());
+                    text = undo.last().cloned().unwrap_or_default();
+                    text.len()
+                }
+                (1, _, Some(again)) => {
+                    text = again;
+                    undo.push(text.clone());
+                    text.len()
+                }
+                (_, _, waiting) => {
+                    drop(waiting);
+                    let cursor = edit_outside_markers(&mut numbers, &mut text);
+                    redo.clear();
+                    undo.push(text.clone());
+                    cursor
+                }
+            };
             followed.follow(&text, cursor);
         }
         let what = format!("round {round}: {original:?} -> {text:?}");
         unchanged(&followed, &text, text.len(), &what);
         unchanged(&at_once, &text, 0, &what);
+        // A marker removed, more typing, and everything undone.
+        if let Some(cursor) = remove_a_marker(&mut numbers, &mut text) {
+            followed.follow(&text, cursor);
+            for _ in 0..numbers.below(40) {
+                let cursor = edit_outside_markers(&mut numbers, &mut text);
+                followed.follow(&text, cursor);
+            }
+        }
+        followed.follow(&original, original.len());
+        unchanged(&followed, &original, original.len(), &what);
     }
 }
 
@@ -109,4 +149,24 @@ fn an_undo_brings_the_markers_back_as_they_were() {
     marks.follow("tail", 0);
     marks.follow("**a** tail", 6);
     assert_eq!(marks.flags("**a** tail", 6), [true; 4]);
+}
+
+/// The review's undo examples: the message's own text is its own again.
+#[test]
+fn undoing_back_to_the_message_keeps_its_markers() {
+    // Select **a**, delete it, type 31 letters, undo.
+    let mut marks = MessageMarks::new("say **a** now");
+    let mut text = String::from("say  now");
+    marks.follow(&text, 4);
+    typed(&mut marks, &mut text, 4, "abcdefghijklmnopqrstuvwxyzabcde");
+    marks.follow("say  now", 4);
+    marks.follow("say **a** now", 9);
+    assert_eq!(marks.flags("say **a** now", 9), [true; 4]);
+    // Two underscores deleted one at a time, both undone.
+    let mut marks = MessageMarks::new("_a_ b");
+    marks.follow("a_ b", 0);
+    marks.follow("a b", 1);
+    marks.follow("a_ b", 2);
+    marks.follow("_a_ b", 1);
+    assert_eq!(marks.flags("_a_ b", 1), [true; 2]);
 }

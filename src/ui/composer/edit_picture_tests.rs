@@ -824,7 +824,7 @@ fn a_failure_is_said_once(cx: &mut gpui_kit::TestAppContext) {
     assert!(said_failed(&mut chat));
     chat.0.app.read_with(&chat.0.vcx, |app, _| {
         let live = app.live.as_ref().expect("live");
-        assert!(live.driver.session.messages.message_action_note.is_empty());
+        assert!(live.driver.session.messages.save_failed_note.is_empty());
     });
 }
 
@@ -1098,8 +1098,10 @@ fn save_then_switch(cx: &mut gpui_kit::TestAppContext, reading: bool) {
         let parsed = quill::telegram::client::copy_and_parse(&error.to_string(), &seq, &sink)
             .expect("parsed");
         let _ = live.driver.ingest(parsed);
+        // What coming back to A forgets leaves it.
+        live.driver.session.forget_screen_outcomes();
         assert!(
-            !live.driver.session.messages.message_action_note.is_empty(),
+            !live.driver.session.messages.save_failed_note.is_empty(),
             "kept for A"
         );
         cx.notify();

@@ -365,12 +365,7 @@ impl QuillApp {
             Ok(_) => mark_files_sent(&parked.edit),
             Err(reason) if on_screen => self.set_note(StatusNote::error(reason)),
             // It waits in its own account's notes until that one is shown.
-            Err(reason) => live
-                .driver
-                .session
-                .messages
-                .message_action_note
-                .push(reason),
+            Err(reason) => live.driver.session.messages.save_failed_note.push(reason),
         }
         cx.notify();
     }

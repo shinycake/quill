@@ -226,9 +226,13 @@ fn real_transparency_is_kept() {
 }
 
 #[test]
-fn png_wins_over_a_bitmap_offered_before_it() {
-    let (dib_format, png) = (8, 49_300);
-    assert_eq!(dib::preferred_image(&[dib_format, png], png), Some(png));
-    assert_eq!(dib::preferred_image(&[dib_format], png), Some(dib_format));
-    assert_eq!(dib::preferred_image(&[], png), None);
+fn png_wins_over_a_bitmap_and_over_nothing_else() {
+    let (dib_format, png, gif) = (8, 49_300, 49_301);
+    let pick = |offered: &[u32]| dib::preferred_image(offered, png, dib_format);
+    assert_eq!(pick(&[dib_format, png]), Some(png));
+    assert_eq!(pick(&[dib_format, gif, png]), Some(png));
+    assert_eq!(pick(&[gif, png]), Some(gif), "an animation stays one");
+    assert_eq!(pick(&[gif, dib_format, png]), Some(gif));
+    assert_eq!(pick(&[dib_format]), Some(dib_format));
+    assert_eq!(pick(&[]), None);
 }

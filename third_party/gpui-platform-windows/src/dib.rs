@@ -96,15 +96,15 @@ fn opaque_if_alpha_is_nowhere(bmp: &mut [u8], pixel_offset: u32) {
     }
 }
 
-/// Which of the clipboard's picture formats to read: the registered "PNG"
-/// when it is offered, since its transparency is never in doubt, else the
-/// first.
-pub(crate) fn preferred_image(offered: &[u32], png: u32) -> Option<u32> {
-    offered
-        .iter()
-        .copied()
-        .find(|&format| format == png)
-        .or_else(|| offered.first().copied())
+/// Which of the clipboard's picture formats to read: the first offered, but
+/// the registered "PNG" in place of a `CF_DIB`, whose transparency can be in
+/// doubt. Another format offered first (an animated GIF) keeps its place.
+pub(crate) fn preferred_image(offered: &[u32], png: u32, dib: u32) -> Option<u32> {
+    let first = offered.first().copied()?;
+    if first == dib && offered.contains(&png) {
+        return Some(png);
+    }
+    Some(first)
 }
 
 /// Whether the red, green and blue masks of a V4 or V5 header are written

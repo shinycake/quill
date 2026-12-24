@@ -212,7 +212,7 @@ impl Session {
                         self.acks.count_as_done(p.id);
                     }
                 } else if !pending.is_some_and(|p| self.acks.is_waited(p.id)) {
-                    self.messages.message_action_note.push(format!(
+                    self.messages.save_failed_note.push(format!(
                         "{}: {}",
                         crate::lang::tr(crate::lang::keys::Q_CHAT_COULD_NOT_EDIT_MESSAGE),
                         error_reason(err)

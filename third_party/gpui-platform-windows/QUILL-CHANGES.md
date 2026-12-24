@@ -611,8 +611,8 @@ run is dropped.
   40-byte header, or after a V4 or V5 header that writes them a second time
   (Microsoft documents both). A header under 40 bytes is refused. A palette
   of a picture deeper than 8 bits counts. A 32-bit bitmap whose alpha mask
-  is clear in every pixel is made opaque. When the registered "PNG" format is
-  offered it is read instead of another picture format, whatever their order.
+  is clear in every pixel is made opaque. The registered "PNG" format is read
+  in place of a `CF_DIB` offered before it; otherwise the first offered wins.
 
 ## App menu bar keyboard activation (`Alt` / `F10`)
 

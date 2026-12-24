@@ -8,7 +8,8 @@
 /// The characters a marker starts with.
 pub(super) const MARKERS: [char; 7] = ['*', '_', '~', '|', '`', '[', '>'];
 
-/// States remembered, so that an undo brings the flags back with the text.
+/// States remembered from before a marker came or went, so that an undo
+/// brings the flags back with the text.
 const PAST: usize = 32;
 /// Above this many pairs of markers the alignment takes the first that fits.
 const ALIGN_CELLS: usize = 1_000_000;
@@ -24,6 +25,8 @@ struct State {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MessageMarks {
+    /// The message's own text, kept for good.
+    original: String,
     now: State,
     past: std::collections::VecDeque<State>,
 }
@@ -37,6 +40,7 @@ impl MessageMarks {
     /// The field as the message filled it.
     pub fn new(text: &str) -> Self {
         Self {
+            original: text.to_string(),
             now: State {
                 text: text.to_string(),
                 old: vec![true; markers(text).count()],
@@ -54,7 +58,12 @@ impl MessageMarks {
             text: text.to_string(),
             old: self.flags(text, cursor),
         };
+        let moved = !same_markers(&self.now.text, text);
         let last = std::mem::replace(&mut self.now, next);
+        // Typing around the markers would push the states that matter out.
+        if !moved {
+            return;
+        }
         self.past.push_back(last);
         if self.past.len() > PAST {
             self.past.pop_front();
@@ -67,20 +76,26 @@ impl MessageMarks {
         if before.text == text {
             return before.old.clone();
         }
+        // The message as it was: however the field got back to it, every
+        // marker is its own.
+        if text == self.original {
+            return vec![true; markers(text).count()];
+        }
         // Several characters back at once, to a state the field had: an undo.
         let grew_by_one = text.chars().count() == before.text.chars().count() + 1;
         if !grew_by_one && let Some(state) = self.past.iter().rev().find(|s| s.text == text) {
             return state.old.clone();
         }
         // The same markers in the same order: nobody added or removed one.
-        if markers(&before.text)
-            .map(|m| m.1)
-            .eq(markers(text).map(|m| m.1))
-        {
+        if same_markers(&before.text, text) {
             return before.old.clone();
         }
         one_edit(before, text, cursor).unwrap_or_else(|| aligned(before, text))
     }
+}
+
+fn same_markers(a: &str, b: &str) -> bool {
+    markers(a).map(|m| m.1).eq(markers(b).map(|m| m.1))
 }
 
 /// The flags after text was only inserted or only deleted at `cursor`: typing,
@@ -143,11 +158,10 @@ fn aligned(before: &State, text: &str) -> Vec<bool> {
         let same = |a: &mut dyn Iterator<Item = char>, b: &mut dyn Iterator<Item = char>| {
             a.take(CONTEXT).zip(b).take_while(|(a, b)| a == b).count() as u64
         };
-        let split = |s: &str, at: usize| {
-            s.split_at_checked(at)
-                .map(|(a, b)| (a.to_owned(), b.to_owned()))
-        };
-        let (Some((a, b)), Some((c, d))) = (split(&before.text, at), split(text, other)) else {
+        let (Some((a, b)), Some((c, d))) = (
+            before.text.split_at_checked(at),
+            text.split_at_checked(other),
+        ) else {
             return 0;
         };
         same(&mut a.chars().rev(), &mut c.chars().rev())

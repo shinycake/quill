@@ -138,7 +138,7 @@ pub(crate) fn read_from_clipboard() -> Option<ClipboardItem> {
         }
     }
     // One that cannot be read gives way to the next.
-    while let Some(format) = preferred_image(&images, *CLIPBOARD_PNG_FORMAT) {
+    while let Some(format) = preferred_image(&images, *CLIPBOARD_PNG_FORMAT, CF_DIB.0 as u32) {
         if let Some(entry) = read_image(format) {
             entries.push(entry);
             break;
