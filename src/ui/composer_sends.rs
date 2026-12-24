@@ -343,6 +343,17 @@ impl ComposerSends {
         claim
     }
 
+    /// [`DraftClear::left_on_server`] for the slot's clear.
+    pub(super) fn note_draft_left_on_server(&mut self, slot: &SendSlot, held: bool) {
+        if let Some(clear) = self
+            .accounts
+            .get_mut(&slot.account)
+            .and_then(|account| account.draft_clears.get_mut(&slot.draft))
+        {
+            clear.left_on_server = held;
+        }
+    }
+
     /// The recording `claim` was sent as `request`: its clear waits for the
     /// ack, unless a newer send of the slot took it over meanwhile.
     pub(super) fn arm_draft_clear(

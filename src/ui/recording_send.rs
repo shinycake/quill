@@ -161,9 +161,17 @@ impl QuillApp {
     /// until its file is ready, so a text sent from the slot meanwhile
     /// keeps its own.
     fn reserve_draft_clear_for(&mut self, target: SendTarget) -> SendTarget {
+        // Asked before the send drops the local copy.
+        let left_on_server = self.session().is_some_and(|session| {
+            session
+                .draft_for(target.chat_id, target.slot.draft.topic)
+                .is_some()
+        });
         let claim = self
             .composer_sends
             .reserve_draft_clear(&target.slot, target.chat_id);
+        self.composer_sends
+            .note_draft_left_on_server(&target.slot, left_on_server);
         target.claiming(claim)
     }
 

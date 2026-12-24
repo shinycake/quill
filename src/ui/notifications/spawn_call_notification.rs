@@ -483,7 +483,11 @@ impl QuillApp {
                 continue;
             }
             if let Some(live) = self.live.as_mut() {
-                let _ = live.driver.clear_draft_after_send(chat_id, topic, true);
+                let _ = if flag.left_on_server && stored.is_none() {
+                    live.driver.clear_draft_left_by_send(chat_id, topic)
+                } else {
+                    live.driver.clear_draft_after_send(chat_id, topic, true)
+                };
             }
         }
     }
