@@ -550,11 +550,11 @@ impl Layer {
             let opacity = (painter_opacity > 0.).then(|| item_opacity / painter_opacity);
             // An effect goes around what floats over the list.
             let masks = match item.reach {
-                Reach::Row => vec![item.mask.clone()],
+                Reach::Row => vec![item.mask],
                 Reach::List => effects::uncovered(item.mask.bounds, &covered)
                     .into_iter()
                     .map(|bounds| {
-                        let mut mask = item.mask.clone();
+                        let mut mask = item.mask;
                         mask.bounds = bounds;
                         mask
                     })
@@ -764,7 +764,7 @@ impl Element for Layered {
             .then(|| window.insert_hitbox(bounds, HitboxBehavior::Normal));
         let mask = match self.reach {
             Reach::Row => None,
-            Reach::List => effects::area(),
+            Reach::List => effects::area(window),
         }
         .unwrap_or_else(|| window.content_mask());
         layer.register(self.content.clone(), bounds, mask, text, hitbox, self.reach)

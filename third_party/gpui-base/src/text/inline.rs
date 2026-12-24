@@ -2524,6 +2524,7 @@ mod row_selection_tests {
         test_fonts::{BODY, WideMonoTextSystem},
     };
     use gpui::{AvailableSpace, TestApp, size};
+    use unicode_segmentation::UnicodeSegmentation as _;
 
     /// The byte range each laid-out row holds, a row's trailing space included.
     fn rows(layout: &TextLayout) -> Vec<Range<usize>> {
@@ -2626,6 +2627,11 @@ mod row_selection_tests {
 
         let row_left = text_layout.position_for_index(0).map(|origin| origin.x);
         let mut selection: Option<Selection> = None;
+        // QUILL: a visible character's code points on one row are taken
+        // together, by their middle. (offset, end, position, width)
+        let starts: std::collections::HashSet<usize> =
+            text.grapheme_indices(true).map(|(at, _)| at).collect();
+        let mut clusters: Vec<(usize, usize, Point<Pixels>, Pixels)> = Vec::new();
         for (offset, c) in text.char_indices() {
             let Some(mut pos) = text_layout.position_for_index(offset) else {
                 continue;
@@ -2640,6 +2646,20 @@ mod row_selection_tests {
                 }
                 _ => {}
             }
+            match clusters.last_mut() {
+                Some(last)
+                    if !starts.contains(&offset)
+                        && c != '\n'
+                        && last.1 == offset
+                        && last.2.y == pos.y =>
+                {
+                    last.1 = next_offset;
+                    last.3 += char_width;
+                }
+                _ => clusters.push((offset, next_offset, pos, char_width)),
+            }
+        }
+        for (offset, next_offset, pos, char_width) in clusters {
             let selection_pos = selection_bounds.map_or(pos, |bounds| point(pos.x, bounds.top()));
             let selection_height =
                 selection_bounds.map_or(line_height, |bounds| bounds.size.height);

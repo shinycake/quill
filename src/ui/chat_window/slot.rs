@@ -64,8 +64,8 @@ impl SlotFarewell for ComposerUi {}
 /// A closed window's chat value goes through the one writer, so the acks
 /// its bar work waits on are forgotten with it.
 impl SlotFarewell for ChatUi {
-    fn farewell(app: &mut QuillApp, cx: &mut Context<QuillApp>) {
-        app.leave_chat_ui(cx);
+    fn farewell(app: &mut QuillApp, _: &mut Context<QuillApp>) {
+        app.leave_chat_ui();
     }
 }
 impl SlotFarewell for MessageUi {}
@@ -402,10 +402,10 @@ impl QuillApp {
         reads(at, &self.message_ui, &self.pickers, &self.screen.chat_ui)
             || self.windows.slots().any(|slot| {
                 // A slot is borrowed only while it is being swapped.
-                let read = slot
-                    .try_borrow()
-                    .is_ok_and(|slot| reads(at, &slot.message_ui, &slot.pickers, &slot.chat_ui));
-                read
+                matches!(
+                    slot.try_borrow(),
+                    Ok(slot) if reads(at, &slot.message_ui, &slot.pickers, &slot.chat_ui)
+                )
             })
     }
 

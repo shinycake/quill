@@ -152,7 +152,14 @@ fn answer_star_effect(session: &mut Session, apply: &impl Fn(&mut Session, Strin
     let Some(path) = std::env::var_os("QUILL_DEMO_STAR_EFFECT") else {
         return;
     };
-    let file = demo_file_json(STAR_EFFECT_FILE, &path.to_string_lossy(), true);
+    // Media shows only from the app's own folders, so the demo takes a copy.
+    quill::voice::with_capture_root(Vec::new());
+    let copy = quill::voice::capture_root().join("quill-demo-star-effect.tgs");
+    if let Err(error) = std::fs::copy(&path, &copy) {
+        eprintln!("QUILL_DEMO_STAR_EFFECT: could not copy the file: {error}");
+        return;
+    }
+    let file = demo_file_json(STAR_EFFECT_FILE, &copy.to_string_lossy(), true);
     apply(
         session,
         format!(r#"{{"@type":"updateFile","file":{file}}}"#),

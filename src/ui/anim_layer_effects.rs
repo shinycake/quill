@@ -10,7 +10,8 @@
 #![deny(clippy::indexing_slicing)]
 
 use gpui_kit::*;
-use std::cell::Cell;
+use std::cell::RefCell;
+use std::collections::HashMap;
 
 /// How far layered content may draw.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -24,16 +25,29 @@ pub(super) enum Reach {
 }
 
 thread_local! {
-    /// The message list being prepainted or painted.
-    static AREA: Cell<Option<ContentMask<Pixels>>> = const { Cell::new(None) };
+    /// Each window's message list being prepainted.
+    static AREA: RefCell<HashMap<WindowId, ContentMask<Pixels>>> =
+        RefCell::new(HashMap::new());
 }
 
-/// The message list's mask, while its rows are built inside it.
-pub(super) fn area() -> Option<ContentMask<Pixels>> {
+/// The mask of `window`'s message list, while its rows are built inside it.
+pub(super) fn area(window: &Window) -> Option<ContentMask<Pixels>> {
+    let id = window.window_handle().window_id();
     AREA.with(|area| {
-        let mask = area.take();
-        area.set(mask.clone());
-        mask
+        area.try_borrow()
+            .ok()
+            .and_then(|area| area.get(&id).copied())
+    })
+}
+
+/// Set `id`'s list mask, or take it away; returns the one it replaces.
+fn set_area(id: WindowId, mask: Option<ContentMask<Pixels>>) -> Option<ContentMask<Pixels>> {
+    AREA.with(|area| {
+        let mut area = area.try_borrow_mut().ok()?;
+        match mask {
+            Some(mask) => area.insert(id, mask),
+            None => area.remove(&id),
+        }
     })
 }
 
@@ -52,9 +66,10 @@ impl EffectArea {
     ) -> R {
         let mut mask = window.content_mask();
         mask.bounds = mask.bounds.intersect(&bounds);
-        let outer = AREA.with(|area| area.replace(Some(mask)));
+        let id = window.window_handle().window_id();
+        let outer = set_area(id, Some(mask));
         let result = f(window);
-        AREA.with(|area| area.set(outer));
+        set_area(id, outer);
         result
     }
 }
