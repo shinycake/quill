@@ -39,8 +39,9 @@ pub(crate) enum OutgoingSurface {
     Accent,
     /// A theme's fill: one color, or a gradient's stops.
     Theme(OutgoingFill),
-    /// Bubbles are off: no fill behind the message.
-    Plain,
+    /// Bubbles are off: the wallpaper's colors behind the message, with
+    /// the received controls' color as their tone.
+    Plain(OutgoingFill),
 }
 
 /// The colors of one outgoing bubble's controls.
@@ -105,11 +106,54 @@ impl BubbleInk {
         }
     }
 
+    /// The ink with bubbles off: the received controls' color where it
+    /// shows on every one of the wallpaper's `stops`, else a shade of it
+    /// that does, the disc's icon white like theirs.
+    fn on_wallpaper(stops: &[u32], received: u32) -> Self {
+        let shows = |color: u32, min: f64| {
+            stops.iter().all(|&stop| {
+                contrast(color, stop) >= min && contrast(color, over(color, WASH, stop)) >= MARK_MIN
+            })
+        };
+        let accent = if shows(received, MARK_MIN) {
+            received
+        } else {
+            let shade = stops
+                .iter()
+                .fold(received, |color, &stop| readable(color, stop, TINT_MIN));
+            let worst = |color: u32| {
+                stops
+                    .iter()
+                    .map(|&stop| contrast(color, stop))
+                    .fold(f64::MAX, f64::min)
+            };
+            if shows(shade, TINT_MIN) {
+                shade
+            } else if worst(0xffffff) >= worst(0x000000) {
+                0xffffff
+            } else {
+                0x000000
+            }
+        };
+        let on_disc = if contrast(0xffffff, accent) >= MARK_MIN {
+            0xffffff
+        } else {
+            0x000000
+        };
+        let color: Hsla = rgb(accent).into();
+        Self {
+            accent: color,
+            disc: color,
+            on_disc: rgb(on_disc).into(),
+            wash: color.opacity(WASH),
+        }
+    }
+
     /// The ink of outgoing rows on `surface`; `accent` is the accent
     /// bubble's fill.
     pub(super) fn of(surface: OutgoingSurface, accent: u32) -> Self {
         match surface {
-            OutgoingSurface::Plain => Self::frosted(),
+            OutgoingSurface::Plain(under) => Self::on_wallpaper(under.colors(), under.tone()),
             OutgoingSurface::Accent => Self::on_fill(&[accent], accent, accent),
             OutgoingSurface::Theme(fill) => Self::on_fill(fill.colors(), fill.solid(), fill.tone()),
         }
@@ -126,7 +170,7 @@ pub(super) fn lost_on(surface: OutgoingSurface, color: u32) -> bool {
             .colors()
             .iter()
             .any(|&stop| contrast(color, stop) < MARK_MIN),
-        OutgoingSurface::Accent | OutgoingSurface::Plain => false,
+        OutgoingSurface::Accent | OutgoingSurface::Plain(_) => false,
     }
 }
 
@@ -139,3 +183,7 @@ pub(super) fn over(top: u32, alpha: f32, bottom: u32) -> u32 {
     };
     (channel(16) << 16) | (channel(8) << 8) | channel(0)
 }
+
+#[cfg(test)]
+#[path = "bubble_ink_tests.rs"]
+mod tests;

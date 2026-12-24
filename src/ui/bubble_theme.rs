@@ -103,6 +103,12 @@ impl OutgoingFill {
         }
     }
 
+    /// The hue controls take on this fill (see [`Self::tone`]).
+    pub(crate) fn with_tone(mut self, rgb: u32) -> Self {
+        self.accent = Some(rgb);
+        self
+    }
+
     /// Override the bubble text color (for example, an app theme's `windowFg`).
     pub(crate) fn with_text_rgb(mut self, text_rgb: Option<u32>) -> Self {
         self.text_override = text_rgb;

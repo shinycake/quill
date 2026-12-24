@@ -2,14 +2,16 @@
 //! bubble really has, for every built-in theme and accent color and for
 //! chat themes' solid and gradient fills.
 
-use super::app::QuillApp;
-use super::bubble_ink::{MARK_MIN, over};
-use super::bubble_theme::OutgoingFill;
-use super::chat_palette::{ChatPalette, on_bubble, outgoing_ink, with_palette};
-use super::keybindings::bind_keys;
-use super::message_media::{bubble_accent, disc_colors};
-use super::screenshot_demo::ScreenshotDemo;
-use super::shell::QuillShell;
+use crate::ui::app::QuillApp;
+use crate::ui::bubble_ink::{MARK_MIN, over};
+use crate::ui::bubble_theme::OutgoingFill;
+use crate::ui::chat_palette::{
+    ChatPalette, on_bubble, outgoing_action_color, outgoing_ink, with_palette,
+};
+use crate::ui::keybindings::bind_keys;
+use crate::ui::message_media::{bubble_accent, disc_colors};
+use crate::ui::screenshot_demo::ScreenshotDemo;
+use crate::ui::shell::QuillShell;
 use gpui_kit::component::Root;
 use gpui_kit::{App, AppContext, Entity, Hsla, Rgba, TestAppContext, VisualTestContext, px, size};
 use quill::app_theme::{BuiltinTheme, ThemeId};
@@ -77,10 +79,10 @@ fn drawn(palette: Option<ChatPalette>, cx: &App) -> Drawn {
             on_disc,
             wash: outgoing_ink().wash,
             link: palette
-                .is_some()
-                .then(|| super::chat_theme::accent_info().into()),
-            tokens: if palette.is_some() {
-                use super::chat_theme::{accent, danger_soft, text_muted};
+                .is_some_and(|p| p.fills_bubbles())
+                .then(|| crate::ui::chat_theme::accent_info().into()),
+            tokens: if palette.is_some_and(|p| p.fills_bubbles()) {
+                use crate::ui::chat_theme::{accent, danger_soft, text_muted};
                 vec![
                     ("missed call arrow", on_bubble(danger_soft()).into()),
                     ("grey caption", on_bubble(text_muted()).into()),
@@ -200,7 +202,7 @@ fn controls_show_on_every_chat_theme_fill(cx: &mut TestAppContext) {
     let mut failures = Vec::new();
     cx.update(|cx| {
         for (name, dark, fill, accent) in chat_themes() {
-            super::chat_theme::set_dark_for_test(dark);
+            crate::ui::chat_theme::set_dark_for_test(dark);
             let settings = ThemeSettings {
                 accent_color: accent.unwrap_or(0x40a7e3),
                 background: None,
@@ -210,7 +212,7 @@ fn controls_show_on_every_chat_theme_fill(cx: &mut TestAppContext) {
                 }),
                 outgoing_accent_color: accent,
             };
-            let base = super::chat_theme::base_accent_hex();
+            let base = crate::ui::chat_theme::base_accent_hex();
             let palette = ChatPalette::build(Some(&settings), None, dark, base, None);
             let text = OutgoingFill::from_theme(&settings, dark).text();
             failures.extend(hidden(name, &drawn(palette, cx), text, &fill));
@@ -227,7 +229,7 @@ fn the_blue_and_incoming_bubbles_are_unchanged(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
     cx.update(|cx| {
         for dark in [false, true] {
-            super::chat_theme::set_dark_for_test(dark);
+            crate::ui::chat_theme::set_dark_for_test(dark);
             let white = gpui_kit::white();
             let ours = drawn(None, cx);
             assert_eq!(ours.accent, white);
@@ -271,4 +273,87 @@ fn layout_density_and_glass_do_not_change_the_fill(cx: &mut TestAppContext) {
         seen.dedup();
         assert_eq!(seen.len(), 1, "{seen:?}");
     });
+}
+
+/// Bubbles off: your controls sit on the wallpaper (else the window), for
+/// every built-in theme and accent, on the theme's own background and on
+/// light, mid and dark chosen ones.
+#[gpui_kit::test]
+fn controls_show_on_the_wallpaper_without_bubbles(cx: &mut TestAppContext) {
+    use gpui_kit::component::theme::ActiveTheme;
+    use quill::settings::WallpaperSource;
+    let (app, mut vcx) = new_app(cx);
+    let mut failures = Vec::new();
+    app.update_in(&mut vcx, |app, _, cx| {
+        let chosen = [None, Some(0xffffff), Some(0x6ba587), Some(0x101418)];
+        for theme in BuiltinTheme::ALL {
+            let accents = std::iter::once(None).chain(theme.accent_choices().iter().map(Some));
+            for accent in accents {
+                for wallpaper in chosen {
+                    app.appearance = quill::settings::AppearancePrefs {
+                        theme: if theme.is_dark() {
+                            quill::settings::ThemeChoice::Dark
+                        } else {
+                            quill::settings::ThemeChoice::Light
+                        },
+                        auto_night: quill::settings::AutoNight::Off,
+                        day_theme: ThemeId::Builtin(theme),
+                        night_theme: ThemeId::Builtin(theme),
+                        bubbles: false,
+                        wallpaper: wallpaper.map_or(WallpaperSource::Theme, WallpaperSource::Color),
+                        ..Default::default()
+                    };
+                    if let Some(accent) = accent {
+                        app.appearance
+                            .theme_accents
+                            .insert(theme.id().into(), *accent);
+                    }
+                    app.preferences.appearance_applied = None;
+                    app.apply_appearance(cx);
+                    let chat = app.chat_look(app.open_chat_id().map(|c| c.0), cx);
+                    let palette = app.history_palette(&chat, cx);
+                    let background = rgb_alpha(cx.theme().background).0;
+                    let stops = chat
+                        .wallpaper
+                        .as_ref()
+                        .and_then(|w| w.colors())
+                        .unwrap_or_else(|| vec![background]);
+                    if let Some(color) = wallpaper {
+                        assert_eq!(stops, [color]);
+                    }
+                    let look = app.bubble_look(cx);
+                    let ours = drawn(palette, cx);
+                    let name = format!("{theme:?} {accent:06x?} on {wallpaper:06x?}");
+                    // The message text is the theme's foreground for both
+                    // sides, whatever wallpaper is chosen: not inked here.
+                    failures.extend(
+                        hidden(&name, &ours, look.text, &stops)
+                            .into_iter()
+                            .filter(|f| wallpaper.is_none() || !f.contains(": text #")),
+                    );
+                    let action = with_palette(palette, true, outgoing_action_color);
+                    for &fill in &stops {
+                        for (mark, color) in [("play disc", ours.disc), ("replies bar", action)] {
+                            let ratio = contrast(on(color, fill), fill);
+                            if ratio < MARK_MIN {
+                                failures.push(format!("{name}: {mark} is {ratio:.2}"));
+                            }
+                        }
+                    }
+                    // Where the received color shows, yours look the same.
+                    let primary = cx.theme().primary;
+                    let received = rgb_alpha(primary).0;
+                    let reads = stops.iter().all(|&fill| {
+                        contrast(received, fill) >= MARK_MIN
+                            && contrast(received, over(received, 0.18, fill)) >= MARK_MIN
+                    });
+                    if reads {
+                        assert_eq!(rgb_alpha(ours.accent), rgb_alpha(primary), "{name}");
+                        assert_eq!(rgb_alpha(ours.disc), rgb_alpha(primary), "{name}");
+                    }
+                }
+            }
+        }
+    });
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
