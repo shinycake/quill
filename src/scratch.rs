@@ -48,6 +48,17 @@ fn register_hook() {
     });
 }
 
+/// A name part no other call in this process gives, for a temporary file.
+/// The clock alone is not one: Windows' is coarse enough for two quick pastes
+/// to read the same time, and removing one file would take the other's.
+pub fn unique_stamp() -> String {
+    let nanos = crate::clock::SystemTime::now()
+        .duration_since(crate::clock::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_nanos());
+    let seq = NEXT.fetch_add(1, Ordering::Relaxed);
+    format!("{}-{nanos}-{seq}", std::process::id())
+}
+
 /// A file on disk that its owner removes unless it is claimed. Work on a
 /// background thread returns it, so a result nobody takes (the task was
 /// dropped because the box or screen it was for went away) removes the
@@ -454,5 +465,16 @@ mod tests {
         assert_eq!(meta.permissions().mode() & 0o777, 0o700);
         assert!(target.is_dir(), "the symlink's target is left alone");
         super::remove_at_exit(path);
+    }
+}
+
+#[cfg(test)]
+mod stamp_tests {
+    #[test]
+    fn two_names_made_in_the_same_instant_differ() {
+        // The counter tells them apart whatever the clock reads.
+        let counter = |name: String| name.rsplit('-').next().map(str::to_owned);
+        let (first, second) = (super::unique_stamp(), super::unique_stamp());
+        assert_ne!(counter(first), counter(second));
     }
 }

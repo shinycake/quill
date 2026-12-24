@@ -18,7 +18,7 @@ use windows::Win32::{
 };
 use windows::core::{Owned, PCWSTR};
 
-use crate::dib::convert_dib_to_bmp;
+use crate::dib::{convert_dib_to_bmp, preferred_image};
 
 use gpui::{
     ClipboardEntry, ClipboardItem, ClipboardString, ExternalPaths, Image, ImageFormat, hash,
@@ -114,7 +114,8 @@ pub(crate) fn read_from_clipboard() -> Option<ClipboardItem> {
 
     let mut entries = Vec::new();
     let mut have_text = false;
-    let mut have_image = false;
+    // Picked once all are known, so it does not depend on their order.
+    let mut images = Vec::new();
     let mut have_files = false;
 
     let count = unsafe { CountClipboardFormats() };
@@ -127,17 +128,22 @@ pub(crate) fn read_from_clipboard() -> Option<ClipboardItem> {
                 entries.push(entry);
                 have_text = true;
             }
-        } else if !have_image && is_image_format(format) {
-            if let Some(entry) = read_image(format) {
-                entries.push(entry);
-                have_image = true;
-            }
+        } else if is_image_format(format) {
+            images.push(format);
         } else if !have_files && format == CF_HDROP.0 as u32 {
             if let Some(entry) = read_files() {
                 entries.push(entry);
                 have_files = true;
             }
         }
+    }
+    // One that cannot be read gives way to the next.
+    while let Some(format) = preferred_image(&images, *CLIPBOARD_PNG_FORMAT) {
+        if let Some(entry) = read_image(format) {
+            entries.push(entry);
+            break;
+        }
+        images.retain(|&other| other != format);
     }
 
     if entries.is_empty() {

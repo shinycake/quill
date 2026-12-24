@@ -45,7 +45,65 @@ pub(crate) fn convert_dib_to_bmp(dib: &[u8]) -> Option<Vec<u8>> {
     bmp.extend_from_slice(&[0u8; 4]); // reserved
     bmp.extend_from_slice(&pixel_offset.to_le_bytes());
     bmp.extend_from_slice(dib);
+
+    // A header that names an alpha mask (V4, V5, or BI_ALPHABITFIELDS) is
+    // taken at its word by decoders.
+    let names_alpha = match compression {
+        BI_BITFIELDS => header_size >= 56,
+        BI_ALPHABITFIELDS => true,
+        _ => false,
+    };
+    if bit_count == 32 && names_alpha {
+        opaque_if_alpha_is_nowhere(&mut bmp, pixel_offset);
+    }
     Some(bmp)
+}
+
+/// Many programs leave every alpha byte of an opaque picture at 0, which a
+/// decoder shows as nothing at all. Such a bitmap is made opaque; one with
+/// any alpha keeps it. Chromium does the like for `CF_DIB`
+/// (`ui/base/clipboard/clipboard_win.cc`, `BitmapHasInvalidPremultipliedColors`
+/// and `MakeBitmapOpaque`): a colour above its alpha means the alpha is noise.
+fn opaque_if_alpha_is_nowhere(bmp: &mut [u8], pixel_offset: u32) {
+    let read = |at: usize| -> Option<u32> {
+        Some(u32::from_le_bytes(bmp.get(at..at + 4)?.try_into().ok()?))
+    };
+    // The alpha mask is at byte 52 of the header, 14 into the file.
+    let pixels = || -> Option<(u32, std::ops::Range<usize>)> {
+        let mask = read(14 + 52).filter(|&mask| mask != 0)?;
+        let width = u64::from(read(14 + 4)?.cast_signed().unsigned_abs());
+        let height = u64::from(read(14 + 8)?.cast_signed().unsigned_abs());
+        let length = usize::try_from(width.checked_mul(height)?.checked_mul(4)?).ok()?;
+        let from = usize::try_from(pixel_offset).ok()?;
+        Some((mask, from..from.checked_add(length)?))
+    };
+    let Some((mask, range)) = pixels() else {
+        return;
+    };
+    let Some(pixels) = bmp.get_mut(range) else {
+        return;
+    };
+    let alpha = mask.to_le_bytes();
+    let clear = |pixel: &[u8]| pixel.iter().zip(alpha).all(|(byte, mask)| byte & mask == 0);
+    if !pixels.chunks_exact(4).all(clear) {
+        return;
+    }
+    for pixel in pixels.chunks_exact_mut(4) {
+        for (byte, mask) in pixel.iter_mut().zip(alpha) {
+            *byte |= mask;
+        }
+    }
+}
+
+/// Which of the clipboard's picture formats to read: the registered "PNG"
+/// when it is offered, since its transparency is never in doubt, else the
+/// first.
+pub(crate) fn preferred_image(offered: &[u32], png: u32) -> Option<u32> {
+    offered
+        .iter()
+        .copied()
+        .find(|&format| format == png)
+        .or_else(|| offered.first().copied())
 }
 
 /// Whether the red, green and blue masks of a V4 or V5 header are written

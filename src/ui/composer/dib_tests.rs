@@ -164,3 +164,71 @@ fn a_header_under_forty_bytes_is_refused() {
     bytes[0..4].copy_from_slice(&12_u32.to_le_bytes());
     assert_eq!(dib::convert_dib_to_bmp(&bytes), None);
 }
+
+/// `dib` with `alpha` in the fourth byte of every pixel.
+fn with_alpha(header: u32, compression: u32, alpha: [u8; 6]) -> Vec<u8> {
+    let mut bytes = dib(header, 32, compression, false);
+    let pixels = bytes.len() - 24;
+    for (pixel, value) in alpha.into_iter().enumerate() {
+        if let Some(byte) = bytes.get_mut(pixels + pixel * 4 + 3) {
+            *byte = value;
+        }
+    }
+    bytes
+}
+
+fn rgba(bytes: &[u8]) -> Vec<[u8; 4]> {
+    let bmp = dib::convert_dib_to_bmp(bytes).expect("a BMP");
+    image::load_from_memory_with_format(&bmp, image::ImageFormat::Bmp)
+        .expect("decodes")
+        .to_rgba8()
+        .pixels()
+        .map(|pixel| pixel.0)
+        .collect()
+}
+
+const HEADERS: [(u32, u32); 6] = [
+    (40, BI_RGB),
+    (40, BI_BITFIELDS),
+    (108, BI_RGB),
+    (108, BI_BITFIELDS),
+    (124, BI_RGB),
+    (124, BI_BITFIELDS),
+];
+
+/// Many programs write 0 in every alpha byte and mean an opaque picture.
+#[test]
+fn a_bitmap_with_no_alpha_anywhere_is_opaque() {
+    for (header, compression) in HEADERS {
+        let decoded = rgba(&with_alpha(header, compression, [0; 6]));
+        assert!(
+            decoded.iter().all(|pixel| pixel[3] == 255),
+            "{header} {compression}: {decoded:?}"
+        );
+        let colors: Vec<[u8; 3]> = decoded.iter().map(|p| [p[0], p[1], p[2]]).collect();
+        assert_eq!(colors, PIXELS.concat(), "{header} {compression}");
+    }
+}
+
+/// Where the header names an alpha mask, real transparency stays.
+#[test]
+fn real_transparency_is_kept() {
+    let alpha = [255, 0, 128, 255, 0, 64];
+    for header in [108, 124] {
+        {
+            let compression = BI_BITFIELDS;
+            let decoded = rgba(&with_alpha(header, compression, alpha));
+            let kept: Vec<u8> = decoded.iter().map(|pixel| pixel[3]).collect();
+            // Rows are stored bottom up.
+            assert_eq!(kept, [255, 0, 64, 255, 0, 128], "{header} {compression}");
+        }
+    }
+}
+
+#[test]
+fn png_wins_over_a_bitmap_offered_before_it() {
+    let (dib_format, png) = (8, 49_300);
+    assert_eq!(dib::preferred_image(&[dib_format, png], png), Some(png));
+    assert_eq!(dib::preferred_image(&[dib_format], png), Some(dib_format));
+    assert_eq!(dib::preferred_image(&[], png), None);
+}
