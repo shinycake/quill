@@ -598,7 +598,7 @@ fn selection_range_for_run(
 }
 
 /// QUILL: `range` grown to the grapheme cluster boundaries around it.
-fn whole_graphemes(text: &str, range: Range<usize>) -> Range<usize> {
+pub(crate) fn whole_graphemes(text: &str, range: Range<usize>) -> Range<usize> {
     let boundary = |at: usize| {
         GraphemeCursor::new(at, text.len(), true)
             .is_boundary(text, 0)

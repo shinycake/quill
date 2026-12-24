@@ -38,7 +38,9 @@ use crate::{
     text::selection::word_range_at,
     text::state::LineSpan,
     text::text_view::{LinkClickHandlerFn, handle_link_click},
-    text_selection::{SelectionLayout, project_selection_lines, rows_extent_for_lines},
+    text_selection::{
+        SelectionLayout, project_selection_lines, rows_extent_for_lines, whole_graphemes,
+    },
 };
 
 /// The style applied to one range of inline text.
@@ -2231,7 +2233,8 @@ fn project_selection(
                 selection_end,
             )
         })
-        .map(Selection::from)
+        // QUILL: a row can wrap inside a visible character.
+        .map(|range| Selection::from(whole_graphemes(text, range)))
 }
 
 /// Check if a `pos` is within a `bounds`, considering multi-line selections.
@@ -2678,6 +2681,47 @@ mod row_selection_tests {
         selection
     }
 
+    /// QUILL: a row that wraps inside a visible character selects all of
+    /// it or none, as a `TextView` has no later step to grow the range.
+    #[test]
+    fn a_wrapped_character_is_never_half_selected() {
+        let mut app = TestApp::with_text_system(Arc::new(WideMonoTextSystem));
+        in_prepaint(&mut app, |window, cx| {
+            let text = "ab 👨\u{200d}👩\u{200d}👧\u{200d}👦 cd";
+            let styled = StyledText::new(SharedString::from(text));
+            let layout = styled.layout().clone();
+            let mut element = gpui::IntoElement::into_any_element(styled);
+            let width = AvailableSpace::Definite(px(40.));
+            element.layout_as_root(size(width, AvailableSpace::MinContent), window, cx);
+            element.prepaint_at(point(px(0.), px(0.)), window, cx);
+            let line_height = layout.line_height();
+            let boundaries = text
+                .grapheme_indices(true)
+                .map(|(at, _)| at)
+                .chain([text.len()])
+                .collect::<Vec<_>>();
+            let points = (0..rows(&layout).len())
+                .flat_map(|row| {
+                    let y = line_height * (row as f32 + 0.5);
+                    (0..=10).map(move |x| point(px(x as f32 * 4.), y))
+                })
+                .collect::<Vec<_>>();
+            for &start in &points {
+                for &end in &points {
+                    let Some(range) = project_selection(text, &layout, None, start, end) else {
+                        continue;
+                    };
+                    assert!(
+                        boundaries.contains(&range.start) && boundaries.contains(&range.end),
+                        "{}..{} from {start:?} to {end:?}",
+                        range.start,
+                        range.end
+                    );
+                }
+            }
+        });
+    }
+
     #[test]
     fn row_projection_matches_the_character_walk() {
         let mut app = TestApp::with_text_system(Arc::new(WideMonoTextSystem));
@@ -2779,6 +2823,11 @@ mod row_selection_tests {
                                 start,
                                 end,
                             );
+                            // QUILL: the walk takes a row's part of a
+                            // wrapped character; a projection takes it all.
+                            let expected = expected.map(|walked| {
+                                whole_graphemes(text, walked.start..walked.end).into()
+                            });
                             let actual_layout =
                                 project_selection(text, &layout, selection_bounds, start, end);
                             let actual_painted =

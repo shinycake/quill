@@ -483,4 +483,6 @@ same for skin tones, joined emoji, keycaps and combining marks).
 boundaries, so the highlight and the copied text are the same whole characters.
 In the input field, the offset under the pointer and the one an up or down move
 lands on go down to a cluster boundary too (`grapheme_floor`); arrows,
-Backspace and Delete already stepped by clusters.
+Backspace and Delete already stepped by clusters. `TextView`'s own projection
+(`src/text/inline.rs`) grows its range the same way, for a row that wraps
+inside a character.
