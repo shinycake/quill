@@ -119,8 +119,9 @@ pub(super) type BuildFn = Rc<dyn Fn(bool) -> Option<AnyElement>>;
 /// What a layered item draws.
 #[derive(Clone)]
 pub(super) enum Content {
-    /// An animated sticker or custom emoji.
-    Frames(StickerView),
+    /// An animated sticker or custom emoji, and the still shown until it
+    /// has a frame.
+    Frames(StickerView, Option<std::sync::Arc<RenderImage>>),
     /// Clock-driven drawing (spoiler specks, typing dots) at `fps`.
     Paint { paint: PaintFn, fps: u32 },
     /// Clock-driven drawing whose frame rate drops to `0` once settled.
@@ -137,7 +138,7 @@ pub(super) enum Content {
 impl Content {
     fn fps(&self) -> u32 {
         match self {
-            Content::Frames(view) => view.fps(),
+            Content::Frames(view, _) => view.fps(),
             Content::Paint { fps, .. } | Content::Tile { fps, .. } => *fps,
             Content::DrivenPaint { fps, .. } => fps(),
             Content::Mirror { .. } => 0,
@@ -146,7 +147,7 @@ impl Content {
 
     fn changes_in(&self, draw: TickDraw) -> bool {
         match self {
-            Content::Frames(view) => view.changes_in(draw),
+            Content::Frames(view, _) => view.changes_in(draw),
             Content::Paint { .. } | Content::Tile { .. } => true,
             Content::DrivenPaint { fps, .. } => fps() > 0,
             Content::Mirror { .. } => false,
@@ -161,7 +162,7 @@ impl Content {
     /// layer draws it). Tiles and mirrors are the row's own children.
     fn paint_inline(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: Option<&App>) {
         match self {
-            Content::Frames(view) => view.paint(bounds, window),
+            Content::Frames(view, rest) => paint_frames(view, rest.as_ref(), bounds, window),
             Content::Paint { paint, .. } => paint(bounds, window),
             Content::DrivenPaint { paint, .. } => {
                 if let Some(cx) = cx {
@@ -562,7 +563,9 @@ impl Layer {
             for mask in masks {
                 window.with_element_opacity(opacity, |window| {
                     window.with_content_mask(Some(mask), |window| match &item.content {
-                        Content::Frames(view) => view.paint(item.bounds, window),
+                        Content::Frames(view, rest) => {
+                            paint_frames(view, rest.as_ref(), item.bounds, window)
+                        }
                         Content::Paint { paint, .. } => paint(item.bounds, window),
                         Content::DrivenPaint { paint, .. } => paint(item.bounds, window, cx),
                         Content::Tile { .. } | Content::Mirror { .. } => {
@@ -592,7 +595,25 @@ pub(super) struct Layered {
 
 /// An animated sticker or custom emoji, sized by its style.
 pub(super) fn frames(view: StickerView) -> Layered {
-    Layered::new(Content::Frames(view), None)
+    Layered::new(Content::Frames(view, None), None)
+}
+
+/// [`frames`] showing `rest` until the clip has a frame to show.
+pub(super) fn frames_over(view: StickerView, rest: Option<std::sync::Arc<RenderImage>>) -> Layered {
+    Layered::new(Content::Frames(view, rest), None)
+}
+
+fn paint_frames(
+    view: &StickerView,
+    rest: Option<&std::sync::Arc<RenderImage>>,
+    bounds: Bounds<Pixels>,
+    window: &mut Window,
+) {
+    if !view.paint(bounds, window)
+        && let Some(rest) = rest
+    {
+        let _ = window.paint_image(bounds, bounds, Corners::default(), rest.clone(), 0, false);
+    }
 }
 
 /// Clock-driven drawing at `fps`, sized by its style.
