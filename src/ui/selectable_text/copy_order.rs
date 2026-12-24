@@ -23,6 +23,11 @@ pub(in crate::ui) const CARD_PIECE: u64 = 1_500;
 pub(in crate::ui) const CARD_PIECES: u64 = 4;
 pub(in crate::ui) const FACT_CHECK_PIECE: u64 = 1_800;
 
+/// Whether the text at `order` belongs to a fact check.
+pub(in crate::ui) fn is_fact_check(order: u64) -> bool {
+    order % (1 << ORDER_BITS) >= FACT_CHECK_PIECE * 2
+}
+
 /// The line breaks a copy of one piece of a message takes. The parts of a
 /// selection are joined with a break, so a piece gives up its own where a
 /// quote or code block follows or precedes it.

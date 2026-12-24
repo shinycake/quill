@@ -4,6 +4,7 @@
 use super::reaction_chip_tests::{bounds, frames, only, open, settle};
 use crate::ui::app::QuillApp;
 use crate::ui::selectable_text::selected_message_text;
+use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
     Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, point, px,
 };
@@ -136,4 +137,74 @@ fn a_click_on_a_card_opens_its_link_and_a_drag_does_not(cx: &mut TestAppContext)
     vcx.simulate_click(from, Modifiers::none());
     frames(&mut vcx);
     assert_eq!(os_launch_attempts(), before + 1, "a click did not");
+}
+
+const SAME: &str = "Rust is out";
+
+/// The message and its card's title read the same.
+fn same_words(above: bool) -> MessageContent {
+    let mut content = preview(above);
+    if let MessageContent::Text(text) = &mut content {
+        text.text = SAME.into();
+        if let Some(card) = &mut text.link_preview {
+            card.title = SAME.into();
+        }
+    }
+    content
+}
+
+/// Selects all of `name`, opens the menu there and picks Reply: what the
+/// menu would copy, and what the reply quotes.
+fn reply_over(
+    app: &Entity<QuillApp>,
+    vcx: &mut VisualTestContext,
+    name: &'static str,
+) -> (Option<String>, Option<String>) {
+    let from = start_of(vcx, name);
+    let to = end_of(vcx, name);
+    assert_eq!(drag(vcx, from, to).as_deref(), Some(SAME), "{name}");
+    let at = bounds(vcx, name).expect(name).center();
+    vcx.simulate_mouse_down(at, MouseButton::Right, Modifiers::none());
+    vcx.simulate_mouse_up(at, MouseButton::Right, Modifiers::none());
+    settle(app, vcx);
+    let copies = app.read_with(vcx, |app, _| app.message_ui.menu.selection_text());
+    vcx.update(|window, cx| window.click("menu-reply", cx));
+    settle(app, vcx);
+    let quote = app.read_with(vcx, |app, _| {
+        let reply = app.chat_ui.reply().expect("replying");
+        reply.quote.as_ref().map(|quote| quote.text.clone())
+    });
+    (copies, quote)
+}
+
+fn quote_over(content: MessageContent, check: &str, name: &'static str, cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    show(&app, &mut vcx, content, check);
+    let (copies, quote) = reply_over(&app, &mut vcx, name);
+    assert_eq!(copies.as_deref(), Some(SAME), "Copy Selected Text stays");
+    assert_eq!(quote, None, "quoted the message's line for {name}");
+}
+
+#[gpui_kit::test]
+fn reply_over_a_card_below_quotes_nothing(cx: &mut TestAppContext) {
+    quote_over(same_words(false), "", "link-preview-text-9603-1", cx);
+}
+
+#[gpui_kit::test]
+fn reply_over_a_card_above_quotes_nothing(cx: &mut TestAppContext) {
+    quote_over(same_words(true), "", "link-preview-text-9603-1", cx);
+}
+
+#[gpui_kit::test]
+fn reply_over_a_fact_check_quotes_nothing(cx: &mut TestAppContext) {
+    let text = MessageContent::Text(TextContent::plain(SAME));
+    quote_over(text, SAME, "fact-check-text-9603", cx);
+}
+
+#[gpui_kit::test]
+fn reply_over_the_messages_own_text_quotes_it(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    show(&app, &mut vcx, same_words(false), "");
+    let (_, quote) = reply_over(&app, &mut vcx, "msg-par-9603-0-0");
+    assert_eq!(quote.as_deref(), Some(SAME));
 }

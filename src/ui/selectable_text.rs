@@ -29,7 +29,9 @@ pub(super) use selection_start::selected_occurrence;
 
 mod copy_order;
 use copy_order::ORDER_BITS;
-pub(super) use copy_order::{CARD_PIECE, CARD_PIECES, CopyBreaks, FACT_CHECK_PIECE, message_order};
+pub(super) use copy_order::{
+    CARD_PIECE, CARD_PIECES, CopyBreaks, FACT_CHECK_PIECE, is_fact_check, message_order,
+};
 
 /// Called with the index of the clicked range.
 type ClickHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
@@ -90,6 +92,8 @@ pub(super) struct SelectableRichText {
     click_ranges: Vec<Range<usize>>,
     on_click: Option<ClickHandler>,
     on_secondary_press: Option<PressHandler>,
+    /// Shown with the message but not part of its text.
+    beside_message: bool,
     on_hover: Option<HoverHandler>,
     /// Per click range: underline it while the pointer is over it.
     underline_on_hover: Vec<bool>,
@@ -162,6 +166,7 @@ impl SelectableRichText {
             click_ranges: Vec::new(),
             on_click: None,
             on_secondary_press: None,
+            beside_message: false,
             on_hover: None,
             underline_on_hover: Vec::new(),
             underline_color: gpui_kit::hsla(0., 0., 0., 0.),
@@ -288,6 +293,13 @@ impl SelectableRichText {
         handler: impl Fn(Option<(usize, Point<Pixels>)>, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_hover = Some(Rc::new(handler));
+        self
+    }
+
+    /// The text is shown with its message without being part of the
+    /// message's own text, so Quote & Reply is not offered over it.
+    pub(super) fn beside_message_text(mut self) -> Self {
+        self.beside_message = true;
         self
     }
 
@@ -658,12 +670,17 @@ impl Element for SelectableRichText {
                 .flatten()
                 .any(|range| !range.is_empty());
         let message = self.message;
+        let beside = self.beside_message;
         with_selected(window, cx, |selected| match message {
             Some(message) if held => {
                 selected.messages.insert(order, message);
+                if beside {
+                    selected.beside.insert(order);
+                }
             }
             _ => {
                 selected.messages.remove(&order);
+                selected.beside.remove(&order);
             }
         });
         let before = (!foreign)
@@ -929,6 +946,18 @@ pub(super) fn selected_message_text(
         return None;
     }
     Some((message, text.to_string()))
+}
+
+/// Whether the window's selection lies wholly in the own text of the message
+/// that starts at `order`'s key, so a quote of it can point there (tdesktop
+/// `FindSelectedQuote` makes none for a selection reaching past the text).
+pub(super) fn selection_is_quotable(window: &mut Window, cx: &mut App, message: u64) -> bool {
+    with_selected(window, cx, |selected| {
+        !selected
+            .beside
+            .iter()
+            .any(|order| order >> ORDER_BITS == message)
+    })
 }
 
 /// Marks the scrolling region that selectable message text lives in, so a

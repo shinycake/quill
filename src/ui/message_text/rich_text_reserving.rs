@@ -388,6 +388,10 @@ pub(super) fn inline_paragraph(
     // Messages read top to bottom by id; paragraphs within one in order.
     .document_order(order)
     .copy_breaks(breaks)
+    .when(
+        super::super::selectable_text::is_fact_check(order),
+        |this| this.beside_message_text(),
+    )
     .on_click(click_ranges, move |ix, _, cx| {
         let Some(action) = actions.get(ix).cloned() else {
             return;
@@ -582,7 +586,8 @@ fn card_text(msg_key: (i64, u64), part: u64, above: bool, text: String) -> AnyEl
     .bidi(Vec::new(), Vec::new())
     .selection_color(accent().opacity(0.35).into())
     .message(msg_key)
-    .document_order(message_order(msg_key.1, piece, false));
+    .document_order(message_order(msg_key.1, piece, false))
+    .beside_message_text();
     div()
         .debug_selector(move || format!("link-preview-text-{}-{part}", msg_key.1))
         .min_w_0()
