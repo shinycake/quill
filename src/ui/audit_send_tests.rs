@@ -1,6 +1,7 @@
 //! Whole sending tasks, through the real window over a live driver whose
 //! `tdjson` only records: what is typed, sent, left and come back to.
 //! Needs the `demo-capture` feature.
+#![cfg(all(test, feature = "demo-capture"))]
 
 use crate::ui::app::{PaneMode, QuillApp};
 use crate::ui::scheduled::ScheduleTarget;

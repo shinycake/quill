@@ -1,5 +1,6 @@
 //! Whole tasks around the message menu, the selection bar and their keys
 //! (issue #1689).
+#![cfg(all(test, feature = "demo-capture"))]
 use super::audit_pickers_tests::{GROUP, Live, field, frames, typed};
 use gpui_kit::TestAppContext;
 use quill::ids::MessageId;

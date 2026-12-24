@@ -1,7 +1,7 @@
 //! Whole tasks around the pickers, autocomplete, bot keyboards and voice
 //! recording (issue #1689). Two rigs: the `ready-chats` demo, and the same
 //! window over a live driver whose `tdjson` only records.
-#![cfg(feature = "demo-capture")]
+#![cfg(all(test, feature = "demo-capture"))]
 #![allow(clippy::unwrap_used, reason = "test code")]
 
 use crate::ui::app::QuillApp;
