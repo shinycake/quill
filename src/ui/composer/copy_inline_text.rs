@@ -103,6 +103,8 @@ impl QuillApp {
                     }
                 }
                 edit.media_edit.replacement = Some(replacement);
+                // A Save that waited was for the file this one takes over.
+                self.chat_ui.stop_waiting_to_save();
                 self.probe_edit_replacement(cx);
             }
             Err(note) => self.set_note(StatusNote::error(note)),
@@ -342,11 +344,14 @@ impl QuillApp {
             .as_ref()
             .filter(|rep| rep.probe.is_pending())
         {
-            let note = if replacement.kind == quill::composer::EditMediaKind::Video {
-                keys::Q_CHAT_PREPARING_THE_VIDEO
-            } else {
-                self.chat_ui.wait_to_save();
-                keys::Q_CHAT_SAVING_EDIT
+            let note = match &replacement.probe {
+                quill::composer::ReplacementProbe::Probing { job }
+                    if replacement.kind != quill::composer::EditMediaKind::Video =>
+                {
+                    self.chat_ui.wait_to_save(job.clone());
+                    keys::Q_CHAT_SAVING_EDIT
+                }
+                _ => keys::Q_CHAT_PREPARING_THE_VIDEO,
             };
             self.set_note(StatusNote::silent(tr(note)));
             cx.notify();
@@ -419,14 +424,22 @@ impl QuillApp {
     /// comes back), or returns to editing when the answer is an error. Runs
     /// for each window with its own `ChatUi` in place.
     pub(in crate::ui) fn settle_edit_send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.chat_ui.waiting_to_save() {
-            let reading = self
+        if let Some(read) = self.chat_ui.save_waits_for() {
+            use quill::composer::ReplacementProbe;
+            let probe = self
                 .chat_ui
                 .pending_edit()
                 .and_then(|edit| edit.media_edit.replacement.as_ref())
-                .is_some_and(|rep| rep.probe.is_pending());
-            if !reading {
-                self.chat_ui.stop_waiting_to_save();
+                .map(|rep| &rep.probe);
+            if probe.is_some_and(|probe| probe.waits_for(read)) {
+                return;
+            }
+            let landed = matches!(
+                probe,
+                Some(ReplacementProbe::Picture { read: found, .. }) if found == read
+            );
+            self.chat_ui.stop_waiting_to_save();
+            if landed {
                 self.submit_edit(window, cx);
             }
             return;

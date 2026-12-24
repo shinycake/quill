@@ -1,7 +1,8 @@
 //! Failed requests for history, sending, editing, reactions, polls, translation and message menus.
 use crate::state::*;
 
-use crate::state::session_apply::MESSAGE_NOT_MODIFIED;
+/// TDLib's answer to an edit that changes nothing.
+const MESSAGE_NOT_MODIFIED: &str = "MESSAGE_NOT_MODIFIED";
 
 impl Session {
     /// Reacts to a failed messages request; called by
@@ -204,15 +205,19 @@ impl Session {
                 }
             }
             // Said here too, so a save whose edit bar is closed still
-            // reports. Nothing changed is not a failure.
-            Some(RequestPurpose::EditMessage)
-                if err.server_type.as_deref() != Some(MESSAGE_NOT_MODIFIED) =>
-            {
-                self.messages.message_action_note.push(format!(
-                    "{}: {}",
-                    crate::lang::tr(crate::lang::keys::Q_CHAT_COULD_NOT_EDIT_MESSAGE),
-                    error_reason(err)
-                ));
+            // reports. An edit that changed nothing has what it asked for.
+            Some(RequestPurpose::EditMessage) => {
+                if err.server_type.as_deref() == Some(MESSAGE_NOT_MODIFIED) {
+                    if let Some(p) = pending {
+                        self.acks.count_as_done(p.id);
+                    }
+                } else {
+                    self.messages.message_action_note.push(format!(
+                        "{}: {}",
+                        crate::lang::tr(crate::lang::keys::Q_CHAT_COULD_NOT_EDIT_MESSAGE),
+                        error_reason(err)
+                    ));
+                }
             }
             Some(RequestPurpose::SetChatMessageSender) => {
                 self.messages.message_action_note.push(format!(

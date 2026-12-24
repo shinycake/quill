@@ -219,14 +219,33 @@ impl QuillApp {
         field_doc(state).to_markup()
     }
 
-    /// The composer's content as an edit sends it: the text as shown, with
-    /// its formatting and nothing read as markup.
+    /// The composer's content as an edit sends it: the text as shown with
+    /// its formatting, and the markdown typed since the edit started. The
+    /// message's own markers stay text.
     pub(super) fn composer_formatted(&self, cx: &App) -> FormattedText {
         let state = self.composer.read(cx);
         if self.chat_ui.rich.editor_open() {
             return FormattedText::from(state.value().as_ref()).trimmed();
         }
-        field_doc(state).to_formatted()
+        let field = field_doc(state).to_formatted();
+        let original = self
+            .chat_ui
+            .pending_edit()
+            .zip(self.session())
+            .and_then(|(edit, session)| session.edit_target_text(edit));
+        match original {
+            Some(original) => quill::composer::apply_typed_markdown(&original, &field),
+            None => field,
+        }
+    }
+
+    /// The text link previews are chosen from: of an edit, what it will
+    /// send.
+    pub(super) fn composer_link_text(&self, cx: &App) -> String {
+        if self.chat_ui.is_editing() {
+            return self.composer_formatted(cx).text;
+        }
+        self.composer.read(cx).value().to_string()
     }
 
     /// Load a message's text and formatting into the composer.

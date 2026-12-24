@@ -889,6 +889,7 @@ fn a_refused_send_during_an_edit_returns_with_the_stashed_draft(cx: &mut TestApp
             caption_above: false,
             media_edit: Default::default(),
             link_preview: Default::default(),
+            own_preview_url: String::new(),
         };
         app.chat_ui.enter_edit(edit, String::new(), None);
         app.chat_ui.sent_text = SentText::Sent {

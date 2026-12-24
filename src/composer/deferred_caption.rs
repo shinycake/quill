@@ -104,6 +104,7 @@ mod tests {
             text: "hi".into(),
             entities: Vec::new(),
             link_preview: None,
+            link_preview_options: None,
             animated: None,
         });
         assert!(ComposerEdit::from_pending_media(ChatId(1), MessageId(2), &text).is_none());

@@ -32,6 +32,9 @@ pub struct ComposerEdit {
     /// B5: link-preview choices for `editMessageText` (tdesktop's
     /// "Link Preview Settings"); ignored for caption edits.
     pub link_preview: LinkPreviewChoice,
+    /// The link the message's preview was asked for; kept on save while
+    /// `link_preview.own_link` says no other was picked.
+    pub own_preview_url: String,
 }
 
 impl ComposerEdit {
@@ -114,8 +117,11 @@ pub enum ReplacementProbe {
     },
     Ready(crate::video::VideoProbe),
     /// A picture that was read: the file that goes out, itself or the copy
-    /// made for Telegram.
-    Picture(PathBuf),
+    /// made for Telegram, and the read that found it.
+    Picture {
+        file: PathBuf,
+        read: super::RenderToken,
+    },
 }
 
 impl ReplacementProbe {
@@ -164,7 +170,7 @@ impl EditMediaReplacement {
     /// picture.
     pub fn sent_file(&self) -> &Path {
         match &self.probe {
-            ReplacementProbe::Picture(file) if self.kind == EditMediaKind::Photo => file,
+            ReplacementProbe::Picture { file, .. } if self.kind == EditMediaKind::Photo => file,
             _ => &self.path,
         }
     }
@@ -260,12 +266,43 @@ pub struct LinkPreviewChoice {
     pub above_text: bool,
     pub media: PreviewMediaSize,
     pub link_index: usize,
+    /// An edit keeps the message's own link until another is picked.
+    pub own_link: bool,
 }
 
 impl LinkPreviewChoice {
     /// True when the choice is the default (send `link_preview_options: null`).
     pub fn is_default(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// The choice a sent text message was made with.
+    fn of_message(text: &crate::telegram::envelope::TextContent) -> Self {
+        let Some(options) = text.link_preview_options.as_deref() else {
+            return Self {
+                above_text: text
+                    .link_preview
+                    .as_ref()
+                    .is_some_and(|preview| preview.show_above_text),
+                ..Self::default()
+            };
+        };
+        Self {
+            disabled: options.is_disabled,
+            above_text: options.show_above_text,
+            media: if options.force_small_media {
+                PreviewMediaSize::ForceSmall
+            } else if options.force_large_media {
+                PreviewMediaSize::ForceLarge
+            } else {
+                PreviewMediaSize::Auto
+            },
+            link_index: find_urls(&text.text)
+                .iter()
+                .position(|url| *url == options.url)
+                .unwrap_or(0),
+            own_link: !options.url.is_empty(),
+        }
     }
 
     /// The URL the options pin, clamped to the links present.
@@ -485,14 +522,16 @@ impl ComposerEdit {
             },
             link_preview: match content {
                 // tdesktop seeds the draft with the message's own preview.
-                MessageContent::Text(text) => LinkPreviewChoice {
-                    above_text: text
-                        .link_preview
-                        .as_ref()
-                        .is_some_and(|preview| preview.show_above_text),
-                    ..LinkPreviewChoice::default()
-                },
+                MessageContent::Text(text) => LinkPreviewChoice::of_message(text),
                 _ => LinkPreviewChoice::default(),
+            },
+            own_preview_url: match content {
+                MessageContent::Text(text) => text
+                    .link_preview_options
+                    .as_ref()
+                    .map(|options| options.url.clone())
+                    .unwrap_or_default(),
+                _ => String::new(),
             },
             // MED4: preserve the message's caption position on edit
             // (`editMessageCaption.show_caption_above_media`,
@@ -564,6 +603,7 @@ mod tests {
                 ..MediaEdit::default()
             },
             link_preview: LinkPreviewChoice::default(),
+            own_preview_url: String::new(),
         }
     }
 

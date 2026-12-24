@@ -90,7 +90,8 @@ impl QuillApp {
             .and_then(|session| session.edit_target_text(edit))
             .map(|formatted| formatted.text)
             .unwrap_or_default();
-        let saving = self.chat_ui.edit_sending().is_some() || self.chat_ui.waiting_to_save();
+        let saving =
+            self.chat_ui.edit_sending().is_some() || self.chat_ui.save_waits_for().is_some();
         let kind = match edit.kind {
             _ if saving => tr(keys::Q_CHAT_SAVING_EDIT),
             quill::composer::ComposerEditKind::Text => tr(keys::Q_CHAT_EDITING_MESSAGE),
@@ -155,7 +156,7 @@ impl QuillApp {
         if self.live.is_none() {
             return;
         }
-        let text = self.composer.read(cx).value().to_string();
+        let text = self.composer_link_text(cx);
         // No URL: nothing to fetch. The chip reads the preview of its own
         // composer's URL, so another window's stays.
         let Some(url) = self.chosen_preview_url(&text) else {
@@ -196,7 +197,7 @@ impl QuillApp {
                 this.composer_ui.preview_timer = None;
                 // Re-check the URL survived the quiet window; a newer
                 // keystroke schedules its own timer.
-                let text = this.composer.read(cx).value().to_string();
+                let text = this.composer_link_text(cx);
                 if this.chosen_preview_url(&text).as_deref() != Some(url.as_str()) {
                     return;
                 }
@@ -323,6 +324,7 @@ impl QuillApp {
                         .on_click(move |_, _, cx| {
                             apply(&owner, cx, None, |c| {
                                 c.link_index = index;
+                                c.own_link = false;
                                 c.disabled = false;
                             });
                         }),
@@ -406,7 +408,7 @@ impl QuillApp {
         if !self.pending_attachments().is_empty() || (self.chat_ui.is_editing() && !editing_text) {
             return None;
         }
-        let text = self.composer.read(cx).value();
+        let text = self.composer_link_text(cx);
         let urls = find_urls(&text);
         let first = self.chosen_of(&urls)?;
         let choice = self.preview_choice();
@@ -657,7 +659,12 @@ impl QuillApp {
             .chat_ui
             .pending_edit()
             .is_some_and(|edit| edit.caption_above);
-        let text_len = self.composer.read(cx).value().chars().count();
+        // An edit is counted as it will be sent, without its new markers.
+        let text_len = if editing_caption {
+            self.composer_formatted(cx).text.chars().count()
+        } else {
+            self.composer.read(cx).value().chars().count()
+        };
         let limit = self
             .live
             .as_ref()

@@ -117,6 +117,7 @@ impl PendingSend {
             above_text: false,
             media: PreviewMediaSize::Auto,
             link_index: 0,
+            own_link: false,
         },
         send: TraySend::Idle,
     };

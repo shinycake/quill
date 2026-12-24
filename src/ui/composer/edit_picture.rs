@@ -124,11 +124,17 @@ impl QuillApp {
             }
             Read::Video(Err(reason), _) => Some(reason),
             Read::Picture => {
-                replacement.probe = ReplacementProbe::Picture(replacement.path.clone());
+                replacement.probe = ReplacementProbe::Picture {
+                    file: replacement.path.clone(),
+                    read: token.clone(),
+                };
                 None
             }
             Read::Converted(file) => {
-                replacement.probe = ReplacementProbe::Picture(file.claim());
+                replacement.probe = ReplacementProbe::Picture {
+                    file: file.claim(),
+                    read: token.clone(),
+                };
                 None
             }
             Read::FileOnly if in_album => Some(quill::composer::EDIT_MEDIA_ALBUM_ERROR.to_string()),
@@ -161,7 +167,9 @@ impl QuillApp {
                 .cover
                 .as_ref()
                 .or(replacement.preview.as_ref())?,
-            EditMediaKind::Photo if matches!(replacement.probe, ReplacementProbe::Picture(_)) => {
+            EditMediaKind::Photo
+                if matches!(replacement.probe, ReplacementProbe::Picture { .. }) =>
+            {
                 file
             }
             EditMediaKind::Document

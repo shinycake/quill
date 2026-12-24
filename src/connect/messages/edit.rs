@@ -182,6 +182,14 @@ impl<S: JsonSender> ConnectDriver<S> {
                     disabled: edit.link_preview.disabled || strip_blockquote,
                     ..edit.link_preview
                 },
+                // The message's own link, while the text still has it.
+                Some(edit.own_preview_url.as_str()).filter(|url| {
+                    edit.link_preview.own_link
+                        && (formatted.text.contains(url)
+                            || formatted.entities.iter().any(|entity| {
+                                matches!(&entity.kind, crate::text::TextEntityKind::TextUrl { url: link } if link == url)
+                            }))
+                }),
             ),
             ComposerEditKind::Caption => edit_message_caption(
                 extra,

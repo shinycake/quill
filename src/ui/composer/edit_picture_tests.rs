@@ -66,7 +66,7 @@ fn staged(chat: &mut Chat) -> Option<PathBuf> {
             .replacement
             .as_ref()?;
         Some(match &replacement.probe {
-            ReplacementProbe::Picture(path) => path.clone(),
+            ReplacementProbe::Picture { file, .. } => file.clone(),
             _ => replacement.path.clone(),
         })
     })
@@ -313,6 +313,43 @@ fn save_waits_for_the_picture_being_read(cx: &mut gpui_kit::TestAppContext) {
         wanted.file_name(),
         "the later picture"
     );
+}
+
+/// Save pressed for one picture never sends the next one.
+#[gpui_kit::test]
+fn a_picture_pasted_while_save_waits_is_not_sent(cx: &mut gpui_kit::TestAppContext) {
+    let mut chat = editing_photo(cx, "");
+    let mut edits = Edits::default();
+    let (first, second) = (png("first.png"), png("second.png"));
+    let wanted = second.clone();
+    chat.act(move |app, window, cx| {
+        app.set_edit_replacement(&first, cx);
+        app.submit_edit(window, cx);
+        assert!(app.chat_ui.save_waits_for().is_some());
+        app.set_edit_replacement(&second, cx);
+    });
+    assert_eq!(edits.read(&mut chat).len(), 0, "nothing was sent");
+    assert!(editing(&mut chat));
+    chat.act(|app, _, _| assert!(app.chat_ui.save_waits_for().is_none()));
+    chat.keys("enter");
+    let sent = edits.read(&mut chat).to_vec();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent_path(&sent[0]).file_name(), wanted.file_name());
+}
+
+/// A Save waiting for a picture that turns out unreadable is off.
+#[gpui_kit::test]
+fn a_save_waiting_for_an_unreadable_picture_sends_nothing(cx: &mut gpui_kit::TestAppContext) {
+    let mut chat = editing_photo(cx, "cap");
+    let mut edits = Edits::default();
+    let broken = file_named("broken.png", b"not a picture");
+    chat.act(move |app, window, cx| {
+        app.set_edit_replacement(&broken, cx);
+        app.submit_edit(window, cx);
+    });
+    assert_eq!(edits.read(&mut chat).len(), 0);
+    assert!(editing(&mut chat));
+    assert_eq!(note(&mut chat), quill::composer::EDIT_MEDIA_INVALID_FILE);
 }
 
 /// An earlier picture's slow read answers after a later one was staged.

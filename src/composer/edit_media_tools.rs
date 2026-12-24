@@ -203,6 +203,7 @@ mod tests {
                 ..MediaEdit::default()
             },
             link_preview: LinkPreviewChoice::default(),
+            own_preview_url: String::new(),
         }
     }
 

@@ -142,10 +142,13 @@ pub(super) enum EditStage {
     Editing,
     /// The "Cancel editing?" box is open over the edit.
     ConfirmingCancel,
-    /// Save was pressed while the replacement picture is still being read:
-    /// frame upkeep sends it when the read lands. A read that fails, a
-    /// removed picture or a closed edit ends the wait.
-    Waiting,
+    /// Save was pressed while the replacement picture is being read: frame
+    /// upkeep sends it when that very read lands. A read that fails or is
+    /// dropped (another picture, a removed one) ends the wait with nothing
+    /// sent, and so does closing the edit.
+    Waiting {
+        read: quill::composer::RenderJob,
+    },
     Sending {
         request: quill::ids::RequestId,
         /// What went out, to tell what was changed since.
@@ -496,7 +499,7 @@ impl ChatUi {
     pub(super) fn edit_sending(&self) -> Option<quill::ids::RequestId> {
         match self.edit_mode.as_ref()?.stage {
             EditStage::Sending { request, .. } => Some(request),
-            EditStage::Editing | EditStage::ConfirmingCancel | EditStage::Waiting => None,
+            EditStage::Editing | EditStage::ConfirmingCancel | EditStage::Waiting { .. } => None,
         }
     }
 
@@ -504,25 +507,27 @@ impl ChatUi {
     pub(super) fn sent_edit(&self) -> Option<&ComposerEdit> {
         match &self.edit_mode.as_ref()?.stage {
             EditStage::Sending { sent, .. } => Some(&sent.edit),
-            EditStage::Editing | EditStage::ConfirmingCancel | EditStage::Waiting => None,
+            EditStage::Editing | EditStage::ConfirmingCancel | EditStage::Waiting { .. } => None,
         }
     }
 
-    pub(super) fn waiting_to_save(&self) -> bool {
-        self.edit_mode
-            .as_ref()
-            .is_some_and(|mode| mode.stage == EditStage::Waiting)
+    /// The read a pressed Save waits for.
+    pub(super) fn save_waits_for(&self) -> Option<&quill::composer::RenderToken> {
+        match &self.edit_mode.as_ref()?.stage {
+            EditStage::Waiting { read } => Some(read.token()),
+            EditStage::Editing | EditStage::ConfirmingCancel | EditStage::Sending { .. } => None,
+        }
     }
 
-    pub(super) fn wait_to_save(&mut self) {
+    pub(super) fn wait_to_save(&mut self, read: quill::composer::RenderJob) {
         if let Some(mode) = self.edit_mode.as_mut() {
-            mode.stage = EditStage::Waiting;
+            mode.stage = EditStage::Waiting { read };
         }
     }
 
     pub(super) fn stop_waiting_to_save(&mut self) {
         if let Some(mode) = self.edit_mode.as_mut()
-            && mode.stage == EditStage::Waiting
+            && matches!(mode.stage, EditStage::Waiting { .. })
         {
             mode.stage = EditStage::Editing;
         }
@@ -538,7 +543,9 @@ impl ChatUi {
                     // newline in the field after the send.
                     sent.markup.trim() != markup.trim() || sent.edit != mode.edit.for_display()
                 }
-                EditStage::Editing | EditStage::ConfirmingCancel | EditStage::Waiting => false,
+                EditStage::Editing | EditStage::ConfirmingCancel | EditStage::Waiting { .. } => {
+                    false
+                }
             })
     }
 
@@ -573,7 +580,10 @@ impl ChatUi {
     /// goes on, its text still in the field.
     pub(super) fn back_to_editing(&mut self) {
         if let Some(mode) = self.edit_mode.as_mut()
-            && matches!(mode.stage, EditStage::Sending { .. } | EditStage::Waiting)
+            && matches!(
+                mode.stage,
+                EditStage::Sending { .. } | EditStage::Waiting { .. }
+            )
         {
             mode.stage = EditStage::Editing;
         }

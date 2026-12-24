@@ -263,6 +263,7 @@ pub fn send_text(
             above_text: options.link_preview_above_text,
             media: options.link_preview_media,
             link_index: options.link_preview_link,
+            own_link: false,
         },
         text,
     );
@@ -551,17 +552,22 @@ pub fn link_preview_options_value(choice: &LinkPreviewChoice, text: &str) -> Val
         || !matches!(choice.media, PreviewMediaSize::Auto)
         || choice.link_index > 0
     {
-        json!({
-            "@type": "linkPreviewOptions",
-            "is_disabled": false,
-            "url": choice.chosen_url(text),
-            "force_small_media": matches!(choice.media, PreviewMediaSize::ForceSmall),
-            "force_large_media": matches!(choice.media, PreviewMediaSize::ForceLarge),
-            "show_above_text": choice.above_text,
-        })
+        preview_options(choice, &choice.chosen_url(text))
     } else {
         Value::Null
     }
+}
+
+/// `linkPreviewOptions` with a preview of `url`.
+fn preview_options(choice: &LinkPreviewChoice, url: &str) -> Value {
+    json!({
+        "@type": "linkPreviewOptions",
+        "is_disabled": false,
+        "url": url,
+        "force_small_media": matches!(choice.media, PreviewMediaSize::ForceSmall),
+        "force_large_media": matches!(choice.media, PreviewMediaSize::ForceLarge),
+        "show_above_text": choice.above_text,
+    })
 }
 
 /// `editMessageLiveLocation chat_id message_id reply_markup location:liveLocation`
@@ -582,6 +588,8 @@ pub fn stop_live_location(extra: RequestId, chat_id: ChatId, message_id: Message
 
 /// `editMessageText` (TDLib 1.8.67). `reply_markup` null — bots only.
 /// `input_message_content` must be `inputMessageText` (or `inputMessageRichMessage`).
+/// `own_url` is the link the message's preview was asked for, when the edit
+/// keeps it; otherwise `preview` picks one from the text.
 pub fn edit_message_text(
     extra: RequestId,
     chat_id: ChatId,
@@ -589,9 +597,14 @@ pub fn edit_message_text(
     text: impl Into<FormattedText>,
     strip_blockquote: bool,
     preview: &LinkPreviewChoice,
+    own_url: Option<&str>,
 ) -> String {
     // Secret chats have no quote entities, as on sends.
     let text = text.into();
+    let options = match own_url {
+        Some(url) if !preview.disabled => preview_options(preview, url),
+        _ => link_preview_options_value(preview, &text.text),
+    };
     json!({
         "@type": "editMessageText",
         "@extra": extra.as_extra(),
@@ -601,7 +614,7 @@ pub fn edit_message_text(
         "input_message_content": {
             "@type": "inputMessageText",
             "text": text.to_json(strip_blockquote),
-            "link_preview_options": link_preview_options_value(preview, &text.text),
+            "link_preview_options": options,
             "clear_draft": false
         }
     })

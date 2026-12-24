@@ -35,10 +35,25 @@ impl FormattedText {
         ComposerDoc::from_formatted(self).to_formatted()
     }
 
-    /// Without the white space around the text; entities move with it.
+    /// Without the white space around the text; entities move with it. The
+    /// left side stops at the first code block or code span, whose
+    /// indentation is part of it (tdesktop `FirstMonospaceOffset`,
+    /// lib_ui `text_entity.cpp`).
     pub fn trimmed(&self) -> Self {
-        let start = self.text.len() - self.text.trim_start().len();
-        let text = self.text.trim();
+        let monospace = self
+            .entities
+            .iter()
+            .filter(|entity| {
+                matches!(
+                    entity.kind,
+                    TextEntityKind::Code | TextEntityKind::Pre | TextEntityKind::PreCode { .. }
+                )
+            })
+            .map(|entity| entity.utf8_start)
+            .min();
+        let blank = self.text.len() - self.text.trim_start().len();
+        let start = monospace.map_or(blank, |at| at.min(blank));
+        let text = self.text.get(start..).unwrap_or(&self.text).trim_end();
         let entities = self
             .entities
             .iter()
@@ -133,7 +148,7 @@ fn entity_type_json(kind: &TextEntityKind) -> Option<Value> {
     })
 }
 
-fn parsed_kind(entity: ComposerEntity) -> Option<TextEntityKind> {
+pub(super) fn parsed_kind(entity: ComposerEntity) -> Option<TextEntityKind> {
     use TextEntityKind as K;
     Some(match entity.kind {
         FormatKind::Bold => K::Bold,

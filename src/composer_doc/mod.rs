@@ -643,6 +643,22 @@ pub fn toggle_tag(
         ComposerTag::Link(_) | ComposerTag::Mention(_) | ComposerTag::Date(..) => {
             carve(spans, &range, ComposerTag::is_link_like)
         }
+        // A quote replaces the quotes under it, of either kind: what is left
+        // of one keeps to its own lines.
+        ComposerTag::Quote | ComposerTag::ExpandableQuote => {
+            carve(spans, &range, ComposerTag::is_quote)
+                .into_iter()
+                .filter_map(|span| {
+                    if !span.tag.is_quote() {
+                        return Some(span);
+                    }
+                    let part = text.get(span.range.clone())?;
+                    let start = span.range.start + part.len() - part.trim_start_matches('\n').len();
+                    let end = start + part.trim_matches('\n').len();
+                    (start < end).then(|| DocSpan::new(start..end, span.tag))
+                })
+                .collect()
+        }
         _ => spans,
     };
     spans.push(DocSpan::new(range, tag));

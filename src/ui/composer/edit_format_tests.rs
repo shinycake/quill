@@ -67,6 +67,17 @@ impl Chat {
     }
 
     fn holding(cx: &mut gpui_kit::TestAppContext, content: Value, extra: Value) -> Self {
+        let private = json!({"@type": "chatTypePrivate", "user_id": ALICE});
+        Self::of_type(cx, private, content, extra)
+    }
+
+    /// The chat on screen is of `chat_type`, with `ALICE`'s id.
+    fn of_type(
+        cx: &mut gpui_kit::TestAppContext,
+        chat_type: Value,
+        content: Value,
+        extra: Value,
+    ) -> Self {
         let mut forum = Forum::new(cx);
         forum.take(
             json!({"@type": "updateUser", "user": {"@type": "user", "id": ALICE,
@@ -75,7 +86,7 @@ impl Chat {
         forum.take(
             json!({"@type": "updateNewChat", "chat": {"@type": "chat", "id": ALICE,
             "title": "Alice", "unread_count": 0,
-            "type": {"@type": "chatTypePrivate", "user_id": ALICE},
+            "type": chat_type,
             "permissions": {"@type": "chatPermissions", "can_send_basic_messages": true},
             "positions": [{"@type": "chatPosition", "list": {"@type": "chatListMain"},
                 "order": "99", "is_pinned": false}]}}),
@@ -608,4 +619,205 @@ fn the_edit_bar_previews_plain_text(cx: &mut gpui_kit::TestAppContext) {
     });
     // Debug form, so the test reads the same whatever type holds the line.
     assert!(format!("{preview:?}").contains("\"**a** bold\""));
+}
+
+/// Markdown typed into an edit is applied; what the message already had
+/// stays as written.
+#[gpui_kit::test]
+fn typed_markdown_is_applied_beside_literal_markers(cx: &mut gpui_kit::TestAppContext) {
+    for (added, text, needle, entity_kind) in [
+        ("**bold**", "bold", "bold", kind("Bold")),
+        (
+            "```\nlet a;\nlet b;\n```",
+            "let a;\nlet b;",
+            "let a;\nlet b;",
+            kind("Pre"),
+        ),
+        ("> quoted", "quoted", "quoted", kind("BlockQuote")),
+        (
+            "[site](https://example.com)",
+            "site",
+            "site",
+            json!({"@type": "textEntityTypeTextUrl", "url": "https://example.com"}),
+        ),
+    ] {
+        let mut chat = Chat::text(cx, "**a**", &[]);
+        chat.edit();
+        let pasted = format!("**a**\n{added}");
+        chat.act(move |app, window, cx| {
+            app.composer
+                .update(cx, |input, cx| input.set_value(pasted, window, cx));
+        });
+        chat.keys("enter");
+        let expected = format!("**a**\n{text}");
+        assert_eq!(
+            canonical(&chat.sent_edit()),
+            canonical(&formatted(&expected, &[on(&expected, needle, entity_kind)])),
+            "{added}"
+        );
+    }
+}
+
+/// Saving keeps the indentation of a first line that is code.
+#[gpui_kit::test]
+fn leading_code_keeps_its_indentation(cx: &mut gpui_kit::TestAppContext) {
+    let text = "    if x:\n        y";
+    let language = json!({"@type": "textEntityTypePreCode", "language": "python"});
+    for entity_kind in [kind("Code"), kind("Pre"), language] {
+        round_trip(cx, text, &[on(text, text, entity_kind)]);
+    }
+}
+
+/// The rich editor writes markup, which would change what an edit holds.
+#[gpui_kit::test]
+fn the_rich_editor_is_not_offered_during_an_edit(cx: &mut gpui_kit::TestAppContext) {
+    let mut chat = Chat::text(cx, "a\nb\nc\nd\ne", &[]);
+    chat.edit();
+    chat.act(|app, _, cx| assert!(app.rich_editor_entry(cx).is_none()));
+    chat.act(|app, window, cx| {
+        app.clear_edit(window, cx);
+        app.composer
+            .update(cx, |input, cx| input.set_value("a\nb\nc\nd\ne", window, cx));
+        assert!(app.rich_editor_entry(cx).is_some(), "offered otherwise");
+    });
+}
+
+/// What the options of the sent text edit say about the preview.
+fn sent_preview(chat: &mut Chat) -> Value {
+    let sent = chat.0.sent();
+    let request = sent
+        .iter()
+        .rev()
+        .find(|r| r["@type"] == "editMessageText")
+        .expect("a text edit");
+    request["input_message_content"]["link_preview_options"].clone()
+}
+
+/// Saving an edit keeps how the message's preview was asked for.
+#[gpui_kit::test]
+fn the_message_keeps_its_link_preview_choice(cx: &mut gpui_kit::TestAppContext) {
+    let text = "https://a.example and https://b.example";
+    let options = |is_disabled: bool, url: &str, small: bool, large: bool| {
+        json!({"@type": "linkPreviewOptions", "is_disabled": is_disabled, "url": url,
+            "force_small_media": small, "force_large_media": large, "show_above_text": false})
+    };
+    for wanted in [
+        options(true, "", false, false),
+        options(false, "https://b.example", false, false),
+        options(false, "https://a.example", false, true),
+        options(false, "", true, false),
+    ] {
+        let mut chat = Chat::with(
+            cx,
+            json!({"@type": "messageText", "text": formatted(text, &[]),
+                "link_preview_options": wanted}),
+        );
+        chat.edit();
+        chat.keys("space x enter");
+        let mut sent = sent_preview(&mut chat);
+        // With no link of its own, the first one is named.
+        if wanted["url"] == "" && !sent["is_disabled"].as_bool().unwrap_or(true) {
+            sent["url"] = json!("");
+        }
+        assert_eq!(sent, wanted);
+    }
+}
+
+/// A secret chat has no quotes: saving sends none, and keeps the rest.
+#[gpui_kit::test]
+fn a_secret_chat_edit_sends_no_quote(cx: &mut gpui_kit::TestAppContext) {
+    let text = "quoted bold";
+    let entities = [
+        on(text, "quoted", kind("BlockQuote")),
+        on(text, "bold", kind("Bold")),
+    ];
+    let mut chat = Chat::of_type(
+        cx,
+        json!({"@type": "chatTypeSecret", "secret_chat_id": 7, "user_id": ALICE}),
+        json!({"@type": "messageText", "text": formatted(text, &entities)}),
+        json!({}),
+    );
+    chat.0.take(
+        json!({"@type": "updateSecretChat", "secret_chat": {"@type": "secretChat",
+        "id": 7, "user_id": ALICE, "state": {"@type": "secretChatStateReady"},
+        "is_outbound": true, "layer": 144}}),
+    );
+    chat.edit();
+    chat.keys("space x enter");
+    assert_eq!(
+        canonical(&chat.sent_edit()),
+        canonical(&formatted(
+            "quoted bold x",
+            &[on(text, "bold", kind("Bold"))]
+        ))
+    );
+}
+
+#[gpui_kit::test]
+fn an_edit_in_a_forum_topic_keeps_its_formatting(cx: &mut gpui_kit::TestAppContext) {
+    use crate::ui::topic_jump_tests::{FORUM, TALK};
+    let text = "bold word";
+    let entities = [on(text, "bold", kind("Bold"))];
+    let mut chat = Chat(Forum::new(cx));
+    chat.0.open_forum();
+    chat.0.open_topic(TALK);
+    chat.0.take(
+        json!({"@type": "updateNewMessage", "message": {"@type": "message",
+        "id": 5_000, "chat_id": FORUM.0, "is_outgoing": true, "date": 1_795_000_000,
+        "sender_id": {"@type": "messageSenderUser", "user_id": 1},
+        "topic_id": {"@type": "messageTopicForum", "forum_topic_id": TALK},
+        "content": {"@type": "messageText", "text": formatted(text, &entities)}}}),
+    );
+    chat.act(|app, window, cx| {
+        let edit = app
+            .session()
+            .and_then(|s| s.last_editable_message(FORUM))
+            .expect("an own message in the topic");
+        app.begin_edit(edit, window, cx);
+    });
+    chat.keys("space x enter");
+    assert_eq!(
+        canonical(&chat.sent_edit()),
+        canonical(&formatted("bold word x", &entities))
+    );
+}
+
+/// A new cover resends the video with the caption as it was.
+#[gpui_kit::test]
+fn a_new_cover_keeps_the_caption_formatting(cx: &mut gpui_kit::TestAppContext) {
+    let text = "bold caption";
+    let entities = [on(text, "bold", kind("Bold"))];
+    let video = json!({"@type": "messageVideo", "caption": formatted(text, &entities),
+        "video": {"@type": "video", "duration": 3, "width": 320, "height": 240,
+            "video": {"@type": "file", "id": 902, "size": 100,
+                "local": {"@type": "localFile", "path": "", "is_downloading_completed": false},
+                "remote": {"@type": "remoteFile", "id": "r", "unique_id": "u"}}}});
+    let mut chat = Chat::with(cx, video);
+    // Covers are offered in channels, Saved Messages and chats with bots.
+    chat.0.take(
+        json!({"@type": "updateUser", "user": {"@type": "user", "id": ALICE,
+        "first_name": "Alice", "last_name": "", "type": {"@type": "userTypeBot"}}}),
+    );
+    chat.edit();
+    let dir = quill::scratch::unique_dir("quill-edit-cover");
+    let cover = dir.join("cover.png");
+    image::RgbImage::new(32, 24)
+        .save(&cover)
+        .expect("a cover file");
+    chat.act(move |app, _, _| {
+        if let Some(edit) = app.chat_ui.pending_edit_mut() {
+            edit.media_edit.cover = Some(cover);
+        }
+    });
+    chat.keys("enter");
+    let sent = chat.0.sent();
+    let request = sent
+        .iter()
+        .find(|r| r["@type"] == "editMessageMedia")
+        .expect("the video is resent");
+    assert!(!request["input_message_content"]["video"]["cover"].is_null());
+    assert_eq!(
+        canonical(&request["input_message_content"]["caption"]),
+        canonical(&formatted(text, &entities))
+    );
 }
