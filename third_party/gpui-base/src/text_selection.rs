@@ -1004,12 +1004,20 @@ impl<'a> RowGeometry<'a> {
             && cursor_is_monotonic(cursor, row_start_local, row_end_local);
 
         if is_monotonic {
-            let row_text = &self.text[row_start_byte..row_end_byte];
             let mut cur_x = cursor.x_for_index(row_start_local);
-            // QUILL: a visible character is taken whole, by its middle.
-            for (rel_offset, cluster) in row_text.grapheme_indices(true) {
-                let local_offset = row_start_local + rel_offset;
-                let local_next = local_offset + cluster.len();
+            // QUILL: a visible character is taken whole, by its middle. Its
+            // boundaries are the whole text's, also where a wrap split it.
+            let mut graphemes = GraphemeCursor::new(row_start_byte, self.text.len(), true);
+            let mut at = row_start_byte;
+            while at < row_end_byte {
+                let next = graphemes
+                    .next_boundary(self.text, 0)
+                    .ok()
+                    .flatten()
+                    .map_or(row_end_byte, |next| next.min(row_end_byte));
+                let local_offset = at - self.line_start;
+                let local_next = next - self.line_start;
+                at = next;
                 let x0 = cur_x;
                 let x1 = cursor.x_for_index(local_next);
                 cur_x = x1;
