@@ -9,7 +9,7 @@ use crate::ui::chat_palette::{
     ChatPalette, on_bubble, outgoing_action_color, outgoing_ink, with_palette,
 };
 use crate::ui::keybindings::bind_keys;
-use crate::ui::message_media::{bubble_accent, disc_colors};
+use crate::ui::message_media::{bubble_accent, call_colors, disc_colors};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use gpui_kit::component::Root;
@@ -332,8 +332,14 @@ fn controls_show_on_the_wallpaper_without_bubbles(cx: &mut TestAppContext) {
                             .filter(|f| wallpaper.is_none() || !f.contains(": text #")),
                     );
                     let action = with_palette(palette, true, outgoing_action_color);
+                    let call = with_palette(palette, true, || call_colors(true, false, true, cx).1);
+                    assert_eq!(call, ours.accent, "{name}: call icon");
                     for &fill in &stops {
-                        for (mark, color) in [("play disc", ours.disc), ("replies bar", action)] {
+                        for (mark, color) in [
+                            ("play disc", ours.disc),
+                            ("replies bar", action),
+                            ("call icon", call),
+                        ] {
                             let ratio = contrast(on(color, fill), fill);
                             if ratio < MARK_MIN {
                                 failures.push(format!("{name}: {mark} is {ratio:.2}"));

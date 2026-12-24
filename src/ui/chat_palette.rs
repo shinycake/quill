@@ -46,6 +46,8 @@ pub(crate) struct ChatPalette {
     outgoing_text: Option<u32>,
     /// What outgoing rows' controls sit on (`bubble_ink`).
     surface: OutgoingSurface,
+    /// The ink of `surface`, worked out with it (not the accent bubble's).
+    ink: Option<BubbleInk>,
     /// The wallpaper's average colour, for service pills.
     service_tone: Option<u32>,
 }
@@ -87,7 +89,7 @@ impl ChatPalette {
                 OutgoingTone::Flat(text)
             });
             palette.outgoing_text = Some(text);
-            palette.surface = OutgoingSurface::Theme(fill);
+            palette.stand_on(OutgoingSurface::Theme(fill));
         }
         (palette != Self::default()).then_some(palette)
     }
@@ -95,10 +97,8 @@ impl ChatPalette {
     /// A palette that only says what outgoing controls sit on, for rows
     /// that recolour nothing (high contrast, bubbles off).
     pub(crate) fn surface_only(surface: OutgoingSurface) -> Option<Self> {
-        let palette = Self {
-            surface,
-            ..Self::default()
-        };
+        let mut palette = Self::default();
+        palette.stand_on(surface);
         (palette != Self::default()).then_some(palette)
     }
 
@@ -107,11 +107,16 @@ impl ChatPalette {
         let surface = OutgoingSurface::Plain(under);
         match palette {
             Some(mut palette) => {
-                palette.surface = surface;
+                palette.stand_on(surface);
                 Some(palette)
             }
             None => Self::surface_only(surface),
         }
+    }
+
+    fn stand_on(&mut self, surface: OutgoingSurface) {
+        self.surface = surface;
+        self.ink = BubbleInk::of(surface);
     }
 
     #[cfg(test)]
@@ -286,16 +291,16 @@ pub(crate) fn on_fill_text() -> Option<Rgba> {
 
 /// The colors of the controls in an outgoing bubble of the active chat.
 pub(super) fn outgoing_ink() -> BubbleInk {
-    let surface = ACTIVE
-        .with(Cell::get)
-        .map_or_else(Default::default, |p| p.surface);
+    if let Some(ink) = ACTIVE.with(Cell::get).and_then(|p| p.ink) {
+        return ink;
+    }
     // Read as an outgoing row reads it: the fill the bubble paints.
     let accent = with_palette(
         ACTIVE.with(Cell::get),
         true,
         super::chat_theme::accent_strong,
     );
-    BubbleInk::of(surface, to_rgb(accent))
+    BubbleInk::on_accent(to_rgb(accent))
 }
 
 /// A text action of your own that sits on the message's own surface (the

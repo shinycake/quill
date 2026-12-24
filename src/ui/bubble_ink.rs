@@ -45,7 +45,7 @@ pub(crate) enum OutgoingSurface {
 }
 
 /// The colors of one outgoing bubble's controls.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct BubbleInk {
     /// Waveform, seek line, icons and text actions.
     pub accent: Hsla,
@@ -149,14 +149,21 @@ impl BubbleInk {
         }
     }
 
-    /// The ink of outgoing rows on `surface`; `accent` is the accent
-    /// bubble's fill.
-    pub(super) fn of(surface: OutgoingSurface, accent: u32) -> Self {
+    /// The ink of outgoing rows on a theme's fill or the wallpaper; `None`
+    /// on the accent bubble, whose fill is the row's to say.
+    pub(super) fn of(surface: OutgoingSurface) -> Option<Self> {
         match surface {
-            OutgoingSurface::Plain(under) => Self::on_wallpaper(under.colors(), under.tone()),
-            OutgoingSurface::Accent => Self::on_fill(&[accent], accent, accent),
-            OutgoingSurface::Theme(fill) => Self::on_fill(fill.colors(), fill.solid(), fill.tone()),
+            OutgoingSurface::Accent => None,
+            OutgoingSurface::Plain(under) => Some(Self::on_wallpaper(under.colors(), under.tone())),
+            OutgoingSurface::Theme(fill) => {
+                Some(Self::on_fill(fill.colors(), fill.solid(), fill.tone()))
+            }
         }
+    }
+
+    /// The ink on the accent bubble filled with `accent`.
+    pub(super) fn on_accent(accent: u32) -> Self {
+        Self::on_fill(&[accent], accent, accent)
     }
 }
 
