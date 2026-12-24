@@ -115,9 +115,9 @@ impl QuillApp {
             memo.set(key, TextLimitNote::Fits);
             return TextLimitNote::Fits;
         }
-        // An edit sends its text as shown: no markers to leave out.
+        // An edit is counted as it will be sent.
         if editing {
-            let units = composer.text().to_string().trim().encode_utf16().count();
+            let units = self.composer_formatted(cx).trimmed().utf16_len();
             let limit = usize::try_from(key.limit.max(0)).unwrap_or(0);
             let note = match units.saturating_sub(limit) {
                 0 => TextLimitNote::Fits,

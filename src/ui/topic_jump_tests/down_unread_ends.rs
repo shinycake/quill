@@ -476,3 +476,24 @@ fn down_asks_again_after_a_failed_page_in_a_topic(cx: &mut TestAppContext) {
 fn down_asks_again_after_a_failed_page_in_a_thread(cx: &mut TestAppContext) {
     down_after_a_failed_newer_page(cx, View::Thread);
 }
+
+/// In a Saved Messages sublist the chat's own history, left short of its
+/// end by a jump, is not what the down button goes to.
+#[gpui_kit::test]
+fn down_in_a_saved_sublist_leaves_the_chat_history_alone(cx: &mut TestAppContext) {
+    let mut case = Case::new(View::Saved).unread(&[]);
+    case.read = 300;
+    let mut run = Run::open(cx, case);
+    tap(&mut run, FIRST + 20);
+    run.in_view(|app, _, cx| {
+        let live = app.live.as_mut().expect("live");
+        let chat = live.driver.session.open_chat_id().expect("open");
+        assert!(live.driver.session.history_has_newer(chat), "left short");
+        live.driver.session.open_saved_sublist(5);
+        cx.notify();
+    });
+    let asked = run.page_requests();
+    run.in_view(|app, _, cx| app.jump_to_latest_messages(cx));
+    run.pump();
+    assert_eq!(run.page_requests(), asked, "no page of the chat is asked");
+}

@@ -282,6 +282,11 @@ impl QuillApp {
             );
             return;
         }
+        // The rich editor holds markup, which an edit cannot go through: it
+        // closes as its ✕ does, keeping a rich draft for after the edit.
+        if self.chat_ui.rich.editor_open() {
+            self.close_rich_editor(window, cx);
+        }
         // Switching from one edit to another: the first edit's text is not the
         // draft, so put the real draft and reply back before they are stashed.
         // A Save of the first that still waits goes on without the bar.
@@ -324,6 +329,17 @@ impl QuillApp {
             }
             None => (None, String::new(), None),
         }
+    }
+
+    /// The edit bar's ✕. A Save that waits for its file is left to finish,
+    /// as Escape leaves it.
+    pub(in crate::ui) fn close_edit_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.chat_ui.save_waits_for().is_some() {
+            self.set_note(StatusNote::silent(tr(keys::Q_CHAT_SAVING_EDIT)));
+            cx.notify();
+            return;
+        }
+        self.clear_edit(window, cx);
     }
 
     pub(in crate::ui) fn clear_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {

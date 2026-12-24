@@ -135,7 +135,7 @@ impl QuillApp {
                 .tooltip(tr(keys::Q_CHAT_CANCEL_EDITING))
                 .accessibility_label(tr(keys::Q_CHAT_CANCEL_EDITING))
                 .on_click(cx.listener(|this, _, window, cx| {
-                    this.clear_edit(window, cx);
+                    this.close_edit_bar(window, cx);
                 })),
             Some(self.bar_clicks(
                 quill::composer::BarKind::Edit,

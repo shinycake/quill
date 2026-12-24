@@ -434,7 +434,15 @@ impl QuillApp {
             .live
             .as_ref()
             .is_some_and(|live| live.driver.session.open_forum_topic().is_some());
-        let replaced = if in_thread {
+        // A Saved Messages sublist (or tag filter) pages from its newest
+        // message, so it never stops short of it; the chat's own history
+        // under it is not this view's.
+        let in_sublist = self.session().is_some_and(|session| {
+            session.threads.saved.sublist.is_some() || session.threads.saved.tag_search.is_some()
+        });
+        let replaced = if in_sublist {
+            false
+        } else if in_thread {
             self.live
                 .as_mut()
                 .is_some_and(|live| matches!(live.driver.thread_jump_to_latest(), Ok(Some(_))))
@@ -453,6 +461,7 @@ impl QuillApp {
         };
         if !replaced {
             if !in_thread
+                && !in_sublist
                 && let Some(session) = self.session_mut()
                 && let Some(chat) = session.open_chat_id()
                 && let Some(history) = session.histories.get_mut(&chat.0)

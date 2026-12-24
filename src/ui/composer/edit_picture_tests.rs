@@ -48,7 +48,7 @@ fn paste(chat: &mut Chat, format: ImageFormat, bytes: Vec<u8>) {
     chat.0
         .vcx
         .write_to_clipboard(ClipboardItem::new_image(&image));
-    chat.keys("ctrl-v");
+    chat.keys("secondary-v");
 }
 
 fn paste_png(chat: &mut Chat, width: u32) {
@@ -115,6 +115,13 @@ fn sent_path(request: &Value) -> PathBuf {
     }
     let path = find(&request["input_message_content"]);
     PathBuf::from(path.expect("a file in the request"))
+}
+
+/// The size an ordinary send of `picture` has on this machine: scaled down
+/// where `ffmpeg` is there to do it, as picked where it is not.
+fn sent_size(picture: &std::path::Path) -> (u32, u32) {
+    let sent = quill::composer::photo_for_send(picture, false);
+    image::image_dimensions(sent).expect("a picture")
 }
 
 fn answer_error(chat: &mut Chat, request: &Value, message: &str) {
@@ -213,12 +220,13 @@ fn a_large_picture_is_scaled_as_an_ordinary_send_scales_it(cx: &mut gpui_kit::Te
         "large.png",
         &picture_bytes(2000, 1000, image::ImageFormat::Png),
     );
+    let original = picked.clone();
     chat.act(move |app, _, cx| app.set_edit_replacement(&picked, cx));
     chat.keys("enter");
     let sent = edits.read(&mut chat).to_vec();
     assert_eq!(sent.len(), 1);
     let size = image::image_dimensions(sent_path(&sent[0])).expect("a picture");
-    assert_eq!(size, (1280, 640));
+    assert_eq!(size, sent_size(&original));
 }
 
 #[gpui_kit::test]
@@ -381,7 +389,8 @@ fn a_late_read_of_an_earlier_picture_changes_nothing(cx: &mut gpui_kit::TestAppC
             cx,
         );
     });
-    assert_eq!(staged(&mut chat), Some(second));
+    let canonical = |path: Option<PathBuf>| path.and_then(|p| std::fs::canonicalize(p).ok());
+    assert_eq!(canonical(staged(&mut chat)), canonical(Some(second)));
 }
 
 #[gpui_kit::test]
@@ -585,7 +594,7 @@ fn a_chat_window_saves_a_pasted_picture(cx: &mut gpui_kit::TestAppContext) {
         ImageFormat::Png,
         bytes,
     )));
-    vcx.simulate_keystrokes("ctrl-v");
+    vcx.simulate_keystrokes("secondary-v");
     vcx.run_until_parked();
     vcx.simulate_keystrokes("enter");
     vcx.run_until_parked();
@@ -736,6 +745,7 @@ fn a_waiting_save_finishes_after_leaving_the_chat(cx: &mut gpui_kit::TestAppCont
         "large.png",
         &picture_bytes(2000, 1000, image::ImageFormat::Png),
     );
+    let original = large.clone();
     chat.act(move |app, window, cx| {
         app.set_edit_replacement(&large, cx);
         app.submit_edit(window, cx);
@@ -749,7 +759,7 @@ fn a_waiting_save_finishes_after_leaving_the_chat(cx: &mut gpui_kit::TestAppCont
     assert_eq!(sent[0]["input_message_content"]["caption"]["text"], "cap");
     assert_eq!(
         image::image_dimensions(sent_path(&sent[0])).ok(),
-        Some((1280, 640))
+        Some(sent_size(&original))
     );
     answer_error(&mut chat, &sent[0], "MEDIA_PREV_INVALID");
     assert!(said_failed(&mut chat), "{}", note(&mut chat));
@@ -859,34 +869,54 @@ fn files_made_for_a_picture_go_unless_it_was_sent(cx: &mut gpui_kit::TestAppCont
     answer_ok(&mut chat, &sent[0]);
 }
 
+/// A file with a video's name. Its read is answered by the test, so nothing
+/// needs `ffmpeg` or `ffprobe`.
 fn clip() -> PathBuf {
-    let path = quill::scratch::unique_dir("quill-edit-picture").join("clip.mp4");
-    let status = quill::media_tools::command("ffmpeg")
-        .args(["-y", "-loglevel", "error", "-f", "lavfi", "-i"])
-        .args([
-            "testsrc=size=64x48:rate=10",
-            "-t",
-            "1",
-            "-pix_fmt",
-            "yuv420p",
-        ])
-        .arg(&path)
-        .status()
-        .expect("ffmpeg runs");
-    assert!(status.success());
-    path
+    file_named("clip.mp4", b"a video, by its name")
+}
+
+/// Answer the read of the staged replacement before it runs.
+fn answer_read(
+    app: &mut crate::ui::app::QuillApp,
+    read: crate::ui::composer::edit_picture::Read,
+    cx: &mut gpui_kit::Context<crate::ui::app::QuillApp>,
+) {
+    let (path, token) = match app
+        .chat_ui
+        .pending_edit()
+        .and_then(|edit| edit.media_edit.replacement.as_ref())
+        .map(|rep| (rep.path.clone(), &rep.probe))
+    {
+        Some((path, ReplacementProbe::Probing { job })) => (path, job.token().clone()),
+        _ => panic!("the replacement is being read"),
+    };
+    app.finish_edit_replacement_read(&path, &token, read, cx);
+}
+
+fn video_read(frame: Option<quill::scratch::TempFile>) -> crate::ui::composer::edit_picture::Read {
+    let probe = quill::video::VideoProbe {
+        duration: 1,
+        width: 64,
+        height: 48,
+        supports_streaming: true,
+    };
+    crate::ui::composer::edit_picture::Read::Video(Ok(probe), frame)
 }
 
 #[gpui_kit::test]
 fn a_video_preview_frame_goes_with_the_replacement(cx: &mut gpui_kit::TestAppContext) {
     let mut chat = editing_photo(cx, "");
     let picked = clip();
-    chat.act(move |app, _, cx| app.set_edit_replacement(&picked, cx));
-    let frame = staged_replacement(&mut chat, |rep| {
-        rep.preview.as_ref().map(|file| file.path().to_path_buf())
-    })
-    .flatten()
-    .expect("a first frame");
+    let frame = png("frame.png");
+    let made = frame.clone();
+    chat.act(move |app, _, cx| {
+        app.set_edit_replacement(&picked, cx);
+        answer_read(
+            app,
+            video_read(Some(quill::scratch::TempFile::new(made))),
+            cx,
+        );
+    });
     assert!(frame.exists());
     chat.act(|app, _, cx| app.clear_edit_replacement(cx));
     // The bar keeps a copy while it slides shut.
@@ -903,6 +933,7 @@ fn save_waits_for_a_video_being_read(cx: &mut gpui_kit::TestAppContext) {
         app.set_edit_replacement(&picked, cx);
         app.submit_edit(window, cx);
         assert!(app.chat_ui.save_waits_for().is_some());
+        answer_read(app, video_read(None), cx);
     });
     let sent = edits.read(&mut chat).to_vec();
     assert_eq!(sent.len(), 1);
@@ -929,4 +960,19 @@ fn the_next_picture_keeps_the_saved_spoiler(cx: &mut gpui_kit::TestAppContext) {
     assert!(editing(&mut chat));
     paste_png(&mut chat, 50);
     assert_eq!(staged_replacement(&mut chat, |rep| rep.spoiler), Some(true));
+}
+
+/// The bar's ✕ while a Save waits for its picture: as Escape, it lets it go.
+#[gpui_kit::test]
+fn closing_the_bar_does_not_drop_a_waiting_save(cx: &mut gpui_kit::TestAppContext) {
+    let mut chat = editing_photo(cx, "");
+    let mut edits = Edits::default();
+    let picked = png("close.png");
+    chat.act(move |app, window, cx| {
+        app.set_edit_replacement(&picked, cx);
+        app.submit_edit(window, cx);
+        app.close_edit_bar(window, cx);
+        assert!(app.chat_ui.save_waits_for().is_some());
+    });
+    assert_eq!(edits.read(&mut chat).len(), 1);
 }

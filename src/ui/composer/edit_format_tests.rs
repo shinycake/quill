@@ -827,7 +827,50 @@ fn a_new_cover_keeps_the_caption_formatting(cx: &mut gpui_kit::TestAppContext) {
 fn changing_around_literal_markers_keeps_them(cx: &mut gpui_kit::TestAppContext) {
     let mut chat = Chat::text(cx, "(**note**)", &[]);
     chat.edit();
-    chat.keys("backspace ] home delete [ enter");
+    chat.keys("backspace ] home delete [ end enter");
     assert_eq!(chat.sent_edit()["text"], "[**note**]");
     assert_eq!(chat.sent_edit()["entities"], json!([]));
+}
+
+/// An edit started while the rich editor writes a new message keeps its own
+/// formatting, and the rich draft is there again afterwards.
+#[gpui_kit::test]
+fn editing_over_the_rich_editor_keeps_both(cx: &mut gpui_kit::TestAppContext) {
+    let text = "folded words";
+    let entities = [on(text, text, kind("ExpandableBlockQuote"))];
+    let mut chat = Chat::text(cx, text, &entities);
+    chat.act(|app, window, cx| {
+        app.chat_ui.rich.set_editor(true);
+        app.set_composer_markup("# Title\nbody", window, cx);
+    });
+    chat.edit();
+    chat.keys("space x enter");
+    assert_eq!(
+        canonical(&chat.sent_edit()),
+        canonical(&formatted("folded words x", &entities))
+    );
+    chat.act(|app, window, cx| {
+        app.clear_edit(window, cx);
+        let rich = app.stored_rich_draft().map(|rich| rich.markup());
+        assert!(rich.is_some_and(|markup| markup.contains("Title")));
+    });
+}
+
+/// The counter counts what Save will send: typed markers are not in it.
+#[gpui_kit::test]
+fn the_length_counter_leaves_typed_markers_out(cx: &mut gpui_kit::TestAppContext) {
+    let mut chat = Chat::text(cx, "abc", &[]);
+    chat.0.take(
+        json!({"@type": "updateOption", "name": "message_text_length_max",
+        "value": {"@type": "optionValueInteger", "value": "6"}}),
+    );
+    chat.edit();
+    chat.act(|app, window, cx| {
+        app.composer
+            .update(cx, |input, cx| input.set_value("abc **d**", window, cx));
+        assert!(app.text_limit_bar(cx).is_none(), "\"abc d\" fits");
+        app.composer
+            .update(cx, |input, cx| input.set_value("abc defg", window, cx));
+        assert!(app.text_limit_bar(cx).is_some());
+    });
 }
