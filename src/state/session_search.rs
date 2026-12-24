@@ -75,11 +75,6 @@ impl Session {
         // Nothing older in an around page means only that TDLib's run in
         // memory ends there: older pages still ask the server.
         self.store_first_page(chat_id, messages);
-        // Asked around message 0 (a chat never read), the page starts the
-        // chat.
-        if pending.around_message_id() == Some(MessageId(0)) {
-            self.history_entry(chat_id).set_loaded_complete(true);
-        }
         self.finish_history_around(pending, seq);
     }
 

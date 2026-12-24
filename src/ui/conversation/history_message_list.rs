@@ -464,6 +464,7 @@ impl QuillApp {
                     // `landing_scroll_watch`).
                     .capture_any_mouse_down(cx.listener(|this, _: &MouseDownEvent, _, _| {
                         this.end_landing();
+                        this.cancel_unread_seek();
                     }))
                     .relative()
                     .flex()
@@ -946,6 +947,7 @@ impl QuillApp {
             return;
         };
         self.end_landing();
+        self.cancel_unread_seek();
         match goal {
             ScrollGoal::ThreadRoot { .. } => self.history.scroller.update(cx, |state, cx| {
                 state.scroll_to_item(0, cx);

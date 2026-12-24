@@ -231,6 +231,8 @@ impl<S: JsonSender> ConnectDriver<S> {
             return Err(ConnectSendError::InvalidRequest);
         };
         self.session.history_entry(chat_id).end_unread_open();
+        // An old jump's target in the new page would take the view.
+        self.session.cancel_jump();
         if !self.session.history_has_newer(chat_id) {
             return Ok(None);
         }

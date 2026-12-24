@@ -33,6 +33,13 @@ pub(in crate::ui) enum UnreadSeek {
         searched: MessageId,
         request: RequestId,
     },
+    /// A chat never read: older pages are loading until TDLib says where
+    /// it starts. `oldest` is where the last one was asked from.
+    Older {
+        from: SeekFrom,
+        oldest: MessageId,
+        request: RequestId,
+    },
     /// The press showed `message` under the bar. While it is on screen the
     /// next press goes to the end.
     Reached { from: SeekFrom, message: MessageId },
@@ -42,9 +49,9 @@ impl UnreadSeek {
     fn parts(&self) -> Option<(&SeekFrom, RequestId)> {
         match self {
             Self::Idle | Self::Reached { .. } => None,
-            Self::Around { from, request } | Self::Newer { from, request, .. } => {
-                Some((from, *request))
-            }
+            Self::Around { from, request }
+            | Self::Newer { from, request, .. }
+            | Self::Older { from, request, .. } => Some((from, *request)),
         }
     }
 }
@@ -54,6 +61,9 @@ impl QuillApp {
     /// messages" bar while it is still below the view, else the latest, so
     /// a second press goes to the bottom.
     pub(in crate::ui) fn jump_down_messages(&mut self, cx: &mut Context<Self>) {
+        if let Some(session) = self.session_mut() {
+            session.cancel_jump();
+        }
         // Already on the way there.
         if self.seeking_here() {
             return;
@@ -179,13 +189,15 @@ impl QuillApp {
             return;
         }
         let (chat, top) = (from.chat, from.top);
-        let (searched, around) = match &self.chat_ui.unread_seek {
-            UnreadSeek::Newer { searched, .. } => (*searched, false),
-            UnreadSeek::Around { .. } => (MessageId(0), true),
+        let (searched, around, older_from) = match &self.chat_ui.unread_seek {
+            UnreadSeek::Newer { searched, .. } => (*searched, false, None),
+            UnreadSeek::Around { .. } => (MessageId(0), true, None),
+            UnreadSeek::Older { oldest, .. } => (MessageId(0), false, Some(*oldest)),
             UnreadSeek::Idle | UnreadSeek::Reached { .. } => return,
         };
         let found = session.first_unread(chat, searched);
         let newest = session.newest_loaded_in_view(chat);
+        let oldest = session.oldest_loaded_in_chat(chat);
         self.chat_ui.unread_seek = UnreadSeek::Idle;
         match found {
             // Never up: an unread message above where the press was made
@@ -195,16 +207,47 @@ impl QuillApp {
             }
             FirstUnread::Nothing => self.jump_to_latest_messages(cx),
             FirstUnread::Loaded { .. } => self.seek_unread(chat, found, top),
+            // Never read: only an older page can say the start is in. One
+            // that brought nothing older and left it open failed.
+            FirstUnread::Before { read }
+                if read.0 == 0 && older_from.is_none_or(|from| oldest.0 < from.0) =>
+            {
+                self.seek_older(chat, oldest, top);
+            }
+            FirstUnread::Before { read } if read.0 == 0 => {}
             // The page around it did not bring the read position in: it
             // failed, and asking again would only loop.
             FirstUnread::Before { .. } if around => {}
             // A newer page that brought nothing new failed.
-            FirstUnread::After { .. } if !around && newest.0 <= searched.0 => {}
+            FirstUnread::After { .. }
+                if !around && older_from.is_none() && newest.0 <= searched.0 => {}
             FirstUnread::Before { .. } | FirstUnread::After { .. } => {
                 self.seek_unread(chat, found, top)
             }
         }
         cx.notify();
+    }
+
+    /// Ask for the page older than `oldest` and wait for it.
+    fn seek_older(&mut self, chat: ChatId, oldest: MessageId, top: Option<MessageId>) {
+        let sent = self
+            .live
+            .as_mut()
+            .and_then(|live| live.driver.load_older_for_unread().ok().flatten());
+        let (Some(request), Some(session)) = (sent, self.session()) else {
+            return;
+        };
+        let from = SeekFrom {
+            chat,
+            view: session.history_view_id(chat),
+            jumps_seen: session.search.chat_search.jump_serial,
+            top,
+        };
+        self.chat_ui.unread_seek = UnreadSeek::Older {
+            from,
+            oldest,
+            request,
+        };
     }
 
     /// The reader took over, or went elsewhere: the press is over.

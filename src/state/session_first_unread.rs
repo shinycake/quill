@@ -126,6 +126,14 @@ impl Session {
             .map_or(MessageId(0), |m| m.id)
     }
 
+    /// The oldest server message the chat's own window holds; 0 for none.
+    pub fn oldest_loaded_in_chat(&self, chat_id: ChatId) -> MessageId {
+        self.histories
+            .get(&chat_id.0)
+            .and_then(HistoryState::oldest_id)
+            .unwrap_or(MessageId(0))
+    }
+
     /// Put the "Unread messages" bar after `read` in the view in place and
     /// have the view land on it again (a new window epoch).
     pub fn show_unread_bar(&mut self, chat_id: ChatId, read: MessageId) {

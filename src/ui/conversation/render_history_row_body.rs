@@ -421,6 +421,11 @@ impl QuillApp {
         self.cancel_unread_seek();
         self.end_landing();
         self.forget_scroll_on_return_to_latest();
+        // Also when the view only scrolls: a later window would still land
+        // on an old jump's target.
+        if let Some(session) = self.session_mut() {
+            session.cancel_jump();
+        }
         let in_thread = self.thread_active();
         // Inside a thread the button addresses the thread's window: its
         // divider goes, and a window short of the newest replies is

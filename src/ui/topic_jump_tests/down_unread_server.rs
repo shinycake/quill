@@ -52,6 +52,9 @@ pub(super) struct Server {
     pub(super) updates: Vec<Value>,
     pub(super) hold: Hold,
     pub(super) held: Vec<Value>,
+    /// The page asked from message 1 holds only the newest ones: TDLib may
+    /// start such a page wherever its memory does.
+    pub(super) short_start: bool,
 }
 
 /// Which answers are kept back until released (the page still loading).
@@ -64,6 +67,8 @@ pub(super) enum Hold {
     Pages,
     /// `getForumTopic`.
     Topic,
+    /// The searches and date lookups behind "@" and the calendar.
+    Lookup,
 }
 
 pub(super) type Shared = Arc<Mutex<Server>>;
@@ -217,9 +222,27 @@ impl Server {
             return None;
         }
         let messages = |rows: Vec<Value>| json!({"@type": "messages", "total_count": self.msgs.len(), "messages": rows});
+        let lookup = (kind == "searchChatMessages" && !ask["filter"].is_null())
+            || kind == "getChatMessageByDate";
         let out = match (kind, self.view) {
+            // "@" and a picked date both point at an old message.
+            _ if lookup => {
+                let hit = self.json(*self.msgs.iter().find(|m| m.id == FIRST + 5)?);
+                if kind == "getChatMessageByDate" {
+                    hit
+                } else {
+                    json!({"@type": "foundChatMessages", "total_count": 1,
+                        "next_from_message_id": 0, "messages": [hit]})
+                }
+            }
             ("getChatHistory", View::Private | View::Group | View::Channel | View::Saved) => {
-                messages(self.page_of(ask))
+                let mut asked = ask.clone();
+                if self.short_start && ask["from_message_id"] == 1 {
+                    asked["from_message_id"] = json!(0);
+                    asked["offset"] = json!(0);
+                    asked["limit"] = json!(10);
+                }
+                messages(self.page_of(&asked))
             }
             ("getForumTopicHistory", View::Topic)
             | ("getMessageThreadHistory", View::Thread)
@@ -264,6 +287,7 @@ impl Server {
             Hold::Newer => page && ask["offset"].as_i64().is_some_and(|offset| offset < -30),
             Hold::Pages => page,
             Hold::Topic => kind == "getForumTopic",
+            Hold::Lookup => lookup,
         };
         if keep {
             let mut kept = out;
@@ -413,6 +437,7 @@ impl Run {
             updates: Vec::new(),
             hold,
             held: Vec::new(),
+            short_start: false,
         }));
         let mut forum = Forum::new(cx);
         let answering = server.clone();

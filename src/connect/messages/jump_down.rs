@@ -6,22 +6,6 @@ use crate::state::{FirstUnread, JumpView, ThreadsPurpose};
 use crate::telegram::requests::get_forum_topic_history;
 
 impl<S: JsonSender> ConnectDriver<S> {
-    /// The button's press on the open view: towards its first unread
-    /// message, or to the latest when nothing is unread.
-    pub fn jump_down(&mut self) -> Result<Option<RequestId>, ConnectSendError> {
-        let Some(chat_id) = self.session.open_chat_id() else {
-            return Err(ConnectSendError::InvalidRequest);
-        };
-        match self.session.first_unread(chat_id, MessageId(0)) {
-            FirstUnread::Nothing => match self.session.current_jump_view(chat_id) {
-                JumpView::Topic(_) => self.topic_jump_to_latest(),
-                JumpView::Thread(_) => self.thread_jump_to_latest(),
-                _ => self.jump_to_latest(),
-            },
-            found => self.step_to_first_unread(found),
-        }
-    }
-
     /// One step towards `found`, the first unread message of the open view:
     /// show the bar above it, or ask for the page that brings it in. The
     /// request returned is the one to wait for before looking again; `None`
@@ -86,6 +70,24 @@ impl<S: JsonSender> ConnectDriver<S> {
             }
             JumpView::Sublist(_) | JumpView::Tagged => Ok(None),
         }
+    }
+
+    /// The older page before the window of a chat never read, or the one
+    /// already out: TDLib's empty answer to it is what says the chat's
+    /// start is loaded.
+    pub fn load_older_for_unread(&mut self) -> Result<Option<RequestId>, ConnectSendError> {
+        let Some(chat_id) = self.session.open_chat_id() else {
+            return Err(ConnectSendError::InvalidRequest);
+        };
+        if let Some(sent) = self.fetch_history()? {
+            return Ok(Some(sent));
+        }
+        Ok(self
+            .session
+            .requests
+            .ids_for_chat(&[RequestPurpose::GetHistory], chat_id)
+            .into_iter()
+            .next())
     }
 
     /// Ask for the view's next newer page, or name the one already out.

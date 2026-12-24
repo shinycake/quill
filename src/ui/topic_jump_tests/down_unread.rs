@@ -135,6 +135,14 @@ fn past_the_window(cx: &mut TestAppContext, view: View, own_window: bool) {
     let asked = run.page_requests();
     run.press();
     assert_eq!(run.shown().top, before.top, "still waiting");
+    // The click on the button itself does not end the press.
+    let waiting = run.in_view(|app, _, _| {
+        !matches!(
+            app.chat_ui.unread_seek,
+            crate::ui::conversation::unread_jump::UnreadSeek::Idle
+        )
+    });
+    assert!(waiting);
     assert_eq!(run.page_requests(), asked, "not asked twice");
 
     run.release();
