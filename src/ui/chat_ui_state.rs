@@ -709,7 +709,7 @@ impl QuillApp {
         // The reaction button goes with its chat, and so do its options.
         if let Some(at) = old.hover_reaction.target() {
             old.hover_reaction = Default::default();
-            self.hover_reaction_forget(at, cx);
+            self.hover_reaction_forget(at);
         }
         // The send menu (and its effect card) was opened over the old
         // value's composer; its popup and subscriptions go with it.

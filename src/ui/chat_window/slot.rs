@@ -37,7 +37,7 @@ use super::super::surface_reveal::Surfaces;
 use super::super::viewer_state::ViewerUi;
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::*;
-use quill::ids::ChatId;
+use quill::ids::{ChatId, ChatMessage};
 use quill::lang::{keys, tr};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -376,6 +376,37 @@ impl QuillApp {
         let result = f(self, cx);
         self.set_window_scope(outer);
         Some(result)
+    }
+
+    /// Whether a menu, the full selector or the hover button, in any
+    /// window, reads `at`'s reaction options. A scope only swaps states,
+    /// so the one in place and the slots' are every window's.
+    pub(in crate::ui) fn message_reactions_read(&self, at: ChatMessage) -> bool {
+        fn reads(
+            at: ChatMessage,
+            message_ui: &MessageUi,
+            pickers: &PickerUi,
+            chat_ui: &ChatUi,
+        ) -> bool {
+            let same = |chat, message| chat == at.chat && message == at.message;
+            message_ui
+                .menu
+                .at()
+                .is_some_and(|menu| same(menu.chat_id, menu.message_id))
+                || pickers
+                    .media_panel
+                    .reaction()
+                    .is_some_and(|target| same(target.chat_id, target.message_id))
+                || chat_ui.hover_reaction.target() == Some(at)
+        }
+        reads(at, &self.message_ui, &self.pickers, &self.screen.chat_ui)
+            || self.windows.slots().any(|slot| {
+                // A slot is borrowed only while it is being swapped.
+                let read = slot
+                    .try_borrow()
+                    .is_ok_and(|slot| reads(at, &slot.message_ui, &slot.pickers, &slot.chat_ui));
+                read
+            })
     }
 
     /// Run `f` once for every window with that window's state in place:
