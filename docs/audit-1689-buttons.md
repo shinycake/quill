@@ -19,7 +19,7 @@ Test files: `src/ui/audit_send_tests.rs` (S), `audit_pickers_tests.rs` (P), `aud
 
 | # | How likely | Fault (what the person sees) | Test | Cause | Telegram Desktop |
 |---|---|---|---|---|---|
-| 1 | High | Type a caption, pause, send the file: the caption stays behind as the chat's draft | S `a_sent_caption_is_not_left_as_a_draft` | `connect/composer.rs:206` clear is not reached for media sends | `history/history_widget.cpp:2763` |
+| 1 | High | Type a caption, pause, send the file: the caption stays behind as the chat's draft | S `a_sent_caption_is_not_left_as_a_draft` | no empty draft follows a media send; `connect/composer.rs:206` is the clear (why it is not reached: not traced) | `history/history_widget.cpp:2763` |
 | 2 | High | Channel comments: a person not in the discussion group gets "Join group" instead of a text box | S `comments_can_be_written_without_joining_the_group` | `ui/bottom_action.rs:87` only exempts forum topics | `data/data_chat_participant_status.cpp:276` |
 | 3 | High | Editing a message, look at another chat, come back: the edit and typed text are gone. The state docs describe the drop; the owner decides if it is wanted | M `an_edit_is_still_there_after_a_chat_switch` | `ui/chat_ui_state.rs:822` | `history/history_widget.cpp:2569` (`setLocalEditDraft`) |
 | 4 | High | A group message starting "@name hello" opens a panel saying "@name doesn't support inline mode" | P `a_message_that_starts_with_a_persons_name_opens_no_bot_panel` | `ui/inline_mode.rs:102` | `history/history_widget.cpp:2222` shows nothing |
