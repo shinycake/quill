@@ -18,7 +18,7 @@ other branch or tag never sees these secrets. `release` also needs the owner
 the macOS package job until he clicks **Review deployments → Approve** on the
 run page. Release threads must not approve on his behalf.
 
-CI builds of `package-macos.yml` (from `ci.yml`) get no environment and stay
+CI builds of `package-macos.yml` (from `packaging.yml`) get no environment and stay
 ad-hoc signed, as before.
 
 A reusable workflow cannot take an environment from its caller, so the
