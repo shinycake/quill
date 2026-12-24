@@ -2,6 +2,9 @@
 //! Escape and by the back arrow, in a wide and in a narrow window, and
 //! going back saves nothing (#1726).
 
+mod behind;
+mod place;
+
 use crate::ui::app::QuillApp;
 use crate::ui::device_qr::DeviceLink;
 use crate::ui::dialogs::data_extra::NetworkReset;
@@ -28,6 +31,11 @@ struct Ui {
 
 impl Ui {
     fn new(cx: &mut TestAppContext, width: f32) -> Self {
+        // Tall enough that every control clicked here is on screen.
+        Self::sized(cx, width, 3200., "ready-chats")
+    }
+
+    fn sized(cx: &mut TestAppContext, width: f32, height: f32, demo: &'static str) -> Self {
         let root = quill::scratch::process_dir("quill-settings-views");
         let _ = std::fs::create_dir_all(&root);
         quill::settings::use_isolated_app_root(root);
@@ -35,15 +43,9 @@ impl Ui {
         cx.update(crate::ui::bind_keys);
         let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
         let slot_in = slot.clone();
-        // Tall enough that every control clicked here is on screen.
-        let handle = cx.open_window(size(px(width), px(3200.)), move |window, cx| {
+        let handle = cx.open_window(size(px(width), px(height)), move |window, cx| {
             let view = cx.new(|cx| {
-                QuillApp::new_with_demo(
-                    window,
-                    cx,
-                    None,
-                    Some(ScreenshotDemo::named("ready-chats")),
-                )
+                QuillApp::new_with_demo(window, cx, None, Some(ScreenshotDemo::named(demo)))
             });
             let shell = cx.new(|_| QuillShell::new(view.clone()));
             *slot_in.borrow_mut() = Some(view);
@@ -488,48 +490,44 @@ fn escape_from_the_search_field_keeps_the_box_wide(cx: &mut TestAppContext) {
 /// before it touches what is under them.
 #[gpui_kit::test]
 fn escape_clears_unfocused_results_first(cx: &mut TestAppContext) {
-    for width in [WIDE, NARROW] {
-        let mut ui = Ui::new(cx, width);
-        download_box(&mut ui);
-        ui.app.update_in(&mut ui.vcx, |app, window, cx| {
-            app.focus_settings_search(Some("notif"), window, cx);
-            let focus = app.settings.focus.clone();
-            window.focus(&focus, cx);
-        });
-        ui.frames();
-        ui.escape();
-        assert!(ui.settings_open(), "Settings stays at {width}");
-        assert!(ui.read(download_box_open), "the box stays at {width}");
-        assert!(ui.found("auto-download-save"), "and is back on screen");
+    // The download box and the block picker.
+    for case in [&VIEWS[0], &VIEWS[3]] {
+        for width in [WIDE, NARROW] {
+            let name = format!("{} at {width}", case.name);
+            let mut ui = Ui::new(cx, width);
+            (case.open)(&mut ui);
+            ui.app.update_in(&mut ui.vcx, |app, window, cx| {
+                app.focus_settings_search(Some("notif"), window, cx);
+                let focus = app.settings.focus.clone();
+                window.focus(&focus, cx);
+            });
+            ui.frames();
+            ui.escape();
+            assert!(ui.settings_open(), "{name}: Settings stays");
+            assert!(ui.read(case.is_open), "{name}: the view stays");
+            assert_eq!(query(&mut ui), "", "{name}: the results are gone");
+        }
     }
 }
 
-/// A reply pending in the chat behind Settings keeps its turn: the box in
-/// front closes first.
-#[gpui_kit::test]
-fn the_box_closes_before_the_chat_behind_settings(cx: &mut TestAppContext) {
-    let mut ui = Ui::new(cx, WIDE);
-    download_box(&mut ui);
-    assert_eq!(
-        ui.read(|app| app.topmost_esc_layer().map(|layer| layer.name)),
-        Some(super::VIEW_LAYER)
-    );
+fn query(ui: &mut Ui) -> String {
+    ui.app
+        .read_with(&ui.vcx, |app, cx| app.settings.search.query(cx))
 }
 
+/// A view inside the page leaves typing to the search.
 #[gpui_kit::test]
-fn escape_from_the_search_field_keeps_the_box_narrow(cx: &mut TestAppContext) {
-    escape_from_the_search_field(cx, NARROW);
-}
-
-/// The block picker had no way back to click; in a wide window it has its
-/// own Cancel, which blocks nobody.
-#[gpui_kit::test]
-fn the_block_picker_has_a_cancel(cx: &mut TestAppContext) {
+fn typing_searches_while_the_block_picker_is_open(cx: &mut TestAppContext) {
     let mut ui = Ui::new(cx, WIDE);
     (VIEWS[3].open)(&mut ui);
-    ui.click("privacy-block-cancel");
-    assert!(!ui.read(|app| app.privacy.layer.block_picker_open()));
-    assert_eq!(ui.page(), Some(Page::Privacy));
+    ui.app.update_in(&mut ui.vcx, |app, window, cx| {
+        let focus = app.settings.focus.clone();
+        window.focus(&focus, cx);
+    });
+    ui.frames();
+    ui.vcx.simulate_keystrokes("n");
+    ui.frames();
+    assert_eq!(query(&mut ui), "n");
 }
 
 /// Whether an open kit menu or list holds the focus.

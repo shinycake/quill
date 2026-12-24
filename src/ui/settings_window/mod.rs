@@ -24,12 +24,14 @@ mod privacy;
 pub(in crate::ui) mod rows;
 mod search;
 mod sidebar;
+mod view_scroll;
 mod views;
 
 pub(in crate::ui) use agent_page::AgentPageUi;
 pub(in crate::ui) use arrival::Arrival;
 pub(in crate::ui) use nav::SettingsNav;
 pub(in crate::ui) use search::SettingsSearch;
+pub(in crate::ui) use view_scroll::ViewScroll;
 pub(in crate::ui) use views::VIEW_LAYER;
 
 use super::actions::{CancelSearch, OpenChatSearch, OpenSearch};
@@ -197,6 +199,7 @@ impl QuillApp {
         // The place a search result sent to goes with the page it was on: no
         // wash or animation tick is left waiting for a row that is gone.
         self.settings.arrival = None;
+        self.settings.view_scroll = Default::default();
         match page {
             Page::Account => self
                 .settings
@@ -262,6 +265,9 @@ impl QuillApp {
         // A narrow window shows the results in the list's place.
         let list = !narrow || (self.settings.page().is_none() && !searching);
         let page = (!narrow || self.settings.page().is_some()).then(|| self.settings_page_shown());
+        if let Some(page) = page.filter(|_| !searching && self.settings.sub().is_none()) {
+            self.restore_view_scroll(page);
+        }
         div()
             .id("settings-window")
             .debug_selector(|| "settings-window".into())
