@@ -170,3 +170,85 @@ fn undoing_back_to_the_message_keeps_its_markers() {
     marks.follow("_a_ b", 1);
     assert_eq!(marks.flags("_a_ b", 1), [true; 2]);
 }
+
+/// Delete `count` characters at byte `at`, one follow each: backspace before
+/// it, or delete after it.
+fn run(marks: &mut MessageMarks, text: &mut String, mut at: usize, count: usize, back: bool) {
+    for _ in 0..count {
+        let ch = if back {
+            text.get(..at).and_then(|head| head.chars().next_back())
+        } else {
+            text.get(at..).and_then(|tail| tail.chars().next())
+        };
+        let Some(ch) = ch else { return };
+        if back {
+            at -= ch.len_utf8();
+        }
+        text.remove(at);
+        marks.follow(text, at);
+    }
+}
+
+/// The review's example: fix a typo, backspace seven characters, undo once.
+#[test]
+fn an_undo_of_a_run_of_deletes_gives_the_markers_back() {
+    let mut marks = MessageMarks::new("sya _a_ now");
+    let mut text = String::from("say _a_ now");
+    marks.follow(&text, 3);
+    let end = text.len();
+    run(&mut marks, &mut text, end, 7, true);
+    assert_eq!(text, "say ");
+    assert_eq!(marks.flags("say _a_ now", end), [true, true]);
+}
+
+/// A marker removed and one pasted elsewhere is still the user's.
+#[test]
+fn a_marker_pasted_after_a_removal_is_not_taken_for_an_undo() {
+    let mut marks = MessageMarks::new("**a** tail");
+    marks.follow("tail", 0);
+    assert_eq!(marks.flags("tail **b**", 10), [false; 4]);
+}
+
+/// The field groups adjacent edits: a run of deletes, or several edits, is
+/// undone and redone in one step, and every marker is as it was.
+#[test]
+fn a_grouped_undo_gives_every_marker_back() {
+    let mut numbers = Numbers(0x2545_F491_4F6C_DD1D);
+    for round in 0..3_000 {
+        let original = some(&mut numbers, PIECES.len(), 30);
+        let mut marks = MessageMarks::new(&original);
+        let mut text = original.clone();
+        for _ in 0..numbers.below(4) {
+            let cursor = edit_outside_markers(&mut numbers, &mut text);
+            marks.follow(&text, cursor);
+        }
+        let before = text.clone();
+        let starts: Vec<usize> = (0..=text.len())
+            .filter(|&at| text.is_char_boundary(at))
+            .collect();
+        let at = starts
+            .get(numbers.below(starts.len()))
+            .copied()
+            .unwrap_or(0);
+        let back = numbers.below(2) == 0;
+        run(&mut marks, &mut text, at, numbers.below(12) + 1, back);
+        let after = text.clone();
+        // One character back can't be told from that character typed.
+        if before.chars().count() == after.chars().count() + 1 {
+            continue;
+        }
+        let what = format!("round {round}: {original:?}, {before:?} -> {after:?}");
+        let kept = marks.flags(&after, at.min(after.len()));
+        marks.follow(&before, at);
+        assert!(
+            marks.flags(&before, at).iter().all(|&old| old),
+            "undo, {what}"
+        );
+        marks.follow(&after, at.min(after.len()));
+        assert_eq!(
+            marks.flags(&after, at.min(after.len())),
+            kept,
+            "redo, {what}"
+        );
+    }
+}

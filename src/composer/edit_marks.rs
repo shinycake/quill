@@ -90,12 +90,42 @@ impl MessageMarks {
         if same_markers(&before.text, text) {
             return before.old.clone();
         }
+        // An undo to a text that was not remembered: one step of the field
+        // holds several edits, and only the states a marker moved from are
+        // kept.
+        if !grew_by_one
+            && let Some(state) = self.past.iter().rev().find(|state| {
+                same_markers(&state.text, text) && markers_outside_change(&state.text, text)
+            })
+        {
+            return state.old.clone();
+        }
         one_edit(before, text, cursor).unwrap_or_else(|| aligned(before, text))
     }
 }
 
 fn same_markers(a: &str, b: &str) -> bool {
     markers(a).map(|m| m.1).eq(markers(b).map(|m| m.1))
+}
+
+/// Whether every marker stands in what `a` and `b` share at their start and
+/// end, so none sits in the stretch where they differ. A marker pasted
+/// somewhere else than one was removed from does sit there.
+fn markers_outside_change(a: &str, b: &str) -> bool {
+    let shared = |x: &mut dyn Iterator<Item = char>, y: &mut dyn Iterator<Item = char>| {
+        x.zip(y)
+            .take_while(|(x, y)| x == y)
+            .map(|(x, _)| x.len_utf8())
+            .sum::<usize>()
+    };
+    let shorter = a.len().min(b.len());
+    let head = shared(&mut a.chars(), &mut b.chars());
+    let tail = shared(&mut a.chars().rev(), &mut b.chars().rev()).min(shorter - head);
+    let differing = |text: &str| {
+        text.get(head..text.len() - tail)
+            .is_none_or(|middle| markers(middle).next().is_some())
+    };
+    !differing(a) && !differing(b)
 }
 
 /// The flags after text was only inserted or only deleted at `cursor`: typing,
