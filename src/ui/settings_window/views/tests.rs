@@ -530,6 +530,22 @@ fn typing_searches_while_the_block_picker_is_open(cx: &mut TestAppContext) {
     assert_eq!(query(&mut ui), "n");
 }
 
+#[gpui_kit::test]
+fn escape_from_the_search_field_keeps_the_box_narrow(cx: &mut TestAppContext) {
+    escape_from_the_search_field(cx, NARROW);
+}
+
+/// The block picker had no way back to click; in a wide window it has its
+/// own Cancel, which blocks nobody.
+#[gpui_kit::test]
+fn the_block_picker_has_a_cancel(cx: &mut TestAppContext) {
+    let mut ui = Ui::new(cx, WIDE);
+    (VIEWS[3].open)(&mut ui);
+    ui.click("privacy-block-cancel");
+    assert!(!ui.read(|app| app.privacy.layer.block_picker_open()));
+    assert_eq!(ui.page(), Some(Page::Privacy));
+}
+
 /// Whether an open kit menu or list holds the focus.
 fn popup_open(ui: &mut Ui) -> bool {
     ui.vcx
