@@ -14,9 +14,13 @@ pub(in crate::ui) fn message_order(message: u64, piece: u64, is_caption: bool) -
         .saturating_add(piece * 2 + u64::from(is_caption))
 }
 
-/// Where the fact check's pieces stand in its message's order: after the
-/// message's own, which count up from 0. A shared place would let an
-/// unselected text drop a selected one's part of the copy.
+/// Where the texts that are not the message's own stand in its order, so no
+/// two share a place (a shared place lets an unselected text drop a selected
+/// one's part of the copy). The message's own texts count up from 0.
+pub(in crate::ui) const CARD_PIECE: u64 = 1_500;
+/// The pieces a link preview card takes; a card above the text takes the
+/// first of the message's.
+pub(in crate::ui) const CARD_PIECES: u64 = 4;
 pub(in crate::ui) const FACT_CHECK_PIECE: u64 = 1_800;
 
 /// The line breaks a copy of one piece of a message takes. The parts of a

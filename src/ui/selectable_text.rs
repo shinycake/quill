@@ -29,7 +29,7 @@ pub(super) use selection_start::selected_occurrence;
 
 mod copy_order;
 use copy_order::ORDER_BITS;
-pub(super) use copy_order::{CopyBreaks, FACT_CHECK_PIECE, message_order};
+pub(super) use copy_order::{CARD_PIECE, CARD_PIECES, CopyBreaks, FACT_CHECK_PIECE, message_order};
 
 /// Called with the index of the clicked range.
 type ClickHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
@@ -73,6 +73,15 @@ const EMOJI_SCALE: f32 = 1.1;
 
 /// A press that moved less than this is a click, not a selection drag.
 const CLICK_SLOP: f32 = 4.;
+
+/// Whether `event` ended a drag (a selection), not a click.
+pub(super) fn was_drag(event: &ClickEvent) -> bool {
+    let ClickEvent::Mouse(mouse) = event else {
+        return false;
+    };
+    let (down, up) = (mouse.down.position, mouse.up.position);
+    (up.x - down.x).abs() > px(CLICK_SLOP) || (up.y - down.y).abs() > px(CLICK_SLOP)
+}
 
 pub(super) struct SelectableRichText {
     id: ElementId,

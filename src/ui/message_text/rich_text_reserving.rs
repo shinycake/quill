@@ -507,10 +507,19 @@ pub(in crate::ui) fn message_text_block(
             .is_some_and(|preview| preview.has_card());
     let images = custom_emoji_paths(&text.entities, custom_emoji, files, media_roots);
     let layered = animated_emoji;
-    let line = rich_text_reserving(
+    // A card above the text is read before it.
+    let first_piece = if above && text.link_preview.is_some() {
+        super::super::selectable_text::CARD_PIECES
+    } else {
+        0
+    };
+    let line = text_at(
+        &Cell::new(first_piece),
+        0,
         &text.text,
         &text.entities,
         msg_key,
+        false,
         false,
         revealed,
         font,
@@ -522,7 +531,7 @@ pub(in crate::ui) fn message_text_block(
     let card = text.link_preview.as_ref().and_then(|preview| {
         preview.has_card().then(|| {
             link_preview_card(
-                row_id,
+                msg_key,
                 preview,
                 files,
                 downloading,
@@ -559,8 +568,30 @@ pub(in crate::ui) fn message_text_block(
     block.into_any_element()
 }
 
+/// One of a link preview card's texts, selectable like the message's own.
+fn card_text(msg_key: (i64, u64), part: u64, above: bool, text: String) -> AnyElement {
+    use super::super::selectable_text::{CARD_PIECE, SelectableRichText, message_order};
+    let piece = if above { part } else { CARD_PIECE + part };
+    let text: SharedString = text.into();
+    let styled = StyledText::new(text.clone());
+    let selectable = SelectableRichText::new(
+        format!("link-preview-text-{}-{part}", msg_key.1),
+        text,
+        styled,
+    )
+    .bidi(Vec::new(), Vec::new())
+    .selection_color(accent().opacity(0.35).into())
+    .message(msg_key)
+    .document_order(message_order(msg_key.1, piece, false));
+    div()
+        .debug_selector(move || format!("link-preview-text-{}-{part}", msg_key.1))
+        .min_w_0()
+        .child(selectable)
+        .into_any_element()
+}
+
 pub(in crate::ui) fn link_preview_card(
-    row_id: u64,
+    msg_key: (i64, u64),
     preview: &quill::telegram::envelope::LinkPreview,
     files: &quill::state::FileMap,
     downloading: &quill::state::DownloadIntents,
@@ -571,6 +602,8 @@ pub(in crate::ui) fn link_preview_card(
     room: crate::ui::history::bubble_width::BubbleRoom,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
+    let row_id = msg_key.1;
+    let above = preview.show_above_text;
     let site_empty = preview.site_name.is_empty();
     let title_empty = preview.title.is_empty();
     let description_empty = preview.description.is_empty();
@@ -682,7 +715,7 @@ pub(in crate::ui) fn link_preview_card(
                 .text_size(small)
                 .font_medium()
                 .text_color(accent())
-                .child(site),
+                .child(card_text(msg_key, 0, above, site)),
         );
     }
     if !title_empty {
@@ -691,7 +724,7 @@ pub(in crate::ui) fn link_preview_card(
                 .text_size(font)
                 .font_medium()
                 .text_color(text_primary())
-                .child(title),
+                .child(card_text(msg_key, 1, above, title)),
         );
     }
     if !description_empty {
@@ -699,11 +732,16 @@ pub(in crate::ui) fn link_preview_card(
             div()
                 .text_size(small)
                 .text_color(text_primary())
-                .child(description),
+                .child(card_text(msg_key, 2, above, description)),
         );
     }
     if site_empty && title_empty && description_empty && !display.is_empty() {
-        copy = copy.child(div().text_size(small).text_color(accent()).child(display));
+        copy = copy.child(
+            div()
+                .text_size(small)
+                .text_color(accent())
+                .child(card_text(msg_key, 3, above, display)),
+        );
     }
     // A wallpaper or theme link shows its picture under the copy
     // (`link_preview_tile`).
@@ -765,7 +803,11 @@ pub(in crate::ui) fn link_preview_card(
         .bg(bg_canvas())
         .cursor_pointer()
         .pressable(cx.theme())
-        .on_click(cx.listener(move |this, _, _, cx| {
+        .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+            // A drag across the card selects its text; it opens nothing.
+            if super::super::selectable_text::was_drag(event) {
+                return;
+            }
             // MED4: `instant_view_version > 0` (schema:4570) opens the IV
             // reader (mode-gated); otherwise the browser. Embedded
             // players open their embed URL instead of the page URL.

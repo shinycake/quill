@@ -1,4 +1,5 @@
-//! Selecting across a message's own text and what hangs under it. On the reaction chips demo.
+//! Selecting across a message's own text and what hangs under it: a link
+//! preview card and a fact check. On the reaction chips demo.
 
 use super::reaction_chip_tests::{bounds, frames, only, open, settle};
 use crate::ui::app::QuillApp;
@@ -7,7 +8,10 @@ use gpui_kit::{
     Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, point, px,
 };
 use quill::ids::{ChatId, FileId, MessageId};
-use quill::telegram::envelope::{DocumentContent, FactCheck, MessageContent};
+use quill::platform::os_launch_attempts;
+use quill::telegram::envelope::{
+    DocumentContent, FactCheck, LinkPreview, LinkPreviewKind, MessageContent, TextContent,
+};
 
 const CHAT: ChatId = ChatId(11);
 const ID: MessageId = MessageId(9_603);
@@ -49,6 +53,26 @@ fn end_of(vcx: &mut VisualTestContext, name: &'static str) -> Point<Pixels> {
     point(b.right() - px(0.5), b.bottom() - px(4.))
 }
 
+fn preview(above: bool) -> MessageContent {
+    let mut text = TextContent::plain("read this");
+    text.link_preview = Some(LinkPreview {
+        url: "https://example.org/a".into(),
+        display_url: "example.org/a".into(),
+        site_name: "Example".into(),
+        title: "A title".into(),
+        description: "Words about it".into(),
+        show_large_media: false,
+        has_large_media: false,
+        show_media_above_description: false,
+        show_above_text: above,
+        instant_view_version: 0,
+        photo: None,
+        kind: LinkPreviewKind::Plain,
+        view_button: None,
+    });
+    MessageContent::Text(text)
+}
+
 #[gpui_kit::test]
 fn a_caption_and_its_fact_check_are_copied_together(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
@@ -72,4 +96,44 @@ fn a_caption_and_its_fact_check_are_copied_together(cx: &mut TestAppContext) {
         drag(&mut vcx, from, to).as_deref(),
         Some("the caption\nchecked")
     );
+}
+
+#[gpui_kit::test]
+fn a_link_preview_card_is_selected_with_the_text_in_reading_order(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    show(&app, &mut vcx, preview(false), "");
+    let title = start_of(&mut vcx, "link-preview-text-9603-1");
+    let end = end_of(&mut vcx, "link-preview-text-9603-2");
+    assert_eq!(
+        drag(&mut vcx, title, end).as_deref(),
+        Some("A title\nWords about it")
+    );
+    let text = start_of(&mut vcx, "msg-par-9603-0-0");
+    let copied = drag(&mut vcx, text, end);
+    assert_eq!(
+        copied.as_deref(),
+        Some("read this\nExample\nA title\nWords about it")
+    );
+
+    show(&app, &mut vcx, preview(true), "");
+    let site = start_of(&mut vcx, "link-preview-text-9603-0");
+    let end = end_of(&mut vcx, "msg-par-9603-0-0");
+    assert_eq!(
+        drag(&mut vcx, site, end).as_deref(),
+        Some("Example\nA title\nWords about it\nread this")
+    );
+}
+
+#[gpui_kit::test]
+fn a_click_on_a_card_opens_its_link_and_a_drag_does_not(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    show(&app, &mut vcx, preview(false), "");
+    let before = os_launch_attempts();
+    let from = start_of(&mut vcx, "link-preview-text-9603-2");
+    let to = end_of(&mut vcx, "link-preview-text-9603-2");
+    assert_eq!(drag(&mut vcx, from, to).as_deref(), Some("Words about it"));
+    assert_eq!(os_launch_attempts(), before, "a drag opened the link");
+    vcx.simulate_click(from, Modifiers::none());
+    frames(&mut vcx);
+    assert_eq!(os_launch_attempts(), before + 1, "a click did not");
 }
