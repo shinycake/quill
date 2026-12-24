@@ -8,7 +8,7 @@ use gpui_kit::{Context, Focusable, Window};
 use quill::ids::ChatId;
 use serde_json::{Value, json};
 
-const ALICE: i64 = 5001;
+pub(super) const ALICE: i64 = 5001;
 
 fn entity(offset: usize, length: usize, kind: Value) -> Value {
     json!({"@type": "textEntity", "offset": offset, "length": length, "type": kind})
@@ -30,20 +30,20 @@ fn on(text: &str, needle: &str, kind: Value) -> Value {
     entity(offset, length, kind)
 }
 
-fn formatted(text: &str, entities: &[Value]) -> Value {
+pub(super) fn formatted(text: &str, entities: &[Value]) -> Value {
     json!({"@type": "formattedText", "text": text, "entities": entities})
 }
 
-struct Chat(Forum);
+pub(super) struct Chat(pub(super) Forum);
 
 impl Chat {
     /// A private chat on screen holding one own message with `content`.
-    fn with(cx: &mut gpui_kit::TestAppContext, content: Value) -> Self {
+    pub(super) fn with(cx: &mut gpui_kit::TestAppContext, content: Value) -> Self {
         Self::holding(cx, content, json!({}))
     }
 
     /// The message is one of an album.
-    fn in_album(cx: &mut gpui_kit::TestAppContext, content: Value) -> Self {
+    pub(super) fn in_album(cx: &mut gpui_kit::TestAppContext, content: Value) -> Self {
         Self::holding(cx, content, json!({"media_album_id": "77"}))
     }
 
@@ -53,7 +53,7 @@ impl Chat {
         Self::holding(cx, content, extra)
     }
 
-    fn message_json(&self, id: i64, content: Value) -> Value {
+    pub(super) fn message_json(&self, id: i64, content: Value) -> Value {
         json!({"@type": "message", "id": id, "chat_id": ALICE, "is_outgoing": true,
             "date": 1_790_000_000,
             "sender_id": {"@type": "messageSenderUser", "user_id": 1},
@@ -101,7 +101,10 @@ impl Chat {
         )
     }
 
-    fn act(&mut self, act: impl FnOnce(&mut QuillApp, &mut Window, &mut Context<QuillApp>)) {
+    pub(super) fn act(
+        &mut self,
+        act: impl FnOnce(&mut QuillApp, &mut Window, &mut Context<QuillApp>),
+    ) {
         self.0.app.update_in(&mut self.0.vcx, |app, window, cx| {
             act(app, window, cx);
             cx.notify();
@@ -109,7 +112,7 @@ impl Chat {
         self.0.vcx.run_until_parked();
     }
 
-    fn edit(&mut self) {
+    pub(super) fn edit(&mut self) {
         self.act(|app, window, cx| {
             let edit = app
                 .session()
@@ -119,12 +122,12 @@ impl Chat {
         });
     }
 
-    fn keys(&mut self, keys: &str) {
+    pub(super) fn keys(&mut self, keys: &str) {
         self.0.vcx.simulate_keystrokes(keys);
         self.0.vcx.run_until_parked();
     }
 
-    fn field(&mut self) -> String {
+    pub(super) fn field(&mut self) -> String {
         self.0.app.read_with(&self.0.vcx, |app, cx| {
             app.composer.read(cx).value().to_string()
         })

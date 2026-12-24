@@ -606,6 +606,10 @@ run is dropped.
   `WM_RENDERFORMAT`, so a copy decodes nothing on the UI thread unless an
   app pastes it; `WM_RENDERALLFORMATS` renders it on quit and
   `WM_DESTROYCLIPBOARD` drops it (`ClipboardRender::{Idle, Pending}`).
+- `dib.rs` (moved out of `clipboard.rs`, so Quill tests it on any system):
+  reading `CF_DIB`, the pixel offset adds the color masks only after a
+  40-byte header. V4 and V5 headers hold them inside, and adding 12 bytes
+  there broke the picture. A palette of a picture deeper than 8 bits counts.
 
 ## App menu bar keyboard activation (`Alt` / `F10`)
 

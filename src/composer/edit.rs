@@ -102,10 +102,10 @@ pub enum EditMediaKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReplacementProbe {
     NotNeeded,
-    /// A video just staged or re-cut; `probe_edit_replacement` starts its
-    /// probe in the same call that staged it.
+    /// A video or picture just staged or re-cut; `probe_edit_replacement`
+    /// starts its read in the same call that staged it.
     Staged,
-    /// The probe runs under this job, which owns its task. An answer
+    /// The read runs under this job, which owns its task. An answer
     /// settles the stage only when it carries the job's token, so the
     /// answer of an earlier probe of the same path never settles a newer
     /// one.
@@ -113,12 +113,15 @@ pub enum ReplacementProbe {
         job: super::RenderJob,
     },
     Ready(crate::video::VideoProbe),
+    /// A picture that was read: the file that goes out, itself or the copy
+    /// made for Telegram.
+    Picture(PathBuf),
 }
 
 impl ReplacementProbe {
     /// The stage of a file of `kind` that was just staged or replaced.
     pub fn for_kind(kind: EditMediaKind) -> Self {
-        if kind == EditMediaKind::Video {
+        if matches!(kind, EditMediaKind::Video | EditMediaKind::Photo) {
             Self::Staged
         } else {
             Self::NotNeeded
@@ -152,15 +155,30 @@ pub struct EditMediaReplacement {
     pub video_extras: AttachmentExtras,
     /// The video's probe, for a replacement of kind `Video`.
     pub probe: ReplacementProbe,
+    /// A video's first frame, for the preview in the edit bar.
+    pub preview: Option<PathBuf>,
 }
 
 impl EditMediaReplacement {
-    /// Path string safe to embed in `inputFileLocal`.
+    /// The file that goes out: the picked one, or the copy made of a
+    /// picture.
+    pub fn sent_file(&self) -> &Path {
+        match &self.probe {
+            ReplacementProbe::Picture(file) if self.kind == EditMediaKind::Photo => file,
+            _ => &self.path,
+        }
+    }
+
+    /// Path string safe to embed in `inputFileLocal`. A picture that goes as
+    /// a photo only once converted has none before that.
     pub fn send_path_str(&self) -> Option<String> {
-        if !is_explicit_send_path(&self.path, &self.path) {
+        let file = self.sent_file();
+        if !is_explicit_send_path(file, file)
+            || (self.kind == EditMediaKind::Photo && photo_needs_jpeg(file))
+        {
             return None;
         }
-        Some(self.path.to_string_lossy().into_owned())
+        Some(file.to_string_lossy().into_owned())
     }
 }
 
@@ -291,7 +309,7 @@ impl ComposerEdit {
         }
         let path = pick_send_path(candidate).ok_or(EDIT_MEDIA_INVALID_FILE)?;
         let audio = is_audio_path(&path);
-        let media = direct_media_kind_for(&path);
+        let media = media_kind_for(&path);
         let kind = if self.media_edit.in_album {
             match current.album_type() {
                 AlbumType::PhotoVideo => match media {
@@ -322,6 +340,7 @@ impl ComposerEdit {
             file_name,
             kind,
             probe: ReplacementProbe::for_kind(kind),
+            preview: None,
             spoiler: false,
             cover: None,
             video_extras: AttachmentExtras::default(),
@@ -333,7 +352,7 @@ impl ComposerEdit {
     pub fn can_toggle_as_file(&self, replacement: &EditMediaReplacement) -> bool {
         !self.media_edit.in_album
             && replacement.kind != EditMediaKind::Audio
-            && direct_media_kind_for(&replacement.path).is_some()
+            && media_kind_for(&replacement.path).is_some()
     }
 
     /// Whether "Send as a document" is ticked for the staged replacement: it
@@ -809,7 +828,8 @@ mod tests {
         assert!(first.is_pending());
         assert!(first.waits_for(&first_token));
         assert!(!first.waits_for(&second_token), "an old answer is stale");
-        assert!(!ReplacementProbe::for_kind(EditMediaKind::Photo).is_pending());
+        assert!(ReplacementProbe::for_kind(EditMediaKind::Photo).is_pending());
+        assert!(!ReplacementProbe::for_kind(EditMediaKind::Document).is_pending());
     }
 
     #[test]

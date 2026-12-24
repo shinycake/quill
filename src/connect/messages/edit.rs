@@ -153,9 +153,18 @@ impl<S: JsonSender> ConnectDriver<S> {
                 (None, None) => return Err(ConnectSendError::InvalidRequest),
             };
         }
-        let extra = self
-            .session
-            .request(RequestPurpose::EditMessage, Some(edit.chat_id));
+        // An upload is told apart by its message, so no second one for it
+        // starts while it runs (`media_edit_pending`).
+        let extra = if replacement_content.is_some() {
+            self.session.request_for_message(
+                RequestPurpose::EditMessage,
+                edit.chat_id,
+                edit.message_id,
+            )
+        } else {
+            self.session
+                .request(RequestPurpose::EditMessage, Some(edit.chat_id))
+        };
         let replacement_json = replacement_content
             .map(|content| edit_message_media(extra, edit.chat_id, edit.message_id, content));
         let json = match edit.kind {

@@ -1,6 +1,9 @@
 //! Payload dispatcher: routes every envelope payload to its handler.
 use super::*;
 
+/// TDLib's answer to an edit that changes nothing.
+pub(crate) const MESSAGE_NOT_MODIFIED: &str = "MESSAGE_NOT_MODIFIED";
+
 impl Session {
     pub fn apply(&mut self, owned: OwnedEnvelope) {
         self.revision = self.revision.wrapping_add(1);
@@ -65,6 +68,13 @@ impl Session {
         }
         if let Some(pending) = pending.as_ref() {
             let answer = match &owned.envelope.payload {
+                // An edit that changed nothing has what it asked for.
+                EnvelopePayload::Error(err)
+                    if pending.purpose == RequestPurpose::EditMessage
+                        && err.server_type.as_deref() == Some(MESSAGE_NOT_MODIFIED) =>
+                {
+                    Answer::Done
+                }
                 EnvelopePayload::Error(err) => Answer::Failed(error_reason(err)),
                 _ => Answer::Done,
             };

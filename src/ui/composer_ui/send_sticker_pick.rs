@@ -90,7 +90,9 @@ impl QuillApp {
             .and_then(|session| session.edit_target_text(edit))
             .map(|formatted| formatted.text)
             .unwrap_or_default();
+        let saving = self.chat_ui.edit_sending().is_some() || self.chat_ui.waiting_to_save();
         let kind = match edit.kind {
+            _ if saving => tr(keys::Q_CHAT_SAVING_EDIT),
             quill::composer::ComposerEditKind::Text => tr(keys::Q_CHAT_EDITING_MESSAGE),
             quill::composer::ComposerEditKind::Caption => tr(keys::Q_CHAT_EDITING_CAPTION),
         };
@@ -567,19 +569,25 @@ impl QuillApp {
             div()
                 .id("composer-edit-replacement")
                 .flex()
+                // Narrow: the checkboxes drop below instead of eating the name.
+                .flex_wrap()
                 .items_center()
                 .gap_2()
                 .px_3()
                 .py_1()
                 .child(
-                    Icon::new(IconName::Paperclip)
-                        .size(px(14.))
-                        .text_color(accent()),
+                    self.edit_replacement_preview(replacement)
+                        .unwrap_or_else(|| {
+                            Icon::new(IconName::Paperclip)
+                                .size(px(14.))
+                                .text_color(accent())
+                                .into_any_element()
+                        }),
                 )
                 .child(
                     div()
                         .flex_1()
-                        .min_w_0()
+                        .min_w(px(140.))
                         .truncate()
                         .text_xs()
                         .text_color(text_muted())

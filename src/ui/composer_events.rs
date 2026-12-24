@@ -128,6 +128,7 @@ impl QuillApp {
                 } else if !text.trim().is_empty()
                     || !self.pending_attachments().is_empty()
                     || self.forward_bar_here()
+                    || self.editing_caption()
                 {
                     let markup = self.composer_markup(cx);
                     self.submit_composer(

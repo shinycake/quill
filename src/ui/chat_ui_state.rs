@@ -137,12 +137,27 @@ impl EditId {
 /// waiting for TDLib's answer. The edit leaves edit mode on the answer
 /// (`ok`); an error returns it to `Editing` with the text still in the
 /// field. A sent edit cannot be cancelled: the answer decides.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum EditStage {
     Editing,
     /// The "Cancel editing?" box is open over the edit.
     ConfirmingCancel,
-    Sending(quill::ids::RequestId),
+    /// Save was pressed while the replacement picture is still being read:
+    /// frame upkeep sends it when the read lands. A read that fails, a
+    /// removed picture or a closed edit ends the wait.
+    Waiting,
+    Sending {
+        request: quill::ids::RequestId,
+        /// What went out, to tell what was changed since.
+        sent: Box<SentEdit>,
+    },
+}
+
+/// An edit and the field's markup as they were sent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct SentEdit {
+    edit: ComposerEdit,
+    markup: String,
 }
 
 /// One value of [`ChatUi`], told apart from every other: each one made
@@ -480,22 +495,85 @@ impl ChatUi {
     /// The `editMessage` request the edit waits on, if it was sent.
     pub(super) fn edit_sending(&self) -> Option<quill::ids::RequestId> {
         match self.edit_mode.as_ref()?.stage {
-            EditStage::Sending(id) => Some(id),
-            EditStage::Editing | EditStage::ConfirmingCancel => None,
+            EditStage::Sending { request, .. } => Some(request),
+            EditStage::Editing | EditStage::ConfirmingCancel | EditStage::Waiting => None,
+        }
+    }
+
+    /// The edit as it went out, while it waits for TDLib's answer.
+    pub(super) fn sent_edit(&self) -> Option<&ComposerEdit> {
+        match &self.edit_mode.as_ref()?.stage {
+            EditStage::Sending { sent, .. } => Some(&sent.edit),
+            EditStage::Editing | EditStage::ConfirmingCancel | EditStage::Waiting => None,
+        }
+    }
+
+    pub(super) fn waiting_to_save(&self) -> bool {
+        self.edit_mode
+            .as_ref()
+            .is_some_and(|mode| mode.stage == EditStage::Waiting)
+    }
+
+    pub(super) fn wait_to_save(&mut self) {
+        if let Some(mode) = self.edit_mode.as_mut() {
+            mode.stage = EditStage::Waiting;
+        }
+    }
+
+    pub(super) fn stop_waiting_to_save(&mut self) {
+        if let Some(mode) = self.edit_mode.as_mut()
+            && mode.stage == EditStage::Waiting
+        {
+            mode.stage = EditStage::Editing;
+        }
+    }
+
+    /// Whether the edit or the field moved on from what was sent.
+    pub(super) fn saved_edit_has_changes(&self, markup: &str) -> bool {
+        self.edit_mode
+            .as_ref()
+            .is_some_and(|mode| match &mode.stage {
+                EditStage::Sending { sent, .. } => {
+                    // Trimmed: that is what is sent, and Enter may leave its
+                    // newline in the field after the send.
+                    sent.markup.trim() != markup.trim() || sent.edit != mode.edit.for_display()
+                }
+                EditStage::Editing | EditStage::ConfirmingCancel | EditStage::Waiting => false,
+            })
+    }
+
+    /// The save landed with changes left over: the edit goes on, without
+    /// the file that was just saved.
+    pub(super) fn keep_editing_after_save(&mut self) {
+        if let Some(mode) = self.edit_mode.as_mut()
+            && let EditStage::Sending { sent, .. } = &mode.stage
+        {
+            if mode.edit.media_edit.replacement == sent.edit.media_edit.replacement {
+                mode.edit.media_edit.replacement = None;
+                mode.edit.media_edit.cover = None;
+            }
+            mode.stage = EditStage::Editing;
         }
     }
 
     /// The edit was sent as `request`.
-    pub(super) fn mark_edit_sending(&mut self, request: quill::ids::RequestId) {
+    pub(super) fn mark_edit_sending(&mut self, request: quill::ids::RequestId, markup: String) {
         if let Some(mode) = self.edit_mode.as_mut() {
-            mode.stage = EditStage::Sending(request);
+            mode.stage = EditStage::Sending {
+                request,
+                sent: Box::new(SentEdit {
+                    edit: mode.edit.for_display(),
+                    markup,
+                }),
+            };
         }
     }
 
-    /// The send failed: the edit goes on, its text still in the field.
+    /// The send failed, or the file it waited for can't be sent: the edit
+    /// goes on, its text still in the field.
     pub(super) fn back_to_editing(&mut self) {
         if let Some(mode) = self.edit_mode.as_mut()
-            && matches!(mode.stage, EditStage::Sending(_))
+            && matches!(mode.stage, EditStage::Sending { .. } | EditStage::Waiting)
         {
             mode.stage = EditStage::Editing;
         }
@@ -626,11 +704,11 @@ impl ChatUi {
         let Some(mode) = self.edit_mode.as_mut() else {
             return;
         };
-        mode.stage = match (open, mode.stage) {
-            (true, EditStage::Editing) => EditStage::ConfirmingCancel,
-            (false, EditStage::ConfirmingCancel) => EditStage::Editing,
-            (_, stage) => stage,
-        };
+        match (open, &mode.stage) {
+            (true, EditStage::Editing) => mode.stage = EditStage::ConfirmingCancel,
+            (false, EditStage::ConfirmingCancel) => mode.stage = EditStage::Editing,
+            _ => {}
+        }
     }
 }
 
@@ -674,7 +752,7 @@ impl QuillApp {
                 None
             }
             other => other.and_then(|mode| match mode.stage {
-                EditStage::Sending(request) => Some(request),
+                EditStage::Sending { request, .. } => Some(request),
                 _ => None,
             }),
         };

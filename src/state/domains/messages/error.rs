@@ -1,6 +1,8 @@
 //! Failed requests for history, sending, editing, reactions, polls, translation and message menus.
 use crate::state::*;
 
+use crate::state::session_apply::MESSAGE_NOT_MODIFIED;
+
 impl Session {
     /// Reacts to a failed messages request; called by
     /// [`Session::apply_error`] after the shared handling.
@@ -200,6 +202,17 @@ impl Session {
                         .menu_actions
                         .fail(chat_id, message_id, pending.id);
                 }
+            }
+            // Said here too, so a save whose edit bar is closed still
+            // reports. Nothing changed is not a failure.
+            Some(RequestPurpose::EditMessage)
+                if err.server_type.as_deref() != Some(MESSAGE_NOT_MODIFIED) =>
+            {
+                self.messages.message_action_note.push(format!(
+                    "{}: {}",
+                    crate::lang::tr(crate::lang::keys::Q_CHAT_COULD_NOT_EDIT_MESSAGE),
+                    error_reason(err)
+                ));
             }
             Some(RequestPurpose::SetChatMessageSender) => {
                 self.messages.message_action_note.push(format!(

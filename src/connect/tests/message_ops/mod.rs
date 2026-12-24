@@ -371,6 +371,7 @@ fn driver_edit_snapshot_with_replacement_sends_edit_message_media() {
             in_album: false,
             replacement: Some(EditMediaReplacement {
                 probe: crate::composer::ReplacementProbe::NotNeeded,
+                preview: None,
                 path: picked.clone(),
                 file_name: "replacement.png".into(),
                 kind: EditMediaKind::Photo,
