@@ -3,6 +3,7 @@
 use super::*;
 use crate::ui::chat_ui_state::{AskedSave, EditStage};
 use crate::ui::composer::edit_picture::mark_files_sent;
+use crate::ui::composer_field::field_doc;
 use crate::ui::status_note::StatusNote;
 use crate::ui::vanish::Deletion;
 use quill::lang::{keys, tr, tr_with};
@@ -165,6 +166,15 @@ impl QuillApp {
         }
     }
 
+    /// A Save still waiting for its file goes on without the bar.
+    fn park_waiting_save(&mut self) -> bool {
+        let Some((edit, asked)) = self.chat_ui.take_waiting_save_keeping_edit() else {
+            return false;
+        };
+        self.park_save(edit, asked.text);
+        true
+    }
+
     /// What the edit knows of the message's media, read from the message as
     /// it is now (a save of this same edit may have changed it).
     pub(in crate::ui) fn refresh_edit_from_message(&mut self) {
@@ -197,7 +207,11 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         if self.chat_ui.is_editing() {
+            let parked = self.park_waiting_save();
             self.clear_edit(window, cx);
+            if parked {
+                self.set_note(StatusNote::silent(tr(keys::Q_CHAT_SAVING_EDIT)));
+            }
         }
         self.chat_ui.set_reply(Some(reply));
         self.note_open_draft(true, cx);
@@ -272,15 +286,7 @@ impl QuillApp {
         // draft, so put the real draft and reply back before they are stashed.
         // A Save of the first that still waits goes on without the bar.
         if self.chat_ui.is_editing() {
-            let waiting = self.chat_ui.save_waits_for().is_some();
-            if waiting
-                && let (Some(edit), Some(asked)) = (
-                    self.chat_ui.pending_edit().cloned(),
-                    self.chat_ui.end_save_wait(),
-                )
-            {
-                self.park_save(edit, asked.text);
-            }
+            self.park_waiting_save();
             self.finish_edit_restore_draft(window, cx);
         }
         let current = self.composer_markup(cx);
@@ -291,6 +297,8 @@ impl QuillApp {
             begin_edit_keeping_reply(current, edit, original.text.clone(), reply);
         self.chat_ui.enter_edit(edit, saved, stashed);
         self.set_composer_formatted(&original, window, cx);
+        let filled = field_doc(self.composer.read(cx)).to_formatted().text;
+        self.chat_ui.start_edit_marks(&filled);
         self.composer.update(cx, |input, cx| {
             let end = input.value().len();
             input.set_selected_range(end..end, cx);

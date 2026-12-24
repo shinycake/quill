@@ -48,6 +48,7 @@ pub use commands::{
 };
 pub use deferred_caption::{DeferredCaption, has_editable_caption, set_caption};
 mod edit_markdown;
+mod edit_marks;
 mod formatted;
 pub use draft_content::{DraftContent, same_draft_message};
 pub use draft_topic::{DraftKey, DraftTopic};
@@ -58,6 +59,7 @@ pub use edit::{
     cancel_edit_keeping_reply,
 };
 pub use edit_markdown::apply_typed_markdown;
+pub use edit_marks::MessageMarks;
 pub use edit_media_tools::{
     CLEAR_COVER_LABEL, EditImageFetch, EditMediaTool, ExistingVideo, cover_peer_allows,
     cover_send_path, session_allows_cover,

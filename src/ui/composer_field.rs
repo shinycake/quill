@@ -228,15 +228,25 @@ impl QuillApp {
             return FormattedText::from(state.value().as_ref()).trimmed();
         }
         let field = field_doc(state).to_formatted();
-        let original = self
-            .chat_ui
-            .pending_edit()
-            .zip(self.session())
-            .and_then(|(edit, session)| session.edit_target_text(edit));
-        match original {
-            Some(original) => quill::composer::apply_typed_markdown(&original, &field),
+        match self.chat_ui.edit_marks() {
+            Some(marks) => {
+                let old = marks.flags(&field.text, state.selected_range().end);
+                quill::composer::apply_typed_markdown(&field, &old)
+            }
             None => field,
         }
+    }
+
+    /// While a message is edited, each change of the field is followed, to
+    /// keep its own markers apart from typed ones.
+    pub(super) fn follow_edit_marks(&mut self, cx: &App) {
+        if self.chat_ui.edit_marks().is_none() {
+            return;
+        }
+        let state = self.composer.read(cx);
+        let text = field_doc(state).to_formatted().text;
+        let cursor = state.selected_range().end;
+        self.chat_ui.follow_edit_field(&text, cursor);
     }
 
     /// The text link previews are chosen from: of an edit, what it will

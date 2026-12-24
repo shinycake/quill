@@ -73,6 +73,7 @@ impl QuillApp {
     ) {
         let mut text = state.read(cx).value();
         if matches!(event, InputEvent::Change) {
+            self.follow_edit_marks(cx);
             let prev = self.composer_ui.echo.set(text.clone());
             if let Some(replaced) = self.apply_instant_replace(&prev, &text, window, cx) {
                 text = replaced;

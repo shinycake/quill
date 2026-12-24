@@ -821,3 +821,13 @@ fn a_new_cover_keeps_the_caption_formatting(cx: &mut gpui_kit::TestAppContext) {
         canonical(&formatted(text, &entities))
     );
 }
+
+/// A word changed on both sides, key by key: its markers stay text.
+#[gpui_kit::test]
+fn changing_around_literal_markers_keeps_them(cx: &mut gpui_kit::TestAppContext) {
+    let mut chat = Chat::text(cx, "(**note**)", &[]);
+    chat.edit();
+    chat.keys("backspace ] home delete [ enter");
+    assert_eq!(chat.sent_edit()["text"], "[**note**]");
+    assert_eq!(chat.sent_edit()["entities"], json!([]));
+}

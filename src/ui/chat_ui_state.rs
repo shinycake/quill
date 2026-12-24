@@ -87,6 +87,8 @@ pub(super) struct EditMode {
     pub(super) id: EditId,
     pub(super) stage: EditStage,
     pub(super) edit: ComposerEdit,
+    /// Which of the field's markers the message had.
+    marks: Option<quill::composer::MessageMarks>,
     pub(super) stashed_draft: String,
     /// Reply that belonged to the stashed draft, restored with it on leaving.
     pub(super) stashed_reply: Option<ComposerReplyTo>,
@@ -551,6 +553,14 @@ impl ChatUi {
         }
     }
 
+    /// A copy of the edit and what was asked of it, ending the wait, when a
+    /// Save still waits.
+    pub(super) fn take_waiting_save_keeping_edit(&mut self) -> Option<(ComposerEdit, AskedSave)> {
+        self.save_waits_for()?;
+        let asked = self.end_save_wait()?;
+        Some((self.pending_edit()?.clone(), asked))
+    }
+
     /// The edit and what was asked of it, when a Save still waits: for an
     /// edit whose bar is going away.
     pub(super) fn take_waiting_save(&mut self) -> Option<(ComposerEdit, AskedSave)> {
@@ -627,6 +637,24 @@ impl ChatUi {
         self.edit_mode.as_ref().map(|mode| &mode.edit)
     }
 
+    /// The field was filled with `text`, the message's: the markers in it
+    /// are the message's own.
+    pub(super) fn start_edit_marks(&mut self, text: &str) {
+        if let Some(mode) = self.edit_mode.as_mut() {
+            mode.marks = Some(quill::composer::MessageMarks::new(text));
+        }
+    }
+
+    pub(super) fn edit_marks(&self) -> Option<&quill::composer::MessageMarks> {
+        self.edit_mode.as_ref()?.marks.as_ref()
+    }
+
+    pub(super) fn follow_edit_field(&mut self, text: &str, cursor: usize) {
+        if let Some(marks) = self.edit_mode.as_mut().and_then(|mode| mode.marks.as_mut()) {
+            marks.follow(text, cursor);
+        }
+    }
+
     pub(super) fn pending_edit_mut(&mut self) -> Option<&mut ComposerEdit> {
         self.edit_mode.as_mut().map(|mode| &mut mode.edit)
     }
@@ -642,6 +670,7 @@ impl ChatUi {
             id: EditId::next(),
             stage: EditStage::Editing,
             edit,
+            marks: None,
             stashed_draft,
             stashed_reply,
             cover_pick: CoverPick::Idle,
