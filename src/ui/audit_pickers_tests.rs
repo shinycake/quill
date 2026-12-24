@@ -586,6 +586,11 @@ fn enter_after_escape_sends_the_typed_command(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     typed(&app, vcx, "/st");
     vcx.simulate_keystrokes("escape");
+    frames(vcx);
+    assert!(
+        !app.read_with(vcx, |app, _| app.chat_ui.command_menu.is_open()),
+        "Esc closed the list"
+    );
     vcx.update(|window, cx| window.press("enter", cx));
     frames(vcx);
     let last = app.read_with(vcx, |app, _| {
