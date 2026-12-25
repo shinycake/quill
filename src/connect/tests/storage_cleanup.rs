@@ -258,7 +258,7 @@ fn lowering_either_limit_cleans_up_again() {
     account.answer_stats(&scan, &[("fileTypeVideo", GIB)]);
     account.tick(110);
     let remove = account.request("optimizeStorage");
-    assert_eq!(payload(remove), cleanup_request(GIB, 7 * 86_400));
+    assert_eq!(payload(remove), cleanup_request(1 << 52, 7 * 86_400));
 }
 
 #[test]

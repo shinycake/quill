@@ -320,16 +320,26 @@ impl Cleaner {
                     self.finish();
                     return None;
                 }
-                if limits.size.is_some_and(|limit| kept >= limit) {
-                    if self.kept_files == KeptFiles::Emptied {
-                        self.floor = total;
-                        self.stage = Stage::Idle;
-                        return None;
+                // Under the limit only the age rule applies: `kept` can hold
+                // partial secret chat files, which `total` leaves out.
+                let size = match limits.size {
+                    Some(limit) if !under => {
+                        if kept < limit {
+                            self.kept_files = KeptFiles::Fit;
+                        } else if self.kept_files == KeptFiles::Emptied {
+                            self.floor = total;
+                            self.stage = Stage::Idle;
+                            return None;
+                        } else {
+                            self.kept_files = KeptFiles::Emptying;
+                        }
+                        limit.saturating_sub(kept).max(0)
                     }
-                    self.kept_files = KeptFiles::Emptying;
-                } else {
-                    self.kept_files = KeptFiles::Fit;
-                }
+                    _ => {
+                        self.kept_files = KeptFiles::Fit;
+                        ANY_SIZE
+                    }
+                };
                 let file_types: Vec<_> = REMOVABLE
                     .iter()
                     .filter(|(_, folder)| !held.contains(folder))
@@ -342,9 +352,7 @@ impl Cleaner {
                 }
                 self.partial_at_removal = partial;
                 Some(Ask::Remove {
-                    size: limits
-                        .size
-                        .map_or(ANY_SIZE, |limit| limit.saturating_sub(kept).max(0)),
+                    size,
                     ttl: i32::try_from(limits.keep.unwrap_or(KEEP_FOREVER_SECS))
                         .unwrap_or(i32::MAX),
                     count: i32::try_from(UNLIMITED_FILE_COUNT).unwrap_or(i32::MAX),
@@ -541,6 +549,41 @@ pub fn cache_folder(path: &Path, roots: &[PathBuf]) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A paused secret chat download carries `fileTypeSecret`, so it shows
+    /// among the kept files though the total leaves it out.
+    #[test]
+    fn under_the_limit_only_the_age_rule_applies() {
+        const MIB: i64 = 1 << 20;
+        let limits = Limits {
+            size: Some(1024 * MIB),
+            keep: Some(31 * 86_400),
+        };
+        let start = Instant::now();
+        let mut cleaner = Cleaner::default();
+        assert_eq!(cleaner.advance(start, limits, &[], 0), None);
+        let now = after(start, START_DELAY);
+        let ask = cleaner.advance(now, limits, &[], 0).expect("a scan");
+        cleaner.sent(now, &ask, RequestId(1));
+        let entry = |kind: &str, size| StorageFileTypeStats {
+            file_type: kind.to_owned(),
+            size,
+            count: 1,
+        };
+        cleaner.statistics(
+            RequestId(1),
+            1500 * MIB,
+            &[
+                entry("fileTypeVideo", 300 * MIB),
+                entry("fileTypeSecret", 1200 * MIB),
+            ],
+        );
+        let ask = cleaner.advance(now, limits, &[], 1200 * MIB);
+        let Some(Ask::Remove { size, ttl, .. }) = ask else {
+            panic!("the age rule still runs: {ask:?}");
+        };
+        assert_eq!((size, ttl), (ANY_SIZE, 31 * 86_400));
+    }
 
     #[test]
     fn a_path_belongs_to_the_cache_folder_it_is_in() {

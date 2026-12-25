@@ -26,7 +26,9 @@ download or limit change.
 When the files that are kept (below) reach the size limit on their own, no
 removal can get under it. One run then removes the rest, with no retries,
 and there is no other until a limit changes or a later folder read finds that
-the kept files fit again. This lasts for the session.
+the kept files fit again. This lasts for the session. "Clear files older than"
+is then left to TDLib's daily run for that session, and the emptying run
+happens again at each start of Quill.
 
 ## What may go
 
@@ -38,7 +40,8 @@ Kept, and counted against the limit: secret chat files and self-destructing
 media (the server may not give them out again), chat backgrounds and
 notification sounds (TDLib's own cleanup keeps them; they are used where
 there is no time to fetch them). `size` is the limit less what these hold,
-because `FileGcWorker` applies it to the eligible files only.
+because `FileGcWorker` applies it to the eligible files only. A run that finds
+the usage already under the limit applies the age rule alone, with no size.
 
 Files in use are protected by cache folder, the finest TDLib offers for
 files that have no chat: those of open players, the viewer,
