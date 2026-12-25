@@ -1,0 +1,279 @@
+//! The originals of files you sent show from where TDLib says they are,
+//! outside the account's media folders, and count as not downloaded once
+//! they are gone (issue 1689).
+use super::common::*;
+use super::*;
+use crate::local_path::sandboxed_display_path;
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+
+const ME: i64 = 7;
+
+struct Sent {
+    session: Session,
+    sink: Arc<MemorySink>,
+    seq: AtomicU64,
+    /// Where your files are; no root allows it.
+    dir: PathBuf,
+}
+
+impl Sent {
+    fn new(name: &str) -> Self {
+        let (mut session, sink) = session();
+        session.my_user_id = Some(ME);
+        let dir = crate::scratch::process_dir("quill-own-originals").join(name);
+        std::fs::create_dir_all(&dir).expect("test folder");
+        Self {
+            session,
+            sink,
+            seq: AtomicU64::new(0),
+            dir,
+        }
+    }
+
+    fn write(&self, name: &str) -> PathBuf {
+        let path = self.dir.join(name);
+        std::fs::write(&path, [7_u8; 24]).expect("original");
+        path
+    }
+
+    fn apply(&mut self, update: Value) {
+        apply_json(&mut self.session, &self.seq, &self.sink, &update.to_string());
+    }
+
+    /// What every surface asks before it draws a file.
+    fn shows(&self, file: i32) -> bool {
+        let media_folder = self.dir.join("tdlib_files");
+        self.session
+            .file(FileId(file))
+            .and_then(|file| file.usable_path())
+            .and_then(|path| sandboxed_display_path(path, &[media_folder]))
+            .is_some()
+    }
+
+    fn on_disk_for_quill(&self, file: i32) -> bool {
+        self.session.has_local_file(FileId(file))
+    }
+}
+
+fn file(id: i32, path: &Path) -> Value {
+    let raw = media_file_json(id, &path.to_string_lossy(), true);
+    serde_json::from_str(&raw).expect("file JSON")
+}
+
+fn message(id: i64, chat: i64, outgoing: bool, sender: Value, content: Value) -> Value {
+    json!({ "@type": "updateNewMessage", "message": {
+        "@type": "message", "id": id, "chat_id": chat, "date": 1_800_000_000,
+        "sender_id": sender, "is_outgoing": outgoing, "content": content
+    }})
+}
+
+fn user(id: i64) -> Value {
+    json!({ "@type": "messageSenderUser", "user_id": id })
+}
+
+fn text() -> Value {
+    json!({ "@type": "formattedText", "text": "", "entities": [] })
+}
+
+fn document(file_name: &str, mime: &str, file: Value) -> Value {
+    json!({ "@type": "messageDocument", "caption": text(), "document": {
+        "@type": "document", "file_name": file_name, "mime_type": mime, "document": file
+    }})
+}
+
+#[test]
+fn every_kind_you_send_shows_from_its_original() {
+    let mut sent = Sent::new("kinds");
+    let kinds: [(i32, &str, fn(Value) -> Value); 11] = [
+        (1, "a.png", |f| document("a.png", "image/png", f)),
+        (2, "a.jpg", |f| document("a.jpg", "image/jpeg", f)),
+        (3, "a.webp", |f| document("a.webp", "image/webp", f)),
+        (4, "a.heic", |f| document("a.heic", "image/heic", f)),
+        (5, "a.gif", |f| {
+            json!({ "@type": "messageAnimation", "caption": text(), "animation": {
+                "@type": "animation", "duration": 1, "width": 1, "height": 1,
+                "file_name": "a.gif", "mime_type": "image/gif", "animation": f
+            }})
+        }),
+        (6, "a.zip", |f| document("a.zip", "application/zip", f)),
+        (7, "photo.jpg", |f| {
+            json!({ "@type": "messagePhoto", "caption": text(), "photo": {
+                "@type": "photo", "sizes": [{
+                    "@type": "photoSize", "type": "y", "width": 10, "height": 10,
+                    "photo": f, "progressive_sizes": []
+                }]
+            }})
+        }),
+        (8, "a.mp4", |f| {
+            json!({ "@type": "messageVideo", "caption": text(), "video": {
+                "@type": "video", "duration": 1, "width": 1, "height": 1,
+                "file_name": "a.mp4", "mime_type": "video/mp4", "video": f
+            }})
+        }),
+        (9, "a.mp3", |f| {
+            json!({ "@type": "messageAudio", "caption": text(), "audio": {
+                "@type": "audio", "duration": 1, "file_name": "a.mp3",
+                "mime_type": "audio/mpeg", "audio": f
+            }})
+        }),
+        (10, "a.ogg", |f| {
+            json!({ "@type": "messageVoiceNote", "caption": text(), "is_listened": true,
+                "voice_note": { "@type": "voiceNote", "duration": 1, "waveform": "",
+                    "mime_type": "audio/ogg", "voice": f }
+            })
+        }),
+        (11, "note.mp4", |f| {
+            json!({ "@type": "messageVideoNote", "is_viewed": true, "is_secret": false,
+                "video_note": { "@type": "videoNote", "duration": 1, "length": 1,
+                    "waveform": "", "video": f }
+            })
+        }),
+    ];
+    for (id, name, content) in kinds {
+        let path = sent.write(name);
+        let content = content(file(id, &path));
+        sent.apply(message(i64::from(id) * 100, 11, true, user(ME), content));
+        assert!(sent.shows(id), "{name} shows from its original");
+    }
+}
+
+#[test]
+fn a_file_someone_else_sent_is_not_shown_from_outside_the_media_folders() {
+    let mut sent = Sent::new("theirs");
+    let path = sent.write("theirs.png");
+    sent.apply(message(
+        100,
+        11,
+        false,
+        user(11),
+        document("theirs.png", "image/png", file(21, &path)),
+    ));
+    assert!(!sent.shows(21));
+}
+
+#[test]
+fn a_forward_of_yours_in_saved_messages_is_yours_though_not_outgoing() {
+    let mut sent = Sent::new("saved");
+    let path = sent.write("kept.png");
+    sent.apply(message(
+        100,
+        ME,
+        false,
+        user(ME),
+        document("kept.png", "image/png", file(22, &path)),
+    ));
+    assert!(sent.shows(22));
+}
+
+#[test]
+fn a_post_in_a_channel_you_run_is_yours_and_one_you_only_read_is_not() {
+    for (chat, status, mine) in [
+        (-100, "chatMemberStatusCreator", true),
+        (-200, "chatMemberStatusMember", false),
+    ] {
+        let mut sent = Sent::new(status);
+        let supergroup = -chat;
+        sent.apply(json!({ "@type": "updateSupergroup", "supergroup": {
+            "@type": "supergroup", "id": supergroup, "is_channel": true,
+            "status": { "@type": status }
+        }}));
+        sent.apply(json!({ "@type": "updateNewChat", "chat": {
+            "@type": "chat", "id": chat, "title": "c",
+            "type": { "@type": "chatTypeSupergroup", "supergroup_id": supergroup,
+                      "is_channel": true }
+        }}));
+        let path = sent.write("post.png");
+        sent.apply(message(
+            100,
+            chat,
+            false,
+            json!({ "@type": "messageSenderChat", "chat_id": chat }),
+            document("post.png", "image/png", file(23, &path)),
+        ));
+        assert_eq!(sent.shows(23), mine, "{status}");
+    }
+}
+
+#[test]
+fn a_picture_you_put_into_your_edited_message_shows_from_its_original() {
+    let mut sent = Sent::new("edited");
+    let first = sent.write("first.png");
+    sent.apply(message(
+        100,
+        11,
+        true,
+        user(ME),
+        document("first.png", "image/png", file(24, &first)),
+    ));
+    let second = sent.write("second.png");
+    sent.apply(json!({ "@type": "updateMessageContent", "chat_id": 11, "message_id": 100,
+        "new_content": document("second.png", "image/png", file(25, &second)) }));
+    assert!(sent.shows(25));
+}
+
+#[test]
+fn an_original_gone_or_resized_before_the_message_loads_counts_as_not_downloaded() {
+    let mut sent = Sent::new("gone");
+    let missing = sent.dir.join("removed.png");
+    let resized = sent.dir.join("resized.png");
+    std::fs::write(&resized, [1_u8; 3]).expect("other bytes");
+    for (id, path) in [(31, &missing), (32, &resized)] {
+        sent.apply(message(
+            i64::from(id),
+            11,
+            true,
+            user(ME),
+            document("x.png", "image/png", file(id, path)),
+        ));
+        assert!(!sent.on_disk_for_quill(id), "{}", path.display());
+        assert!(sent.session.should_download(FileId(id)));
+    }
+}
+
+#[test]
+fn an_original_deleted_later_is_dropped_when_it_is_next_used() {
+    let mut sent = Sent::new("deleted");
+    let path = sent.write("later.png");
+    sent.apply(message(
+        100,
+        11,
+        true,
+        user(ME),
+        document("later.png", "image/png", file(33, &path)),
+    ));
+    assert!(!sent.session.drop_missing_original(FileId(33)), "still there");
+    std::fs::remove_file(&path).expect("delete");
+    assert!(sent.session.drop_missing_original(FileId(33)));
+    assert!(sent.session.should_download(FileId(33)));
+}
+
+#[test]
+fn tdlib_dropping_the_gone_copy_does_not_end_the_download_asked_for_it() {
+    let mut sent = Sent::new("redownload");
+    let gone = sent.dir.join("gone.png");
+    sent.apply(message(
+        100,
+        11,
+        true,
+        user(ME),
+        document("gone.png", "image/png", file(34, &gone)),
+    ));
+    sent.session.begin_user_download(FileId(34));
+    // TDLib finds the copy gone, says so, then downloads.
+    let update = |path: &str, active: bool, done: bool| {
+        let mut file: Value =
+            serde_json::from_str(&media_file_json(34, path, done)).expect("file JSON");
+        file["local"]["is_downloading_active"] = json!(active);
+        json!({ "@type": "updateFile", "file": file })
+    };
+    sent.apply(update("", false, false));
+    assert!(sent.session.media.downloads.is_user(34), "still asked for");
+    sent.apply(update("", true, false));
+    let cached = sent.dir.join("tdlib_files");
+    std::fs::create_dir_all(&cached).expect("media folder");
+    std::fs::write(cached.join("gone.png"), [7_u8; 24]).expect("download");
+    sent.apply(update(&cached.join("gone.png").to_string_lossy(), false, true));
+    assert!(sent.shows(34));
+    assert!(sent.session.media.downloads.recent(&sent.session.media.files).any(|id| id == 34));
+}

@@ -7,7 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::message_media::viewer_display_path_or_saved;
 use gpui_kit::{ClipboardItem, Entity, Focusable, Image, ImageFormat, VisualTestContext};
 use quill::composer::ComposerAttachment;
-use quill::ids::{ChatId, MessageId};
+use quill::ids::{ChatId, FileId, MessageId};
 use quill::telegram::client::OwnedEnvelope;
 use quill::telegram::envelope::parse_envelope;
 use serde_json::{Value, json};
@@ -185,4 +185,37 @@ fn a_pasted_picture_sent_as_a_file_is_sharp_in_the_card_and_viewer(
         assert_eq!(viewer_path(app), original.canonicalize().ok());
         assert!(!asked_to_download(app));
     });
+}
+
+#[gpui_kit::test]
+fn opening_a_sent_picture_whose_original_was_deleted_downloads_it(
+    cx: &mut gpui_kit::TestAppContext,
+) {
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    let original = paste_and_send_as_file(&app, vcx);
+    std::fs::remove_file(&original).expect("delete the original");
+    app.update_in(vcx, |app, _, cx| {
+        assert!(app.open_file_viewer(ChatId(CHAT), MessageId(SENT), cx));
+    });
+    settle(vcx);
+    app.read_with(vcx, |app, _| {
+        assert!(asked_to_download(app));
+        assert_eq!(viewer_path(app), None);
+    });
+    let disc = format!("picture-file-disc-{SENT}");
+    assert!(vcx.debug_bounds(disc.leak()).is_some(), "the card says so too");
+}
+
+#[gpui_kit::test]
+fn show_in_folder_on_a_deleted_original_downloads_it(cx: &mut gpui_kit::TestAppContext) {
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    let original = paste_and_send_as_file(&app, vcx);
+    std::fs::remove_file(&original).expect("delete the original");
+    app.update_in(vcx, |app, _, cx| {
+        app.reveal_downloaded_file(FileId(DOC), cx);
+    });
+    settle(vcx);
+    app.read_with(vcx, |app, _| assert!(asked_to_download(app)));
 }
