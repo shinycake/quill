@@ -243,6 +243,8 @@ mod tests {
             ChatId(5),
             42,
             "https://a/",
+            serde_json::Value::Null,
+            serde_json::Value::Null,
             theme.clone(),
         ));
         assert_eq!(value["@type"], "openWebApp");
