@@ -49,6 +49,16 @@ pub(super) fn to_bounds(rect: PipRect) -> Bounds<Pixels> {
     )
 }
 
+/// Device pixels per logical pixel of the screens. A window's own scale
+/// also carries the interface scale (`ui::interface_zoom`), while the
+/// screens, the opening bounds and the saved position do not: dividing by
+/// the window's scale mixes the two, and a window snapped to a screen edge
+/// lands past it (issue #1734).
+#[cfg(not(target_os = "macos"))]
+fn screen_scale(window_scale: f32, zoom: f32) -> f32 {
+    window_scale / zoom
+}
+
 /// The window system can't be told where a window goes (Wayland).
 pub(super) fn is_wayland(window: &Window) -> bool {
     window_control::backend(window) == window_control::Backend::Wayland
@@ -220,6 +230,7 @@ mod platform {
     //! window's own border widths, read from `GetWindowInfo` (GPUI's
     //! `calculate_window_rect` adds its stored offsets the same way).
     use super::*;
+    use crate::ui::interface_zoom::current_zoom;
     use windows_sys::Win32::Foundation::{HWND, RECT};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GWL_EXSTYLE, GetWindowInfo, GetWindowLongPtrW, HWND_TOPMOST, IsWindowVisible, SW_HIDE,
@@ -278,7 +289,7 @@ mod platform {
     /// The client area in screen coordinates (logical pixels).
     pub(super) fn frame(window: &Window) -> Option<PipRect> {
         let (_, client) = info(hwnd(window)?)?;
-        let scale = window.scale_factor();
+        let scale = screen_scale(window.scale_factor(), current_zoom());
         Some(PipRect::new(
             logical(client.left, scale),
             logical(client.top, scale),
@@ -294,7 +305,7 @@ mod platform {
     pub(super) fn target(window: &Window) -> Option<Target> {
         Some(Target {
             hwnd: hwnd(window)?,
-            scale: window.scale_factor(),
+            scale: screen_scale(window.scale_factor(), current_zoom()),
         })
     }
 
@@ -364,6 +375,7 @@ mod platform {
 #[cfg(target_os = "linux")]
 mod platform {
     use super::*;
+    use crate::ui::interface_zoom::current_zoom;
     use std::sync::{Mutex, OnceLock};
     use x11rb::connection::Connection;
     use x11rb::protocol::xproto::{ConfigureWindowAux, ConnectionExt as _};
@@ -406,7 +418,7 @@ mod platform {
 
     pub(super) fn frame(window: &Window) -> Option<PipRect> {
         let x_window = x_window(window)?;
-        let scale = window.scale_factor();
+        let scale = screen_scale(window.scale_factor(), current_zoom());
         let conn = quill::locks::lock_or_recover(connection()?);
         let (conn, root) = (&conn.0, conn.1);
         let origin = conn
@@ -425,7 +437,7 @@ mod platform {
 
     pub(super) fn cursor(window: &Window) -> Option<PipPoint> {
         x_window(window)?;
-        let scale = window.scale_factor();
+        let scale = screen_scale(window.scale_factor(), current_zoom());
         let conn = quill::locks::lock_or_recover(connection()?);
         let (conn, root) = (&conn.0, conn.1);
         let pointer = conn.query_pointer(root).ok()?.reply().ok()?;
@@ -438,7 +450,7 @@ mod platform {
     pub(super) fn target(window: &Window) -> Option<Target> {
         Some(Target {
             x_window: x_window(window)?,
-            scale: window.scale_factor(),
+            scale: screen_scale(window.scale_factor(), current_zoom()),
         })
     }
 
@@ -505,5 +517,21 @@ pub(crate) mod tests {
     #[cfg_attr(not(feature = "demo-capture"), allow(dead_code))]
     pub(crate) fn take_frames() -> Vec<PipRect> {
         FRAMES.with(|frames| std::mem::take(&mut *frames.borrow_mut()))
+    }
+}
+
+#[cfg(all(test, not(target_os = "macos")))]
+mod scale_tests {
+    use super::screen_scale;
+
+    /// A window flush with the right edge of a 1920-pixel-wide screen at
+    /// 200%, with the interface scale at 110%: its own scale is 2.2.
+    #[test]
+    fn a_frame_on_the_screen_edge_stays_there_at_another_interface_scale() {
+        let (right_edge, window_scale, zoom) = (1920.0_f32, 2.2_f32, 1.1_f32);
+        let device = |scale: f32| (right_edge * scale).round();
+        assert_eq!(device(screen_scale(window_scale, zoom)), 3840.0);
+        assert_eq!(device(window_scale), 4224.0, "off the 3840 px screen");
+        assert_eq!(screen_scale(2.0, 1.0), 2.0, "nothing changes at 100%");
     }
 }

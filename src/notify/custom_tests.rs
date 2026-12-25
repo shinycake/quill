@@ -2,7 +2,7 @@ use super::{
     Borders, DELTA_X, DELTA_Y, DeviceRect, HIDE_ALL_HEIGHT, MIN_HEIGHT, NativeService,
     NotifyPlatform, NotifyQueue, Rect, ScreenCorner, WIDTH, clamp_count, device_rect,
     display_checksum, display_label, ease_in_circ, frame_rect, hide_all_wanted, native_support,
-    native_switch_shown, stack_shifts, use_custom, window_origin,
+    native_switch_shown, scaled_bounds, stack_shifts, use_custom, window_origin,
 };
 
 const SCREEN: Rect = Rect {
@@ -248,4 +248,80 @@ fn a_window_keeps_its_gap_to_the_corner_it_grows_from() {
             ..left
         }
     );
+}
+
+/// macOS and X11 lay the stack out in the display's logical pixels.
+#[test]
+fn every_window_stays_inside_the_screen_at_every_interface_scale() {
+    let screen = |x, y, width, height| Rect {
+        x,
+        y,
+        width,
+        height,
+    };
+    // A MacBook under its menu bar, the same with the Dock on the left, an
+    // X screen, and a second Mac display's area (relative to that display).
+    let screens = [
+        screen(0.0, 25.0, 1440.0, 875.0),
+        screen(80.0, 25.0, 1360.0, 875.0),
+        screen(0.0, 0.0, 1920.0, 1080.0),
+        screen(0.0, 0.0, 2560.0, 1415.0),
+    ];
+    let heights = [MIN_HEIGHT, MIN_HEIGHT, 125.0, MIN_HEIGHT, MIN_HEIGHT];
+    let (shifts, hide_all) = stack_shifts(&heights);
+    for area in screens {
+        for zoom in [0.75, 0.9, 1.0, 1.1, 1.5, 2.0, 3.0] {
+            for corner in ScreenCorner::ALL {
+                let windows = shifts
+                    .iter()
+                    .copied()
+                    .zip(heights)
+                    .chain([(hide_all, HIDE_ALL_HEIGHT)]);
+                for (shift, height) in windows {
+                    let at = scaled_bounds(area, zoom, corner, shift, height);
+                    let case = format!("{area:?} {zoom} {corner:?} {shift}: {at:?}");
+                    assert!(at.x >= area.x && at.y >= area.y, "{case}");
+                    assert!(at.x + at.width <= area.x + area.width + 0.01, "{case}");
+                    assert!(at.y + at.height <= area.y + area.height + 0.01, "{case}");
+                    assert_eq!((at.width, at.height), (WIDTH * zoom, height * zoom));
+                }
+            }
+        }
+    }
+}
+
+/// The spacing rules are the same at every scale: 6 points to the side, 7
+/// to the edge and between windows. At 100% nothing moves.
+#[test]
+fn the_gaps_grow_with_the_interface_scale() {
+    for zoom in [0.75, 1.0, 1.1, 1.5, 2.0] {
+        for corner in ScreenCorner::ALL {
+            let at = |shift| scaled_bounds(SCREEN, zoom, corner, shift, MIN_HEIGHT);
+            let near = at(DELTA_Y);
+            let next = at(2.0 * DELTA_Y + MIN_HEIGHT);
+            let side = if corner.is_left() {
+                near.x - SCREEN.x
+            } else {
+                SCREEN.x + SCREEN.width - near.x - near.width
+            };
+            let (edge, pitch) = if corner.is_top() {
+                (near.y - SCREEN.y, next.y - near.y)
+            } else {
+                (
+                    SCREEN.y + SCREEN.height - near.y - near.height,
+                    near.y - next.y,
+                )
+            };
+            for (got, points) in [(side, DELTA_X), (edge, DELTA_Y), (pitch, 87.0)] {
+                assert!(
+                    (got - points * zoom).abs() < 0.01,
+                    "{corner:?} {zoom}: {got}"
+                );
+            }
+            if zoom == 1.0 {
+                let (x, y) = window_origin(SCREEN, corner, DELTA_Y, MIN_HEIGHT);
+                assert_eq!((near.x, near.y), (x, y));
+            }
+        }
+    }
 }
