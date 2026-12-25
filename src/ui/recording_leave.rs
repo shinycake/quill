@@ -43,6 +43,11 @@ pub(super) enum MoveTo {
     Chat(ChatId),
     /// This conversation of this chat, in the window that shows it.
     Topic(ChatId, TopicId),
+    /// A comment thread taking the view to its discussion group.
+    ThreadSwitch(ChatId, Option<TopicId>),
+    /// Away from what the main window shows: comments on a channel post,
+    /// asked for before their discussion group is known.
+    Main,
     /// Away from what the window in place shows, wherever to.
     Elsewhere,
     /// Another account.
@@ -84,13 +89,18 @@ impl QuillApp {
         if self.recording.purpose() != Some(CaptureFor::Message) {
             return false;
         }
-        let (chat_id, topic) = match to {
+        let (chat_id, topic, target) = match to {
             MoveTo::Account => return true,
             MoveTo::Elsewhere => return self.recording_here(),
-            MoveTo::Chat(chat_id) => (chat_id, None),
-            MoveTo::Topic(chat_id, topic) => (chat_id, Some(topic)),
+            MoveTo::Main => return self.recording.origin() == Some(None),
+            MoveTo::Chat(chat_id) => (chat_id, None, self.window_taking(chat_id)),
+            MoveTo::Topic(chat_id, topic) => (chat_id, Some(topic), self.window_taking(chat_id)),
+            // The group's own window is passed over (`route_chat_open`).
+            MoveTo::ThreadSwitch(chat_id, topic) => {
+                let here = self.windows.scope.filter(|here| *here == chat_id);
+                (chat_id, topic, here)
+            }
         };
-        let target = self.window_taking(chat_id);
         if self.recording.origin() != Some(target) {
             return false;
         }
@@ -119,15 +129,15 @@ impl QuillApp {
                 .filter(|_| open.thread_switch)
                 .and_then(|session| session.threads.thread.as_ref())
         });
-        match (open.topic, thread) {
-            (Some(topic), _) => MoveTo::Topic(open.chat_id, TopicId::forum(topic)),
-            (None, Some(thread)) => MoveTo::Topic(
-                open.chat_id,
-                TopicId::Thread {
-                    message_thread_id: thread.thread_id,
-                },
-            ),
-            (None, None) => MoveTo::Chat(open.chat_id),
+        if open.thread_switch {
+            let topic = thread.map(|thread| TopicId::Thread {
+                message_thread_id: thread.thread_id,
+            });
+            return MoveTo::ThreadSwitch(open.chat_id, topic);
+        }
+        match open.topic {
+            Some(topic) => MoveTo::Topic(open.chat_id, TopicId::forum(topic)),
+            None => MoveTo::Chat(open.chat_id),
         }
     }
 

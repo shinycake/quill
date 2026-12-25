@@ -17,6 +17,7 @@ use gpui_kit::component::button::*;
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use quill::ids::TopicId;
 use quill::ids::{ChatId, MessageId};
 use quill::lang::{keys, tr};
 use quill::local_path::sandboxed_display_path;
@@ -24,6 +25,7 @@ use quill::state::{
     OlderEnd, Session, ThreadAsker, ThreadStatus, comments_bar_label, effective_preview,
     replies_link_label,
 };
+use quill::telegram::envelope::ChatKind;
 use quill::telegram::envelope::{MessageReplyInfo, MessageSender};
 use std::path::PathBuf;
 
@@ -129,7 +131,26 @@ impl QuillApp {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.hold_move(MoveTo::Elsewhere, cx, move |this, window, cx| {
+        // Comments on a channel post open in the main window, in the
+        // discussion group; a thread of a group stays in this window.
+        let channel = self
+            .session()
+            .and_then(|session| session.chats.get(&chat_id.0))
+            .is_some_and(|chat| {
+                matches!(
+                    chat.kind,
+                    ChatKind::Supergroup {
+                        is_channel: true,
+                        ..
+                    }
+                )
+            });
+        let to = if channel {
+            MoveTo::Main
+        } else {
+            MoveTo::Elsewhere
+        };
+        if self.hold_move(to, cx, move |this, window, cx| {
             this.open_thread_view(chat_id, message_id, window, cx)
         }) {
             return;
@@ -188,7 +209,20 @@ impl QuillApp {
             }
             // A recording started while TDLib resolved the thread: the view
             // moves only after "Discard"; "Keep" closes the pending thread.
-            if self.hold_queued_move(MoveTo::Elsewhere, cx, |this, cx| {
+            let to = live
+                .driver
+                .session
+                .threads
+                .thread
+                .as_ref()
+                .filter(|thread| thread.status.needs_chat_switch())
+                .map_or(MoveTo::Elsewhere, |thread| {
+                    let topic = TopicId::Thread {
+                        message_thread_id: thread.thread_id,
+                    };
+                    MoveTo::ThreadSwitch(thread.chat_id, Some(topic))
+                });
+            if self.hold_queued_move(to, cx, |this, cx| {
                 if let Some(live) = this.live.as_mut() {
                     live.driver.session.close_thread();
                 }

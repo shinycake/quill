@@ -322,3 +322,163 @@ fn an_upgraded_group_takes_its_recording_along(cx: &mut TestAppContext) {
         assert_eq!(home, Some(new));
     });
 }
+
+// ------------------------------------------------- comments, a thread switch
+
+/// The windows of a channel and of its discussion group, the main window on
+/// the bot's chat.
+fn channel_and_discussion(cx: &mut TestAppContext) -> Live {
+    let mut rig = Live::new(cx);
+    rig.open(BOT_CHAT);
+    for chat in [CHANNEL, GROUP] {
+        rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+            app.open_chat_in_new_window(chat, window, cx)
+        });
+        frames(&mut rig.vcx);
+    }
+    rig
+}
+
+fn press_comments(rig: &mut Live) {
+    let app = rig.app.clone();
+    in_window(&app, &mut rig.vcx, CHANNEL, |app, window, cx| {
+        app.open_thread_view(CHANNEL, MessageId(1_048_576), window, cx)
+    });
+}
+
+/// TDLib resolves the comments into the discussion group; the channel's
+/// window, which asked, takes the answer.
+fn resolve_comments(rig: &mut Live) {
+    rig.answer(
+        "getMessageThread",
+        json!({"@type": "messageThreadInfo", "chat_id": GROUP.0, "message_thread_id": 2_097_152,
+        "reply_info": {"@type": "messageReplyInfo", "reply_count": 0,
+            "recent_replier_ids": [], "last_read_inbox_message_id": 0,
+            "last_read_outbox_message_id": 0, "last_message_id": 0},
+        "unread_message_count": 0,
+        "messages": [{"@type": "message", "id": 2_097_152, "chat_id": GROUP.0,
+            "is_outgoing": false, "date": 1_790_000_000,
+            "sender_id": {"@type": "messageSenderChat", "chat_id": CHANNEL.0},
+            "content": {"@type": "messageText", "text":
+                {"@type": "formattedText", "text": "post", "entities": []}}}],
+        "draft_message": null}),
+    );
+    let app = rig.app.clone();
+    in_window(&app, &mut rig.vcx, CHANNEL, |_, _, cx| cx.notify());
+    frames(&mut rig.vcx);
+}
+
+fn main_chat(rig: &mut Live) -> Option<Option<ChatId>> {
+    rig.app.update(&mut rig.vcx, |app, cx| {
+        app.in_window_scope(None, cx, |app, _| app.open_chat_id())
+    })
+}
+
+/// The group's own window does not take a thread switch: the main window's
+/// recording is the one asked about.
+fn comments_resolving_over_the_main_recording(cx: &mut TestAppContext, discard: bool) {
+    let mut rig = channel_and_discussion(cx);
+    let app = rig.app.clone();
+    press_comments(&mut rig);
+    record(&app, &mut rig.vcx);
+    resolve_comments(&mut rig);
+    let mut side = window_of(&app, &mut rig.vcx, CHANNEL);
+    assert_asks(&app, &mut side);
+    assert_eq!(main_chat(&mut rig), Some(Some(BOT_CHAT)));
+    let id = if discard {
+        "discard-record-confirm"
+    } else {
+        "keep-recording"
+    };
+    click(&mut side, id);
+    frames(&mut rig.vcx);
+    frames(&mut side);
+    let shown = if discard { GROUP } else { BOT_CHAT };
+    assert_eq!(main_chat(&mut rig), Some(Some(shown)));
+    assert_eq!(recording(&app, &mut rig.vcx), (!discard, false));
+}
+
+#[gpui_kit::test]
+fn comments_resolving_wait_for_discard(cx: &mut TestAppContext) {
+    comments_resolving_over_the_main_recording(cx, true);
+}
+
+#[gpui_kit::test]
+fn keeping_the_recording_drops_the_resolving_comments(cx: &mut TestAppContext) {
+    comments_resolving_over_the_main_recording(cx, false);
+}
+
+#[gpui_kit::test]
+fn comments_pressed_in_a_channel_window_ask_about_the_main_window(cx: &mut TestAppContext) {
+    let mut rig = channel_and_discussion(cx);
+    let app = rig.app.clone();
+    record(&app, &mut rig.vcx);
+    press_comments(&mut rig);
+    let mut side = window_of(&app, &mut rig.vcx, CHANNEL);
+    assert_asks(&app, &mut side);
+    assert_eq!(rig.sent("getMessageThread").len(), 0);
+}
+
+#[gpui_kit::test]
+fn comments_leave_the_discussion_groups_own_recording_alone(cx: &mut TestAppContext) {
+    let mut rig = channel_and_discussion(cx);
+    let app = rig.app.clone();
+    record_in(&app, &mut rig.vcx, GROUP);
+    press_comments(&mut rig);
+    resolve_comments(&mut rig);
+    assert_eq!(recording(&app, &mut rig.vcx), (true, false));
+    assert_eq!(main_chat(&mut rig), Some(Some(GROUP)));
+}
+
+fn record_in(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: ChatId) {
+    in_window(app, vcx, chat, |app, _, _| {
+        app.hold_capture(
+            crate::ui::recording_state::CaptureMedia::Voice(quill::voice::VoiceCapture::preview(
+                std::env::temp_dir().join("quill-window-recording.ogg"),
+                3,
+                vec![4],
+            )),
+            CaptureFor::Message,
+        );
+    });
+}
+
+/// A chat window keeps its recording when its group is replaced by a
+/// supergroup, in the window that replaces it.
+#[gpui_kit::test]
+fn an_upgraded_groups_window_takes_its_recording_along(cx: &mut TestAppContext) {
+    let mut rig = Live::new(cx);
+    rig.open(BOT_CHAT);
+    let app = rig.app.clone();
+    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+        app.open_chat_in_new_window(GROUP, window, cx)
+    });
+    frames(&mut rig.vcx);
+    record_in(&app, &mut rig.vcx, GROUP);
+    let new = ChatId(-1_000_020);
+    rig.take(
+        json!({"@type": "updateNewChat", "chat": {"@type": "chat", "id": new.0,
+        "title": "Upgraded", "unread_count": 0,
+        "permissions": {"@type": "chatPermissions", "can_send_basic_messages": true},
+        "type": {"@type": "chatTypeSupergroup", "supergroup_id": 20, "is_channel": false}}}),
+    );
+    rig.app.update(&mut rig.vcx, |app, cx| {
+        if let Some(live) = app.live.as_mut() {
+            live.driver
+                .session
+                .chats_state
+                .chat_upgrades
+                .push((GROUP.0, new.0));
+        }
+        app.pump_chat_upgrades(cx);
+    });
+    frames(&mut rig.vcx);
+    frames(&mut window_of(&app, &mut rig.vcx, new));
+    app.read_with(&rig.vcx, |app, _| {
+        assert!(app.windows.has_window(new) && !app.windows.has_window(GROUP));
+        assert!(app.recording_active() && app.recording.question().is_none());
+        assert_eq!(app.recording.origin(), Some(Some(new)));
+        let home = app.recording.home().map(|home| home.conversation.chat_id);
+        assert_eq!(home, Some(new));
+    });
+}
