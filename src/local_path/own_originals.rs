@@ -30,9 +30,18 @@ pub(crate) fn allow_own_original(path: &str, target: &Path) {
     super::invalidate_display_path(path);
 }
 
-/// The file at `path` is gone or changed.
-pub(crate) fn forget_own_original(path: &str) {
-    if ORIGINALS.write_or_recover().remove(path).is_some() {
+/// Take `path` off the list unless it still leads to `target`, the file
+/// there now (`None`: no file). A file changed in place stays listed: TDLib
+/// keeps one file per path and modification time, so a newer message may
+/// show the new content under the same path.
+pub(crate) fn forget_own_original(path: &str, target: Option<&Path>) {
+    let mut originals = ORIGINALS.write_or_recover();
+    if originals
+        .get(path)
+        .is_some_and(|listed| Some(listed.as_path()) != target)
+    {
+        originals.remove(path);
+        drop(originals);
         super::invalidate_display_path(path);
     }
 }

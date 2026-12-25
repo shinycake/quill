@@ -133,8 +133,9 @@ impl Session {
             }
             // Being sent: TDLib answers for the file it reads.
             _ if file.local.is_uploading() => false,
-            _ => {
-                crate::local_path::forget_own_original(path);
+            now => {
+                let target = now.as_ref().map(|now| now.target.as_path());
+                crate::local_path::forget_own_original(path, target);
                 *state = OriginalFile::Gone(seen);
                 forget_copy(file);
                 true

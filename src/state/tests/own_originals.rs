@@ -466,3 +466,18 @@ fn a_file_of_yours_sent_through_a_link_shows() {
     send_own(&mut sent, 54, &link);
     assert!(sent.shows(54));
 }
+
+/// TDLib keeps one file per path and modification time: a picture changed in
+/// place and sent again is a second file under the same path.
+#[test]
+fn an_older_message_leaves_a_newer_ones_picture_at_the_same_path() {
+    let mut sent = Sent::new("same-path");
+    let path = sent.write("shot.png");
+    send_own(&mut sent, 61, &path);
+    std::fs::write(&path, [9_u8; 30]).expect("changed in place");
+    send_own(&mut sent, 62, &path);
+    // The first is looked at again while TDLib still names the path.
+    send_own(&mut sent, 61, &path);
+    assert!(!sent.on_disk_for_quill(61), "the old picture is gone");
+    assert!(sent.shows(62), "the new one still shows");
+}

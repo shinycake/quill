@@ -59,6 +59,14 @@ impl From<ChatSearchPhase> for SearchStateView {
     }
 }
 
+/// Results that are not on screen arrive selected but unvisited: the first
+/// press of "older" or "newer" goes to that hit instead of past it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HitVisit {
+    Unvisited,
+    Visited,
+}
+
 /// An open in-chat search.
 #[derive(Debug, Clone)]
 pub struct OpenChatSearch {
@@ -75,6 +83,8 @@ pub struct OpenChatSearch {
     /// flight or failed.
     pub paging: ChatSearchPaging,
     pub selected: Option<usize>,
+    /// Whether the view has been moved to the selected hit.
+    pub visit: HitVisit,
     /// "From: member" (`sender_id` of `searchChatMessages`).
     pub sender: Option<MessageSender>,
     /// The media tab (`filter` of `searchChatMessages`).
@@ -107,6 +117,7 @@ impl OpenChatSearch {
             total_count: 0,
             paging: ChatSearchPaging::End,
             selected: None,
+            visit: HitVisit::Unvisited,
             sender: None,
             media: crate::search_filters::SearchMediaKind::All,
             from_picker: None,
@@ -606,6 +617,7 @@ impl ChatSearchState {
         open.total_count = total_count;
         open.paging = paging;
         open.selected = if open.hits.is_empty() { None } else { Some(0) };
+        open.visit = HitVisit::Unvisited;
         open.phase = if !open.hits.is_empty() {
             ChatSearchPhase::Ready
         } else if error {
@@ -624,6 +636,9 @@ impl ChatSearchState {
     pub fn select_newer(&mut self) -> Option<MessageId> {
         let open = self.open_mut()?;
         let index = open.selected?;
+        if open.visit == HitVisit::Unvisited {
+            return open.hits.get(index).map(|hit| hit.message_id);
+        }
         if index == 0 {
             return None;
         }
@@ -635,6 +650,9 @@ impl ChatSearchState {
     pub fn select_older(&mut self) -> Option<MessageId> {
         let open = self.open_mut()?;
         let index = open.selected?;
+        if open.visit == HitVisit::Unvisited {
+            return open.hits.get(index).map(|hit| hit.message_id);
+        }
         if index + 1 >= open.hits.len() {
             return None;
         }
@@ -654,6 +672,8 @@ impl ChatSearchState {
             return false;
         };
         open.selected = Some(index);
+        // Every jump to a hit comes through here.
+        open.visit = HitVisit::Visited;
         true
     }
 

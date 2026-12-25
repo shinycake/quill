@@ -1009,3 +1009,31 @@ fn picking_a_sublist_narrows_the_search() {
         .expect("the search");
     assert_eq!(asked["topic_id"]["saved_messages_topic_id"], 77, "{asked}");
 }
+
+/// Results from a forum's topic list are not on screen: the first press of
+/// either button goes to the selected one, and from then on they step.
+#[test]
+fn the_first_press_shows_the_result_not_yet_shown() {
+    for older_first in [true, false] {
+        let mut s = Server::forum();
+        s.open(None);
+        assert!(s.driver.open_chat_search().unwrap());
+        search_for(&mut s, "m");
+        s.serve();
+        assert_eq!(s.driver.session.open_forum_topic(), None);
+        let press = |s: &mut Server, older: bool| {
+            if older {
+                s.driver.chat_search_older().unwrap();
+            } else {
+                s.driver.chat_search_newer().unwrap();
+            }
+            s.serve();
+            s.driver.session.search.chat_search.selected()
+        };
+        assert_eq!(press(&mut s, older_first), Some(0), "older: {older_first}");
+        let jump = s.driver.session.search.chat_search.jump;
+        assert!(jump.is_ready_at(MessageId(2_099)), "{jump:?}");
+        assert_eq!(press(&mut s, true), Some(1));
+        assert_eq!(press(&mut s, false), Some(0));
+    }
+}
