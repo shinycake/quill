@@ -854,3 +854,6 @@ mod edit_format_tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 mod edit_picture_tests;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod empty_edit_delete_tests;
