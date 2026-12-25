@@ -33,7 +33,7 @@ use quill::schedule::{
     parse_picker_stamp, repeat_period_text, validate_send_date,
 };
 use quill::telegram::envelope::{
-    ChatKind, MessageSchedulingState, MessageSendState, ParsedMessage, effective_content,
+    MessageSchedulingState, MessageSendState, ParsedMessage, effective_content,
 };
 use std::cell::Cell;
 use std::rc::Rc;

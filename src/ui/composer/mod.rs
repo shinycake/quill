@@ -29,7 +29,6 @@ use quill::schedule::ScheduleKind;
 use quill::send_rights::SendKind;
 use quill::state::Session;
 use quill::telegram::client::copy_and_parse;
-use quill::telegram::envelope::ChatKind;
 use quill::telegram::requests::SelfDestructSend;
 use std::path::PathBuf;
 use std::sync::Arc;
