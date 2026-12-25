@@ -260,21 +260,20 @@ pub struct Borders {
     pub bottom: i32,
 }
 
-/// The window rectangle that shows its visible part at `content`, moved
-/// back inside `work` where the borders would reach past an edge: they are
-/// wider than the gap to the screen's side.
+/// The window rectangle that shows its visible part at `content`, kept
+/// inside `work`. The invisible borders around it may reach past an edge:
+/// they are wider than the gap to the screen's side, and nothing shows
+/// there.
 pub fn frame_rect(content: DeviceRect, borders: Borders, work: Rect) -> DeviceRect {
-    let width = content.width + borders.left + borders.right;
-    let height = content.height + borders.top + borders.bottom;
     let inside = |at: i32, size: i32, start: f32, length: f32| {
         at.min((start + length).round() as i32 - size)
             .max(start.round() as i32)
     };
     DeviceRect {
-        x: inside(content.x - borders.left, width, work.x, work.width),
-        y: inside(content.y - borders.top, height, work.y, work.height),
-        width,
-        height,
+        x: inside(content.x, content.width, work.x, work.width) - borders.left,
+        y: inside(content.y, content.height, work.y, work.height) - borders.top,
+        width: content.width + borders.left + borders.right,
+        height: content.height + borders.top + borders.bottom,
     }
 }
 

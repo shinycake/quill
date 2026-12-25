@@ -562,13 +562,13 @@ fn a_new_interface_scale_places_the_windows_at_once(cx: &mut TestAppContext) {
     };
     // The newest window of the stack, 6 and 7 points from the corner.
     let expected = |zoom: f32| {
-        Some(gpui_kit::Bounds {
-            origin: gpui_kit::point(
-                px((screen.right().as_f32() - 326. * zoom).round()),
-                px((screen.bottom().as_f32() - 87. * zoom).round()),
-            ),
-            size: size(px(320. * zoom), px(80. * zoom)),
-        })
+        Some(placed_at(
+            (screen.right().as_f32() - 326. * zoom).round(),
+            (screen.bottom().as_f32() - 87. * zoom).round(),
+            320. * zoom,
+            80. * zoom,
+            screen,
+        ))
     };
     assert_eq!(placed(vcx).first(), Some(&expected(1.)));
 
@@ -582,4 +582,46 @@ fn a_new_interface_scale_places_the_windows_at_once(cx: &mut TestAppContext) {
         assert_eq!(placed(vcx).first(), Some(&expected(zoom)), "at {pct}%");
     }
     crate::ui::interface_zoom::set_initial_zoom(1.);
+}
+
+/// A window placed at `x, y` with that size: the display's logical pixels
+/// on macOS and X11.
+#[cfg(not(target_os = "windows"))]
+fn placed_at(
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    _screen: gpui_kit::Bounds<gpui_kit::Pixels>,
+) -> super::position::Target {
+    gpui_kit::Bounds {
+        origin: gpui_kit::point(px(x), px(y)),
+        size: size(px(width), px(height)),
+    }
+}
+
+/// On Windows: device pixels with the usable area. The test display is at
+/// 100%, so a device pixel is a logical one.
+#[cfg(target_os = "windows")]
+fn placed_at(
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    screen: gpui_kit::Bounds<gpui_kit::Pixels>,
+) -> super::position::Target {
+    super::position::Target {
+        content: quill::notify::custom::DeviceRect {
+            x: x as i32,
+            y: y as i32,
+            width: width as i32,
+            height: height as i32,
+        },
+        work: quill::notify::custom::Rect {
+            x: screen.origin.x.as_f32(),
+            y: screen.origin.y.as_f32(),
+            width: screen.size.width.as_f32(),
+            height: screen.size.height.as_f32(),
+        },
+    }
 }

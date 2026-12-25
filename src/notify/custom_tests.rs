@@ -153,8 +153,18 @@ fn the_reported_stacks_stay_on_the_screen() {
     }
 }
 
+fn visible(window: DeviceRect, borders: Borders) -> DeviceRect {
+    DeviceRect {
+        x: window.x + borders.left,
+        y: window.y + borders.top,
+        width: window.width - borders.left - borders.right,
+        height: window.height - borders.top - borders.bottom,
+    }
+}
+
 /// Every window of a full stack of five, one of them grown for a reply,
-/// and the "Hide all" button, as the window rectangles Windows gets.
+/// and the "Hide all" button: the visible part of each window rectangle
+/// Windows gets.
 fn stack_on(work: Rect, scale: f32, zoom: f32, corner: ScreenCorner) -> Vec<DeviceRect> {
     let heights = [MIN_HEIGHT, MIN_HEIGHT, 125.0, MIN_HEIGHT, MIN_HEIGHT];
     let (shifts, hide_all) = stack_shifts(&heights);
@@ -171,7 +181,7 @@ fn stack_on(work: Rect, scale: f32, zoom: f32, corner: ScreenCorner) -> Vec<Devi
         .chain([(hide_all, HIDE_ALL_HEIGHT)])
         .map(|(shift, height)| {
             let content = device_rect(work, scale, zoom, corner, shift, height);
-            frame_rect(content, borders, work)
+            visible(frame_rect(content, borders, work), borders)
         })
         .collect()
 }
@@ -322,6 +332,32 @@ fn the_gaps_grow_with_the_interface_scale() {
                 let (x, y) = window_origin(SCREEN, corner, DELTA_Y, MIN_HEIGHT);
                 assert_eq!((near.x, near.y), (x, y));
             }
+        }
+    }
+}
+
+/// Telegram Desktop's 6 points to either side of the screen, though the
+/// invisible border is wider than that.
+#[test]
+fn the_visible_gap_to_the_side_is_the_same_on_both_sides() {
+    let borders = Borders {
+        left: 14,
+        top: 0,
+        right: 14,
+        bottom: 14,
+    };
+    for zoom in [1.0, 1.1] {
+        for corner in ScreenCorner::ALL {
+            let content = device_rect(REPORTED, 2.0, zoom, corner, DELTA_Y, MIN_HEIGHT);
+            let window = frame_rect(content, borders, REPORTED);
+            let at = visible(window, borders);
+            assert_eq!(at, content, "the borders move nothing visible");
+            let gap = if corner.is_left() {
+                at.x
+            } else {
+                3840 - at.x - at.width
+            };
+            assert_eq!(gap, (6.0 * 2.0 * zoom).round() as i32, "{corner:?} {zoom}");
         }
     }
 }
