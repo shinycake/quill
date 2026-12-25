@@ -406,3 +406,21 @@ fn a_chat_window_narrows_to_the_topic_picked_in_it(cx: &mut TestAppContext) {
     });
     assert_eq!(shown, Some(Some(PHOTOS)));
 }
+
+/// Ctrl/Cmd+F again after a clicked hit opened its topic: the field and the
+/// search still say the same.
+#[gpui_kit::test]
+fn opening_the_search_again_keeps_text_and_search_together(cx: &mut TestAppContext) {
+    let mut forum = searching_from_the_list(cx);
+    type_keys(&mut forum, "m e s");
+    settle(&mut forum);
+    let first = in_topic(&mut forum).ids[0];
+    forum.update(|app, _, cx| app.jump_chat_search_message(quill::ids::MessageId(first), cx));
+    forum.update(|app, window, cx| app.open_chat_search_ui(window, cx));
+    let query = forum.app.read_with(&forum.vcx, |app, _| {
+        app.session()
+            .map(|s| s.search.chat_search.query().to_string())
+    });
+    assert_eq!(query, Some(typed(&mut forum)));
+    assert!(!in_topic(&mut forum).ids.is_empty(), "its results too");
+}

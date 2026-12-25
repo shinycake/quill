@@ -48,6 +48,13 @@ impl Session {
         {
             return false;
         }
+        // Asked again while open: the search stays as it is, so the field's
+        // text and the search say the same. One of a topic since left was
+        // for that topic alone.
+        if self.search.chat_search.chat_id() == Some(chat_id) && !self.chat_search_left_its_topic()
+        {
+            return true;
+        }
         let topic = self.open_topic_id(chat_id);
         self.search.chat_search.open_for(chat_id, topic);
         true
