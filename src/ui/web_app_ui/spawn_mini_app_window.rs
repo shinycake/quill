@@ -2,7 +2,9 @@
 
 use super::helper_pipe::{HelperWriter, Line, read_bounded_line};
 use super::*;
+use crate::ui::recording_leave::MoveTo;
 use crate::ui::status_note::StatusNote;
+use quill::ids::TopicId;
 use quill::lang::{keys, tr, tr_with};
 
 impl QuillApp {
@@ -951,7 +953,7 @@ impl QuillApp {
     /// The switch-inline text goes to the chat the app was opened from: its
     /// chat window when one shows it, else the main window, which opens
     /// that chat first. Nothing lands when the chat cannot be opened.
-    fn switch_inline_into(
+    pub(in crate::ui) fn switch_inline_into(
         &mut self,
         chat: Option<ChatId>,
         query: String,
@@ -969,6 +971,14 @@ impl QuillApp {
             return;
         }
         if self.open_chat_id() != Some(chat) {
+            let held = query.clone();
+            if self.hold_move(
+                MoveTo::Place(chat, TopicId::None),
+                cx,
+                move |this, window, cx| this.switch_inline_into(Some(chat), held, window, cx),
+            ) {
+                return;
+            }
             self.select_listed_chat(chat, window, cx);
         }
         if self.open_chat_id() == Some(chat) {

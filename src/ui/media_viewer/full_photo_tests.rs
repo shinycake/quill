@@ -95,3 +95,26 @@ fn copy_does_not_take_the_thumbnail_for_the_photo(cx: &mut gpui_kit::TestAppCont
     });
     assert_eq!(menu, None);
 }
+
+/// "Show in chat" leaves the chat under the viewer: a recording there is
+/// asked about, with the viewer still up.
+#[gpui_kit::test]
+fn show_in_chat_from_the_viewer_asks(cx: &mut gpui_kit::TestAppContext) {
+    let (app, mut vcx) = open_on_a_half_loaded_photo(cx);
+    let vcx = &mut vcx;
+    // Another chat under the viewer, with the recording.
+    app.update_in(vcx, |app, window, cx| {
+        app.select_listed_chat(quill::ids::ChatId(12), window, cx)
+    });
+    crate::ui::task_rig_tests::frames(vcx);
+    assert!(app.read_with(vcx, |app, _| app.viewer.state.is_open()));
+    let other = quill::ids::ChatId(12);
+    crate::ui::task_rig_tests::record(&app, vcx);
+    app.update_in(vcx, |app, window, cx| app.show_viewer_in_chat(window, cx));
+    crate::ui::task_rig_tests::frames(vcx);
+    app.read_with(vcx, |app, _| {
+        assert!(app.recording.question().is_some());
+        assert_eq!(app.open_chat_id(), Some(other));
+        assert!(app.viewer.state.is_open(), "the viewer stays");
+    });
+}

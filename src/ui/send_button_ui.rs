@@ -98,7 +98,7 @@ impl QuillApp {
     ) -> AnyElement {
         // While a message records here the button is the recording's Send
         // (tdesktop `SendButton::Type::Send`), with no send menu.
-        let recording = self.recording_needs_leave_question();
+        let recording = self.recording_message_here();
         let kind = match self.send_button_kind_now(can_record, sendable) {
             SendButtonKind::Slowmode => SendButtonKind::Slowmode,
             _ if recording => SendButtonKind::Send,
@@ -177,7 +177,7 @@ impl QuillApp {
             })
             .child(glyphs)
             .on_click(cx.listener(move |this, _, window, cx| {
-                if this.recording_needs_leave_question() {
+                if this.recording_message_here() {
                     this.send_recording(window, cx);
                 } else if kind.submits() {
                     this.submit_from_send_button(SendOnce::default(), window, cx);

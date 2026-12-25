@@ -46,6 +46,14 @@ impl<S: JsonSender> ConnectDriver<S> {
     /// Open the private chats an answer named: the support user's, and a
     /// joined phone's of the New Contact box (which is told once it is
     /// done). `let _` on purpose: a failed open must not fail the ingest.
+    /// Open a chat an answer named. `let _` on purpose: a failed open must
+    /// not fail the ingest.
+    pub(crate) fn open_from_answer(&mut self, chat_id: crate::ids::ChatId) {
+        if !self.session.chats_state.opens.hold(chat_id) {
+            let _ = self.select_chat(chat_id);
+        }
+    }
+
     pub(crate) fn open_chats_named_by_answers(&mut self, support_chat: Option<i64>) {
         if let Some(user_id) = support_chat {
             let _ = self.create_private_chat_for(user_id);

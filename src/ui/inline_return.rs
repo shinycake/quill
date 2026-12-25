@@ -6,7 +6,9 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::QuillApp;
+use crate::ui::recording_leave::MoveTo;
 use gpui_kit::*;
+use quill::ids::TopicId;
 use quill::ids::{AccountKey, ChatId};
 use quill::inline_grid::switch_inline_query;
 use quill::telegram::envelope::ChatKind;
@@ -109,7 +111,12 @@ impl QuillApp {
 
     /// Remember the chat to return to and have the bot's start sent once
     /// its chat is open (`take_inline_start`).
-    pub(super) fn begin_inline_return(&mut self, bot_id: i64, username: &str, parameter: &str) {
+    pub(in crate::ui) fn begin_inline_return(
+        &mut self,
+        bot_id: i64,
+        username: &str,
+        parameter: &str,
+    ) {
         let Some(origin) = self.open_chat_id() else {
             return;
         };
@@ -325,7 +332,28 @@ impl QuillApp {
         waiting
     }
 
-    fn return_to_inline_query(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::ui) fn return_to_inline_query(
+        &mut self,
+        query: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(origin) = self
+            .composer_ui
+            .inline_return
+            .as_ref()
+            .map(|ret| ret.origin)
+            && !self.windows.has_window(origin)
+        {
+            let held = query.to_string();
+            if self.hold_move(
+                MoveTo::Place(origin, TopicId::None),
+                cx,
+                move |this, window, cx| this.return_to_inline_query(&held, window, cx),
+            ) {
+                return;
+            }
+        }
         let Some(ret) = self.composer_ui.inline_return.take() else {
             return;
         };

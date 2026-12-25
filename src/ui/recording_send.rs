@@ -113,25 +113,30 @@ struct Restore {
 }
 
 impl QuillApp {
-    /// Fix the target of a send from the open chat, or `None` when slow
-    /// mode holds it back (the recording stays until the timer expires).
+    /// Fix the target of a send of the recording: the conversation it was
+    /// started in, whatever the view shows now. `None` when slow mode holds
+    /// it back (the recording stays until the timer expires). The reply and
+    /// caption are that conversation's composer's, so they ride only when it
+    /// is the one shown.
     fn begin_recording_send(
         &mut self,
         caption: &str,
         cx: &mut Context<Self>,
     ) -> Option<SendTarget> {
         let account = self.started_on()?;
-        let chat_id = self.open_chat_id()?;
-        let slot = self.send_slot()?;
+        let home = self
+            .recording
+            .home()
+            .cloned()
+            .or_else(|| self.recording_home())?;
+        let chat_id = home.conversation.chat_id;
         if self.slow_mode_blocked(chat_id, cx) {
             return None;
         }
-        let reply = self.reply_for_send(cx);
-        let place = self
-            .live
-            .as_ref()
-            .map(|live| live.driver.send_place(chat_id))
-            .unwrap_or_default();
+        let shown = self.open_conversation().as_ref() == Some(&home.conversation);
+        let reply = shown.then(|| self.reply_for_send(cx)).flatten();
+        let caption = if shown { caption } else { "" };
+        let (slot, place) = (home.slot, home.place);
         Some(SendTarget::new(account, chat_id, slot, reply, caption).at(place))
     }
 
@@ -232,12 +237,15 @@ impl QuillApp {
             return;
         };
         // The draft an edit set aside is still the user's: no clear for it.
-        let target = if editing {
+        let shown = target.is_open(self.send_slot().as_ref());
+        let target = if editing || !shown {
             target
         } else {
             self.reserve_draft_clear_for(target)
         };
-        self.consume_composer_for_send(&target, !editing, window, cx);
+        if shown {
+            self.consume_composer_for_send(&target, !editing, window, cx);
+        }
         let finish = capture.close_microphone();
         self.sync_voice_action();
         cx.notify();
@@ -387,12 +395,15 @@ impl QuillApp {
         let Some(capture) = self.recording.take_video() else {
             return;
         };
-        let target = if self.chat_ui.is_editing() {
+        let shown = target.is_open(self.send_slot().as_ref());
+        let target = if self.chat_ui.is_editing() || !shown {
             target
         } else {
             self.reserve_draft_clear_for(target)
         };
-        self.consume_composer_for_send(&target, false, window, cx);
+        if shown {
+            self.consume_composer_for_send(&target, false, window, cx);
+        }
         self.sync_voice_action();
         cx.notify();
         // ffmpeg finishes the file after the stop signal: off the main thread.
@@ -538,10 +549,11 @@ impl QuillApp {
         lock: bool,
         cx: &mut Context<Self>,
     ) {
+        let home = self.recording.opening_home(start);
         let wanted = self.recording.finish_start(start);
         match result {
             Ok(capture) if wanted => {
-                self.hold_capture(CaptureMedia::Video(capture), purpose);
+                self.hold_capture_from(CaptureMedia::Video(capture), purpose, home);
                 self.begin_record_tick(cx);
                 let note = match purpose {
                     CaptureFor::Message => {
@@ -600,10 +612,11 @@ impl QuillApp {
         purpose: CaptureFor,
         cx: &mut Context<Self>,
     ) {
+        let home = self.recording.opening_home(start);
         let wanted = self.recording.finish_start(start);
         match result {
             Ok(capture) if wanted => {
-                self.hold_capture(CaptureMedia::Voice(capture), purpose);
+                self.hold_capture_from(CaptureMedia::Voice(capture), purpose, home);
                 self.begin_record_tick(cx);
                 let note = match purpose {
                     CaptureFor::Message => {

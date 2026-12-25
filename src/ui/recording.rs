@@ -199,24 +199,33 @@ impl QuillApp {
         cx.notify();
     }
 
-    /// MED2: the confirm row's Discard button — performs the discard, then
-    /// whatever it was holding back.
+    /// MED2: Discard — performs the discard, then whatever was waiting for
+    /// it.
     pub(super) fn confirm_discard_recording(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let then = self.recording.take_after_discard();
+        let question = self.recording.end_question();
         self.cancel_recording(cx);
-        if let Some(then) = then {
-            then(self, window, cx);
+        if let Some(question) = question {
+            (question.then)(self, window, cx);
         }
     }
 
     /// "Keep": the recording goes on. One that reached its limit while the
     /// question was up is sent now, as the limit would have sent it.
     pub(super) fn keep_recording(&mut self, cx: &mut Context<Self>) {
-        self.recording.keep();
+        if !self.recording.discard_confirming() {
+            return;
+        }
+        if let Some(keep) = self
+            .recording
+            .end_question()
+            .and_then(|question| question.keep)
+        {
+            keep(self, cx);
+        }
         if self
             .recording
             .video()
@@ -664,7 +673,7 @@ impl QuillApp {
     /// MED2: the record bar's right-side row — either the normal
     /// Lock/Cancel/Send buttons or the discard-confirmation row.
     pub(super) fn record_bar_actions(&self, cx: &mut Context<Self>) -> AnyElement {
-        if self.recording.discard_confirming() {
+        if self.recording.discard_confirming() && self.recording.question().is_none() {
             return div()
                 .flex()
                 .items_center()

@@ -2,7 +2,9 @@
 
 use super::*;
 use crate::ui::chrome::bars::BarLine;
+use crate::ui::recording_leave::MoveTo;
 use crate::ui::status_note::StatusNote;
+use quill::ids::TopicId;
 use quill::lang::{keys, tr, tr_with};
 
 /// The close button's slot beside the search field: the 8 px gap and the
@@ -440,11 +442,11 @@ impl QuillApp {
         {
             return;
         }
-        if self.leaving_needs_question(Some(chat_id)) {
-            self.ask_before_discard(
-                move |this, window, cx| this.select_search_chat(chat_id, window, cx),
-                cx,
-            );
+        if self.hold_move(
+            MoveTo::Place(chat_id, TopicId::None),
+            cx,
+            move |this, window, cx| this.select_search_chat(chat_id, window, cx),
+        ) {
             return;
         }
         let (text, reply, now_ms) = self.leaving_draft_parts(cx);
@@ -503,11 +505,11 @@ impl QuillApp {
         if self.route_chat_open(open, cx).is_none() {
             return;
         }
-        if self.leaving_needs_question(Some(chat_id)) {
-            self.ask_before_discard(
-                move |this, window, cx| this.select_search_message(chat_id, message_id, window, cx),
-                cx,
-            );
+        if self.hold_move(
+            MoveTo::Place(chat_id, TopicId::None),
+            cx,
+            move |this, window, cx| this.select_search_message(chat_id, message_id, window, cx),
+        ) {
             return;
         }
         let (text, reply, now_ms) = self.leaving_draft_parts(cx);

@@ -3,7 +3,9 @@
 
 use super::*;
 use crate::ui::image_decode::DecodeSize;
+use crate::ui::recording_leave::MoveTo;
 use crate::ui::status_note::StatusNote;
+use quill::ids::TopicId;
 use quill::lang::{keys, tr, tr_with};
 
 /// `item` with only its own file to show: Save and Copy write the picture
@@ -677,6 +679,16 @@ impl QuillApp {
             return;
         };
         let (chat_id, message_id) = (item.chat_id, item.message_id);
+        if self.open_chat_id() != Some(chat_id)
+            && !self.windows.has_window(chat_id)
+            && self.hold_move(
+                MoveTo::Place(chat_id, TopicId::None),
+                cx,
+                Self::show_viewer_in_chat,
+            )
+        {
+            return;
+        }
         self.close_media_viewer(cx);
         if self.open_chat_id() == Some(chat_id) {
             self.jump_to_message_from_outside(message_id, cx);

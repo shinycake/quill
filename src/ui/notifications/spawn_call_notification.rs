@@ -1,7 +1,9 @@
 //! Methods moved out of `notifications.rs` to keep files under 1000 lines.
 
 use super::*;
+use crate::ui::recording_leave::MoveTo;
 use quill::ids::AccountKey;
+use quill::ids::TopicId;
 
 impl QuillApp {
     /// The incoming-call notification of `account` (the one on screen, or
@@ -113,6 +115,20 @@ impl QuillApp {
         }
         cx.activate(true);
         window.activate_window();
+        if let Some(account) = self.current_account()
+            && self.hold_move(
+                MoveTo::Place(chat_id, TopicId::None),
+                cx,
+                move |this, window, cx| {
+                    // A click belongs to its account.
+                    if this.current_account().as_ref() == Some(&account) {
+                        this.run_notification_action(chat_id, action, window, cx);
+                    }
+                },
+            )
+        {
+            return;
+        }
         // The viewer does not stay over the chat (`MainWidget::showHistory`).
         if self.viewer.state.is_open() {
             self.close_media_viewer(cx);

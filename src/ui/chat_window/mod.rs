@@ -28,6 +28,7 @@
 //! one of `Session::window_chats`.
 #![deny(clippy::indexing_slicing)]
 
+use crate::ui::recording_leave::MoveTo;
 use crate::ui::status_note::StatusNote;
 use crate::ui::user_error::user_error_for;
 #[cfg(test)]
@@ -575,13 +576,11 @@ impl QuillApp {
         // one that lets go of the chat.
         let outer = self.windows.scope;
         self.set_window_scope(None);
-        if self.open_chat_id() == Some(chat_id) && self.leaving_needs_question(None) {
-            self.ask_before_discard(
-                move |this, window, cx| {
-                    this.try_open_chat_window_at(chat_id, bounds, window, cx);
-                },
-                cx,
-            );
+        if self.open_chat_id() == Some(chat_id)
+            && self.hold_move(MoveTo::Elsewhere, cx, move |this, window, cx| {
+                this.try_open_chat_window_at(chat_id, bounds, window, cx);
+            })
+        {
             self.set_window_scope(outer);
             return false;
         }

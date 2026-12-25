@@ -163,6 +163,7 @@ mod privacy_layer;
 mod privacy_state;
 mod recent_hashtags_state;
 mod record_wake;
+mod recording_leave;
 mod recording_send;
 mod recording_state;
 mod screen_share_state;

@@ -11,6 +11,7 @@
 mod list_wheel_tests;
 
 use super::app::QuillApp;
+use crate::ui::recording_leave::MoveTo;
 use gpui_kit::component::button::*;
 use gpui_kit::component::input::Textarea;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
@@ -310,8 +311,10 @@ impl QuillApp {
     }
 
     pub(super) fn open_media_panel(&mut self, tab: PanelTab, cx: &mut Context<Self>) {
-        if self.recording_needs_leave_question() {
-            self.ask_before_discard(move |this, _, cx| this.open_media_panel(tab, cx), cx);
+        // The panel ends a recording: that is asked as a move away is.
+        if self.hold_move(MoveTo::Elsewhere, cx, move |this, _, cx| {
+            this.open_media_panel(tab, cx)
+        }) {
             return;
         }
         // A camera or microphone still starting has nothing to lose.

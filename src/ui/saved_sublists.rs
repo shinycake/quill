@@ -11,6 +11,7 @@ use super::chat_row::{chat_avatar, saved_messages_avatar};
 use super::pressable::PressableDiv;
 use super::shell::{DialogKind, QuillShell};
 use crate::ui::chrome::bars::BarLine;
+use crate::ui::recording_leave::MoveTo;
 use crate::ui::scroll_load::{load_due, loading_row, scrolled_near_end, watch_scroll};
 use crate::ui::status_note::StatusNote;
 use gpui_kit::assets::IconName;
@@ -21,6 +22,7 @@ use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use quill::ids::TopicId;
 use quill::ids::{ChatId, MessageId};
 use quill::lang::{keys, tr, tr_with, trn};
 use quill::local_path::sandboxed_display_path;
@@ -260,6 +262,12 @@ impl QuillApp {
     }
 
     pub(super) fn saved_back(&mut self, cx: &mut Context<Self>) {
+        let tag_filter = self
+            .session()
+            .is_some_and(|s| s.threads.saved.tag_search.is_some());
+        if !tag_filter && self.hold_move(MoveTo::Elsewhere, cx, |this, _, cx| this.saved_back(cx)) {
+            return;
+        }
         let tag = self
             .session()
             .is_some_and(|s| s.threads.saved.tag_search.is_some());
@@ -286,6 +294,17 @@ impl QuillApp {
         view_as_topics: bool,
         cx: &mut Context<Self>,
     ) {
+        // With a topic or sublist open the other view leaves it.
+        let in_topic = self
+            .open_conversation()
+            .is_some_and(|open| open.chat_id == chat_id && open.topic != TopicId::None);
+        if in_topic
+            && self.hold_move(MoveTo::Elsewhere, cx, move |this, _, cx| {
+                this.set_chat_view_as_topics_ui(chat_id, view_as_topics, cx)
+            })
+        {
+            return;
+        }
         if let Some(live) = self.live.as_mut() {
             if live
                 .driver
@@ -305,6 +324,11 @@ impl QuillApp {
     }
 
     pub(super) fn open_saved_sublist_ui(&mut self, topic_id: i64, cx: &mut Context<Self>) {
+        if self.hold_move(MoveTo::Elsewhere, cx, move |this, _, cx| {
+            this.open_saved_sublist_ui(topic_id, cx)
+        }) {
+            return;
+        }
         if let Some(live) = self.live.as_mut() {
             if live.driver.open_saved_sublist(topic_id).is_err() {
                 self.set_note(StatusNote::error(tr(

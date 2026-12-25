@@ -11,6 +11,7 @@ use super::nested_click::SwallowPress;
 use super::*;
 use crate::ui::chrome::bars::BarLine;
 use crate::ui::history_state::ScrollAim;
+use crate::ui::recording_leave::MoveTo;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::component::button::*;
 use gpui_kit::component::*;
@@ -128,6 +129,11 @@ impl QuillApp {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.hold_move(MoveTo::Elsewhere, cx, move |this, window, cx| {
+            this.open_thread_view(chat_id, message_id, window, cx)
+        }) {
+            return;
+        }
         // The info card belongs to the thread that showed it.
         self.chat_ui.info_card.close_thread();
         // The composer still belongs to the chat (or topic) the thread is
@@ -180,6 +186,19 @@ impl QuillApp {
             if !asker_is_here {
                 return;
             }
+            // A recording started while TDLib resolved the thread: the view
+            // moves only after "Discard"; "Keep" closes the pending thread.
+            if self.hold_queued_move(MoveTo::Elsewhere, cx, |this, cx| {
+                if let Some(live) = this.live.as_mut() {
+                    live.driver.session.close_thread();
+                }
+                cx.notify();
+            }) {
+                return;
+            }
+            let Some(live) = self.live.as_mut() else {
+                return;
+            };
             // An opened thread lands at its first unread reply or its
             // latest, never where it was left last time.
             if let Some(thread) = live.driver.session.threads.thread.as_ref() {
@@ -270,6 +289,9 @@ impl QuillApp {
 
     /// Back to where the thread was opened from.
     pub(super) fn leave_thread_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.hold_move(MoveTo::Elsewhere, cx, Self::leave_thread_view) {
+            return;
+        }
         self.chat_ui.info_card.close_thread();
         let Some(live) = self.live.as_mut() else {
             if let Some(session) = self.demo_session.as_mut() {
@@ -318,6 +340,11 @@ impl QuillApp {
     /// "View in chat": leave the thread and show its root in the
     /// discussion group's own history.
     pub(super) fn view_thread_in_chat(&mut self, cx: &mut Context<Self>) {
+        if self.hold_move(MoveTo::Elsewhere, cx, |this, _, cx| {
+            this.view_thread_in_chat(cx)
+        }) {
+            return;
+        }
         if self.live.is_none() {
             return;
         }

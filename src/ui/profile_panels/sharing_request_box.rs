@@ -2,6 +2,7 @@
 
 use crate::ui::app::QuillApp;
 use crate::ui::folder_share::finish_dialog;
+use crate::ui::recording_leave::MoveTo;
 use crate::ui::shell::{DialogKind, QuillShell};
 use crate::ui::status_note::StatusNote;
 use crate::ui::user_error::user_error_for;
@@ -9,6 +10,7 @@ use gpui_kit::component::button::*;
 use gpui_kit::component::dialog::Dialog;
 use gpui_kit::*;
 use quill::ids::ChatId;
+use quill::ids::TopicId;
 use quill::lang::{keys, tr, tr_with};
 use quill::state::EnableSharing;
 use quill::telegram::envelope::MessageSender;
@@ -75,8 +77,7 @@ impl QuillApp {
                 return;
             }
         }
-        self.dismiss_profile_modal();
-        self.select_listed_chat(chat_id, window, cx);
+        self.open_chat_from_profile(chat_id, window, cx);
         cx.notify();
     }
 
@@ -156,4 +157,25 @@ crate::ui::shell::register_dialogs! {
         QuillApp::build_sharing_request_dialog,
     )
     .close(|app, _, cx| app.close_sharing_request_box(cx)),
+}
+
+impl QuillApp {
+    /// A row or button of a profile box opens a chat: the box goes with it,
+    /// and both wait while a recording is asked about.
+    pub(in crate::ui) fn open_chat_from_profile(
+        &mut self,
+        chat_id: ChatId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.hold_move(
+            MoveTo::Place(chat_id, TopicId::None),
+            cx,
+            move |this, window, cx| this.open_chat_from_profile(chat_id, window, cx),
+        ) {
+            return;
+        }
+        self.dismiss_profile_modal();
+        self.select_listed_chat(chat_id, window, cx);
+    }
 }

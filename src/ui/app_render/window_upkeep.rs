@@ -25,6 +25,10 @@ impl QuillApp {
         self.menu_focus_upkeep(window, cx);
         // A window that lost focus lets go of its trackpad swipes.
         self.cancel_unfocused_section_swipes(window, cx);
+        // Chats answers opened while something recorded.
+        if self.windows.scope.is_none() {
+            self.sync_later_opens(window, cx);
+        }
         // A resolved comment thread moves the view into its discussion group.
         self.advance_thread(window, cx);
         // The share box's typed text goes with the box.

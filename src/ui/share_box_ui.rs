@@ -10,6 +10,7 @@
 use super::app::QuillApp;
 use super::*;
 use crate::ui::composer_sends::SendOnce;
+use crate::ui::recording_leave::MoveTo;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::component::button::*;
 use gpui_kit::component::checkbox::Checkbox;
@@ -17,6 +18,7 @@ use gpui_kit::component::*;
 use gpui_kit::*;
 use quill::composer::ComposerSnapshot;
 use quill::ids::ChatId;
+use quill::ids::TopicId;
 use quill::lang::{keys, tr, tr_with};
 use quill::share_box::{ChatSend, ShareSend, share_done_label};
 use quill::telegram::envelope::ChatKind;
@@ -260,6 +262,15 @@ impl QuillApp {
         if let Some(note) = self.share_dest_refusal(dest, cx) {
             self.set_note(StatusNote::error(note));
             cx.notify();
+            return;
+        }
+        if !self.windows.has_window(dest)
+            && self.hold_move(
+                MoveTo::Place(dest, TopicId::None),
+                cx,
+                Self::share_continue_in_chat,
+            )
+        {
             return;
         }
         let comment = self.share.comment_input.read(cx).value().trim().to_string();

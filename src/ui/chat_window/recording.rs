@@ -31,29 +31,9 @@ impl QuillApp {
         }
     }
 
-    /// A message is being recorded in this window: a move that would end it
-    /// asks first (tdesktop `HistoryWidget::preventsClose`).
-    pub(in crate::ui) fn recording_needs_leave_question(&self) -> bool {
+    /// A message is being recorded in this window.
+    pub(in crate::ui) fn recording_message_here(&self) -> bool {
         self.recording_here() && self.recording.purpose() == Some(CaptureFor::Message)
-    }
-
-    /// The same for a move that shows `chat` here (`None`: no chat): one
-    /// that stays in the chat ends nothing.
-    pub(in crate::ui) fn leaving_needs_question(&self, chat: Option<ChatId>) -> bool {
-        (chat.is_none() || self.open_chat_id() != chat) && self.recording_needs_leave_question()
-    }
-
-    /// Ask whether to discard the recording, and do `then` only if the user
-    /// does.
-    pub(in crate::ui) fn ask_before_discard(
-        &mut self,
-        then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
-        cx: &mut Context<Self>,
-    ) {
-        // The question is in the record bar, so the conversation shows.
-        self.close_settings();
-        self.recording.ask_discard(Some(Box::new(then)));
-        cx.notify();
     }
 
     /// Send the finished recording to the chat of the window it was

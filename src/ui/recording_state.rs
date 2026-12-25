@@ -9,6 +9,7 @@ use quill::video::VideoNoteCapture;
 use quill::voice::VoiceCapture;
 
 use super::app::QuillApp;
+use super::recording_leave::{Home, Question};
 
 /// What is being recorded.
 pub(crate) enum CaptureMedia {
@@ -48,6 +49,7 @@ pub(super) enum RecordStage {
         video: bool,
         origin: Option<ChatId>,
         purpose: CaptureFor,
+        home: Option<Box<Home>>,
         _opening: gpui_kit::Task<()>,
     },
     /// The voice or round video message being recorded, with the window it
@@ -82,6 +84,8 @@ pub(crate) struct Capture {
     /// (`chat_window::recording`).
     origin: Option<ChatId>,
     purpose: CaptureFor,
+    /// The conversation it was started in (`recording_leave`).
+    home: Option<Home>,
     /// Lock, the discard row, "Play once" and the preview of a paused
     /// voice message belong to this recording: whatever ends it (send,
     /// story reply, cancel, a closed window) drops them with it, so none
@@ -109,16 +113,12 @@ enum RecordMode {
     Locked,
 }
 
-/// What the user was doing when the recording stood in the way, done once
-/// they discard it (tdesktop `preventsClose`'s `continueCallback`).
-pub(super) type AfterDiscard =
-    Box<dyn FnOnce(&mut QuillApp, &mut gpui_kit::Window, &mut gpui_kit::Context<QuillApp>)>;
-
-/// MED2: the record bar's discard-confirmation row, with the move it holds
-/// back. Keeping the recording drops the move.
+/// MED2: the discard question: not asked, the record bar's own row (Cancel
+/// or Esc), or the box a move asks in (`recording_leave`), with the move it
+/// holds. Keeping the recording drops the move.
 enum DiscardRow {
     Hidden,
-    Confirming(Option<AfterDiscard>),
+    Confirming(Option<Question>),
 }
 
 /// "Play once": the voice message goes out as a one-time message.
@@ -186,6 +186,7 @@ impl RecordingUi {
         video: bool,
         origin: Option<ChatId>,
         purpose: CaptureFor,
+        home: Option<Home>,
         opening: gpui_kit::Task<()>,
     ) {
         if self.capture().is_none() {
@@ -194,6 +195,7 @@ impl RecordingUi {
                 video,
                 origin,
                 purpose,
+                home: home.map(Box::new),
                 _opening: opening,
             };
         }
@@ -280,26 +282,41 @@ impl RecordingUi {
             .is_some_and(|capture| matches!(capture.discard, DiscardRow::Confirming(_)))
     }
 
-    /// Show the discard row; `then` runs if the user discards.
-    pub(super) fn ask_discard(&mut self, then: Option<AfterDiscard>) {
+    /// Ask: in the record bar's row, or with `question` in a box.
+    pub(super) fn ask_discard(&mut self, question: Option<Question>) {
         if let Some(capture) = self.capture_mut() {
-            capture.discard = DiscardRow::Confirming(then);
+            capture.discard = DiscardRow::Confirming(question);
         }
     }
 
-    /// The recording is kept: the row goes, and the move it held with it.
-    pub(super) fn keep(&mut self) {
-        if let Some(capture) = self.capture_mut() {
-            capture.discard = DiscardRow::Hidden;
+    /// The move the discard box is asking about.
+    pub(super) fn question(&self) -> Option<&Question> {
+        match &self.capture()?.discard {
+            DiscardRow::Confirming(question) => question.as_ref(),
+            DiscardRow::Hidden => None,
         }
     }
 
-    /// The move held back by the discard row, for a confirmed discard.
-    pub(super) fn take_after_discard(&mut self) -> Option<AfterDiscard> {
+    /// The question is answered, or dropped: nothing asks any more, and the
+    /// move it held is handed back.
+    pub(super) fn end_question(&mut self) -> Option<Question> {
         let capture = self.capture_mut()?;
         match std::mem::replace(&mut capture.discard, DiscardRow::Hidden) {
-            DiscardRow::Confirming(then) => then,
+            DiscardRow::Confirming(question) => question,
             DiscardRow::Hidden => None,
+        }
+    }
+
+    /// Where the recording in progress belongs.
+    pub(super) fn home(&self) -> Option<&Home> {
+        self.capture()?.home.as_ref()
+    }
+
+    /// Where the camera or microphone coming up for `start` was asked for.
+    pub(super) fn opening_home(&self, start: StartId) -> Option<Home> {
+        match &self.stage {
+            RecordStage::Opening { start: s, home, .. } if *s == start => home.as_deref().cloned(),
+            _ => None,
         }
     }
 
@@ -531,17 +548,37 @@ impl QuillApp {
         opening: gpui_kit::Task<()>,
     ) {
         let origin = self.windows.scope;
+        let home = self.recording_home();
         self.recording
-            .begin_opening(start, video, origin, purpose, opening);
+            .begin_opening(start, video, origin, purpose, home, opening);
     }
 
     /// Hold a recording that just started, as the window whose state is
     /// in place (the one whose composer or story viewer asked for it).
     pub(super) fn hold_capture(&mut self, media: CaptureMedia, purpose: CaptureFor) {
+        let home = self.recording_home();
+        self.hold_capture_from(media, purpose, home);
+    }
+
+    /// [`Self::hold_capture`] for a start asked for at `home`.
+    pub(super) fn hold_capture_from(
+        &mut self,
+        media: CaptureMedia,
+        purpose: CaptureFor,
+        home: Option<Home>,
+    ) {
+        // A chat an answer opens from here on waits (`recording_leave`).
+        if purpose == CaptureFor::Message
+            && self.windows.scope.is_none()
+            && let Some(session) = self.session_mut()
+        {
+            session.chats_state.opens.set_waiting(true);
+        }
         self.recording.stage = RecordStage::Recording(Box::new(Capture {
             media,
             origin: self.windows.scope,
             purpose,
+            home,
             mode: RecordMode::Held,
             discard: DiscardRow::Hidden,
             delivery: Delivery::Normal,
