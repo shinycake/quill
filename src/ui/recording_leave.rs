@@ -23,6 +23,7 @@ use quill::ids::{ChatId, ConversationKey, TopicId};
 use quill::lang::{keys, tr};
 
 use super::app::QuillApp;
+use super::chat_window::ChatOpen;
 use super::composer_sends::SendSlot;
 use super::recording_state::CaptureFor;
 use super::shell::{DialogKind, QuillShell};
@@ -38,9 +39,11 @@ pub(super) struct Home {
 /// Where a move leads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum MoveTo {
-    /// This conversation of this chat.
-    Place(ChatId, TopicId),
-    /// Away from what is shown, wherever to.
+    /// This chat, in the window that shows it, wherever in it the open ends.
+    Chat(ChatId),
+    /// This conversation of this chat, in the window that shows it.
+    Topic(ChatId, TopicId),
+    /// Away from what the window in place shows, wherever to.
     Elsewhere,
     /// Another account.
     Account,
@@ -50,9 +53,10 @@ pub(super) type AfterDiscard = Box<dyn FnOnce(&mut QuillApp, &mut Window, &mut C
 
 pub(super) type AfterKeep = Box<dyn FnOnce(&mut QuillApp, &mut Context<QuillApp>)>;
 
-/// The question a move asks, in the window the move was asked in.
+/// The question a move asks. The box shows in the window the move was asked
+/// in, and what it holds runs as that window.
 pub(super) struct Question {
-    pub(super) window: Option<ChatId>,
+    pub(super) asker: Option<ChatId>,
     pub(super) then: AfterDiscard,
     pub(super) keep: Option<AfterKeep>,
 }
@@ -73,22 +77,57 @@ impl QuillApp {
         })
     }
 
-    /// Whether `to` leaves the place of the message being recorded. A move
-    /// inside a window leaves only what that window records; another
-    /// account takes every window along.
+    /// Whether `to` leaves the place of the message being recorded. It is
+    /// the recording of the window that will show the move that counts.
+    /// Another account takes every window along.
     pub(super) fn leaves_recording(&self, to: MoveTo) -> bool {
         if self.recording.purpose() != Some(CaptureFor::Message) {
             return false;
         }
-        match to {
-            MoveTo::Account => true,
-            MoveTo::Elsewhere => self.recording_here(),
-            MoveTo::Place(chat_id, topic) => {
-                self.recording_here()
-                    && self.recording.home().is_none_or(|home| {
-                        (home.conversation.chat_id, home.conversation.topic) != (chat_id, topic)
-                    })
-            }
+        let (chat_id, topic) = match to {
+            MoveTo::Account => return true,
+            MoveTo::Elsewhere => return self.recording_here(),
+            MoveTo::Chat(chat_id) => (chat_id, None),
+            MoveTo::Topic(chat_id, topic) => (chat_id, Some(topic)),
+        };
+        let target = self.window_taking(chat_id);
+        if self.recording.origin() != Some(target) {
+            return false;
+        }
+        self.recording.home().is_none_or(|home| {
+            let from = &home.conversation;
+            from.chat_id != chat_id
+                || match topic {
+                    Some(topic) => from.topic != topic,
+                    // Opening the shown chat again keeps its topic. Only the
+                    // main window then leaves a comment thread.
+                    None => target.is_none() && matches!(from.topic, TopicId::Thread { .. }),
+                }
+        })
+    }
+
+    /// The window a chat asked for now shows in (`route_chat_open`): its
+    /// own, else the main window.
+    fn window_taking(&self, chat_id: ChatId) -> Option<ChatId> {
+        (self.windows.scope == Some(chat_id) || self.windows.has_window(chat_id)).then_some(chat_id)
+    }
+
+    /// Where `open` leads.
+    pub(super) fn open_leads_to(&self, open: &ChatOpen) -> MoveTo {
+        let thread = open.thread.as_ref().or_else(|| {
+            self.session()
+                .filter(|_| open.thread_switch)
+                .and_then(|session| session.threads.thread.as_ref())
+        });
+        match (open.topic, thread) {
+            (Some(topic), _) => MoveTo::Topic(open.chat_id, TopicId::forum(topic)),
+            (None, Some(thread)) => MoveTo::Topic(
+                open.chat_id,
+                TopicId::Thread {
+                    message_thread_id: thread.thread_id,
+                },
+            ),
+            (None, None) => MoveTo::Chat(open.chat_id),
         }
     }
 
@@ -133,17 +172,13 @@ impl QuillApp {
         if self.recording.question().is_some() {
             return;
         }
-        let window = self.windows.scope;
+        let asker = self.windows.scope;
         self.recording
-            .ask_discard(Some(Question { window, then, keep }));
+            .ask_discard(Some(Question { asker, then, keep }));
+        let waits = self.ask_waits();
+        self.windows
+            .open_box_in(DialogKind::DiscardRecording, asker, waits);
         cx.notify();
-    }
-
-    /// The window in place asked for the move the question is about.
-    fn recording_question_here(&self) -> bool {
-        self.recording
-            .question()
-            .is_some_and(|question| question.window == self.windows.scope)
     }
 
     /// While something records in the main window, a chat an answer opens
@@ -209,10 +244,9 @@ impl QuillApp {
 crate::ui::shell::register_dialogs! {
     /// "Discard recording?" for a move that would leave the recording.
     DiscardRecording => DialogSpec::new(
-        100,
-        |app| app.recording_question_here(),
+        90,
+        |app| app.recording.question().is_some(),
         QuillApp::build_recording_dialog,
     )
-    .per_window()
     .close(|app, _, cx| app.keep_recording(cx)),
 }

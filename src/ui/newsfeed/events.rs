@@ -9,7 +9,6 @@ use super::super::newsfeed_state::HiddenChannelEntry;
 use crate::ui::recording_leave::MoveTo;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::*;
-use quill::ids::TopicId;
 use quill::ids::{ChatId, MessageId};
 use quill::lang::{keys, tr};
 use quill::telegram::envelope::{
@@ -139,13 +138,9 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.hold_move(
-            MoveTo::Place(chat_id, TopicId::None),
-            cx,
-            move |this, window, cx| {
-                this.newsfeed_open_chat(chat_id, message_id, recommendation, window, cx)
-            },
-        ) {
+        if self.hold_move(MoveTo::Chat(chat_id), cx, move |this, window, cx| {
+            this.newsfeed_open_chat(chat_id, message_id, recommendation, window, cx)
+        }) {
             return;
         }
         self.send_newsfeed_action(
@@ -171,13 +166,9 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.hold_move(
-            MoveTo::Place(chat_id, TopicId::None),
-            cx,
-            move |this, window, cx| {
-                this.newsfeed_open_message(chat_id, message_id, recommendation, window, cx)
-            },
-        ) {
+        if self.hold_move(MoveTo::Chat(chat_id), cx, move |this, window, cx| {
+            this.newsfeed_open_message(chat_id, message_id, recommendation, window, cx)
+        }) {
             return;
         }
         self.send_newsfeed_action(
@@ -295,13 +286,9 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.hold_move(
-            MoveTo::Place(chat_id, TopicId::None),
-            cx,
-            move |this, window, cx| {
-                this.newsfeed_open_media(chat_id, message_id, file_type, recommendation, window, cx)
-            },
-        ) {
+        if self.hold_move(MoveTo::Chat(chat_id), cx, move |this, window, cx| {
+            this.newsfeed_open_media(chat_id, message_id, file_type, recommendation, window, cx)
+        }) {
             return;
         }
         self.send_newsfeed_action(

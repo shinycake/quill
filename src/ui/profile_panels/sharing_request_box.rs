@@ -10,7 +10,6 @@ use gpui_kit::component::button::*;
 use gpui_kit::component::dialog::Dialog;
 use gpui_kit::*;
 use quill::ids::ChatId;
-use quill::ids::TopicId;
 use quill::lang::{keys, tr, tr_with};
 use quill::state::EnableSharing;
 use quill::telegram::envelope::MessageSender;
@@ -168,11 +167,9 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.hold_move(
-            MoveTo::Place(chat_id, TopicId::None),
-            cx,
-            move |this, window, cx| this.open_chat_from_profile(chat_id, window, cx),
-        ) {
+        if self.hold_move(MoveTo::Chat(chat_id), cx, move |this, window, cx| {
+            this.open_chat_from_profile(chat_id, window, cx)
+        }) {
             return;
         }
         self.dismiss_profile_modal();

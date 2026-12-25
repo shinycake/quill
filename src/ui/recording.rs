@@ -4,6 +4,7 @@
 use super::app::QuillApp;
 use super::demo::demo_file_json;
 use super::message_media::waveform_row;
+use super::recording_leave::Question;
 use super::recording_state::CaptureFor;
 use super::*;
 use crate::ui::status_note::StatusNote;
@@ -208,8 +209,8 @@ impl QuillApp {
     ) {
         let question = self.recording.end_question();
         self.cancel_recording(cx);
-        if let Some(question) = question {
-            (question.then)(self, window, cx);
+        if let Some(Question { asker, then, .. }) = question {
+            self.in_window_scope(asker, cx, |app, cx| then(app, window, cx));
         }
     }
 
@@ -219,12 +220,13 @@ impl QuillApp {
         if !self.recording.discard_confirming() {
             return;
         }
-        if let Some(keep) = self
-            .recording
-            .end_question()
-            .and_then(|question| question.keep)
+        if let Some(Question {
+            asker,
+            keep: Some(keep),
+            ..
+        }) = self.recording.end_question()
         {
-            keep(self, cx);
+            self.in_window_scope(asker, cx, keep);
         }
         if self
             .recording

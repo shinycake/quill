@@ -12,7 +12,6 @@ use gpui_kit::assets::IconName;
 use gpui_kit::{TestSupportExt, *};
 use quill::bot_profile::{PrivacyTarget, find_command, privacy_target};
 use quill::ids::ChatId;
-use quill::ids::TopicId;
 use quill::lang::{keys, tr};
 use quill::telegram::envelope::ChatKind;
 
@@ -187,11 +186,9 @@ impl QuillApp {
             return;
         };
         let held = command.to_string();
-        if self.hold_move(
-            MoveTo::Place(chat_id, TopicId::None),
-            cx,
-            move |this, window, cx| this.send_profile_bot_command(user_id, &held, window, cx),
-        ) {
+        if self.hold_move(MoveTo::Chat(chat_id), cx, move |this, window, cx| {
+            this.send_profile_bot_command(user_id, &held, window, cx)
+        }) {
             return;
         }
         self.select_listed_chat(chat_id, window, cx);
@@ -249,9 +246,9 @@ impl QuillApp {
             return;
         }
         let listed = self.listed_private_chat(user_id);
-        let to = listed.map_or(MoveTo::Elsewhere, |chat_id| {
-            MoveTo::Place(chat_id, TopicId::None)
-        });
+        // A bot's private chat has the bot's id; one not listed yet opens in
+        // the main window.
+        let to = MoveTo::Chat(listed.unwrap_or(ChatId(user_id)));
         if self.hold_move(to, cx, move |this, window, cx| {
             this.toggle_bot_block(user_id, blocked, window, cx)
         }) {

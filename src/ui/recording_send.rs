@@ -113,6 +113,14 @@ struct Restore {
 }
 
 impl QuillApp {
+    /// The conversation the recording was started in is the one shown: its
+    /// composer's caption goes with the message and is cleared with it.
+    fn recording_shown(&self) -> bool {
+        self.recording
+            .home()
+            .is_none_or(|home| self.open_conversation().as_ref() == Some(&home.conversation))
+    }
+
     /// Fix the target of a send of the recording: the conversation it was
     /// started in, whatever the view shows now. `None` when slow mode holds
     /// it back (the recording stays until the timer expires). The reply and
@@ -133,7 +141,7 @@ impl QuillApp {
         if self.slow_mode_blocked(chat_id, cx) {
             return None;
         }
-        let shown = self.open_conversation().as_ref() == Some(&home.conversation);
+        let shown = self.recording_shown();
         let reply = shown.then(|| self.reply_for_send(cx)).flatten();
         let caption = if shown { caption } else { "" };
         let (slot, place) = (home.slot, home.place);
@@ -229,6 +237,8 @@ impl QuillApp {
         } else {
             self.composer_markup(cx)
         };
+        // Read before the capture is taken, which ends the recording.
+        let shown = self.recording_shown();
         let Some(target) = self.begin_recording_send(&caption, cx) else {
             return;
         };
@@ -237,7 +247,6 @@ impl QuillApp {
             return;
         };
         // The draft an edit set aside is still the user's: no clear for it.
-        let shown = target.is_open(self.send_slot().as_ref());
         let target = if editing || !shown {
             target
         } else {
@@ -389,13 +398,14 @@ impl QuillApp {
         if self.story_reply_video_recording(window, cx) || self.finish_story_round(cx) {
             return;
         }
+        // Read before the capture is taken, which ends the recording.
+        let shown = self.recording_shown();
         let Some(target) = self.begin_recording_send("", cx) else {
             return;
         };
         let Some(capture) = self.recording.take_video() else {
             return;
         };
-        let shown = target.is_open(self.send_slot().as_ref());
         let target = if self.chat_ui.is_editing() || !shown {
             target
         } else {

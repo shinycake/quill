@@ -733,7 +733,14 @@ impl QuillApp {
         self.close_ttl_picker_of_left_chat(Some(chat));
         self.close_group_confirm_of_left_chat(Some(chat));
         self.dismiss_forward_for_view(chat);
-        self.cancel_recording_here(cx);
+        // A basic group's recording moved to its supergroup stays.
+        if self
+            .recording
+            .home()
+            .is_none_or(|home| home.conversation.chat_id != chat)
+        {
+            self.cancel_recording_here(cx);
+        }
         self.profile_modal_leaves_chat(cx);
     }
 
@@ -878,6 +885,11 @@ impl QuillApp {
                 let field_is_not_the_draft =
                     self.chat_ui.is_editing() || self.chat_ui.rich.editor_open();
                 self.replace_chat_ui(next, cx);
+                // A microphone or camera still coming up was asked for in
+                // the conversation left.
+                if self.recording.opening_origin() == Some(self.windows.scope) {
+                    self.cancel_recording(cx);
+                }
                 if field_is_not_the_draft {
                     self.request_draft_restore();
                 }

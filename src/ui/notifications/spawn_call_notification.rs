@@ -3,7 +3,6 @@
 use super::*;
 use crate::ui::recording_leave::MoveTo;
 use quill::ids::AccountKey;
-use quill::ids::TopicId;
 
 impl QuillApp {
     /// The incoming-call notification of `account` (the one on screen, or
@@ -93,6 +92,21 @@ impl QuillApp {
             window.activate_window();
             return;
         }
+        // Asked before the click takes anything along (`recording_leave`).
+        if self.leaves_recording(MoveTo::Chat(chat_id)) {
+            cx.activate(true);
+            window.activate_window();
+        }
+        if let Some(account) = self.current_account()
+            && self.hold_move(MoveTo::Chat(chat_id), cx, move |this, window, cx| {
+                // A click belongs to its account.
+                if this.current_account().as_ref() == Some(&account) {
+                    this.run_notification_action(chat_id, action, window, cx);
+                }
+            })
+        {
+            return;
+        }
         // A reaction's notification goes to the message reacted to.
         let reacted = self
             .current_account()
@@ -115,20 +129,6 @@ impl QuillApp {
         }
         cx.activate(true);
         window.activate_window();
-        if let Some(account) = self.current_account()
-            && self.hold_move(
-                MoveTo::Place(chat_id, TopicId::None),
-                cx,
-                move |this, window, cx| {
-                    // A click belongs to its account.
-                    if this.current_account().as_ref() == Some(&account) {
-                        this.run_notification_action(chat_id, action, window, cx);
-                    }
-                },
-            )
-        {
-            return;
-        }
         // The viewer does not stay over the chat (`MainWidget::showHistory`).
         if self.viewer.state.is_open() {
             self.close_media_viewer(cx);

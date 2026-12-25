@@ -4,7 +4,6 @@ use super::*;
 use crate::ui::chrome::bars::BarLine;
 use crate::ui::recording_leave::MoveTo;
 use crate::ui::status_note::StatusNote;
-use quill::ids::TopicId;
 use quill::lang::{keys, tr, tr_with};
 
 /// The close button's slot beside the search field: the 8 px gap and the
@@ -434,19 +433,17 @@ impl QuillApp {
             self.open_saved_messages(window, cx);
             return;
         }
+        if self.hold_move(MoveTo::Chat(chat_id), cx, move |this, window, cx| {
+            this.select_search_chat(chat_id, window, cx)
+        }) {
+            return;
+        }
         // A chat with a window of its own shows there; one asked for inside
         // a chat window shows in the main window.
         if self
             .route_chat_open(crate::ui::chat_window::ChatOpen::new(chat_id), cx)
             .is_none()
         {
-            return;
-        }
-        if self.hold_move(
-            MoveTo::Place(chat_id, TopicId::None),
-            cx,
-            move |this, window, cx| this.select_search_chat(chat_id, window, cx),
-        ) {
             return;
         }
         let (text, reply, now_ms) = self.leaving_draft_parts(cx);
@@ -501,15 +498,13 @@ impl QuillApp {
         if !self.agent_may_open(chat_id) {
             return;
         }
-        let open = crate::ui::chat_window::ChatOpen::new(chat_id).at(message_id);
-        if self.route_chat_open(open, cx).is_none() {
+        if self.hold_move(MoveTo::Chat(chat_id), cx, move |this, window, cx| {
+            this.select_search_message(chat_id, message_id, window, cx)
+        }) {
             return;
         }
-        if self.hold_move(
-            MoveTo::Place(chat_id, TopicId::None),
-            cx,
-            move |this, window, cx| this.select_search_message(chat_id, message_id, window, cx),
-        ) {
+        let open = crate::ui::chat_window::ChatOpen::new(chat_id).at(message_id);
+        if self.route_chat_open(open, cx).is_none() {
             return;
         }
         let (text, reply, now_ms) = self.leaving_draft_parts(cx);

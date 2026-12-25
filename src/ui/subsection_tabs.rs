@@ -640,7 +640,7 @@ impl QuillApp {
         }
         if action == TopicMenuAction::Info {
             if self.hold_move(
-                MoveTo::Place(chat_id, TopicId::forum(topic_id)),
+                MoveTo::Topic(chat_id, TopicId::forum(topic_id)),
                 cx,
                 move |this, _, cx| this.subsection_topic_action(chat_id, topic_id, action, cx),
             ) {

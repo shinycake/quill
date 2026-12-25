@@ -1,6 +1,7 @@
 //! Voice and round video recording.
 #![deny(clippy::indexing_slicing)]
 
+use quill::composer::DraftTopic;
 use std::sync::Arc;
 
 use quill::ids::ChatId;
@@ -449,6 +450,24 @@ impl RecordingUi {
             self.stage = RecordStage::Idle;
         }
         current
+    }
+
+    /// `old` became the chat `new` (a basic group turned supergroup): the
+    /// recording, running or starting, belongs to the new chat.
+    pub(super) fn move_chat(&mut self, old: ChatId, new: ChatId) {
+        let (origin, home) = match &mut self.stage {
+            RecordStage::Recording(capture) => (&mut capture.origin, capture.home.as_mut()),
+            RecordStage::Opening { origin, home, .. } => (origin, home.as_deref_mut()),
+            RecordStage::Idle | RecordStage::Asking { .. } => return,
+        };
+        if *origin == Some(old) {
+            *origin = Some(new);
+        }
+        if let Some(home) = home.filter(|home| home.conversation.chat_id == old) {
+            home.conversation.chat_id = new;
+            // A basic group has no topics.
+            home.slot.draft = DraftTopic::Chat.key(new.0);
+        }
     }
 
     /// The window the recording belongs to (`Some(None)`: the main

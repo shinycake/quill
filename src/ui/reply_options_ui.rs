@@ -17,7 +17,6 @@ use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use quill::composer::{ComposerReplyTo, QuoteSelection};
-use quill::ids::TopicId;
 use quill::ids::{ChatId, MessageId};
 use quill::lang::{keys, tr};
 use quill::quote_source::QuotableText;
@@ -239,13 +238,9 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if !self.windows.has_window(dest)
-            && self.hold_move(
-                MoveTo::Place(dest, TopicId::None),
-                cx,
-                move |this, window, cx| this.choose_reply_chat(dest, window, cx),
-            )
-        {
+        if self.hold_move(MoveTo::Chat(dest), cx, move |this, window, cx| {
+            this.choose_reply_chat(dest, window, cx)
+        }) {
             return;
         }
         self.show_reply_panel(ReplyPanel::None, window, cx);

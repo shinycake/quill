@@ -11,7 +11,6 @@ use super::chat_row::{
 use super::notifications::notification_settings_json;
 use super::*;
 use crate::ui::chat_list_state::SidebarTab;
-use crate::ui::recording_leave::MoveTo;
 use crate::ui::status_note::StatusNote;
 use crate::ui::user_error::user_error_for;
 use gpui_kit::component::button::*;
@@ -25,7 +24,6 @@ use quill::auth::AuthView;
 use quill::community_mode;
 use quill::diagnostics::{DiagnosticSink, MemorySink};
 use quill::ids::ChatId;
-use quill::ids::TopicId;
 use quill::lang::{keys, tr};
 use quill::state::{ChatSummary, RequestPurpose, Session};
 use quill::telegram::client::copy_and_parse;
@@ -151,34 +149,6 @@ impl QuillApp {
         self.select_chat_request(open, window, cx);
     }
 
-    /// The conversation `open` shows in place of the one on screen; `None`
-    /// when the view stays where it is.
-    fn open_leads_to(&self, open: &super::chat_window::ChatOpen) -> Option<MoveTo> {
-        let session = self.session()?;
-        let stays = session.open_chat_id() == Some(open.chat_id)
-            && !open.thread_switch
-            && open.topic.is_none()
-            && open.thread.is_none()
-            && !self.thread_active()
-            && session.open_forum_topic().is_none();
-        if stays {
-            return None;
-        }
-        let thread = open.thread.as_ref().or_else(|| {
-            open.thread_switch
-                .then_some(session.threads.thread.as_ref())
-                .flatten()
-        });
-        let topic = match (open.topic, thread) {
-            (Some(topic), _) => TopicId::forum(topic),
-            (None, Some(thread)) => TopicId::Thread {
-                message_thread_id: thread.thread_id,
-            },
-            (None, None) => TopicId::None,
-        };
-        Some(MoveTo::Place(open.chat_id, topic))
-    }
-
     /// Show `open`'s chat in the window it belongs to
     /// (`route_chat_open`), landing on what the request carries. Returns
     /// whether the window in place opened it.
@@ -195,18 +165,6 @@ impl QuillApp {
         let Some(open) = self.route_chat_open(open, cx) else {
             return false;
         };
-        if let Some(to) = self.open_leads_to(&open)
-            && self.leaves_recording(to)
-        {
-            self.ask_about_recording(
-                Box::new(move |this, window, cx| {
-                    this.select_chat_request(open, window, cx);
-                }),
-                None,
-                cx,
-            );
-            return false;
-        }
         if self.newsfeed.is_open() {
             self.close_newsfeed_view(cx);
         }

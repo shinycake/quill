@@ -328,7 +328,7 @@ impl QuillApp {
     pub(in crate::ui) fn select_topic_ui(&mut self, forum_topic_id: i32, cx: &mut Context<Self>) {
         if let Some(chat_id) = self.open_chat_id()
             && self.hold_move(
-                MoveTo::Place(chat_id, TopicId::forum(forum_topic_id)),
+                MoveTo::Topic(chat_id, TopicId::forum(forum_topic_id)),
                 cx,
                 move |this, _, cx| this.select_topic_ui(forum_topic_id, cx),
             )

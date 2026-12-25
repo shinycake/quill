@@ -18,7 +18,6 @@ use gpui_kit::component::dialog::Dialog;
 use gpui_kit::component::input::Textarea;
 use gpui_kit::*;
 use quill::ids::ChatId;
-use quill::ids::TopicId;
 use quill::lang::{keys, tr};
 use quill::local_time::now_unix;
 use quill::send_rights::SendRights;
@@ -147,11 +146,9 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.hold_move(
-            MoveTo::Place(chat, TopicId::None),
-            cx,
-            move |this, window, cx| this.choose_start_files_chat(chat, window, cx),
-        ) {
+        if self.hold_move(MoveTo::Chat(chat), cx, move |this, window, cx| {
+            this.choose_start_files_chat(chat, window, cx)
+        }) {
             return;
         }
         self.select_listed_chat(chat, window, cx);
