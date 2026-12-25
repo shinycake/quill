@@ -281,7 +281,7 @@ impl Session {
         if pending.map(|p| p.purpose) == Some(RequestPurpose::GetPinnedMessages) {
             if let Some(chat_id) = pending.and_then(|p| p.chat_id) {
                 for message in &messages {
-                    self.remember_message_files(&message);
+                    self.remember_message_files(message);
                 }
                 let rows: Vec<HistoryMessage> = messages
                     .into_iter()
@@ -307,7 +307,7 @@ impl Session {
                 && let Some(chat_id) = pending.chat_id
             {
                 for message in &messages {
-                    self.remember_message_files(&message);
+                    self.remember_message_files(message);
                 }
                 let rows: Vec<HistoryMessage> = messages
                     .into_iter()
@@ -328,7 +328,7 @@ impl Session {
             && pending.map(|p| p.purpose) == Some(RequestPurpose::SearchChatMessagesMore)
         {
             for message in &messages {
-                self.remember_message_files(&message);
+                self.remember_message_files(message);
             }
             let hits = messages.iter().map(SearchMessageHit::from_parsed).collect();
             if let Some(pending) = pending {
@@ -344,7 +344,7 @@ impl Session {
             && pending.map(|p| p.purpose) == Some(RequestPurpose::SearchChatMessages)
         {
             for message in &messages {
-                self.remember_message_files(&message);
+                self.remember_message_files(message);
             }
             let hits = messages.iter().map(SearchMessageHit::from_parsed).collect();
             self.search
@@ -359,7 +359,7 @@ impl Session {
             && let Some(request) = pending.map(|p| p.id)
         {
             for message in &messages {
-                self.remember_message_files(&message);
+                self.remember_message_files(message);
             }
             let items: Vec<SharedMediaItem> = messages
                 .iter()
@@ -380,7 +380,7 @@ impl Session {
             && let Some(request) = pending.map(|p| p.id)
         {
             for message in &messages {
-                self.remember_message_files(&message);
+                self.remember_message_files(message);
             }
             let items: Vec<SharedMediaItem> = messages
                 .iter()

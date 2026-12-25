@@ -87,10 +87,13 @@ fn document(file_name: &str, mime: &str, file: Value) -> Value {
     }})
 }
 
+/// A file id, the name it is sent under, and the content that holds it.
+type Kind = (i32, &'static str, fn(Value) -> Value);
+
 #[test]
 fn every_kind_you_send_shows_from_its_original() {
     let mut sent = Sent::new("kinds");
-    let kinds: [(i32, &str, fn(Value) -> Value); 11] = [
+    let kinds: [Kind; 11] = [
         (1, "a.png", |f| document("a.png", "image/png", f)),
         (2, "a.jpg", |f| document("a.jpg", "image/jpeg", f)),
         (3, "a.webp", |f| document("a.webp", "image/webp", f)),

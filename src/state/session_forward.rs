@@ -160,7 +160,7 @@ impl Session {
             messages.to_vec()
         };
         for message in &forwarded {
-            self.remember_message_files(&message);
+            self.remember_message_files(message);
             self.upsert_message(message.clone(), message.id.0 < 0);
         }
         let flight = self.messages.forwards.finish(pending.id);

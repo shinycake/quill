@@ -641,30 +641,6 @@ impl QuillApp {
         cx.notify();
     }
 
-    /// Frame upkeep: another topic was picked, and the search of the one
-    /// left closes with it.
-    pub(super) fn close_search_of_left_topic(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if !self
-            .session()
-            .is_some_and(|session| session.chat_search_left_its_topic())
-        {
-            return;
-        }
-        if let Some(live) = self.live.as_mut() {
-            live.driver.close_chat_search();
-        } else if let Some(session) = self.demo_session.as_mut() {
-            session.close_chat_search();
-        }
-        self.search_ui
-            .chat_input
-            .update(cx, |input, cx| input.set_value("", window, cx));
-        cx.notify();
-    }
-
     pub(super) fn close_chat_search_ui(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(live) = self.live.as_mut() {
             live.driver.close_chat_search();
