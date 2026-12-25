@@ -158,6 +158,10 @@ impl QuillApp {
         if self.viewer_is_timed() || self.refuse_protected_copy(item.chat_id, cx) {
             return;
         }
+        self.drop_missing_original(item.download_file_id);
+        if let Some(play) = item.play_file_id {
+            self.drop_missing_original(play);
+        }
         let no_files = quill::state::FileMap::default();
         let files = self.session().map_or(&no_files, |s| &s.media.files);
         let path = match item.kind {

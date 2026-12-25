@@ -385,7 +385,7 @@ impl QuillApp {
             key,
             tile,
             duration,
-            || self.playable_clip_path(chat_id, message_id, file_id),
+            || self.playable_clip_path(file_id),
             cx,
         );
         if demand == Some(Demand::Sound) && frame.is_some() {

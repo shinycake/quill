@@ -595,7 +595,7 @@ impl Session {
             return;
         }
         for message in &messages {
-            self.remember_files(&message.files);
+            self.remember_message_files(&message);
             self.index_poll_parsed(message);
         }
         let mut ids: Vec<i64> = messages.iter().map(|m| m.id.0).collect();

@@ -8,12 +8,14 @@ const INLINE_CLIPS_PREFETCH: usize = 24;
 const INLINE_CLIP_MAX: i64 = 5 * 1024 * 1024;
 
 impl Session {
-    pub(crate) fn upsert_file(&mut self, file: ParsedFile, from_file_update: bool) {
+    pub(crate) fn upsert_file(&mut self, mut file: ParsedFile, from_file_update: bool) {
         // The file on disk changed: drop the sandbox verdicts for its path.
         if !file.local.path().is_empty() {
             crate::local_path::invalidate_display_path(file.local.path());
         }
+        let missing = self.check_original(&mut file);
         if !from_file_update
+            && !missing
             && self.media.files.get(&file.id.0).is_some_and(|current| {
                 (current.usable_path().is_some() && file.usable_path().is_none())
                     || (current.local.is_downloading_active() && file.local.is_idle_incomplete())
@@ -23,6 +25,15 @@ impl Session {
         }
         let id = file.id.0;
         let idle_incomplete = file.local.is_idle_incomplete();
+        // TDLib dropping a copy that is gone, on the way to downloading it:
+        // the request for it stands.
+        let dropped_copy = !missing
+            && idle_incomplete
+            && file.local.path().is_empty()
+            && self.media.originals.get(&id) == Some(&OriginalFile::Gone);
+        if dropped_copy {
+            self.media.originals.insert(id, OriginalFile::Kept);
+        }
         if file.local.is_downloading_completed() {
             self.record_completed_user_download(id);
             self.queue_folder_save(id, file.usable_path());
@@ -32,7 +43,12 @@ impl Session {
             self.media.downloads.confirm_cancel(id);
         }
         let paused = self.media.downloads.is_paused(id);
-        if from_file_update && idle_incomplete && !paused && self.media.downloads.is_requested(id) {
+        if from_file_update
+            && idle_incomplete
+            && !paused
+            && !dropped_copy
+            && self.media.downloads.is_requested(id)
+        {
             // A request went idle without completing (an error that did
             // not fail the request, or a stall): a user download offers
             // Retry, an automatic one is not re-sent per ingest. Explicit
@@ -41,7 +57,7 @@ impl Session {
         }
         if file.local.is_downloading_completed()
             || !file.local.can_be_downloaded()
-            || (from_file_update && idle_incomplete && !paused)
+            || (from_file_update && idle_incomplete && !paused && !dropped_copy)
         {
             self.unstick_download(id);
         }

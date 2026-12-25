@@ -114,7 +114,7 @@ impl Session {
             return;
         };
         for message in &info.messages {
-            self.remember_files(&message.files);
+            self.remember_message_files(&message);
             self.note_unread_reactions(message);
         }
         let open_chat = self.open_chat_id();
@@ -186,7 +186,7 @@ impl Session {
         };
         let origin_chat = pending.chat_id;
         for message in &messages {
-            self.remember_files(&message.files);
+            self.remember_message_files(&message);
             self.note_unread_reactions(message);
             self.index_poll_parsed(message);
         }
