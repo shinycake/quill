@@ -23,6 +23,16 @@ impl Session {
         {
             return;
         }
+        if from_file_update
+            && file.local.is_downloading_completed()
+            && !self
+                .media
+                .files
+                .get(&file.id.0)
+                .is_some_and(|current| current.local.is_downloading_completed())
+        {
+            self.settings.storage_cleanup.downloaded();
+        }
         let id = file.id.0;
         let idle_incomplete = file.local.is_idle_incomplete();
         // TDLib dropping a copy that is gone, on the way to downloading it:

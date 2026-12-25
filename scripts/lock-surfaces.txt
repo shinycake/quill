@@ -136,3 +136,4 @@ src/ui/notifications/mod.rs::poll_live -> resume_play_intent | runs-locked | sta
 src/ui/notifications/mod.rs::poll_live -> restart_live_connection | runs-locked | a remote log out under the lock: the old client closes, and the new connection waits for the unlock (`connect_waits_for_unlock`)
 src/ui/notifications/mod.rs::poll_live -> set_note | runs-locked | the status note of an answer (a failed send, a lost connection), as `connection.set_note` did before round 15; it opens and starts nothing, and the lock screen draws no toast over the chats
 src/agent/cli/command.rs::run_script | - | installs the quill command link through osascript from Settings > Agent access or `quill agent install-command`; it shows no account data, and Settings is closed while locked
+src/ui/notifications/mod.rs::poll_live -> files_in_use | runs-locked | reads which cache files are open so the storage cleanup leaves them; it shows and starts nothing
