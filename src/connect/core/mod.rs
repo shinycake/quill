@@ -934,9 +934,9 @@ impl<S: JsonSender> ConnectDriver<S> {
         self.refresh_stale_panels()?;
         self.refetch_blocked_senders()?;
         self.open_attached_sticker_set()?;
-        if chat_search_hits && !self.session.chat_search_awaits_a_pick() {
+        if chat_search_hits {
             // Unigram ChatSearchViewModel: first hit → LoadMessageSliceAsync.
-            self.jump_selected_chat_search_hit()?;
+            self.show_first_chat_search_hit()?;
         }
         pumped
     }

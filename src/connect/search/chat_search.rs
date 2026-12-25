@@ -858,6 +858,35 @@ impl<S: JsonSender> ConnectDriver<S> {
         self.jump_to_chat_search_message(message_id)
     }
 
+    /// The first results of a query arrived: scroll to the newest one when
+    /// that stays in the view on screen.
+    pub(crate) fn show_first_chat_search_hit(&mut self) -> Result<(), ConnectSendError> {
+        let on_screen = self
+            .session
+            .search
+            .chat_search
+            .selected_hit()
+            .is_some_and(|hit| self.session.chat_search_hit_on_screen(hit.message_id));
+        if on_screen {
+            self.jump_selected_chat_search_hit()?;
+        }
+        Ok(())
+    }
+
+    /// A topic was picked by hand: a search of the whole chat narrows to it
+    /// and runs again there.
+    pub(crate) fn narrow_chat_search(&mut self) {
+        if !self.session.narrow_chat_search() {
+            return;
+        }
+        let state = &self.session.search.chat_search;
+        let query = state.query().to_owned();
+        if !query.is_empty() || state.has_criteria() {
+            // A request that cannot go out leaves the bar saying so.
+            let _ = self.restart_chat_search(&query);
+        }
+    }
+
     pub fn jump_selected_chat_search_hit(&mut self) -> Result<Option<RequestId>, ConnectSendError> {
         let Some(message_id) = self
             .session

@@ -143,6 +143,7 @@ impl<S: JsonSender> ConnectDriver<S> {
             return Err(ConnectSendError::InvalidRequest);
         }
         self.session.select_topic(chat_id, forum_topic_id);
+        self.narrow_chat_search();
         // Rows still loaded from an earlier visit send no page to answer, so
         // what they miss is asked for here.
         // A download TDLib would not take waits for the next pass; the

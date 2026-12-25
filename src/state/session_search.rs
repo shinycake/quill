@@ -65,19 +65,22 @@ impl Session {
             })
     }
 
-    /// A forum (or a channel's direct messages) on its topic list with no
-    /// topic open: a search there finds messages of every topic, and only
-    /// a click on one opens its topic.
-    pub fn chat_search_awaits_a_pick(&self) -> bool {
+    /// A topic was picked by hand while the whole chat was searched: the
+    /// open search narrows to it. `true` when it did.
+    pub(crate) fn narrow_chat_search(&mut self) -> bool {
         let search = &self.search.chat_search;
-        search.topic() == TopicId::None
-            && search.chat_id().is_some_and(|chat_id| {
-                self.open_chat_id() == Some(chat_id)
-                    && self.open_forum_topic().is_none()
-                    && self.open_direct_topic(chat_id).is_none()
-                    && (self.chat_has_topics(chat_id) || self.is_direct_messages_admin(chat_id))
-                    && self.chat_views_as_topics(chat_id)
-            })
+        let Some(chat_id) = search.chat_id() else {
+            return false;
+        };
+        if search.topic() != TopicId::None || self.open_chat_id() != Some(chat_id) {
+            return false;
+        }
+        let topic = self.open_topic_id(chat_id);
+        if topic == TopicId::None {
+            return false;
+        }
+        self.search.chat_search.narrow_to(topic);
+        true
     }
 
     pub fn close_chat_search(&mut self) {

@@ -249,6 +249,22 @@ impl Session {
         }
     }
 
+    /// Whether a jump to the search hit `id` would stay in what is on
+    /// screen. Results arriving may scroll there; only a click on a result
+    /// or the up and down buttons may change the topic, thread or list.
+    pub(crate) fn chat_search_hit_on_screen(&self, id: MessageId) -> bool {
+        let Some(chat_id) = self.search.chat_search.chat_id() else {
+            return false;
+        };
+        if self.open_chat_id() != Some(chat_id) || self.chat_search_left_its_topic() {
+            return false;
+        }
+        let current = self.current_jump_view(chat_id);
+        let topic = self.known_message_topic(chat_id, id);
+        self.jump_route(chat_id, id, JumpOrigin::View, topic) == Some(current)
+            && (current != JumpView::History || self.history_drawn(chat_id))
+    }
+
     /// Start a jump to `message_id` of the open chat.
     pub fn begin_jump_from(
         &mut self,

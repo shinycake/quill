@@ -940,3 +940,68 @@ fn a_sublists_calendar_and_date_are_its_own() {
     s.serve();
     assert!(s.driver.session.threads.saved.sublist.is_some(), "stays");
 }
+
+/// Types `query` in the open search and lets its quiet window end.
+fn search_for(s: &mut Server, query: &str) {
+    let ChatSearchQueryOutcome::Debounced { token } =
+        s.driver.set_chat_search_query(query).unwrap()
+    else {
+        panic!("a typed query waits");
+    };
+    s.driver.commit_debounced_chat_search(token).unwrap();
+}
+
+/// Issue 1689: on a forum's "All" tab the messages are on screen, so the
+/// newest hit is scrolled to there.
+#[test]
+fn results_on_the_all_tab_scroll_without_leaving_it() {
+    let mut s = Server::supergroup(true, true, true, forum_rows());
+    s.open(None);
+    assert!(s.driver.open_chat_search().unwrap());
+    search_for(&mut s, "m");
+    s.serve();
+    assert_eq!(s.driver.session.open_forum_topic(), None, "stays on All");
+    let jump = s.driver.session.search.chat_search.jump;
+    assert!(jump.is_ready_at(MessageId(2_099)), "{jump:?}");
+}
+
+/// Issue 1689: an answer for the topic left moves nothing.
+#[test]
+fn a_late_answer_of_the_topic_left_moves_nothing() {
+    let mut s = Server::forum();
+    s.open(Some(3));
+    assert!(s.driver.open_chat_search().unwrap());
+    search_for(&mut s, "m");
+    s.driver.select_topic(7).unwrap();
+    s.serve();
+    assert_eq!(s.driver.session.open_forum_topic(), Some(7));
+}
+
+/// Issue 1689: a sublist picked while all of Saved Messages is searched
+/// narrows the search to it.
+#[test]
+fn picking_a_sublist_narrows_the_search() {
+    let topic = json!({"@type": "messageTopicSavedMessages", "saved_messages_topic_id": 77});
+    let rows: Vec<Row> = (1..5).map(|id| (id, topic.clone())).collect();
+    let mut s = Server::new(ME, rows);
+    s.ingest(&json!({"@type": "updateOption", "name": "my_id",
+        "value": {"@type": "optionValueInteger", "value": ME.to_string()}}));
+    s.ingest(
+        &json!({"@type": "updateNewChat", "chat": {"id": ME, "title": "Me",
+        "type": {"@type": "chatTypePrivate", "user_id": ME}, "unread_count": 0}}),
+    );
+    s.open(None);
+    assert!(s.driver.open_chat_search().unwrap());
+    search_for(&mut s, "m");
+    s.serve();
+    s.driver.open_saved_sublist(77).unwrap();
+    let asked = s
+        .recorder
+        .snapshot()
+        .iter()
+        .rev()
+        .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
+        .find(|ask| ask["@type"] == "searchChatMessages" && ask["query"] == "m")
+        .expect("the search");
+    assert_eq!(asked["topic_id"]["saved_messages_topic_id"], 77, "{asked}");
+}

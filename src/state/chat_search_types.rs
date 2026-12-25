@@ -492,6 +492,13 @@ impl ChatSearchState {
         self.open().map_or(TopicId::None, |open| open.topic)
     }
 
+    /// Search `topic` from here on, keeping what was typed and chosen.
+    pub(crate) fn narrow_to(&mut self, topic: TopicId) {
+        if let Some(open) = self.open_mut() {
+            open.topic = topic;
+        }
+    }
+
     pub fn close(&mut self) {
         self.surface = ChatSearchSurface::Closed;
         self.typed.cancel();
