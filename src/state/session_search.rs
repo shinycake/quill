@@ -1,5 +1,6 @@
 //! Global search and history fetch.
 use super::*;
+use crate::ids::TopicId;
 
 impl Session {
     /// A request of the open global search: the leg (or the supplement) it
@@ -47,8 +48,36 @@ impl Session {
         {
             return false;
         }
-        self.search.chat_search.open_for(chat_id);
+        let topic = self.open_topic_id(chat_id);
+        self.search.chat_search.open_for(chat_id, topic);
         true
+    }
+
+    /// The open search is of another topic than the one now on screen, as
+    /// after picking another topic: it belongs to the one left (tdesktop's
+    /// search is part of the topic's section).
+    pub fn chat_search_left_its_topic(&self) -> bool {
+        let search = &self.search.chat_search;
+        let topic = search.topic();
+        topic != TopicId::None
+            && search.chat_id().is_some_and(|chat_id| {
+                self.open_chat_id() == Some(chat_id) && self.open_topic_id(chat_id) != topic
+            })
+    }
+
+    /// A forum (or a channel's direct messages) on its topic list with no
+    /// topic open: a search there finds messages of every topic, and only
+    /// a click on one opens its topic.
+    pub fn chat_search_awaits_a_pick(&self) -> bool {
+        let search = &self.search.chat_search;
+        search.topic() == TopicId::None
+            && search.chat_id().is_some_and(|chat_id| {
+                self.open_chat_id() == Some(chat_id)
+                    && self.open_forum_topic().is_none()
+                    && self.open_direct_topic(chat_id).is_none()
+                    && (self.chat_has_topics(chat_id) || self.is_direct_messages_admin(chat_id))
+                    && self.chat_views_as_topics(chat_id)
+            })
     }
 
     pub fn close_chat_search(&mut self) {

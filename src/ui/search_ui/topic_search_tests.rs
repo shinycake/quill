@@ -2,7 +2,7 @@
 //! tdesktop `ChatWidget::searchInTopic`): the real window over a live driver
 //! whose `tdjson` answers as TDLib does. Needs the `demo-capture` feature.
 
-use crate::ui::topic_jump_tests::{Forum, PHOTOS};
+use crate::ui::topic_jump_tests::{FORUM, Forum, PHOTOS, TALK};
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;
 use serde_json::{Value, json};
@@ -43,19 +43,18 @@ fn in_photos() -> Value {
     json!({"@type": "messageTopicForum", "forum_topic_id": PHOTOS})
 }
 
-fn in_topic(forum: &mut Forum) -> Forum_hits {
+fn in_topic(forum: &mut Forum) -> Hits {
     forum.app.read_with(&forum.vcx, |app, _| {
         let session = app.session().expect("session");
         let search = &session.search.chat_search;
-        Forum_hits {
+        Hits {
             total: search.total_count(),
             ids: search.hits().iter().map(|hit| hit.message_id.0).collect(),
         }
     })
 }
 
-#[allow(non_camel_case_types)]
-struct Forum_hits {
+struct Hits {
     total: i32,
     ids: Vec<i64>,
 }
@@ -93,7 +92,11 @@ fn search_from_the_header(cx: &mut TestAppContext, way: &str) {
     let hits = in_topic(&mut forum);
     assert!(!hits.ids.is_empty());
     assert!(hits.ids.iter().all(|id| *id < 2_000), "only this topic's");
-    assert_eq!(usize::try_from(hits.total).ok(), Some(110), "the counter too");
+    assert_eq!(
+        usize::try_from(hits.total).ok(),
+        Some(hits.ids.len()),
+        "the counter too"
+    );
     forum.update(|app, _, cx| app.chat_search_older(cx));
     assert_stays(&mut forum, "going through results");
     forum.update(|app, _, cx| app.chat_search_newer(cx));
@@ -126,4 +129,114 @@ fn typing_in_the_field_above_the_list_moves_no_topic(cx: &mut TestAppContext) {
     type_keys(&mut forum, "m e s");
     settle(&mut forum);
     assert_stays(&mut forum, "the global search");
+}
+
+#[gpui_kit::test]
+fn picking_another_topic_closes_the_search_of_the_one_left(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.open_forum();
+    forum.open_topic(PHOTOS);
+    forum.update(|app, window, cx| app.open_chat_search_ui(window, cx));
+    type_keys(&mut forum, "m e s");
+    settle(&mut forum);
+    forum.open_topic(TALK);
+    forum.app.read_with(&forum.vcx, |app, _| {
+        assert!(!app.chat_search_is_open());
+    });
+    assert_eq!(topic_open(&mut forum), Some(TALK));
+}
+
+#[gpui_kit::test]
+fn the_general_topic_is_searched_alone(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.open_forum();
+    forum.open_topic(1);
+    forum.update(|app, window, cx| app.open_chat_search_ui(window, cx));
+    type_keys(&mut forum, "m e s");
+    settle(&mut forum);
+    assert_eq!(
+        searched(&mut forum),
+        [json!({"@type": "messageTopicForum", "forum_topic_id": 1})]
+    );
+    assert_eq!(topic_open(&mut forum), Some(1));
+}
+
+#[gpui_kit::test]
+fn a_forum_read_as_one_list_searches_every_topic(cx: &mut TestAppContext) {
+    let mut forum = Forum::viewed(cx, false);
+    forum.open_forum();
+    forum.update(|app, window, cx| app.open_chat_search_ui(window, cx));
+    type_keys(&mut forum, "m e s");
+    settle(&mut forum);
+    assert_eq!(searched(&mut forum), [Value::Null]);
+    assert_eq!(topic_open(&mut forum), None);
+}
+
+#[gpui_kit::test]
+fn results_from_the_topic_list_open_a_topic_only_on_click(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.open_forum();
+    forum.update(|app, window, cx| app.open_chat_search_ui(window, cx));
+    type_keys(&mut forum, "m e s");
+    settle(&mut forum);
+    assert_eq!(topic_open(&mut forum), None, "no topic opens by itself");
+    let first = in_topic(&mut forum).ids[0];
+    forum.update(|app, _, cx| app.jump_chat_search_message(quill::ids::MessageId(first), cx));
+    assert_eq!(topic_open(&mut forum), Some(TALK), "the clicked hit's topic");
+}
+
+/// A chat window with "Talk" open searches "Talk", whatever the main
+/// window shows.
+#[gpui_kit::test]
+fn a_separate_window_searches_its_own_topic(cx: &mut TestAppContext) {
+    let mut forum = Forum::new(cx);
+    forum.open_forum();
+    forum.open_topic(PHOTOS);
+    let main = forum.vcx.update(|window, _| window.window_handle());
+    forum.update(|app, window, cx| app.open_chat_in_new_window(FORUM, window, cx));
+    let own = forum
+        .vcx
+        .windows()
+        .into_iter()
+        .find(|window| window.window_id() != main.window_id())
+        .expect("the chat window");
+    let app = forum.app.clone();
+    let mut vcx = gpui_kit::VisualTestContext::from_window(own, &forum.vcx);
+    vcx.run_until_parked();
+    let in_window = |vcx: &mut gpui_kit::VisualTestContext,
+                     run: &dyn Fn(
+        &mut crate::ui::app::QuillApp,
+        &mut gpui_kit::Window,
+        &mut gpui_kit::Context<crate::ui::app::QuillApp>,
+    )| {
+        vcx.update(|window, cx| {
+            window.activate_window();
+            app.update(cx, |app, cx| {
+                app.in_window_of(window, cx, |app, window, cx| run(app, window, cx));
+                cx.notify();
+            });
+        });
+        vcx.run_until_parked();
+    };
+    in_window(&mut vcx, &|app, _, cx| app.select_topic_ui(TALK, cx));
+    forum.serve();
+    in_window(&mut vcx, &|app, window, cx| {
+        app.open_chat_search_ui(window, cx)
+    });
+    vcx.simulate_keystrokes("m e s");
+    vcx.run_until_parked();
+    settle(&mut forum);
+    vcx.run_until_parked();
+    assert_eq!(
+        searched(&mut forum),
+        [json!({"@type": "messageTopicForum", "forum_topic_id": TALK})]
+    );
+    let shown = vcx.update(|window, cx| {
+        app.update(cx, |app, cx| {
+            app.in_window_of(window, cx, |app, _, _| {
+                app.session().and_then(|s| s.open_forum_topic())
+            })
+        })
+    });
+    assert_eq!(shown, Some(Some(TALK)), "the window stays in its topic");
 }

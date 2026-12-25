@@ -1,4 +1,5 @@
 //! In-chat search state: the bar's surface, its results and its pages.
+use crate::ids::TopicId;
 use super::*;
 
 /// In-chat search (tdesktop `searchInChat` / ComposeSearch): `searchChatMessages`.
@@ -62,6 +63,10 @@ impl From<ChatSearchPhase> for SearchStateView {
 #[derive(Debug, Clone)]
 pub struct OpenChatSearch {
     pub chat_id: ChatId,
+    /// The conversation inside the chat it was opened in (a forum topic, a
+    /// thread, a sublist): every request names it, so results, counter and
+    /// the up and down buttons are of it alone. `None`: the whole chat.
+    pub topic: TopicId,
     pub query: String,
     pub phase: ChatSearchPhase,
     pub hits: Vec<SearchMessageHit>,
@@ -92,9 +97,10 @@ pub enum ChatSearchList {
 }
 
 impl OpenChatSearch {
-    fn new(chat_id: ChatId) -> Self {
+    fn new(chat_id: ChatId, topic: TopicId) -> Self {
         Self {
             chat_id,
+            topic,
             query: String::new(),
             phase: ChatSearchPhase::Idle,
             hits: Vec::new(),
@@ -470,14 +476,20 @@ impl ChatSearchState {
         open.paging = next_paging;
     }
 
-    /// Open the bar on `chat_id`: a fresh search, unless it already is.
-    pub fn open_for(&mut self, chat_id: ChatId) {
-        if self.chat_id() == Some(chat_id) {
+    /// Open the bar on `topic` of `chat_id`: a fresh search, unless it
+    /// already is.
+    pub fn open_for(&mut self, chat_id: ChatId, topic: TopicId) {
+        if self.chat_id() == Some(chat_id) && self.topic() == topic {
             return;
         }
-        self.surface = ChatSearchSurface::Open(Box::new(OpenChatSearch::new(chat_id)));
+        self.surface = ChatSearchSurface::Open(Box::new(OpenChatSearch::new(chat_id, topic)));
         self.typed.cancel();
         self.jump = ChatSearchJump::None;
+    }
+
+    /// The topic the open search is of ([`TopicId::None`]: the whole chat).
+    pub fn topic(&self) -> TopicId {
+        self.open().map_or(TopicId::None, |open| open.topic)
     }
 
     pub fn close(&mut self) {

@@ -456,7 +456,7 @@ impl<S: JsonSender> ConnectDriver<S> {
                 let json = search_chat_messages_from(
                     extra,
                     chat_id,
-                    &TopicId::None,
+                    &self.session.search.chat_search.topic(),
                     &query,
                     sender,
                     *from,
@@ -530,7 +530,12 @@ impl<S: JsonSender> ConnectDriver<S> {
         // The gallery's calendar counts the gallery's own list.
         let topic = match calendar.shared_tab {
             Some(_) => self.session.media.shared_media.topic,
-            None => TopicId::None,
+            // TDLib counts days for a Saved sublist or a direct messages
+            // topic, not for a forum topic or a thread.
+            None => match self.session.open_topic_id(chat_id) {
+                topic @ (TopicId::SavedMessages { .. } | TopicId::DirectMessages { .. }) => topic,
+                _ => TopicId::None,
+            },
         };
         let extra = self.session.request(
             RequestPurpose::Search(SearchPurpose::GetChatMessageCalendar),
@@ -662,6 +667,7 @@ impl<S: JsonSender> ConnectDriver<S> {
         } else {
             RequestPurpose::SearchChatMessages
         };
+        let topic = self.session.search.chat_search.topic();
         let extra = self.session.request_chat_search(purpose, chat_id);
         let json = if secret_non_empty {
             search_secret_messages(extra, chat_id, trimmed, "", CHAT_SEARCH_LIMIT, filter)
@@ -669,7 +675,7 @@ impl<S: JsonSender> ConnectDriver<S> {
             search_chat_messages_from(
                 extra,
                 chat_id,
-                &TopicId::None,
+                &topic,
                 trimmed,
                 sender,
                 MessageId(0),

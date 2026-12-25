@@ -90,6 +90,18 @@ fn an_admin_loads_conversations_and_writes_into_one() {
     let routed: Value = serde_json::from_str(&routed).unwrap();
     assert_eq!(routed["topic_id"]["direct_messages_chat_topic_id"], 502);
 
+    // Issue 1689: searching in one conversation names it.
+    assert!(driver.open_chat_search().unwrap());
+    let crate::connect::ChatSearchQueryOutcome::Debounced { token } =
+        driver.set_chat_search_query("hi").unwrap()
+    else {
+        panic!("a typed query waits");
+    };
+    driver.commit_debounced_chat_search(token).unwrap();
+    let asks = sent(&recorder, "searchChatMessages");
+    let ask = asks.iter().rev().find(|a| a["query"] == "hi").unwrap();
+    assert_eq!(ask["topic_id"]["direct_messages_chat_topic_id"], 502);
+
     driver.select_direct_topic(ChatId(DIRECT), None).unwrap();
     ingest(
         &mut driver,

@@ -7,6 +7,7 @@ use super::*;
 use crate::diagnostics::{DiagnosticSink, MemorySink};
 use crate::ids::{ChatId, MessageId};
 use crate::platform::MemorySecretStore;
+use crate::connect::ChatSearchQueryOutcome;
 use crate::state::{ChatSearchJump, UnreadJumpKind};
 use crate::telegram::client::copy_and_parse;
 use serde_json::{Value, json};
@@ -800,4 +801,64 @@ fn a_topic_without_marks_has_no_corner_count() {
     );
     s.open(Some(7));
     assert_eq!(s.driver.session.corner_counts(CHAT), (0, 0, 0));
+}
+
+/// Issue 1689: the in-chat search names the conversation on screen, a comment
+/// thread and a Saved Messages sublist as much as a forum topic.
+#[test]
+fn a_search_names_the_thread_or_sublist_it_was_opened_in() {
+    let search_topic = |s: &mut Server| {
+        assert!(s.driver.open_chat_search().unwrap());
+        let ChatSearchQueryOutcome::Debounced { token } =
+            s.driver.set_chat_search_query("m").unwrap()
+        else {
+            panic!("a typed query waits");
+        };
+        s.driver.commit_debounced_chat_search(token).unwrap();
+        s.recorder
+            .snapshot()
+            .iter()
+            .rev()
+            .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
+            .find(|ask| ask["@type"] == "searchChatMessages" && ask["query"] == "m")
+            .map(|ask| ask["topic_id"].clone())
+    };
+    let rows = (500..510)
+        .map(|id| (id, json!({"@type": "messageTopicThread", "message_thread_id": 500})))
+        .collect();
+    let mut s = Server::supergroup(false, false, false, rows);
+    s.open(None);
+    s.driver.open_thread(CHAT, MessageId(500)).unwrap();
+    let ask = s.recorder.snapshot().last().unwrap().clone();
+    let ask: Value = serde_json::from_str(&ask).unwrap();
+    let root = s.message(500).unwrap();
+    s.ingest(
+        &json!({"@type": "messageThreadInfo", "@extra": ask["@extra"], "chat_id": CHAT.0,
+        "message_thread_id": 500, "messages": [root],
+        "reply_info": {"@type": "messageReplyInfo", "reply_count": 9,
+            "last_read_inbox_message_id": 509, "last_message_id": 509}}),
+    );
+    s.driver.start_thread_in_open_chat().unwrap();
+    s.serve();
+    let asked = search_topic(&mut s).expect("a search went out");
+    assert_eq!(asked["@type"], "messageTopicThread", "{asked}");
+
+    let rows = (1..5)
+        .map(|id| {
+            let topic = json!({"@type": "messageTopicSavedMessages", "saved_messages_topic_id": 77});
+            (id, topic)
+        })
+        .collect();
+    let mut s = Server::new(ME, rows);
+    s.ingest(&json!({"@type": "updateOption", "name": "my_id",
+        "value": {"@type": "optionValueInteger", "value": ME.to_string()}}));
+    s.ingest(
+        &json!({"@type": "updateNewChat", "chat": {"id": ME, "title": "Me",
+        "type": {"@type": "chatTypePrivate", "user_id": ME}, "unread_count": 0}}),
+    );
+    s.open(None);
+    s.driver.open_saved_sublist(77).unwrap();
+    s.serve();
+    let asked = search_topic(&mut s).expect("a search went out");
+    assert_eq!(asked["saved_messages_topic_id"], 77, "{asked}");
 }
