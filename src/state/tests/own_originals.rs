@@ -349,3 +349,59 @@ fn tdlib_dropping_the_gone_copy_does_not_end_the_download_asked_for_it() {
             .any(|id| id == 34)
     );
 }
+
+#[test]
+fn a_scheduled_message_shows_your_original_from_the_list_answer() {
+    let mut sent = Sent::new("scheduled");
+    let path = sent.write("later.png");
+    let extra = sent.session.request(
+        crate::state::RequestPurpose::GetChatScheduledMessages,
+        Some(ChatId(11)),
+    );
+    let mut row = message(
+        100,
+        11,
+        true,
+        user(ME),
+        document("later.png", "image/png", file(41, &path)),
+    )["message"]
+        .clone();
+    row["scheduling_state"] =
+        json!({ "@type": "messageSchedulingStateSendAtDate", "send_date": 1_900_000_000 });
+    sent.apply(json!({ "@type": "messages", "@extra": extra.0.to_string(),
+        "total_count": 1, "messages": [row] }));
+    assert!(sent.shows(41));
+}
+
+/// In a group you post as the group (anonymous admin) or as a channel of
+/// yours: neither is outgoing, neither is your user.
+#[test]
+fn a_post_as_the_group_or_as_your_channel_shows_your_original() {
+    for (name, sender) in [("anonymous-admin", -700), ("send-as", -900)] {
+        let mut sent = Sent::new(name);
+        let path = sent.write("mine.png");
+        sent.apply(message(
+            100,
+            -700,
+            false,
+            json!({ "@type": "messageSenderChat", "chat_id": sender }),
+            document("mine.png", "image/png", file(42, &path)),
+        ));
+        assert!(sent.shows(42), "{name}");
+    }
+}
+
+#[test]
+fn a_message_that_arrives_before_your_user_id_is_known_shows_your_original() {
+    let mut sent = Sent::new("early");
+    sent.session.my_user_id = None;
+    let path = sent.write("kept.png");
+    sent.apply(message(
+        100,
+        ME,
+        false,
+        user(ME),
+        document("kept.png", "image/png", file(43, &path)),
+    ));
+    assert!(sent.shows(43));
+}

@@ -41,6 +41,9 @@ impl Session {
             // The list holds each chat's rows; an answer replaces only the
             // rows of the chat it was asked for, and only the ask the chat
             // waits for.
+            for message in &messages {
+                self.remember_message_files(&message.files);
+            }
             self.messages
                 .scheduled_messages
                 .answered(pending, &messages);
