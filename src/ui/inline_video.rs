@@ -138,6 +138,12 @@ impl InlineTile {
         }
     }
 
+    /// The media's size in pixels, when Telegram gave one.
+    pub(super) fn media_size(self) -> Option<(u32, u32)> {
+        let side = |value: i32| u32::try_from(value).ok().filter(|&value| value > 0);
+        side(self.media.0).zip(side(self.media.1))
+    }
+
     /// The longer side, in device pixels, to decode pictures at so that,
     /// drawn with `ObjectFit::Cover`, they fill the tile without upscaling
     /// on a `scale` display; bounded by [`INLINE_MAX_EDGE`].

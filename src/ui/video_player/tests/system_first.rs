@@ -24,6 +24,8 @@ enum Says {
     Reading,
     Plays,
     Cannot,
+    /// The file didn't open, so no size was read.
+    CannotOpen,
 }
 
 #[derive(Default)]
@@ -91,11 +93,15 @@ impl Backend for StandIn {
 }
 
 impl SystemPlayer for StandIn {
-    fn answer(&mut self) -> SystemAnswer {
+    fn answer(&mut self) -> Option<SystemAnswer> {
         match self.0.borrow().says {
-            Says::Reading => SystemAnswer::Reading,
-            Says::Plays => SystemAnswer::Plays,
-            Says::Cannot => SystemAnswer::Cannot(refusal()),
+            Says::Reading => None,
+            Says::Plays => Some(SystemAnswer::Plays),
+            Says::Cannot => Some(SystemAnswer::Cannot(refusal())),
+            Says::CannotOpen => Some(SystemAnswer::Cannot(Refusal {
+                size: None,
+                ..refusal()
+            })),
         }
     }
     fn let_go(self: Box<Self>) {
@@ -186,6 +192,20 @@ fn software_decoding_leaves_large_inline_clips_to_the_viewer() {
     assert!(decodes_for(Purpose::Viewer, Some((3840, 2160))));
 }
 
+#[test]
+fn the_messages_size_stands_in_when_the_system_read_none() {
+    for (says, size) in [
+        (Says::CannotOpen, "open Some((3840, 2160))"),
+        (Says::Cannot, "open Some((96, 64))"),
+    ] {
+        let (mut first, system, decoder) = choice();
+        first.expect_size((3840, 2160));
+        system.borrow_mut().says = says;
+        first.status();
+        assert_eq!(decoder.borrow().calls, [size]);
+    }
+}
+
 /// The system answers, the player hands over, and the decoder opens later:
 /// the player must be woken for that second open too.
 #[gpui_kit::test]
@@ -265,14 +285,14 @@ mod mac {
     }
 
     impl SystemPlayer for AssetSystem {
-        fn answer(&mut self) -> SystemAnswer {
-            match undecodable_video(&self.1) {
+        fn answer(&mut self) -> Option<SystemAnswer> {
+            Some(match undecodable_video(&self.1) {
                 Some(video) => SystemAnswer::Cannot(Refusal {
                     error: PlayerError::new(ErrorKind::Decode, no_decoder_error(&video.codec)),
                     size: video.size,
                 }),
                 None => SystemAnswer::Plays,
-            }
+            })
         }
         fn let_go(self: Box<Self>) {}
     }

@@ -27,11 +27,7 @@ impl InlineVideos {
         else {
             return;
         };
-        let bytes = if super::super::video_player::decodes_in_process() {
-            source.decoded_bytes
-        } else {
-            0
-        };
+        let bytes = source.decoding.bytes(source.decoded_bytes);
         if !admits(held, bytes) {
             return;
         }
@@ -50,6 +46,9 @@ impl InlineVideos {
             });
             return;
         };
+        if let Some(size) = source.media {
+            player.expect_size(size);
+        }
         player.take_picture_from(&sleeping);
         drop(sleeping);
         player.set_volume(0.0);

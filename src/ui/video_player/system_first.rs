@@ -13,10 +13,8 @@ use super::{Backend, ErrorKind, Picture, PlayerError, Present, Pulled};
 use quill::clock::Instant;
 use std::time::Duration;
 
-/// What the system's player says about the clip it holds.
+/// What the system's player says about the clip it has read.
 pub(super) enum SystemAnswer {
-    /// Still reading the file.
-    Reading,
     Plays,
     Cannot(Refusal),
 }
@@ -30,7 +28,8 @@ pub(super) struct Refusal {
 }
 
 pub(super) trait SystemPlayer: Backend {
-    fn answer(&mut self) -> SystemAnswer;
+    /// `None` while it still reads the file.
+    fn answer(&mut self) -> Option<SystemAnswer>;
     /// Stop and go, leaving the clip's download running for the decoder
     /// that takes over.
     fn let_go(self: Box<Self>);
@@ -40,13 +39,15 @@ pub(super) trait SystemPlayer: Backend {
 /// none for it.
 pub(super) type OpenDecoder = Box<dyn FnOnce(Option<(u32, u32)>) -> Option<Box<dyn Backend>>>;
 
-/// What was asked of the clip while the system was still reading it, for
-/// the decoder should it take over. Play, pause and speed need no keeping:
-/// the player syncs them after every poll.
+/// What was asked or said of the clip while the system was still reading it,
+/// for the decoder should it take over. Play, pause and speed need no
+/// keeping: the player syncs them after every poll.
 #[derive(Default)]
 struct Asked {
     volume: Option<f32>,
     seek: Option<f64>,
+    /// The message's size, for a file the system couldn't read one from.
+    size: Option<(u32, u32)>,
 }
 
 enum Route {
@@ -86,9 +87,9 @@ impl SystemFirst {
             return;
         };
         let refusal = match system.answer() {
-            SystemAnswer::Reading => return,
-            SystemAnswer::Plays => None,
-            SystemAnswer::Cannot(refusal) => Some(refusal),
+            None => return,
+            Some(SystemAnswer::Plays) => None,
+            Some(SystemAnswer::Cannot(refusal)) => Some(refusal),
         };
         // Taken out to be taken apart; a stage goes back below.
         let none = Route::Neither(PlayerError::new(ErrorKind::Open, String::new()));
@@ -125,7 +126,7 @@ fn hand_over(
     refusal: Refusal,
 ) -> Route {
     system.let_go();
-    let Some(mut decoder) = open(refusal.size) else {
+    let Some(mut decoder) = open(refusal.size.or(asked.size)) else {
         return Route::Neither(refusal.error);
     };
     if let Some(volume) = asked.volume {
@@ -253,6 +254,12 @@ impl Backend for SystemFirst {
                     _ => self.chosen().is_some_and(|backend| backend.on_open(wake)),
                 }
             }
+        }
+    }
+
+    fn expect_size(&mut self, size: (u32, u32)) {
+        if let Route::Reading { asked, .. } = &mut self.0 {
+            asked.size = Some(size);
         }
     }
 

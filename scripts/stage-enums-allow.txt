@@ -7,4 +7,3 @@ unkeyed:Launch::Asked src/telegram/hub.rs: holds the client whose first page the
 bare:RunStage::Running src/telegram/hub.rs: the receive thread's own lifecycle, shared with that thread under a mutex. The hub holds the thread's JoinHandle beside it (`Hub::thread`) and joins it on stop.
 bare:RunStage::Stopping src/telegram/hub.rs: a stop was asked of the receive thread; the loop's next check ends it and the hub joins the JoinHandle it holds beside the stage.
 bare:Stage::Sending src/ui/story_editor/mod.rs: the send box is up with the rendered story and waits on the person (Back or Post), nothing Quill started; the post request itself is the composer's ComposerStage::Posting { request }
-bare:SystemAnswer::Reading src/ui/video_player/system_first.rs: what one look at AVPlayer returns ("still `unknown`"), not a stored stage and nothing Quill can cancel; the stored stage is `Route::Reading`, which holds the system player that is reading the file, and dropping it ends that

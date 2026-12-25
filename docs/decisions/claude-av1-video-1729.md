@@ -54,8 +54,12 @@ The owner chose to use Quill's FFmpeg only for what macOS can't play.
   the same decoder. The video editor's frames and export are done by the
   `ffmpeg` program, unchanged.
 - A handed-over clip is software-decoded into BGRA images: inline tiles above
-  1080p stay stills (the viewer plays them) and it counts against the inline
-  decoded-picture budget, as on Linux and Windows. It doesn't get AVPlayer's
+  1080p stay stills (the viewer plays them; the message's size is used when
+  AVFoundation read none) and it counts against the inline decoded-picture
+  budget, as on Linux and Windows. Clips on AVPlayer cost that budget nothing
+  and are never refused. A taken-over clip that doesn't fit sleeps, in the
+  history or the GIF panel, until there is room
+  (`src/ui/inline_players/budget.rs`). It doesn't get AVPlayer's
   hardware surfaces or HDR path; it is tone-mapped like the other platforms.
 - WebM video stickers are now decoded in process too: the library ships.
 

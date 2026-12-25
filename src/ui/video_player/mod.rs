@@ -229,6 +229,9 @@ trait Backend {
     fn fell_back(&self) -> bool {
         false
     }
+    /// The clip's size as its message gives it, for a file the player can't
+    /// read it from.
+    fn expect_size(&mut self, _size: (u32, u32)) {}
 }
 
 /// The player. Cheap to clone (a shared handle); the clip stops when the
@@ -424,6 +427,12 @@ impl VideoPlayer {
     /// for every clip).
     pub(crate) fn fell_back(&self) -> bool {
         self.with_backend(|backend| backend.fell_back()) == Some(true)
+    }
+
+    /// Tell the backend the size the clip's message gives
+    /// ([`Backend::expect_size`]); before it is first polled.
+    pub(crate) fn expect_size(&self, size: (u32, u32)) {
+        self.with_backend(|backend| backend.expect_size(size));
     }
 
     fn with_inner<R>(&self, f: impl FnOnce(&mut Inner) -> R) -> Option<R> {

@@ -120,6 +120,10 @@ if [[ -f "$VIDEO_LIB" ]]; then
   cp -L "$VIDEO_LIB" "$DIST/Contents/Frameworks/libquillvideo.dylib"
   chmod u+w "$DIST/Contents/Frameworks/libquillvideo.dylib"
   install_name_tool -id @rpath/libquillvideo.dylib "$DIST/Contents/Frameworks/libquillvideo.dylib"
+elif [[ "${QUILL_CODESIGN_IDENTITY:--}" != - ]]; then
+  # A signed build is one people get: it doesn't ship without it.
+  echo "error: $VIDEO_LIB not found (scripts/build-ffmpeg.sh): a signed Quill.app ships it" >&2
+  exit 1
 else
   echo "warning: $VIDEO_LIB not found (scripts/build-ffmpeg.sh): this app can't play what macOS can't" >&2
 fi
