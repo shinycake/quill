@@ -1,0 +1,77 @@
+name: probe-notify-1734
+# TEMPORARY, never merged: issue #1734 on a real Windows machine.
+on:
+  push:
+    branches: [claude/notify-corner-1734-win]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        build:
+          - { name: before, ref: 046f881 }
+          - { name: after, ref: claude/notify-corner-1734 }
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: probe-branch
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.build.ref }}
+          fetch-depth: 0
+          path: app
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows-check
+          save-if: false
+          workspaces: app
+      - name: wire the probe in and build
+        working-directory: app
+        shell: bash
+        run: |
+          git log -1 --oneline
+          cp ../probe-branch/probe/probe.rs src/ui/notify_windows/probe.rs
+          python -I ../probe-branch/probe/apply.py .
+          cargo build --features ui --locked --bin quill
+      - name: run at each display scale and interface scale
+        shell: pwsh
+        run: |
+          $env:SHOTS = "$env:GITHUB_WORKSPACE/shots"
+          New-Item -ItemType Directory -Force $env:SHOTS, out | Out-Null
+          $probe = "$env:GITHUB_WORKSPACE/probe-branch/probe"
+          $env:QUILL_NOTIFY_PROBE = "1"
+          $env:QUILL_DEMO_LINGER_MS = "600000"
+          $env:QUILL_CUSTOM_NOTIFICATIONS = "1"
+          $env:QUILL_NOTIFY_PROBE_CHANGE = "$probe/change.ps1"
+          $env:QUILL_NOTIFY_PROBE_SHOT = "$probe/shot.ps1"
+          & "$probe/display.ps1"
+          foreach ($run in @(
+              @{ w = 3840; h = 2160; s = 200; z = 110 },
+              @{ w = 3840; h = 2160; s = 200; z = 100 },
+              @{ w = 2560; h = 1440; s = 150; z = 110 },
+              @{ w = 1920; h = 1080; s = 100; z = 110 })) {
+            Write-Host "=================== asked $($run.w)x$($run.h) at $($run.s)%, interface $($run.z)%"
+            & "$probe/display.ps1" -Width $run.w -Height $run.h -Scale $run.s
+            $env:SHOTS = "$env:GITHUB_WORKSPACE/shots/$($run.s)-$($run.z)"
+            New-Item -ItemType Directory -Force $env:SHOTS | Out-Null
+            $env:QUILL_DEMO_INTERFACE_SCALE = "$($run.z)"
+            $p = Start-Process -FilePath app/target/debug/quill.exe -ArgumentList "--screenshot-demo", "ready-privacy", "out" -RedirectStandardOutput out.txt -RedirectStandardError err.txt -PassThru
+            if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host "timed out" }
+            Get-Content out.txt
+            Get-Content err.txt | Select-Object -Last 15
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots-${{ matrix.build.name }}
+          path: shots
+          retention-days: 3
