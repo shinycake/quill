@@ -12,7 +12,7 @@ jobs:
       matrix:
         build:
           - { name: before, ref: 046f881ec01c9ae4767232953ca929eff798bca4 }
-          - { name: after, ref: claude/notify-corner-1734 }
+          - { name: after, ref: '${{ github.sha }}' }
     runs-on: windows-latest
     timeout-minutes: 90
     env:
@@ -58,7 +58,8 @@ jobs:
               @{ w = 2560; h = 1440; s = 200; z = 110 },
               @{ w = 2560; h = 1440; s = 200; z = 100 },
               @{ w = 2560; h = 1440; s = 150; z = 150 },
-              @{ w = 1920; h = 1080; s = 100; z = 110 })) {
+              @{ w = 1920; h = 1080; s = 100; z = 110 },
+              @{ w = 1920; h = 1080; s = 100; z = 75 })) {
             Write-Host "=================== asked $($run.w)x$($run.h) at $($run.s)%, interface $($run.z)%"
             & "$probe/display.ps1" -Width $run.w -Height $run.h -Scale $run.s
             $env:SHOTS = "$env:GITHUB_WORKSPACE/shots/$($run.s)-$($run.z)"
@@ -69,6 +70,14 @@ jobs:
             Get-Content out.txt
             Get-Content err.txt | Select-Object -Last 15
           }
+      - name: UI tests of the touched parts, on Windows
+        if: matrix.build.name == 'after'
+        working-directory: app
+        shell: bash
+        run: |
+          git checkout -- src/ui
+          rm -f src/ui/notify_windows/probe.rs
+          cargo test --features demo-capture --locked --bin quill -- notify_windows controls::pip video_player::tests::pip interface_zoom
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -88,4 +97,8 @@ jobs:
         with:
           save-if: false
       - run: bash scripts/ensure-metal-toolchain.sh
-      - run: cargo clippy --features ui --locked --bin quill -- -D warnings
+      # main's macOS build of this target has dead-code warnings of its own.
+      - shell: bash
+        run: |
+          cargo clippy --features ui --locked --bin quill 2>&1 | tee clippy.log
+          ! grep -E -- '--> src/(ui/(notify_windows|video_player|appearance)|notify)' clippy.log
