@@ -77,6 +77,7 @@ impl<S: JsonSender> ConnectDriver<S> {
             custom_emoji_hold: None,
             asked: Default::default(),
             last_request_sweep: None,
+            files_in_use: Vec::new(),
             system_proxy: Default::default(),
             network_seen: None,
             carrier_host: None,

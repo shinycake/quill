@@ -152,10 +152,8 @@ fn cleanup_request(size: i64, ttl: i64) -> Value {
         "fileTypeSticker",
         "fileTypeAudio",
         "fileTypeAnimation",
-        "fileTypeWallpaper",
         "fileTypeVideoNote",
         "fileTypeSecure",
-        "fileTypeNotificationSound",
         "fileTypeLivePhotoVideo",
         "fileTypeUnknown",
     ]
@@ -329,7 +327,7 @@ fn downloads_over_the_limit_lead_to_one_spaced_cleanup() {
     );
     account.feed(
         json!({"@type": "storageStatisticsFast", "@extra": fast["@extra"],
-        "files_size": 2 * GIB, "files_count": 3, "database_size": 0,
+        "files_size": 2 * GIB, "file_count": 3, "database_size": 0,
         "language_pack_database_size": 0, "log_size": 0}),
     );
     // The last full run was at 10 s: the next waits five minutes from it.
@@ -370,6 +368,23 @@ fn what_could_not_be_deleted_is_tried_again_a_few_times_only() {
     account.tick(at);
     account.tick(at + 10);
     assert_eq!(account.storage_requests(), Vec::<Value>::new(), "given up");
+}
+
+#[test]
+fn a_download_does_not_sit_out_a_long_retry_wait() {
+    let mut account = Account::ready();
+    account.limits(Some(GIB), None);
+    let stuck = [("fileTypeVideo", 2 * GIB)];
+    // Two runs that leave usage over: the next retry is 30 minutes off.
+    let mut at = 0;
+    for _ in 0..2 {
+        clean(&mut account, at, &stuck, &stuck);
+        at += 7 * MINUTE;
+    }
+    account.feed(downloaded(1));
+    account.tick(at);
+    account.tick(at + 5 * MINUTE);
+    account.request("getStorageStatistics");
 }
 
 #[test]
@@ -425,4 +440,73 @@ fn no_size_limit_is_a_value_tdlib_takes_and_reads_back_as_no_limit() {
     assert!(limits.chosen());
     assert_eq!(limits.size_limit(), None);
     assert_eq!(limits.keep_for(), Some(7 * 86_400));
+}
+
+/// The `file_types` of the removal that follows a scan over the limit.
+fn removed_types(account: &mut Account) -> Vec<String> {
+    account.tick(0);
+    account.tick(10);
+    let scan = account.request("getStorageStatistics");
+    account.answer_stats(&scan, &[("fileTypeVideo", 2 * GIB)]);
+    assert!(account.driver.storage_cleanup_wants_files());
+    account.tick(10);
+    let remove = account.request("optimizeStorage");
+    remove["file_types"]
+        .as_array()
+        .expect("types")
+        .iter()
+        .filter_map(|kind| kind["@type"].as_str().map(str::to_owned))
+        .collect()
+}
+
+#[test]
+fn folders_of_files_in_use_are_left_alone() {
+    let mut account = Account::ready();
+    account.limits(Some(GIB), None);
+    let files = account.driver.tdlib_files().to_path_buf();
+    let stickers = account
+        .driver
+        .tdlib_media_roots()
+        .into_iter()
+        .find(|root| root.ends_with("stickers"))
+        .expect("stickers root");
+    account.driver.set_files_in_use(vec![
+        files.join("music").join("playing.mp3"),
+        files.join("photos").join("shown.jpg"),
+        stickers.join("shown.webm"),
+        PathBuf::from("/quill-test/Downloads/videos/saved.mp4"),
+    ]);
+    let types = removed_types(&mut account);
+    for held in [
+        "fileTypeAudio",
+        "fileTypePhoto",
+        "fileTypeLivePhotoVideo",
+        "fileTypeSticker",
+    ] {
+        assert!(!types.iter().any(|t| t == held), "{held}: {types:?}");
+    }
+    // The saved file is outside the cache: videos are not held for it.
+    assert!(types.iter().any(|t| t == "fileTypeVideo"), "{types:?}");
+    assert!(types.iter().any(|t| t == "fileTypeUnknown"), "{types:?}");
+}
+
+#[test]
+fn a_file_being_sent_and_a_running_download_are_left_alone() {
+    let mut account = Account::ready();
+    account.limits(Some(GIB), None);
+    let sending = account.driver.tdlib_files().join("documents").join("a.pdf");
+    let mut upload = downloaded(1);
+    upload["file"]["local"]["path"] = json!(sending.to_string_lossy());
+    upload["file"]["remote"]["is_uploading_active"] = json!(true);
+    upload["file"]["remote"]["is_uploading_completed"] = json!(false);
+    account.feed(upload);
+    let mut running = downloaded(2);
+    running["file"]["local"]["is_downloading_active"] = json!(true);
+    running["file"]["local"]["is_downloading_completed"] = json!(false);
+    account.feed(running);
+    let types = removed_types(&mut account);
+    for held in ["fileTypeDocument", "fileTypeUnknown"] {
+        assert!(!types.iter().any(|t| t == held), "{held}: {types:?}");
+    }
+    assert!(types.iter().any(|t| t == "fileTypeVideo"), "{types:?}");
 }

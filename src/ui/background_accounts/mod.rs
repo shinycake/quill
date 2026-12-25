@@ -732,6 +732,13 @@ impl QuillApp {
         let mut export_notes: Vec<StatusNote> = Vec::new();
         let mut ready: Vec<AccountKey> = Vec::new();
         let mut failed: Vec<AccountKey> = Vec::new();
+        let files_in_use = self
+            .background
+            .clients()
+            .iter()
+            .filter_map(|client| client.stage.live())
+            .any(|live| live.driver.storage_cleanup_wants_files())
+            .then(|| self.files_in_use());
         let mut clients = self.background.clients_mut();
         for client in clients.iter_mut() {
             let before = client.stage.status();
@@ -751,6 +758,9 @@ impl QuillApp {
                 }
             }
             live.driver.end_offscreen_batch();
+            if let Some(files) = &files_in_use {
+                live.driver.set_files_in_use(files.clone());
+            }
             ingested |= live
                 .driver
                 .poll_ticks(

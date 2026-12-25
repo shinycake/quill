@@ -38,6 +38,7 @@ mod note_send;
 mod notifications;
 mod sessions;
 mod storage;
+mod storage_cleanup;
 mod tone_upload;
 
 impl<S: JsonSender> ConnectDriver<S> {
