@@ -24,8 +24,9 @@ pub enum OriginalFile {
     /// The copy TDLib names, as it was on disk.
     Seen(Stamp),
     /// The copy TDLib names is gone or changed. TDLib finds that out when
-    /// asked to download, and its report that it dropped the copy does not
-    /// end that request.
+    /// asked to download: it reports that it dropped the copy and answers
+    /// the ask, both idle, before the transfer starts, so until it does
+    /// start an idle report does not end the request.
     Gone(Option<Stamp>),
 }
 
@@ -101,8 +102,11 @@ impl Session {
             return false;
         };
         let Some(path) = file.usable_path() else {
-            if file.local.is_downloading_active() {
-                *state = OriginalFile::Unseen;
+            match state {
+                _ if file.local.is_downloading_active() => *state = OriginalFile::Unseen,
+                // TDLib dropped it before Quill looked.
+                OriginalFile::Seen(seen) => *state = OriginalFile::Gone(Some(seen.clone())),
+                OriginalFile::Unseen | OriginalFile::Gone(_) => {}
             }
             return false;
         };
@@ -111,6 +115,7 @@ impl Session {
         let folders = &self.media.folders;
         let cached = plain(Path::new(path));
         if folders.is_empty() || folders.iter().any(|folder| cached.starts_with(folder)) {
+            *state = OriginalFile::Unseen;
             return false;
         }
         crate::local_path::allow_own_original(path);

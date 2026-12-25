@@ -36,14 +36,11 @@ impl Session {
         let id = file.id.0;
         let idle_incomplete = file.local.is_idle_incomplete();
         // TDLib dropping a copy that is gone, on the way to downloading it:
-        // the request for it stands.
+        // the request for it stands (`OriginalFile::Gone`).
         let dropped_copy = !missing
             && idle_incomplete
             && file.local.path().is_empty()
             && matches!(self.media.originals.get(&id), Some(OriginalFile::Gone(_)));
-        if dropped_copy {
-            self.media.originals.insert(id, OriginalFile::Unseen);
-        }
         if file.local.is_downloading_completed() {
             self.record_completed_user_download(id);
             self.queue_folder_save(id, file.usable_path());

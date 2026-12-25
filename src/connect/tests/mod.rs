@@ -96,6 +96,7 @@ mod new_chat;
 mod new_contact;
 mod newsfeed;
 mod oauth;
+mod own_originals;
 mod owned_bots;
 mod paid_messages;
 mod paid_messages_guard;

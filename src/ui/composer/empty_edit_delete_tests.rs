@@ -463,5 +463,9 @@ fn typing_is_not_taken_while_the_delete_is_out(cx: &mut gpui_kit::TestAppContext
     answer(&mut chat, &deletes[0], json!({"@type": "ok"}));
     assert_eq!(chat.field(), "the draft");
     chat.keys("x");
-    assert_eq!(chat.field().len(), "the draft".len() + 1, "and typing is back");
+    assert_eq!(
+        chat.field().len(),
+        "the draft".len() + 1,
+        "and typing is back"
+    );
 }
