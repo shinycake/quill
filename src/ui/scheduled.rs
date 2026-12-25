@@ -221,10 +221,8 @@ impl QuillApp {
         ScheduleKind::for_saved_messages(saved)
     }
 
-    /// "Send when online" is offered in one-to-one chats with another
-    /// person: not Saved Messages, not a bot (tdesktop's
-    /// `CanScheduleUntilOnline`; the last-seen privacy check is left to the
-    /// server, which rejects the request for hidden last-seen).
+    /// "Send when online" is offered in a private chat with a person whose
+    /// last seen shows (tdesktop `CanScheduleUntilOnline`).
     pub(super) fn can_send_when_online(&self) -> bool {
         // The share box schedules to several chats at once.
         if self
@@ -238,18 +236,10 @@ impl QuillApp {
         let Some(session) = self.session() else {
             return false;
         };
-        let Some(chat) = session
+        session
             .open_chat_id()
             .and_then(|id| session.chats.get(&id.0))
-        else {
-            return false;
-        };
-        match chat.kind {
-            ChatKind::Private { user_id } => {
-                !session.is_saved_messages(chat.id) && !session.is_bot_user(user_id.0)
-            }
-            _ => false,
-        }
+            .is_some_and(|chat| session.chat_takes_send_when_online(chat))
     }
 
     /// Opens the picker above the composer at the target's current time

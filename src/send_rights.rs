@@ -17,6 +17,7 @@
 use crate::composer::AttachmentKind;
 use crate::lang::{keys, tr_with};
 use crate::state::{ChatSummary, Session};
+use crate::telegram::envelope::UserStatusKind;
 use crate::telegram::envelope::{
     ChannelMemberStatus, ChatKind, ChatPermissions, MemberRestriction,
 };
@@ -377,6 +378,24 @@ impl Session {
             }
             ChatKind::Secret { .. } | ChatKind::Unknown => false,
         }
+    }
+
+    /// A message to `chat` can wait for the person to come online: a person
+    /// whose last seen shows, not oneself, a bot or the Telegram
+    /// notifications account.
+    pub fn chat_takes_send_when_online(&self, chat: &ChatSummary) -> bool {
+        let ChatKind::Private { user_id } = chat.kind else {
+            return false;
+        };
+        !self.is_saved_messages(chat.id)
+            && !self.is_bot_user(user_id.0)
+            && user_id.0 != crate::ton_wallet::SERVICE_NOTIFICATIONS_CHAT_ID
+            && self.user(user_id.0).is_none_or(|user| {
+                matches!(
+                    user.status,
+                    UserStatusKind::Online | UserStatusKind::Offline { .. }
+                )
+            })
     }
 
     /// The viewer's rights let them send a poll or checklist in `chat`; the
