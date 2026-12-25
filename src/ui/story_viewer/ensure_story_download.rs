@@ -226,7 +226,17 @@ impl QuillApp {
                             .pressable(cx.theme())
                             .text_2xl()
                             .p_1()
-                            .child(art.unwrap_or_else(|| emoji.clone().into_any_element()))
+                            .child(art.unwrap_or_else(|| {
+                                // The picture's box, so nothing moves when
+                                // it arrives.
+                                crate::ui::reaction_picture::color_emoji(div())
+                                    .size(px(32.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(crate::ui::reactions::emoji_presentation(&emoji))
+                                    .into_any_element()
+                            }))
                             .child(probe)
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 let from = pressed.get().unwrap_or_else(|| window.mouse_position());
