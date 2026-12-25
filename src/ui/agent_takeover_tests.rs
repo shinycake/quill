@@ -2,7 +2,7 @@
 //! and Esc pause, "Let it continue" hands back, idle and a disconnect fade
 //! it out, Stop refuses what waits, the layer never takes a click meant for
 //! what is under it, and an idle window asks for no frames.
-use crate::ui::agent_state::{TEST_LOCK, reset_for_test};
+use crate::ui::agent_state::{TEST_LOCK, forget_setup_for_test, reset_for_test};
 use crate::ui::app::QuillApp;
 use crate::ui::frame_clock::take_slice_renders;
 use crate::ui::keybindings::bind_keys;
@@ -452,6 +452,7 @@ fn the_wake_up_timer_is_held_by_the_takeover_stage(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_window_of_a_test_without_agents_takes_no_command(cx: &mut TestAppContext) {
     let _guard = quill::locks::lock_or_recover(&TEST_LOCK);
+    forget_setup_for_test();
     let (_app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     // Its wake task is waiting, as a neighbor's would be.

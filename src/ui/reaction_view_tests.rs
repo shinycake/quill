@@ -384,3 +384,65 @@ fn a_saved_messages_tag_draws_the_reaction_picture(cx: &mut TestAppContext) {
         .expect("the picture");
     assert_eq!(picture, cell, "in the emoji's cell");
 }
+
+/// Frames come only from what the app asks for here: `frames` would draw
+/// the picture in whether or not the probe asked for it.
+#[gpui_kit::test]
+fn one_resize_that_shows_the_picker_redraws_it_once(cx: &mut TestAppContext) {
+    let mut rig = Live::new(cx);
+    settings_without_the_picker(&mut rig);
+    rig.vcx
+        .simulate_resize(gpui_kit::size(px(1200.), px(2000.)));
+    rig.vcx.run_until_parked();
+    assert_eq!(asked(&mut rig), QUICK.len(), "its pictures are asked for");
+
+    let redraws = std::rc::Rc::new(std::cell::Cell::new(0));
+    let seen = redraws.clone();
+    let _watch = rig
+        .vcx
+        .update(|_, cx| cx.observe(&rig.app, move |_, _| seen.set(seen.get() + 1)));
+    for _ in 0..10 {
+        rig.vcx
+            .executor()
+            .advance_clock(std::time::Duration::from_millis(16));
+        rig.vcx.run_until_parked();
+    }
+    assert_eq!(redraws.get(), 0, "it settles");
+
+    let quick: Vec<String> = QUICK.iter().map(|e| e.to_string()).collect();
+    session(&mut rig, |session| know(session, &quick));
+    fixtures(&mut rig, QUICK.len() as i32);
+    assert!(drawn(&mut rig, "still", "👍"));
+}
+
+#[gpui_kit::test]
+fn a_reopened_page_has_nothing_under_the_pointer(cx: &mut TestAppContext) {
+    let mut rig = Live::new(cx);
+    settings_without_the_picker(&mut rig);
+    scroll_picker(&mut rig, false);
+    let quick: Vec<String> = QUICK.iter().map(|e| e.to_string()).collect();
+    session(&mut rig, |session| know(session, &quick));
+    fixtures(&mut rig, QUICK.len() as i32);
+    let thumb = rig.vcx.debug_bounds("quick-reaction-0").expect("cell");
+    rig.vcx
+        .simulate_mouse_move(thumb.center(), None, Modifiers::default());
+    frames(&mut rig.vcx);
+    assert!(drawn(&mut rig, "moving", "👍"));
+
+    // Closed under the pointer, which leaves while no cell is there to see.
+    rig.app.update(&mut rig.vcx, |app, cx| {
+        app.close_settings();
+        cx.notify();
+    });
+    frames(&mut rig.vcx);
+    rig.vcx
+        .simulate_mouse_move(point(px(1.), px(1.)), None, Modifiers::default());
+    rig.app.update(&mut rig.vcx, |app, cx| {
+        app.open_settings(Some(Page::Chats), cx);
+        cx.notify();
+    });
+    frames(&mut rig.vcx);
+    scroll_picker(&mut rig, false);
+    assert!(drawn(&mut rig, "still", "👍"));
+    assert!(!drawn(&mut rig, "moving", "👍"));
+}

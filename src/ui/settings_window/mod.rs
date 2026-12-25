@@ -166,7 +166,10 @@ impl QuillApp {
             Page::Language => self.leave_language_settings(),
             Page::System => quill::link_handler::read_now(),
             Page::Calls => self.fetch_call_settings(),
-            Page::Chats => self.retry_reaction_art(),
+            Page::Chats => {
+                self.settings.quick_reactions.forget_pointer();
+                self.retry_reaction_art();
+            }
             Page::Appearance => {
                 self.retry_failed_wallpapers();
                 self.ask_for_wallpapers(cx);
@@ -208,6 +211,7 @@ impl QuillApp {
             Page::Privacy => self.leave_privacy(),
             Page::Notifications => self.leave_notification_settings(),
             Page::Language => self.leave_language_settings(),
+            Page::Chats => self.settings.quick_reactions.forget_pointer(),
             Page::Devices => self.leave_devices(),
             Page::DataStorage => self.leave_data_storage(),
             Page::AgentAccess => self.leave_agent_page(),

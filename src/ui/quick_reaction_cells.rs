@@ -62,6 +62,12 @@ impl QuickReactionCells {
         })
     }
 
+    /// The page was left or entered: no cell is pointed at. One that goes
+    /// under the pointer hears no hover-out.
+    pub(super) fn forget_pointer(&self) {
+        self.over.set(None);
+    }
+
     pub(super) fn hover(&self, ix: usize, over: bool) {
         if over {
             self.over.set(Some(ix));
@@ -108,12 +114,11 @@ impl QuillApp {
         let shown = place.get().in_view(&scroll);
         let probe = canvas(
             move |bounds, _, cx| {
-                let was = place.get().in_view(&scroll);
                 place.set(Place::At {
                     top: bounds.top() - scroll.bounds().top() - scroll.offset().y,
                     height: bounds.size.height,
                 });
-                if place.get().in_view(&scroll) != was {
+                if place.get().in_view(&scroll) != shown {
                     cx.defer(move |cx| cx.notify(app));
                 }
             },

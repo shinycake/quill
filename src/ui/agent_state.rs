@@ -559,6 +559,13 @@ pub(super) fn visible_summary(account: &AccountKey) -> quill::agent::summary::Ac
     quill::agent::summary::summarize(&inputs)
 }
 
+/// This thread's test set no agent state up, whatever ran on it before.
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+pub(super) fn forget_setup_for_test() {
+    SEES_PROMPTS.with(|sees| sees.set(false));
+}
+
 /// Back to a known state: access on, confirmation off, default grants, no
 /// waiting requests, an empty activity log.
 #[cfg(test)]
