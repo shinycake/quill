@@ -189,6 +189,7 @@ mod start_files_state;
 mod start_files_ui;
 pub(crate) mod startup_failure;
 mod stickers_manager;
+mod storage_holds;
 mod stories_state;
 mod synthetic;
 mod text_reveal;
