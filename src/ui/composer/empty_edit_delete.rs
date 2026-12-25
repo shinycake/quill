@@ -83,6 +83,9 @@ impl QuillApp {
             .filter(|_| self.chat_ui.edit_id() == Some(asked_by))
             .map(|edit| edit.scheduled)
         else {
+            // The chat was switched under the box: nothing is deleted.
+            self.set_note(StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_DELETE_MESSAGE)));
+            cx.notify();
             return;
         };
         let Some(live) = self.live.as_mut() else {

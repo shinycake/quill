@@ -425,3 +425,43 @@ fn a_chat_window_asks_in_its_own_window(cx: &mut gpui_kit::TestAppContext) {
     });
     assert_eq!(still, Some(false), "the window's edit is over");
 }
+
+#[gpui_kit::test]
+fn delete_after_the_chat_was_switched_says_nothing_was_deleted(cx: &mut gpui_kit::TestAppContext) {
+    let mut chat = emptied(cx);
+    chat.0.take(
+        json!({"@type": "updateNewChat", "chat": {"@type": "chat", "id": 6002,
+            "title": "Bob", "unread_count": 0,
+            "type": {"@type": "chatTypePrivate", "user_id": 6002},
+            "positions": [{"@type": "chatPosition", "list": {"@type": "chatListMain"},
+                "order": "98", "is_pinned": false}]}}),
+    );
+    chat.keys("enter");
+    assert!(box_open(&mut chat));
+    chat.act(|app, window, cx| app.select_listed_chat(ChatId(6002), window, cx));
+    click(&mut chat, "ok");
+    assert!(!box_open(&mut chat));
+    assert!(sent(&mut chat, "deleteMessages").is_empty());
+    assert_eq!(
+        note(&mut chat),
+        quill::lang::tr(quill::lang::keys::Q_CHAT_COULD_NOT_DELETE_MESSAGE)
+    );
+}
+
+#[gpui_kit::test]
+fn typing_is_not_taken_while_the_delete_is_out(cx: &mut gpui_kit::TestAppContext) {
+    let mut chat = emptied(cx);
+    chat.keys("enter");
+    click(&mut chat, "ok");
+    let deletes = sent(&mut chat, "deleteMessages");
+    let before = chat.field();
+    chat.act(|app, window, cx| {
+        app.composer.update(cx, |input, cx| input.focus(window, cx));
+    });
+    chat.keys("x y z");
+    assert_eq!(chat.field(), before, "nothing typed that would be lost");
+    answer(&mut chat, &deletes[0], json!({"@type": "ok"}));
+    assert_eq!(chat.field(), "the draft");
+    chat.keys("x");
+    assert_eq!(chat.field().len(), "the draft".len() + 1, "and typing is back");
+}
