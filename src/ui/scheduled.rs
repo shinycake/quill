@@ -221,6 +221,15 @@ impl QuillApp {
         ScheduleKind::for_saved_messages(saved)
     }
 
+    pub(in crate::ui) fn open_chat_takes_scheduled(&self) -> bool {
+        self.session().is_some_and(|session| {
+            session
+                .open_chat_id()
+                .and_then(|id| session.chats.get(&id.0))
+                .is_some_and(|chat| session.chat_takes_scheduled(chat))
+        })
+    }
+
     /// "Send when online" is offered in a private chat with a person whose
     /// last seen shows (tdesktop `CanScheduleUntilOnline`).
     pub(super) fn can_send_when_online(&self) -> bool {
@@ -250,6 +259,10 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The shortcut and the effects menu end here too.
+        if target.is_composer() && !self.open_chat_takes_scheduled() {
+            return;
+        }
         let now = WallClock::of(cx).now();
         let existing = match target {
             ScheduleTarget::Composer | ScheduleTarget::ComposerThenSend { .. } => {

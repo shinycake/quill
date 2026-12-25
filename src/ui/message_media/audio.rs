@@ -48,7 +48,9 @@ pub(in crate::ui) fn transcription_row(
         Some(SpeechRecognition::Pending { partial_text }) => partial_text.is_empty(),
         _ => false,
     };
-    if inline_button && nothing_yet {
+    // The server never holds a secret chat's audio, so it has nothing to
+    // transcribe there.
+    if (inline_button && nothing_yet) || (is_secret && transcription.is_none()) {
         return div().into_any_element();
     }
     match transcription {
@@ -346,6 +348,7 @@ fn transcribe_button(
     };
     div()
         .id(("transcribe", message_id.0 as u64))
+        .debug_selector(move || format!("transcribe-{}", message_id.0))
         .flex_none()
         .ml(px(TRANSCRIBE_SKIP))
         .w(px(TRANSCRIBE_SIZE.0))
@@ -497,7 +500,7 @@ pub(in crate::ui) fn voice_note_row(
         0,
     );
     // The button stays on a transcribed note: it closes the text.
-    let offer = !matches!(note.transcription, Some(SpeechRecognition::Error { .. }));
+    let offer = !is_secret && !matches!(note.transcription, Some(SpeechRecognition::Error { .. }));
     let pending = matches!(note.transcription, Some(SpeechRecognition::Pending { .. }));
     let width = crate::ui::history::bubble_width::voice_row_width(
         status_width,

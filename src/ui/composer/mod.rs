@@ -790,11 +790,11 @@ impl QuillApp {
         let Some(open) = session.open_chat_id() else {
             return false;
         };
-        let is_private = session
+        let takes_once = session
             .chats
             .get(&open.0)
-            .is_some_and(|chat| matches!(chat.kind, ChatKind::Private { .. }));
-        is_private
+            .is_some_and(|chat| session.chat_takes_once_media(chat));
+        takes_once
             && !self.pending_attachments().is_empty()
             && self
                 .pending_attachments()

@@ -398,6 +398,21 @@ impl Session {
             })
     }
 
+    /// Media that disappears once seen (a self-destruct timer, a voice
+    /// message heard once) goes to another person only: not oneself or a
+    /// bot (tdesktop `setTTLFilter`, `SendFilesBox`).
+    pub fn chat_takes_once_media(&self, chat: &ChatSummary) -> bool {
+        matches!(chat.kind, ChatKind::Private { user_id }
+            if !self.is_saved_messages(chat.id) && !self.is_bot_user(user_id.0))
+    }
+
+    /// Messages can be scheduled: not in a secret chat or a channel's
+    /// direct messages (schema `messageSendOptions.scheduling_state`).
+    pub fn chat_takes_scheduled(&self, chat: &ChatSummary) -> bool {
+        !matches!(chat.kind, ChatKind::Secret { .. })
+            && self.direct_messages_role(chat.id).is_none()
+    }
+
     /// The viewer's rights let them send a poll or checklist in `chat`; the
     /// group's default rights do not bind its owner and admins.
     pub fn may_send_polls(&self, chat: &ChatSummary) -> bool {

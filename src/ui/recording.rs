@@ -387,14 +387,10 @@ impl QuillApp {
 
     /// Whether `chat` takes a play-once voice message.
     pub(super) fn once_allowed_in(&self, chat: Option<ChatId>) -> bool {
-        self.session()
-            .and_then(|session| session.chats.get(&chat?.0))
-            .is_some_and(|chat| {
-                matches!(
-                    chat.kind,
-                    quill::telegram::envelope::ChatKind::Private { .. }
-                )
-            })
+        self.session().is_some_and(|session| {
+            chat.and_then(|chat| session.chats.get(&chat.0))
+                .is_some_and(|chat| session.chat_takes_once_media(chat))
+        })
     }
 
     pub(super) fn cancel_recording(&mut self, cx: &mut Context<Self>) {

@@ -554,6 +554,7 @@ mod premium_sticker_effect;
 mod premium_sticker_gate;
 mod premium_ui;
 mod pressable;
+mod private_chat_limits_tests;
 mod profile;
 mod profile_business;
 mod profile_cover;
