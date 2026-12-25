@@ -61,7 +61,7 @@ impl QuillApp {
         cx.notify();
     }
 
-    fn submit_fact_check(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn submit_fact_check(&mut self, cx: &mut Context<Self>) {
         let Some(dialog) = self.message_ui.fact_check_dialog.as_ref() else {
             return;
         };

@@ -219,6 +219,15 @@ impl Session {
                     ));
                 }
             }
+            // tdesktop `Factchecks::save` toasts the error.
+            Some(RequestPurpose::SetMessageFactCheck) => {
+                self.messages
+                    .message_action_note
+                    .push(call_request_error_line(
+                        err,
+                        "Could not save the fact check",
+                    ));
+            }
             Some(RequestPurpose::SetChatMessageSender) => {
                 self.messages.message_action_note.push(format!(
                     "could not change the sender: {}",

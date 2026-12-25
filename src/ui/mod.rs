@@ -387,6 +387,7 @@ mod export_progress;
 pub(crate) mod export_quit;
 mod export_state;
 mod fact_check;
+mod fact_check_tests;
 mod first_run_demo;
 mod first_run_state;
 mod first_run_style;
