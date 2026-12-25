@@ -469,3 +469,22 @@ fn typing_is_not_taken_while_the_delete_is_out(cx: &mut gpui_kit::TestAppContext
         "and typing is back"
     );
 }
+
+/// The history window moved off the edited message (a jump far away).
+#[gpui_kit::test]
+fn an_emptied_edit_of_a_message_no_longer_loaded_asks_to_delete(cx: &mut gpui_kit::TestAppContext) {
+    let mut chat = emptied(cx);
+    chat.act(|app, _, _| {
+        let live = app.live.as_mut().expect("live");
+        live.driver.session.histories.remove(&ALICE);
+    });
+    chat.keys("enter");
+    assert!(box_open(&mut chat));
+    click(&mut chat, "ok");
+    let deletes = sent(&mut chat, "deleteMessages");
+    assert_eq!(deletes.len(), 1);
+    assert_eq!(deletes[0]["message_ids"], json!([MESSAGE]));
+    answer(&mut chat, &deletes[0], json!({"@type": "ok"}));
+    assert!(!editing(&mut chat));
+    assert_eq!(chat.field(), "the draft");
+}

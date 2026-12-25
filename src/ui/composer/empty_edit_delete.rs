@@ -29,12 +29,12 @@ impl QuillApp {
         let Some(session) = self.session() else {
             return;
         };
-        let (outgoing, suggestion_waits) = if edit.scheduled {
-            (true, false)
-        } else {
-            let Some(message) = session.loaded_message(edit.chat_id, edit.message_id) else {
-                return;
-            };
+        // Scheduled, or out of the loaded part of the history (the window
+        // moved far off): it is yours, as the edit of it was.
+        let loaded = session
+            .loaded_message(edit.chat_id, edit.message_id)
+            .filter(|_| !edit.scheduled);
+        let (outgoing, suggestion_waits) = if let Some(message) = loaded {
             // tdesktop `computeSuggestionActions`: a suggested post waiting
             // for an answer is left alone.
             let waits = message
@@ -42,6 +42,8 @@ impl QuillApp {
                 .suggested_post
                 .is_some_and(|post| post.can_be_approved || post.can_be_declined);
             (message.is_outgoing, waits)
+        } else {
+            (true, false)
         };
         if suggestion_waits {
             return;
@@ -97,7 +99,7 @@ impl QuillApp {
             live.driver
                 .delete_scheduled_message(confirm.chat_id, confirm.message_id)
         } else {
-            live.driver.delete_confirmed(&confirm)
+            live.driver.delete_edited_message(&confirm)
         };
         let note = match sent {
             Ok(request) => {
