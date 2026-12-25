@@ -1032,3 +1032,7 @@ mod one_line_tests {
         assert_eq!(one_line_preview("🫠 Galaxy\nSamsung"), "🫠 Galaxy Samsung");
     }
 }
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod topic_search_tests;
