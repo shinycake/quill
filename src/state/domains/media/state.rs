@@ -36,8 +36,10 @@ pub struct MediaState {
     pub downloads: DownloadIntents,
     /// Documents to copy into the download folder once they finish.
     pub folder_saves: FolderSaves,
-    /// `file.id` of the files you sent (`state::own_originals`).
+    /// `file.id` of the files of messages (`state::own_originals`).
     pub(crate) originals: HashMap<i32, crate::state::OriginalFile>,
+    /// The account's media folders (`Session::set_media_folders`).
+    pub(crate) folders: Vec<std::path::PathBuf>,
     /// Avatar file id → number of chats showing it (chat-list photos),
     /// kept where those ids are set.
     pub(crate) avatar_file_refs: HashMap<i32, u32>,
@@ -202,6 +204,7 @@ impl MediaState {
             downloads: DownloadIntents::default(),
             folder_saves: FolderSaves::default(),
             originals: HashMap::new(),
+            folders: Vec::new(),
             avatar_file_refs: HashMap::new(),
             avatar_due: AvatarDue::Everything,
             avatar_claims: Default::default(),

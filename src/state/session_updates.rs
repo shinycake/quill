@@ -222,7 +222,7 @@ impl Session {
     }
 
     pub(crate) fn upsert_message(&mut self, message: ParsedMessage, pending: bool) {
-        self.remember_message_files(&message);
+        self.remember_message_files(&message.files);
         // A scheduled send is not in the chat yet: it lives in the
         // scheduled list until TDLib sends it at its time (tdesktop keeps
         // it out of the history too).

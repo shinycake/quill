@@ -22,7 +22,8 @@ impl Sent {
         let (mut session, sink) = session();
         session.my_user_id = Some(ME);
         let dir = crate::scratch::process_dir("quill-own-originals").join(name);
-        std::fs::create_dir_all(&dir).expect("test folder");
+        std::fs::create_dir_all(dir.join("tdlib_files")).expect("test folder");
+        session.set_media_folders(vec![dir.join("tdlib_files")]);
         Self {
             session,
             sink,
@@ -147,17 +148,50 @@ fn every_kind_you_send_shows_from_its_original() {
 }
 
 #[test]
-fn a_file_someone_else_sent_is_not_shown_from_outside_the_media_folders() {
-    let mut sent = Sent::new("theirs");
-    let path = sent.write("theirs.png");
+fn a_path_no_message_file_names_is_not_shown() {
+    let mut sent = Sent::new("unnamed");
+    let path = sent.write("private.png");
+    // TDLib names it, but no message carries the file.
+    sent.apply(json!({ "@type": "updateFile", "file": file(21, &path) }));
+    assert!(!sent.shows(21));
+}
+
+/// TDLib keeps one record per remote file, so your file reports your
+/// original in every message that carries it, whoever sent that message.
+#[test]
+fn your_file_in_a_message_that_is_not_from_you_shows_from_its_original() {
+    let channel = json!({ "@type": "messageSenderChat", "chat_id": -500 });
+    for (name, chat, sender) in [
+        ("discussion-copy", -600, channel),
+        ("forwarded-back", 11, user(11)),
+        ("bots-answer", 90, user(90)),
+    ] {
+        let mut sent = Sent::new(name);
+        let path = sent.write("mine.png");
+        // Your own message with it is not loaded.
+        sent.apply(message(
+            100,
+            chat,
+            false,
+            sender,
+            document("mine.png", "image/png", file(26, &path)),
+        ));
+        assert!(sent.shows(26), "{name}");
+    }
+}
+
+#[test]
+fn your_file_that_is_gone_loads_from_a_message_that_is_not_from_you() {
+    let mut sent = Sent::new("gone-theirs");
+    let gone = sent.dir.join("gone.png");
     sent.apply(message(
         100,
         11,
         false,
         user(11),
-        document("theirs.png", "image/png", file(21, &path)),
+        document("gone.png", "image/png", file(27, &gone)),
     ));
-    assert!(!sent.shows(21));
+    assert!(sent.session.should_download(FileId(27)));
 }
 
 #[test]
@@ -175,10 +209,10 @@ fn a_forward_of_yours_in_saved_messages_is_yours_though_not_outgoing() {
 }
 
 #[test]
-fn a_post_in_a_channel_you_run_is_yours_and_one_you_only_read_is_not() {
-    for (chat, status, mine) in [
-        (-100, "chatMemberStatusCreator", true),
-        (-200, "chatMemberStatusMember", false),
+fn your_post_shows_in_a_channel_you_run_or_no_longer_can_post_in() {
+    for (chat, status) in [
+        (-100, "chatMemberStatusCreator"),
+        (-200, "chatMemberStatusMember"),
     ] {
         let mut sent = Sent::new(status);
         let supergroup = -chat;
@@ -199,7 +233,7 @@ fn a_post_in_a_channel_you_run_is_yours_and_one_you_only_read_is_not() {
             json!({ "@type": "messageSenderChat", "chat_id": chat }),
             document("post.png", "image/png", file(23, &path)),
         ));
-        assert_eq!(sent.shows(23), mine, "{status}");
+        assert!(sent.shows(23), "{status}");
     }
 }
 

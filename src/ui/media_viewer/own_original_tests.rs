@@ -110,6 +110,9 @@ fn paste_and_send_as_file(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -
         .expect("encode");
     let png = png.into_inner();
     app.update_in(vcx, |app, window, cx| {
+        // As a client does: what lies outside these is an original.
+        let session = app.demo_session.as_mut().expect("demo session");
+        session.set_media_folders(vec![crate::ui::demo::demo_media_allowlist()]);
         app.close_settings();
         app.composer.update(cx, |input, cx| input.focus(window, cx));
         cx.write_to_clipboard(ClipboardItem::new_image(&Image::from_bytes(

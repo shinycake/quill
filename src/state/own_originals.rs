@@ -1,11 +1,20 @@
-//! Files you sent. TDLib reports the original you picked as their local
-//! copy, wherever it is: it shows from there while it exists, and once it
-//! is gone or changed the file is treated as not downloaded, so it loads
-//! from Telegram like anyone else's (tdesktop `Core::FileLocation::check`).
+//! Originals of files this account gave to TDLib. TDLib keeps one record
+//! per remote file, so every message that carries such a file, whoever sent
+//! it, reports your original as the local copy, wherever it is: it shows
+//! from there while it exists, and once it is gone or changed the file is
+//! treated as not downloaded, so it loads from Telegram like anyone else's
+//! (tdesktop `Core::FileLocation::check`).
+//!
+//! A sender cannot choose such a path (TDLib ba53e6ae, `FileManager`):
+//! server objects carry none; what TDLib downloads or generates goes into
+//! its own folders under a cleaned file name (`create_from_temp`); and a
+//! path elsewhere comes only from `inputFileLocal`, which only this account
+//! sends.
 
 use super::Session;
-use crate::ids::{ChatId, FileId};
-use crate::telegram::envelope::{LocalFileState, MessageSender, ParsedFile, ParsedMessage};
+use crate::ids::FileId;
+use crate::telegram::envelope::{LocalFileState, ParsedFile};
+use std::path::{Path, PathBuf};
 
 /// What Quill last saw of the local copy of a file you sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,51 +65,33 @@ impl Stamp {
 }
 
 impl Session {
-    /// [`Self::remember_files`] for the files of a message, noting the ones
-    /// you sent.
-    pub(crate) fn remember_message_files(&mut self, message: &ParsedMessage) {
-        if self.sent_by_me(message.chat_id, message.is_outgoing, message.sender) {
-            self.claim_originals(&message.files);
-        }
-        self.remember_files(&message.files);
+    /// The folders TDLib keeps this account's downloads in. A local copy
+    /// outside them is an original.
+    pub fn set_media_folders(&mut self, folders: Vec<PathBuf>) {
+        let mut all: Vec<PathBuf> = folders.iter().map(|f| plain(f)).collect();
+        // TDLib reports resolved paths.
+        all.extend(
+            folders
+                .iter()
+                .filter_map(|f| std::fs::canonicalize(f).ok())
+                .map(|f| plain(&f)),
+        );
+        self.media.folders = all;
     }
 
-    /// Whether you sent a message: an outgoing one, one under your own name
-    /// (a forward in Saved Messages is not "outgoing"), or a post of a
-    /// channel you post in.
-    pub(crate) fn sent_by_me(
-        &self,
-        chat_id: ChatId,
-        is_outgoing: bool,
-        sender: Option<MessageSender>,
-    ) -> bool {
-        if is_outgoing {
-            return true;
-        }
-        match sender {
-            Some(MessageSender::User { user_id }) => self.my_user_id == Some(user_id),
-            Some(MessageSender::Chat { chat_id: sender }) => {
-                sender == chat_id.0
-                    && self
-                        .chats
-                        .get(&chat_id.0)
-                        .is_some_and(|chat| chat.is_channel() && chat.channel_admin_can_post())
-            }
-            None => false,
-        }
-    }
-
-    /// Note that `files` are yours.
-    pub(crate) fn claim_originals(&mut self, files: &[ParsedFile]) {
+    /// [`Self::remember_files`] for the files of a message.
+    pub(crate) fn remember_message_files(&mut self, files: &[ParsedFile]) {
         for file in files {
             self.media
                 .originals
                 .entry(file.id.0)
                 .or_insert(OriginalFile::Unseen);
         }
+        self.remember_files(files);
     }
 
-    /// Look at the disk for a file you sent, as `file` arrives: allow the
+    /// Look at the disk for a message's file kept outside the media
+    /// folders, as `file` arrives: allow the
     /// copy TDLib names to be shown, or, when it is no longer the file that
     /// was there, take it out of `file`. `true` in the second case. A copy
     /// changed while Quill was closed is TDLib's to find: it compares size
@@ -115,6 +106,13 @@ impl Session {
             }
             return false;
         };
+        // TDLib's own copies are the media folders' business. No folders
+        // (no client): nothing is an original.
+        let folders = &self.media.folders;
+        let cached = plain(Path::new(path));
+        if folders.is_empty() || folders.iter().any(|folder| cached.starts_with(folder)) {
+            return false;
+        }
         crate::local_path::allow_own_original(path);
         let seen = state.stamp().filter(|seen| seen.path == path).cloned();
         match Stamp::of(path) {
@@ -132,7 +130,7 @@ impl Session {
         }
     }
 
-    /// Before an explicit click uses `file_id`: the original may have been
+    /// Before an explicit click uses `file_id`: an original may have been
     /// moved or deleted since TDLib last reported it. `true` when it was,
     /// and the file now counts as not downloaded.
     pub fn drop_missing_original(&mut self, file_id: FileId) -> bool {
@@ -151,6 +149,14 @@ impl Session {
         self.revision = self.revision.saturating_add(1);
         true
     }
+}
+
+/// `path` without the `\\?\` prefix canonical Windows paths carry.
+fn plain(path: &Path) -> PathBuf {
+    path.to_str().map_or_else(
+        || path.to_path_buf(),
+        |text| crate::platform::without_verbatim_prefix(text).into(),
+    )
 }
 
 fn forget_copy(file: &mut ParsedFile) {
