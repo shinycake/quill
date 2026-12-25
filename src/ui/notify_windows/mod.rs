@@ -350,17 +350,20 @@ impl QuillApp {
         area: Rect,
         cx: &mut Context<Self>,
     ) -> Popup {
-        let (x, y) = custom::window_origin(area, corner, shift, height);
+        let bounds = position::opening_bounds(position::Spot {
+            display_id,
+            area,
+            corner,
+            shift,
+            height,
+        });
         let owner = cx.entity().downgrade();
         let view = cx.new(|_| NotifyView::new(id, content, owner));
         let root = view.clone();
         let opening = Instant::now();
         let open_task = cx.open_window(
             WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds {
-                    origin: point(px(x), px(y)),
-                    size: size(px(WIDTH), px(height)),
-                })),
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: None,
                 focus: false,
                 show: true,
@@ -720,16 +723,21 @@ impl QuillApp {
             .chain(windows.samples.iter_mut().map(|(_, p)| (p, 1.0)));
         for (popup, master) in popups {
             animating |= !popup.shift.done(now) || !popup.opacity.done(now);
-            if let Some((_, area)) = display {
-                let (x, y) =
-                    custom::window_origin(area, corner, popup.shift.value(now), popup.height);
-                let origin = point(px(x.round()), px(y.round()));
-                if popup.placed != Some(origin)
-                    && let Some(handle) = popup.handle()
-                {
-                    popup.placed = Some(origin);
-                    let _ = handle.update(cx, |_, window, _| position::set_origin(window, origin));
-                }
+            let target = display.and_then(|(display_id, area)| {
+                position::target(position::Spot {
+                    display_id,
+                    area,
+                    corner,
+                    shift: popup.shift.value(now),
+                    height: popup.height,
+                })
+            });
+            if let Some(target) = target
+                && popup.placed != Some(target)
+                && let Some(handle) = popup.handle()
+            {
+                popup.placed = Some(target);
+                let _ = handle.update(cx, |_, window, cx| position::place(window, cx, target));
             }
             let opacity = popup.opacity.value(now) * master;
             if (popup.drawn_opacity - opacity).abs() > 0.004 {

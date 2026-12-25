@@ -1,7 +1,8 @@
 use super::{
-    DELTA_X, DELTA_Y, DeviceRect, MIN_HEIGHT, NativeService, NotifyPlatform, NotifyQueue, Rect,
-    ScreenCorner, WIDTH, clamp_count, device_rect, display_checksum, display_label, ease_in_circ,
-    hide_all_wanted, native_support, native_switch_shown, stack_shifts, use_custom, window_origin,
+    Borders, DELTA_X, DELTA_Y, DeviceRect, HIDE_ALL_HEIGHT, MIN_HEIGHT, NativeService,
+    NotifyPlatform, NotifyQueue, Rect, ScreenCorner, WIDTH, clamp_count, device_rect,
+    display_checksum, display_label, ease_in_circ, frame_rect, hide_all_wanted, native_support,
+    native_switch_shown, stack_shifts, use_custom, window_origin,
 };
 
 const SCREEN: Rect = Rect {
@@ -150,4 +151,101 @@ fn the_reported_stacks_stay_on_the_screen() {
             assert_inside(REPORTED, rect, &format!("{corner:?} at {shift}"));
         }
     }
+}
+
+/// Every window of a full stack of five, one of them grown for a reply,
+/// and the "Hide all" button, as the window rectangles Windows gets.
+fn stack_on(work: Rect, scale: f32, zoom: f32, corner: ScreenCorner) -> Vec<DeviceRect> {
+    let heights = [MIN_HEIGHT, MIN_HEIGHT, 125.0, MIN_HEIGHT, MIN_HEIGHT];
+    let (shifts, hide_all) = stack_shifts(&heights);
+    let border = (7.0 * scale).round() as i32;
+    let borders = Borders {
+        left: border,
+        top: 0,
+        right: border,
+        bottom: border,
+    };
+    shifts
+        .into_iter()
+        .zip(heights)
+        .chain([(hide_all, HIDE_ALL_HEIGHT)])
+        .map(|(shift, height)| {
+            let content = device_rect(work, scale, zoom, corner, shift, height);
+            frame_rect(content, borders, work)
+        })
+        .collect()
+}
+
+#[test]
+fn every_window_stays_inside_every_monitor() {
+    let monitor = |x, y, width, height| Rect {
+        x,
+        y,
+        width,
+        height,
+    };
+    // Main monitors and second ones left of and above the main one.
+    let cases = [
+        (monitor(0.0, 0.0, 1920.0, 1032.0), 1.0),
+        (monitor(0.0, 0.0, 1920.0, 1020.0), 1.25),
+        (monitor(0.0, 0.0, 2560.0, 1368.0), 1.5),
+        (REPORTED, 2.0),
+        (monitor(0.0, 0.0, 3840.0, 2040.0), 2.5),
+        (monitor(-1920.0, -200.0, 1920.0, 1032.0), 1.0),
+        (monitor(-2560.0, 0.0, 2560.0, 1380.0), 1.25),
+        (monitor(1920.0, -1440.0, 2560.0, 1368.0), 1.5),
+        (monitor(-3840.0, -1080.0, 3840.0, 2064.0), 2.0),
+        (monitor(-3840.0, 600.0, 3840.0, 2040.0), 2.5),
+    ];
+    for (work, scale) in cases {
+        for zoom in [0.75, 1.0, 1.1] {
+            for corner in ScreenCorner::ALL {
+                for rect in stack_on(work, scale, zoom, corner) {
+                    assert_inside(work, rect, &format!("{scale} {zoom} {corner:?}"));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_stack_taller_than_the_screen_stays_inside_it() {
+    let work = Rect {
+        x: 0.0,
+        y: 0.0,
+        width: 1920.0,
+        height: 1032.0,
+    };
+    for corner in ScreenCorner::ALL {
+        for rect in stack_on(work, 2.5, 3.0, corner) {
+            // Three times 320 points is wider than this screen.
+            assert!(rect.y >= 0 && rect.y + rect.height <= 1032, "{rect:?}");
+            assert_eq!(
+                rect.x, 0,
+                "a window wider than the screen starts at its edge"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_window_keeps_its_gap_to_the_corner_it_grows_from() {
+    let place = |corner| device_rect(REPORTED, 2.0, 1.1, corner, DELTA_Y, MIN_HEIGHT);
+    // 2.2 device pixels to the point: 320 × 80 is 704 × 176, the gaps 13
+    // and 15.
+    let left = DeviceRect {
+        x: 13,
+        y: 15,
+        width: 704,
+        height: 176,
+    };
+    assert_eq!(place(ScreenCorner::TopLeft), left);
+    assert_eq!(
+        place(ScreenCorner::BottomRight),
+        DeviceRect {
+            x: 3840 - 704 - 13,
+            y: 2064 - 176 - 15,
+            ..left
+        }
+    );
 }

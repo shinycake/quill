@@ -195,9 +195,13 @@ pub struct DeviceRect {
     pub height: i32,
 }
 
-/// Where Windows puts a notification window. `work` is the monitor's usable
-/// area in device pixels, `display_scale` the monitor's scale and `zoom`
-/// the interface scale.
+/// Where the visible part of a notification window goes on Windows. `work`
+/// is the monitor's usable area in device pixels, `display_scale` the
+/// monitor's scale and `zoom` the interface scale. A window is drawn
+/// `display_scale × zoom` device pixels to the point, so the stack is laid
+/// out in those points from the monitor's own edges. Scaling a position
+/// measured in the monitor's points by the window's scale instead pushes
+/// it away from the screen's origin by the interface scale (issue #1734).
 pub fn device_rect(
     work: Rect,
     display_scale: f32,
@@ -206,20 +210,49 @@ pub fn device_rect(
     shift: f32,
     height: f32,
 ) -> DeviceRect {
+    let scale = display_scale * zoom;
     let area = Rect {
-        x: work.x / display_scale,
-        y: work.y / display_scale,
-        width: work.width / display_scale,
-        height: work.height / display_scale,
+        x: work.x / scale,
+        y: work.y / scale,
+        width: work.width / scale,
+        height: work.height / scale,
     };
     let (x, y) = window_origin(area, corner, shift, height);
-    let scale = display_scale * zoom;
     let device = |value: f32| (value * scale).round() as i32;
     DeviceRect {
-        x: device(x.round()),
-        y: device(y.round()),
+        x: device(x),
+        y: device(y),
         width: device(WIDTH),
         height: device(height),
+    }
+}
+
+/// The invisible resize borders Windows keeps around a window's visible
+/// part, in device pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Borders {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
+/// The window rectangle that shows its visible part at `content`, moved
+/// back inside `work` where it would reach past an edge: the borders are
+/// wider than the gap to the screen's side, and a stack taller than the
+/// screen piles up at its far end.
+pub fn frame_rect(content: DeviceRect, borders: Borders, work: Rect) -> DeviceRect {
+    let width = content.width + borders.left + borders.right;
+    let height = content.height + borders.top + borders.bottom;
+    let inside = |at: i32, size: i32, start: f32, length: f32| {
+        at.min((start + length).round() as i32 - size)
+            .max(start.round() as i32)
+    };
+    DeviceRect {
+        x: inside(content.x - borders.left, width, work.x, work.width),
+        y: inside(content.y - borders.top, height, work.y, work.height),
+        width,
+        height,
     }
 }
 
