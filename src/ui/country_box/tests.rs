@@ -102,6 +102,7 @@ fn the_poll_takes_several_countries_up_to_the_limit(cx: &mut TestAppContext) {
         if let Some(session) = app.demo_session.as_mut() {
             session.payments.poll_countries_max = Some(2);
         }
+        app.demo_take_polls();
         app.open_poll_dialog(window, cx);
         app.chat_ui
             .poll_dialog
@@ -175,6 +176,7 @@ fn both_boxes_render_their_rows_and_buttons(cx: &mut TestAppContext) {
             );
         }
         app.open_payment_dialog(window, cx);
+        app.demo_take_polls();
         app.open_poll_dialog(window, cx);
         app.open_country_box(CountryHost::Payment, window, cx);
         app.open_country_box(CountryHost::Poll, window, cx);
