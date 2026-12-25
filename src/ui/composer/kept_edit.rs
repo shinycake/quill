@@ -9,6 +9,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use gpui_kit::{Context, Window};
+use quill::composer::ComposerReplyTo;
 use quill::composer::{EditRender, ReplacementProbe};
 use quill::composer_doc::ComposerDoc;
 use quill::ids::RequestId;
@@ -61,10 +62,18 @@ impl QuillApp {
                 }
                 Answer::Failed(reason) => {
                     kept.mode.stage = EditStage::Editing;
-                    self.set_note(StatusNote::error(format!(
-                        "{}: {reason}",
-                        tr(keys::Q_CHAT_COULD_NOT_EDIT_MESSAGE)
-                    )));
+                    let line = format!("{}: {reason}", tr(keys::Q_CHAT_COULD_NOT_EDIT_MESSAGE));
+                    // A background account's refusal waits in its own
+                    // notes until that account is shown, as a parked Save's.
+                    let on_screen = self
+                        .live
+                        .as_ref()
+                        .is_none_or(|live| live.driver.session.account == slot.account);
+                    if on_screen {
+                        self.set_note(StatusNote::error(line));
+                    } else if let Some(live) = self.client_of(&slot.account) {
+                        live.driver.session.messages.save_failed_note.push(line);
+                    }
                     true
                 }
             };
@@ -126,13 +135,23 @@ impl QuillApp {
             }
             return false;
         }
-        // The slot's draft may have moved on meanwhile (another device).
-        if let Some(draft) = self.session().and_then(|session| {
-            session
-                .draft_for(mode.edit.chat_id, slot.draft.topic)
+        // The slot's draft may have moved on meanwhile (another device), or
+        // been cleared there. Leaving saved the stash as the draft, so what
+        // the session holds now is the draft under the edit.
+        let chat_id = mode.edit.chat_id;
+        let topic = slot.draft.topic;
+        let moved_on = self.session().filter(|session| {
+            self.live.is_some()
+                && session.accepts_composer_draft(chat_id, topic)
+                && !session.draft_is_dirty(chat_id, topic)
+        });
+        if let Some(session) = moved_on {
+            let draft = session.draft_for(chat_id, topic);
+            mode.stashed_draft = draft
                 .map(|draft| draft.text().to_string())
-        }) {
-            mode.stashed_draft = draft;
+                .unwrap_or_default();
+            mode.stashed_reply =
+                draft.and_then(|draft| ComposerReplyTo::from_draft(chat_id, draft));
         }
         self.chat_ui.resume_edit(mode);
         self.refresh_edit_from_message();

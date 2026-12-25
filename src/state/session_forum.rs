@@ -91,7 +91,6 @@ impl Session {
         }
     }
 
-    /// Phase 5.1: cached info for the open topic, if any.
     /// `topic` is closed and the viewer may not write in it: those who can
     /// reopen it still can (tdesktop `Data::CanSendAnyOf`:
     /// `!topic->closed() || topic->canToggleClosed()`), its creator and
@@ -100,6 +99,7 @@ impl Session {
         topic.is_closed && !topic.is_outgoing && !self.chat_can_manage_topics(chat_id)
     }
 
+    /// Phase 5.1: cached info for the open topic, if any.
     pub fn open_topic_info(&self, chat_id: ChatId) -> Option<ForumTopic> {
         let topic_id = self.open_forum_topic()?;
         self.threads

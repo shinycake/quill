@@ -93,3 +93,28 @@ fn a_log_out_drops_kept_edits(cx: &mut TestAppContext) {
     rig.open(GROUP);
     assert!(!editing(&mut rig));
 }
+
+/// A draft cleared on another device while the message was edited does not
+/// come back when the edit is cancelled.
+#[gpui_kit::test]
+fn a_draft_cleared_elsewhere_stays_cleared_under_a_kept_edit(cx: &mut TestAppContext) {
+    let mut rig = group(cx);
+    let app = rig.app.clone();
+    typed(&app, &mut rig.vcx, "a draft");
+    edit_mine(&mut rig);
+    rig.open(CHANNEL);
+    let save = rig
+        .sent("setChatDraftMessage")
+        .pop()
+        .expect("the draft was saved on leaving");
+    rig.take(json!({"@type": "ok", "@extra": save["@extra"]}));
+    rig.take(
+        json!({"@type": "updateChatDraftMessage", "chat_id": GROUP.0,
+        "draft_message": null, "positions": []}),
+    );
+    rig.open(GROUP);
+    assert!(editing(&mut rig));
+    rig.app
+        .update_in(&mut rig.vcx, |app, window, cx| app.clear_edit(window, cx));
+    assert_eq!(field(&app, &mut rig.vcx), "");
+}

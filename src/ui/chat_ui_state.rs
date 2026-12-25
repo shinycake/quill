@@ -872,7 +872,9 @@ impl QuillApp {
                 // put the slot's draft back on this frame, or Enter sent
                 // the edit as a new message and the upkeep saved it as the
                 // draft. A Saved sublist or a thread inside a forum topic
-                // keeps the draft slot, so no switch path restores it.
+                // keeps the draft slot of what is around it, so no switch
+                // path asks for the restore. The restore brings back the
+                // edit kept for that slot, so there it shows again.
                 let field_is_not_the_draft =
                     self.chat_ui.is_editing() || self.chat_ui.rich.editor_open();
                 self.replace_chat_ui(next, cx);

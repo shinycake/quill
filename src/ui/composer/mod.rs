@@ -824,8 +824,6 @@ impl QuillApp {
     }
 }
 
-impl QuillApp {}
-
 mod attach_picker;
 mod bar_clicks;
 pub(in crate::ui) mod bot_thread;

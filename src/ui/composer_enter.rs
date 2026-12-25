@@ -35,11 +35,8 @@ impl QuillApp {
         if composing {
             return false;
         }
-        let secondary = if cfg!(target_os = "macos") {
-            modifiers.platform
-        } else {
-            modifiers.control
-        };
+        // tdesktop takes Ctrl or Cmd, so both on macOS.
+        let secondary = modifiers.control || (cfg!(target_os = "macos") && modifiers.platform);
         match self.chat_prefs.send_key_mode {
             SendKeyMode::Enter if secondary => {
                 self.composer.update(cx, |input, cx| {
