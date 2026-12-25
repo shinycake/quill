@@ -11,7 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         build:
-          - { name: before, ref: 046f881 }
+          - { name: before, ref: 046f881ec01c9ae4767232953ca929eff798bca4 }
           - { name: after, ref: claude/notify-corner-1734 }
     runs-on: windows-latest
     timeout-minutes: 90
@@ -55,9 +55,9 @@ jobs:
           $env:QUILL_NOTIFY_PROBE_SHOT = "$probe/shot.ps1"
           & "$probe/display.ps1"
           foreach ($run in @(
-              @{ w = 3840; h = 2160; s = 200; z = 110 },
-              @{ w = 3840; h = 2160; s = 200; z = 100 },
-              @{ w = 2560; h = 1440; s = 150; z = 110 },
+              @{ w = 2560; h = 1440; s = 200; z = 110 },
+              @{ w = 2560; h = 1440; s = 200; z = 100 },
+              @{ w = 2560; h = 1440; s = 150; z = 150 },
               @{ w = 1920; h = 1080; s = 100; z = 110 })) {
             Write-Host "=================== asked $($run.w)x$($run.h) at $($run.s)%, interface $($run.z)%"
             & "$probe/display.ps1" -Width $run.w -Height $run.h -Scale $run.s
@@ -75,3 +75,17 @@ jobs:
           name: shots-${{ matrix.build.name }}
           path: shots
           retention-days: 3
+  macos-compile:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+      - run: bash scripts/ensure-metal-toolchain.sh
+      - run: cargo clippy --features ui --locked --bin quill -- -D warnings
