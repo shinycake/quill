@@ -41,6 +41,8 @@ pub(super) const HOVER_SCALE: f32 = 1.24;
 const GROW: Duration = Duration::from_millis(200);
 /// Columns of the expanded grid.
 const GRID_COLS: usize = 8;
+/// Rows the expanded grid shows at once.
+const GRID_ROWS: usize = 7;
 /// The quick reactions shown collapsed.
 const QUICK: usize = 7;
 /// Cells that can play: past this a strip's pictures stay still.
@@ -221,6 +223,28 @@ impl StripState {
     }
 }
 
+/// What draws a reaction cell's picture.
+#[derive(Clone, Copy)]
+enum CellPicture {
+    /// The strip's own animations, in art cell `ix`.
+    Strip(usize),
+    /// The expanded grid: the selector's looping picture.
+    Grid { on_screen: bool },
+}
+
+/// Whether the grid's child `row` showed in the last layout. Before one,
+/// the rows that fit the grid's height count.
+fn grid_row_on_screen(scroll: &ScrollHandle, row: usize) -> bool {
+    match scroll.bounds_for_item(row) {
+        Some(bounds) => {
+            let view = scroll.bounds();
+            let top = bounds.top() + scroll.offset().y;
+            top < view.bottom() && top + bounds.size.height > view.top()
+        }
+        None => row < GRID_ROWS,
+    }
+}
+
 /// Where an arrow key goes from target `at` of targets in `rows`: `None`
 /// leaves the strip.
 fn strip_step(rows: &[usize], at: usize, key: &str) -> Option<usize> {
@@ -248,21 +272,21 @@ fn strip_step(rows: &[usize], at: usize, key: &str) -> Option<usize> {
 }
 
 /// What a cell's animations are.
-struct CellArt {
+pub(super) struct CellArt {
     appear: Option<StickerItem>,
-    select: StickerItem,
+    pub(super) select: StickerItem,
 }
 
 impl QuillApp {
     /// Whether the strip neither moves nor grows: reduced motion, "Animated
     /// emoji" in chats off, or power saving for reactions.
-    fn strip_still(&self, cx: &App) -> bool {
+    pub(super) fn strip_still(&self, cx: &App) -> bool {
         cx.reduce_motion()
             || power_saving::on(power_saving::Flag::EmojiChat)
             || power_saving::on(power_saving::Flag::EmojiReactions)
     }
 
-    fn cell_art(&self, choice: &ReactionChoice) -> Option<CellArt> {
+    pub(super) fn cell_art(&self, choice: &ReactionChoice) -> Option<CellArt> {
         let session = self.session()?;
         match choice {
             ReactionChoice::Emoji(emoji) => {
@@ -448,7 +472,7 @@ impl QuillApp {
         id: SharedString,
         strip: &Rc<StripState>,
         row: usize,
-        art: Option<usize>,
+        art: CellPicture,
         (chat_id, message_id): (ChatId, MessageId),
         choice: ReactionChoice,
         chosen: bool,
@@ -462,9 +486,17 @@ impl QuillApp {
         };
         let pressed = crate::ui::history::PressedCell::default();
         let probe = crate::ui::history::press_probe(&pressed);
-        let picture = match art {
-            Some(ix) => self.strip_picture(strip, ix, &choice, (ART, GLYPH), 1., cx),
-            None => self.reaction_glyph(&choice, GLYPH),
+        let picture = match (art, &choice) {
+            (CellPicture::Strip(ix), _) => {
+                self.strip_picture(strip, ix, &choice, (ART, GLYPH), 1., cx)
+            }
+            (CellPicture::Grid { on_screen }, ReactionChoice::Emoji(emoji)) => {
+                let fallback = self.reaction_glyph(&choice, GLYPH);
+                self.selector_reaction_picture(emoji, ART, on_screen, None, fallback, cx)
+            }
+            (CellPicture::Grid { .. }, ReactionChoice::CustomEmoji(_)) => {
+                self.reaction_glyph(&choice, GLYPH)
+            }
         };
         self.strip_button(id, strip, row, label.into(), cx)
             .when(chosen, |this| this.bg(accent().opacity(0.25)))
@@ -543,7 +575,7 @@ impl QuillApp {
                     format!("reaction-strip-{ix}").into(),
                     &strip,
                     0,
-                    Some(ix),
+                    CellPicture::Strip(ix),
                     ids,
                     choice.clone(),
                     chosen,
@@ -575,7 +607,7 @@ impl QuillApp {
             .flex()
             .flex_col()
             .gap(px(2.))
-            .max_h(px(CELL * 7.))
+            .max_h(px(CELL * GRID_ROWS as f32))
             .track_scroll(&strip.scroll)
             .overflow_y_scroll();
         let mut cell_ix = 0usize;
@@ -601,6 +633,7 @@ impl QuillApp {
         let recent: Vec<ReactionChoice> = options.recent.clone();
         choices.retain(|choice| !recent.contains(choice));
         for chunk in recent.chunks(GRID_COLS).chain(choices.chunks(GRID_COLS)) {
+            let on_screen = grid_row_on_screen(&strip.scroll, child);
             let mut row = div().flex().gap(px(2.));
             for choice in chunk {
                 let chosen = message.chosen_reaction(choice);
@@ -608,7 +641,7 @@ impl QuillApp {
                     format!("reaction-grid-{cell_ix}").into(),
                     &strip,
                     child,
-                    None,
+                    CellPicture::Grid { on_screen },
                     ids,
                     choice.clone(),
                     chosen,

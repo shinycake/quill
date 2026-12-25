@@ -308,6 +308,13 @@ impl QuillApp {
             let selected = current == Some(ReactionChoice::Emoji(emoji.clone()));
             let glyph = emoji_presentation(&emoji);
             let pick = emoji.clone();
+            let text = super::emoji_sprites::glyph(&glyph, super::emoji_sprites::edge_for(px(20.)))
+                .unwrap_or_else(|| {
+                    super::reaction_picture::color_emoji(div())
+                        .child(glyph.clone())
+                        .into_any_element()
+                });
+            let picture = self.selector_reaction_picture(&emoji, 26., true, None, text, cx);
             strip = strip.child(
                 div()
                     .id(("quick-reaction", ix as u64))
@@ -325,13 +332,7 @@ impl QuillApp {
                         keys::Q_MISC_QUICK_REACTION,
                         &[("glyph", &glyph.to_string())],
                     ))
-                    .child(
-                        super::emoji_sprites::glyph(
-                            &glyph,
-                            super::emoji_sprites::edge_for(px(20.)),
-                        )
-                        .unwrap_or_else(|| glyph.clone().into_any_element()),
-                    )
+                    .child(picture)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.set_default_reaction(ReactionChoice::Emoji(pick.clone()), cx);
                     })),
@@ -547,7 +548,7 @@ impl QuillApp {
                     super::emoji_sprites::edge_for(px(size)),
                 ) {
                     Some(sprite) => sprite,
-                    None => div()
+                    None => super::reaction_picture::color_emoji(div())
                         .text_size(px(size))
                         .line_height(px(size + 4.))
                         .child(emoji_presentation(emoji))

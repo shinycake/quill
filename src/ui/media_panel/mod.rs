@@ -55,6 +55,9 @@ pub(super) enum StickerSource {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum PanelCell {
     Emoji(SharedString),
+    /// A standard reaction in a reaction selector, by TDLib's name for it:
+    /// it draws Telegram's picture.
+    Reaction(SharedString),
     /// A custom emoji from a pack (or recent custom emoji).
     Custom {
         source: StickerSource,
@@ -747,6 +750,10 @@ impl QuillApp {
                     let id = (ix * 16 + col) as u64;
                     line = line.child(match cell {
                         PanelCell::Emoji(emoji) => self.emoji_cell(id, emoji, cx),
+                        PanelCell::Reaction(name) => {
+                            let on_screen = self.pickers.media_panel.on_screen.contains(ix);
+                            self.reaction_emoji_cell(id, &name, on_screen, cx)
+                        }
                         PanelCell::Custom {
                             source,
                             ix: item_ix,

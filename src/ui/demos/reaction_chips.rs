@@ -6,6 +6,7 @@
 
 use crate::ui::app::QuillApp;
 use crate::ui::demo::{demo_file_json, demo_media_allowlist};
+use crate::ui::menu_states::MessageMenuState;
 use crate::ui::screenshot_demo::{DemoSpec, register_demos};
 use gpui_kit::*;
 use quill::state::{RequestPurpose, Session};
@@ -203,6 +204,52 @@ fn demo_add(session: &mut Session, add: &str) {
     }
 }
 
+/// See `QUILL_DEMO_REACTION_MENU` below.
+fn open_demo_reactions(
+    app: &mut QuillApp,
+    shown: &str,
+    window: &mut Window,
+    cx: &mut Context<QuillApp>,
+) {
+    let chat = quill::ids::ChatId(CHAT);
+    let message = quill::ids::MessageId(CHIPS_MESSAGE + 2);
+    let position = point(px(560.), px(330.));
+    match shown {
+        "panel" => {}
+        _ => app.open_message_menu(
+            MessageMenuState {
+                chat_id: chat,
+                message_id: message,
+                position,
+            },
+            window,
+            cx,
+        ),
+    }
+    if let Some(session) = app.demo_session.as_mut() {
+        super::reaction_fixtures::seed_reaction_options(session, chat, message);
+        if let Some(options) = session
+            .stickers
+            .message_reaction_options
+            .ready_mut(chat, message)
+        {
+            options.allow_custom_emoji = shown != "grid";
+            options
+                .top
+                .insert(1, quill::state::ReactionChoice::Emoji("✍".into()));
+        }
+    }
+    match shown {
+        "panel" => app.open_reaction_selector(chat, message, position, window, cx),
+        "grid" => app
+            .message_ui
+            .menu
+            .expand_reactions_animated(false, cx.background_executor().now()),
+        _ => {}
+    }
+    cx.notify();
+}
+
 impl QuillApp {
     /// `QUILL_DEMO_LAYOUT=floating`, `QUILL_DEMO_GLASS=on`,
     /// `QUILL_DEMO_DENSITY=compact`.
@@ -319,6 +366,13 @@ impl QuillApp {
         answer_emoji_reactions(session, &apply);
         answer_generic_animations(session, &apply);
         answer_star_effect(session, &apply);
+        // `QUILL_DEMO_REACTION_MENU=strip|panel|grid`: the message menu with
+        // its strip, the selector behind the strip's arrow, or the grid of a
+        // chat that allows only some reactions.
+        if let Ok(shown) = std::env::var("QUILL_DEMO_REACTION_MENU") {
+            open_demo_reactions(self, &shown, window, cx);
+            return;
+        }
         // `QUILL_DEMO_REACTION_BUTTON=1`: the messages' reactions are known,
         // so the button shows under the pointer. `=closed` and `=open` show
         // it on the counts with no pointer at hand.

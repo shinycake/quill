@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// `st::reactStripImage`, the side of a reaction's picture in the selector.
+const REACTION_PICTURE: f32 = 26.;
+
 impl QuillApp {
     pub(super) fn render_panel_header_row(
         &self,
@@ -65,8 +68,9 @@ impl QuillApp {
                 .is_none_or(|set| set.contains(&emoji.replace('\u{fe0f}', "")))
         };
         let to_cell = |choice: &ReactionChoice| match choice {
-            ReactionChoice::Emoji(emoji) => wanted(emoji)
-                .then(|| PanelCell::Emoji(crate::ui::reactions::emoji_presentation(emoji).into())),
+            ReactionChoice::Emoji(emoji) => {
+                wanted(emoji).then(|| PanelCell::Reaction(emoji.clone().into()))
+            }
             ReactionChoice::CustomEmoji(id) => {
                 let (ix, sticker) = session
                     .stickers
@@ -150,7 +154,7 @@ impl QuillApp {
                     .as_ref()
                     .is_none_or(|set| set.contains(&emoji.replace('\u{fe0f}', "")))
             })
-            .map(|emoji| PanelCell::Emoji(crate::ui::reactions::emoji_presentation(emoji).into()))
+            .map(|emoji| PanelCell::Reaction(emoji.clone().into()))
             .collect();
         if !cells.is_empty() {
             sections.push(PanelSection {
@@ -166,6 +170,59 @@ impl QuillApp {
         }
         push_custom_packs(&mut rows, &mut sections, session, matches.as_ref());
         (rows, sections)
+    }
+
+    /// One standard reaction of a selector: the emoji panel's cell, with
+    /// Telegram's picture in it.
+    pub(super) fn reaction_emoji_cell(
+        &self,
+        id: u64,
+        name: &str,
+        on_screen: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let shown: SharedString = crate::ui::reactions::emoji_presentation(name).into();
+        let edge = crate::ui::emoji_sprites::edge_for(px(26.));
+        let fallback = crate::ui::emoji_sprites::glyph(&shown, edge).unwrap_or_else(|| {
+            crate::ui::reaction_picture::color_emoji(div())
+                .child(shown.clone())
+                .into_any_element()
+        });
+        // Only a row on screen draws through the panel's animation layer.
+        let layer = self.panel_layer().filter(|_| on_screen);
+        let picture = self.selector_reaction_picture(
+            name,
+            REACTION_PICTURE,
+            on_screen,
+            layer.as_ref(),
+            fallback,
+            cx,
+        );
+        let pressed = crate::ui::history::PressedCell::default();
+        let probe = crate::ui::history::press_probe(&pressed);
+        let selector = shown.replace('\u{fe0f}', "");
+        let picked = shown.clone();
+        div()
+            .id(("panel-emoji", id))
+            .debug_selector(move || format!("panel-emoji-{selector}"))
+            .relative()
+            .size(px(EMOJI_CELL))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_md()
+            .cursor_pointer()
+            .text_size(px(26.))
+            .hover(|style| style.bg(cx.theme().accent))
+            .role(gpui_kit::Role::Button)
+            .aria_label(shown)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                let from = pressed.get().unwrap_or_else(|| window.mouse_position());
+                this.insert_panel_emoji(picked.clone(), from, window, cx)
+            }))
+            .child(probe)
+            .child(picture)
+            .into_any_element()
     }
 
     pub(super) fn has_recent_reactions(&self) -> bool {

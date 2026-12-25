@@ -684,6 +684,9 @@ mod reaction_outline_tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 mod reaction_photos_tests;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod reaction_picture_tests;
 mod reaction_stills;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]

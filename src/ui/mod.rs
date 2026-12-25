@@ -570,6 +570,7 @@ mod ptt_delay;
 mod pull_next_ui;
 mod quick_action_ui;
 mod quick_replies;
+mod reaction_picture;
 mod reaction_strip;
 mod reactions;
 mod recording;
