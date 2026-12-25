@@ -613,12 +613,7 @@ impl QuillApp {
     /// (`state::own_originals`), as Telegram Desktop plays it while it exists.
     pub(in crate::ui) fn playable_clip_path(&self, play_id: FileId) -> Option<PathBuf> {
         let roots = self.media_display_roots();
-        let path = self
-            .session()?
-            .media
-            .files
-            .get(&play_id.0)?
-            .usable_path()?;
+        let path = self.session()?.media.files.get(&play_id.0)?.usable_path()?;
         sandboxed_display_path(path, &roots)
     }
 }

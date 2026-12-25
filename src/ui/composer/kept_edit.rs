@@ -136,8 +136,7 @@ impl QuillApp {
             .session()
             .is_some_and(|session| session.edit_target_gone(&mode.edit));
         if gone {
-            if let EditStage::Sending { request, .. } | EditStage::Deleting { request } =
-                mode.stage
+            if let EditStage::Sending { request, .. } | EditStage::Deleting { request } = mode.stage
                 && let Some(session) = self.session_mut()
             {
                 session.acks.forget(request);

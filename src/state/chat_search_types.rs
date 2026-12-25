@@ -1,6 +1,6 @@
 //! In-chat search state: the bar's surface, its results and its pages.
-use crate::ids::TopicId;
 use super::*;
+use crate::ids::TopicId;
 
 /// In-chat search (tdesktop `searchInChat` / ComposeSearch): `searchChatMessages`.
 /// What survives closing the bar (the jump a hit starts, the quiet window of

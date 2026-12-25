@@ -6,8 +6,7 @@ use crate::locks::RwLockExt;
 use std::collections::HashSet;
 use std::sync::{LazyLock, RwLock};
 
-static ORIGINALS: LazyLock<RwLock<HashSet<String>>> =
-    LazyLock::new(|| RwLock::new(HashSet::new()));
+static ORIGINALS: LazyLock<RwLock<HashSet<String>>> = LazyLock::new(|| RwLock::new(HashSet::new()));
 
 /// Let [`super::sandboxed_display_path`] show `path`, the local copy TDLib
 /// reports for a file you sent (`state::own_originals` decides which).

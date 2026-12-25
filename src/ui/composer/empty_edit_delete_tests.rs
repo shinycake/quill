@@ -133,10 +133,9 @@ fn the_message_leaving_before_the_answer_ends_the_edit(cx: &mut gpui_kit::TestAp
     let mut chat = emptied(cx);
     chat.keys("enter");
     click(&mut chat, "ok");
-    chat.0.take(
-        json!({"@type": "updateDeleteMessages", "chat_id": ALICE,
-        "message_ids": [MESSAGE], "is_permanent": true, "from_cache": false}),
-    );
+    chat.0
+        .take(json!({"@type": "updateDeleteMessages", "chat_id": ALICE,
+        "message_ids": [MESSAGE], "is_permanent": true, "from_cache": false}));
     assert!(!editing(&mut chat));
     assert_eq!(chat.field(), "the draft");
     assert_ne!(note(&mut chat), "Edit cancelled");
@@ -155,7 +154,10 @@ fn a_failed_delete_keeps_the_message_and_the_edit_and_says_why(cx: &mut gpui_kit
     );
     assert!(editing(&mut chat));
     let failed = quill::lang::tr(quill::lang::keys::Q_CHAT_COULD_NOT_DELETE_MESSAGE);
-    assert!(note(&mut chat).starts_with(&format!("{failed}: ")), "with the reason");
+    assert!(
+        note(&mut chat).starts_with(&format!("{failed}: ")),
+        "with the reason"
+    );
     chat.keys("enter");
     assert!(box_open(&mut chat), "it can be tried again");
 }
@@ -293,7 +295,12 @@ fn an_emptied_scheduled_message_is_deleted_after_the_box(cx: &mut gpui_kit::Test
     answer(&mut chat, &deletes[0], json!({"@type": "ok"}));
     assert!(!editing(&mut chat));
     chat.0.app.read_with(&chat.0.vcx, |app, _| {
-        let rows = &app.session().expect("session").messages.scheduled_messages.rows;
+        let rows = &app
+            .session()
+            .expect("session")
+            .messages
+            .scheduled_messages
+            .rows;
         assert!(rows.is_empty(), "the row left the list");
     });
 }
@@ -400,7 +407,10 @@ fn a_chat_window_asks_in_its_own_window(cx: &mut gpui_kit::TestAppContext) {
     vcx.run_until_parked();
     vcx.simulate_keystrokes("enter");
     vcx.run_until_parked();
-    assert!(vcx.update(|window, cx| window.has_active_dialog(cx)), "its window");
+    assert!(
+        vcx.update(|window, cx| window.has_active_dialog(cx)),
+        "its window"
+    );
     assert!(!box_open(&mut chat), "not the main one");
     vcx.update(|window, cx| window.click("ok", cx));
     vcx.run_until_parked();

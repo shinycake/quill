@@ -95,7 +95,8 @@ fn document_message(id: i64, path: &str, size: u64, pending: bool) -> Value {
         }
     });
     if pending {
-        message["sending_state"] = json!({ "@type": "messageSendingStatePending", "sending_id": 0 });
+        message["sending_state"] =
+            json!({ "@type": "messageSendingStatePending", "sending_id": 0 });
     }
     message
 }
@@ -204,7 +205,10 @@ fn opening_a_sent_picture_whose_original_was_deleted_downloads_it(
         assert_eq!(viewer_path(app), None);
     });
     let disc = format!("picture-file-disc-{SENT}");
-    assert!(vcx.debug_bounds(disc.leak()).is_some(), "the card says so too");
+    assert!(
+        vcx.debug_bounds(disc.leak()).is_some(),
+        "the card says so too"
+    );
 }
 
 #[gpui_kit::test]

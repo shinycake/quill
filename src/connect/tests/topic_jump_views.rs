@@ -4,10 +4,10 @@
 //! missing message and a late answer.
 use super::super::*;
 use super::*;
+use crate::connect::ChatSearchQueryOutcome;
 use crate::diagnostics::{DiagnosticSink, MemorySink};
 use crate::ids::{ChatId, MessageId};
 use crate::platform::MemorySecretStore;
-use crate::connect::ChatSearchQueryOutcome;
 use crate::state::{ChatSearchJump, UnreadJumpKind};
 use crate::telegram::client::copy_and_parse;
 use serde_json::{Value, json};
@@ -824,7 +824,12 @@ fn a_search_names_the_thread_or_sublist_it_was_opened_in() {
             .map(|ask| ask["topic_id"].clone())
     };
     let rows = (500..510)
-        .map(|id| (id, json!({"@type": "messageTopicThread", "message_thread_id": 500})))
+        .map(|id| {
+            (
+                id,
+                json!({"@type": "messageTopicThread", "message_thread_id": 500}),
+            )
+        })
         .collect();
     let mut s = Server::supergroup(false, false, false, rows);
     s.open(None);
@@ -845,7 +850,8 @@ fn a_search_names_the_thread_or_sublist_it_was_opened_in() {
 
     let rows = (1..5)
         .map(|id| {
-            let topic = json!({"@type": "messageTopicSavedMessages", "saved_messages_topic_id": 77});
+            let topic =
+                json!({"@type": "messageTopicSavedMessages", "saved_messages_topic_id": 77});
             (id, topic)
         })
         .collect();

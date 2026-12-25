@@ -124,7 +124,9 @@ pub(super) enum EditStage {
     /// The text was deleted and the delete box confirmed: `request` deletes
     /// the message. `ok`, or the message leaving, ends the edit; an error
     /// returns it to `Editing`.
-    Deleting { request: quill::ids::RequestId },
+    Deleting {
+        request: quill::ids::RequestId,
+    },
 }
 
 /// What the field held when Save was pressed.

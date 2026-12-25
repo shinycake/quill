@@ -541,9 +541,7 @@ impl ChatUi {
         if let Some(mode) = self.edit_mode.as_mut()
             && matches!(
                 mode.stage,
-                EditStage::Sending { .. }
-                    | EditStage::Waiting { .. }
-                    | EditStage::Deleting { .. }
+                EditStage::Sending { .. } | EditStage::Waiting { .. } | EditStage::Deleting { .. }
             )
         {
             mode.stage = EditStage::Editing;

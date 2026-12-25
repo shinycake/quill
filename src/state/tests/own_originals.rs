@@ -38,7 +38,12 @@ impl Sent {
     }
 
     fn apply(&mut self, update: Value) {
-        apply_json(&mut self.session, &self.seq, &self.sink, &update.to_string());
+        apply_json(
+            &mut self.session,
+            &self.seq,
+            &self.sink,
+            &update.to_string(),
+        );
     }
 
     /// What every surface asks before it draws a file.
@@ -207,8 +212,10 @@ fn a_picture_you_put_into_your_edited_message_shows_from_its_original() {
         document("first.png", "image/png", file(24, &first)),
     ));
     let second = sent.write("second.png");
-    sent.apply(json!({ "@type": "updateMessageContent", "chat_id": 11, "message_id": 100,
-        "new_content": document("second.png", "image/png", file(25, &second)) }));
+    sent.apply(
+        json!({ "@type": "updateMessageContent", "chat_id": 11, "message_id": 100,
+        "new_content": document("second.png", "image/png", file(25, &second)) }),
+    );
     assert!(sent.shows(25));
 }
 
@@ -242,7 +249,10 @@ fn an_original_deleted_later_is_dropped_when_it_is_next_used() {
         user(ME),
         document("later.png", "image/png", file(33, &path)),
     ));
-    assert!(!sent.session.drop_missing_original(FileId(33)), "still there");
+    assert!(
+        !sent.session.drop_missing_original(FileId(33)),
+        "still there"
+    );
     std::fs::remove_file(&path).expect("delete");
     assert!(sent.session.drop_missing_original(FileId(33)));
     assert!(sent.session.should_download(FileId(33)));
@@ -273,7 +283,17 @@ fn tdlib_dropping_the_gone_copy_does_not_end_the_download_asked_for_it() {
     let cached = sent.dir.join("tdlib_files");
     std::fs::create_dir_all(&cached).expect("media folder");
     std::fs::write(cached.join("gone.png"), [7_u8; 24]).expect("download");
-    sent.apply(update(&cached.join("gone.png").to_string_lossy(), false, true));
+    sent.apply(update(
+        &cached.join("gone.png").to_string_lossy(),
+        false,
+        true,
+    ));
     assert!(sent.shows(34));
-    assert!(sent.session.media.downloads.recent(&sent.session.media.files).any(|id| id == 34));
+    assert!(
+        sent.session
+            .media
+            .downloads
+            .recent(&sent.session.media.files)
+            .any(|id| id == 34)
+    );
 }

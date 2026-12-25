@@ -65,9 +65,7 @@ fn search_from_the_header(cx: &mut TestAppContext, way: &str) {
     forum.open_topic(PHOTOS);
     match way {
         "button" => {
-            forum
-                .vcx
-                .update(|window, cx| window.click("chat-find", cx));
+            forum.vcx.update(|window, cx| window.click("chat-find", cx));
             forum.serve();
         }
         "shortcut" => {
@@ -88,7 +86,11 @@ fn search_from_the_header(cx: &mut TestAppContext, way: &str) {
     assert_stays(&mut forum, "typing");
     settle(&mut forum);
     assert_stays(&mut forum, "results arriving");
-    assert_eq!(searched(&mut forum), [in_photos()], "the request names the topic");
+    assert_eq!(
+        searched(&mut forum),
+        [in_photos()],
+        "the request names the topic"
+    );
     let hits = in_topic(&mut forum);
     assert!(!hits.ids.is_empty());
     assert!(hits.ids.iter().all(|id| *id < 2_000), "only this topic's");
@@ -102,9 +104,7 @@ fn search_from_the_header(cx: &mut TestAppContext, way: &str) {
     forum.update(|app, _, cx| app.chat_search_newer(cx));
     assert_stays(&mut forum, "back down");
     let second = in_topic(&mut forum).ids[1];
-    forum.update(|app, _, cx| {
-        app.jump_chat_search_message(quill::ids::MessageId(second), cx)
-    });
+    forum.update(|app, _, cx| app.jump_chat_search_message(quill::ids::MessageId(second), cx));
     assert_stays(&mut forum, "clicking a result");
     forum.update(|app, window, cx| app.close_chat_search_ui(window, cx));
     assert_stays(&mut forum, "closing the search");
@@ -182,7 +182,11 @@ fn results_from_the_topic_list_open_a_topic_only_on_click(cx: &mut TestAppContex
     assert_eq!(topic_open(&mut forum), None, "no topic opens by itself");
     let first = in_topic(&mut forum).ids[0];
     forum.update(|app, _, cx| app.jump_chat_search_message(quill::ids::MessageId(first), cx));
-    assert_eq!(topic_open(&mut forum), Some(TALK), "the clicked hit's topic");
+    assert_eq!(
+        topic_open(&mut forum),
+        Some(TALK),
+        "the clicked hit's topic"
+    );
 }
 
 /// A chat window with "Talk" open searches "Talk", whatever the main
