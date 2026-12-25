@@ -325,11 +325,8 @@ fn comments_resolving_during_a_recording_ask(cx: &mut TestAppContext) {
     let ask = forum
         .sent()
         .into_iter()
-        .rfind(|ask| ask["@type"] == "getMessageThread");
-    let Some(ask) = ask else {
-        // The server of this rig leaves the thread unanswered.
-        unreachable!("the thread is asked for");
-    };
+        .rfind(|ask| ask["@type"] == "getMessageThread")
+        .expect("the thread is asked for");
     record(&forum.app.clone(), &mut forum.vcx);
     forum.take(
         json!({"@type": "messageThreadInfo", "@extra": ask["@extra"].clone(),

@@ -2,7 +2,6 @@
 
 use super::helper_pipe::{HelperWriter, Line, read_bounded_line};
 use super::*;
-use crate::ui::recording_leave::MoveTo;
 use crate::ui::status_note::StatusNote;
 use quill::lang::{keys, tr, tr_with};
 

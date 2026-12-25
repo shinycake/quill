@@ -33,9 +33,7 @@ fn window_of(
             .open_windows()
             .find_map(|(shown, handle)| (shown == chat).then_some(handle))
     });
-    let Some(handle) = handle else {
-        unreachable!("the chat has its window");
-    };
+    let handle = handle.expect("the chat has its window");
     VisualTestContext::from_window(handle, vcx)
 }
 
