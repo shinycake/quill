@@ -155,6 +155,7 @@ mod sticker_creator;
 mod sticker_manager;
 mod sticker_tabs;
 mod sticker_trending;
+mod storage_cleanup;
 mod storage_refused;
 mod stories;
 mod story_fetch_retry;
