@@ -362,6 +362,42 @@ fn until_sentence(kind: SendKind, when: &str) -> String {
     }
 }
 
+impl Session {
+    /// The chat's kind takes polls at all (tdesktop
+    /// `PeerData::canCreatePolls`; schema `inputMessagePoll`): groups,
+    /// channels, bots and Saved Messages. Never a person, a secret chat or
+    /// a channel's direct messages.
+    pub fn chat_takes_polls(&self, chat: &ChatSummary) -> bool {
+        match chat.kind {
+            ChatKind::Private { user_id } => {
+                Some(user_id.0) == self.my_user_id || self.is_bot_user(user_id.0)
+            }
+            ChatKind::BasicGroup { .. } | ChatKind::Supergroup { .. } => {
+                self.direct_messages_role(chat.id).is_none()
+            }
+            ChatKind::Secret { .. } | ChatKind::Unknown => false,
+        }
+    }
+
+    /// The viewer's rights let them send a poll or checklist in `chat`; the
+    /// group's default rights do not bind its owner and admins.
+    pub fn may_send_polls(&self, chat: &ChatSummary) -> bool {
+        SendRights::for_chat(self, chat, crate::local_time::now_unix()).allows(SendKind::Polls)
+    }
+
+    /// Whether "Checklist" is offered in `chat`
+    /// (tdesktop `PeerData::canCreateTodoLists`).
+    pub fn chat_takes_checklists(&self, chat: &ChatSummary) -> bool {
+        chat.can_post()
+            && self.direct_messages_role(chat.id).is_none()
+            && crate::checklist::can_create_checklist(
+                chat,
+                self.my_is_premium(),
+                self.may_send_polls(chat),
+            )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

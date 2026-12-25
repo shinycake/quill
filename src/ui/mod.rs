@@ -253,6 +253,7 @@ mod archive_hint;
 mod archive_mute_suggestion;
 mod archive_row;
 mod attach_bots;
+mod attach_menu_tests;
 #[cfg(not(target_arch = "wasm32"))]
 mod audio;
 #[cfg(target_arch = "wasm32")]

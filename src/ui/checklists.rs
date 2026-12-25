@@ -17,8 +17,7 @@ use gpui_kit::component::input::{Textarea, TextareaState};
 use gpui_kit::component::*;
 use gpui_kit::*;
 use quill::checklist::{
-    CHECKLIST_TASKS_MAX, can_create_checklist, tasks_left, toggle_task_request,
-    validate_added_tasks,
+    CHECKLIST_TASKS_MAX, tasks_left, toggle_task_request, validate_added_tasks,
 };
 use quill::ids::{ChatId, MessageId, RequestId};
 use quill::lang::{keys, tr, tr_with};
@@ -54,9 +53,7 @@ impl QuillApp {
         session
             .open_chat_id()
             .and_then(|id| session.chats.get(&id.0))
-            .is_some_and(|chat| {
-                chat.can_post() && can_create_checklist(chat, session.my_is_premium())
-            })
+            .is_some_and(|chat| session.chat_takes_checklists(chat))
     }
 
     pub(super) fn open_checklist_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {

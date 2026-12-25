@@ -101,6 +101,13 @@ impl QuillApp {
         }
     }
 
+    /// Slow mode refuses the recording before it starts, not only its send
+    /// (tdesktop `VoiceRecordBar::startRefused`, `showSlowmodeError`).
+    fn refused_by_slow_mode(&mut self, cx: &mut Context<Self>) -> bool {
+        self.open_chat_id()
+            .is_some_and(|chat_id| self.slow_mode_blocked(chat_id, cx))
+    }
+
     pub(super) fn start_voice_recording(&mut self, cx: &mut Context<Self>) {
         if self.chat_ui.is_editing() || self.recording_busy() {
             return;
@@ -111,7 +118,7 @@ impl QuillApp {
         if self.sticker_panel_open() {
             self.close_sticker_panel(cx);
         }
-        if self.deny_send(SendKind::VoiceMessages, cx) {
+        if self.deny_send(SendKind::VoiceMessages, cx) || self.refused_by_slow_mode(cx) {
             return;
         }
         self.with_capture_access(false, Self::begin_voice_capture, cx);
@@ -147,7 +154,7 @@ impl QuillApp {
         if self.sticker_panel_open() {
             self.close_sticker_panel(cx);
         }
-        if self.deny_send(SendKind::VideoMessages, cx) {
+        if self.deny_send(SendKind::VideoMessages, cx) || self.refused_by_slow_mode(cx) {
             return;
         }
         let begin = if locked {

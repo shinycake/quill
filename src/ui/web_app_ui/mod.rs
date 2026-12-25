@@ -80,7 +80,13 @@ pub(super) enum PendingOpen {
         start_parameter: String,
     },
     /// `openWebApp` with an empty URL (attachment menu).
-    Attach { chat_id: ChatId, bot_id: i64 },
+    Attach {
+        chat_id: ChatId,
+        bot_id: i64,
+        /// The topic or thread the menu was pressed in, and its reply bar.
+        place: quill::connect::SendPlace,
+        reply: Option<quill::telegram::requests::SendReply>,
+    },
 }
 
 impl PendingOpen {
@@ -397,12 +403,30 @@ impl QuillApp {
         );
     }
 
+    /// Where a send to `chat_id` goes now.
+    fn send_place_of(&self, chat_id: ChatId) -> quill::connect::SendPlace {
+        self.live
+            .as_ref()
+            .map(|live| live.driver.send_place(chat_id))
+            .unwrap_or_default()
+    }
+
     /// An attachment menu bot from the paperclip menu, in the open chat.
     pub(super) fn open_attachment_menu_bot(&mut self, bot_id: i64, cx: &mut Context<Self>) {
         let Some(chat_id) = self.session().and_then(|session| session.open_chat_id()) else {
             return;
         };
-        self.start_web_app(PendingOpen::Attach { chat_id, bot_id }, cx);
+        let reply = self.send_reply_for(chat_id, cx);
+        let place = self.send_place_of(chat_id);
+        self.start_web_app(
+            PendingOpen::Attach {
+                chat_id,
+                bot_id,
+                place,
+                reply,
+            },
+            cx,
+        );
     }
 
     /// The attachment menu bots that can open in the current chat.
@@ -511,11 +535,14 @@ impl QuillApp {
                     .map(|live| live.driver.fetch_attachment_menu_bot(bot_id));
                 if let Some(Ok(request)) = sent {
                     let window = self.asking_window_or_last_press();
+                    let place = self.send_place_of(target);
                     self.mini_apps.flow.fetch_attach_bot(Awaited {
                         request,
                         then: PendingOpen::Attach {
                             chat_id: target,
                             bot_id,
+                            place,
+                            reply: None,
                         },
                         window,
                     });
@@ -631,11 +658,17 @@ impl QuillApp {
                 &theme,
                 window,
             ),
-            PendingOpen::Attach { chat_id, bot_id } => live.driver.open_web_app(
+            PendingOpen::Attach {
+                chat_id,
+                bot_id,
+                place,
+                reply,
+            } => live.driver.open_web_app_at(
                 *chat_id,
                 *bot_id,
                 "",
                 LaunchSource::AttachmentMenu,
+                (place, reply.as_ref()),
                 &theme,
                 window,
             ),

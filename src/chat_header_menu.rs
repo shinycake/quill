@@ -96,6 +96,7 @@ pub struct HeaderFacts<'a> {
 pub fn can_create_poll(facts: &HeaderFacts<'_>) -> bool {
     match facts.kind {
         ChatKind::Private { .. } => facts.is_self || facts.is_bot,
+        _ if facts.is_direct_messages => false,
         ChatKind::Secret { .. } | ChatKind::Unknown => false,
         ChatKind::BasicGroup { .. } | ChatKind::Supergroup { .. } => {
             facts.can_post && facts.polls_allowed
