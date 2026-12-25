@@ -46,7 +46,10 @@ impl<S: JsonSender> ConnectDriver<S> {
         }
         let formatted = text.into().trimmed();
         let caption = formatted.text.as_str();
-        if matches!(edit.kind, ComposerEditKind::Text) && caption.is_empty() {
+        if matches!(edit.kind, ComposerEditKind::Text)
+            && caption.is_empty()
+            && !edit.keeps_own_preview()
+        {
             return Err(ConnectSendError::InvalidRequest);
         }
         // MED4: caption-length gate for caption edits (same runtime
@@ -185,7 +188,8 @@ impl<S: JsonSender> ConnectDriver<S> {
                 // The message's own link, while the text still has it.
                 Some(edit.own_preview_url.as_str()).filter(|url| {
                     edit.link_preview.own_link
-                        && (formatted.text.contains(url)
+                        && (formatted.text.is_empty()
+                            || formatted.text.contains(url)
                             || formatted.entities.iter().any(|entity| {
                                 matches!(&entity.kind, crate::text::TextEntityKind::TextUrl { url: link } if link == url)
                             }))

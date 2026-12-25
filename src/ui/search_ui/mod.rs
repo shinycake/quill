@@ -598,7 +598,9 @@ impl QuillApp {
             return;
         }
         let fresh = !self.session().is_some_and(|s| {
-            s.search.chat_search.is_open() && s.search.chat_search.chat_id() == s.open_chat_id()
+            s.search.chat_search.is_open()
+                && s.search.chat_search.chat_id() == s.open_chat_id()
+                && !s.chat_search_left_its_topic()
         });
         let opened = if let Some(live) = self.live.as_mut() {
             match live.driver.open_chat_search() {
@@ -1032,3 +1034,7 @@ mod one_line_tests {
         assert_eq!(one_line_preview("🫠 Galaxy\nSamsung"), "🫠 Galaxy Samsung");
     }
 }
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod topic_search_tests;

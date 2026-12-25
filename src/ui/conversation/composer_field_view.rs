@@ -32,6 +32,9 @@ impl QuillApp {
                     .appearance(false)
                     .bordered(false)
                     .aria_label(tr(keys::SR_CHAT_COLUMN_MESSAGE))
+                    // The draft comes back over the field when an emptied
+                    // edit's delete lands: take nothing until then.
+                    .disabled(self.chat_ui.edit_deleting().is_some())
                     // Custom emoji drawn inline (codex:composer-input).
                     .token(self.composer_token_renderer(cx))
                     // codex:spellcheck-native: suggestions / Add to

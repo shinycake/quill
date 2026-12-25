@@ -377,6 +377,14 @@ impl QuillApp {
         local_media(session, content, &media_target(content)?)
     }
 
+    /// The original of the message's media, when you sent it and it is gone
+    /// by now, stops counting as on disk.
+    fn drop_missing_media(&mut self, chat_id: ChatId, message_id: MessageId) {
+        if let Some((file_id, _)) = self.menu_media_local(chat_id, message_id) {
+            self.drop_missing_original(file_id);
+        }
+    }
+
     /// "Save As...": pick a place, then copy the downloaded file there.
     pub(super) fn save_message_media_as(
         &mut self,
@@ -397,6 +405,7 @@ impl QuillApp {
                 ))
             });
         let Some(target) = target else { return };
+        self.drop_missing_media(chat_id, message_id);
         let local = if target.kind == MediaKind::Document {
             self.document_local_path_or_prune(target.file_id, cx)
                 .map(|path| (target.file_id, path))
@@ -462,6 +471,7 @@ impl QuillApp {
         if self.refuse_protected_copy(chat_id, cx) {
             return;
         }
+        self.drop_missing_media(chat_id, message_id);
         let Some((_, path)) = self.menu_media_local(chat_id, message_id) else {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_CHAT_DOWNLOAD_THE_PHOTO_FIRST_TO,

@@ -44,6 +44,7 @@ impl QuillApp {
         if let Some(live) = self.live.as_mut() {
             live.driver.clear_uncovered_unread_mark();
         }
+        self.close_search_of_left_topic(window, cx);
         // A jump whose message is in another topic or thread.
         self.jump_upkeep(cx);
         // The pinned list the view shows is asked for when it needs it.

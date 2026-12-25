@@ -833,6 +833,7 @@ mod mention_menu;
 pub(super) use command_menu::CommandMenu;
 mod copy_inline_text;
 pub(in crate::ui) mod edit_picture;
+mod empty_edit_delete;
 mod field_placeholder;
 mod scheduled_load;
 pub(in crate::ui) mod send_bot_command;
@@ -854,3 +855,6 @@ mod edit_format_tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 mod edit_picture_tests;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod empty_edit_delete_tests;

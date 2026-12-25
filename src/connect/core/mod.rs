@@ -936,7 +936,7 @@ impl<S: JsonSender> ConnectDriver<S> {
         self.open_attached_sticker_set()?;
         if chat_search_hits {
             // Unigram ChatSearchViewModel: first hit → LoadMessageSliceAsync.
-            self.jump_selected_chat_search_hit()?;
+            self.show_first_chat_search_hit()?;
         }
         pumped
     }
