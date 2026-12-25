@@ -286,9 +286,10 @@ impl QuillApp {
         self.ensure_notify_clock(cx);
     }
 
-    /// A display was connected, disconnected or resized: put the windows
-    /// back in place on the notification display (the next clock step
-    /// moves them) and show what waited for a display.
+    /// A display was connected, disconnected or resized, or the interface
+    /// scale changed: put the windows back in place on the notification
+    /// display (the next clock step moves them) and show what waited for a
+    /// display.
     pub(in crate::ui) fn custom_notify_displays_changed(&mut self, cx: &mut Context<Self>) {
         let windows = &self.delivery.windows;
         if windows.shown.is_empty()

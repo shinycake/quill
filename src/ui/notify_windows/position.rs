@@ -4,12 +4,14 @@
 //! Like `ui::window_control`, this works on the native handle from
 //! `raw-window-handle`.
 //!
-//! On macOS and X11 the target is in the coordinates GPUI opened the window
-//! with: points relative to the window's display on macOS, logical pixels
-//! of the virtual screen on X11. On Windows it is in device pixels
-//! (`custom::device_rect`).
+//! A window is zoomed by the interface scale, so the stack is laid out in
+//! its own points (`custom::scaled_bounds`), and its size is set with its
+//! position: a new interface scale does not resize an open window by itself.
+//! On macOS and X11 the target is in the display's logical pixels: points
+//! relative to the window's display on macOS, logical pixels of the X
+//! screen on X11. On Windows it is in device pixels (`custom::device_rect`).
 //! - macOS: `NSWindow setFrameTopLeftPoint:` (AppKit counts up from the
-//!   bottom of the screen).
+//!   bottom of the screen), after `setContentSize:` when the size differs.
 //! - Windows: `SetWindowPos` in device pixels, without activating.
 //! - X11: `ConfigureWindow` on a connection of our own, kept for the
 //!   process (a slide moves the window every frame).
@@ -36,31 +38,35 @@ pub(super) struct Spot {
 
 pub(super) use platform::{Target, opening_bounds, place, target};
 
-/// macOS, X11 and the rest: the window's top-left corner in the display's
-/// logical pixels.
+/// macOS, X11 and the rest: the window's frame in the display's logical
+/// pixels.
 #[cfg(not(target_os = "windows"))]
 mod logical {
     use super::*;
-    use quill::notify::custom::{self, WIDTH};
+    use crate::ui::interface_zoom::current_zoom;
+    use quill::notify::custom;
 
-    pub(in super::super) type Target = Point<Pixels>;
-
-    fn origin(spot: Spot) -> (f32, f32) {
-        custom::window_origin(spot.area, spot.corner, spot.shift, spot.height)
-    }
+    pub(in super::super) type Target = Bounds<Pixels>;
 
     /// The bounds a new window opens with.
     pub(in super::super) fn opening_bounds(spot: Spot) -> Bounds<Pixels> {
-        let (x, y) = origin(spot);
+        let at = custom::scaled_bounds(
+            spot.area,
+            current_zoom(),
+            spot.corner,
+            spot.shift,
+            spot.height,
+        );
         Bounds {
-            origin: point(px(x), px(y)),
-            size: size(px(WIDTH), px(spot.height)),
+            origin: point(px(at.x), px(at.y)),
+            size: size(px(at.width), px(at.height)),
         }
     }
 
     pub(in super::super) fn target(spot: Spot) -> Option<Target> {
-        let (x, y) = origin(spot);
-        Some(point(px(x.round()), px(y.round())))
+        let mut bounds = opening_bounds(spot);
+        bounds.origin = bounds.origin.map(|v| px(v.as_f32().round()));
+        Some(bounds)
     }
 }
 
@@ -68,12 +74,12 @@ mod logical {
 mod platform {
     pub(in super::super) use super::logical::{Target, opening_bounds, target};
     use super::*;
-    use objc2_app_kit::NSView;
-    use objc2_foundation::NSPoint;
+    use objc2_app_kit::{NSView, NSWindow};
+    use objc2_foundation::{NSPoint, NSSize};
 
-    /// Move the window's top-left corner to `origin`. Returns whether
-    /// the backend could.
-    pub(in super::super) fn place(window: &Window, _cx: &App, origin: Target) -> bool {
+    /// Move the window's top-left corner and give it its size. Returns
+    /// whether the backend could.
+    pub(in super::super) fn place(window: &Window, cx: &App, target: Target) -> bool {
         let Ok(handle) = HasWindowHandle::window_handle(window) else {
             return false;
         };
@@ -86,6 +92,29 @@ mod platform {
         let Some(native) = view.window() else {
             return false;
         };
+        let current = window.bounds().size;
+        let differs = |a: Pixels, b: Pixels| (a.as_f32() - b.as_f32()).abs() > 0.5;
+        if !differs(current.width, target.size.width)
+            && !differs(current.height, target.size.height)
+        {
+            return move_top_left(&native, target.origin);
+        }
+        // Resizing calls GPUI back, so it runs after this update, and the
+        // move after it: AppKit anchors a resize at the bottom-left.
+        let size = NSSize {
+            width: f64::from(target.size.width.as_f32()),
+            height: f64::from(target.size.height.as_f32()),
+        };
+        cx.foreground_executor()
+            .spawn(async move {
+                native.setContentSize(size);
+                move_top_left(&native, target.origin);
+            })
+            .detach();
+        true
+    }
+
+    fn move_top_left(native: &NSWindow, origin: Point<Pixels>) -> bool {
         let Some(screen) = native.screen() else {
             return false;
         };
@@ -241,7 +270,7 @@ mod platform {
             .as_ref()
     }
 
-    pub(in super::super) fn place(window: &Window, _cx: &App, origin: Target) -> bool {
+    pub(in super::super) fn place(window: &Window, _cx: &App, target: Target) -> bool {
         let x_window = match HasWindowHandle::window_handle(window).map(|h| h.as_raw()) {
             Ok(RawWindowHandle::Xcb(handle)) => handle.window.get(),
             Ok(RawWindowHandle::Xlib(handle)) => match u32::try_from(handle.window) {
@@ -254,10 +283,15 @@ mod platform {
             return false;
         };
         let conn = quill::locks::lock_or_recover(conn);
-        let scale = window.scale_factor();
+        // The display's scale: the window's also carries the interface
+        // scale, which the target already counts.
+        let scale = window.scale_factor() / crate::ui::interface_zoom::current_zoom();
+        let device = |value: Pixels| (value.as_f32() * scale).round();
         let aux = ConfigureWindowAux::new()
-            .x((origin.x.as_f32() * scale).round() as i32)
-            .y((origin.y.as_f32() * scale).round() as i32);
+            .x(device(target.origin.x) as i32)
+            .y(device(target.origin.y) as i32)
+            .width(device(target.size.width).max(1.0) as u32)
+            .height(device(target.size.height).max(1.0) as u32);
         let sent = conn.configure_window(x_window, &aux).is_ok();
         sent && conn.flush().is_ok()
     }

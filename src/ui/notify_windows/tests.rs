@@ -530,3 +530,56 @@ fn the_step_that_closes_the_last_popups_keeps_the_clock_for_hide_all(cx: &mut Te
         assert!(matches!(app.delivery.windows.clock, super::Clock::Stopped));
     });
 }
+
+/// Issue #1734, the interface scale changed while windows are up: a corner
+/// sample alone leaves the clock stopped, and it still moves and resizes.
+#[gpui_kit::test]
+fn a_new_interface_scale_places_the_windows_at_once(cx: &mut TestAppContext) {
+    use std::time::Duration;
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    let frame = Duration::from_millis(16);
+    let settle = |vcx: &mut VisualTestContext| {
+        for _ in 0..60 {
+            vcx.executor().advance_clock(frame);
+            vcx.run_until_parked();
+        }
+    };
+    app.update(vcx, |app, cx| {
+        app.notify_corner_preview(Some(quill::notify::custom::ScreenCorner::BottomRight), cx);
+    });
+    settle(vcx);
+    let screen = vcx.update(|_, cx| cx.primary_display().map(|d| d.visible_bounds()));
+    let Some(screen) = screen else {
+        panic!("the test platform has a display");
+    };
+    let placed = |vcx: &mut VisualTestContext| {
+        app.read_with(vcx, |app, _| {
+            assert!(matches!(app.delivery.windows.clock, super::Clock::Stopped));
+            let samples = app.delivery.windows.samples.iter();
+            samples.map(|(_, p)| p.placed).collect::<Vec<_>>()
+        })
+    };
+    // The newest window of the stack, 6 and 7 points from the corner.
+    let expected = |zoom: f32| {
+        Some(gpui_kit::Bounds {
+            origin: gpui_kit::point(
+                px((screen.right().as_f32() - 326. * zoom).round()),
+                px((screen.bottom().as_f32() - 87. * zoom).round()),
+            ),
+            size: size(px(320. * zoom), px(80. * zoom)),
+        })
+    };
+    assert_eq!(placed(vcx).first(), Some(&expected(1.)));
+
+    for pct in [150, 75] {
+        app.update(vcx, |app, cx| {
+            app.appearance.interface_scale_pct = pct;
+            app.apply_appearance(cx);
+        });
+        settle(vcx);
+        let zoom = f32::from(pct) / 100.;
+        assert_eq!(placed(vcx).first(), Some(&expected(zoom)), "at {pct}%");
+    }
+    crate::ui::interface_zoom::set_initial_zoom(1.);
+}
