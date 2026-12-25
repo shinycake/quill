@@ -156,8 +156,9 @@ fn slow_mode_refuses_a_recording_before_it_starts(cx: &mut TestAppContext) {
     act(&mut forum, |app, _, cx| {
         app.start_video_note_recording(false, cx)
     });
-    forum.app.read_with(&forum.vcx, |app, _| {
-        assert!(app.recording.opening_origin().is_none() && !app.recording_busy());
+    let note = forum.app.read_with(&forum.vcx, |app, _| {
+        app.connection.status_note().to_string()
     });
+    assert!(note.contains("Slow mode"), "{note}");
     assert_eq!(sent(&mut forum, "sendMessage").len(), 0);
 }

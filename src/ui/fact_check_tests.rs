@@ -45,5 +45,5 @@ fn an_edited_fact_check_keeps_its_formatting_and_says_a_refusal(cx: &mut TestApp
     let noted = rig
         .app
         .read_with(&rig.vcx, |app, _| app.connection.status_note().to_string());
-    assert!(noted.contains("fact check"), "{noted}");
+    assert!(noted.contains("Could not save the fact check"), "{noted}");
 }
