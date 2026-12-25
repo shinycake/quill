@@ -905,6 +905,7 @@ fn a_date_picked_in_a_thread_stays_in_the_thread() {
 fn a_sublists_calendar_and_date_are_its_own() {
     let topic = json!({"@type": "messageTopicSavedMessages", "saved_messages_topic_id": 77});
     let rows: Vec<Row> = (1_000..1_100)
+        .chain(4_000..4_100)
         .map(|id| (id, topic.clone()))
         .chain((3_000..3_100).map(|id| (id, Value::Null)))
         .collect();
@@ -935,10 +936,13 @@ fn a_sublists_calendar_and_date_are_its_own() {
     s.driver.close_history_calendar();
     s.served = s.recorder.snapshot().len();
     s.driver
-        .jump_to_message_with(MessageId(3_001), crate::state::DateJumpMode::Next)
+        .jump_to_message_with(MessageId(3_050), crate::state::DateJumpMode::Next)
         .unwrap();
     s.serve();
     assert!(s.driver.session.threads.saved.sublist.is_some(), "stays");
+    // The message found is of another topic: the sublist's next one.
+    let jump = s.driver.session.search.chat_search.jump;
+    assert!(jump.is_ready_at(MessageId(4_000)), "{jump:?}");
 }
 
 /// Types `query` in the open search and lets its quiet window end.
