@@ -1,7 +1,7 @@
 use super::{
-    DELTA_X, DELTA_Y, NativeService, NotifyPlatform, NotifyQueue, Rect, ScreenCorner, WIDTH,
-    clamp_count, display_checksum, display_label, ease_in_circ, hide_all_wanted, native_support,
-    native_switch_shown, stack_shifts, use_custom, window_origin,
+    DELTA_X, DELTA_Y, DeviceRect, MIN_HEIGHT, NativeService, NotifyPlatform, NotifyQueue, Rect,
+    ScreenCorner, WIDTH, clamp_count, device_rect, display_checksum, display_label, ease_in_circ,
+    hide_all_wanted, native_support, native_switch_shown, stack_shifts, use_custom, window_origin,
 };
 
 const SCREEN: Rect = Rect {
@@ -122,4 +122,32 @@ fn helpers() {
     assert_ne!(display_checksum(""), 0);
     assert_ne!(display_checksum("a"), display_checksum("b"));
     assert_eq!(display_label(1920.0, 1080.0), "Display (1920\u{00D7}1080)");
+}
+
+/// Issue #1734: a 3840×2160 monitor at 200% with the taskbar at the bottom,
+/// and the interface scale at 110%.
+const REPORTED: Rect = Rect {
+    x: 0.0,
+    y: 0.0,
+    width: 3840.0,
+    height: 2064.0,
+};
+
+fn assert_inside(work: Rect, rect: DeviceRect, case: &str) {
+    let inside = rect.x as f32 >= work.x
+        && rect.y as f32 >= work.y
+        && (rect.x + rect.width) as f32 <= work.x + work.width
+        && (rect.y + rect.height) as f32 <= work.y + work.height;
+    assert!(inside, "{case}: {rect:?} is outside {work:?}");
+}
+
+#[test]
+fn the_reported_stacks_stay_on_the_screen() {
+    let (shifts, _) = stack_shifts(&[MIN_HEIGHT; 5]);
+    for corner in ScreenCorner::ALL {
+        for &shift in &shifts {
+            let rect = device_rect(REPORTED, 2.0, 1.1, corner, shift, MIN_HEIGHT);
+            assert_inside(REPORTED, rect, &format!("{corner:?} at {shift}"));
+        }
+    }
 }

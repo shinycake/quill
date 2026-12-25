@@ -186,6 +186,43 @@ pub fn window_origin(display: Rect, corner: ScreenCorner, shift: f32, height: f3
     }
 }
 
+/// A window rectangle in device pixels, the unit of Win32's screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DeviceRect {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+/// Where Windows puts a notification window. `work` is the monitor's usable
+/// area in device pixels, `display_scale` the monitor's scale and `zoom`
+/// the interface scale.
+pub fn device_rect(
+    work: Rect,
+    display_scale: f32,
+    zoom: f32,
+    corner: ScreenCorner,
+    shift: f32,
+    height: f32,
+) -> DeviceRect {
+    let area = Rect {
+        x: work.x / display_scale,
+        y: work.y / display_scale,
+        width: work.width / display_scale,
+        height: work.height / display_scale,
+    };
+    let (x, y) = window_origin(area, corner, shift, height);
+    let scale = display_scale * zoom;
+    let device = |value: f32| (value * scale).round() as i32;
+    DeviceRect {
+        x: device(x.round()),
+        y: device(y.round()),
+        width: device(WIDTH),
+        height: device(height),
+    }
+}
+
 /// tdesktop `Manager::moveWidgets`: each live notification's shift, newest
 /// nearest the corner, and the "Hide all" button's after the oldest.
 /// `heights` are in display order, oldest first.
