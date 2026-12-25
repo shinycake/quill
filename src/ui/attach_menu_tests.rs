@@ -6,6 +6,7 @@
 use super::forum_rig_tests::{act, sent, slow_club};
 use super::task_rig_tests::*;
 use crate::ui::app::QuillApp;
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 use quill::ids::ChatId;
 use serde_json::json;
@@ -161,4 +162,41 @@ fn slow_mode_refuses_a_recording_before_it_starts(cx: &mut TestAppContext) {
     });
     assert!(note.contains("Slow mode"), "{note}");
     assert_eq!(sent(&mut forum, "sendMessage").len(), 0);
+}
+
+/// Enter goes on to the next field, not a new line in the question.
+#[gpui_kit::test]
+fn enter_in_the_poll_box_goes_to_the_next_field(cx: &mut TestAppContext) {
+    let mut rig = Live::new(cx);
+    assert!(open_poll(&mut rig, BOT_CHAT));
+    let app = rig.app.clone();
+    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+        if let Some(dialog) = app.chat_ui.poll_dialog.as_ref() {
+            dialog
+                .question_input
+                .clone()
+                .update(cx, |input, cx| input.focus(window, cx));
+        }
+    });
+    frames(&mut rig.vcx);
+    rig.vcx.simulate_input("Lunch?");
+    rig.vcx.update(|window, cx| window.press("enter", cx));
+    frames(&mut rig.vcx);
+    rig.vcx.simulate_input("team");
+    frames(&mut rig.vcx);
+    let (question, description) = app.read_with(&rig.vcx, |app, cx| {
+        app.chat_ui
+            .poll_dialog
+            .as_ref()
+            .map_or_else(Default::default, |dialog| {
+                (
+                    dialog.question_input.read(cx).value().to_string(),
+                    dialog.description_input.read(cx).value().to_string(),
+                )
+            })
+    });
+    assert_eq!(
+        (question.as_str(), description.as_str()),
+        ("Lunch?", "team")
+    );
 }

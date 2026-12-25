@@ -13,6 +13,7 @@ use super::*;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::component::button::*;
 use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::input::Enter;
 use gpui_kit::component::input::{Textarea, TextareaState};
 use gpui_kit::component::*;
 use gpui_kit::*;
@@ -498,7 +499,16 @@ impl QuillApp {
                 .unwrap_or(CHECKLIST_TASKS_MAX),
             ChecklistMode::Create | ChecklistMode::Edit { .. } => CHECKLIST_TASKS_MAX,
         };
-        let mut panel = div().id("checklist-dialog").flex().flex_col().gap_2();
+        let mut panel = div()
+            .id("checklist-dialog")
+            .capture_action(cx.listener(|this, action: &Enter, window, cx| {
+                if !action.shift && !action.secondary && this.enter_to_next_field(window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .flex()
+            .flex_col()
+            .gap_2();
         if !adding {
             panel = panel.child(
                 Textarea::new(&dialog.title_input)
