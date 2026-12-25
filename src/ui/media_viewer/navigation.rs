@@ -672,3 +672,8 @@ mod topic_action_tests;
 #[cfg(feature = "demo-capture")]
 #[path = "full_photo_tests.rs"]
 mod full_photo_tests;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "own_original_tests.rs"]
+mod own_original_tests;
