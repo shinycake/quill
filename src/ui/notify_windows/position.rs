@@ -74,7 +74,7 @@ mod logical {
 mod platform {
     pub(in super::super) use super::logical::{Target, opening_bounds, target};
     use super::*;
-    use objc2_app_kit::{NSView, NSWindow};
+    use objc2_app_kit::NSView;
     use objc2_foundation::{NSPoint, NSSize};
 
     /// Move the window's top-left corner and give it its size. Returns
@@ -92,12 +92,23 @@ mod platform {
         let Some(native) = view.window() else {
             return false;
         };
+        // The screen before the resize: a much bigger window can reach
+        // into the display beside it, which would then count as its own.
+        let Some(screen) = native.screen() else {
+            return false;
+        };
+        let frame = screen.frame();
+        let top_left = NSPoint::new(
+            frame.origin.x + f64::from(target.origin.x.as_f32()),
+            frame.origin.y + frame.size.height - f64::from(target.origin.y.as_f32()),
+        );
         let current = window.bounds().size;
         let differs = |a: Pixels, b: Pixels| (a.as_f32() - b.as_f32()).abs() > 0.5;
         if !differs(current.width, target.size.width)
             && !differs(current.height, target.size.height)
         {
-            return move_top_left(&native, target.origin);
+            native.setFrameTopLeftPoint(top_left);
+            return true;
         }
         // Resizing calls GPUI back, so it runs after this update, and the
         // move after it: AppKit anchors a resize at the bottom-left.
@@ -108,22 +119,9 @@ mod platform {
         cx.foreground_executor()
             .spawn(async move {
                 native.setContentSize(size);
-                move_top_left(&native, target.origin);
+                native.setFrameTopLeftPoint(top_left);
             })
             .detach();
-        true
-    }
-
-    fn move_top_left(native: &NSWindow, origin: Point<Pixels>) -> bool {
-        let Some(screen) = native.screen() else {
-            return false;
-        };
-        let frame = screen.frame();
-        let point = NSPoint::new(
-            frame.origin.x + f64::from(origin.x.as_f32()),
-            frame.origin.y + frame.size.height - f64::from(origin.y.as_f32()),
-        );
-        native.setFrameTopLeftPoint(point);
         true
     }
 }
@@ -145,13 +143,17 @@ mod platform {
     /// device pixels.
     #[derive(Debug, Clone, Copy, PartialEq)]
     pub(in super::super) struct Target {
-        content: DeviceRect,
-        work: Rect,
+        pub(in super::super) content: DeviceRect,
+        pub(in super::super) work: Rect,
     }
 
     /// The display's own scale: a window that is still on another monitor,
     /// or has not heard of a new scale yet, reports a different one.
     fn display_scale(display_id: DisplayId) -> Option<f32> {
+        // The test platform's display is no monitor.
+        if cfg!(test) {
+            return Some(1.0);
+        }
         let monitor = u64::from(display_id) as usize as HMONITOR;
         let (mut x, mut y) = (0, 0);
         // SAFETY: the out-pointers are live locals; a monitor that is gone

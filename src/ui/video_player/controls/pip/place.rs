@@ -19,6 +19,7 @@
 //! so frames are set from a task of their own, after the event or draw
 //! that asked for them returned (GPUI's own `resize` does the same).
 
+use crate::ui::interface_zoom::current_zoom;
 use crate::ui::window_control;
 use gpui_kit::*;
 use quill::media_viewer::pip::panel::{PipPoint, PipRect};
@@ -66,6 +67,10 @@ pub(super) fn is_wayland(window: &Window) -> bool {
 
 /// The window's frame, in GPUI's screen coordinates.
 pub(super) fn frame(window: &Window) -> PipRect {
+    #[cfg(test)]
+    if let Some(frame) = tests::system_frame() {
+        return frame;
+    }
     platform::frame(window).unwrap_or_else(|| to_rect(window.bounds()))
 }
 
@@ -73,7 +78,8 @@ pub(super) fn frame(window: &Window) -> PipRect {
 pub(super) fn cursor(window: &Window) -> PipPoint {
     platform::cursor(window).unwrap_or_else(|| {
         let bounds = window.bounds();
-        let at = window.mouse_position();
+        // In the window's zoomed points; the origin is on the screen.
+        let at = window.mouse_position().map(|v| v * current_zoom());
         to_rect(Bounds::new(bounds.origin + at, Size::default())).origin()
     })
 }
@@ -230,7 +236,6 @@ mod platform {
     //! window's own border widths, read from `GetWindowInfo` (GPUI's
     //! `calculate_window_rect` adds its stored offsets the same way).
     use super::*;
-    use crate::ui::interface_zoom::current_zoom;
     use windows_sys::Win32::Foundation::{HWND, RECT};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GWL_EXSTYLE, GetWindowInfo, GetWindowLongPtrW, HWND_TOPMOST, IsWindowVisible, SW_HIDE,
@@ -375,7 +380,6 @@ mod platform {
 #[cfg(target_os = "linux")]
 mod platform {
     use super::*;
-    use crate::ui::interface_zoom::current_zoom;
     use std::sync::{Mutex, OnceLock};
     use x11rb::connection::Connection;
     use x11rb::protocol::xproto::{ConfigureWindowAux, ConnectionExt as _};
@@ -509,6 +513,22 @@ pub(crate) mod tests {
         static FRAMES: RefCell<Vec<PipRect>> = const { RefCell::new(Vec::new()) };
     }
 
+    thread_local! {
+        /// The frame a window system would report, for a test that stands
+        /// in for a zoomed window (its own bounds are then the viewport).
+        static SYSTEM_FRAME: std::cell::Cell<Option<PipRect>> =
+            const { std::cell::Cell::new(None) };
+    }
+
+    #[cfg_attr(not(feature = "demo-capture"), allow(dead_code))]
+    pub(crate) fn set_system_frame(frame: Option<PipRect>) {
+        SYSTEM_FRAME.set(frame);
+    }
+
+    pub(super) fn system_frame() -> Option<PipRect> {
+        SYSTEM_FRAME.get()
+    }
+
     pub(super) fn record(frame: PipRect) {
         FRAMES.with(|frames| frames.borrow_mut().push(frame));
     }
@@ -520,14 +540,15 @@ pub(crate) mod tests {
     }
 }
 
-#[cfg(all(test, not(target_os = "macos")))]
+#[cfg(test)]
 mod scale_tests {
-    use super::screen_scale;
-
     /// A window flush with the right edge of a 1920-pixel-wide screen at
     /// 200%, with the interface scale at 110%: its own scale is 2.2.
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn a_frame_on_the_screen_edge_stays_there_at_another_interface_scale() {
+        use super::screen_scale;
+
         let (right_edge, window_scale, zoom) = (1920.0_f32, 2.2_f32, 1.1_f32);
         let device = |scale: f32| (right_edge * scale).round();
         assert_eq!(device(screen_scale(window_scale, zoom)), 3840.0);

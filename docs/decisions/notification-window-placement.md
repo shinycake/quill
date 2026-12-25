@@ -24,16 +24,30 @@ multiply, and did not count the zoomed window size.
 
 Windows works in device pixels (`device_rect`), with the monitor's scale
 from `GetDpiForMonitor`, not from the window, which may still be on another
-monitor or not yet know a new scale. `frame_rect` adds the invisible borders
-Windows keeps around a window. The move runs after the current update, so
-GPUI hears the resize and scale changes it causes, and is made twice,
-because `WM_DPICHANGED` moves a window that arrives on a monitor with
-another scale.
+monitor or not yet know a new scale. Windows keeps invisible borders around
+a window; `frame_rect` adds them. Only the visible part is kept inside the
+usable area, so the visible gap to either side of the screen is Telegram
+Desktop's 6 points times the scale. Before, the visible part was shifted
+right by the border's width. The move runs after the current update, so GPUI
+hears the resize and scale changes it causes, and is made twice, because
+`WM_DPICHANGED` moves a window that arrives on a monitor with another scale.
 
-macOS sets `setContentSize:` before `setFrameTopLeftPoint:` when the size
-differs. X11 converts with the window's scale divided by the interface
-scale. The video Picture-in-Picture window does the same
-(`pip::place::screen_scale`); on macOS it works in points and was right.
+macOS reads the window's screen before `setContentSize:`, then calls
+`setFrameTopLeftPoint:`. X11 converts with the window's scale divided by the
+interface scale.
+
+## Video Picture-in-Picture
+
+Its arithmetic is in the display's logical pixels, and the same interface
+scale crept in at four places, on macOS too:
+
+- Windows and X11 divided the window's frame, pointer and moves by the
+  zoomed window scale (`pip::place::screen_scale`).
+- The pointer position used on Windows and macOS added zoomed points to an
+  origin on the screen.
+- The resize edges compared a zoomed pointer with a frame on the screen.
+- A size asked of GPUI (`resize`, `window_min_size`) is multiplied by the
+  interface scale, so it is divided by it first.
 
 X11's usable area is the whole X screen, as GPUI reports it: panels are not
 subtracted.
