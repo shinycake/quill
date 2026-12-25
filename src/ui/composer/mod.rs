@@ -833,6 +833,7 @@ mod mention_menu;
 pub(super) use command_menu::CommandMenu;
 mod copy_inline_text;
 pub(in crate::ui) mod edit_picture;
+mod empty_edit_delete;
 mod field_placeholder;
 mod scheduled_load;
 pub(in crate::ui) mod send_bot_command;

@@ -7,7 +7,7 @@ use super::edit_format_tests::{ALICE, Chat, formatted};
 use crate::ui::topic_jump_tests::{FORUM, TALK};
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::test::TestWindowExt as _;
-use quill::composer::ComposerEdit;
+use quill::composer::{ComposerEdit, SendKeyMode};
 use quill::ids::{ChatId, MessageId};
 use serde_json::{Value, json};
 
@@ -82,6 +82,13 @@ fn answer(chat: &mut Chat, request: &Value, mut answer: Value) {
 fn every_way_to_save_an_emptied_text_asks_to_delete(cx: &mut gpui_kit::TestAppContext) {
     let mut chat = emptied(cx);
     for way in ["enter", "secondary-enter", "button"] {
+        // Ctrl/Cmd+Enter saves where that is the send key.
+        let mode = if way == "secondary-enter" {
+            SendKeyMode::CtrlEnter
+        } else {
+            SendKeyMode::Enter
+        };
+        chat.act(move |app, _, _| app.chat_prefs.send_key_mode = mode);
         match way {
             "button" => save_button(&mut chat),
             keys => chat.keys(keys),
@@ -147,7 +154,8 @@ fn a_failed_delete_keeps_the_message_and_the_edit_and_says_why(cx: &mut gpui_kit
         json!({"@type": "error", "code": 400, "message": "MESSAGE_DELETE_FORBIDDEN"}),
     );
     assert!(editing(&mut chat));
-    assert!(note(&mut chat).contains("MESSAGE_DELETE_FORBIDDEN"), "{}", note(&mut chat));
+    let failed = quill::lang::tr(quill::lang::keys::Q_CHAT_COULD_NOT_DELETE_MESSAGE);
+    assert!(note(&mut chat).starts_with(&format!("{failed}: ")), "with the reason");
     chat.keys("enter");
     assert!(box_open(&mut chat), "it can be tried again");
 }

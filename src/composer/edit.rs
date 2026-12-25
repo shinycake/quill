@@ -320,6 +320,14 @@ impl LinkPreviewChoice {
 }
 
 impl ComposerEdit {
+    /// The message's link preview was set by hand and is still on: it
+    /// stands without any text (tdesktop `webPageDraft.manual`).
+    pub fn keeps_own_preview(&self) -> bool {
+        self.link_preview.own_link
+            && !self.link_preview.disabled
+            && !self.own_preview_url.is_empty()
+    }
+
     /// B5: mark the edited message as part of an album.
     pub fn in_album(mut self, in_album: bool) -> Self {
         self.media_edit.in_album = in_album;
