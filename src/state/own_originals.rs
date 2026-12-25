@@ -44,6 +44,8 @@ impl OriginalFile {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stamp {
     path: String,
+    /// The file the path leads to.
+    target: PathBuf,
     len: u64,
     modified: Option<std::time::SystemTime>,
 }
@@ -51,14 +53,18 @@ pub struct Stamp {
 impl Stamp {
     /// `path` now, or `None` when no file is there.
     fn of(path: &str) -> Option<Self> {
-        let (len, modified) = if cfg!(target_arch = "wasm32") {
-            (0, None)
+        let (target, len, modified) = if cfg!(target_arch = "wasm32") {
+            (PathBuf::from(path), 0, None)
         } else {
-            let meta = std::fs::metadata(path).ok().filter(|meta| meta.is_file())?;
-            (meta.len(), meta.modified().ok())
+            let target = std::fs::canonicalize(path).ok()?;
+            let meta = std::fs::metadata(&target)
+                .ok()
+                .filter(|meta| meta.is_file())?;
+            (target, meta.len(), meta.modified().ok())
         };
         Some(Self {
             path: path.to_owned(),
+            target,
             len,
             modified,
         })
@@ -118,16 +124,17 @@ impl Session {
             *state = OriginalFile::Unseen;
             return false;
         }
-        crate::local_path::allow_own_original(path);
         let seen = state.stamp().filter(|seen| seen.path == path).cloned();
         match Stamp::of(path) {
             Some(now) if seen.as_ref().is_none_or(|seen| *seen == now) => {
+                crate::local_path::allow_own_original(path, &now.target);
                 *state = OriginalFile::Seen(now);
                 false
             }
             // Being sent: TDLib answers for the file it reads.
             _ if file.local.is_uploading() => false,
             _ => {
+                crate::local_path::forget_own_original(path);
                 *state = OriginalFile::Gone(seen);
                 forget_copy(file);
                 true

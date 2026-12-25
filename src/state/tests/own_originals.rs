@@ -405,3 +405,64 @@ fn a_message_that_arrives_before_your_user_id_is_known_shows_your_original() {
     ));
     assert!(sent.shows(43));
 }
+
+/// What the sandbox itself allows, whatever the file map says.
+fn allowed(sent: &Sent, path: &Path) -> Option<PathBuf> {
+    crate::local_path::invalidate_display_path(&path.to_string_lossy());
+    sandboxed_display_path(&path.to_string_lossy(), &[sent.dir.join("tdlib_files")])
+}
+
+fn send_own(sent: &mut Sent, id: i32, path: &Path) {
+    sent.apply(message(
+        i64::from(id),
+        11,
+        true,
+        user(ME),
+        document("x.png", "image/png", file(id, path)),
+    ));
+}
+
+#[test]
+fn a_path_is_allowed_only_once_its_file_was_found() {
+    let mut sent = Sent::new("not-found");
+    let path = sent.dir.join("never.png");
+    send_own(&mut sent, 51, &path);
+    std::fs::write(&path, [7_u8; 24]).expect("something else appears");
+    assert_eq!(allowed(&sent, &path), None);
+}
+
+#[test]
+fn a_path_leaves_the_list_when_its_original_counts_as_gone() {
+    let mut sent = Sent::new("leaves");
+    let path = sent.write("x.png");
+    send_own(&mut sent, 52, &path);
+    assert!(allowed(&sent, &path).is_some());
+    std::fs::remove_file(&path).expect("delete");
+    assert!(sent.session.drop_missing_original(FileId(52)));
+    std::fs::write(&path, [7_u8; 24]).expect("something else appears");
+    assert_eq!(allowed(&sent, &path), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_path_that_became_a_link_is_not_followed_to_another_file() {
+    let mut sent = Sent::new("relinked");
+    let path = sent.write("x.png");
+    let other = sent.write("secret.txt");
+    send_own(&mut sent, 53, &path);
+    std::fs::remove_file(&path).expect("delete");
+    std::os::unix::fs::symlink(&other, &path).expect("link");
+    assert_eq!(allowed(&sent, &path), None);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_of_yours_sent_through_a_link_shows() {
+    let mut sent = Sent::new("linked");
+    let target = sent.write("target.png");
+    let link = sent.dir.join("link.png");
+    let _ = std::fs::remove_file(&link);
+    std::os::unix::fs::symlink(&target, &link).expect("link");
+    send_own(&mut sent, 54, &link);
+    assert!(sent.shows(54));
+}

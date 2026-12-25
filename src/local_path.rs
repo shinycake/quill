@@ -2,7 +2,7 @@
 #![deny(clippy::indexing_slicing)]
 
 mod own_originals;
-pub(crate) use own_originals::allow_own_original;
+pub(crate) use own_originals::{allow_own_original, forget_own_original};
 
 use crate::locks::{LockExt, RwLockExt};
 use std::collections::{HashMap, HashSet};
@@ -39,7 +39,11 @@ pub fn sandboxed_display_path(candidate: &str, allowed_roots: &[PathBuf]) -> Opt
     // for the long TTL: scrolling the chat list asks for thousands of
     // paths and each fresh check is a realpath walk. Anything else (a
     // symlink, a miss) is re-checked after a second.
-    let ttl = if verdict.is_some() && is_plain_file(Path::new(candidate)) {
+    let ttl = if verdict.is_some()
+        && is_plain_file(Path::new(candidate))
+        // An original can be replaced by a link at any time.
+        && !own_originals::is_listed(candidate)
+    {
         VERDICT_TTL_PLAIN
     } else {
         VERDICT_TTL
@@ -174,7 +178,7 @@ fn sandboxed_display_path_uncached(candidate: &str, allowed_roots: &[PathBuf]) -
 #[cfg(not(target_arch = "wasm32"))]
 fn sandboxed_display_path_uncached(candidate: &str, allowed_roots: &[PathBuf]) -> Option<PathBuf> {
     let file = canonical_file(Path::new(candidate))?;
-    if own_originals::is_own_original(candidate) {
+    if own_originals::is_own_original(candidate, &file) {
         return Some(file);
     }
     for root in allowed_roots {

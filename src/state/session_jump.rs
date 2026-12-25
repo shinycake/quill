@@ -803,17 +803,12 @@ impl Session {
         if asked != request {
             return;
         }
-        let Some(sublist) = self
-            .threads
-            .saved
-            .sublist
-            .as_ref()
-            .filter(|sublist| sublist.topic_id == topic_id)
-        else {
+        let open = self.threads.saved.sublist.as_ref();
+        if open.is_none_or(|sublist| sublist.topic_id != topic_id) {
             // The sublist was left: the jump into it is over.
             self.search.chat_search.jump = ChatSearchJump::None;
             return;
-        };
+        }
         let view = JumpView::Sublist(topic_id);
         if let Some(landed) = self.sublist_date_landing(view, message_id, then) {
             self.land_on(landed);
