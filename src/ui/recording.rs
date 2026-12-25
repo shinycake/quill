@@ -19,6 +19,9 @@ use quill::lang::{keys, tr, tr_with};
 use quill::playback::PlaybackClock;
 use quill::send_rights::SendKind;
 use quill::telegram::client::copy_and_parse;
+use quill::telegram::envelope::{
+    MessageContent, SpeechRecognition, VideoNoteContent, VoiceNoteContent,
+};
 use quill::voice::{RecordBarFacts, RecordControl, format_voice_duration, record_controls};
 use std::sync::Arc;
 /// MED2: the record button's mode (TGX `preferVideoMode`, persisted in
@@ -419,6 +422,32 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
+        // A note that has its transcript: the press closes or reopens it.
+        let transcribed = self
+            .session()
+            .and_then(|session| session.loaded_message(chat_id, message_id))
+            .is_some_and(|message| {
+                matches!(
+                    &message.content,
+                    MessageContent::VoiceNote(VoiceNoteContent {
+                        transcription: Some(SpeechRecognition::Text { .. }),
+                        ..
+                    }) | MessageContent::VideoNote(VideoNoteContent {
+                        transcription: Some(SpeechRecognition::Text { .. }),
+                        ..
+                    })
+                )
+            });
+        if transcribed {
+            if let Some(session) = self.session_mut() {
+                session
+                    .messages
+                    .ai_compose
+                    .toggle_transcript(chat_id, message_id);
+            }
+            cx.notify();
+            return;
+        }
         let locked = self.session().is_some_and(|s| {
             quill::state::speech_trial_locked(
                 s.sync.speech_trial,

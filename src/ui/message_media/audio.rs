@@ -28,9 +28,21 @@ pub(in crate::ui) fn transcription_row(
     // The row already carries a [`transcribe_button`]: nothing to offer
     // until there is text or an error.
     inline_button: bool,
+    // The transcript was closed again.
+    closed: bool,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     let row = message_id.0 as u64;
+    if closed && matches!(transcription, Some(SpeechRecognition::Text { .. })) {
+        if inline_button {
+            return div().into_any_element();
+        }
+        return inline_link(("transcribe", row), tr(keys::Q_AV_TRANSCRIBE), accent)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.request_transcription(chat_id, message_id, cx);
+            }))
+            .into_any_element();
+    }
     let nothing_yet = match transcription {
         None => true,
         Some(SpeechRecognition::Pending { partial_text }) => partial_text.is_empty(),
@@ -419,6 +431,7 @@ pub(in crate::ui) fn voice_note_row(
     is_secret: bool,
     note: &quill::telegram::envelope::VoiceNoteContent,
     transcript_fix: Option<&TranscriptFixStage>,
+    transcript_closed: bool,
     files: &quill::state::FileMap,
     downloading: &quill::state::DownloadIntents,
     seek: &SeekBarView,
@@ -483,10 +496,8 @@ pub(in crate::ui) fn voice_note_row(
         FontWeight::NORMAL,
         0,
     );
-    let offer = matches!(
-        note.transcription,
-        None | Some(SpeechRecognition::Pending { .. })
-    );
+    // The button stays on a transcribed note: it closes the text.
+    let offer = !matches!(note.transcription, Some(SpeechRecognition::Error { .. }));
     let pending = matches!(note.transcription, Some(SpeechRecognition::Pending { .. }));
     let width = crate::ui::history::bubble_width::voice_row_width(
         status_width,
@@ -577,6 +588,7 @@ pub(in crate::ui) fn voice_note_row(
             is_secret,
             accent,
             true,
+            transcript_closed,
             cx,
         ))
         .into_any_element()
