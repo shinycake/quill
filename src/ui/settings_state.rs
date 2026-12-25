@@ -18,6 +18,8 @@ pub(crate) struct SettingsUi {
     pub(super) boxes: SettingsBox,
     /// The search field and its results.
     pub(super) search: super::settings_window::SettingsSearch,
+    /// The quick reaction picker on the Chats page.
+    pub(super) quick_reactions: super::quick_reaction_cells::QuickReactionCells,
     /// The setting search just landed on.
     pub(super) arrival: Option<super::settings_window::Arrival>,
     /// Scrolls every page without a handle of its own.
@@ -134,6 +136,7 @@ impl SettingsUi {
             nav: Default::default(),
             boxes: SettingsBox::None,
             search: Default::default(),
+            quick_reactions: Default::default(),
             arrival: None,
             page_scroll: ScrollHandle::new(),
             view_scroll: Default::default(),

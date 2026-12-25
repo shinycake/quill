@@ -570,6 +570,7 @@ mod psa_about_ui;
 mod ptt_delay;
 mod pull_next_ui;
 mod quick_action_ui;
+mod quick_reaction_cells;
 mod quick_replies;
 mod reaction_picture;
 mod reaction_strip;

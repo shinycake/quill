@@ -1,5 +1,6 @@
 //! A standard reaction in an opened selector: the panel, the grid of a chat
-//! that allows only some reactions, and the quick reaction picker.
+//! that allows only some reactions, and the quick reaction picker (on the
+//! settings page it rests: `quick_reaction_cells`).
 //!
 //! Telegram Desktop puts each reaction's `select_animation` in the list
 //! those show (`UnifiedFactoryOwner`), where it loops like any custom emoji
@@ -28,16 +29,39 @@ pub(super) fn color_emoji(text: Div) -> Div {
     }
 }
 
+/// What a selector's cell may do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum CellView {
+    /// It asks for nothing and costs no tick.
+    OutOfView,
+    /// Its picture rests on the first frame.
+    Still,
+    /// It loops, unless motion is off.
+    Moving,
+}
+
 impl QuillApp {
+    /// A selector opens: each lookup that failed gets one more try.
+    pub(super) fn retry_reaction_art(&mut self) {
+        let session = self
+            .live
+            .as_mut()
+            .map(|live| &mut live.driver.session)
+            .or(self.demo_session.as_deref_mut());
+        if let Some(session) = session {
+            session.stickers.reaction_art.retry_failed_lookups();
+        }
+    }
+
     /// The picture of standard reaction `emoji` (TDLib's name for it),
-    /// `side` square, or `fallback` while there is none. Only an `on_screen`
-    /// cell asks for what it lacks, and only it moves. `layer` is the
+    /// `side` square, or `fallback` while there is none. A cell out of view
+    /// asks for nothing. `layer` is the
     /// animation layer that draws the frames, when the caller has one.
     pub(super) fn selector_reaction_picture(
         &self,
         emoji: &str,
         side: f32,
-        on_screen: bool,
+        view: CellView,
         layer: Option<&anim_layer::Layer>,
         fallback: AnyElement,
         cx: &mut Context<Self>,
@@ -52,6 +76,7 @@ impl QuillApp {
                 .items_center()
                 .justify_center()
         };
+        let on_screen = view != CellView::OutOfView;
         let choice = ReactionChoice::Emoji(emoji.to_string());
         let Some(art) = self.cell_art(&choice) else {
             if on_screen {
@@ -72,7 +97,7 @@ impl QuillApp {
         if !here {
             return frame("glyph").child(fallback).into_any_element();
         }
-        if on_screen && !self.strip_still(cx) {
+        if view == CellView::Moving && !self.strip_still(cx) {
             let head = HeadId::of(Part::Chrome, ("reaction-selector", item.file_id.0));
             let ask = ViewAsk::emoji(item.file_id, item.format, head, PlayMode::Loop, side);
             let moving = anim_layer::with_layer(layer, || {
@@ -95,11 +120,12 @@ impl QuillApp {
     }
 
     /// `getEmojiReaction` for a reaction drawn outside a message's options
-    /// (the quick reaction picker), once.
-    fn ask_for_reaction_art(&self, emoji: &str, cx: &mut Context<Self>) {
+    /// (the quick reaction picker, a tag), unless it is known, on its way
+    /// or failed.
+    pub(super) fn ask_for_reaction_art(&self, emoji: &str, cx: &mut Context<Self>) {
         let unasked = self
             .session()
-            .is_some_and(|s| s.stickers.reaction_art.needs(emoji, |_| true));
+            .is_some_and(|s| s.reaction_stickers_needed(emoji));
         if !unasked || self.live.is_none() {
             return;
         }

@@ -1,6 +1,7 @@
 //! The reaction selector's rows: the emoji panel in reaction mode.
 
 use super::*;
+use crate::ui::reaction_picture::CellView;
 
 /// `st::reactStripImage`, the side of a reaction's picture in the selector.
 const REACTION_PICTURE: f32 = 26.;
@@ -190,10 +191,15 @@ impl QuillApp {
         });
         // Only a row on screen draws through the panel's animation layer.
         let layer = self.panel_layer().filter(|_| on_screen);
+        let view = if on_screen {
+            CellView::Moving
+        } else {
+            CellView::OutOfView
+        };
         let picture = self.selector_reaction_picture(
             name,
             REACTION_PICTURE,
-            on_screen,
+            view,
             layer.as_ref(),
             fallback,
             cx,

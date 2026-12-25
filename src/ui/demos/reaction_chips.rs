@@ -204,6 +204,32 @@ fn demo_add(session: &mut Session, add: &str) {
     }
 }
 
+/// The demo chat as Saved Messages with tags, one of them without stickers.
+fn tag_the_demo_chat(app: &mut QuillApp) {
+    let Some(session) = app.demo_session.as_mut() else {
+        return;
+    };
+    let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
+    let tag = |emoji: &str, label: &str| {
+        format!(
+            r#"{{"@type":"savedMessagesTag","tag":{{"@type":"reactionTypeEmoji","emoji":"{emoji}"}},"label":"{label}","count":2}}"#
+        )
+    };
+    let tags = [tag("👍", "work"), tag("✍", "notes"), tag("🤔", "later")].join(",");
+    for json in [
+        format!(
+            r#"{{"@type":"updateOption","name":"my_id","value":{{"@type":"optionValueInteger","value":"{CHAT}"}}}}"#
+        ),
+        format!(
+            r#"{{"@type":"updateSavedMessagesTags","saved_messages_topic_id":0,"tags":{{"@type":"savedMessagesTags","tags":[{tags}]}}}}"#
+        ),
+    ] {
+        if let Some(owned) = copy_and_parse(&json, &app.demo_ui.seq, &sink) {
+            session.apply(owned);
+        }
+    }
+}
+
 /// See `QUILL_DEMO_REACTION_MENU` below.
 fn open_demo_reactions(
     app: &mut QuillApp,
@@ -215,6 +241,16 @@ fn open_demo_reactions(
     let message = quill::ids::MessageId(CHIPS_MESSAGE + 2);
     let position = point(px(560.), px(330.));
     match shown {
+        "settings" => {
+            use quill::settings_catalog::Page;
+            app.open_settings_at(Page::Chats, "chats.quick_reaction", cx);
+            return;
+        }
+        "tags" => {
+            tag_the_demo_chat(app);
+            cx.notify();
+            return;
+        }
         "panel" => {}
         _ => app.open_message_menu(
             MessageMenuState {
@@ -366,9 +402,10 @@ impl QuillApp {
         answer_emoji_reactions(session, &apply);
         answer_generic_animations(session, &apply);
         answer_star_effect(session, &apply);
-        // `QUILL_DEMO_REACTION_MENU=strip|panel|grid`: the message menu with
-        // its strip, the selector behind the strip's arrow, or the grid of a
-        // chat that allows only some reactions.
+        // `QUILL_DEMO_REACTION_MENU=strip|panel|grid|settings|tags`: the
+        // message menu with its strip, the selector behind the strip's arrow,
+        // the grid of a chat that allows only some reactions, the quick
+        // reaction picker in Settings, or Saved Messages' tag bar.
         if let Ok(shown) = std::env::var("QUILL_DEMO_REACTION_MENU") {
             open_demo_reactions(self, &shown, window, cx);
             return;

@@ -166,6 +166,7 @@ impl QuillApp {
             Page::Language => self.leave_language_settings(),
             Page::System => quill::link_handler::read_now(),
             Page::Calls => self.fetch_call_settings(),
+            Page::Chats => self.retry_reaction_art(),
             Page::Appearance => {
                 self.retry_failed_wallpapers();
                 self.ask_for_wallpapers(cx);

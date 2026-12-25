@@ -14,6 +14,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
+use super::reaction_picture::CellView;
 use super::sticker_player::{HeadId, Part, StickerView, ViewAsk};
 use super::*;
 use gpui_kit::component::*;
@@ -229,7 +230,7 @@ enum CellPicture {
     /// The strip's own animations, in art cell `ix`.
     Strip(usize),
     /// The expanded grid: the selector's looping picture.
-    Grid { on_screen: bool },
+    Grid(CellView),
 }
 
 /// Whether the grid's child `row` showed in the last layout. Before one,
@@ -490,11 +491,11 @@ impl QuillApp {
             (CellPicture::Strip(ix), _) => {
                 self.strip_picture(strip, ix, &choice, (ART, GLYPH), 1., cx)
             }
-            (CellPicture::Grid { on_screen }, ReactionChoice::Emoji(emoji)) => {
+            (CellPicture::Grid(view), ReactionChoice::Emoji(emoji)) => {
                 let fallback = self.reaction_glyph(&choice, GLYPH);
-                self.selector_reaction_picture(emoji, ART, on_screen, None, fallback, cx)
+                self.selector_reaction_picture(emoji, ART, view, None, fallback, cx)
             }
-            (CellPicture::Grid { .. }, ReactionChoice::CustomEmoji(_)) => {
+            (CellPicture::Grid(_), ReactionChoice::CustomEmoji(_)) => {
                 self.reaction_glyph(&choice, GLYPH)
             }
         };
@@ -633,7 +634,11 @@ impl QuillApp {
         let recent: Vec<ReactionChoice> = options.recent.clone();
         choices.retain(|choice| !recent.contains(choice));
         for chunk in recent.chunks(GRID_COLS).chain(choices.chunks(GRID_COLS)) {
-            let on_screen = grid_row_on_screen(&strip.scroll, child);
+            let view = if grid_row_on_screen(&strip.scroll, child) {
+                CellView::Moving
+            } else {
+                CellView::OutOfView
+            };
             let mut row = div().flex().gap(px(2.));
             for choice in chunk {
                 let chosen = message.chosen_reaction(choice);
@@ -641,7 +646,7 @@ impl QuillApp {
                     format!("reaction-grid-{cell_ix}").into(),
                     &strip,
                     child,
-                    CellPicture::Grid { on_screen },
+                    CellPicture::Grid(view),
                     ids,
                     choice.clone(),
                     chosen,

@@ -257,8 +257,9 @@ fn the_settings_picker_and_its_selector_draw_the_reaction_pictures(cx: &mut Test
     };
     settle(&mut vcx);
     assert!(
-        vcx.debug_bounds("reaction-picture-moving-\u{1f44d}")
-            .is_some()
+        vcx.debug_bounds("reaction-picture-still-\u{1f44d}")
+            .is_some(),
+        "the settings picker rests"
     );
     let more = vcx
         .debug_bounds("quick-reaction-more")

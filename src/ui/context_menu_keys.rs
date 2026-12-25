@@ -441,6 +441,7 @@ impl QuillApp {
         let menu_open = self.context_menu_open();
         self.frame.menu.settle(menu_open, window, cx);
         self.follow_strip_focus(window, cx);
+        self.follow_quick_reaction_focus(window);
         self.track_layer_focus(window, cx);
     }
 

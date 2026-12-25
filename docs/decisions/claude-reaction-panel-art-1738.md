@@ -18,18 +18,28 @@ their look when opened.
 
 ## Decisions
 
-- One picture for all three places (`src/ui/reaction_picture.rs`), loaded
-  like the strip's and drawn 26 points, `reactStripImage`.
-- It loops; reduced motion, "Animated emoji" off and power saving for
-  reactions hold the first frame, as in the strip.
-- Only visible cells download, ask for stickers or move.
+- One picture for every place (`src/ui/reaction_picture.rs`), loaded like
+  the strip's and drawn 26 points, `reactStripImage`.
+- The panel and the grid loop; reduced motion, "Animated emoji" off and power
+  saving for reactions hold the first frame, as in the strip.
+- The settings picker is part of one scrolling column, not a box that opens,
+  so it does not loop. Scrolled out of view it asks for no file, no stickers
+  and no tick; in view its pictures rest, and only the one under the pointer
+  or the keys moves. Its cells became tab stops for that. The selector behind
+  "Show all reactions" loops.
+- Only visible cells download, ask for stickers or move. Before the panel's
+  list has laid out, only the rows that fit it count as visible.
+- A failed `getEmojiReaction` is tried again each time a selector opens (the
+  menu, the panel, the story picker, Settings > Chats). A lost one is asked
+  again when its cell is drawn.
+- Saved Messages' tag bar draws what a chip rests on (`center_animation`,
+  else `select_animation` at half size), still, in an 18 point cell with a
+  32 point picture (`reactionInlineSize`, `reactionInlineImage`).
 - Windows draws the stand-in emoji with Segoe UI Emoji, so "✍" is in color.
 - The story picker already played the pictures; with motion off it now rests
   on them instead of falling back to the font.
 
 ## Left out
 
-- The Saved Messages tag filter bar draws font emoji; Telegram Desktop draws
-  reaction images there. It filters and is not a selector.
-- The grid and the settings picker have no animation layer, so their loops
-  redraw the window while open.
+- Custom emoji tags in the tag bar keep their icon.
+- The grid has no animation layer, so its loops redraw the window while open.

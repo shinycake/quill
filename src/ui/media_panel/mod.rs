@@ -751,7 +751,10 @@ impl QuillApp {
                     line = line.child(match cell {
                         PanelCell::Emoji(emoji) => self.emoji_cell(id, emoji, cx),
                         PanelCell::Reaction(name) => {
-                            let on_screen = self.pickers.media_panel.on_screen.contains(ix);
+                            // Before a layout only the rows that fit count,
+                            // so that no other asks for its file.
+                            let fits = (PANEL_HEIGHT / EMOJI_CELL) as usize;
+                            let on_screen = self.pickers.media_panel.on_screen.shows(ix, fits);
                             self.reaction_emoji_cell(id, &name, on_screen, cx)
                         }
                         PanelCell::Custom {
@@ -895,6 +898,9 @@ pub(super) enum OnScreenRows {
     /// still animates.
     #[default]
     Unknown,
+    /// As `Unknown`, after the list was scrolled to a row, `first`, that it
+    /// has not laid out yet.
+    Unlaid { first: usize },
     /// Rows from `first` up to (not including) `end`; `None` when the
     /// list stopped laying out before reaching the viewport's bottom.
     Range { first: usize, end: Option<usize> },
@@ -904,8 +910,18 @@ impl OnScreenRows {
     /// Overdraw rows the list built beyond the viewport do not count.
     pub(super) fn contains(&self, ix: usize) -> bool {
         match *self {
-            OnScreenRows::Unknown => true,
+            OnScreenRows::Unknown | OnScreenRows::Unlaid { .. } => true,
             OnScreenRows::Range { first, end } => ix >= first && end.is_none_or(|end| ix < end),
+        }
+    }
+
+    /// [`Self::contains`], counting only the `fits` rows from the list's top
+    /// while nothing is laid out.
+    pub(super) fn shows(&self, ix: usize, fits: usize) -> bool {
+        match *self {
+            OnScreenRows::Unknown => ix < fits,
+            OnScreenRows::Unlaid { first } => ix >= first && ix - first < fits,
+            OnScreenRows::Range { .. } => self.contains(ix),
         }
     }
 }
@@ -925,7 +941,8 @@ pub(super) fn on_screen_rows(list: &ListState, rows: usize) -> OnScreenRows {
             }
             Some(false) => ix += 1,
             // Not laid out: unknown from here on, so visible.
-            None if ix == first => return OnScreenRows::Unknown,
+            None if ix == first && first == 0 => return OnScreenRows::Unknown,
+            None if ix == first => return OnScreenRows::Unlaid { first },
             None => break,
         }
     }
