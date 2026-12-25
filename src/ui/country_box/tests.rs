@@ -202,8 +202,12 @@ fn the_limit_switch_is_for_channels_and_off_forgets_the_countries(cx: &mut TestA
         }
         vcx.update(|window, _| window.try_find("poll-toggle-country").is_some())
     };
-    // The demo chat is a group: no switch.
-    app.update_in(&mut vcx, |app, window, cx| app.open_poll_dialog(window, cx));
+    // A chat that is no channel: the box, with no switch.
+    app.update_in(&mut vcx, |app, window, cx| {
+        app.demo_take_polls();
+        app.open_poll_dialog(window, cx);
+        assert!(app.chat_ui.poll_dialog.is_some(), "the box opened");
+    });
     assert!(!shown(&mut vcx));
     // A channel shows it. The box goes with the chat change (it is the
     // chat's, `ChatUi`), so it opens again once the channel is shown.

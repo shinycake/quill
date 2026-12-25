@@ -51,7 +51,7 @@ use std::time::Duration;
 
 /// What a launch needs before TDLib is asked, kept while a box is open.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum PendingOpen {
+pub(in crate::ui) enum PendingOpen {
     /// `openWebApp` in `chat_id` (menu button, inline button).
     Open {
         chat_id: ChatId,
@@ -403,6 +403,22 @@ impl QuillApp {
         );
     }
 
+    /// The launch of the attach menu's `bot_id`, with the topic or thread
+    /// and the reply as they are when it is pressed.
+    pub(in crate::ui) fn attach_launch(
+        &mut self,
+        chat_id: ChatId,
+        bot_id: i64,
+        cx: &mut Context<Self>,
+    ) -> PendingOpen {
+        PendingOpen::Attach {
+            chat_id,
+            bot_id,
+            reply: self.send_reply_for(chat_id, cx),
+            place: self.send_place_of(chat_id),
+        }
+    }
+
     /// Where a send to `chat_id` goes now.
     fn send_place_of(&self, chat_id: ChatId) -> quill::connect::SendPlace {
         self.live
@@ -416,17 +432,8 @@ impl QuillApp {
         let Some(chat_id) = self.session().and_then(|session| session.open_chat_id()) else {
             return;
         };
-        let reply = self.send_reply_for(chat_id, cx);
-        let place = self.send_place_of(chat_id);
-        self.start_web_app(
-            PendingOpen::Attach {
-                chat_id,
-                bot_id,
-                place,
-                reply,
-            },
-            cx,
-        );
+        let launch = self.attach_launch(chat_id, bot_id, cx);
+        self.start_web_app(launch, cx);
     }
 
     /// The attachment menu bots that can open in the current chat.
@@ -610,7 +617,12 @@ impl QuillApp {
     }
 
     /// The TDLib call for a launch.
-    fn request_web_app(&mut self, open: PendingOpen, allow_write: bool, cx: &mut Context<Self>) {
+    pub(in crate::ui) fn request_web_app(
+        &mut self,
+        open: PendingOpen,
+        allow_write: bool,
+        cx: &mut Context<Self>,
+    ) {
         // One app at a time: a new launch replaces the open window.
         self.close_mini_app_window(cx);
         let theme = theme_params(cx);

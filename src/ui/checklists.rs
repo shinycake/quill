@@ -169,6 +169,7 @@ impl QuillApp {
             return;
         };
         let mode = dialog.mode;
+        let request = dialog.send.request();
         let answer = self
             .live
             .as_mut()
@@ -177,6 +178,11 @@ impl QuillApp {
             self.chat_ui.checklist_dialog = Some(dialog);
             return;
         };
+        if self.paid_send_cancelled(request) {
+            self.chat_ui.checklist_dialog = Some(dialog);
+            cx.notify();
+            return;
+        }
         match answer {
             // The reply bar is spent when the send is acknowledged; a
             // refusal keeps it, so the retried Create is still a reply.

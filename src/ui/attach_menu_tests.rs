@@ -200,3 +200,243 @@ fn enter_in_the_poll_box_goes_to_the_next_field(cx: &mut TestAppContext) {
         ("Lunch?", "team")
     );
 }
+
+/// The group charges 5 Stars a message and the viewer is a member with
+/// Premium.
+fn paid_group(rig: &mut Live) {
+    rig.take(json!({"@type": "updateOption", "name": "is_premium",
+        "value": {"@type": "optionValueBoolean", "value": true}}));
+    rig.take(json!({"@type": "updateChatPermissions", "chat_id": GROUP.0,
+        "permissions": {"@type": "chatPermissions", "can_send_basic_messages": true,
+            "can_send_polls": true}}));
+    rig.take(
+        json!({"@type": "updateSupergroup", "supergroup": {"@type": "supergroup",
+        "id": 17, "is_forum": false, "is_channel": false, "paid_message_star_count": 5,
+        "status": {"@type": "chatMemberStatusMember"}}}),
+    );
+    rig.take(
+        json!({"@type": "updateSupergroupFullInfo", "supergroup_id": 17,
+        "supergroup_full_info": {"@type": "supergroupFullInfo", "description": "",
+            "outgoing_paid_message_star_count": 5}}),
+    );
+    rig.open(GROUP);
+}
+
+fn cancel_payment(rig: &mut Live) {
+    rig.app.update(&mut rig.vcx, |app, cx| {
+        if let Some(live) = app.live.as_mut() {
+            live.driver.discard_paid_send();
+        }
+        cx.notify();
+    });
+    frames(&mut rig.vcx);
+}
+
+/// Stars not agreed to: the poll is back in its box, ready to send again.
+#[gpui_kit::test]
+fn a_cancelled_payment_gives_the_poll_box_back(cx: &mut TestAppContext) {
+    let mut rig = Live::new(cx);
+    paid_group(&mut rig);
+    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+        app.open_poll_dialog(window, cx);
+        if let Some(dialog) = app.chat_ui.poll_dialog.as_ref() {
+            dialog
+                .question_input
+                .update(cx, |input, cx| input.set_value("Lunch?", window, cx));
+            for (row, text) in dialog.options.iter().zip(["Tacos", "Soup"]) {
+                row.input
+                    .update(cx, |input, cx| input.set_value(text, window, cx));
+            }
+        }
+        app.submit_poll_dialog(window, cx);
+    });
+    frames(&mut rig.vcx);
+    let state = |rig: &mut Live| {
+        rig.app.read_with(&rig.vcx, |app, cx| {
+            app.chat_ui.poll_dialog.as_ref().map(|dialog| {
+                (
+                    dialog.send.request().is_some(),
+                    dialog.question_input.read(cx).value().to_string(),
+                )
+            })
+        })
+    };
+    assert_eq!(rig.sent("sendMessage").len(), 0, "held for the Stars");
+    assert_eq!(state(&mut rig), Some((true, "Lunch?".into())));
+    cancel_payment(&mut rig);
+    assert_eq!(state(&mut rig), Some((false, "Lunch?".into())));
+    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+        app.submit_poll_dialog(window, cx)
+    });
+    frames(&mut rig.vcx);
+    assert_eq!(
+        state(&mut rig),
+        Some((true, "Lunch?".into())),
+        "Create works"
+    );
+}
+
+#[gpui_kit::test]
+fn a_cancelled_payment_gives_the_checklist_box_back(cx: &mut TestAppContext) {
+    let mut rig = Live::new(cx);
+    paid_group(&mut rig);
+    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+        app.open_checklist_dialog(window, cx);
+        if let Some(dialog) = app.chat_ui.checklist_dialog.as_ref() {
+            dialog
+                .title_input
+                .update(cx, |input, cx| input.set_value("Trip", window, cx));
+            if let Some((_, task)) = dialog.task_rows.first() {
+                task.update(cx, |input, cx| input.set_value("Pack", window, cx));
+            }
+        }
+        app.submit_checklist_dialog(cx);
+    });
+    frames(&mut rig.vcx);
+    let state = |rig: &mut Live| {
+        rig.app.read_with(&rig.vcx, |app, cx| {
+            app.chat_ui.checklist_dialog.as_ref().map(|dialog| {
+                (
+                    dialog.send.request().is_some(),
+                    dialog.title_input.read(cx).value().to_string(),
+                )
+            })
+        })
+    };
+    assert_eq!(state(&mut rig), Some((true, "Trip".into())));
+    cancel_payment(&mut rig);
+    assert_eq!(state(&mut rig), Some((false, "Trip".into())));
+    rig.app
+        .update(&mut rig.vcx, |app, cx| app.submit_checklist_dialog(cx));
+    frames(&mut rig.vcx);
+    assert_eq!(state(&mut rig), Some((true, "Trip".into())), "Create works");
+}
+
+/// Where a message costs Stars it cannot wait: no schedule, no "when
+/// online" (tdesktop `SendMenu::Type::SilentOnly`).
+#[gpui_kit::test]
+fn a_paid_chat_schedules_nothing(cx: &mut TestAppContext) {
+    let mut rig = Live::new(cx);
+    rig.take(
+        json!({"@type": "updateUser", "user": {"@type": "user", "id": 84,
+        "first_name": "Dora", "last_name": "", "status": {"@type": "userStatusOnline"},
+        "type": {"@type": "userTypeRegular"}}}),
+    );
+    let person = ChatId(84);
+    rig.take(
+        json!({"@type": "updateNewChat", "chat": {"@type": "chat", "id": person.0,
+        "title": "Dora", "unread_count": 0,
+        "type": {"@type": "chatTypePrivate", "user_id": 84}}}),
+    );
+    let takes = |rig: &mut Live, chat: ChatId| {
+        rig.app.read_with(&rig.vcx, |app, _| {
+            let session = app.session().expect("a session");
+            let chat = session.chats.get(&chat.0).expect("the chat");
+            (
+                session.chat_takes_scheduled(chat),
+                session.chat_takes_send_when_online(chat),
+            )
+        })
+    };
+    rig.open(person);
+    assert_eq!(takes(&mut rig, person), (true, true));
+    rig.answer(
+        "canSendMessageToUser",
+        json!({"@type": "canSendMessageToUserResultUserHasPaidMessages",
+            "outgoing_paid_message_star_count": 5}),
+    );
+    assert_eq!(takes(&mut rig, person), (false, false));
+    paid_group(&mut rig);
+    assert!(!takes(&mut rig, GROUP).0);
+}
+
+/// Telegram's service accounts are bots that take no poll (tdesktop
+/// `canCreatePolls`).
+#[gpui_kit::test]
+fn a_service_account_takes_no_poll(cx: &mut TestAppContext) {
+    let mut rig = Live::new(cx);
+    for (id, support) in [(85, true), (489_000, false), (708_513, false), (86, false)] {
+        rig.take(
+            json!({"@type": "updateUser", "user": {"@type": "user", "id": id,
+            "first_name": "Bot", "last_name": "", "is_support": support,
+            "type": {"@type": "userTypeBot"}}}),
+        );
+        rig.take(
+            json!({"@type": "updateNewChat", "chat": {"@type": "chat", "id": id,
+            "title": "Bot", "unread_count": 0,
+            "type": {"@type": "chatTypePrivate", "user_id": id}}}),
+        );
+    }
+    rig.take(
+        json!({"@type": "updateOption", "name": "replies_bot_chat_id",
+        "value": {"@type": "optionValueInteger", "value": "708513"}}),
+    );
+    let takes = |rig: &mut Live, id: i64| {
+        rig.app.read_with(&rig.vcx, |app, _| {
+            let session = app.session().expect("a session");
+            let chat = session.chats.get(&id).expect("the chat");
+            session.chat_takes_polls(chat)
+        })
+    };
+    assert!(!takes(&mut rig, 85), "support");
+    assert!(!takes(&mut rig, 489_000), "verification codes");
+    assert!(!takes(&mut rig, 708_513), "Replies");
+    assert!(takes(&mut rig, 86), "any other bot");
+}
+
+/// Press the attach menu's bot and hand back what `openWebApp` was asked.
+fn press_attach_bot(rig: &mut Live, chat: ChatId) -> serde_json::Value {
+    rig.app.update(&mut rig.vcx, |app, cx| {
+        let launch = app.attach_launch(chat, 71, cx);
+        app.request_web_app(launch, false, cx);
+    });
+    frames(&mut rig.vcx);
+    rig.sent("openWebApp").pop().expect("openWebApp")
+}
+
+fn text_message(id: i64) -> serde_json::Value {
+    json!({"@type": "message", "id": id, "chat_id": GROUP.0, "is_outgoing": false,
+        "date": 1_790_000_000,
+        "sender_id": {"@type": "messageSenderUser", "user_id": 81},
+        "content": {"@type": "messageText", "text":
+            {"@type": "formattedText", "text": "root", "entities": []}}})
+}
+
+#[gpui_kit::test]
+fn an_attach_bot_takes_the_reply_bar_along(cx: &mut TestAppContext) {
+    let mut rig = Live::new(cx);
+    rig.open(GROUP);
+    rig.answer(
+        "getChatHistory",
+        json!({"@type": "messages", "total_count": 1, "messages": [text_message(1_048_576)]}),
+    );
+    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+        app.begin_reply_from_message(GROUP, quill::ids::MessageId(1_048_576), window, cx)
+    });
+    frames(&mut rig.vcx);
+    let asked = press_attach_bot(&mut rig, GROUP);
+    assert_eq!(asked["reply_to"]["message_id"], 1_048_576, "{asked}");
+}
+
+#[gpui_kit::test]
+fn an_attach_bot_in_comments_stays_in_the_thread(cx: &mut TestAppContext) {
+    let mut rig = Live::new(cx);
+    rig.open(GROUP);
+    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+        app.open_thread_view(GROUP, quill::ids::MessageId(2_097_152), window, cx)
+    });
+    frames(&mut rig.vcx);
+    rig.answer(
+        "getMessageThread",
+        json!({"@type": "messageThreadInfo", "chat_id": GROUP.0,
+            "message_thread_id": 2_097_152,
+            "reply_info": {"@type": "messageReplyInfo", "reply_count": 0,
+                "recent_replier_ids": [], "last_read_inbox_message_id": 0,
+                "last_read_outbox_message_id": 0, "last_message_id": 0},
+            "unread_message_count": 0, "messages": [text_message(2_097_152)],
+            "draft_message": null}),
+    );
+    let asked = press_attach_bot(&mut rig, GROUP);
+    assert_eq!(asked["topic_id"]["message_thread_id"], 2_097_152, "{asked}");
+    assert_eq!(asked["reply_to"]["message_id"], 2_097_152, "{asked}");
+}

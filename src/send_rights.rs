@@ -84,6 +84,9 @@ impl SendKind {
     }
 }
 
+/// Telegram's "Verification Codes" account (tdesktop `isVerifyCodes`).
+const VERIFICATION_CODES_USER_ID: i64 = 489_000;
+
 /// A restriction this far ahead counts as permanent (Telegram: more than
 /// 366 days, or zero).
 const FOREVER_SECS: i64 = 366 * 24 * 3600;
@@ -370,8 +373,14 @@ impl Session {
     /// a channel's direct messages.
     pub fn chat_takes_polls(&self, chat: &ChatSummary) -> bool {
         match chat.kind {
+            // Oneself and bots, but not the service accounts (tdesktop
+            // `canCreatePolls`: support, Replies, verification codes).
             ChatKind::Private { user_id } => {
-                Some(user_id.0) == self.my_user_id || self.is_bot_user(user_id.0)
+                Some(user_id.0) == self.my_user_id
+                    || (self.is_bot_user(user_id.0)
+                        && !self.user(user_id.0).is_some_and(|user| user.is_support)
+                        && self.users_state.replies_bot_chat_id != Some(chat.id.0)
+                        && user_id.0 != VERIFICATION_CODES_USER_ID)
             }
             ChatKind::BasicGroup { .. } | ChatKind::Supergroup { .. } => {
                 self.direct_messages_role(chat.id).is_none()
@@ -388,6 +397,7 @@ impl Session {
             return false;
         };
         !self.is_saved_messages(chat.id)
+            && self.paid_send_price(chat.id) == 0
             && !self.is_bot_user(user_id.0)
             && user_id.0 != crate::ton_wallet::SERVICE_NOTIFICATIONS_CHAT_ID
             && self.user(user_id.0).is_none_or(|user| {
@@ -406,11 +416,13 @@ impl Session {
             if !self.is_saved_messages(chat.id) && !self.is_bot_user(user_id.0))
     }
 
-    /// Messages can be scheduled: not in a secret chat or a channel's
-    /// direct messages (schema `messageSendOptions.scheduling_state`).
+    /// Messages can be scheduled: not in a secret chat, a channel's direct
+    /// messages or a chat that charges per message (schema
+    /// `messageSendOptions.scheduling_state`).
     pub fn chat_takes_scheduled(&self, chat: &ChatSummary) -> bool {
         !matches!(chat.kind, ChatKind::Secret { .. })
             && self.direct_messages_role(chat.id).is_none()
+            && self.paid_send_price(chat.id) == 0
     }
 
     /// The viewer's rights let them send a poll or checklist in `chat`; the

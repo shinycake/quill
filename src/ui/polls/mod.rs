@@ -561,10 +561,14 @@ impl QuillApp {
         let Some(mut dialog) = self.chat_ui.poll_dialog.take() else {
             return;
         };
+        let request = dialog.send.request();
         let answer = self
             .live
             .as_mut()
             .and_then(|live| dialog.send.settle(&mut live.driver.session.acks));
+        // The Stars confirmation was cancelled: the box is back to editing,
+        // and nothing failed.
+        let cancelled = answer.is_some() && self.paid_send_cancelled(request);
         match answer {
             None => {
                 self.chat_ui.poll_dialog = Some(dialog);
@@ -578,7 +582,9 @@ impl QuillApp {
             }
             Some(quill::state::Answer::Failed(_)) => {
                 self.chat_ui.poll_dialog = Some(dialog);
-                self.set_note(StatusNote::error(tr(keys::Q_MEDIA_COULD_NOT_SEND_POLL)));
+                if !cancelled {
+                    self.set_note(StatusNote::error(tr(keys::Q_MEDIA_COULD_NOT_SEND_POLL)));
+                }
             }
         }
         cx.notify();
