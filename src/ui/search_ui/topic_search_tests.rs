@@ -424,3 +424,74 @@ fn opening_the_search_again_keeps_text_and_search_together(cx: &mut TestAppConte
     assert_eq!(query, Some(typed(&mut forum)));
     assert!(!in_topic(&mut forum).ids.is_empty(), "its results too");
 }
+
+/// A channel's direct messages with no conversation open show the "All"
+/// history, not a list of conversations: results scroll there.
+#[gpui_kit::test]
+fn direct_messages_with_no_conversation_open_show_their_history(cx: &mut TestAppContext) {
+    const DIRECT: i64 = -1_000_082;
+    let row = |id: i64| {
+        json!({"@type": "message", "id": id, "chat_id": DIRECT, "is_outgoing": false,
+            "date": 1_790_000_000 + id,
+            "sender_id": {"@type": "messageSenderUser", "user_id": 81},
+            "topic_id": {"@type": "messageTopicDirectMessages",
+                "direct_messages_chat_topic_id": 501},
+            "content": {"@type": "messageText",
+                "text": {"@type": "formattedText", "text": format!("message {id}"),
+                    "entities": []}}})
+    };
+    let mut forum = Forum::new(cx);
+    forum.answer_with(move |ask| {
+        let kind = ask["@type"].as_str()?;
+        (ask["chat_id"] == DIRECT && ["getChatHistory", "searchChatMessages"].contains(&kind)).then(
+            || {
+                let from = ask["from_message_id"].as_i64().unwrap_or(0);
+                let rows: Vec<Value> = (100..110)
+                    .rev()
+                    .filter(|id| from == 0 || *id < from)
+                    .map(row)
+                    .collect();
+                if kind == "getChatHistory" {
+                    json!({"@type": "messages", "total_count": rows.len(), "messages": rows})
+                } else {
+                    json!({"@type": "foundChatMessages", "total_count": rows.len(),
+                        "messages": rows, "next_from_message_id": 0})
+                }
+            },
+        )
+    });
+    forum.take(
+        json!({"@type": "updateSupergroup", "supergroup": {"@type": "supergroup",
+        "id": 82, "is_channel": false, "is_direct_messages_group": true,
+        "is_administered_direct_messages_group": true,
+        "status": {"@type": "chatMemberStatusAdministrator",
+            "rights": {"@type": "chatAdministratorRights", "can_manage_direct_messages": true}}}}),
+    );
+    forum.take(
+        json!({"@type": "updateNewChat", "chat": {"@type": "chat", "id": DIRECT,
+        "title": "Direct", "unread_count": 0,
+        "type": {"@type": "chatTypeSupergroup", "supergroup_id": 82, "is_channel": false},
+        "positions": [{"@type": "chatPosition", "list": {"@type": "chatListMain"},
+            "order": "50", "is_pinned": false}]}}),
+    );
+    forum.update(|app, window, cx| app.select_listed_chat(quill::ids::ChatId(DIRECT), window, cx));
+    let drawn = |forum: &mut Forum| {
+        forum.app.read_with(&forum.vcx, |app, _| {
+            assert!(
+                app.session()
+                    .is_some_and(|s| s.is_direct_messages_admin(quill::ids::ChatId(DIRECT))
+                        && s.open_direct_topic(quill::ids::ChatId(DIRECT)).is_none()),
+                "no conversation open"
+            );
+            app.history
+                .rows
+                .iter()
+                .any(|row| row.contains(quill::ids::MessageId(109)))
+        })
+    };
+    assert!(drawn(&mut forum), "the history is on screen");
+    forum.update(|app, window, cx| app.open_chat_search_ui(window, cx));
+    type_keys(&mut forum, "m e s");
+    settle(&mut forum);
+    assert!(drawn(&mut forum), "and stays, scrolled to the newest hit");
+}
