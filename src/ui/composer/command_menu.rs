@@ -171,21 +171,28 @@ impl QuillApp {
         }
     }
 
-    /// Phase 3.3: Esc / blur / selection / chat-switch dismissal. Returns
-    /// true when the menu was open (the key interceptor swallows the
-    /// keystroke only then).
+    /// Close the list (a blur, a pick, a chat switch). True when it was
+    /// open. Typing or focus brings a typed list back.
     pub(in crate::ui) fn close_command_menu(&mut self, cx: &mut Context<Self>) -> bool {
         if !self.chat_ui.command_menu.is_open() {
             return false;
         }
-        self.chat_ui.command_menu = match self.chat_ui.command_menu {
-            CommandMenu::Typed { .. } => CommandMenu::Dismissed {
-                text: self.composer.read(cx).value(),
-            },
-            _ => CommandMenu::Closed,
-        };
+        self.chat_ui.command_menu = CommandMenu::Closed;
         cx.notify();
         true
+    }
+
+    /// Esc: a typed list stays closed while the field holds this text. True
+    /// when a list was open (the key interceptor swallows the key then).
+    pub(in crate::ui) fn dismiss_command_menu(&mut self, cx: &mut Context<Self>) -> bool {
+        let typed = matches!(self.chat_ui.command_menu, CommandMenu::Typed { .. });
+        let open = self.close_command_menu(cx);
+        if typed {
+            self.chat_ui.command_menu = CommandMenu::Dismissed {
+                text: self.composer.read(cx).value(),
+            };
+        }
+        open
     }
 
     /// Phase 3.3: Up/Down highlight. Returns true when the menu consumed

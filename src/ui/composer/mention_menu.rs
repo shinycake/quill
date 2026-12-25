@@ -112,12 +112,21 @@ impl QuillApp {
         }
     }
 
-    /// Esc / blur: drop the suggestions. True when they were showing.
+    /// Esc: close the list and keep it closed while the field holds this
+    /// text. A blur only closes it: the input also blurs when another app
+    /// comes to the front.
+    pub(in crate::ui) fn dismiss_mention_menu(&mut self, cx: &mut Context<Self>) -> bool {
+        let text = self.composer.read(cx).value();
+        let showing = self.close_mention_menu(cx);
+        if showing {
+            self.chat_ui.mention_dismissed = Some(text);
+        }
+        showing
+    }
+
+    /// Drop the suggestions. True when they were showing.
     pub(in crate::ui) fn close_mention_menu(&mut self, cx: &mut Context<Self>) -> bool {
         let showing = !self.mention_menu_items(cx).is_empty();
-        if showing {
-            self.chat_ui.mention_dismissed = Some(self.composer.read(cx).value());
-        }
         if let Some(live) = self.live.as_mut() {
             live.driver.end_mention_search();
         }

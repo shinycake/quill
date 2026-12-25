@@ -206,3 +206,43 @@ fn typing_on_reopens_a_list_that_escape_closed(cx: &mut TestAppContext) {
     typed(&app, vcx, "st");
     assert!(open(&app, vcx), "the list is back for \"/st\"");
 }
+
+/// The field loses and gets the focus again, as it does when another app
+/// comes to the front and back.
+fn away_and_back(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
+    vcx.update(|window, cx| window.blur(cx));
+    frames(vcx);
+    focus_field(app, vcx);
+    frames(vcx);
+}
+
+#[gpui_kit::test]
+fn a_blur_does_not_dismiss_the_command_list(cx: &mut TestAppContext) {
+    let (app, mut vcx) = window_with(cx, "ready-bot-chat");
+    let vcx = &mut vcx;
+    typed(&app, vcx, "/st");
+    away_and_back(&app, vcx);
+    assert!(app.read_with(vcx, |app, _| app.chat_ui.command_menu.is_open()));
+}
+
+#[gpui_kit::test]
+fn a_blur_does_not_dismiss_the_mention_list(cx: &mut TestAppContext) {
+    let mut rig = Live::new(cx);
+    rig.open(GROUP);
+    let app = rig.app.clone();
+    typed(&app, &mut rig.vcx, "@al");
+    let members = json!({"@type": "chatMembers", "total_count": 1,
+        "members": [{"@type": "chatMember",
+            "member_id": {"@type": "messageSenderUser", "user_id": 81},
+            "inviter_user_id": 0, "joined_chat_date": 1,
+            "status": {"@type": "chatMemberStatusMember"}}]});
+    rig.answer("searchChatMembers", members.clone());
+    let asked = rig.sent("searchChatMembers").len();
+    away_and_back(&app, &mut rig.vcx);
+    if rig.sent("searchChatMembers").len() > asked {
+        rig.answer("searchChatMembers", members);
+    }
+    rig.vcx.update(|window, cx| window.press("enter", cx));
+    frames(&mut rig.vcx);
+    assert_eq!(field(&app, &mut rig.vcx), "@alice_a ");
+}
