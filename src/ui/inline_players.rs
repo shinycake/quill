@@ -241,8 +241,9 @@ fn run(commands: Vec<(VideoPlayer, Command)>) {
 struct Source {
     path: PathBuf,
     max_edge: u32,
-    /// Decoded picture memory a player of it holds (`Slot::bytes`).
-    bytes: usize,
+    /// Decoded picture memory a player of it holds (`Slot::bytes`) when it
+    /// is decoded in this process.
+    decoded_bytes: usize,
     /// The message's duration, shown until the file's own is known.
     duration: Option<f64>,
 }
@@ -250,8 +251,8 @@ struct Source {
 struct Slot {
     player: VideoPlayer,
     source: Source,
-    /// Decoded picture memory it may hold (0 for AVPlayer, whose buffers
-    /// aren't ours, and for a sleeping slot).
+    /// Decoded picture memory it may hold (0 while AVPlayer has it, whose
+    /// buffers aren't ours, and for a sleeping slot).
     bytes: usize,
     presence: Presence,
     /// The windows its row renders in, each with the pass it last
@@ -485,7 +486,7 @@ impl InlineVideos {
                     .collect()
             })
             .unwrap_or_default();
-        let counted: Vec<(Key, u64, PlayState, bool)> = players
+        let counted: Vec<(Key, u64, PlayState, bool, bool)> = players
             .into_iter()
             .map(|(key, player)| {
                 (
@@ -493,6 +494,7 @@ impl InlineVideos {
                     player.shown_count(),
                     player.state(),
                     player.wants_play(),
+                    super::video_player::decodes_in_process() || player.fell_back(),
                 )
             })
             .collect();
@@ -502,7 +504,7 @@ impl InlineVideos {
             let mut commands = Vec::new();
             let mut sleepers = Vec::new();
             let mut revive = Vec::new();
-            for (key, count, play_state, running) in counted {
+            for (key, count, play_state, running, decoded_here) in counted {
                 let Some(slot) = state.players.get_mut(&key) else {
                     continue;
                 };
@@ -519,6 +521,11 @@ impl InlineVideos {
                     }
                     continue;
                 }
+                slot.bytes = if decoded_here {
+                    slot.source.decoded_bytes
+                } else {
+                    0
+                };
                 match off_screen_step(visible, slot.presence.off_screen_since(), now) {
                     OffScreenStep::Show => slot.presence = Presence::InView,
                     OffScreenStep::Hide => slot.presence = Presence::OffScreen { since: now },
@@ -745,9 +752,10 @@ impl InlineVideos {
             )
         })?;
         let max_edge = tile.decode_edge(scale);
+        let queued = quill::video_decode::OpenOptions::inline(max_edge).video_frames;
+        let decoded_bytes = tile.decode_bytes(max_edge, queued);
         let bytes = if super::video_player::decodes_in_process() {
-            let queued = quill::video_decode::OpenOptions::inline(max_edge).video_frames;
-            tile.decode_bytes(max_edge, queued)
+            decoded_bytes
         } else {
             0
         };
@@ -791,7 +799,7 @@ impl InlineVideos {
                     source: Source {
                         path,
                         max_edge,
-                        bytes,
+                        decoded_bytes,
                         duration,
                     },
                     bytes,

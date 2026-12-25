@@ -654,6 +654,8 @@ mod video_avatar;
 #[cfg(feature = "demo-capture")]
 mod userpics;
 
+mod system_first;
+
 /// The viewer on a clip that is still opening: the transport shows it,
 /// and closing then drops the player without a crash.
 #[cfg(feature = "demo-capture")]
