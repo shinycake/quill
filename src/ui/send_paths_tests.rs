@@ -129,3 +129,30 @@ fn a_silent_channels_gif_and_voice_message_are_silent(cx: &mut TestAppContext) {
     let sent = rig.sent("sendMessage").pop().unwrap();
     assert_eq!(sent["options"]["disable_notification"], false, "{sent}");
 }
+
+/// A forward into a channel whose posts go silently is silent too.
+#[gpui_kit::test]
+fn a_forward_into_a_silent_channel_makes_no_sound(cx: &mut TestAppContext) {
+    let mut rig = Live::new(cx);
+    rig.open(GROUP);
+    rig.take(json!({"@type": "updateNewMessage", "message": {"@type": "message",
+        "id": 1_048_576, "chat_id": GROUP.0, "is_outgoing": false, "date": 1_790_000_000,
+        "sender_id": {"@type": "messageSenderUser", "user_id": 81},
+        "content": {"@type": "messageText", "text":
+            {"@type": "formattedText", "text": "post", "entities": []}}}}));
+    let draft = quill::composer::ForwardDraft::from_message(
+        GROUP,
+        quill::ids::TopicId::None,
+        quill::ids::MessageId(1_048_576),
+        false,
+    );
+    assert!(draft.is_some());
+    rig.app.update(&mut rig.vcx, |app, _| {
+        if let (Some(live), Some(draft)) = (app.live.as_mut(), draft) {
+            assert!(live.driver.forward_messages(CHANNEL, &draft).is_ok());
+        }
+    });
+    let sent = rig.sent("forwardMessages");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["options"]["disable_notification"], true, "{sent:#?}");
+}

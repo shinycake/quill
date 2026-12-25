@@ -227,7 +227,7 @@ impl QuillApp {
         };
         let refusal = match &payload {
             DropPayload::Files { .. } => self.start_files_refusal(chat_id).map(str::to_string),
-            DropPayload::Forward(_) => self.share_dest_refusal(chat_id, cx).map(|n| n.to_string()),
+            DropPayload::Forward(_) => self.share_dest_refusal(chat_id, false, cx).map(|n| n.to_string()),
         };
         if let Some(note) = refusal {
             self.set_note(StatusNote::error(note));
