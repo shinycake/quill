@@ -37,12 +37,13 @@ pub const IMMUNITY_SECS: i32 = 5 * 60;
 const ANY_SIZE: i64 = 1 << 52;
 
 /// The `fileType`s a cleanup may remove, each with the folder TDLib keeps it
-/// in (`get_file_type_name`). Left out: secret chat files and
+/// in (`get_file_type_name`). Left out: unfinished downloads
+/// ([`PARTIAL`]), which count neither way; secret chat files and
 /// self-destructing media, which the server may not give out again, and the
 /// chat backgrounds and notification sounds (TDLib's own cleanup keeps
 /// them too), which are used where there is no time to fetch them again.
 /// What is left out still counts: the rest has to fit in what it leaves.
-const REMOVABLE: [(&str, &str); 15] = [
+const REMOVABLE: [(&str, &str); 14] = [
     ("fileTypeThumbnail", "thumbnails"),
     ("fileTypeProfilePhoto", "profile_photos"),
     ("fileTypePhoto", "photos"),
@@ -57,11 +58,10 @@ const REMOVABLE: [(&str, &str); 15] = [
     ("fileTypeVideoNote", "video_notes"),
     ("fileTypeSecure", "passport"),
     ("fileTypeLivePhotoVideo", "photos"),
-    ("fileTypeUnknown", TEMP_DIR),
 ];
 
-/// Partial downloads (`fileTypeUnknown`).
-pub const TEMP_DIR: &str = "temp";
+/// Files in `temp` TDLib knows no type for.
+const PARTIAL: &str = "fileTypeUnknown";
 
 /// The limits a cleanup enforces: bytes and seconds, `None` for no limit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -150,6 +150,19 @@ pub enum Ask {
     Verify,
 }
 
+/// Whether the files that are kept reach the size limit on their own. Then
+/// no removal gets under it, so one run empties the rest and there is no
+/// other until the limit changes or they fit again.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum KeptFiles {
+    #[default]
+    Fit,
+    /// They do not, and that one run is under way.
+    Emptying,
+    /// It ran.
+    Emptied,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Cleaner {
     stage: Stage,
@@ -162,6 +175,12 @@ pub struct Cleaner {
     /// The usage the last run left over the limit (0 when under): downloads
     /// count again once they add a twentieth of the limit to it.
     floor: i64,
+    kept_files: KeptFiles,
+    /// The unfinished downloads' bytes at the last folder scan: those are in
+    /// TDLib's running count, ones begun since are not.
+    partial_counted: i64,
+    /// The unfinished downloads' bytes when the removal went out.
+    partial_at_removal: i64,
 }
 
 fn after(now: Instant, wait: Duration) -> Instant {
@@ -171,6 +190,14 @@ fn after(now: Instant, wait: Duration) -> Instant {
 impl Cleaner {
     pub fn stage(&self) -> Stage {
         self.stage
+    }
+
+    /// [`Cleaner::advance`] compares a total next.
+    pub fn reads_partial(&self) -> bool {
+        matches!(
+            self.stage,
+            Stage::Checked { .. } | Stage::Scanned { .. } | Stage::Verified { .. }
+        )
     }
 
     /// The request whose answer the stage waits for.
@@ -222,8 +249,16 @@ impl Cleaner {
     }
 
     /// Settle what arrived and what is due at `now`: the request to send, if
-    /// any. `held` are the folders whose files are in use.
-    pub fn advance(&mut self, now: Instant, limits: Limits, held: &[&str]) -> Option<Ask> {
+    /// any. `held` are the folders whose files are in use, `partial` the
+    /// bytes of unfinished downloads, which no total is compared with: they
+    /// are not removed ([`Cleaner::reads_partial`] says when it is read).
+    pub fn advance(
+        &mut self,
+        now: Instant,
+        limits: Limits,
+        held: &[&str],
+        partial: i64,
+    ) -> Option<Ask> {
         // A run that is out, or whose result is still to be checked, ends
         // first.
         let settled = self.request().is_none() && !matches!(self.stage, Stage::Removed { .. });
@@ -245,6 +280,9 @@ impl Cleaner {
                 Some(Ask::Fast)
             }
             Stage::Checked { files_size } => {
+                let files_size = files_size
+                    .saturating_sub(partial.min(self.partial_counted))
+                    .max(0);
                 let over = limits.size.is_some_and(|limit| {
                     files_size > limit
                         && (self.floor == 0 || files_size > self.floor.saturating_add(limit / 20))
@@ -260,14 +298,14 @@ impl Cleaner {
             }
             Stage::Waiting { due, .. } if due <= now => Some(Ask::Scan),
             // A download does not sit out a long retry wait.
-            Stage::Waiting { due, attempt }
-                if attempt > 0 && self.downloads != self.checked && limits.size.is_some() =>
-            {
+            Stage::Waiting { due, attempt } if attempt > 0 && self.downloads != self.checked => {
                 self.checked = self.downloads;
-                self.stage = Stage::Waiting {
-                    due: due.min(self.after_download(now)),
-                    attempt,
-                };
+                if limits.size.is_some() {
+                    self.stage = Stage::Waiting {
+                        due: due.min(self.after_download(now)),
+                        attempt,
+                    };
+                }
                 None
             }
             Stage::Scanned {
@@ -275,10 +313,22 @@ impl Cleaner {
                 kept,
                 attempt,
             } => {
+                self.partial_counted = partial;
+                let total = total.saturating_sub(partial).max(0);
                 let under = limits.size.is_none_or(|limit| total <= limit);
                 if limits.none() || (under && limits.keep.is_none()) {
                     self.finish();
                     return None;
+                }
+                if limits.size.is_some_and(|limit| kept >= limit) {
+                    if self.kept_files == KeptFiles::Emptied {
+                        self.floor = total;
+                        self.stage = Stage::Idle;
+                        return None;
+                    }
+                    self.kept_files = KeptFiles::Emptying;
+                } else {
+                    self.kept_files = KeptFiles::Fit;
                 }
                 let file_types: Vec<_> = REMOVABLE
                     .iter()
@@ -290,6 +340,7 @@ impl Cleaner {
                     self.leftover(now, attempt, total);
                     return None;
                 }
+                self.partial_at_removal = partial;
                 Some(Ask::Remove {
                     size: limits
                         .size
@@ -306,8 +357,15 @@ impl Cleaner {
                 left,
                 attempt,
             } => {
+                self.partial_counted = partial;
+                let total = total.saturating_sub(partial).max(0);
+                let left = left.saturating_sub(self.partial_at_removal).max(0);
                 let over = limits.size.is_some_and(|limit| total > limit);
-                if over || total > left {
+                if self.kept_files == KeptFiles::Emptying {
+                    self.kept_files = KeptFiles::Emptied;
+                    self.floor = total;
+                    self.stage = Stage::Idle;
+                } else if over || total > left {
                     let floor = if over { total } else { 0 };
                     self.leftover(now, attempt, floor);
                 } else {
@@ -341,6 +399,7 @@ impl Cleaner {
     fn relimit(&mut self, now: Instant, limits: Limits) {
         let first = self.acted_on.replace(limits).is_none();
         self.floor = 0;
+        self.kept_files = KeptFiles::Fit;
         self.stage = match limits.none() {
             true => Stage::Idle,
             false => Stage::Waiting {
@@ -352,6 +411,7 @@ impl Cleaner {
 
     fn finish(&mut self) {
         self.floor = 0;
+        self.kept_files = KeptFiles::Fit;
         self.stage = Stage::Idle;
     }
 
@@ -417,9 +477,10 @@ impl Cleaner {
                 kept: by_file_type
                     .iter()
                     .filter(|entry| {
-                        REMOVABLE
-                            .iter()
-                            .all(|(kind, _)| *kind != entry.file_type.as_str())
+                        entry.file_type != PARTIAL
+                            && REMOVABLE
+                                .iter()
+                                .all(|(kind, _)| *kind != entry.file_type.as_str())
                     })
                     .fold(0, |sum, entry| sum.saturating_add(entry.size)),
                 attempt,
@@ -486,7 +547,7 @@ mod tests {
         let roots = [PathBuf::from("/a/files"), PathBuf::from("/a/db/stickers")];
         let folder = |path: &str| cache_folder(Path::new(path), &roots);
         assert_eq!(folder("/a/files/videos/x.mp4"), Some("videos"));
-        assert_eq!(folder("/a/files/temp/x"), Some(TEMP_DIR));
+        assert_eq!(folder("/a/files/temp/x"), None);
         assert_eq!(folder("/a/db/stickers/x.webp"), Some("stickers"));
         assert_eq!(folder("/a/files/loose"), None);
         assert_eq!(folder("/home/videos/x.mp4"), None);

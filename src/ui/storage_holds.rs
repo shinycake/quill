@@ -2,18 +2,31 @@
 //! leaves alone (`quill::storage_cleanup`): what video players and the audio
 //! player read, what a viewer shows and what the composer is about to send.
 //! A video player says so itself, with a [`FileHold`] it keeps while it has
-//! the file open.
+//! the file open. A file handed to the system, to open, preview or show, is
+//! held until Quill quits ([`hold_until_quit`]).
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
 use quill::ids::FileId;
 use quill::telegram::envelope::StoryContentView;
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 thread_local! {
     /// Players live on the UI thread.
     static HELD: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) };
+    static HANDED_OUT: RefCell<HashSet<PathBuf>> = RefCell::new(HashSet::new());
+}
+
+/// `path` was handed to another app, which may read or edit it for as long as
+/// it likes without Quill hearing of it.
+pub(crate) fn hold_until_quit(path: &Path) {
+    HANDED_OUT.with(|held| {
+        if let Ok(mut held) = held.try_borrow_mut() {
+            held.insert(path.to_path_buf());
+        }
+    });
 }
 
 /// `path` is open for as long as this lives.
@@ -54,6 +67,11 @@ fn player_files() -> Vec<PathBuf> {
 impl QuillApp {
     pub(super) fn files_in_use(&self) -> Vec<PathBuf> {
         let mut paths = player_files();
+        HANDED_OUT.with(|held| {
+            if let Ok(held) = held.try_borrow() {
+                paths.extend(held.iter().cloned());
+            }
+        });
         paths.extend(self.players.audio.held_path().map(Path::to_path_buf));
         paths.extend(
             self.composer_sends
@@ -144,5 +162,36 @@ mod app_tests {
             .expect("the window is open");
         assert!(held.contains(&attached), "{held:?}");
         assert!(held.iter().any(|path| path == played), "{held:?}");
+    }
+
+    /// Quill cannot see when the other app lets go of a file.
+    #[gpui_kit::test]
+    fn a_file_handed_to_the_system_stays_held(cx: &mut TestAppContext) {
+        cx.update(gpui_kit::init);
+        let window = cx.open_window(size(px(1100.), px(700.)), |window, cx| {
+            let demo = ScreenshotDemo::named("ready-chats");
+            QuillApp::new_with_demo(window, cx, None, Some(demo))
+        });
+        let dir = std::env::temp_dir().join(format!("quill-handed-out-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let [opened, then, shown, previewed] =
+            ["opened", "then", "shown", "previewed"].map(|name| dir.join(name));
+        std::fs::write(&previewed, b"x").expect("file");
+        let held = window
+            .update(cx, |app, window, cx| {
+                app.open_file(&opened, "failed", cx);
+                app.open_file_then(&then, cx, |_, _, _| {});
+                app.reveal_in_folder(&shown, cx);
+                app.preview_file(&previewed, "failed", window, cx);
+                let previews = window.can_preview_files();
+                (app.files_in_use(), previews)
+            })
+            .expect("the window is open");
+        let (held, previews) = held;
+        for path in [&opened, &then, &shown] {
+            assert!(held.contains(path), "{path:?}: {held:?}");
+        }
+        assert_eq!(held.contains(&previewed), previews, "{held:?}");
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -23,6 +23,11 @@ A run is `getStorageStatistics`, `optimizeStorage`, then
 is retried after 6 minutes, 30 minutes and 2 hours, then left until the next
 download or limit change.
 
+When the files that are kept (below) reach the size limit on their own, no
+removal can get under it. One run then removes the rest, with no retries,
+and there is no other until a limit changes or a later folder read finds that
+the kept files fit again. This lasts for the session.
+
 ## What may go
 
 Stickers, profile photos and thumbnails count and may go: Telegram Desktop
@@ -37,13 +42,39 @@ because `FileGcWorker` applies it to the eligible files only.
 
 Files in use are protected by cache folder, the finest TDLib offers for
 files that have no chat: those of open players, the viewer,
-Picture-in-Picture, the story shown, composer attachments and uploads, and
-`temp` while a download runs. A held folder waits for a later run, so usage
-can stay over the limit while, for example, a track is loaded.
+Picture-in-Picture, the story shown, composer attachments and uploads. A held
+folder waits for a later run, so usage can stay over the limit while, for
+example, a track is loaded.
+
+A file opened in another app, previewed, or shown in its folder is held until
+Quill quits, because Quill cannot see when the other app lets go of it, and
+removing a document being edited would lose the edits. The cost: that whole
+folder (`documents`, `videos`, ...) is not cleaned by Quill until the next
+start.
+
+## Unfinished downloads
+
+They are never removed by this cleanup, paused ones included, and do not
+count against the limit, so the usage page can stay over it by their size.
+Leaving `fileTypeUnknown` out of `file_types` is not enough: TDLib saves a
+partial download in its database under its final type (`FileDownloader.cpp`)
+and `FileStatsWorker` takes the type from there. So for the length of a
+removal Quill sets the modification time of the files in the two `temp`
+folders to now, which `immunity_delay` then covers, and sets it back after.
+TDLib does not check a partial file's time
+(`check_partial_local_location`). TDLib's daily cleanup still removes old
+partial files.
 
 `immunity_delay` is 5 minutes (TDLib's default is an hour): long enough to
 open or save a finished download, short enough that lowering the limit frees
 what was fetched today. Files outside the TDLib folders are never scanned.
+
+## What people will notice
+
+Accounts that never chose a limit were given 1 GiB and 31 days by
+`maybe_seed_storage_limits`, so enforcing limits affects most accounts.
+TDLib also takes a removed file off its Downloads list
+(`FileManager::on_file_unlink`), which now happens sooner.
 
 ## "No limit"
 

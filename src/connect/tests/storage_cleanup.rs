@@ -155,7 +155,6 @@ fn cleanup_request(size: i64, ttl: i64) -> Value {
         "fileTypeVideoNote",
         "fileTypeSecure",
         "fileTypeLivePhotoVideo",
-        "fileTypeUnknown",
     ]
     .iter()
     .map(|kind| json!({"@type": kind}))
@@ -487,7 +486,6 @@ fn folders_of_files_in_use_are_left_alone() {
     }
     // The saved file is outside the cache: videos are not held for it.
     assert!(types.iter().any(|t| t == "fileTypeVideo"), "{types:?}");
-    assert!(types.iter().any(|t| t == "fileTypeUnknown"), "{types:?}");
 }
 
 #[test]
@@ -505,8 +503,162 @@ fn a_file_being_sent_and_a_running_download_are_left_alone() {
     running["file"]["local"]["is_downloading_completed"] = json!(false);
     account.feed(running);
     let types = removed_types(&mut account);
-    for held in ["fileTypeDocument", "fileTypeUnknown"] {
-        assert!(!types.iter().any(|t| t == held), "{held}: {types:?}");
-    }
+    assert!(!types.iter().any(|t| t == "fileTypeDocument"), "{types:?}");
     assert!(types.iter().any(|t| t == "fileTypeVideo"), "{types:?}");
+}
+
+/// A partial download's bytes as TDLib counts them: written, not sparse.
+fn partial(account: &Account, name: &str, len: usize) -> PathBuf {
+    let dir = account.driver.tdlib_files().join("temp");
+    std::fs::create_dir_all(&dir).expect("temp");
+    let path = dir.join(name);
+    let file = std::fs::File::create(&path).expect("partial");
+    std::io::Write::write_all(&mut &file, &vec![1; len]).expect("write");
+    file.set_modified(long_ago()).expect("mtime");
+    file.sync_all().expect("sync");
+    path
+}
+
+fn long_ago() -> std::time::SystemTime {
+    std::time::UNIX_EPOCH + Duration::from_secs(1_000_000)
+}
+
+fn modified(path: &std::path::Path) -> std::time::SystemTime {
+    std::fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .expect("mtime")
+}
+
+/// TDLib keeps a paused download's file under its final type, so no list of
+/// types protects it: only its age does.
+#[test]
+fn a_paused_download_outlives_a_cleanup() {
+    let mut account = Account::ready();
+    account.limits(Some(GIB), None);
+    // One the session has heard of, and one left by an earlier run of Quill.
+    let known = partial(&account, "known", 10);
+    let unknown = partial(&account, "unknown", 10);
+    let mut paused = downloaded(1);
+    paused["file"]["local"]["path"] = json!(known.to_string_lossy());
+    paused["file"]["local"]["is_downloading_completed"] = json!(false);
+    account.feed(paused);
+    let types = removed_types(&mut account);
+    assert!(!types.iter().any(|t| t == "fileTypeUnknown"), "{types:?}");
+    let fresh = std::time::SystemTime::now() - Duration::from_secs(60);
+    for path in [&known, &unknown] {
+        assert!(modified(path) > fresh, "young enough for TDLib to keep");
+    }
+}
+
+#[test]
+fn a_partial_download_gets_its_age_back_after_the_removal() {
+    let mut account = Account::ready();
+    account.limits(Some(GIB), None);
+    let path = partial(&account, "paused", 10);
+    clean(
+        &mut account,
+        0,
+        &[("fileTypeVideo", 2 * GIB)],
+        &[("fileTypeVideo", GIB)],
+    );
+    assert_eq!(
+        modified(&path),
+        long_ago(),
+        "TDLib's daily cleanup still ages it"
+    );
+}
+
+#[test]
+fn partial_downloads_do_not_count_against_the_limit() {
+    let mut account = Account::ready();
+    account.limits(Some(10 * MIB), None);
+    partial(&account, "large", 8 << 20);
+    account.tick(0);
+    account.tick(10);
+    let scan = account.request("getStorageStatistics");
+    account.answer_stats(&scan, &[("fileTypeVideo", 16 * MIB)]);
+    account.tick(10);
+    assert_eq!(account.storage_requests(), Vec::<Value>::new());
+}
+
+#[test]
+fn a_download_under_a_time_limit_alone_does_not_spin_the_poll_loop() {
+    let mut account = Account::ready();
+    account.limits(None, Some(7 * 86_400));
+    // A failed delete: TDLib counts it gone, the folders still hold it.
+    account.tick(0);
+    account.tick(10);
+    let scan = account.request("getStorageStatistics");
+    account.answer_stats(&scan, &[("fileTypeVideo", GIB)]);
+    account.tick(10);
+    let remove = account.request("optimizeStorage");
+    account.answer_stats(&remove, &[]);
+    account.tick(10);
+    let check = account.request("getStorageStatistics");
+    account.answer_stats(&check, &[("fileTypeVideo", GIB)]);
+    account.tick(10);
+    account.feed(downloaded(1));
+    account.tick(20);
+    let now = account.start + Duration::from_secs(20);
+    let wait = account.driver.storage_cleanup_deadline(now);
+    assert!(wait.is_none_or(|wait| wait > Duration::ZERO), "{wait:?}");
+}
+
+#[test]
+fn files_that_are_kept_filling_the_limit_empty_the_rest_once() {
+    let mut account = Account::ready();
+    account.limits(Some(GIB), None);
+    let before = [("fileTypeSecret", 2 * GIB), ("fileTypeVideo", GIB)];
+    let after = [("fileTypeSecret", 2 * GIB)];
+    clean(&mut account, 0, &before, &after);
+    for at in [7 * MINUTE, 40 * MINUTE, 200 * MINUTE] {
+        account.tick(at);
+    }
+    assert_eq!(account.storage_requests(), Vec::<Value>::new(), "no retry");
+    // A download later leads to a look, and no removal.
+    let grown = [("fileTypeSecret", 2 * GIB), ("fileTypeVideo", GIB)];
+    let scan = downloads_past_the_limit(&mut account, 300 * MINUTE, 3 * GIB);
+    account.answer_stats(&scan, &grown);
+    account.tick(300 * MINUTE + 40);
+    assert_eq!(account.storage_requests(), Vec::<Value>::new(), "once");
+    // The kept files fit again: cleaning resumes.
+    let fits = [("fileTypeSecret", MIB), ("fileTypeVideo", 4 * GIB)];
+    let scan = downloads_past_the_limit(&mut account, 400 * MINUTE, 4 * GIB);
+    account.answer_stats(&scan, &fits);
+    account.tick(400 * MINUTE + 40);
+    let remove = account.request("optimizeStorage");
+    assert_eq!(remove["size"], json!(GIB - MIB));
+}
+
+/// A download at `at`, the fast count finding `files_size`, and the scan that
+/// follows.
+fn downloads_past_the_limit(account: &mut Account, at: u64, files_size: i64) -> Value {
+    account.feed(downloaded((at % 100_000) as i32));
+    account.tick(at);
+    account.tick(at + 30);
+    let fast = account.request("getStorageStatisticsFast");
+    account.feed(
+        json!({"@type": "storageStatisticsFast", "@extra": fast["@extra"],
+        "files_size": files_size, "file_count": 3, "database_size": 0,
+        "language_pack_database_size": 0, "log_size": 0}),
+    );
+    // One pass settles the count, the next sends.
+    account.tick(at + 30);
+    account.tick(at + 30);
+    account.request("getStorageStatistics")
+}
+
+/// TDLib's running count holds the partial files of its last folder scan,
+/// not those begun since.
+#[test]
+fn a_partial_download_begun_since_the_scan_does_not_hide_an_overflow() {
+    let mut account = Account::ready();
+    account.limits(Some(10 * MIB), None);
+    account.tick(0);
+    account.tick(10);
+    let scan = account.request("getStorageStatistics");
+    account.answer_stats(&scan, &[("fileTypeVideo", MIB)]);
+    account.tick(10);
+    partial(&account, "begun-later", 8 << 20);
+    downloads_past_the_limit(&mut account, 10 * MINUTE, 12 * MIB);
 }

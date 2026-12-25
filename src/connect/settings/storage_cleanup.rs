@@ -1,9 +1,10 @@
 //! Connect driver: the automatic cleanup to the local storage limits. The
 //! decisions are [`crate::storage_cleanup`]'s; this sends what it asks for,
 //! from the poll ticks of every account.
+use super::partial_downloads::{self, PartialShield};
 use super::*;
 use crate::clock::{Duration, Instant};
-use crate::storage_cleanup::{Ask, IMMUNITY_SECS, Limits, Stage, TEMP_DIR, cache_folder};
+use crate::storage_cleanup::{Ask, IMMUNITY_SECS, Limits, Stage, cache_folder};
 use crate::telegram::requests::get_storage_statistics_fast;
 use std::path::PathBuf;
 
@@ -43,7 +44,22 @@ impl<S: JsonSender> ConnectDriver<S> {
         Some(due.saturating_duration_since(now))
     }
 
+    /// TDLib's `temp` folders, under both directories it downloads into.
+    fn partial_dirs(&self) -> [PathBuf; 2] {
+        [
+            self.paths.tdlib_files.join("temp"),
+            self.paths.tdlib_database.join("temp"),
+        ]
+    }
+
     pub(crate) fn storage_cleanup_tick(&mut self, now: Instant) -> bool {
+        // The removal is over, however it ended.
+        if !matches!(
+            self.session.settings.storage_cleanup.stage(),
+            Stage::Removing { .. }
+        ) {
+            self.partial_shield = None;
+        }
         if self.storage_cleanup_blocked() {
             return false;
         }
@@ -57,8 +73,12 @@ impl<S: JsonSender> ConnectDriver<S> {
             Stage::Scanned { .. } => self.held_folders(),
             _ => Vec::new(),
         };
+        let partial = match self.session.settings.storage_cleanup.reads_partial() {
+            true => partial_downloads::bytes(&self.partial_dirs()),
+            false => 0,
+        };
         let cleaner = &mut self.session.settings.storage_cleanup;
-        let Some(ask) = cleaner.advance(now, limits, &held) else {
+        let Some(ask) = cleaner.advance(now, limits, &held, partial) else {
             return false;
         };
         let extra = self.session.request(RequestPurpose::StorageCleanup, None);
@@ -83,6 +103,9 @@ impl<S: JsonSender> ConnectDriver<S> {
                 },
             ),
         };
+        if matches!(ask, Ask::Remove { .. }) {
+            self.partial_shield = Some(PartialShield::over(&self.partial_dirs()));
+        }
         // A usage page that waits for the previous request of this run
         // waits for this one.
         let stage = self.session.settings.storage_cleanup.stage();
@@ -105,8 +128,8 @@ impl<S: JsonSender> ConnectDriver<S> {
         sent
     }
 
-    /// The cache folders a cleanup must leave alone: those of files in use,
-    /// of files being sent, and the partial downloads while one runs.
+    /// The cache folders a cleanup must leave alone: those of files in use
+    /// and of files being sent.
     fn held_folders(&self) -> Vec<&'static str> {
         let mut roots = self.tdlib_media_roots();
         let canonical: Vec<PathBuf> = roots.iter().filter_map(|r| r.canonicalize().ok()).collect();
@@ -115,16 +138,11 @@ impl<S: JsonSender> ConnectDriver<S> {
         let sending = files()
             .filter(|file| file.local.uploaded_size().is_some())
             .map(|file| PathBuf::from(file.local.path()));
-        let mut held: Vec<&'static str> = self
-            .files_in_use
+        self.files_in_use
             .iter()
             .cloned()
             .chain(sending)
             .filter_map(|path| cache_folder(&path, &roots))
-            .collect();
-        if files().any(|file| file.local.is_downloading_active()) {
-            held.push(TEMP_DIR);
-        }
-        held
+            .collect()
     }
 }
