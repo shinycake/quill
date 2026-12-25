@@ -271,9 +271,12 @@ impl Session {
         };
         self.search.chat_search.select_message(message_id);
         let from = self.current_jump_view(chat_id);
-        // A date picked in a topic or a thread is a date of it.
+        // A date picked in a topic, a thread or a sublist is a date of it.
         let route = match (from, then) {
-            (JumpView::Topic(_) | JumpView::Thread(_), JumpLanding::Date { .. }) => Some(from),
+            (
+                JumpView::Topic(_) | JumpView::Thread(_) | JumpView::Sublist(_),
+                JumpLanding::Date { .. },
+            ) => Some(from),
             _ => self.jump_route(
                 chat_id,
                 message_id,

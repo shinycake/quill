@@ -868,3 +868,75 @@ fn a_search_names_the_thread_or_sublist_it_was_opened_in() {
     let asked = search_topic(&mut s).expect("a search went out");
     assert_eq!(asked["saved_messages_topic_id"], 77, "{asked}");
 }
+
+/// Issue 1689: a day picked from a comment thread's search stays in the
+/// thread, though `getChatMessageByDate` answers from the whole chat.
+#[test]
+fn a_date_picked_in_a_thread_stays_in_the_thread() {
+    let thread = json!({"@type": "messageTopicThread", "message_thread_id": 500});
+    let rows: Vec<Row> = std::iter::once((500, thread.clone()))
+        .chain((1_000..1_100).map(|id| (id, thread.clone())))
+        .chain((3_000..3_100).map(|id| (id, Value::Null)))
+        .collect();
+    let mut s = Server::supergroup(false, false, false, rows);
+    s.open(None);
+    s.driver.open_thread(CHAT, MessageId(500)).unwrap();
+    let ask = s.recorder.snapshot().last().unwrap().clone();
+    let ask: Value = serde_json::from_str(&ask).unwrap();
+    let root = s.message(500).unwrap();
+    s.ingest(
+        &json!({"@type": "messageThreadInfo", "@extra": ask["@extra"], "chat_id": CHAT.0,
+        "message_thread_id": 500, "messages": [root],
+        "reply_info": {"@type": "messageReplyInfo", "reply_count": 100,
+            "last_read_inbox_message_id": 1_099, "last_message_id": 1_099}}),
+    );
+    s.driver.start_thread_in_open_chat().unwrap();
+    s.serve();
+    s.driver
+        .jump_to_message_with(MessageId(3_001), crate::state::DateJumpMode::Next)
+        .unwrap();
+    s.serve();
+    assert!(s.driver.session.thread_for_chat(CHAT).is_some(), "stays");
+}
+
+/// Issue 1689: the calendar of a Saved Messages sublist counts its days,
+/// and a day picked there stays in it.
+#[test]
+fn a_sublists_calendar_and_date_are_its_own() {
+    let topic = json!({"@type": "messageTopicSavedMessages", "saved_messages_topic_id": 77});
+    let rows: Vec<Row> = (1_000..1_100)
+        .map(|id| (id, topic.clone()))
+        .chain((3_000..3_100).map(|id| (id, Value::Null)))
+        .collect();
+    let mut s = Server::new(ME, rows);
+    s.ingest(&json!({"@type": "updateOption", "name": "my_id",
+        "value": {"@type": "optionValueInteger", "value": ME.to_string()}}));
+    s.ingest(
+        &json!({"@type": "updateNewChat", "chat": {"id": ME, "title": "Me",
+        "type": {"@type": "chatTypePrivate", "user_id": ME}, "unread_count": 0}}),
+    );
+    s.open(None);
+    s.driver.open_saved_sublist(77).unwrap();
+    s.serve();
+    // Days are only counted for a media tab of the search.
+    assert!(s.driver.open_chat_search().unwrap());
+    s.driver
+        .set_chat_search_media(crate::search_filters::SearchMediaKind::Photos)
+        .unwrap();
+    s.driver.open_history_calendar().unwrap();
+    let asked = s
+        .recorder
+        .snapshot()
+        .iter()
+        .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
+        .find(|ask| ask["@type"] == "getChatMessageCalendar")
+        .expect("the calendar is asked for");
+    assert_eq!(asked["topic_id"]["saved_messages_topic_id"], 77, "{asked}");
+    s.driver.close_history_calendar();
+    s.served = s.recorder.snapshot().len();
+    s.driver
+        .jump_to_message_with(MessageId(3_001), crate::state::DateJumpMode::Next)
+        .unwrap();
+    s.serve();
+    assert!(s.driver.session.threads.saved.sublist.is_some(), "stays");
+}
