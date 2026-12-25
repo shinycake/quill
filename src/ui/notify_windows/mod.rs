@@ -372,6 +372,9 @@ impl QuillApp {
                 is_movable: false,
                 is_resizable: false,
                 is_minimizable: false,
+                // Windows keeps a window at least a title bar high
+                // otherwise: "Hide all" at a small interface scale is less.
+                window_min_size: Some(size(px(1.), px(1.))),
                 display_id: Some(display_id),
                 window_background: WindowBackgroundAppearance::Transparent,
                 ..Default::default()
