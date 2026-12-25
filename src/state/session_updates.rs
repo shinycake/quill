@@ -40,6 +40,7 @@ impl Session {
             self.settle_account_requests();
             self.account_generation.bump();
             self.media.files.clear();
+            self.media.originals.clear();
             self.media.downloads.clear();
             self.media.folder_saves.clear();
             self.media.download_extras.clear();

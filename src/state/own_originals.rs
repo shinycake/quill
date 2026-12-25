@@ -75,26 +75,37 @@ impl Session {
     /// The folders TDLib keeps this account's downloads in. A local copy
     /// outside them is an original.
     pub fn set_media_folders(&mut self, folders: Vec<PathBuf>) {
-        let mut all: Vec<PathBuf> = folders.iter().map(|f| plain(f)).collect();
-        // TDLib reports resolved paths.
-        all.extend(
-            folders
-                .iter()
-                .filter_map(|f| std::fs::canonicalize(f).ok())
-                .map(|f| plain(&f)),
-        );
-        self.media.folders = all;
+        // TDLib reports resolved paths, also for a folder it makes later.
+        let resolved = folders.iter().filter_map(|folder| resolved(folder));
+        self.media.folders = folders
+            .iter()
+            .cloned()
+            .chain(resolved)
+            .map(|folder| comparable(&folder, cfg!(windows)))
+            .collect();
     }
 
     /// [`Self::remember_files`] for the files of a message.
     pub(crate) fn remember_message_files(&mut self, files: &[ParsedFile]) {
+        // One at a time: taking a file in may let others go, and their
+        // entries with them.
         for file in files {
             self.media
                 .originals
                 .entry(file.id.0)
                 .or_insert(OriginalFile::Unseen);
+            self.remember_files(std::slice::from_ref(file));
         }
-        self.remember_files(files);
+    }
+
+    /// Keep the record as small as the file map: an entry for a file the map
+    /// let go stays only when a copy outside the media folders was seen.
+    pub(crate) fn forget_unseen_originals(&mut self) {
+        let media = &mut self.media;
+        let files = &media.files;
+        media
+            .originals
+            .retain(|id, state| *state != OriginalFile::Unseen || files.contains_key(id));
     }
 
     /// Look at the disk for a message's file kept outside the media
@@ -119,7 +130,7 @@ impl Session {
         // TDLib's own copies are the media folders' business. No folders
         // (no client): nothing is an original.
         let folders = &self.media.folders;
-        let cached = plain(Path::new(path));
+        let cached = comparable(Path::new(path), cfg!(windows));
         if folders.is_empty() || folders.iter().any(|folder| cached.starts_with(folder)) {
             *state = OriginalFile::Unseen;
             return false;
@@ -164,16 +175,60 @@ impl Session {
     }
 }
 
-/// `path` without the `\\?\` prefix canonical Windows paths carry.
-fn plain(path: &Path) -> PathBuf {
-    path.to_str().map_or_else(
-        || path.to_path_buf(),
-        |text| crate::platform::without_verbatim_prefix(text).into(),
-    )
+/// `path` as two spellings of one place compare: without the `\\?\` prefix
+/// canonical Windows paths carry, and in one case on Windows.
+fn comparable(path: &Path, windows: bool) -> PathBuf {
+    let Some(text) = path.to_str() else {
+        return path.to_path_buf();
+    };
+    let plain = crate::platform::without_verbatim_prefix(text);
+    if windows {
+        plain.to_lowercase().into()
+    } else {
+        plain.into()
+    }
+}
+
+/// `folder` with its links resolved, as far as it exists so far.
+fn resolved(folder: &Path) -> Option<PathBuf> {
+    if cfg!(target_arch = "wasm32") {
+        return None;
+    }
+    let mut missing = Vec::new();
+    let mut existing = folder;
+    loop {
+        if let Ok(real) = std::fs::canonicalize(existing) {
+            return Some(
+                missing
+                    .iter()
+                    .rev()
+                    .fold(real, |path, name| path.join(name)),
+            );
+        }
+        missing.push(existing.file_name()?);
+        existing = existing.parent()?;
+    }
 }
 
 fn forget_copy(file: &mut ParsedFile) {
     file.local = LocalFileState::Absent {
         can_download: file.local.can_be_downloaded(),
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::comparable;
+    use std::path::Path;
+
+    #[test]
+    fn windows_spellings_of_one_folder_compare_equal() {
+        let windows = |path: &str| comparable(Path::new(path), true);
+        assert_eq!(
+            windows(r"\\?\C:\Users\Ann\Files"),
+            windows(r"c:\users\ann\files")
+        );
+        let unix = |path: &str| comparable(Path::new(path), false);
+        assert_ne!(unix("/home/Ann"), unix("/home/ann"));
+    }
 }

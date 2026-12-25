@@ -481,3 +481,56 @@ fn an_older_message_leaves_a_newer_ones_picture_at_the_same_path() {
     assert!(!sent.on_disk_for_quill(61), "the old picture is gone");
     assert!(sent.shows(62), "the new one still shows");
 }
+
+/// The record of which files to look at on disk stays as small as the file
+/// map, and an original still shows after its file was let go.
+#[test]
+fn the_record_of_message_files_stays_bounded() {
+    let mut sent = Sent::new("bounded");
+    let path = sent.write("kept.png");
+    send_own(&mut sent, 71, &path);
+    let gone = sent.dir.join("gone.png");
+    send_own(&mut sent, 72, &gone);
+    let many = i32::try_from(crate::state::FILES_MAX + 2_000).expect("fits");
+    let cached = sent.dir.join("tdlib_files/thumb");
+    for id in 1_000..1_000 + many {
+        let raw = file(id, &cached);
+        sent.apply(json!({ "@type": "updateFile", "file": raw.clone() }));
+        send_own(&mut sent, id, &cached);
+    }
+    assert!(sent.session.media.originals.len() <= crate::state::FILES_MAX + 2);
+    // Let go by the map, then named again with no message: still yours.
+    sent.session.media.files.remove(&71);
+    sent.session.media.files.remove(&72);
+    sent.apply(json!({ "@type": "updateFile", "file": file(71, &path) }));
+    sent.apply(json!({ "@type": "updateFile", "file": file(72, &gone) }));
+    assert!(sent.shows(71));
+    assert!(sent.session.should_download(FileId(72)), "still known gone");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_cache_folder_made_later_behind_a_link_still_holds_downloads() {
+    let mut sent = Sent::new("later-folder");
+    let real = sent.dir.join("real");
+    let link = sent.dir.join("data-link");
+    std::fs::create_dir_all(&real).expect("data folder");
+    let _ = std::fs::remove_file(&link);
+    std::os::unix::fs::symlink(&real, &link).expect("link");
+    // A new account: TDLib makes its sticker folder after the client starts.
+    sent.session.set_media_folders(vec![link.join("stickers")]);
+    std::fs::create_dir_all(real.join("stickers")).expect("made by TDLib");
+    let download = real.join("stickers/a.webp").canonicalize();
+    assert!(download.is_err());
+    std::fs::write(real.join("stickers/a.webp"), [7_u8; 24]).expect("download");
+    let download = real
+        .join("stickers/a.webp")
+        .canonicalize()
+        .expect("TDLib names it resolved");
+    send_own(&mut sent, 81, &download);
+    std::fs::remove_file(&download).expect("cache cleared");
+    assert!(
+        !sent.session.drop_missing_original(FileId(81)),
+        "a cached file is TDLib's to look after"
+    );
+}

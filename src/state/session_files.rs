@@ -134,6 +134,7 @@ impl Session {
                 || extras.has_file(id)
                 || sounds.contains_key(&id)
         });
+        self.forget_unseen_originals();
     }
 
     /// Stop tracking the in-flight request for `file_id`; an end already
