@@ -8,14 +8,51 @@ use crate::ids::{ChatId, FileId};
 use crate::telegram::envelope::{LocalFileState, MessageSender, ParsedFile, ParsedMessage};
 
 /// What Quill last saw of the local copy of a file you sent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OriginalFile {
-    /// TDLib's answer about it stands.
-    Kept,
-    /// The copy TDLib names is gone. TDLib finds that out when asked to
-    /// download, and its report that it dropped the copy does not end
-    /// that request.
-    Gone,
+    /// Not looked at on disk yet.
+    Unseen,
+    /// The copy TDLib names, as it was on disk.
+    Seen(Stamp),
+    /// The copy TDLib names is gone or changed. TDLib finds that out when
+    /// asked to download, and its report that it dropped the copy does not
+    /// end that request.
+    Gone(Option<Stamp>),
+}
+
+impl OriginalFile {
+    fn stamp(&self) -> Option<&Stamp> {
+        match self {
+            Self::Seen(stamp) | Self::Gone(Some(stamp)) => Some(stamp),
+            Self::Unseen | Self::Gone(None) => None,
+        }
+    }
+}
+
+/// A file as it is on disk (tdesktop `Core::FileLocation`: path, size and
+/// modification time).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stamp {
+    path: String,
+    len: u64,
+    modified: Option<std::time::SystemTime>,
+}
+
+impl Stamp {
+    /// `path` now, or `None` when no file is there.
+    fn of(path: &str) -> Option<Self> {
+        let (len, modified) = if cfg!(target_arch = "wasm32") {
+            (0, None)
+        } else {
+            let meta = std::fs::metadata(path).ok().filter(|meta| meta.is_file())?;
+            (meta.len(), meta.modified().ok())
+        };
+        Some(Self {
+            path: path.to_owned(),
+            len,
+            modified,
+        })
+    }
 }
 
 impl Session {
@@ -59,31 +96,40 @@ impl Session {
             self.media
                 .originals
                 .entry(file.id.0)
-                .or_insert(OriginalFile::Kept);
+                .or_insert(OriginalFile::Unseen);
         }
     }
 
     /// Look at the disk for a file you sent, as `file` arrives: allow the
-    /// copy TDLib names to be shown, or, when it is no longer there, take
-    /// it out of `file`. `true` in the second case.
+    /// copy TDLib names to be shown, or, when it is no longer the file that
+    /// was there, take it out of `file`. `true` in the second case. A copy
+    /// changed while Quill was closed is TDLib's to find: it compares size
+    /// and time when the message is viewed.
     pub(crate) fn check_original(&mut self, file: &mut ParsedFile) -> bool {
         let Some(state) = self.media.originals.get_mut(&file.id.0) else {
             return false;
         };
         let Some(path) = file.usable_path() else {
             if file.local.is_downloading_active() {
-                *state = OriginalFile::Kept;
+                *state = OriginalFile::Unseen;
             }
             return false;
         };
         crate::local_path::allow_own_original(path);
-        if file.local.is_uploading() || copy_on_disk(path, file.size) {
-            *state = OriginalFile::Kept;
-            return false;
+        let seen = state.stamp().filter(|seen| seen.path == path).cloned();
+        match Stamp::of(path) {
+            Some(now) if seen.as_ref().is_none_or(|seen| *seen == now) => {
+                *state = OriginalFile::Seen(now);
+                false
+            }
+            // Being sent: TDLib answers for the file it reads.
+            _ if file.local.is_uploading() => false,
+            _ => {
+                *state = OriginalFile::Gone(seen);
+                forget_copy(file);
+                true
+            }
         }
-        *state = OriginalFile::Gone;
-        forget_copy(file);
-        true
     }
 
     /// Before an explicit click uses `file_id`: the original may have been
@@ -111,14 +157,4 @@ fn forget_copy(file: &mut ParsedFile) {
     file.local = LocalFileState::Absent {
         can_download: file.local.can_be_downloaded(),
     };
-}
-
-/// The copy is a file of the size TDLib knows (0: unknown). TDLib also
-/// compares the modification time, when asked about the file.
-fn copy_on_disk(path: &str, size: i64) -> bool {
-    if cfg!(target_arch = "wasm32") {
-        return true;
-    }
-    std::fs::metadata(path)
-        .is_ok_and(|meta| meta.is_file() && (size <= 0 || meta.len() == size.unsigned_abs()))
 }

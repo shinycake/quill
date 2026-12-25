@@ -55,7 +55,7 @@ use std::sync::Arc;
 
 mod account_notices;
 mod own_originals;
-pub use own_originals::OriginalFile;
+pub use own_originals::{OriginalFile, Stamp};
 mod acks;
 pub mod answers;
 mod bot_stop;

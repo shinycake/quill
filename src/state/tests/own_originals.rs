@@ -223,22 +223,37 @@ fn a_picture_you_put_into_your_edited_message_shows_from_its_original() {
 }
 
 #[test]
-fn an_original_gone_or_resized_before_the_message_loads_counts_as_not_downloaded() {
+fn an_original_gone_before_the_message_loads_counts_as_not_downloaded() {
     let mut sent = Sent::new("gone");
     let missing = sent.dir.join("removed.png");
-    let resized = sent.dir.join("resized.png");
-    std::fs::write(&resized, [1_u8; 3]).expect("other bytes");
-    for (id, path) in [(31, &missing), (32, &resized)] {
-        sent.apply(message(
-            i64::from(id),
-            11,
-            true,
-            user(ME),
-            document("x.png", "image/png", file(id, path)),
-        ));
-        assert!(!sent.on_disk_for_quill(id), "{}", path.display());
-        assert!(sent.session.should_download(FileId(id)));
-    }
+    sent.apply(message(
+        100,
+        11,
+        true,
+        user(ME),
+        document("x.png", "image/png", file(31, &missing)),
+    ));
+    assert!(!sent.on_disk_for_quill(31));
+    assert!(sent.session.should_download(FileId(31)));
+}
+
+#[test]
+fn an_original_changed_since_it_was_seen_is_dropped_and_stays_dropped() {
+    let mut sent = Sent::new("changed");
+    let path = sent.write("changed.png");
+    let update = message(
+        100,
+        11,
+        true,
+        user(ME),
+        document("changed.png", "image/png", file(32, &path)),
+    );
+    sent.apply(update.clone());
+    std::fs::write(&path, [1_u8; 3]).expect("other bytes");
+    assert!(sent.session.drop_missing_original(FileId(32)));
+    // TDLib repeats the path before it has checked it.
+    sent.apply(update);
+    assert!(!sent.on_disk_for_quill(32));
 }
 
 #[test]

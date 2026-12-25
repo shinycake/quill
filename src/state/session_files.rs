@@ -30,9 +30,9 @@ impl Session {
         let dropped_copy = !missing
             && idle_incomplete
             && file.local.path().is_empty()
-            && self.media.originals.get(&id) == Some(&OriginalFile::Gone);
+            && matches!(self.media.originals.get(&id), Some(OriginalFile::Gone(_)));
         if dropped_copy {
-            self.media.originals.insert(id, OriginalFile::Kept);
+            self.media.originals.insert(id, OriginalFile::Unseen);
         }
         if file.local.is_downloading_completed() {
             self.record_completed_user_download(id);
