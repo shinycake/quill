@@ -22,7 +22,6 @@
 "qll_people_admin_actions_need_a_live" = "管理操作需要即時連線（示範）";
 "qll_people_admin_demoted" = "管理員已降級";
 "qll_people_admin_rights_updated" = "管理員權限已更新";
-"qll_people_administrators" = "管理員";
 "qll_people_administrators_need_a_live_connection" = "管理員列表需要即時連線（示範）";
 "qll_people_aggressive_anti_spam" = "強化垃圾訊息過濾";
 "qll_people_all" = "全部";

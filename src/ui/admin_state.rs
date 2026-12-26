@@ -15,7 +15,26 @@ pub(crate) struct EventLogSearch {
     pub(super) _typed: Subscription,
 }
 
+/// A member search box that searches once typing pauses: the subscription
+/// that hears the typing and the pause it arms. Both go with the box.
+pub(crate) struct TypingSearch {
+    pub(super) _typed: Subscription,
+    pub(super) pause: SearchPause,
+}
+
+/// The search box of the Administrators page.
+pub(crate) struct AdminSearch {
+    pub(super) chat: ChatId,
+    pub(super) input: Entity<TextareaState>,
+    pub(super) typing: TypingSearch,
+    /// What the list shows results for.
+    pub(super) searched: String,
+}
+
 pub(crate) struct AdminUi {
+    /// The Administrators page's search box, built once the window it
+    /// shows in is known; every open of the page starts a new one.
+    pub(super) admin_search: Option<AdminSearch>,
     /// The New Link / Edit Link box (`invite_link_box/`).
     pub(super) invite_link_box: Option<super::invite_link_box::InviteLinkBox>,
     /// Phase D3b: admin-management dialog state (promote picker /
@@ -172,6 +191,7 @@ impl crate::ui::on_screen::Farewell for AdminUi {
 impl AdminUi {
     pub(super) fn new() -> Self {
         Self {
+            admin_search: None,
             invite_link_box: None,
             admin_dialog: None,
             create_chat_dialog: None,

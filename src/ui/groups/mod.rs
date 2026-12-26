@@ -719,16 +719,19 @@ impl QuillApp {
     }
 }
 
+// A window shows one box, the lowest number that is open. Both of these are
+// opened from inside the Members box (4300) and the boxes around it (member
+// tag, "Remove from group"), so they sit below all of them.
 crate::ui::shell::register_dialogs! {
     Username => DialogSpec::new(
-        4500,
+        4285,
         |app| app.admin.username_dialog.is_some(),
         QuillApp::build_username_dialog,
     )
     .close(|app, _, cx| app.close_username_dialog(cx)),
 
     GroupConfirm => DialogSpec::new(
-        4800,
+        4280,
         |app| app.admin.group_confirm_dialog.is_some(),
         QuillApp::build_group_confirm_dialog,
     )

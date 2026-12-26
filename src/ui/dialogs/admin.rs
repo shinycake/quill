@@ -1,4 +1,6 @@
+use super::super::admin_state::TypingSearch;
 use super::super::app::QuillApp;
+use super::super::group_search::SearchBox;
 use gpui_kit::component::input::TextareaState;
 use gpui_kit::*;
 use quill::ids::ChatId;
@@ -24,6 +26,8 @@ pub struct AdminDialog {
 pub enum AdminDialogKind {
     Promote {
         search_input: Entity<TextareaState>,
+        /// Typing in `search_input` searches once it pauses.
+        typing: TypingSearch,
         rights: ChatAdminRights,
         selected_user: Option<i64>,
         /// Hand focus to the search field once the dialog has mounted.
@@ -57,6 +61,7 @@ impl AdminDialog {
             chat_id,
             submit: Default::default(),
             kind: AdminDialogKind::Promote {
+                typing: QuillApp::typing_search(&search_input, SearchBox::Promote, window, cx),
                 search_input,
                 rights: ChatAdminRights::all(),
                 selected_user: None,

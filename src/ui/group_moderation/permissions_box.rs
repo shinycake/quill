@@ -71,7 +71,7 @@ impl QuillApp {
         cx.notify();
     }
 
-    pub(super) fn close_permissions_dialog(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::ui) fn close_permissions_dialog(&mut self, cx: &mut Context<Self>) {
         self.admin.permissions_dialog = None;
         cx.notify();
     }

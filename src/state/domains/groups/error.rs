@@ -188,6 +188,7 @@ impl Session {
                 | RequestPurpose::ToggleSupergroupIsAllHistoryAvailable
                 | RequestPurpose::ToggleSupergroupJoinToSendMessages
                 | RequestPurpose::ToggleSupergroupHasHiddenMembers
+                | RequestPurpose::ToggleSupergroupAggressiveAntiSpam
                 | RequestPurpose::ToggleChatHasProtectedContent
                 | RequestPurpose::SetChatAvailableReactions
                 | RequestPurpose::SetChatDiscussionGroup

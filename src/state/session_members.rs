@@ -261,6 +261,11 @@ impl Session {
             ) if !status.is_admin() => {
                 chat.adopt_status_only(status);
             }
+            // Ownership handed over while Quill runs: without this the chat
+            // keeps offering owner-only rows the server now refuses.
+            Some(ChannelMemberStatus::Creator) if status != ChannelMemberStatus::Creator => {
+                chat.adopt_status_only(status);
+            }
             _ => {}
         }
         self.drop_similar_strip_if_not_member(chat_id);

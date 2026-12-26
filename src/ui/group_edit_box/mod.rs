@@ -706,3 +706,7 @@ mod ui_tests;
 
 #[cfg(test)]
 mod topics_limit_tests;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod admin_ui_tests;
