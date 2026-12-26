@@ -339,6 +339,12 @@ impl QuillApp {
                         None,
                     )
                 }
+                GroupConfirmAction::DiscardGroupEdit(_) => (
+                    tr(keys::STORY_DISCARD_TITLE).to_string(),
+                    tr(keys::STORY_DISCARD_TEXT).to_string(),
+                    tr(keys::STORY_DISCARD_BUTTON).to_string(),
+                    None,
+                ),
                 GroupConfirmAction::ClearPaymentInfo => (
                     tr(keys::Q_PEOPLE_CLEAR_SAVED_PAYMENT_INFO).to_string(),
                     tr(keys::Q_PEOPLE_DELETE_THE_SHIPPING_INFO_AND).to_string(),
@@ -379,6 +385,7 @@ impl QuillApp {
                     | GroupConfirmAction::RemoveEmojiSet { .. }
                     | GroupConfirmAction::DeleteCommunity { .. }
                     | GroupConfirmAction::RemoveMember { .. }
+                    | GroupConfirmAction::DiscardGroupEdit(_)
             );
             let body = div()
                 .flex()
@@ -414,7 +421,7 @@ impl QuillApp {
                         .label(confirm_label)
                         .when(destructive, |button| button.danger())
                         .on_click(cx.listener(|this, _, window, cx| {
-                            this.submit_group_confirm(cx);
+                            this.submit_group_confirm(window, cx);
                             this.close_kit_dialog_if_done(DialogKind::GroupConfirm, window, cx);
                         })),
                 );

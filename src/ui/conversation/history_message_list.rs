@@ -422,6 +422,7 @@ impl QuillApp {
         let seen = self.history.seen.clone();
         let on_screen_rows = self.history.on_screen.clone();
         let seen_app = cx.weak_entity();
+        let thread_app = self.thread_active().then(|| cx.weak_entity());
         let bar_probe = self.history.bar_probe.clone();
         let landing_probe = self.landing_probe();
         let landing_app = cx.weak_entity();
@@ -748,8 +749,8 @@ impl QuillApp {
                         if top.is_some() {
                             top_probe.set(top);
                         }
-                        if range.is_some() {
-                            view_probe.set(range);
+                        if range.is_some() && view_probe.replace(range) != range {
+                            crate::ui::threads::redraw_thread_view(&thread_app, cx);
                         }
                     },
                 )

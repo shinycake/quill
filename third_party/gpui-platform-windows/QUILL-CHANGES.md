@@ -11,6 +11,12 @@ shows every change. (The patch was first made on 0.3.7, carried to 0.3.8 in
 `docs/decisions/codex-gpui-kit-0.7.1.md` and to 0.3.9 in `docs/decisions/gpui-kit-0-7-3.md`, to 0.3.10 in `docs/decisions/gpui-kit-0-8-1.md`, to 0.3.11 in `docs/decisions/gpui-kit-0-9-0.md`, to 0.3.12 in `docs/decisions/gpui-pre-0-3-12.md`, to 0.3.14 in `docs/decisions/gpui-kit-0-11-0.md`, to 0.3.15 in
 `docs/decisions/gpui-kit-0-12-0.md`, to 0.3.16 in `docs/decisions/gpui-kit-0-13-0.md`, and to the official `gpui_platform_windows` 0.3.0, which replaces `gpui-pre-windows`, in `docs/decisions/gpui-kit-1-0-0.md`.)
 
+Window control hit test at the asked point (#1743): `WM_NCHITTEST` was answered
+from the last mouse position, so a touch or pen tap with no mouse move before
+it could be taken for a title bar press. `PlatformWindow::window_control_hit_point`
+gives the message's point, and `Window::window_control_area_at` decides for it.
+Not tried on a touch screen.
+
 0.3.0 note (`docs/decisions/gpui-kit-1-0-0.md`): official
 `gpui_platform_windows` 0.3.0 replaces `gpui-pre-windows` 0.3.16 (library
 `gpui_platform_windows`, renderer `gpui_renderer_d3d11`). Upstream renamed

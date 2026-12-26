@@ -524,6 +524,18 @@ impl<S: JsonSender> ConnectDriver<S> {
         let premium_change = Self::changes_viewer_premium(&owned.envelope.payload);
         let send_outcome = Self::send_outcome(&owned.envelope.payload);
         let answer_extra = owned.envelope.extra;
+        // A file asked for only to cancel a media edit: refuse it.
+        if let EnvelopePayload::Media(MediaPayload::UpdateFileGenerationStart {
+            generation_id,
+            conversion,
+        }) = &owned.envelope.payload
+            && conversion.starts_with(crate::telegram::requests::ABORT_CONVERSION)
+        {
+            self.sender
+                .send_json(&crate::telegram::requests::refuse_generation(
+                    *generation_id,
+                ))?;
+        }
         self.session.apply(owned);
         self.session.stickers.manager.step_answered(answer_extra);
         self.run_deferred_caption(send_outcome);
@@ -932,6 +944,7 @@ impl<S: JsonSender> ConnectDriver<S> {
         self.maybe_load_selected_sticker_set()?;
         self.maybe_refresh_saved_animations()?;
         self.refresh_stale_panels()?;
+        self.ask_waiting_invite_links()?;
         self.refetch_blocked_senders()?;
         self.open_attached_sticker_set()?;
         if chat_search_hits {

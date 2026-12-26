@@ -753,11 +753,10 @@ impl QuillApp {
         }
         // Cancel Upload takes Delete's place on a message still being sent.
         if message.pending()
-            && quill::message_menu::media_target(effective_content(
+            && quill::upload_view::can_cancel_send(effective_content(
                 &message.content,
                 message.ephemeral.as_ref(),
             ))
-            .is_some()
         {
             let cancel = menu_row(
                 order::DELETE,
@@ -768,7 +767,10 @@ impl QuillApp {
                 &self.frame.menu.items,
                 cx,
                 move |this, _, cx| {
-                    this.cancel_message_upload(chat_id, message_id, cx);
+                    this.ask_cancel_upload(
+                        crate::ui::message_media::UploadTarget::Send(chat_id, message_id),
+                        cx,
+                    );
                     this.close_message_menu();
                     cx.notify();
                 },

@@ -453,6 +453,15 @@ impl Session {
             for id in ids {
                 thread.history.remove(*id, true);
             }
+            // An album root stays while any part of it is left.
+            if !thread.root_ids.is_empty() {
+                thread
+                    .root_ids
+                    .retain(|root| !ids.iter().any(|id| id.0 == *root));
+                if thread.root_ids.is_empty() {
+                    thread.status = ThreadStatus::RootGone;
+                }
+            }
         }
     }
 

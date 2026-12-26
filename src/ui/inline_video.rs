@@ -288,6 +288,11 @@ impl QuillApp {
             return None;
         }
         let session = self.session()?;
+        // While it goes up the row shows its picture and the upload ring,
+        // which a playing clip (drawn over the row) would hide.
+        if crate::ui::message_media::upload_ui(message, Some(session)).is_some() {
+            return None;
+        }
         let prefs = &session.settings.media_prefs;
         let key = (message.chat_id.0, message.id.0);
         let demand = self.players.inline_videos.demand(key);

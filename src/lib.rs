@@ -331,6 +331,7 @@ pub mod tray_reveal;
 pub mod tray_sni;
 pub mod update_install;
 pub mod updater;
+pub mod upload_view;
 pub mod vcard_import;
 pub mod version;
 pub mod video;

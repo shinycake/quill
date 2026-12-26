@@ -116,6 +116,11 @@ impl QuillApp {
     /// nothing pinned, or the newest pin hidden.
     fn pinned_bar_state(&self, chat_id: ChatId) -> Option<PinnedShown> {
         let session = self.session()?;
+        // A reply or comment thread has no pinned bar (tdesktop watches pins
+        // only for a whole chat or a forum topic).
+        if session.thread_for_chat(chat_id).is_some() {
+            return None;
+        }
         let list = session.pinned_list(chat_id);
         let newest = list.first()?.id;
         let key = self.pinned_key(chat_id)?;

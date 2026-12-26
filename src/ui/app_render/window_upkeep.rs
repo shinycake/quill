@@ -184,11 +184,14 @@ impl QuillApp {
             self.pump_bot_verify(cx);
         }
         self.business_closed_error_upkeep();
+        self.dead_group_boxes_upkeep(window, cx);
+        self.boxes_under_profile_upkeep(window, cx);
         if self.windows.dialog_may_show_in(
             crate::ui::shell::DialogKind::GroupSettings,
             self.windows.scope,
         ) {
             self.event_log_search_upkeep(window, cx);
+            self.admin_search_upkeep(window, cx);
         }
         // Phase 4.6: push the playback clock into the seek sliders so the
         // thumb follows elapsed time (the tick has no `&mut Window`).

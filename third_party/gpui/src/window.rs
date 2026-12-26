@@ -2775,12 +2775,9 @@ impl Window {
             Box::new(move || {
                 handle
                     .update(&mut cx, |_, window, _cx| {
-                        for (area, hitbox) in &window.rendered_frame.window_control_hitboxes {
-                            if window.mouse_hit_test.ids.contains(&hitbox.id) {
-                                return Some(*area);
-                            }
-                        }
-                        None
+                        window.window_control_area_at(
+                            window.platform_window.window_control_hit_point(),
+                        )
                     })
                     .with_context(|| {
                         format!(
@@ -4439,6 +4436,22 @@ impl Window {
             || cx
                 .global_action_listeners
                 .contains_key(&action.as_any().type_id())
+    }
+
+    /// QUILL: the window control area at `position`, or under the last
+    /// known mouse position without one. What is drawn over an area (a box
+    /// over a drag area) hides it, as for the mouse.
+    pub fn window_control_area_at(
+        &self,
+        position: Option<Point<Pixels>>,
+    ) -> Option<WindowControlArea> {
+        let asked = position.map(|position| self.rendered_frame.hit_test(position));
+        let hit = asked.as_ref().unwrap_or(&self.mouse_hit_test);
+        self.rendered_frame
+            .window_control_hitboxes
+            .iter()
+            .find(|(_, hitbox)| hit.ids.contains(&hitbox.id))
+            .map(|(area, _)| *area)
     }
 
     /// The position of the mouse relative to the window.
