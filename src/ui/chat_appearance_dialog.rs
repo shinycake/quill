@@ -205,6 +205,7 @@ impl QuillApp {
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.open_chat_appearance_dialog(chat_id, cx);
             }))
+            .test_support()
             .into_any_element(),
         )
     }

@@ -45,6 +45,7 @@ impl QuillApp {
                                 .role(Role::Button)
                                 .aria_label(name.clone())
                                 .hover(|row| row.bg(cx.theme().list_hover))
+                                .test_support()
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.leave_group_edit(
                                         crate::ui::dialogs::LeaveGroupEdit::Community {

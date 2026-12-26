@@ -135,6 +135,7 @@ impl Rig {
         rig.take(
             json!({"@type": "updateNewChat", "chat": {"@type": "chat", "id": GROUP.0,
             "title": "Hikers", "unread_count": 0,
+            "can_be_deleted_for_all_users": viewer == Viewer::Owner,
             "type": {"@type": "chatTypeSupergroup", "supergroup_id": 16, "is_channel": false},
             "positions": [{"@type": "chatPosition", "list": {"@type": "chatListMain"},
                 "order": "9", "is_pinned": false}]}}),
@@ -299,6 +300,20 @@ impl Rig {
                 json!({"@type": "chatAdministrators", "administrators": list}),
             );
         }
+    }
+
+    /// The kinds of every request sent, for a failing assertion's text.
+    pub(super) fn asked_after_edit(&mut self) -> Vec<String> {
+        self.app.read_with(&self.vcx, |app, _| {
+            app.live
+                .as_ref()
+                .map(|live| live.stub_sent())
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
+                .filter_map(|ask| ask["@type"].as_str().map(str::to_string))
+                .collect()
+        })
     }
 
     /// Wait out the typing pause on the test clock.

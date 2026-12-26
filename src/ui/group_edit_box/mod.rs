@@ -736,3 +736,7 @@ mod admin_ui_tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 mod admin_review_tests;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod admin_row_tests;

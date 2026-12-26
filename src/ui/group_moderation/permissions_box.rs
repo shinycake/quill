@@ -609,6 +609,7 @@ impl QuillApp {
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.open_permissions_list(chat_id, tab, window, cx);
             }))
+            .test_support()
             .into_any_element()
     }
 }

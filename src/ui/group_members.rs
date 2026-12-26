@@ -361,11 +361,11 @@ impl QuillApp {
             };
             if let Some((role, icon, label)) = add_special {
                 body = body.child(
-                    action_row("g1-member-add-special", Some(icon), label, false, cx).on_click(
-                        cx.listener(move |this, _, window, cx| {
+                    action_row("g1-member-add-special", Some(icon), label, false, cx)
+                        .on_click(cx.listener(move |this, _, window, cx| {
                             this.open_add_special(chat_id, role, window, cx);
-                        }),
-                    ),
+                        }))
+                        .test_support(),
                 );
             }
             let mut list = div()
