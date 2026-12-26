@@ -12,6 +12,7 @@ use gpui_kit::{
     AppContext as _, Bounds, Entity, Modifiers, Pixels, TestAppContext, VisualTestContext, point,
     px, size,
 };
+use quill::density::Density;
 use quill::ids::AccountKey;
 use quill::layout_style::LayoutStyle;
 use quill::telegram::envelope::ConnectionState;
@@ -251,9 +252,17 @@ fn styled(
 #[gpui_kit::test]
 fn one_column_says_it_in_the_chat_header(cx: &mut TestAppContext) {
     let _prefs = own_appearance_prefs("quill-pill-narrow");
-    for style in [LayoutStyle::Classic, LayoutStyle::Floating] {
+    let looks = [LayoutStyle::Classic, LayoutStyle::Floating]
+        .into_iter()
+        .flat_map(|style| [(style, Density::default()), (style, Density::Compact)]);
+    for (style, density) in looks {
         for muted in [false, true] {
             let (app, mut vcx) = styled(cx, style, 560.);
+            app.update(&mut vcx, |app, cx| {
+                app.appearance.density = density;
+                cx.notify();
+            });
+            frames(&mut vcx);
             if muted {
                 mute_open_chat(&app, &mut vcx);
             }
@@ -263,24 +272,36 @@ fn one_column_says_it_in_the_chat_header(cx: &mut TestAppContext) {
 
             connect(&app, &mut vcx, ConnectionState::ConnectingToProxy);
             wait(&mut vcx, Duration::from_millis(990));
-            assert_eq!(header_state(&mut vcx), None, "{style:?}: the same delay");
+            assert_eq!(
+                header_state(&mut vcx),
+                None,
+                "{style:?} {density:?}: the same delay"
+            );
             wait(&mut vcx, Duration::from_millis(10));
             let state = header_state(&mut vcx).expect("the header says it");
-            assert_eq!(pill(&mut vcx), None, "{style:?}: nothing over the messages");
-            assert_eq!(chat_layout(&mut vcx), before, "{style:?} muted {muted}");
+            assert_eq!(
+                pill(&mut vcx),
+                None,
+                "{style:?} {density:?}: nothing over the messages"
+            );
+            assert_eq!(
+                chat_layout(&mut vcx),
+                before,
+                "{style:?} {density:?} muted {muted}"
+            );
             // Wider than the title, perhaps; as high.
             let now = vcx.debug_bounds("conversation-identity").expect("title");
             assert_eq!(
                 (now.origin, now.size.height),
                 (identity.origin, identity.size.height),
-                "{style:?} muted {muted}"
+                "{style:?} {density:?} muted {muted}"
             );
             let [_, messages, composer] = before;
             assert!(state.bottom() <= composer.top(), "{state:?} {composer:?}");
             let [header, ..] = before;
             assert!(
                 state.bottom() <= header.bottom() && state.right() <= header.right(),
-                "{style:?} muted {muted}: inside the header: {state:?} {header:?} {messages:?}"
+                "{style:?} {density:?} muted {muted}: inside the header: {state:?} {header:?} {messages:?}"
             );
 
             connect(&app, &mut vcx, ConnectionState::Ready);

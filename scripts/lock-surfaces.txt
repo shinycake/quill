@@ -85,6 +85,7 @@ src/video_encoder.rs::quiet_command_for | - | builds an ffmpeg command for the c
 src/media_tools.rs::command | - | builds an ffmpeg or ffprobe command for the conversions above
 src/media_tools.rs::runs | - | checks that a media tool runs
 src/child_timeout.rs::stdout_within | - | runs a short probe command and reads its output
+src/ui/glass/probe.rs::helper_says | - | reads one system accessibility setting (`defaults`, `gsettings`): no device, no window
 src/platform.rs::os_open_now | - | every open goes through src/ui/os_open.rs (clippy.toml disallows the raw opens elsewhere), whose opens refuse while locked, listed above
 src/platform.rs::reveal_now | - | as os_open_now
 src/link_handler.rs::run_xdg_mime | - | registers Quill as the tg: link handler on Linux at startup

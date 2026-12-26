@@ -2,9 +2,9 @@
 //!
 //! `QUILL_DEMO_CONNECTION=offline|proxy|connecting` (default: proxy),
 //! `QUILL_DEMO_LAYOUT=floating`, `QUILL_DEMO_GLASS=on`,
-//! `QUILL_DEMO_DENSITY=compact`, `QUILL_DEMO_FOLDER_RAIL=left`; a narrow
-//! `QUILL_DEMO_PAGE=settings` opens Settings, `=no-list` hides the chat
-//! list; a narrow `QUILL_DEMO_WINDOW_SIZE` shows one column.
+//! `QUILL_DEMO_DENSITY=compact`, `QUILL_DEMO_FOLDER_RAIL=left`,
+//! `QUILL_DEMO_PAGE=settings` (opens Settings) or `=no-list` (hides the chat
+//! list); a narrow `QUILL_DEMO_WINDOW_SIZE` shows one column.
 
 use crate::ui::screenshot_demo::{DemoSpec, register_demos};
 use crate::ui::*;

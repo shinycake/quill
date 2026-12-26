@@ -1,10 +1,13 @@
 //! The system's Reduce Transparency and Increase Contrast, read after the
 //! first window is up, as `reduce_motion_probe` reads Reduce Motion, and
 //! again each time a Quill window becomes active: the person may be coming
-//! back from the system's settings. Each read takes a number, and an answer
-//! older than the one in force is dropped. The helper programs (`defaults`, `gsettings`) can hang on a wedged settings
-//! daemon, so the question runs on the background executor with a time
-//! limit; until it answers, glass counts the system as asking for no
+//! back from the system's settings. One read runs at a time, with one more
+//! after it if a window became active meanwhile. A read that fails keeps
+//! the answer in force, for each setting on its own.
+//!
+//! The helper programs (`defaults`, `gsettings`) can hang on a wedged
+//! settings daemon, so the question runs on the background executor with a
+//! time limit; until it answers, glass counts the system as asking for no
 //! reduction. `QUILL_REDUCE_TRANSPARENCY=1` and `QUILL_INCREASE_CONTRAST=1`
 //! override it for tests and demos.
 #![deny(clippy::indexing_slicing)]
@@ -20,15 +23,31 @@ pub(crate) struct SystemGlass {
     pub(crate) increase_contrast: bool,
 }
 
-type Read = Arc<dyn Fn() -> SystemGlass + Send + Sync>;
+/// One read of the system: `None` for a setting that could not be read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Answer {
+    reduce_transparency: Option<bool>,
+    increase_contrast: Option<bool>,
+}
 
-/// The reads under way and the newest answer in force.
+type Read = Arc<dyn Fn() -> Answer + Send + Sync>;
+
+/// The read under way, if any.
+#[derive(Default)]
+enum Stage {
+    #[default]
+    Idle,
+    Reading(Task<()>),
+    /// A window became active during the read, which may have looked before
+    /// the setting changed: one more follows it.
+    ReadingThenAgain(Task<()>),
+}
+
 struct Probe {
     read: Read,
-    /// The number of the latest read asked for.
-    asked: u64,
-    /// The number of the read whose answer is in force.
-    answered: u64,
+    stage: Stage,
+    /// What glass was last told.
+    in_force: SystemGlass,
 }
 
 impl Global for Probe {}
@@ -47,8 +66,8 @@ fn start_with(overridden: SystemGlass, read: Read, cx: &mut App) {
     }
     cx.set_global(Probe {
         read,
-        asked: 0,
-        answered: 0,
+        stage: Stage::Idle,
+        in_force: SystemGlass::default(),
     });
     // Every Quill window has a `Root`.
     cx.observe_new(|_: &mut Root, window, cx| {
@@ -66,33 +85,47 @@ fn start_with(overridden: SystemGlass, read: Read, cx: &mut App) {
     ask(cx);
 }
 
-/// Read the system off the interface thread.
+/// Read the system off the interface thread, or note that it must be read
+/// again after the read under way.
 fn ask(cx: &mut App) {
-    let Some((ticket, read)) = next_read(cx) else {
-        return;
-    };
-    cx.spawn(async move |cx| {
-        let answer = cx.background_executor().spawn(async move { read() }).await;
-        cx.update(|cx| answered(ticket, answer, cx));
-    })
-    .detach();
-}
-
-fn next_read(cx: &mut App) -> Option<(u64, Read)> {
     if !cx.has_global::<Probe>() {
-        return None;
+        return;
     }
     let probe = cx.global_mut::<Probe>();
-    probe.asked += 1;
-    Some((probe.asked, probe.read.clone()))
+    match std::mem::take(&mut probe.stage) {
+        Stage::Idle => {
+            let read = probe.read.clone();
+            let task = cx.spawn(async move |cx| {
+                let answer = cx.background_executor().spawn(async move { read() }).await;
+                cx.update(|cx| answered(answer, cx));
+            });
+            cx.global_mut::<Probe>().stage = Stage::Reading(task);
+        }
+        Stage::Reading(task) | Stage::ReadingThenAgain(task) => {
+            probe.stage = Stage::ReadingThenAgain(task);
+        }
+    }
 }
 
-fn answered(ticket: u64, answer: SystemGlass, cx: &mut App) {
-    if !cx.has_global::<Probe>() || ticket <= cx.global::<Probe>().answered {
+fn answered(answer: Answer, cx: &mut App) {
+    if !cx.has_global::<Probe>() {
         return;
     }
-    cx.global_mut::<Probe>().answered = ticket;
-    super::set_system(answer, cx);
+    let probe = cx.global_mut::<Probe>();
+    let held = probe.in_force;
+    probe.in_force = SystemGlass {
+        reduce_transparency: answer
+            .reduce_transparency
+            .unwrap_or(held.reduce_transparency),
+        increase_contrast: answer.increase_contrast.unwrap_or(held.increase_contrast),
+    };
+    let system = probe.in_force;
+    // The task ending here is the one the stage holds; nothing awaits after.
+    let again = matches!(std::mem::take(&mut probe.stage), Stage::ReadingThenAgain(_));
+    super::set_system(system, cx);
+    if again {
+        ask(cx);
+    }
 }
 
 fn env_flag(name: &str) -> bool {
@@ -106,23 +139,71 @@ fn env_override() -> SystemGlass {
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-fn helper_says(program: &str, args: &[&str], on: &str) -> bool {
-    quill::child_timeout::stdout_within(program, args, quill::child_timeout::DESKTOP_QUERY_LIMIT)
-        .is_some_and(|out| out.trim() == on)
+/// A helper's answer. `ran` is whether it succeeded, with its stdout and
+/// stderr, or `None` when it could not start or did not finish in time. A
+/// failure that says the setting is not there (`missing`, in lower case)
+/// means off.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+fn helper_reading(ran: Option<(bool, &str, &str)>, on: &str, missing: &[&str]) -> Option<bool> {
+    match ran? {
+        (true, out, _) => Some(out.trim() == on),
+        (false, _, error) => {
+            let error = error.to_lowercase();
+            missing
+                .iter()
+                .any(|words| error.contains(words))
+                .then_some(false)
+        }
+    }
 }
 
-fn read_system() -> SystemGlass {
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn helper_says(program: &str, args: &[&str], on: &str, missing: &[&str]) -> Option<bool> {
+    let mut command = std::process::Command::new(program);
+    // `gsettings` words its errors in the user's language otherwise.
+    command.args(args).env("LC_ALL", "C");
+    let limit = quill::child_timeout::DESKTOP_QUERY_LIMIT;
+    let out = quill::child_timeout::output_within(&mut command, limit).ok();
+    let ran = out.as_ref().map(|out| {
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr),
+        )
+    });
+    let ran = ran
+        .as_ref()
+        .map(|(ok, out, error)| (*ok, out.as_ref(), error.as_ref()));
+    helper_reading(ran, on, missing)
+}
+
+/// A registry answer: a value that does not exist means off, an error or a
+/// value that makes no sense is a failed read.
+#[cfg(any(windows, test))]
+fn registry_reading<T>(
+    value: std::io::Result<Option<T>>,
+    on: impl FnOnce(T) -> Option<bool>,
+) -> Option<bool> {
+    match value {
+        Ok(Some(value)) => on(value),
+        Ok(None) => Some(false),
+        Err(_) => None,
+    }
+}
+
+fn read_system() -> Answer {
     #[cfg(target_os = "macos")]
     {
+        // `defaults` for a key nobody ever set: "... does not exist".
         let key = |name: &str| {
             helper_says(
                 "defaults",
                 &["read", "com.apple.universalaccess", name],
                 "1",
+                &["does not exist"],
             )
         };
-        SystemGlass {
+        Answer {
             reduce_transparency: key("reduceTransparency"),
             increase_contrast: key("increaseContrast"),
         }
@@ -130,13 +211,15 @@ fn read_system() -> SystemGlass {
     #[cfg(target_os = "linux")]
     {
         // Linux has no standard Reduce Transparency; GNOME's high contrast
-        // stands for Increase Contrast.
-        SystemGlass {
-            reduce_transparency: false,
+        // stands for Increase Contrast. A desktop without GNOME's schema
+        // has no such setting.
+        Answer {
+            reduce_transparency: Some(false),
             increase_contrast: helper_says(
                 "gsettings",
                 &["get", "org.gnome.desktop.a11y.interface", "high-contrast"],
                 "true",
+                &["no such schema", "no such key"],
             ),
         }
     }
@@ -147,25 +230,25 @@ fn read_system() -> SystemGlass {
         let transparency = quill::winreg::get_dword(
             "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
             "EnableTransparency",
-        )
-        .ok()
-        .flatten();
+        );
         let contrast_flags = quill::winreg::get_string(
             // A registry path, not interface text.
             concat!("Control Panel", "\\Accessibility\\HighContrast"),
             "Flags",
-        )
-        .ok()
-        .flatten()
-        .and_then(|flags| flags.trim().parse::<u32>().ok());
-        SystemGlass {
-            reduce_transparency: transparency == Some(0),
-            increase_contrast: contrast_flags.is_some_and(|flags| flags & 1 != 0),
+        );
+        Answer {
+            reduce_transparency: registry_reading(transparency, |enabled| Some(enabled == 0)),
+            increase_contrast: registry_reading(contrast_flags, |flags| {
+                flags.trim().parse::<u32>().ok().map(|flags| flags & 1 != 0)
+            }),
         }
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     {
-        SystemGlass::default()
+        Answer {
+            reduce_transparency: Some(false),
+            increase_contrast: Some(false),
+        }
     }
 }
 

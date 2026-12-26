@@ -50,9 +50,17 @@ llvmpipe, WARP) with the look forced, and real hardware there is unchecked.
 `ui/glass/probe.rs` reads the system's two settings off the interface
 thread: once at start, and again each time a Quill window becomes active,
 since the person may be coming back from the system's settings (issue
-#1748). There is no polling and no timer. Each read takes a number, and an
-answer older than the one in force is dropped. An unchanged answer redraws
-nothing. With `QUILL_REDUCE_TRANSPARENCY` or `QUILL_INCREASE_CONTRAST` set,
+#1748). There is no polling and no timer.
+
+One read runs at a time. A window that becomes active meanwhile asks for one
+more after it, so a hanging settings service cannot pile up threads and the
+last activation is always read.
+
+A read that fails (a helper that cannot start, runs out of time or errors, a
+registry error) keeps the last answer in force, for each setting on its own.
+A setting that does not exist is off: `defaults` says "does not exist" for a
+key nobody set, `gsettings` "No such schema" outside GNOME, and Windows has
+no value. An unchanged answer redraws nothing. With `QUILL_REDUCE_TRANSPARENCY` or `QUILL_INCREASE_CONTRAST` set,
 the system is never read.
 
 A pause the system causes names whose setting it is. For Windows'
