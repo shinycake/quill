@@ -85,7 +85,7 @@ impl QuillApp {
                         )),
                 );
             }
-            Some(InviteLinkFetch::Loading(_)) => {
+            Some(InviteLinkFetch::NeedsOwnId | InviteLinkFetch::Loading(_)) => {
                 section = section.child(
                     div()
                         .flex()
