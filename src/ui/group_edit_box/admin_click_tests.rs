@@ -260,3 +260,23 @@ fn save_waits_for_the_rights_and_a_failure_offers_retry(cx: &mut TestAppContext)
     rig.click("admin-box-submit");
     assert_eq!(rig.sent("setChatMemberStatus").len(), 1, "saves once loaded");
 }
+
+/// What the server's search returns is listed even before the person's
+/// record arrived: those lists are not filtered again here.
+#[gpui_kit::test]
+fn a_searched_person_with_no_record_yet_is_listed(cx: &mut TestAppContext) {
+    let unknown = json!({"@type": "chatMembers", "total_count": 1, "members": [member(999)]});
+    let mut rig = Rig::new(cx, Viewer::Owner);
+    rig.members();
+    rig.type_into("g1-member-search-field", "zz");
+    rig.answer("getSupergroupMembers", unknown.clone());
+    assert!(rig.has(SharedString::from("g1-member-more-999")), "Members");
+
+    let mut rig = Rig::new(cx, Viewer::Owner);
+    rig.edit_group(GROUP);
+    rig.click("g1-administrators");
+    rig.answer_admins(&[BOB]);
+    rig.type_into("admin-search-field", "zz");
+    rig.answer("getSupergroupMembers", unknown);
+    assert!(rig.has(("admin-found", 999u64)), "Administrators");
+}
