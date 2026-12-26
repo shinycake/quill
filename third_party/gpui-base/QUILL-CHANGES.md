@@ -503,3 +503,9 @@ Changed by the Quill project in 2026 (`src/tabs.rs`):
   arrow keys, `Home`/`End`, fallback tab-stop selection, and `on_focus_tab`
   indices stay in logical order even when DOM children are reversed for RTL
   scrolling.
+
+## Where a selection and a row end
+
+For link preview cards cut to a few lines. `TextSelectionSnapshot::is_select_all`
+says a select all made the selection, so its end points are not where a
+pointer went. `BidiParagraph::row_range` gives the text of one wrapped row.

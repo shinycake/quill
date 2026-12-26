@@ -706,8 +706,7 @@ impl Element for SelectableRichText {
         with_selected(window, cx, |selected| selected.start.note(order, before));
         let (map, breaks) = (self.source.take(), self.breaks);
         if let Some(clipped) = self.clipped.take() {
-            let ranges = projection.ranges().to_vec();
-            handle.copy_with(move |_| clipped.copied(&ranges), cx);
+            clipped.install(handle, projection.ranges().to_vec(), bounds, cx);
         } else if map.is_some() || breaks != CopyBreaks::default() {
             let (text, ranges) = (self.text.clone(), projection.ranges().to_vec());
             handle.copy_with(move |_| breaks.copied(map.as_ref(), &text, &ranges), cx);

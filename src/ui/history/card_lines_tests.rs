@@ -4,9 +4,12 @@
 
 use super::reaction_chip_tests::{bounds, frames, only, open, settle};
 use crate::ui::app::QuillApp;
+use crate::ui::paragraph_cache;
 use crate::ui::selectable_text::selected_message_text;
+use gpui_kit::base::TextSelection;
 use gpui_kit::{
-    Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, point, px,
+    Bounds, Entity, LongPressEvent, Modifiers, MouseButton, Pixels, Point, TestAppContext,
+    TouchPhase, VisualTestContext, point, px, size,
 };
 use quill::ids::{ChatId, FileId, MessageId};
 use quill::telegram::envelope::{
@@ -138,24 +141,134 @@ fn a_short_description_is_not_cut(cx: &mut TestAppContext) {
     assert_eq!(drag(&mut vcx, from, to).as_deref(), Some("one\ntwo"));
 }
 
+/// The description's box, and the height of one of its three lines.
+fn three_lines(vcx: &mut VisualTestContext) -> (Bounds<Pixels>, Pixels) {
+    let body = bounds(vcx, BODY).expect(BODY);
+    (body, body.size.height / 3.)
+}
+
 #[gpui_kit::test]
 fn a_selection_past_the_cut_copies_the_whole_description(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     for large in [true, false] {
         show(&app, &mut vcx, preview("A title", &tags(), large));
-        let body = bounds(&mut vcx, BODY).expect(BODY);
+        let (body, line) = three_lines(&mut vcx);
+        let whole = format!("watch this\nExample\nA title\n{}", tags());
         // Within what is shown: only that.
-        let line = body.size.height / 3.;
         let from = point(body.left() + px(0.5), body.top() + line / 2.);
         let to = point(body.right(), body.top() + line * 1.5);
         assert_eq!(drag(&mut vcx, from, to).as_deref(), Some("#tag1\n#tag2"));
-        // From the message's text to below the card: all of it.
-        let text = start_of(&mut vcx, "msg-par-9603-0-0");
-        let below = point(body.right(), body.bottom() + px(6.));
+        // Onto the ellipsis, and right of it: still only what is shown.
+        let end = point(body.right() - px(0.5), body.bottom() - line / 2.);
         assert_eq!(
-            drag(&mut vcx, text, below),
-            Some(format!("watch this\nExample\nA title\n{}", tags())),
+            drag(&mut vcx, from, end).as_deref(),
+            Some("#tag1\n#tag2\n#tag3"),
             "large: {large}"
         );
+        // Upwards from the ellipsis: the same.
+        assert_eq!(
+            drag(&mut vcx, end, from).as_deref(),
+            Some("#tag1\n#tag2\n#tag3"),
+            "upwards, large: {large}"
+        );
+        // From the message's text to below the description: all of it.
+        let text = start_of(&mut vcx, "msg-par-9603-0-0");
+        let below = point(body.right(), body.bottom() + px(6.));
+        assert_eq!(drag(&mut vcx, text, below), Some(whole.clone()));
+        // And upwards: from below it, all the rest; from its end, what is shown.
+        assert_eq!(drag(&mut vcx, below, text), Some(whole), "large: {large}");
+    }
+}
+
+#[gpui_kit::test]
+fn a_drag_upwards_from_under_the_card_copies_the_whole_description(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    let mut content = preview("A title", &tags(), false);
+    if let MessageContent::Text(text) = &mut content
+        && let Some(card) = &mut text.link_preview
+    {
+        card.show_above_text = true;
+    }
+    show(&app, &mut vcx, content);
+    let (body, line) = three_lines(&mut vcx);
+    let from = point(body.left() + px(0.5), body.top() + line / 2.);
+    let text = bounds(&mut vcx, "msg-par-9603-0-0").expect("text");
+    let end = point(text.right() - px(0.5), text.center().y);
+    assert_eq!(
+        drag(&mut vcx, end, from),
+        Some(format!("{}\nwatch this", tags()))
+    );
+}
+
+#[gpui_kit::test]
+fn select_all_of_a_cut_description_copies_all_of_it(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    show(&app, &mut vcx, preview("A title", &tags(), true));
+    let (body, line) = three_lines(&mut vcx);
+    // A long press selects a word and brings up the touch selection.
+    let at = point(body.left() + px(4.), body.top() + line / 2.);
+    for phase in [TouchPhase::Started, TouchPhase::Ended] {
+        vcx.simulate_event(LongPressEvent {
+            position: at,
+            start_position: at,
+            phase,
+        });
+        frames(&mut vcx);
+    }
+    vcx.update(TextSelection::select_all);
+    frames(&mut vcx);
+    assert_eq!(
+        vcx.update(selected_message_text).map(|(_, text)| text),
+        Some(tags().trim().to_string())
+    );
+}
+
+/// Trial layouts of a long right-to-left description stay out of the shared
+/// paragraph cache, which keeps the messages' own.
+#[gpui_kit::test]
+fn a_cut_fills_the_paragraph_cache_with_nothing_but_what_is_drawn(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    let hebrew = "תיאור ארוך של סרטון שממשיך וממשיך ".repeat(60);
+    paragraph_cache::reset_in_tests();
+    for width in [1000., 900., 640.] {
+        vcx.simulate_resize(size(px(width), px(900.)));
+        show(&app, &mut vcx, preview("A title", &hebrew, true));
+    }
+    assert_eq!(lines(&mut vcx), (1, 3));
+    let held = paragraph_cache::held_in_tests(false);
+    // The drawn prefix at each window width: one text a width at most.
+    assert!(held.drawn + held.waiting <= 3, "{held:?}");
+}
+
+#[gpui_kit::test]
+fn the_largest_font_in_a_narrow_window_stays_within_five_lines(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    app.update(&mut vcx, |app, cx| {
+        app.set_appearance(cx, |a| a.font_size_px = quill::settings::FONT_SIZE_MAX);
+    });
+    vcx.simulate_resize(size(px(640.), px(900.)));
+    let long = "a title long enough to wrap onto more than one line ".repeat(4);
+    let hebrew = "תיאור ארוך של סרטון שממשיך וממשיך ".repeat(60);
+    for title in ["A title", long.as_str()] {
+        for description in [tags(), paragraph(), hebrew.clone()] {
+            let mut content = preview(title, &description, true);
+            if let MessageContent::Text(text) = &mut content
+                && let Some(card) = &mut text.link_preview
+            {
+                card.view_button = Some("View channel");
+            }
+            show(&app, &mut vcx, content);
+            let (title_lines, description_lines) = lines(&mut vcx);
+            assert_eq!(1 + title_lines + description_lines, 5);
+            for (text, drawn) in [
+                (SITE, "drawn-link-preview-text-9603-0"),
+                (TITLE, "drawn-link-preview-text-9603-1"),
+                (BODY, "drawn-link-preview-text-9603-2"),
+            ] {
+                let kept = bounds(&mut vcx, text).expect(text).size.height;
+                let drawn = bounds(&mut vcx, drawn).expect(drawn).size.height;
+                assert_eq!(drawn, kept, "{text} wrapped again");
+            }
+        }
     }
 }
