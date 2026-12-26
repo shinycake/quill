@@ -75,12 +75,21 @@ pub(super) fn admins() -> Value {
 
 impl Rig {
     pub(super) fn new(cx: &mut TestAppContext, viewer: Viewer) -> Self {
+        Self::sized(cx, viewer, (1200., 1600.))
+    }
+
+    /// A window of `width` by `height`.
+    pub(super) fn sized(
+        cx: &mut TestAppContext,
+        viewer: Viewer,
+        (width, height): (f32, f32),
+    ) -> Self {
         cx.update(gpui_kit::init);
         cx.update(crate::ui::keybindings::bind_keys);
         let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
         let slot_in = slot.clone();
         let demo = crate::ui::screenshot_demo::ScreenshotDemo::named("ready-chats");
-        let handle = cx.open_window(size(px(1200.), px(1600.)), move |window, cx| {
+        let handle = cx.open_window(size(px(width), px(height)), move |window, cx| {
             let view = cx.new(|cx| QuillApp::new_with_demo(window, cx, None, Some(demo)));
             *slot_in.borrow_mut() = Some(view.clone());
             // As the app starts: Escape reaches the view.

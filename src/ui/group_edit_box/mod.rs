@@ -267,6 +267,7 @@ impl QuillApp {
         let kind = chat.kind.clone();
         let is_channel = chat.is_channel();
         let description = session.chat_description(chat_id).map(str::to_string);
+        self.admin.boxes_under_profile = None;
         if let Some(live) = self.live.as_mut() {
             let _ = match kind {
                 ChatKind::Supergroup { supergroup_id, .. } => {
@@ -740,3 +741,7 @@ mod admin_review_tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 mod admin_row_tests;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod admin_owner_tests;

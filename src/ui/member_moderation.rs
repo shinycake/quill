@@ -258,6 +258,35 @@ impl QuillApp {
         }
     }
 
+    /// A basic group that became a supergroup elsewhere is dead: its boxes
+    /// close (tdesktop closes them on migration).
+    pub(super) fn dead_group_boxes_upkeep(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(session) = self.session() else {
+            return;
+        };
+        let dead = [
+            self.admin.group_edit_box.as_ref().map(|edit| edit.chat_id),
+            self.admin.member_dialog.as_ref().map(|dialog| dialog.chat_id),
+            self.admin
+                .group_settings_dialog
+                .as_ref()
+                .map(|dialog| dialog.chat_id),
+            self.admin
+                .permissions_dialog
+                .as_ref()
+                .map(|dialog| dialog.chat_id),
+            self.admin.admin_dialog.as_ref().map(|dialog| dialog.chat_id),
+        ]
+        .into_iter()
+        .flatten()
+        .any(|chat| session.basic_group_is_deactivated(chat));
+        if dead {
+            self.close_admin_dialog(cx);
+            self.leave_management_boxes(window, cx);
+            cx.notify();
+        }
+    }
+
     /// Whether the management boxes wait under a profile.
     pub(super) fn boxes_are_under_profile(&self) -> bool {
         self.admin.boxes_under_profile.is_some() && self.profile_modal_active()

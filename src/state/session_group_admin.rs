@@ -454,6 +454,16 @@ impl Session {
         }
     }
 
+    /// Whether `chat` is a basic group that was upgraded or deactivated.
+    pub fn basic_group_is_deactivated(&self, chat: ChatId) -> bool {
+        match self.chats.get(&chat.0).map(|chat| &chat.kind) {
+            Some(ChatKind::BasicGroup { basic_group_id }) => {
+                self.groups.basic_group_active.get(basic_group_id) == Some(&false)
+            }
+            _ => false,
+        }
+    }
+
     /// The supergroup chat a basic group became (recorded when
     /// `upgradeBasicGroupChatToSupergroupChat` answers).
     pub fn upgraded_chat_for(&self, old: ChatId) -> Option<ChatId> {
