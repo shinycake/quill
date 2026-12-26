@@ -298,60 +298,49 @@ pub(in crate::ui) fn article_thumb_width(dims: (i32, i32), height: i32) -> i32 {
     }
 }
 
-/// An article preview's copy, for its thumbnail's box: the unwrapped
-/// widths of the site name (0 without one), the title (0 without one)
-/// and each description paragraph, and the line heights the card draws
-/// them at (the title's is the taller, Telegram Desktop's
-/// `UnitedLineHeight`).
-#[derive(Clone, Debug, Default)]
-pub(in crate::ui) struct ArticleCopy {
-    pub(in crate::ui) site: i32,
-    pub(in crate::ui) title: i32,
-    pub(in crate::ui) description: Vec<i32>,
-    pub(in crate::ui) title_line: f32,
-    pub(in crate::ui) small_line: f32,
-}
+/// `linesMax` of an ordinary link preview (`WebPage::countCurrentSize`):
+/// what its site name, title and description take together.
+pub(in crate::ui) const PREVIEW_LINES: usize = 5;
 
-impl ArticleCopy {
-    /// The heights of the copy's lines wrapped at `width`: the site name
-    /// on one line, the title on at most two, the description on what is
-    /// left of `linesMax` (5).
-    fn lines(&self, width: i32) -> Vec<f32> {
-        let wrapped = |text: i32| -> usize {
-            if text <= 0 {
-                0
-            } else {
-                ((text + width.max(1) - 1) / width.max(1)) as usize
-            }
-        };
-        let site = usize::from(self.site > 0);
-        let title = wrapped(self.title).min(2);
-        let description: usize = self.description.iter().map(|&w| wrapped(w).max(1)).sum();
-        let description = description.min(5usize.saturating_sub(site + title));
-        std::iter::repeat_n(self.small_line, site)
-            .chain(std::iter::repeat_n(self.title_line, title))
-            .chain(std::iter::repeat_n(self.small_line, description))
-            .collect()
-    }
+/// The most lines a preview's title takes.
+pub(in crate::ui) const PREVIEW_TITLE_LINES: usize = 2;
+
+/// The lines each of an article preview's texts is drawn on at one width,
+/// for its thumbnail's box.
+#[derive(Clone, Copy, Debug, Default)]
+pub(in crate::ui) struct CopyLines {
+    pub(in crate::ui) site: usize,
+    pub(in crate::ui) title: usize,
+    pub(in crate::ui) description: usize,
 }
 
 /// `WebPage::countCurrentSize` for an article: the small thumbnail's
-/// box (width, height) beside `copy` in a card `inner` wide. It starts
+/// box (width, height) beside the copy in a card `inner` wide. It starts
 /// five lines tall and loses a line at a time while the copy beside it
 /// has fewer lines, down to one; its width is [`article_thumb_width`] for
-/// its height, and the copy wraps in what the thumbnail leaves. Telegram
-/// Desktop's lines are all `UnitedLineHeight` tall; Quill's site name
-/// and description lines are smaller than the title's, so the box takes
-/// the copy's real height over that many lines.
-pub(in crate::ui) fn article_thumb(dims: (i32, i32), copy: &ArticleCopy, inner: i32) -> (i32, i32) {
-    let line = copy.title_line.max(1.);
+/// its height, and the copy (`lines` at a width) wraps in what the
+/// thumbnail leaves. `heights` are the title's line and the smaller line
+/// of the site name and description. Telegram Desktop's lines are all
+/// `UnitedLineHeight` tall; Quill's differ, so the box takes the copy's
+/// real height over that many lines.
+pub(in crate::ui) fn article_thumb(
+    dims: (i32, i32),
+    heights: (f32, f32),
+    inner: i32,
+    lines: impl Fn(i32) -> CopyLines,
+) -> (i32, i32) {
+    let (title_line, small_line) = heights;
+    let line = title_line.max(1.);
     let floor = line.round() as i32;
-    for count in (1..=5usize).rev() {
+    for count in (1..=PREVIEW_LINES).rev() {
         let trial = (count as f32 * line).round() as i32;
         let left = inner - PREVIEW_PHOTO_DELTA - article_thumb_width(dims, trial).max(floor);
-        let lines = copy.lines(left);
-        if lines.len() >= count || count == 1 {
-            let height = lines.iter().take(count).sum::<f32>().max(line).round() as i32;
+        let copy = lines(left);
+        let heights = std::iter::repeat_n(small_line, copy.site)
+            .chain(std::iter::repeat_n(title_line, copy.title))
+            .chain(std::iter::repeat_n(small_line, copy.description));
+        if copy.site + copy.title + copy.description >= count || count == 1 {
+            let height = heights.take(count).sum::<f32>().max(line).round() as i32;
             return (article_thumb_width(dims, height).max(floor), height);
         }
     }
@@ -460,7 +449,7 @@ pub(in crate::ui) fn waveform_bars(values: &[u8], available: i32) -> Vec<WaveBar
 #[cfg(test)]
 mod tests {
     use super::{
-        ArticleCopy, BubbleRoom, CaptionTail, WAVEFORM_MAX, WAVEFORM_MIN, article_thumb,
+        BubbleRoom, CaptionTail, CopyLines, WAVEFORM_MAX, WAVEFORM_MIN, article_thumb,
         article_thumb_width, bubble_width_limit, caption_ends_bubble, content_for_outer,
         file_row_bounds, poll_min_width, preview_inner_max, preview_photo_frame, voice_row_width,
         waveform_bars,
@@ -584,32 +573,25 @@ mod tests {
 
     #[test]
     fn an_article_thumbnail_is_as_tall_as_the_copy_beside_it() {
-        let copy = ArticleCopy {
-            site: 50,
-            title: 80,
-            description: vec![200],
-            title_line: 19.6,
-            small_line: 16.8,
+        let heights = (19.6, 16.8);
+        let copy = |description| {
+            move |_| CopyLines {
+                site: 1,
+                title: 1,
+                description,
+            }
         };
         let inner = preview_inner_max(PADDED);
         assert_eq!(inner, 386);
         // Site, title and one description line: 16.8 + 19.6 + 16.8.
-        assert_eq!(article_thumb((90, 90), &copy, inner), (53, 53));
+        assert_eq!(article_thumb((90, 90), heights, inner, copy(1)), (53, 53));
         // A portrait thumbnail keeps its proportions in that height.
-        assert_eq!(article_thumb((45, 90), &copy, inner), (26, 53));
+        assert_eq!(article_thumb((45, 90), heights, inner, copy(1)), (26, 53));
         // A long description fills the five lines (`linesMax`).
-        let long = ArticleCopy {
-            description: vec![2000],
-            ..copy.clone()
-        };
-        assert_eq!(article_thumb((90, 90), &long, inner), (87, 87));
+        assert_eq!(article_thumb((90, 90), heights, inner, copy(3)), (87, 87));
         // No copy: one line, never less.
-        let empty = ArticleCopy {
-            title_line: 19.6,
-            small_line: 16.8,
-            ..ArticleCopy::default()
-        };
-        assert_eq!(article_thumb((90, 90), &empty, inner), (20, 20));
+        let empty = article_thumb((90, 90), heights, inner, |_| CopyLines::default());
+        assert_eq!(empty, (20, 20));
     }
 
     #[test]
