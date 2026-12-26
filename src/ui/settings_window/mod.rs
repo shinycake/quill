@@ -46,7 +46,7 @@ use quill::state::fetch::Fetch;
 use quill::telegram::requests_privacy::PrivacySettingKey;
 
 /// Below this window width the page list and a page take turns.
-pub(in crate::ui) const NARROW: f32 = 720.;
+const NARROW: f32 = 720.;
 /// The readable width of a page's column.
 const PAGE_WIDTH: f32 = 640.;
 

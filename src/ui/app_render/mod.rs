@@ -472,7 +472,7 @@ impl Render for QuillApp {
                             }
                         },
                     )
-                    .children(self.connection_pill(connection, connection_lost, window, cx)),
+                    .children(self.connection_pill(connection, connection_lost, cx)),
             )
             // Screenshot demos keep their caption as a fixed footer line
             // (`QUILL_DEMO_HIDE_STATUS=1` hides it, for recordings). The

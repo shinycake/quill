@@ -418,33 +418,41 @@ fn a_hidden_list_beside_forum_topics_keeps_the_pill_on_them(cx: &mut TestAppCont
     assert_eq!(header_state(&mut vcx), None);
 }
 
-/// Settings keeps its version line and "What's new" link in the clear.
+/// Nothing is drawn over Settings, in any width: tdesktop's is a layer
+/// above the window the widget lives in.
 #[gpui_kit::test]
-fn the_pill_sits_above_the_settings_footer(cx: &mut TestAppContext) {
+fn settings_has_nothing_over_it(cx: &mut TestAppContext) {
     let _prefs = own_appearance_prefs("quill-pill-settings");
-    for style in [LayoutStyle::Classic, LayoutStyle::Floating] {
-        let (app, mut vcx) = styled(cx, style, 1180.);
+    let _motion = crate::ui::surface_reveal::enable_test_motion();
+    for width in [1180., 560.] {
+        let (app, mut vcx) = styled(cx, LayoutStyle::Classic, width);
+        vcx.update(|window, _| window.activate_window());
+        if width < 600. {
+            // The chat list, where the pill is in one column.
+            vcx.update(|window, cx| app.update(cx, |app, cx| app.step_back(window, cx)));
+            frames(&mut vcx);
+        }
+        connect(&app, &mut vcx, ConnectionState::ConnectingToProxy);
+        wait(&mut vcx, DELAY);
+        wait(&mut vcx, Duration::from_millis(500));
+        let shown = pill(&mut vcx).expect("the connection pill");
+
         app.update(&mut vcx, |app, cx| {
-            app.demo_release_notes();
             app.open_settings(None, cx);
             cx.notify();
         });
+        // At once, not sliding out over the page: no time passes.
         frames(&mut vcx);
-        connect(&app, &mut vcx, ConnectionState::ConnectingToProxy);
-        wait(&mut vcx, DELAY);
-        let shown = pill(&mut vcx).expect("the connection pill");
-        let link = vcx.update(|window, _| window.find("settings-whats-new").bounds());
-        assert!(
-            shown.bottom() <= link.top(),
-            "{style:?}: {shown:?} {link:?}"
-        );
-        vcx.simulate_click(link.center(), Modifiers::none());
+        assert_eq!(pill(&mut vcx), None, "{width}");
+
+        app.update(&mut vcx, |app, cx| {
+            app.close_settings();
+            cx.notify();
+        });
+        // And back at once, in place: the delay is not started over.
         frames(&mut vcx);
-        assert!(
-            app.read_with(&vcx, |app, _| app.whats_new_window())
-                .is_some(),
-            "{style:?}: the link took the click"
-        );
+        assert_eq!(pill(&mut vcx), Some(shown), "{width}");
+        connect(&app, &mut vcx, ConnectionState::Ready);
     }
 }
 

@@ -5,9 +5,11 @@
 //! shows nothing at all.
 //!
 //! The pill lies over the foot of the chat list (or of the topics, when
-//! they are what is there), Settings and the sign-in pages. Where an open
-//! conversation is at the lower left (one column, the list hidden) nothing
-//! covers its messages: the chat header's status line says it, as
+//! they are what is there) and the sign-in pages. Nothing is drawn over
+//! Settings: tdesktop's is a layer above the window the widget lives in.
+//! Where an open conversation is at the lower left (one column, the list
+//! hidden) nothing covers its messages: the chat header's status line says
+//! it, as
 //! tdesktop's `TopBarWidget::paintConnectingState` does. Unlike tdesktop's
 //! widget the pill's text is read without hovering, and it carries the
 //! proxy settings link.
@@ -41,9 +43,6 @@ const INSET: f32 = 8.;
 const BADGE_CLEAR: f32 = 64.;
 /// The widest the pill gets over a page.
 const MAX_WIDTH: f32 = 320.;
-/// The foot of the Settings list: the kit sidebar's bottom padding (12)
-/// under the version line and its "What's new" link.
-const SETTINGS_FOOTER: f32 = 36.;
 /// How far below its place the pill starts as it slides in.
 const RISE: f32 = 24.;
 
@@ -69,6 +68,8 @@ enum Place {
     Pill(Spot),
     /// The open chat's header: the messages are at the lower left.
     Header,
+    /// Settings is open over the window.
+    Covered,
 }
 
 /// Where the pill goes, from the window's lower left corner.
@@ -103,21 +104,20 @@ impl QuillApp {
         show
     }
 
-    /// Signed in, with the columns on screen (not Settings or first run).
-    fn columns_shown(&self) -> bool {
-        self.pane_mode() == PaneMode::Ready
-            && !self.settings.open()
-            && matches!(self.first_run, super::first_run_state::FirstRun::Done)
-    }
-
     fn connection_place(&self) -> Place {
         let page = Spot {
             left: INSET,
             bottom: INSET,
             max_width: MAX_WIDTH,
         };
-        if !self.columns_shown() {
+        // Sign-in, and the first run (also replayed from Settings).
+        if self.pane_mode() != PaneMode::Ready
+            || !matches!(self.first_run, super::first_run_state::FirstRun::Done)
+        {
             return Place::Pill(page);
+        }
+        if self.settings.open() {
+            return Place::Covered;
         }
         let layout = self.shell_layout();
         let rail = self.folder_rail_width();
@@ -172,7 +172,6 @@ impl QuillApp {
         &mut self,
         connection: Option<ConnectionIndicator>,
         shown: bool,
-        window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let place = self.connection_place();
@@ -184,29 +183,21 @@ impl QuillApp {
             let Ok(mut presence) = self.frame.surfaces.connection_pill.try_borrow_mut() else {
                 return None;
             };
-            // As a scope of its own the header takes the pill away at once,
-            // not sliding out over the messages.
-            let header = place == Place::Header;
-            let state = connection.filter(|_| shown && !header);
-            let drawn = presence.follow(state, u64::from(header), animate, now);
+            // As a scope of its own, a place without the pill takes it away
+            // at once (not sliding out over the messages or Settings), and
+            // puts it back at once.
+            let away = !matches!(place, Place::Pill(_));
+            let state = connection.filter(|_| shown && !away);
+            let drawn = presence.follow(state, u64::from(away), animate, now);
             (drawn, presence.moving(now))
         };
         if moving {
             self.request_animation_tick(60, cx);
         }
         let drawn = drawn?;
-        let Place::Pill(mut spot) = place else {
+        let Place::Pill(spot) = place else {
             return None;
         };
-        // The Settings list's foot stays readable and clickable.
-        let settings_list = self.settings.open()
-            && (f32::from(window.viewport_size().width) >= super::settings_window::NARROW
-                || self.settings.page().is_none());
-        if settings_list && self.pane_mode() == PaneMode::Ready {
-            let gutter = self.card_gutter().unwrap_or(0.);
-            spot.bottom += gutter + SETTINGS_FOOTER;
-            spot.left += gutter;
-        }
         let content = self.connection_pill_content(drawn.value, cx);
         Some(
             div()
