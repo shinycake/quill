@@ -351,3 +351,48 @@ fn a_restricted_members_new_limits_take_effect(cx: &mut TestAppContext) {
     rig.supergroup(restricted(false, 200));
     assert_eq!(limits(&mut rig), Some((false, 200)));
 }
+
+/// A Save that upgraded the group first: the boxes are gone by the time a
+/// later step is refused, so the refusal is a toast.
+#[gpui_kit::test]
+fn a_step_refused_after_the_upgrade_is_said(cx: &mut TestAppContext) {
+    use quill::group_info_edit::GroupInfoEdit;
+    use quill::group_type::GroupTypeEdit;
+    use quill::permissions_box::PermissionsSave;
+
+    // "Edit group" Save: a new name that goes after the upgrade.
+    let mut rig = Rig::new(cx, Viewer::Owner);
+    rig.basic_group();
+    rig.edit_group(BASIC);
+    rig.app.update(&mut rig.vcx, |app, _| {
+        let driver = &mut app.live.as_mut().expect("live").driver;
+        driver
+            .save_group_type(
+                BASIC,
+                &[GroupTypeEdit::Upgrade],
+                &[GroupInfoEdit::Title("Climbers".into())],
+            )
+            .expect("sent");
+    });
+    upgraded(&mut rig);
+    rig.answer("setChatTitle", refusal());
+    assert!(
+        said(&mut rig).is_some_and(|note| note.contains("400")),
+        "name"
+    );
+
+    // Permissions Save with a slow mode, which needs a supergroup.
+    let mut rig = Rig::new(cx, Viewer::Owner);
+    rig.basic_group();
+    rig.app.update(&mut rig.vcx, |app, _| {
+        let driver = &mut app.live.as_mut().expect("live").driver;
+        let save = PermissionsSave::new(Default::default(), 30, 0);
+        driver.save_permissions_box(BASIC, save).expect("sent");
+    });
+    upgraded(&mut rig);
+    rig.answer("setChatSlowModeDelay", refusal());
+    assert!(
+        said(&mut rig).is_some_and(|note| note.contains("400")),
+        "slow mode"
+    );
+}

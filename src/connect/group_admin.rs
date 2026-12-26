@@ -558,7 +558,14 @@ impl<S: JsonSender> ConnectDriver<S> {
             AdminFollowup::PermissionsAfterUpgrade { old, save } => {
                 match self.session.upgraded_chat_for(old) {
                     Some(new) => self.send_permissions_save(new, save).map(|sent| {
-                        matches!(sent, crate::permissions_box::PermissionsSent::Sent(_))
+                        use crate::permissions_box::PermissionsSent;
+                        match sent {
+                            PermissionsSent::Sent(ids) => {
+                                self.session.groups.sent_after_upgrade.extend(ids);
+                                true
+                            }
+                            _ => false,
+                        }
                     }),
                     None => Ok(false),
                 }
