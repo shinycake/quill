@@ -188,6 +188,7 @@ mod sweep_s4_chat_list;
 mod sweep_s4_links_tdlib_1;
 mod sweep_s4_messages_1;
 mod sweep_s4_payments_1;
+mod thread_start;
 mod threads;
 mod ton_wallet;
 mod ton_wallet_own;
