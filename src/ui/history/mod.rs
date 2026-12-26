@@ -652,6 +652,9 @@ pub(super) use file_album::{FileAlbum, file_album_history_row};
 mod card_copy_tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
+mod card_lines_tests;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
 mod hover_reaction_tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
