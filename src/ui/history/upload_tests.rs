@@ -358,6 +358,12 @@ fn an_edit_that_already_went_out_is_not_called_cancelled(cx: &mut TestAppContext
         app.ask_cancel_upload(UploadTarget::Edit(CHANNEL, MessageId(941)), cx);
         app.confirm_cancel_upload(cx);
     });
+    // The message may still change: the person has to see that said.
+    rig.app.read_with(&rig.vcx, |app, _| {
+        let note = app.connection.toasts.note();
+        assert_eq!(note.kind(), crate::ui::status_note::NoteKind::Info);
+        assert!(note.text().contains("Stopping"), "{}", note.text());
+    });
     assert_eq!(rig.sent("editMessageMedia").len(), 1);
     // The edit lands, then the two answers.
     let newer: serde_json::Value =

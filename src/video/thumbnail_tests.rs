@@ -2,6 +2,7 @@
 //! `ffmpeg` or `ffprobe` program). Skipped where the decoder library is not
 //! built (`scripts/build-ffmpeg.sh`).
 use super::*;
+use std::time::Duration;
 
 fn fixture(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -97,4 +98,16 @@ fn a_video_that_cannot_be_read_goes_without_a_picture() {
     }
     assert_eq!(write_video_thumbnail_within(&pipe, 0, Duration::ZERO), None);
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The reading thread is a guarded one: a decoder panic there is a caught
+/// panic (no "closed unexpectedly" next launch), and the caller has its
+/// answer at once instead of at the deadline.
+#[test]
+fn a_panic_while_reading_media_is_contained() {
+    let never = Duration::from_secs(3600);
+    let caught = within(never, crate::thread_guard::panic_will_be_caught, |_| {});
+    assert_eq!(caught, Some(true));
+    let answer: Option<()> = within(never, || panic!("decoder"), |()| {});
+    assert_eq!(answer, None);
 }

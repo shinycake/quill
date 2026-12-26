@@ -348,7 +348,7 @@ impl QuillApp {
                 }
                 // The file may already have gone out, which TDLib's answer
                 // does not tell: say only what stays true.
-                StatusNote::silent(tr(keys::Q_CHAT_STOPPING_EDIT_UPLOAD))
+                StatusNote::info(tr(keys::Q_CHAT_STOPPING_EDIT_UPLOAD))
             }
             Err(_) => StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_CANCEL_THE_UPLOAD)),
         };

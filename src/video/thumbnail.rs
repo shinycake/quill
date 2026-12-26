@@ -35,14 +35,14 @@ pub(crate) fn within<T: Send + 'static>(
 ) -> Option<T> {
     // A rendezvous: the send fails once nobody waits, whenever that is.
     let (done, answer) = std::sync::mpsc::sync_channel(0);
-    std::thread::Builder::new()
-        .name("quill-media-read".into())
-        .spawn(move || {
-            if let Err(late) = done.send(work()) {
-                discard(late.0);
-            }
-        })
-        .ok()?;
+    // Guarded: a decoder panic ends this thread alone, and dropping `done`
+    // answers the caller at once.
+    crate::thread_guard::spawn_guarded("quill-media-read", move || {
+        if let Err(late) = done.send(work()) {
+            discard(late.0);
+        }
+    })
+    .ok()?;
     answer.recv_timeout(limit).ok()
 }
 
