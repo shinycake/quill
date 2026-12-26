@@ -214,6 +214,8 @@ impl Render for ChatWindowView {
             if placed.moved {
                 app.schedule_chat_windows_save(cx);
             }
+            // First: what follows asks whether the viewer still covers.
+            app.in_window_scope(Some(chat_id), cx, |app, cx| app.follow_viewer_cover(cx));
             app.chat_frame_starts(chat_id, WindowDraw::Whole, window, cx);
             let outer = app.windows.scope;
             app.set_window_scope(Some(chat_id));

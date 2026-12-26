@@ -178,8 +178,7 @@ impl QuillApp {
     /// renders, and every slice replays.
     #[track_caller]
     pub(super) fn request_app_tick(&self, fps: u32, cx: &mut Context<Self>) {
-        // All of it is behind the viewer.
-        if self.viewer_holds_still(cx) {
+        if self.painted_behind_viewer(cx) {
             return;
         }
         let target = self.frame.tick_view.get().or(self.slices.app_only_id());
@@ -199,7 +198,7 @@ impl QuillApp {
         fps: u32,
         cx: &mut Context<Self>,
     ) {
-        if self.viewer_holds_still(cx) {
+        if self.painted_behind_viewer(cx) {
             return;
         }
         let target = self.frame.tick_view.get().or(self.slices.app_only_id());

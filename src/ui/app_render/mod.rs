@@ -181,6 +181,8 @@ impl Render for QuillApp {
         let history_drawn = self.slices.window.history_drawn();
         self.players.inline_videos.set_scale(window.scale_factor());
         self.widgets.scales.insert(None, window.scale_factor());
+        // First: what follows asks whether the viewer still covers.
+        self.follow_viewer_cover(cx);
         self.widgets_frame_start(None, cx);
         // Picture-in-Picture outlives neither its message, the account
         // nor an unlocked app.
@@ -202,7 +204,6 @@ impl Render for QuillApp {
         self.sync_userpic_videos(active, window.scale_factor(), history_drawn);
         self.viewer_follow_window_fullscreen(window);
         self.frame.media_roots_frame.set(None);
-        self.follow_viewer_cover(cx);
         // Spoiler specks painted last frame keep drifting.
         if super::spoiler_fx::take_text_painted(window) && self.specks_in_sight(cx)
             || super::spoiler_fx::revealing()

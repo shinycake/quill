@@ -47,7 +47,9 @@ impl QuillApp {
         self.sync_window_userpic_videos(chat_id);
         // Before anything behind the viewer is built.
         self.follow_viewer_cover(cx);
-        let effects = self.emoji_effect_overlay(self.effects_window_active(), cx);
+        let effects = self.behind_viewer(cx, |this, cx| {
+            this.emoji_effect_overlay(this.effects_window_active(), cx)
+        });
         let forum_column = self.forum_column_layout(window);
         let topic_open = self
             .session()

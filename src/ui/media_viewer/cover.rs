@@ -75,10 +75,24 @@ impl QuillApp {
         self.frame.building.get() == Stacking::Behind && self.viewer_holds_still(cx)
     }
 
+    /// Whether the content asking for a tick is painted behind the viewer:
+    /// built as such, or drawn in a slice the viewer covers. What is over
+    /// the viewer (a story, the reaction flight) is neither.
+    pub(in crate::ui) fn painted_behind_viewer(&self, cx: &App) -> bool {
+        let now = cx.background_executor().now();
+        self.tick_behind_viewer(cx)
+            || self
+                .slices
+                .current()
+                .is_some_and(|slice| self.slices.under_viewer(slice, now))
+    }
+
     /// Spoiler specks were painted, somewhere in the window. Behind a
-    /// still viewer only the viewer caption's own keep drifting.
+    /// still viewer only those over it keep drifting: its caption's, and
+    /// a story's.
     pub(in crate::ui) fn specks_in_sight(&self, cx: &App) -> bool {
         !self.viewer_holds_still(cx)
+            || self.stories.viewer.is_open()
             || self.viewer.state.current().is_some_and(|item| {
                 item.caption_entities
                     .iter()

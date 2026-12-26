@@ -555,7 +555,9 @@ impl QuillApp {
             self.pull_step(step, target, None, cx);
             // The note over the composer is drawn by the app, not this
             // slice: the whole window redraws while the pull moves.
-            self.request_animation_tick_for(None, 60, cx);
+            if !self.painted_behind_viewer(cx) {
+                self.request_animation_tick_for(None, 60, cx);
+            }
         }
         let shift = self.history.pull.machine.content_shift();
         let indicator = self.history.pull.machine.indicator(now).and_then(|state| {
