@@ -40,6 +40,7 @@ use super::frame_clock::TickDraw;
 use crate::ui::chrome::frame::ConversationFrame;
 use gpui_kit::component::theme::ActiveTheme;
 use gpui_kit::*;
+use quill::clock::Instant;
 use quill::ids::ChatId;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -233,20 +234,15 @@ impl Slices {
         self.app_only.as_ref().map(Entity::entity_id)
     }
 
-    fn layered(&self) -> impl Iterator<Item = EntityId> {
-        [
-            &self.sidebar,
-            &self.window.conversation,
-            &self.window.header,
-            &self.window.panel,
-        ]
-        .into_iter()
-        .flatten()
-        .flat_map(|parts| [parts.slice.entity_id(), parts.painter.entity_id()])
-    }
-
-    pub(super) fn under_viewer(&self, id: EntityId) -> bool {
-        self.layered().any(|view| view == id)
+    /// Whether `id` is a view the in-place window's viewer covers: its own
+    /// slices and painters, or the chat list's.
+    pub(super) fn under_viewer(&self, id: EntityId, now: Instant) -> bool {
+        let mut list = self
+            .sidebar
+            .iter()
+            .flat_map(|parts| [parts.slice.entity_id(), parts.painter.entity_id()]);
+        self.window.under_viewer(id, now)
+            || (self.window.viewer_cover.get().holds_still_at(now) && list.any(|view| view == id))
     }
 
     /// Whether `id` is a view of the main window: a slice, a layer's

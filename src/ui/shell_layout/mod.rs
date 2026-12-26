@@ -22,8 +22,8 @@ mod view;
 #[cfg(test)]
 mod tests;
 
-use quill::settings::MIN_SIDEBAR_WIDTH;
-use quill::state::{FORUM_COLUMN_WIDTH, ForumColumn};
+use quill::settings::{MAX_FORUM_WIDTH, MIN_FORUM_WIDTH, MIN_SIDEBAR_WIDTH};
+use quill::state::ForumColumn;
 
 /// Narrowest the conversation gets beside other columns (tdesktop
 /// `columnMinimalWidthMain`, `historyMinimalWidth`).
@@ -52,6 +52,8 @@ pub(crate) struct ShellInput {
     pub(crate) rail: f32,
     /// The chat list width the user dragged to.
     pub(crate) list_width: f32,
+    /// The forum topic column width the user dragged to.
+    pub(crate) forum_width: f32,
     pub(crate) chat_open: bool,
     /// Where the open forum's topic list goes (`Session::forum_column`).
     pub(crate) forum: ForumColumn,
@@ -123,13 +125,14 @@ impl Columns {
 }
 
 /// The forum topic column.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum ForumPane {
     Hidden,
     /// Its own column; `chats_button` brings the chat list back (it is
     /// hidden while the topics replace it).
     Column {
         chats_button: bool,
+        width: f32,
     },
     /// One column: the topics fill the window, a back button leaves the
     /// forum.
@@ -254,19 +257,23 @@ pub(crate) fn one_column_below(rail: f32) -> f32 {
 
 /// The widest the chat list may be dragged in a window this wide: the
 /// conversation keeps [`CHAT_MIN_WIDTH`], and every card its `gutter`.
-pub(crate) fn max_list_width(width: f32, rail: f32, forum_beside: bool, gutter: f32) -> f32 {
-    let forum = if forum_beside {
-        gutter + FORUM_COLUMN_WIDTH
-    } else {
-        0.
-    };
+/// `forum` is the width of a topic column beside the list.
+pub(crate) fn max_list_width(width: f32, rail: f32, forum: Option<f32>, gutter: f32) -> f32 {
+    let forum = forum.map_or(0., |forum| gutter + forum);
     (width - gutter - rail - forum - CHAT_MIN_WIDTH).max(MIN_SIDEBAR_WIDTH)
+}
+
+/// The widest the topic column may be in a window this wide: the
+/// conversation keeps [`CHAT_MIN_WIDTH`], and every card its `gutter`.
+/// `list` is what the chat list column takes before it.
+pub(crate) fn max_forum_width(width: f32, list: f32, gutter: f32) -> f32 {
+    (width - list - 2. * gutter - CHAT_MIN_WIDTH).clamp(MIN_FORUM_WIDTH, MAX_FORUM_WIDTH)
 }
 
 /// The width a forum topic column takes: its card and the gutter before it.
 fn forum_column(pane: ForumPane, gutter: f32) -> f32 {
     match pane {
-        ForumPane::Column { .. } => gutter + FORUM_COLUMN_WIDTH,
+        ForumPane::Column { width, .. } => gutter + width,
         ForumPane::Hidden | ForumPane::Fill => 0.,
     }
 }
@@ -275,12 +282,13 @@ fn forum_column(pane: ForumPane, gutter: f32) -> f32 {
 pub(crate) const DRAWER_CHAT_PEEK: f32 = 44.;
 
 /// The width below which this input shows one column: the list beside the
-/// chat, or, while the topic column replaces the list, the topics beside
-/// the chat, each leaving the conversation [`CHAT_MIN_WIDTH`].
+/// chat, or, while the topic column replaces the list, the narrowest topics
+/// beside the chat, each leaving the conversation [`CHAT_MIN_WIDTH`]. A
+/// wider topic column yields first, as it does beside the list.
 pub(crate) fn input_one_column_below(input: ShellInput) -> f32 {
     let base = one_column_below(input.rail);
     if input.forum == ForumColumn::Replacing {
-        base.max(FORUM_COLUMN_WIDTH + CHAT_MIN_WIDTH)
+        base.max(MIN_FORUM_WIDTH + CHAT_MIN_WIDTH)
     } else {
         base
     }
@@ -305,6 +313,17 @@ impl ShellInput {
     pub(crate) fn in_drawer_band(&self) -> bool {
         self.columns.drawer_at(self.width)
     }
+
+    fn chosen_forum_width(&self) -> f32 {
+        self.forum_width.clamp(MIN_FORUM_WIDTH, MAX_FORUM_WIDTH)
+    }
+
+    /// The topic column's width beside `list` (the narrowest the chat list
+    /// column gets): the chosen one, narrowed so the chat keeps its minimum.
+    fn forum_width_beside(&self, list: f32) -> f32 {
+        self.chosen_forum_width()
+            .min(max_forum_width(self.width, list, self.columns.gutter()))
+    }
 }
 
 pub(crate) fn shell_layout(input: ShellInput) -> ShellLayout {
@@ -318,22 +337,31 @@ pub(crate) fn shell_layout(input: ShellInput) -> ShellLayout {
         return one_column(input);
     }
     let gutter = input.columns.gutter();
-    let (list, forum, forum_width) = match input.forum {
-        ForumColumn::Hidden => (Some(list_width(input, false)), ForumPane::Hidden, 0.),
-        ForumColumn::Beside => (
-            Some(list_width(input, true)),
-            ForumPane::Column {
-                chats_button: false,
-            },
-            gutter + FORUM_COLUMN_WIDTH,
-        ),
+    let docked = input.docked.clamp(0., 1.);
+    let (list, forum) = match input.forum {
+        ForumColumn::Hidden => (Some(list_width(input, None)), ForumPane::Hidden),
+        ForumColumn::Beside => {
+            // The chat list yields first; the topics only once it is at
+            // its narrowest.
+            let narrowest = (gutter + MIN_SIDEBAR_WIDTH + input.rail) * docked;
+            let width = input.forum_width_beside(narrowest);
+            (
+                Some(list_width(input, Some(width))),
+                ForumPane::Column {
+                    chats_button: false,
+                    width,
+                },
+            )
+        }
         ForumColumn::Replacing => (
             None,
-            ForumPane::Column { chats_button: true },
-            gutter + FORUM_COLUMN_WIDTH,
+            ForumPane::Column {
+                chats_button: true,
+                width: input.forum_width_beside(0.),
+            },
         ),
     };
-    let docked = input.docked.clamp(0., 1.);
+    let forum_width = forum_column(forum, gutter);
     let list_column = list.map_or(0., |list| (gutter + list + input.rail) * docked);
     let chat_area = input.width - list_column - forum_width;
     let panels = match (input.panels, input.columns.chat_column()) {
@@ -397,13 +425,13 @@ pub(crate) fn chat_pane_width(input: ShellInput, layout: &ShellLayout) -> f32 {
     (input.width - list - forum - layout.panel_column()).max(0.)
 }
 
-fn list_width(input: ShellInput, forum_beside: bool) -> f32 {
+fn list_width(input: ShellInput, forum: Option<f32>) -> f32 {
     input
         .list_width
         .min(max_list_width(
             input.width,
             input.rail,
-            forum_beside,
+            forum,
             input.columns.gutter(),
         ))
         .max(MIN_SIDEBAR_WIDTH)

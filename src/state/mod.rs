@@ -150,7 +150,7 @@ mod supergroup_facts;
 mod topic_history;
 mod unread_revision;
 mod view_book;
-pub use session_forum::{FORUM_COLUMN_COLLAPSE_BELOW, FORUM_COLUMN_WIDTH, ForumColumn};
+pub use session_forum::{FORUM_COLUMN_COLLAPSE_BELOW, ForumColumn};
 mod session_forward;
 mod session_group_admin;
 mod session_group_edit;

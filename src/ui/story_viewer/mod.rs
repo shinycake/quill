@@ -901,6 +901,9 @@ mod open;
 mod open_tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
+mod over_media_tests;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
 mod panel_tests;
 mod reply_media;
 mod repost;

@@ -668,6 +668,10 @@ mod userpics;
 #[cfg(target_os = "macos")]
 mod inline_budget;
 
+/// What the viewer paints behind a video.
+#[cfg(feature = "demo-capture")]
+mod backdrop;
+
 mod system_first;
 
 /// The viewer on a clip that is still opening: the transport shows it,
@@ -961,6 +965,35 @@ mod viewer {
             app.open_media_viewer(ChatId(11), MessageId(204), cx);
         });
         settle(vcx_ref);
+        (app, vcx)
+    }
+
+    /// [`open_scripted`] with the clip sent as a GIF (an MP4 animation).
+    #[cfg(feature = "demo-capture")]
+    pub(super) fn open_scripted_gif(
+        cx: &mut TestAppContext,
+        script: &Rc<RefCell<Script>>,
+    ) -> (Entity<QuillApp>, VisualTestContext) {
+        let (app, mut vcx) = open_scripted(cx, script);
+        app.update_in(&mut vcx, |app, _, cx| app.close_media_viewer(cx));
+        settle(&mut vcx);
+        app.update_in(&mut vcx, |app, _, cx| {
+            let session = app.demo_session.as_mut().expect("demo session");
+            app.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
+            crate::ui::demos::video_fixtures::apply_clip_animation(
+                session,
+                &app.demo_ui.sink,
+                &app.demo_ui.seq,
+                (205, 98),
+                "video/mp4",
+            );
+            cx.notify();
+        });
+        queue_backend(script);
+        app.update_in(&mut vcx, |app, _, cx| {
+            app.open_media_viewer(ChatId(11), MessageId(205), cx);
+        });
+        settle(&mut vcx);
         (app, vcx)
     }
 }

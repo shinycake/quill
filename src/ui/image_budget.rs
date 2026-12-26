@@ -36,11 +36,13 @@
 //! of them.
 #![deny(clippy::indexing_slicing)]
 
+mod see_through;
 use super::image_decode::{self, DecodeSize};
 use gpui_kit::*;
 use quill::clock::Instant;
 use quill::ids::ChatId;
 use quill::telegram::envelope::MiniThumbnail;
+pub(super) use see_through::{is_see_through, note_see_through, to_bgra};
 use smallvec::SmallVec;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -552,12 +554,15 @@ fn decode_sized(key: &SizedKey) -> Result<Arc<RenderImage>, ImageCacheError> {
     }
     .map_err(|err| ImageCacheError::Asset(err.to_string().into()))?;
     // GPUI's sprites are BGRA.
-    for pixel in image.as_chunks_mut::<4>().0 {
-        pixel.swap(0, 2);
+    let see_through = to_bgra(&mut image);
+    let image = Arc::new(RenderImage::new(SmallVec::from_buf([image::Frame::new(
+        image,
+    )])));
+    // Only the media viewer asks, and it decodes at full size.
+    if see_through && key.edge == DecodeSize::FULL.short_edge {
+        note_see_through(image.id);
     }
-    Ok(Arc::new(RenderImage::new(SmallVec::from_buf([
-        image::Frame::new(image),
-    ]))))
+    Ok(image)
 }
 
 /// GPUI asset loader for display-size images outside the bounded cache.

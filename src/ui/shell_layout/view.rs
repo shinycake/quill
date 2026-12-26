@@ -8,7 +8,7 @@ use super::{
     shell_layout,
 };
 use crate::ui::app::{PaneMode, QuillApp};
-use crate::ui::navigation::SidebarResize;
+use crate::ui::column_resize::ColumnEdge;
 use crate::ui::panel_reveal::PanelSet;
 use gpui_kit::component::button::*;
 use gpui_kit::component::*;
@@ -43,6 +43,7 @@ impl QuillApp {
             width,
             rail: self.folder_rail_width(),
             list_width: f32::from(self.frame.sidebar_width),
+            forum_width: f32::from(self.frame.forum_width),
             chat_open: session.is_some_and(|s| s.open_chat_id().is_some())
                 || self.newsfeed.is_open(),
             forum: session.map_or(ForumColumn::Hidden, |s| {
@@ -88,11 +89,14 @@ impl QuillApp {
     /// The widest the chat list may be dragged in this window.
     pub(in crate::ui) fn max_list_width(&self) -> Pixels {
         let input = self.shell_input();
-        let forum_beside = input.forum == ForumColumn::Beside;
+        let forum = match shell_layout(input).forum {
+            ForumPane::Column { width, .. } if input.forum == ForumColumn::Beside => Some(width),
+            _ => None,
+        };
         px(max_list_width(
             input.width,
             input.rail,
-            forum_beside,
+            forum,
             input.columns.gutter(),
         ))
     }
@@ -225,23 +229,22 @@ impl QuillApp {
             .on_mouse_move(cx.listener(|this, _: &MouseMoveEvent, _, cx| {
                 this.sidebar_pointer_moved_away(cx);
             }))
-            // The chat list follows its resize edge while dragged.
+            // A column follows its resize edge while dragged.
             .on_drag_move(
-                cx.listener(|this, event: &DragMoveEvent<SidebarResize>, window, cx| {
-                    let left = event.bounds.origin.x;
-                    this.set_sidebar_width(
-                        event.event.position.x - left - px(this.folder_rail_width()),
-                        window,
-                        cx,
-                    );
+                cx.listener(|this, event: &DragMoveEvent<ColumnEdge>, window, cx| {
+                    let x = event.event.position.x - event.bounds.origin.x;
+                    this.drag_column_edge(*event.drag(cx), x, window, cx);
                 }),
             )
             .when_some(list, |this, (_, column)| {
                 this.child(column).when(layout.resize_handle(), |this| {
-                    this.child(self.sidebar_resize_handle(cx))
+                    this.child(self.column_resize_handle(ColumnEdge::ChatList, cx))
                 })
             })
             .children(forum)
+            .when(matches!(layout.forum, ForumPane::Column { .. }), |this| {
+                this.child(self.column_resize_handle(ColumnEdge::Topics, cx))
+            })
             .when(layout.chat, |this| {
                 this.child(self.chat_switch_slot(window, cx))
             })

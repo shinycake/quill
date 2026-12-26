@@ -6,6 +6,7 @@
 
 use super::super::anim_layer::{AnimationLayer, Layer};
 use super::super::app::QuillApp;
+use super::super::media_viewer::ViewerCover;
 use super::{AppSlice, SliceKind, SliceParts};
 use gpui_kit::*;
 use quill::clock::Instant;
@@ -65,6 +66,9 @@ pub(in crate::ui) struct WindowSlices {
     /// its history rows report the accessibility focus. Each window's
     /// frame writes its own (`per_window_upkeep`).
     pub(in crate::ui) a11y_active: Cell<bool>,
+    /// The window's media viewer as it fades in over these views
+    /// (`media_viewer::cover`).
+    pub(in crate::ui) viewer_cover: Cell<ViewerCover>,
 }
 
 impl WindowSlices {
@@ -167,6 +171,12 @@ impl WindowSlices {
         let header = self.header.as_ref().map(|p| p.slice.entity_id());
         let composer = self.composer.as_ref().map(Entity::entity_id);
         conversation.into_iter().chain(header).chain(composer)
+    }
+
+    /// Whether `id` is one of these views and the window's viewer has
+    /// faded in over them.
+    pub(in crate::ui) fn under_viewer(&self, id: EntityId, now: Instant) -> bool {
+        self.viewer_cover.get().holds_still_at(now) && self.view_ids().any(|view| view == id)
     }
 
     /// The window's views: its slices and layer painters.

@@ -229,16 +229,13 @@ impl QuillApp {
         let gutter = chrome.metrics.gutter;
         let slot = div()
             .id("forum-column")
+            .debug_selector(|| "forum-column".into())
             .role(gpui_kit::Role::Group)
             .a11y_tag(quill::agent::ui_driver::redact::REGION_FORUM)
             .flex()
-            .map(|this| {
-                if pane == ForumPane::Fill {
-                    this.flex_1().min_w_0()
-                } else {
-                    this.flex_none()
-                        .w(px(gutter + quill::state::FORUM_COLUMN_WIDTH))
-                }
+            .map(|this| match pane {
+                ForumPane::Column { width, .. } => this.flex_none().w(px(gutter + width)),
+                ForumPane::Fill | ForumPane::Hidden => this.flex_1().min_w_0(),
             })
             .h_full();
         let swipe = self.section_swipe_layer(SwipeSurface::ForumColumn, cx);
@@ -268,21 +265,30 @@ impl QuillApp {
                                 })),
                         )
                     })
-                    .when(pane == ForumPane::Column { chats_button: true }, |this| {
-                        this.child(
-                            Button::new("forum-column-chats")
-                                .icon(gpui_kit::assets::IconName::ChevronLeft)
-                                .ghost()
-                                .tooltip(tr(keys::Q_PEOPLE_SHOW_CHATS))
-                                .accessibility_label(tr(keys::Q_PEOPLE_SHOW_CHATS))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    if let Some(forum) = open {
-                                        this.history.forum_peek = ForumPeek::Chats { forum };
-                                    }
-                                    cx.notify();
-                                })),
-                        )
-                    })
+                    .when(
+                        matches!(
+                            pane,
+                            ForumPane::Column {
+                                chats_button: true,
+                                ..
+                            }
+                        ),
+                        |this| {
+                            this.child(
+                                Button::new("forum-column-chats")
+                                    .icon(gpui_kit::assets::IconName::ChevronLeft)
+                                    .ghost()
+                                    .tooltip(tr(keys::Q_PEOPLE_SHOW_CHATS))
+                                    .accessibility_label(tr(keys::Q_PEOPLE_SHOW_CHATS))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        if let Some(forum) = open {
+                                            this.history.forum_peek = ForumPeek::Chats { forum };
+                                        }
+                                        cx.notify();
+                                    })),
+                            )
+                        },
+                    )
                     .child(
                         div()
                             .flex()
