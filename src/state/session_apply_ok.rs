@@ -12,7 +12,7 @@ impl Session {
         self.settle_own_reaction(extra, false);
         if let Some(id) = extra {
             self.settle_draft_save(id);
-            self.groups.new_chats.type_save_done(id);
+            self.settle_group_save(id);
         }
         self.settle_direct_messages_ok(pending);
         if let Some(pending) = pending

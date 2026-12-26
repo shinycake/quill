@@ -62,8 +62,6 @@ impl Session {
             && !matches!(owned.envelope.payload, EnvelopePayload::Error(_))
         {
             self.users_state.saves.answered(id);
-            // Only a refusal of these is told, by the error handler.
-            self.groups.sent_after_upgrade.remove(&id);
         }
         if let Some(pending) = pending.as_ref() {
             let answer = match &owned.envelope.payload {
