@@ -322,13 +322,7 @@ impl QuillApp {
 
     /// "Add to group" for a removed user (tdesktop `unkickParticipant`).
     fn add_removed_member(&mut self, chat_id: ChatId, user_id: i64, cx: &mut Context<Self>) {
-        let note = match self.live.as_mut() {
-            Some(live) => match live.driver.add_chat_members(chat_id, &[user_id]) {
-                Ok(_) => StatusNote::silent(tr(keys::Q_PEOPLE_ADDING_MEMBERS)),
-                Err(_) => StatusNote::error(tr(keys::Q_PEOPLE_COULD_NOT_ADD_MEMBERS)),
-            },
-            None => StatusNote::info(tr(keys::Q_PEOPLE_MEMBER_ACTIONS_NEED_A_LIVE)),
-        };
+        let (note, _) = self.add_members(chat_id, &[user_id]);
         // The member page is fetched again when the request answers
         // (the lists go `Stale`), not before the change applies.
         self.set_note(note);

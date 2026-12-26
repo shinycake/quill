@@ -173,46 +173,6 @@ impl QuillApp {
         }
     }
 
-    /// Slice G1: add the picked contacts (`addChatMember` per user for
-    /// basic groups, one bulk `addChatMembers` for supergroups — the
-    /// driver picks). Failures surface via `FailedToAddMembers` in
-    /// `status_note` through the session's `add_members_failed` map.
-    pub(super) fn submit_member_add(&mut self, cx: &mut Context<Self>) {
-        let (chat_id, user_ids) = match self.admin.member_dialog.as_mut() {
-            Some(dialog) => (dialog.chat_id, std::mem::take(&mut dialog.add_selected)),
-            None => return,
-        };
-        if user_ids.is_empty() {
-            self.set_note(StatusNote::silent(tr(
-                keys::Q_PEOPLE_PICK_AT_LEAST_ONE_CONTACT,
-            )));
-            cx.notify();
-            return;
-        }
-        let (note, sent) = match self.live.as_mut() {
-            Some(live) => match live.driver.add_chat_members(chat_id, &user_ids) {
-                Ok(_) => (StatusNote::silent(tr(keys::Q_PEOPLE_ADDING_MEMBERS)), true),
-                Err(_) => (
-                    StatusNote::error(tr(keys::Q_PEOPLE_COULD_NOT_ADD_MEMBERS)),
-                    false,
-                ),
-            },
-            None => (
-                StatusNote::info(tr(keys::Q_PEOPLE_ADDING_MEMBERS_NEEDS_A_LIVE)),
-                false,
-            ),
-        };
-        // An add that did not go out keeps the picked contacts to try again.
-        if !sent && let Some(dialog) = self.admin.member_dialog.as_mut() {
-            dialog.add_selected = user_ids;
-        }
-        self.set_note(note);
-        // TDLib sends `updateChatMember` to bots only: the add's own answer
-        // (`failedToAddMembers`) drops the cached pages and marks the chat
-        // stale, and `poll_live` refetches the open dialog's page then.
-        self.refresh_member_dialog(cx);
-    }
-
     /// kit Phase 2 (redo): member dialog hosted in a kit `Dialog` via
     /// `window.open_dialog`. Esc / backdrop / ✕ clear state via `on_close`.
     pub(super) fn build_member_dialog(
@@ -458,10 +418,7 @@ impl QuillApp {
                         .label(toggle_label)
                         .ghost()
                         .on_click(cx.listener(|this, _, window, cx| {
-                            if let Some(dialog) = this.admin.member_dialog.as_mut() {
-                                dialog.add_open.toggle();
-                                cx.notify();
-                            }
+                            this.toggle_member_add(cx);
                             this.close_kit_dialog_if_done(DialogKind::Member, window, cx);
                         })),
                 );
@@ -510,40 +467,7 @@ impl QuillApp {
                                 .h(px(40.)),
                         ),
                     );
-                    let mut add_list = div()
-                        .id("g1-add-contacts")
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .max_h(px(160.))
-                        .overflow_y_scroll();
-                    let rows = this.g1_contact_rows(&add_query, cx);
-                    for row in rows.iter().take(50) {
-                        let is_selected = add_selected.contains(&row.user_id);
-                        add_list = add_list.child(this.g1_contact_checkbox(
-                            "g1-add".to_string(),
-                            row,
-                            is_selected,
-                            row.user_id,
-                            cx,
-                        ));
-                    }
-                    body = body.child(add_list);
-                    body = body.child(
-                        Button::new("g1-add-submit")
-                            .label(if add_selected.is_empty() {
-                                tr(keys::CHANNEL_ADD_MEMBERS).to_string()
-                            } else {
-                                tr_with(
-                                    keys::Q_PEOPLE_ADD_MEMBER_S,
-                                    &[("len", &(add_selected.len()).to_string())],
-                                )
-                            })
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.submit_member_add(cx);
-                                this.close_kit_dialog_if_done(DialogKind::Member, window, cx);
-                            })),
-                    );
+                    body = body.children(this.member_add_picker(&add_query, &add_selected, cx));
                 }
             }
             let body = body.into_any_element();

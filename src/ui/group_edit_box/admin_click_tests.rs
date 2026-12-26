@@ -162,8 +162,11 @@ fn a_click_the_driver_does_not_send_is_said(cx: &mut TestAppContext) {
     assert!(note.contains("already"), "{note}");
 
     let mut rig = Rig::new(cx, Viewer::Owner);
+    rig.take(json!({"@type": "updateChatPendingJoinRequests", "chat_id": GROUP.0,
+        "pending_join_requests": {"@type": "chatJoinRequestsInfo", "total_count": 1,
+            "user_ids": [CY]}}));
     rig.edit_group(GROUP);
-    rig.click("g1-invite-links");
+    rig.click("g1-join-requests");
     rig.answer(
         "getChatJoinRequests",
         json!({"@type": "chatJoinRequests", "total_count": 1, "requests": [

@@ -38,6 +38,9 @@ pub enum AdminFollowup {
     /// The group's history is now visible: link it to `channel`
     /// (TDLib: `toggleSupergroupIsAllHistoryAvailable` must come first).
     LinkAfterHistory { channel: ChatId, group: ChatId },
+    /// The basic group `old` was upgraded: link the new supergroup to
+    /// `channel` (tdesktop migrates first, `EditDiscussionLinkBox`).
+    LinkAfterUpgrade { old: ChatId, channel: ChatId },
 }
 
 /// Why the Topics control can't be switched on.
@@ -444,7 +447,10 @@ impl Session {
     pub fn drop_admin_followups_of_lost(&mut self, request: RequestId) {
         let mut linking = None;
         while let Some(followup) = self.take_admin_followup(request) {
-            let is_link = matches!(followup, AdminFollowup::LinkAfterHistory { .. });
+            let is_link = matches!(
+                followup,
+                AdminFollowup::LinkAfterHistory { .. } | AdminFollowup::LinkAfterUpgrade { .. }
+            );
             linking = Some(linking.unwrap_or(false) || is_link);
         }
         if let Some(linking) = linking {

@@ -5,6 +5,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::manage::{management_row, management_toggle_row};
+use crate::ui::group_admin_settings::SwitchRow;
 use crate::ui::GroupConfirmAction;
 use crate::ui::app::QuillApp;
 use crate::ui::dialogs::{GroupSettingsAction, GroupSettingsView};
@@ -106,7 +107,7 @@ impl QuillApp {
                 I::EyeOff,
                 tr(keys::Q_PEOPLE_HIDE_MEMBERS),
                 on,
-                !busy,
+                SwitchRow::saving(busy),
                 tr(keys::PROFILE_HIDE_PARTICIPANTS_ABOUT).into(),
                 GroupSettingsAction::HiddenMembers(!on),
                 cx,

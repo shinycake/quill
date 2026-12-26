@@ -294,7 +294,7 @@ impl QuillApp {
                 if let Some(live) = self.live.as_mut() {
                     let _ = live.driver.fetch_chat_boost_status(chat_id);
                 }
-                self.set_note(StatusNote::silent(tr(
+                self.set_note(StatusNote::info(tr(
                     keys::Q_MISC_CHECKING_THE_BOOST_LEVEL_PRESS,
                 )));
             }

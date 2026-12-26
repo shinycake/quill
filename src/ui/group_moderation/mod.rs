@@ -178,6 +178,23 @@ impl QuillApp {
         cx.notify();
     }
 
+    /// The rights editor's Retry: ask again, keeping the box.
+    pub(super) fn retry_admin_rights(
+        &mut self,
+        chat_id: ChatId,
+        user_id: i64,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(live) = self.live.as_mut()
+            && live.driver.refresh_admin_rights(chat_id, user_id).is_err()
+        {
+            self.set_note(StatusNote::error(tr(
+                keys::Q_PEOPLE_COULD_NOT_LOAD_ADMIN_RIGHTS,
+            )));
+        }
+        cx.notify();
+    }
+
     /// Phase D3b: open the demote confirmation for one administrator.
     pub(super) fn open_demote_confirm(
         &mut self,

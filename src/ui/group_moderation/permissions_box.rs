@@ -409,12 +409,17 @@ impl QuillApp {
             .when(locked.is_some(), |this| {
                 this.child(Icon::new(IconName::Lock).size(px(14.)).text_color(muted))
             })
+            // Dimmed, not disabled: a disabled switch eats the click, and
+            // the row's click is what says why it is locked.
             .child(
-                Switch::new(SharedString::from(format!("{id}-switch")))
-                    .checked(on)
-                    .small()
-                    .tab_stop(false)
-                    .disabled(locked.is_some()),
+                div()
+                    .when(locked.is_some(), |this| this.opacity(0.5))
+                    .child(
+                        Switch::new(SharedString::from(format!("{id}-switch")))
+                            .checked(on)
+                            .small()
+                            .tab_stop(false),
+                    ),
             )
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.permissions_box_toggle(row, !on, cx);

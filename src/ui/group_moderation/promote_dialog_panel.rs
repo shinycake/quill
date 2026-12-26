@@ -236,6 +236,14 @@ impl QuillApp {
                         .text_color(cx.theme().danger)
                         .child(tr(keys::Q_PEOPLE_COULD_NOT_LOAD_ADMIN_RIGHTS)),
                 );
+                panel = panel.child(
+                    Button::new("admin-rights-retry")
+                        .label(tr(keys::Q_PEOPLE_RETRY))
+                        .ghost()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.retry_admin_rights(chat_id, user_id, cx);
+                        })),
+                );
             }
             None => {
                 panel = panel.child(

@@ -6,6 +6,7 @@
 //! Quill's own rows, stickers and Delete.
 #![deny(clippy::indexing_slicing)]
 
+use crate::ui::group_admin_settings::SwitchRow;
 use crate::ui::app::QuillApp;
 use crate::ui::dialogs::{GroupSettingsAction, GroupSettingsView, MemberTab};
 use crate::ui::pressable::action_row;
@@ -70,7 +71,11 @@ impl QuillApp {
                 I::MessagesSquare,
                 tr(keys::ADMIN_LOG_FILTER_TOPICS),
                 topics.enabled,
-                !busy && (topics.enabled || topics.locked.is_none()),
+                if !topics.enabled && topics.locked.is_some() {
+                    SwitchRow::Locked
+                } else {
+                    SwitchRow::saving(busy)
+                },
                 about,
                 GroupSettingsAction::Topics(!topics.enabled),
                 cx,

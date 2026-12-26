@@ -166,7 +166,10 @@ impl QuillApp {
     pub(super) fn refresh_event_log(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
         if let Some(live) = self.live.as_mut() {
             match live.driver.refresh_chat_event_log(chat_id) {
-                Ok(_) => {}
+                Ok(Some(_)) => {}
+                Ok(None) => self.set_note(StatusNote::info(tr(
+                    keys::Q_OPS_COULD_NOT_REFRESH_RECENT_ACTIONS,
+                ))),
                 Err(_) => {
                     self.set_note(StatusNote::error(tr(
                         keys::Q_OPS_COULD_NOT_REFRESH_RECENT_ACTIONS,

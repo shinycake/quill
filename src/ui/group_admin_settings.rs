@@ -20,6 +20,7 @@ use gpui_kit::component::dialog::Dialog;
 use gpui_kit::component::dialog::DialogContent;
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::*;
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use quill::group_manage::{custom_reactions_allowed, custom_reactions_over_level};
 use quill::ids::ChatId;
@@ -27,6 +28,22 @@ use quill::lang::{keys, tr, tr_with, trn_with};
 use quill::state::{DiscussionControl, ProfileChatsFetch, ProfileChatsKind, Session, SubmitView};
 use quill::telegram::envelope::{ChatAvailableReactions, ChatKind, ReactionType};
 use std::rc::Rc;
+
+/// What a click on a settings switch row does.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum SwitchRow {
+    Ready,
+    /// A change of this chat is being saved.
+    Busy,
+    /// It cannot change; the row's explanation says why.
+    Locked,
+}
+
+impl SwitchRow {
+    pub(super) fn saving(busy: bool) -> Self {
+        if busy { Self::Busy } else { Self::Ready }
+    }
+}
 
 impl QuillApp {
     fn is_channel_chat(&self, chat_id: ChatId) -> bool {
@@ -249,12 +266,15 @@ impl QuillApp {
                 )
             }
             GroupSettingsAction::LinkGroup(group) => driver.link_discussion_group(chat_id, group),
+            GroupSettingsAction::UpgradeAndLink(group) => {
+                driver.upgrade_and_link_discussion_group(chat_id, group)
+            }
             GroupSettingsAction::Unlink => driver.unlink_discussion_group(chat_id),
         };
         match result {
             Ok(Some(_)) => {}
             Ok(None) => {
-                self.set_note(StatusNote::silent(tr(
+                self.set_note(StatusNote::info(tr(
                     keys::Q_PEOPLE_THAT_SETTING_ISNT_AVAILABLE_FOR,
                 )));
             }
@@ -351,6 +371,7 @@ impl QuillApp {
     }
 
     /// A row with a trailing switch and a one-line explanation under it.
+    /// Every state answers a click.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn settings_switch(
         &self,
@@ -359,7 +380,7 @@ impl QuillApp {
         icon: IconName,
         label: &'static str,
         on: bool,
-        enabled: bool,
+        state: SwitchRow,
         about: String,
         action: GroupSettingsAction,
         cx: &mut Context<Self>,
@@ -368,19 +389,38 @@ impl QuillApp {
         let mut row = action_row(id, Some(icon), label, false, cx)
             .aria_selected(on)
             .child(div().flex_1())
+            .when(state == SwitchRow::Busy, |row| {
+                row.child(
+                    div()
+                        .id(SharedString::from(format!("{id}-busy")))
+                        .child(gpui_kit::component::spinner::Spinner::new().small())
+                        .test_support(),
+                )
+            })
             .child(
                 Switch::new((id, 1u64))
                     .checked(on)
                     .accessibility_label(label)
                     .small(),
             );
-        if enabled {
-            row = row.on_click(cx.listener(move |this, _, _, cx| {
-                this.group_chat_action(chat_id, action.clone(), cx);
-            }));
-        } else {
+        if state != SwitchRow::Ready {
             row = row.opacity(0.5).cursor_default();
         }
+        let reason = about.clone();
+        row = row.on_click(cx.listener(move |this, _, _, cx| match state {
+            SwitchRow::Ready => this.group_chat_action(chat_id, action.clone(), cx),
+            SwitchRow::Busy => {
+                this.set_note(StatusNote::info(tr(
+                    keys::Q_PEOPLE_REQUEST_ALREADY_IN_FLIGHT,
+                )));
+                cx.notify();
+            }
+            // The line under the row is the reason it cannot change.
+            SwitchRow::Locked => {
+                this.set_note(StatusNote::info(reason.clone()));
+                cx.notify();
+            }
+        }));
         div()
             .flex()
             .flex_col()
@@ -548,7 +588,7 @@ impl QuillApp {
                 IconName::Star,
                 tr(keys::Q_PEOPLE_ENABLE_PAID_REACTIONS),
                 paid_on,
-                !busy,
+                SwitchRow::saving(busy),
                 tr(keys::Q_PEOPLE_SWITCH_THIS_ON_TO_LET).into(),
                 GroupSettingsAction::PaidReaction(!paid_on),
                 cx,
@@ -664,10 +704,7 @@ impl QuillApp {
                                     row = row.opacity(0.5).cursor_default();
                                 } else {
                                     row = row.on_click(cx.listener(move |this, _, _, cx| {
-                                        this.group_settings_action(
-                                            GroupSettingsAction::LinkGroup(ChatId(id)),
-                                            cx,
-                                        );
+                                        this.pick_discussion_group(ChatId(id), cx);
                                     }));
                                 }
                                 body = body.child(row.test_support());
@@ -826,6 +863,9 @@ impl QuillApp {
                         .child(close("b7-back", tr(keys::CANCEL), cx))
                         .into_any_element(),
                 )
+            }
+            GroupSettingsView::ConfirmLinkUpgrade(group) => {
+                self.link_upgrade_parts(chat_id, group, cx)
             }
             GroupSettingsView::ConfirmUnlink => {
                 let text = match controls.discussion {

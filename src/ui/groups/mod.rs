@@ -435,7 +435,10 @@ impl QuillApp {
     ) {
         if let Some(live) = self.live.as_mut() {
             match live.driver.revoke_chat_invite_link(chat_id, invite_link) {
-                Ok(_) => {}
+                Ok(Some(_)) => {}
+                Ok(None) => self.set_note(StatusNote::info(tr(
+                    keys::Q_PEOPLE_REQUEST_ALREADY_IN_FLIGHT,
+                ))),
                 Err(_) => {
                     self.set_note(StatusNote::error(tr(
                         keys::Q_PEOPLE_COULD_NOT_REVOKE_INVITE_LINK,
@@ -477,7 +480,10 @@ impl QuillApp {
                 .driver
                 .process_chat_join_request(chat_id, user_id, approve)
             {
-                Ok(_) => {}
+                Ok(Some(_)) => {}
+                Ok(None) => self.set_note(StatusNote::info(tr(
+                    keys::Q_PEOPLE_REQUEST_ALREADY_IN_FLIGHT,
+                ))),
                 Err(_) => {
                     self.set_note(StatusNote::error(tr(
                         keys::Q_PEOPLE_COULD_NOT_PROCESS_JOIN_REQUEST,
@@ -518,7 +524,12 @@ impl QuillApp {
     pub(super) fn set_anti_spam(&mut self, chat_id: ChatId, enabled: bool, cx: &mut Context<Self>) {
         if let Some(live) = self.live.as_mut() {
             match live.driver.toggle_aggressive_anti_spam(chat_id, enabled) {
-                Ok(_) => self.set_note(StatusNote::silent(tr(keys::Q_PEOPLE_ANTI_SPAM_UPDATED))),
+                Ok(Some(_)) => {
+                    self.set_note(StatusNote::silent(tr(keys::Q_PEOPLE_ANTI_SPAM_UPDATED)))
+                }
+                Ok(None) => self.set_note(StatusNote::info(tr(
+                    keys::Q_PEOPLE_THAT_SETTING_ISNT_AVAILABLE_FOR,
+                ))),
                 Err(_) => self.set_note(StatusNote::error(tr(
                     keys::Q_PEOPLE_COULD_NOT_CHANGE_ANTI_SPAM,
                 ))),
