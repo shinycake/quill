@@ -33,6 +33,28 @@ impl Session {
         }
     }
 
+    /// A video's picture stays on screen across the swap of the pending row
+    /// for the sent one (`FileMap::sent_picture`).
+    fn keep_sent_picture(
+        &mut self,
+        chat_id: ChatId,
+        old_message_id: MessageId,
+        sent: &HistoryMessage,
+    ) {
+        let Some(path) = self
+            .loaded_message(chat_id, old_message_id)
+            .and_then(|pending| still_thumb(&pending.content))
+            .and_then(|thumb| self.media.files.get(&thumb.0))
+            .and_then(|file| file.usable_path())
+            .map(str::to_owned)
+        else {
+            return;
+        };
+        if let Some(file) = crate::upload_view::upload_file_id(&sent.content) {
+            self.media.files.keep_sent_picture(file.0, &path);
+        }
+    }
+
     /// The send of a scheduled message ended. It stays in the scheduled
     /// list (never the chat's history, where it would show as sent), and
     /// the slot it went from lets its draft go, or keeps it on failure.
@@ -299,6 +321,7 @@ impl Session {
                     .interactions
                     .renamed((chat_id.0, old_message_id.0), (chat_id.0, message.id.0));
                 let row = history_message(message, false);
+                self.keep_sent_picture(chat_id, old_message_id, &row);
                 self.index_poll(&row);
                 let history = self.history_entry(chat_id);
                 history.replace_id(old_message_id, row.clone());
@@ -806,5 +829,15 @@ impl Session {
                 _ => {}
             },
         }
+    }
+}
+
+/// The still thumbnail of a video, GIF or round video.
+fn still_thumb(content: &MessageContent) -> Option<FileId> {
+    match content {
+        MessageContent::Video(video) => video.still_thumb(),
+        MessageContent::Animation(animation) => animation.still_thumb(),
+        MessageContent::VideoNote(note) => note.thumb_file_id(),
+        _ => None,
     }
 }

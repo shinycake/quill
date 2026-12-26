@@ -172,6 +172,9 @@
 "qll_chat_cancel_editing" = "Cancel editing";
 "qll_chat_cancel_reply" = "Cancel reply";
 "qll_chat_cancel_upload" = "Cancel Upload";
+"qll_chat_uploading" = "Uploading";
+"lng_selected_cancel_sure_this" = "Are you sure you want to cancel this upload?";
+"lng_attach_failed" = "Failed";
 "qll_chat_caption_above" = "Above";
 "qll_chat_caption_above_media" = "Caption above media";
 "qll_chat_caption_below" = "Below";

@@ -89,6 +89,7 @@ impl Session {
             .packet_recovery_model
             .on_file_updated(&file, from_file_update, paused);
         self.note_avatar_file_changed(file.id.0);
+        self.media.edit_uploads.note_file(&file);
         self.media.files.insert(file);
         self.evict_unused_files();
     }

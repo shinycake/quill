@@ -900,7 +900,7 @@ fn video_read(frame: Option<quill::scratch::TempFile>) -> crate::ui::composer::e
         height: 48,
         supports_streaming: true,
     };
-    crate::ui::composer::edit_picture::Read::Video(Ok(probe), frame)
+    crate::ui::composer::edit_picture::Read::Video(Ok(probe), frame, None)
 }
 
 #[gpui_kit::test]

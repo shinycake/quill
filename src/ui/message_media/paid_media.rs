@@ -235,6 +235,8 @@ pub(in crate::ui) fn paid_album_card(
             // Bought items carry no spoiler.
             None,
             None,
+            // Paid media is bought by others: nothing of ours goes up here.
+            None,
             cx,
         ));
     }

@@ -65,6 +65,9 @@ pub struct PreparedFile {
     pub note: Option<PreparedNote>,
     /// A video sent alone as a GIF.
     pub animation: Option<AnimationSize>,
+    /// The picture that goes with a video or GIF (`inputThumbnail`). `None`
+    /// when no frame could be decoded: the message goes without one.
+    pub thumbnail: Option<VideoNoteThumbnail>,
 }
 
 /// The prepared files of one snapshot, by the path the user picked.
@@ -155,11 +158,16 @@ fn prepare_file(
                     })
                     .unwrap_or_default(),
             );
+            file.thumbnail = crate::video::write_video_thumbnail(&attachment.path, 0);
         }
         AttachmentKind::Video => {
             file.video = Some(
                 crate::video::probe_local_video(&attachment.path)
                     .map_err(|_| PrepareError::Video)?,
+            );
+            file.thumbnail = crate::video::write_video_thumbnail(
+                &attachment.path,
+                attachment.extras.start_timestamp(),
             );
         }
         AttachmentKind::VideoNote => {

@@ -768,7 +768,10 @@ impl QuillApp {
                 &self.frame.menu.items,
                 cx,
                 move |this, _, cx| {
-                    this.cancel_message_upload(chat_id, message_id, cx);
+                    this.ask_cancel_upload(
+                        crate::ui::message_media::UploadTarget::Send(chat_id, message_id),
+                        cx,
+                    );
                     this.close_message_menu();
                     cx.notify();
                 },

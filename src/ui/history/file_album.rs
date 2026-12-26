@@ -76,6 +76,7 @@ pub(in crate::ui) fn file_album_history_row(
                 room,
                 can_preview
                     && !session.is_some_and(|s| s.chat_has_protected_content(message.chat_id)),
+                upload_ui(message, session),
                 cx,
             )),
             (MessageContent::Audio(audio), Some(seek_bar)) => Some(audio_row(
@@ -86,6 +87,7 @@ pub(in crate::ui) fn file_album_history_row(
                 media_roots,
                 seek_bar,
                 room,
+                upload_ui(message, session),
                 cx,
             )),
             _ => None,
