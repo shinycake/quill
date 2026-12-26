@@ -53,6 +53,9 @@ pub enum ThreadStatus {
     /// makes the thread `Ready` again.
     ReloadNeeded,
     Failed(String),
+    /// The post the thread starts from was deleted, every part of it:
+    /// nothing is left to load, and the view is left.
+    RootGone,
 }
 
 impl ThreadStatus {

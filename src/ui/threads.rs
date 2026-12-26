@@ -212,6 +212,16 @@ impl QuillApp {
     /// window): move to the thread's chat once TDLib resolved it, request
     /// the first page, and keep paging while "jump to root" is pending.
     pub(super) fn advance_thread(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.session().is_some_and(|session| {
+            session
+                .threads
+                .thread
+                .as_ref()
+                .is_some_and(|thread| thread.status == ThreadStatus::RootGone)
+        }) {
+            self.leave_deleted_thread(window, cx);
+            return;
+        }
         let in_chat_window = self.windows.scope.is_some();
         let scope = self.windows.scope;
         let asker = self
@@ -355,6 +365,27 @@ impl QuillApp {
                 cx.notify();
             }
         }
+    }
+
+    /// The post was deleted: leave as tdesktop does. A comment typed for
+    /// it has nowhere to go, so it is copied and the person told.
+    fn leave_deleted_thread(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // A recording in the thread ends first; this runs again after it.
+        if self.leaves_recording(MoveTo::Elsewhere) {
+            return;
+        }
+        let typed = self.composer.read(cx).value().to_string();
+        let note = if typed.trim().is_empty() {
+            tr(keys::Q_OPS_POST_DELETED)
+        } else {
+            cx.write_to_clipboard(ClipboardItem::new_string(typed));
+            // Emptied so that leaving saves no draft to the dead thread.
+            self.composer
+                .update(cx, |input, cx| input.set_value("", window, cx));
+            tr(keys::Q_OPS_POST_DELETED_COMMENT_COPIED)
+        };
+        self.leave_thread_view(window, cx);
+        self.set_note(StatusNote::info(note));
     }
 
     /// Back to where the thread was opened from.

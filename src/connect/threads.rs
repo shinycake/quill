@@ -220,6 +220,7 @@ impl<S: JsonSender> ConnectDriver<S> {
             return Ok(None);
         };
         if thread.thread_id == 0
+            || thread.status == ThreadStatus::RootGone
             || thread.history.loaded_complete()
             || thread.history.older == OlderEnd::Failed
         {
