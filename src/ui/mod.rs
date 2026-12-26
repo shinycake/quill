@@ -72,6 +72,7 @@ mod composer_sends;
 mod composer_state;
 mod composer_targets;
 mod composer_thumb;
+mod connection_pill;
 mod connection_state;
 mod country_box;
 pub(crate) mod crash_notice;

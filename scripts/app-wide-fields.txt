@@ -57,6 +57,7 @@ frame.still_ticks * | per-view still ticks, keyed by view entity
 frame.window_views | the views of chat windows, by entity
 frame.animation_sound | an animation is playing a sound this frame
 frame.own_window_tick | the window ticks on its own clock
+frame.started | when the process started, for the quiet before the connection pill
 frame.window_active | the window is active
 frame.main_active | the main window is active
 frame.main_covered | the main window is covered

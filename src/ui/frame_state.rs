@@ -62,6 +62,8 @@ pub(crate) struct FrameUi {
     pub(super) media_roots_frame: std::cell::Cell<Option<std::rc::Rc<[PathBuf]>>>,
     /// The main window's last frame `QuillApp::main_frame_starts` ran for.
     pub(super) frame_started: std::cell::Cell<u64>,
+    /// When the app started, on the executor's clock.
+    pub(super) started: quill::clock::Instant,
     /// The chat or call window's view being drawn: animated content asks
     /// ticks for it, not for the app. Not `windows.scope`, which input in a
     /// chat window leaves in place for any window to draw under.
@@ -171,6 +173,7 @@ impl FrameUi {
             title_badge: Default::default(),
             media_roots_frame: Default::default(),
             frame_started: Default::default(),
+            started: cx.background_executor().now(),
             tick_view: Default::default(),
             frame_clock: std::cell::Cell::new(ClockLoop::Stopped),
             clock_timing: Default::default(),

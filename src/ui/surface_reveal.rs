@@ -243,7 +243,7 @@ pub(crate) struct Surfaces {
     pub(crate) topic_info_card: std::cell::RefCell<Presence<()>>,
     pub(crate) thread_info_card: std::cell::RefCell<Presence<()>>,
     pub(crate) update_banner: std::cell::RefCell<Presence<()>>,
-    pub(crate) connection_banner: std::cell::RefCell<Presence<quill::state::ConnectionIndicator>>,
+    pub(crate) connection_pill: std::cell::RefCell<Presence<quill::state::ConnectionIndicator>>,
     pub(crate) media_panel: Presence<super::media_panel::PanelTab>,
     /// The "@", heart and poll corner buttons, by `UnreadJumpKind`.
     pub(crate) corners: std::cell::RefCell<[Presence<i32>; 3]>,
@@ -259,7 +259,6 @@ pub(crate) struct Surfaces {
     pub(crate) topic_info_card_size: Measured,
     pub(crate) thread_info_card_size: Measured,
     pub(crate) update_banner_size: Measured,
-    pub(crate) connection_banner_size: Measured,
     pub(crate) media_panel_size: Measured,
 }
 
@@ -292,7 +291,7 @@ impl Surfaces {
                 now,
             )),
             update_banner: std::cell::RefCell::new(Presence::new(SLIDE, EXIT, ease_out_cubic, now)),
-            connection_banner: std::cell::RefCell::new(Presence::new(
+            connection_pill: std::cell::RefCell::new(Presence::new(
                 SLIDE,
                 EXIT,
                 ease_out_cubic,
@@ -315,7 +314,6 @@ impl Surfaces {
             topic_info_card_size: Measured::default(),
             thread_info_card_size: Measured::default(),
             update_banner_size: Measured::default(),
-            connection_banner_size: Measured::default(),
             media_panel_size: Measured::default(),
         }
     }

@@ -705,6 +705,7 @@ impl QuillApp {
             .child(parts.painter.clone().live());
         let mut composer = div()
             .id("conversation-composer")
+            .debug_selector(|| "conversation-composer-row".into())
             .role(gpui_kit::Role::Group)
             .flex()
             .flex_none()

@@ -14,15 +14,13 @@ use super::command_shortcuts::CommandActions;
 use super::main_title_bar::{main_title_bar, menu_bar_peek_strip};
 use super::window_actions::WindowActions;
 use crate::ui::dismiss_layer::DismissLayer;
-use gpui_kit::component::alert::Alert;
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use quill::agent::ui_driver::guard::{self, HardSurface};
 use quill::auth::{AuthAction, view_for};
 use quill::ids::ChatId;
-use quill::lang::{keys, tr};
-use quill::state::{ConnectionIndicator, connection_indicator};
+use quill::state::connection_indicator;
 impl QuillApp {
     fn update_banner_slot(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let open = matches!(
@@ -47,64 +45,6 @@ impl QuillApp {
             drawn.shown,
             self.frame.surfaces.update_banner_size.height.clone(),
             px(36.),
-            px(0.),
-            super::surface_reveal::Attached::Top,
-        ))
-    }
-
-    fn connection_banner_slot(
-        &self,
-        connection: Option<ConnectionIndicator>,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let now = super::surface_reveal::now_in(cx);
-        let animate = super::surface_reveal::animate(cx);
-        let (drawn, moving) = {
-            let Ok(mut presence) = self.frame.surfaces.connection_banner.try_borrow_mut() else {
-                return None;
-            };
-            let drawn = presence.follow(connection, 0, animate, now);
-            (drawn, presence.moving(now))
-        };
-        if moving {
-            self.request_animation_tick(60, cx);
-        }
-        let drawn = drawn?;
-        let content = match drawn.value {
-            ConnectionIndicator::Offline => {
-                Alert::warning("connection-indicator", tr(keys::Q_MISC_WAITING_FOR_NETWORK))
-                    .banner()
-                    .into_any_element()
-            }
-            ConnectionIndicator::Transitioning(label) => div()
-                .w_full()
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .gap(px(6.))
-                .py(px(4.))
-                // tdesktop's connecting widget spins
-                // (`Window::ConnectionState`).
-                .child(
-                    gpui_kit::component::spinner::Spinner::new()
-                        .xsmall()
-                        .color(cx.theme().muted_foreground),
-                )
-                .child(
-                    div()
-                        .text_sm()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(label),
-                )
-                .child(self.proxy_strip_link(cx))
-                .into_any_element(),
-        };
-        Some(super::surface_reveal::slide_open(
-            content,
-            drawn.shown,
-            self.frame.surfaces.connection_banner_size.height.clone(),
-            px(32.),
             px(0.),
             super::surface_reveal::Attached::Top,
         ))
@@ -476,50 +416,61 @@ impl Render for QuillApp {
             .children(self.live_share_strip(cx))
             .children(self.unconfirmed_login_banner(cx))
             .children(self.update_banner_slot(cx))
-            // Slice parity:platform-offline-indicator — slim connection
-            // strip below the title bar, sliding open and shut smoothly.
-            .children(self.connection_banner_slot(connection, cx))
-            .when(
-                self.pane_mode() == super::app::PaneMode::Connecting && !self.shows_disk_screen(),
-                |this| {
-                    // Sign-in replaces the chat layout until the account is
-                    // ready; the first-run onboarding comes before it.
-                    let page = match self.first_run_view(cx) {
-                        Some(first_run) => first_run,
-                        None => self.onboarding(
-                            &auth,
-                            show_phone,
-                            show_code,
-                            show_password,
-                            show_qr,
-                            cx,
-                        ),
-                    };
-                    this.child(div().flex_1().min_h_0().child(page))
-                },
-            )
-            .when(
-                self.pane_mode() != super::app::PaneMode::Connecting,
-                |this| {
-                    // The onboarding replayed from Settings takes the
-                    // signed-in layout's place until it is finished.
-                    match self.first_run_view(cx) {
-                        Some(first_run) => this.child(div().flex_1().min_h_0().child(first_run)),
-                        // Settings covers the chat list and the chat.
-                        None if self.settings.open() => {
-                            this.child(self.settings_window(window, cx))
-                        }
-                        None => this.child(self.shell_columns(
-                            &auth,
-                            show_phone,
-                            show_code,
-                            show_password,
-                            show_qr,
-                            window,
-                            cx,
-                        )),
-                    }
-                },
+            // The page under the bars, with the connection pill over its
+            // lower left corner (`connection_pill`).
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .relative()
+                    .when(
+                        self.pane_mode() == super::app::PaneMode::Connecting
+                            && !self.shows_disk_screen(),
+                        |this| {
+                            // Sign-in replaces the chat layout until the account is
+                            // ready; the first-run onboarding comes before it.
+                            let page = match self.first_run_view(cx) {
+                                Some(first_run) => first_run,
+                                None => self.onboarding(
+                                    &auth,
+                                    show_phone,
+                                    show_code,
+                                    show_password,
+                                    show_qr,
+                                    cx,
+                                ),
+                            };
+                            this.child(div().flex_1().min_h_0().child(page))
+                        },
+                    )
+                    .when(
+                        self.pane_mode() != super::app::PaneMode::Connecting,
+                        |this| {
+                            // The onboarding replayed from Settings takes the
+                            // signed-in layout's place until it is finished.
+                            match self.first_run_view(cx) {
+                                Some(first_run) => {
+                                    this.child(div().flex_1().min_h_0().child(first_run))
+                                }
+                                // Settings covers the chat list and the chat.
+                                None if self.settings.open() => {
+                                    this.child(self.settings_window(window, cx))
+                                }
+                                None => this.child(self.shell_columns(
+                                    &auth,
+                                    show_phone,
+                                    show_code,
+                                    show_password,
+                                    show_qr,
+                                    window,
+                                    cx,
+                                )),
+                            }
+                        },
+                    )
+                    .children(self.connection_pill(connection, cx)),
             )
             // Screenshot demos keep their caption as a fixed footer line
             // (`QUILL_DEMO_HIDE_STATUS=1` hides it, for recordings). The
