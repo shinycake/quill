@@ -143,6 +143,9 @@ impl QuillApp {
             .when(view_in_chat, |this| {
                 this.child(thread_view_in_chat_button(cx))
             })
+            .when(thread_header.is_some(), |this| {
+                this.child(thread_info_button(cx))
+            })
             .when_some(call_user, |this, user_id| {
                 this.child(chat_call_button(user_id, cx))
             })
@@ -194,6 +197,22 @@ fn conversation_status_line(
                 .truncate()
                 .child(super::super::bidi_line::one_line_plain(line)),
         )
+        .into_any_element()
+}
+
+/// The thread's info card. In the header, as the root post's bar is only
+/// there while the post is off screen.
+#[inline(never)]
+fn thread_info_button(cx: &mut Context<QuillApp>) -> AnyElement {
+    Button::new("thread-info-toggle")
+        .icon(IconName::Info)
+        .ghost()
+        .tooltip(tr(keys::Q_OPS_THREAD_INFO))
+        .accessibility_label(tr(keys::Q_OPS_THREAD_INFO))
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.chat_ui.info_card.toggle_thread();
+            cx.notify();
+        }))
         .into_any_element()
 }
 
