@@ -50,6 +50,7 @@ impl AdminDialog {
         window: &mut Window,
         cx: &mut Context<QuillApp>,
         chat_id: ChatId,
+        rights: ChatAdminRights,
     ) -> Self {
         let search_input = cx.new(|cx| {
             TextareaState::new(window, cx)
@@ -63,7 +64,7 @@ impl AdminDialog {
             kind: AdminDialogKind::Promote {
                 typing: QuillApp::typing_search(&search_input, SearchBox::Promote, window, cx),
                 search_input,
-                rights: ChatAdminRights::all(),
+                rights,
                 selected_user: None,
                 focus_on_mount: true,
                 searched: String::new(),

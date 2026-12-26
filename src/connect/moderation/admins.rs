@@ -3,7 +3,7 @@ use super::*;
 use crate::state::send_failed_line;
 
 impl<S: JsonSender> ConnectDriver<S> {
-    /// Phase D3b: `getChatAdministrators`. TDLib answers any member of a
+    /// Phase D3b: the chat's administrators. TDLib answers any member of a
     /// group, and only an administrator of a broadcast channel
     /// (`DialogParticipantManager::reload_dialog_administrators`); changing
     /// the list is what needs `can_promote_members`.
@@ -47,10 +47,24 @@ impl<S: JsonSender> ConnectDriver<S> {
             .groups
             .admin_lists
             .insert(chat_id.0, AdminListFetch::Loading(extra));
-        if let Err(err) = self
-            .sender
-            .send_json(&get_chat_administrators(extra, chat_id.0))
-        {
+        // `getChatAdministrators` answers from memory once TDLib knows the
+        // list (perhaps one saved by an earlier run) and only then reloads;
+        // a supergroup's or channel's members request asks the server.
+        let supergroup = match self.session.chats.get(&chat_id.0).map(|chat| &chat.kind) {
+            Some(ChatKind::Supergroup { supergroup_id, .. }) => Some(*supergroup_id),
+            _ => None,
+        };
+        let request = match supergroup {
+            Some(supergroup_id) => get_supergroup_members(
+                extra,
+                supergroup_id,
+                &supergroup_members_filter_administrators_json(),
+                0,
+                200,
+            ),
+            None => get_chat_administrators(extra, chat_id.0),
+        };
+        if let Err(err) = self.sender.send_json(&request) {
             self.session.requests.take(extra);
             self.session.groups.admin_lists.insert(
                 chat_id.0,

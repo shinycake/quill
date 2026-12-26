@@ -309,6 +309,20 @@ pub struct AdminRights {
     pub pin_messages: Option<bool>,
 }
 
+impl From<crate::telegram::envelope::ChatAdminRights> for AdminRights {
+    fn from(rights: crate::telegram::envelope::ChatAdminRights) -> Self {
+        Self {
+            post_messages: Some(rights.can_post_messages),
+            invite_users: Some(rights.can_invite_users),
+            change_info: Some(rights.can_change_info),
+            send_welcome_messages: Some(rights.can_send_welcome_messages),
+            promote_members: Some(rights.can_promote_members),
+            restrict_members: Some(rights.can_restrict_members),
+            pin_messages: Some(rights.can_pin_messages),
+        }
+    }
+}
+
 /// The viewer's own membership in a chat: the `chatMemberStatus*` with what
 /// belongs to that status, one value. Administrator rights and a personal
 /// restriction exist only under their own status, so a change of status

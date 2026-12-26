@@ -229,10 +229,8 @@ impl Session {
     /// TDLib has loaded, including a public channel opened from search or a
     /// `t.me` link that is not in the chat list. `getChatMember(me)` can fail
     /// for such a non-member, so the bar must not depend on it alone.
-    /// Adopt the supergroup status for every channel chat of `supergroup_id`:
-    /// an unresolved chat takes any status; an already-resolved non-admin chat
-    /// follows join/leave. Admin rights stay with `getChatMember`, so an
-    /// administrator status never overwrites a resolved chat.
+    /// Adopt the supergroup status for every channel chat of `supergroup_id`,
+    /// with an administrator's rights.
     pub(crate) fn adopt_supergroup_status(&mut self, supergroup_id: i64) {
         let Some(status) = self
             .groups
@@ -245,28 +243,22 @@ impl Session {
         if status == ChannelMemberStatus::Unknown {
             return;
         }
+        let rights = self
+            .groups
+            .supergroup_own_rights
+            .get(&supergroup_id)
+            .copied();
         let Some(chat) = self.supergroup_chat_mut(supergroup_id) else {
             return;
         };
         let chat_id = chat.id;
-        match chat.member_status() {
-            None => {
-                chat.adopt_status_only(status);
-            }
-            Some(
-                ChannelMemberStatus::Left
-                | ChannelMemberStatus::Member
-                | ChannelMemberStatus::Banned
-                | ChannelMemberStatus::Restricted,
-            ) if !status.is_admin() => {
-                chat.adopt_status_only(status);
-            }
-            // Ownership handed over while Quill runs: without this the chat
-            // keeps offering owner-only rows the server now refuses.
-            Some(ChannelMemberStatus::Creator) if status != ChannelMemberStatus::Creator => {
-                chat.adopt_status_only(status);
-            }
-            _ => {}
+        // TDLib's supergroup status is the viewer's current standing: a
+        // promotion, a demotion, a handover and a changed right all land here.
+        chat.adopt_status_only(status);
+        if status == ChannelMemberStatus::Administrator
+            && let Some(rights) = rights
+        {
+            chat.record_own_member(status, AdminRights::from(rights), None);
         }
         self.drop_similar_strip_if_not_member(chat_id);
     }
@@ -301,15 +293,10 @@ impl Session {
         if let Some(chat) = self.chats.get_mut(&chat_id.0) {
             // The status and the rights that belong to it land together, so
             // rights of an old status never outlive it.
-            let rights = AdminRights {
-                post_messages: member.admin_can_post_messages(),
-                invite_users: member.admin_can_invite_users(),
-                change_info: member.admin_rights().map(|r| r.can_change_info),
-                send_welcome_messages: member.admin_rights().map(|r| r.can_send_welcome_messages),
-                promote_members: member.admin_rights().map(|r| r.can_promote_members),
-                restrict_members: member.admin_rights().map(|r| r.can_restrict_members),
-                pin_messages: member.admin_rights().map(|r| r.can_pin_messages),
-            };
+            let rights = member
+                .admin_rights()
+                .map(AdminRights::from)
+                .unwrap_or_default();
             chat.record_own_member(member.status(), rights, member.restriction());
         }
         self.drop_similar_strip_if_not_member(chat_id);

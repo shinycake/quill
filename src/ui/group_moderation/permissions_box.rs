@@ -616,7 +616,7 @@ impl QuillApp {
 crate::ui::shell::register_dialogs! {
     Permissions => DialogSpec::new(
         4400,
-        |app| app.admin.permissions_dialog.is_some(),
+        |app| app.admin.permissions_dialog.is_some() && !app.boxes_are_under_profile(),
         QuillApp::build_permissions_dialog,
     )
     .close(|app, _, cx| app.close_permissions_dialog(cx)),

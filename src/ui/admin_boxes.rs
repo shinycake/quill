@@ -300,7 +300,7 @@ impl QuillApp {
             Ok("rights") => AdminDialog::edit_rights(chat, 42, Some(ChatAdminRights::all())),
             Ok("demote") => AdminDialog::demote_confirm(chat, 43),
             _ => {
-                let mut dialog = AdminDialog::promote(window, cx, chat);
+                let mut dialog = AdminDialog::promote(window, cx, chat, ChatAdminRights::all());
                 if let AdminDialogKind::Promote { selected_user, .. } = &mut dialog.kind {
                     *selected_user = Some(42);
                 }

@@ -663,14 +663,20 @@ impl Session {
         if chat.can_invite_users() {
             return true;
         }
+        // `updateSupergroup` / `updateBasicGroup` carry the viewer's own
+        // status; the own-member record is not always fetched.
         match chat.kind {
-            ChatKind::Supergroup {
-                supergroup_id,
-                is_channel: false,
-            } => {
+            ChatKind::Supergroup { supergroup_id, .. } => {
                 self.supergroup_own_status(supergroup_id) == Some(ChannelMemberStatus::Creator)
                     || self.supergroup_can_invite_users(supergroup_id)
             }
+            ChatKind::BasicGroup { basic_group_id } => self
+                .groups
+                .basic_group_own
+                .get(&basic_group_id)
+                .is_some_and(|own| {
+                    own.status == ChannelMemberStatus::Creator || own.can_invite_users
+                }),
             _ => false,
         }
     }

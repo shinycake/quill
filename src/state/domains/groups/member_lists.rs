@@ -268,4 +268,17 @@ impl GroupsState {
         };
         true
     }
+
+    /// Keep the viewer's own administrator rights of `supergroup_id` as
+    /// `supergroup.status` gave them.
+    pub(crate) fn note_own_admin_rights(
+        &mut self,
+        supergroup_id: i64,
+        rights: Option<crate::telegram::envelope::ChatAdminRights>,
+    ) {
+        match rights {
+            Some(rights) => self.supergroup_own_rights.insert(supergroup_id, rights),
+            None => self.supergroup_own_rights.remove(&supergroup_id),
+        };
+    }
 }

@@ -194,12 +194,15 @@ fn a_reduced_or_lost_administrator_right_takes_effect(cx: &mut TestAppContext) {
         "value": {"@type": "optionValueInteger", "value": "1"}}));
     rig.supergroup(some_rights());
     rig.edit_group(GROUP);
-    // The own member record opening the chat asks for.
-    rig.answer(
-        "getChatMember",
-        json!({"@type": "chatMember", "member_id": {"@type": "messageSenderUser", "user_id": 1},
-            "tag": "", "status": some_rights()}),
-    );
+    // The own member record, when opening the chat asks for it.
+    if !rig.sent("getChatMember").is_empty() {
+        rig.answer(
+            "getChatMember",
+            json!({"@type": "chatMember",
+                "member_id": {"@type": "messageSenderUser", "user_id": 1},
+                "tag": "", "status": some_rights()}),
+        );
+    }
     assert_eq!(may(&mut rig, GROUP), (true, true));
     rig.supergroup(json!({"@type": "chatMemberStatusAdministrator", "can_be_edited": false,
         "rights": {"@type": "chatAdministratorRights", "can_change_info": true}}));
@@ -280,7 +283,11 @@ fn open_members(rig: &mut Rig) {
 fn a_profile_opened_from_the_members_keeps_the_typed_name(cx: &mut TestAppContext) {
     let mut rig = Rig::new(cx, Viewer::Moderator);
     retitle(&mut rig);
-    open_members(&mut rig);
+    rig.click("g1-open-members");
+    // An administrator this viewer may neither edit nor restrict.
+    let mut fixed = admin(BOB);
+    fixed["status"]["can_be_edited"] = json!(false);
+    rig.answer("getSupergroupMembers", members(vec![member(ADA), fixed]));
     rig.click_label("Bob");
     assert_eq!(rig.shown(), None, "the profile is not covered");
     assert!(

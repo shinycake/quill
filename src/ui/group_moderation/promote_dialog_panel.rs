@@ -181,6 +181,11 @@ impl QuillApp {
                 }
             }
         }
+        // A basic group has administrators or not: TDLib takes no rights
+        // there (`setChatMemberStatus`).
+        if basic {
+            return panel.into_any_element();
+        }
         let summary = admin_rights_summary(rights);
         panel = panel
             .child(
@@ -193,7 +198,7 @@ impl QuillApp {
                         &[("summary", &summary.to_string())],
                     )),
             )
-            .child(self.rights_checkboxes(rights, "admin-right", cx));
+            .child(self.rights_checkboxes(chat_id, rights, "admin-right", cx));
         panel.into_any_element()
     }
 
@@ -220,6 +225,7 @@ impl QuillApp {
         // not drawn as still loading.
         let failed = matches!(fetch, Some(AdminRightsFetch::Failed(_)));
         let rights = staged.or(cached);
+        let basic = self.chat_is_basic_group(chat_id);
         let mut panel = div().id("admin-rights-dialog").flex().flex_col().gap_3();
         match rights {
             None if failed => {
@@ -239,6 +245,8 @@ impl QuillApp {
                         .child(tr(keys::Q_PEOPLE_LOADING_RIGHTS)),
                 );
             }
+            // Nothing to choose in a basic group (see the promote box).
+            Some(_) if basic => {}
             Some(rights) => {
                 panel = panel
                     .child(
@@ -247,7 +255,7 @@ impl QuillApp {
                             .text_color(cx.theme().muted_foreground)
                             .child(admin_rights_summary(&rights)),
                     )
-                    .child(self.rights_checkboxes(&rights, "admin-edit-right", cx));
+                    .child(self.rights_checkboxes(chat_id, &rights, "admin-edit-right", cx));
             }
         }
         panel.into_any_element()

@@ -514,6 +514,14 @@ impl Session {
                 total_count,
             } => {
                 if let Some(pending) = pending
+                    && pending.purpose == RequestPurpose::GetChatAdministrators
+                    && let Some(chat_id) = pending.chat_id
+                {
+                    // A supergroup's or channel's administrators.
+                    let administrators = members.iter().filter_map(administrator_entry).collect();
+                    self.groups
+                        .answer_administrators(chat_id.0, pending.id, administrators);
+                } else if let Some(pending) = pending
                     && pending.purpose == RequestPurpose::SearchMentionMembers
                 {
                     self.apply_mention_members(pending.id, &members);
@@ -725,6 +733,7 @@ impl Session {
                 let rights = status.rights();
                 let can_restrict_members = rights.is_some_and(|r| r.can_restrict_members);
                 let can_promote_members = rights.is_some_and(|r| r.can_promote_members);
+                let can_invite_users = rights.is_some_and(|r| r.can_invite_users);
                 let can_manage_tags = rights.is_some_and(|r| r.can_manage_tags);
                 let can_change_info = rights.map(|r| r.can_change_info);
                 let can_manage_video_chats = rights.map(|r| r.can_manage_video_chats);
@@ -742,6 +751,7 @@ impl Session {
                         can_restrict_members,
                         can_promote_members,
                         can_manage_tags,
+                        can_invite_users,
                     },
                 );
                 self.groups
@@ -778,6 +788,7 @@ impl Session {
                 direct_messages,
             } => {
                 let rights = status.rights();
+                self.groups.note_own_admin_rights(supergroup_id, rights);
                 let can_restrict_members = rights.map(|r| r.can_restrict_members);
                 let can_invite_users = rights.map(|r| r.can_invite_users);
                 let can_promote_members = rights.map(|r| r.can_promote_members);
@@ -979,4 +990,20 @@ impl Session {
             }
         }
     }
+}
+
+/// An administrators-filter member as the administrators list keeps it;
+/// `chatMember.tag` is the custom title.
+fn administrator_entry(
+    member: &crate::telegram::envelope::ParsedChatMember,
+) -> Option<crate::state::ChatAdministratorEntry> {
+    let crate::telegram::envelope::MessageSender::User { user_id } = member.member_id else {
+        return None;
+    };
+    Some(crate::state::ChatAdministratorEntry {
+        user_id,
+        custom_title: member.tag.clone(),
+        is_owner: member.status() == crate::state::ChannelMemberStatus::Creator,
+        can_be_edited: member.can_be_edited(),
+    })
 }

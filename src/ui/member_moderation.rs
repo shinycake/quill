@@ -8,7 +8,8 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
-use super::dialogs::{AdminDialog, AdminDialogKind, GroupConfirmAction};
+use quill::earn::{EarnPanel, EarnPeer};
+use super::dialogs::{AdminDialog, AdminDialogKind, GroupConfirmAction, LeaveGroupEdit};
 use super::shell::DialogKind;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
@@ -162,12 +163,10 @@ impl QuillApp {
     ) {
         match action {
             MemberAction::Mention => {
-                self.leave_management_boxes(window, cx);
-                self.mention_member(user_id, window, cx);
+                self.leave_group_edit(LeaveGroupEdit::Mention { user_id }, window, cx);
             }
             MemberAction::SearchMessages => {
-                self.leave_management_boxes(window, cx);
-                self.search_messages_from(user_id, window, cx);
+                self.leave_group_edit(LeaveGroupEdit::SearchMessages { user_id }, window, cx);
             }
             MemberAction::EditTag => {
                 self.open_custom_title_dialog(chat_id, user_id, tag, window, cx)
@@ -215,6 +214,73 @@ impl QuillApp {
         ] {
             self.close_kit_dialog_if_done(kind, window, cx);
         }
+    }
+
+    /// Take `then`, which closes "Edit group": unsaved changes are asked
+    /// about first, never dropped without a word.
+    pub(super) fn leave_group_edit(
+        &mut self,
+        then: LeaveGroupEdit,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.group_edit_box_unsaved(cx) {
+            self.open_group_confirm(GroupConfirmAction::DiscardGroupEdit(then), cx);
+        } else {
+            self.finish_leaving_group_edit(then, window, cx);
+        }
+    }
+
+    pub(super) fn finish_leaving_group_edit(
+        &mut self,
+        then: LeaveGroupEdit,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.leave_management_boxes(window, cx);
+        match then {
+            LeaveGroupEdit::Mention { user_id } => self.mention_member(user_id, window, cx),
+            LeaveGroupEdit::SearchMessages { user_id } => {
+                self.search_messages_from(user_id, window, cx)
+            }
+            LeaveGroupEdit::Affiliate { chat_id } => self.open_earn(
+                EarnPanel::Join {
+                    peer: EarnPeer::Chat(chat_id.0),
+                },
+                window,
+                cx,
+            ),
+            LeaveGroupEdit::Community { community_id } => self.open_info_panel_target(
+                quill::state::InfoPanelTarget::Community(community_id),
+                window,
+                cx,
+            ),
+        }
+    }
+
+    /// Whether the management boxes wait under a profile.
+    pub(super) fn boxes_are_under_profile(&self) -> bool {
+        self.admin.boxes_under_profile.is_some() && self.profile_modal_active()
+    }
+
+    /// The profile over the boxes is gone: they show again. When it led to
+    /// another chat, boxes with nothing unsaved close instead of covering it.
+    pub(super) fn boxes_under_profile_upkeep(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.profile_modal_active() {
+            return;
+        }
+        let Some(under) = self.admin.boxes_under_profile.take() else {
+            return;
+        };
+        let selected = self.session().and_then(|session| session.open_chat_id());
+        if selected != under.selected && !self.group_edit_box_unsaved(cx) {
+            self.leave_management_boxes(window, cx);
+        }
+        cx.notify();
     }
 
     /// Close the member dialog so what the action opens is not hidden

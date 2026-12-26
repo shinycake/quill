@@ -4,7 +4,7 @@
 //! opens (`ParticipantsBoxController::rowClicked`).
 #![deny(clippy::indexing_slicing)]
 
-use super::admin_state::{AdminSearch, SearchPause, TypingSearch};
+use super::admin_state::{AdminSearch, BoxesUnderProfile, SearchPause, TypingSearch};
 use super::app::QuillApp;
 use super::dialogs::{AdminDialogKind, GroupSettingsView, MemberTab};
 use gpui_kit::component::input::{InputEvent, TextareaState};
@@ -13,7 +13,7 @@ use quill::group_manage::person_matches;
 use quill::ids::ChatId;
 use quill::lang::{keys, tr};
 use quill::moderation::{MemberAction, member_menu_actions};
-use quill::state::MemberListFilter;
+use quill::state::{MemberListFilter, SupergroupMembersFetch};
 use quill::telegram::envelope::{ChatKind, MessageSender, ParsedChatMember};
 use std::time::Duration;
 
@@ -151,6 +151,7 @@ impl QuillApp {
             .as_ref()
             .is_some_and(|search| search.chat == chat)
         {
+            self.ask_admin_search_again(chat);
             return;
         }
         let input = cx.new(|cx| {
@@ -167,6 +168,47 @@ impl QuillApp {
             searched: String::new(),
         });
         cx.notify();
+    }
+
+    /// The page's members search reads a list it shares with the Add
+    /// administrator box, and a membership change makes it `Stale`: with no
+    /// box over the page, ask again when the list is not this text's. A
+    /// refused send stays `NotSent`, with Retry.
+    fn ask_admin_search_again(&mut self, chat: ChatId) {
+        if self.admin.admin_dialog.is_some() || self.admin.member_dialog.is_some() {
+            return;
+        }
+        let Some(query) = self
+            .admin
+            .admin_search
+            .as_ref()
+            .map(|search| search.searched.clone())
+            .filter(|query| !query.is_empty())
+        else {
+            return;
+        };
+        let basic = self.chat_is_basic_group(chat);
+        let Some(session) = self.session() else {
+            return;
+        };
+        if basic {
+            if session.groups.basic_members_are_stale(chat.0)
+                && let Some(live) = self.live.as_mut()
+            {
+                let _ = live.driver.fetch_basic_group_members(chat);
+            }
+            return;
+        }
+        let key = (chat.0, MemberListFilter::Search);
+        let other_text = session.groups.member_query(key) != query;
+        let again = match session.groups.member_fetch(key) {
+            Some(SupergroupMembersFetch::NotSent(_)) => false,
+            None | Some(SupergroupMembersFetch::Stale { .. }) => true,
+            Some(_) => other_text,
+        };
+        if again {
+            self.search_members_to_appoint(chat, &query);
+        }
     }
 
     /// Search the Administrators page: the loaded administrators are
@@ -224,14 +266,20 @@ impl QuillApp {
         }
     }
 
-    /// The person's profile, with the boxes over it closed.
+    /// The person's profile, over the boxes: closing it gives them back.
     pub(super) fn open_member_profile(
         &mut self,
         user_id: i64,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.leave_management_boxes(window, cx);
+        let selected = self.session().and_then(|session| session.open_chat_id());
         self.open_avatar_profile(MessageSender::User { user_id }, window, cx);
+        // In a chat window the profile opens in the main one and covers
+        // nothing here.
+        if self.profile_modal_active() {
+            self.admin.boxes_under_profile = Some(BoxesUnderProfile { selected });
+        }
+        cx.notify();
     }
 }

@@ -237,6 +237,9 @@ pub struct GroupsState {
     /// Drives the slow-mode bypass (admins/creators are exempt) and gates
     /// the admin slow-mode control. Absent = unknown (gated, no bypass).
     pub supergroup_member_status: HashMap<i64, ChannelMemberStatus>,
+    /// The viewer's own administrator rights per supergroup, from the same
+    /// `supergroup.status`; absent for every other standing.
+    pub supergroup_own_rights: HashMap<i64, crate::telegram::envelope::ChatAdminRights>,
     /// `supergroup.is_forum` per supergroup. `updateSupergroup` precedes
     /// `updateNewChat`, so it is kept for the chat to adopt.
     pub supergroup_is_forum: HashMap<i64, bool>,
@@ -501,6 +504,7 @@ impl GroupsState {
             supergroup_boost_levels: HashMap::new(),
             supergroup_chat_ids: HashMap::new(),
             supergroup_member_status: HashMap::new(),
+            supergroup_own_rights: HashMap::new(),
             supergroup_is_forum: HashMap::new(),
             supergroups: HashMap::new(),
             anti_spam: HashMap::new(),

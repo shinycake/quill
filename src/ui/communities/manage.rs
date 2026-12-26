@@ -8,7 +8,6 @@ use super::*;
 use crate::ui::pressable::action_row;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::*;
-use quill::state::InfoPanelTarget;
 
 impl QuillApp {
     /// The section, or `None` where tdesktop shows none (not the owner, a
@@ -47,8 +46,10 @@ impl QuillApp {
                                 .aria_label(name.clone())
                                 .hover(|row| row.bg(cx.theme().list_hover))
                                 .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.open_info_panel_target(
-                                        InfoPanelTarget::Community(community_id),
+                                    this.leave_group_edit(
+                                        crate::ui::dialogs::LeaveGroupEdit::Community {
+                                            community_id,
+                                        },
                                         window,
                                         cx,
                                     );

@@ -153,10 +153,12 @@ impl QuillApp {
         let fetch = if basic {
             session.groups.basic_group_members.get(&chat_id.0)
         } else {
-            // Only the page asked with this text.
-            (session.groups.member_query(key) == query)
-                .then(|| session.groups.member_fetch(key))
-                .flatten()
+            // Only the page asked with this text, or a send that was
+            // refused, which says so whatever the text.
+            session.groups.member_fetch(key).filter(|fetch| {
+                session.groups.member_query(key) == query
+                    || matches!(fetch, SupergroupMembersFetch::NotSent(_))
+            })
         };
         let body = match fetch {
             Some(SupergroupMembersFetch::Loaded { members, .. }) => {

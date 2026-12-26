@@ -83,6 +83,9 @@ impl Rig {
         let handle = cx.open_window(size(px(1200.), px(1600.)), move |window, cx| {
             let view = cx.new(|cx| QuillApp::new_with_demo(window, cx, None, Some(demo)));
             *slot_in.borrow_mut() = Some(view.clone());
+            // As the app starts: Escape reaches the view.
+            let focus = gpui_kit::Focusable::focus_handle(view.read(cx), cx);
+            window.focus(&focus, cx);
             let shell = cx.new(|_| QuillShell::new(view));
             Root::new(shell, window, cx)
         });
@@ -368,10 +371,7 @@ fn an_administrator_row_opens_its_rights(cx: &mut TestAppContext) {
     let mut rig = Rig::new(cx, Viewer::Owner);
     rig.edit_group(GROUP);
     rig.click("g1-administrators");
-    rig.answer(
-        "getChatAdministrators",
-        json!({"@type": "chatAdministrators", "administrators": admins()}),
-    );
+    rig.answer_admins(&[BOB]);
     rig.click_label("Bob");
     assert_eq!(rig.shown(), Some("AdminRights"));
 }
@@ -383,13 +383,10 @@ fn a_moderator_sees_the_administrators(cx: &mut TestAppContext) {
     rig.edit_group(GROUP);
     rig.click("g1-administrators");
     assert!(
-        !rig.sent("getChatAdministrators").is_empty(),
+        !rig.sent("getSupergroupMembers").is_empty(),
         "the list is asked for"
     );
-    rig.answer(
-        "getChatAdministrators",
-        json!({"@type": "chatAdministrators", "administrators": admins()}),
-    );
+    rig.answer_admins(&[BOB]);
     assert!(rig.labelled("Bob"), "the administrator is listed");
     assert!(!rig.has("admin-promote-open"), "no Add without the right");
     assert!(!rig.has(gpui_kit::SharedString::from("admin-edit-6")));
@@ -401,12 +398,12 @@ fn a_refused_administrators_list_says_so_and_retries(cx: &mut TestAppContext) {
     rig.edit_group(GROUP);
     rig.click("g1-administrators");
     rig.answer(
-        "getChatAdministrators",
+        "getSupergroupMembers",
         json!({"@type": "error", "code": 400, "message": "CHAT_ADMIN_REQUIRED"}),
     );
-    let before = rig.sent("getChatAdministrators").len();
+    let before = rig.sent("getSupergroupMembers").len();
     rig.click("admin-list-retry");
-    assert_eq!(rig.sent("getChatAdministrators").len(), before + 1);
+    assert_eq!(rig.sent("getSupergroupMembers").len(), before + 1);
 }
 
 #[gpui_kit::test]
@@ -414,14 +411,11 @@ fn opening_the_administrators_again_asks_again(cx: &mut TestAppContext) {
     let mut rig = Rig::new(cx, Viewer::Owner);
     rig.edit_group(GROUP);
     rig.click("g1-administrators");
-    rig.answer(
-        "getChatAdministrators",
-        json!({"@type": "chatAdministrators", "administrators": admins()}),
-    );
+    rig.answer_admins(&[BOB]);
     rig.click("b7-close");
-    let before = rig.sent("getChatAdministrators").len();
+    let before = rig.sent("getSupergroupMembers").len();
     rig.click("g1-administrators");
-    assert_eq!(rig.sent("getChatAdministrators").len(), before + 1);
+    assert_eq!(rig.sent("getSupergroupMembers").len(), before + 1);
 }
 
 #[gpui_kit::test]
@@ -429,10 +423,7 @@ fn the_administrators_window_searches_admins_and_members(cx: &mut TestAppContext
     let mut rig = Rig::new(cx, Viewer::Owner);
     rig.edit_group(GROUP);
     rig.click("g1-administrators");
-    rig.answer(
-        "getChatAdministrators",
-        json!({"@type": "chatAdministrators", "administrators": admins()}),
-    );
+    rig.answer_admins(&[BOB]);
     rig.type_into("admin-search-field", "cyr");
     let ask = rig.sent("getSupergroupMembers").pop().expect("a search");
     assert_eq!(ask["filter"]["@type"], "supergroupMembersFilterSearch");

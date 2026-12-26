@@ -31,10 +31,19 @@ pub(crate) struct AdminSearch {
     pub(super) searched: String,
 }
 
+/// The chat that was selected when the profile opened over the boxes.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct BoxesUnderProfile {
+    pub(super) selected: Option<quill::ids::ChatId>,
+}
+
 pub(crate) struct AdminUi {
     /// The Administrators page's search box, built once the window it
     /// shows in is known; every open of the page starts a new one.
     pub(super) admin_search: Option<AdminSearch>,
+    /// A profile opened from a management box, with the boxes kept under it
+    /// (tdesktop `PrepareShortInfoBox` stacks over them).
+    pub(super) boxes_under_profile: Option<BoxesUnderProfile>,
     /// The New Link / Edit Link box (`invite_link_box/`).
     pub(super) invite_link_box: Option<super::invite_link_box::InviteLinkBox>,
     /// Phase D3b: admin-management dialog state (promote picker /
@@ -192,6 +201,7 @@ impl AdminUi {
     pub(super) fn new() -> Self {
         Self {
             admin_search: None,
+            boxes_under_profile: None,
             invite_link_box: None,
             admin_dialog: None,
             create_chat_dialog: None,

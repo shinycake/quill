@@ -877,7 +877,7 @@ impl QuillApp {
 crate::ui::shell::register_dialogs! {
     Member => DialogSpec::new(
         4300,
-        |app| app.admin.member_dialog.is_some(),
+        |app| app.admin.member_dialog.is_some() && !app.boxes_are_under_profile(),
         QuillApp::build_member_dialog,
     )
     .close(|app, _, cx| app.close_member_dialog(cx)),

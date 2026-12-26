@@ -946,7 +946,7 @@ crate::ui::shell::register_dialogs! {
     /// B7: group and channel settings (topics, history, reactions, ...).
     GroupSettings => DialogSpec::new(
         4900,
-        |app| app.admin.group_settings_dialog.is_some(),
+        |app| app.admin.group_settings_dialog.is_some() && !app.boxes_are_under_profile(),
         QuillApp::build_group_settings_dialog,
     )
     .close(|app, _, cx| app.close_group_settings_dialog(cx)),
