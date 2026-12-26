@@ -5,8 +5,9 @@
 
 use super::VIEWER_SHOW_MS;
 use crate::ui::app::QuillApp;
-use gpui_kit::Context;
+use gpui_kit::{App, Context};
 use quill::clock::Instant;
+use quill::text::TextEntityKind;
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -38,7 +39,53 @@ impl ViewerCover {
     }
 }
 
+/// Where what a window is building now sits to its media viewer. The
+/// slices are known by their ids (`Slices::under_viewer`); everything the
+/// window builds itself is known by this.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::ui) enum Stacking {
+    /// Over the viewer, the viewer itself, or no window being built.
+    #[default]
+    Front,
+    Behind,
+}
+
 impl QuillApp {
+    /// Build content that sits behind the window's viewer: once that has
+    /// faded in, the content asks for no ticks.
+    pub(in crate::ui) fn behind_viewer<R>(
+        &mut self,
+        cx: &mut Context<Self>,
+        build: impl FnOnce(&mut Self, &mut Context<Self>) -> R,
+    ) -> R {
+        let outer = self.frame.building.replace(Stacking::Behind);
+        let built = build(self, cx);
+        self.frame.building.set(outer);
+        built
+    }
+
+    /// Whether the viewer of the window in place has faded in.
+    pub(in crate::ui) fn viewer_holds_still(&self, cx: &App) -> bool {
+        let cover = self.slices.window.viewer_cover.get();
+        cover.holds_still_at(cx.background_executor().now())
+    }
+
+    /// Whether what asks for a tick now is out of sight behind the viewer.
+    pub(in crate::ui) fn tick_behind_viewer(&self, cx: &App) -> bool {
+        self.frame.building.get() == Stacking::Behind && self.viewer_holds_still(cx)
+    }
+
+    /// Spoiler specks were painted, somewhere in the window. Behind a
+    /// still viewer only the viewer caption's own keep drifting.
+    pub(in crate::ui) fn specks_in_sight(&self, cx: &App) -> bool {
+        !self.viewer_holds_still(cx)
+            || self.viewer.state.current().is_some_and(|item| {
+                item.caption_entities
+                    .iter()
+                    .any(|entity| entity.kind == TextEntityKind::Spoiler)
+            })
+    }
+
     /// As a window renders, the main one or a chat window: note its
     /// viewer's opening, for the animations behind it.
     pub(in crate::ui) fn follow_viewer_cover(&self, cx: &mut Context<Self>) {

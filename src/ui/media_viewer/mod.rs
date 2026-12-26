@@ -78,10 +78,13 @@ mod stream_ui_tests;
 mod swipe_indicator;
 mod transparency;
 mod ttl_ui;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod under_tests;
 mod video;
 mod video_extras;
 
-pub(in crate::ui) use cover::ViewerCover;
+pub(in crate::ui) use cover::{Stacking, ViewerCover};
 pub(in crate::ui) use layer::ViewerVideoLayer;
 pub(in crate::ui) use pip::PipLink;
 pub(in crate::ui) use seek_preview::{SeekPreview, SeekPreviewDraw};
@@ -94,8 +97,6 @@ pub(super) struct ViewerExtra {
     pub shared_tab: SharedMediaTab,
     /// Items of that tab the viewer has already merged in.
     pub shared_seen: usize,
-    /// Which decoded picture was found see-through (`transparency`).
-    pub alpha_probe: transparency::AlphaProbe,
     /// Video full screen, kept in step with the window (`fullscreen`).
     pub(in crate::ui) video_fullscreen: fullscreen::VideoFullscreen,
     /// The "saved to your Downloads folder" toast; it owns its hide timer.

@@ -158,15 +158,21 @@ fn forum_column_beside_leaves_the_chat_its_minimum() {
 
 #[test]
 fn replacing_forum_never_leaves_the_chat_below_its_minimum() {
+    let at = |width: f32| ShellInput {
+        forum: ForumColumn::Replacing,
+        topic_open: true,
+        ..input(width)
+    };
+    // Between the two-column minimum and the default topics plus the chat
+    // the topics yield.
     for width in 620..660 {
-        let layout = shell_layout(ShellInput {
-            forum: ForumColumn::Replacing,
-            topic_open: true,
-            ..input(width as f32)
-        });
-        assert!(layout.one_column, "{width}");
-        assert!(layout.chat && layout.chat_back(), "{width}");
+        let layout = shell_layout(at(width as f32));
+        assert!(!layout.one_column, "{width}");
+        assert_eq!(chat_pane_width(at(width as f32), &layout), CHAT_MIN_WIDTH);
     }
+    let layout = shell_layout(at(619.));
+    assert!(layout.one_column);
+    assert!(layout.chat && layout.chat_back());
     let width = DEFAULT_FORUM_WIDTH + CHAT_MIN_WIDTH;
     let layout = shell_layout(ShellInput {
         forum: ForumColumn::Replacing,
@@ -616,16 +622,26 @@ fn the_chosen_topic_width_is_used_everywhere() {
     assert_eq!(forum_pane_width(&beside), Some(440.));
     assert_eq!(beside.list, Some(1200. - 440. - CHAT_MIN_WIDTH));
     assert_eq!(beside.chat_insets(0.).0, 1200. - CHAT_MIN_WIDTH);
-    // In the list's place, the one-column threshold follows the width.
+    // In the list's place a wide choice yields to the window before the
+    // window drops to one column.
     let replacing = |width| {
         shell_layout(ShellInput {
             forum: ForumColumn::Replacing,
-            forum_width: 440.,
+            forum_width: 480.,
             ..input(width)
         })
     };
-    assert!(!replacing(440. + CHAT_MIN_WIDTH).one_column);
-    assert!(replacing(439. + CHAT_MIN_WIDTH).one_column);
+    assert_eq!(
+        forum_pane_width(&replacing(859.)),
+        Some(859. - CHAT_MIN_WIDTH)
+    );
+    let edge = one_column_below(0.).max(MIN_FORUM_WIDTH + CHAT_MIN_WIDTH);
+    assert!(!replacing(edge).one_column);
+    assert_eq!(
+        forum_pane_width(&replacing(edge)),
+        Some(edge - CHAT_MIN_WIDTH)
+    );
+    assert!(replacing(edge - 1.).one_column);
 }
 
 #[test]

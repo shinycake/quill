@@ -282,12 +282,13 @@ fn forum_column(pane: ForumPane, gutter: f32) -> f32 {
 pub(crate) const DRAWER_CHAT_PEEK: f32 = 44.;
 
 /// The width below which this input shows one column: the list beside the
-/// chat, or, while the topic column replaces the list, the topics beside
-/// the chat, each leaving the conversation [`CHAT_MIN_WIDTH`].
+/// chat, or, while the topic column replaces the list, the narrowest topics
+/// beside the chat, each leaving the conversation [`CHAT_MIN_WIDTH`]. A
+/// wider topic column yields first, as it does beside the list.
 pub(crate) fn input_one_column_below(input: ShellInput) -> f32 {
     let base = one_column_below(input.rail);
     if input.forum == ForumColumn::Replacing {
-        base.max(input.chosen_forum_width() + CHAT_MIN_WIDTH)
+        base.max(MIN_FORUM_WIDTH + CHAT_MIN_WIDTH)
     } else {
         base
     }

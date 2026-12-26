@@ -219,7 +219,7 @@ impl Render for ChatWindowView {
             app.set_window_scope(Some(chat_id));
             let outer_tick = app.frame.tick_view.replace(Some(view_id));
             // Spoiler specks this window painted last frame keep drifting.
-            if super::super::spoiler_fx::take_text_painted(window)
+            if super::super::spoiler_fx::take_text_painted(window) && app.specks_in_sight(cx)
                 || super::super::spoiler_fx::revealing()
             {
                 app.request_animation_tick(30, cx);
@@ -250,7 +250,8 @@ impl Render for ChatWindowView {
             // What a key asked to focus is drawn now.
             app.menu_frame_end(window, cx);
             let capture_blocked = app.capture_block_wanted();
-            let strip = (app.look(), app.window_backdrop_layer(cx));
+            let backdrop = app.behind_viewer(cx, |app, cx| app.window_backdrop_layer(cx));
+            let strip = (app.look(), backdrop);
             (body, app.autoscroll_layer(cx), capture_blocked, strip)
         });
         if capture_blocked != self.capture_blocked

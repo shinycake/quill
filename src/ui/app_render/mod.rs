@@ -204,7 +204,9 @@ impl Render for QuillApp {
         self.frame.media_roots_frame.set(None);
         self.follow_viewer_cover(cx);
         // Spoiler specks painted last frame keep drifting.
-        if super::spoiler_fx::take_text_painted(window) || super::spoiler_fx::revealing() {
+        if super::spoiler_fx::take_text_painted(window) && self.specks_in_sight(cx)
+            || super::spoiler_fx::revealing()
+        {
             self.request_animation_tick(30, cx);
         }
         let status_toast = self.status_toast_in(None, cx);
@@ -246,6 +248,10 @@ impl Render for QuillApp {
                 ])
                 .collect()
         });
+        // Everything up to the viewer's layer is behind it.
+        self.frame
+            .building
+            .set(super::media_viewer::Stacking::Behind);
         let root = div()
             .flex()
             .flex_col()
@@ -555,7 +561,11 @@ impl Render for QuillApp {
             // The Instant View reader.
             .when_some(self.instant_view_overlay(cx), |this, overlay| {
                 this.child(overlay)
-            })
+            });
+        self.frame
+            .building
+            .set(super::media_viewer::Stacking::Front);
+        let root = root
             .when(self.viewer.state.is_open(), |this| {
                 this.child(self.media_viewer_overlay(window, cx))
             })

@@ -11,7 +11,9 @@ use gpui_kit::{
     AppContext as _, Entity, InputEvent as _, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent,
     Pixels, Point, TestAppContext, VisualTestContext, point, px, size,
 };
-use quill::settings::{DEFAULT_FORUM_WIDTH, MAX_FORUM_WIDTH, MIN_FORUM_WIDTH, WindowState};
+use quill::settings::{
+    DEFAULT_FORUM_WIDTH, MAX_FORUM_WIDTH, MAX_SIDEBAR_WIDTH, MIN_FORUM_WIDTH, WindowState,
+};
 
 fn frames(vcx: &mut VisualTestContext) {
     vcx.run_until_parked();
@@ -195,4 +197,107 @@ fn a_one_column_window_has_no_topic_edge(cx: &mut TestAppContext) {
     frames(vcx);
     assert_eq!(column_width(vcx), 600.);
     assert!(vcx.debug_bounds("forum-resize-hit").is_none());
+}
+
+/// The demo with a saved chat list wider than this window holds beside the
+/// topics, so it is shown narrower than saved.
+fn open_squeezed(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
+    let (app, mut vcx) = open(cx, 1200.);
+    app.update(&mut vcx, |app, cx| {
+        app.frame.sidebar_width = px(MAX_SIDEBAR_WIDTH);
+        cx.notify();
+    });
+    frames(&mut vcx);
+    (app, vcx)
+}
+
+fn list_shown(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> f32 {
+    app.read_with(vcx, |app, _| f32::from(app.list_width()))
+}
+
+/// Press on the topic edge, then move to each `x`; the edge and the list
+/// after each move.
+fn moves(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, by: &[f32]) -> Vec<(f32, f32)> {
+    let from = edge(vcx, "forum-resize-hit");
+    let none = Modifiers::default();
+    vcx.simulate_mouse_down(from, MouseButton::Left, none);
+    frames(vcx);
+    // The first move only starts the drag.
+    let start = point(from.x - px(5.), from.y);
+    vcx.simulate_mouse_move(start, Some(MouseButton::Left), none);
+    frames(vcx);
+    let seen = by
+        .iter()
+        .map(|by| {
+            let to = point(from.x + px(*by), from.y);
+            vcx.simulate_mouse_move(to, Some(MouseButton::Left), none);
+            frames(vcx);
+            let shown = edge(vcx, "forum-resize-hit").x - from.x;
+            (f32::from(shown), list_shown(app, vcx))
+        })
+        .collect();
+    vcx.simulate_mouse_up(from, MouseButton::Left, none);
+    frames(vcx);
+    seen
+}
+
+#[gpui_kit::test]
+fn the_topic_edge_follows_the_pointer_beside_a_squeezed_list(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open_squeezed(cx);
+    let vcx = &mut vcx;
+    let list = list_shown(&app, vcx);
+    assert!(list < MAX_SIDEBAR_WIDTH, "squeezed: {list}");
+    // Left, the same place again, further left, back right.
+    let seen = moves(&app, vcx, &[-20., -20., -40., -10.]);
+    assert_eq!(
+        seen,
+        [(-20., list), (-20., list), (-40., list), (-10., list)]
+    );
+}
+
+#[gpui_kit::test]
+fn resetting_the_topics_leaves_a_squeezed_list_alone(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open_squeezed(cx);
+    let vcx = &mut vcx;
+    app.update(vcx, |app, cx| {
+        app.frame.forum_width = px(DEFAULT_FORUM_WIDTH + 80.);
+        cx.notify();
+    });
+    frames(vcx);
+    let list = list_shown(&app, vcx);
+    assert!(list < MAX_SIDEBAR_WIDTH, "squeezed: {list}");
+    double_click(vcx, "forum-resize-hit");
+    assert_eq!(list_shown(&app, vcx), list);
+    assert_eq!(column_width(vcx), DEFAULT_FORUM_WIDTH);
+}
+
+/// The chat list's edge stays under the pointer as its drag starts.
+fn chat_list_edge_follows(cx: &mut TestAppContext, floating: bool, rail: bool) {
+    let (app, mut vcx) = open(cx, 1400.);
+    let vcx = &mut vcx;
+    app.update(vcx, |app, cx| {
+        if floating {
+            app.set_floating_layout(true, cx);
+        }
+        if rail {
+            app.set_appearance(cx, |a| {
+                a.folder_tabs_view = quill::folder_icons::FolderTabsView::Left;
+            });
+        }
+        cx.notify();
+    });
+    frames(vcx);
+    let list = list_shown(&app, vcx);
+    drag(vcx, "sidebar-resize-hit", 10.);
+    assert_eq!(list_shown(&app, vcx), list + 10.);
+}
+
+#[gpui_kit::test]
+fn the_chat_lists_edge_does_not_jump_in_floating(cx: &mut TestAppContext) {
+    chat_list_edge_follows(cx, true, false);
+}
+
+#[gpui_kit::test]
+fn the_chat_lists_edge_does_not_jump_beside_a_rail(cx: &mut TestAppContext) {
+    chat_list_edge_follows(cx, true, true);
 }

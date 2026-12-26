@@ -74,7 +74,10 @@ impl QuillApp {
     ) {
         let rail = self.folder_rail_width();
         match edge {
-            ColumnEdge::ChatList => self.set_sidebar_width(x - px(rail), window, cx),
+            ColumnEdge::ChatList => {
+                let before = rail + self.shell_layout().gutter();
+                self.set_sidebar_width(x - px(before), window, cx);
+            }
             ColumnEdge::Topics => {
                 let layout = self.shell_layout();
                 let before = layout.list_column(rail) + layout.gutter();
@@ -112,6 +115,11 @@ impl QuillApp {
         );
         let width = width.min(px(max)).max(px(MIN_FORUM_WIDTH));
         if width != self.frame.forum_width {
+            // A list shown narrower than it was dragged to keeps that
+            // width, or it would take the room the topics give up.
+            if let Some(list) = layout.list.filter(|_| layout.docked > 0.) {
+                self.frame.sidebar_width = px(list);
+            }
             self.frame.forum_width = width;
             self.schedule_window_state_save(window, cx);
             cx.notify();

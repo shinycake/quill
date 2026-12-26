@@ -50,6 +50,9 @@ pub(crate) struct FrameUi {
     /// render: the main window's own content asks for no ticks, as behind
     /// another app (`chat_window::cover`).
     pub(super) main_covered: std::cell::Cell<bool>,
+    /// Whether what is being built now sits behind the window's viewer
+    /// (`media_viewer::cover`).
+    pub(super) building: std::cell::Cell<super::media_viewer::Stacking>,
     /// The title last handed to the platform window (`window_chrome`).
     pub(super) window_title_shown: std::cell::RefCell<String>,
     /// Unread badge memo for the title (`tray::badge_cache`).
@@ -163,6 +166,7 @@ impl FrameUi {
             window_active: std::rc::Rc::new(std::cell::Cell::new(true)),
             main_active: std::cell::Cell::new(true),
             main_covered: Default::default(),
+            building: Default::default(),
             window_title_shown: Default::default(),
             title_badge: Default::default(),
             media_roots_frame: Default::default(),

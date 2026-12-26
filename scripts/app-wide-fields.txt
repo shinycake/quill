@@ -60,6 +60,7 @@ frame.own_window_tick | the window ticks on its own clock
 frame.window_active | the window is active
 frame.main_active | the main window is active
 frame.main_covered | the main window is covered
+frame.building | whether what a render is building sits behind that window's viewer, set and restored within the render
 frame.window_title_shown | the title last given to the OS window
 frame.title_badge | the unread badge image cache, by count
 frame.media_roots_frame | the media folders read this frame, rebuilt every frame

@@ -216,12 +216,10 @@ impl QuillApp {
                     })
                 });
                 if let Some(source) = source {
-                    let squares = item.kind.is_picture().then(|| {
-                        transparency::checkerboard_under(
-                            source.clone(),
-                            self.viewer.extra.alpha_probe.clone(),
-                        )
-                    });
+                    let squares = item
+                        .kind
+                        .is_picture()
+                        .then(|| transparency::checkerboard_under(source.clone()));
                     let picture = img(source)
                         .id(("media-viewer-img", row_id))
                         .w(px(zoom_w))

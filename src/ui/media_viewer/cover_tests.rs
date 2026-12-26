@@ -1,6 +1,7 @@
 //! The viewer over a chat with two looping stickers: they play through the
-//! viewer's fade, hold still once its black backdrop hides them, and play
-//! again from the moment it closes. Over the demo; nothing reaches Telegram.
+//! viewer's fade, hold still once it has faded in, though they show through
+//! its backdrop, and play again from the moment it closes. Over the demo;
+//! nothing reaches Telegram.
 
 use super::super::navigation::wheel_ui_tests::{add_photo, new_app, open as open_viewer, settle};
 use crate::ui::anim_layer::layer_tick_tests::open_stickers;
