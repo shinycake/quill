@@ -745,3 +745,7 @@ mod admin_row_tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 mod admin_owner_tests;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod admin_click_tests;

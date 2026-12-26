@@ -670,7 +670,7 @@ impl QuillApp {
                                         );
                                     }));
                                 }
-                                body = body.child(row);
+                                body = body.child(row.test_support());
                             }
                         }
                     }
