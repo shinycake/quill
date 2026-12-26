@@ -138,12 +138,21 @@ fn a_failed_read_keeps_the_answer_in_force(cx: &mut TestAppContext) {
 
 #[test]
 fn a_missing_setting_is_off_and_a_failed_read_is_no_answer() {
-    let missing = ["does not exist"];
+    let missing = ["could not find key", "does not exist"];
     let said = |ran| helper_reading(ran, "1", &missing);
     assert_eq!(said(Some((true, "1\n", ""))), Some(true));
     assert_eq!(said(Some((true, "0\n", ""))), Some(false));
     let never_set = "The domain/default pair of (com.apple.universalaccess, x) does not exist";
     assert_eq!(said(Some((false, "", never_set))), Some(false));
+    // macOS 27.3, as printed.
+    let never_set = "Error: Could not find key 'quillNoSuchKey' in domain \
+                     'com.apple.universalaccess'.\n";
+    assert_eq!(said(Some((false, "", never_set))), Some(false));
+    let no_domain = "Error: Domain 'com.example.quillnosuchdomain' not found.\n";
+    assert_eq!(said(Some((false, "", no_domain))), Some(false));
+    // "not found" alone says nothing about the setting.
+    let other = "Error: preferences service not found.\n";
+    assert_eq!(said(Some((false, "", other))), None);
     assert_eq!(said(Some((false, "", "Could not connect"))), None);
     let no_schema = "No such schema \u{201c}org.gnome.desktop.a11y.interface\u{201d}\n";
     assert_eq!(

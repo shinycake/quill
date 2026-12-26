@@ -58,9 +58,11 @@ last activation is always read.
 
 A read that fails (a helper that cannot start, runs out of time or errors, a
 registry error) keeps the last answer in force, for each setting on its own.
-A setting that does not exist is off: `defaults` says "does not exist" for a
-key nobody set, `gsettings` "No such schema" outside GNOME, and Windows has
-no value. An unchanged answer redraws nothing. With `QUILL_REDUCE_TRANSPARENCY` or `QUILL_INCREASE_CONTRAST` set,
+A setting that does not exist is off: for a key nobody set `defaults` says
+"Could not find key" (macOS 27) or, before that, "does not exist", and for a
+missing domain "Error: Domain '…' not found."; `gsettings` says "No such
+schema" outside GNOME; Windows has no value. An unchanged answer redraws
+nothing. With `QUILL_REDUCE_TRANSPARENCY` or `QUILL_INCREASE_CONTRAST` set,
 the system is never read.
 
 A pause the system causes names whose setting it is. For Windows'

@@ -142,16 +142,19 @@ fn env_override() -> SystemGlass {
 /// A helper's answer. `ran` is whether it succeeded, with its stdout and
 /// stderr, or `None` when it could not start or did not finish in time. A
 /// failure that says the setting is not there (`missing`, in lower case)
-/// means off.
+/// means off; so does `defaults` naming a missing domain, "Error: Domain
+/// '...' not found." (a bare "not found" could be anything).
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 fn helper_reading(ran: Option<(bool, &str, &str)>, on: &str, missing: &[&str]) -> Option<bool> {
     match ran? {
         (true, out, _) => Some(out.trim() == on),
         (false, _, error) => {
             let error = error.to_lowercase();
-            missing
-                .iter()
-                .any(|words| error.contains(words))
+            let no_domain = |line: &str| {
+                let line = line.trim();
+                line.starts_with("error: domain") && line.ends_with("not found.")
+            };
+            (missing.iter().any(|words| error.contains(words)) || error.lines().any(no_domain))
                 .then_some(false)
         }
     }
@@ -194,13 +197,14 @@ fn registry_reading<T>(
 fn read_system() -> Answer {
     #[cfg(target_os = "macos")]
     {
-        // `defaults` for a key nobody ever set: "... does not exist".
+        // What `defaults` says of a key nobody set: "Could not find key ..."
+        // (macOS 27), "... does not exist" before.
         let key = |name: &str| {
             helper_says(
                 "defaults",
                 &["read", "com.apple.universalaccess", name],
                 "1",
-                &["does not exist"],
+                &["could not find key", "does not exist"],
             )
         };
         Answer {
