@@ -9,7 +9,9 @@ use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 
 mod thumbnail;
-pub use thumbnail::{THUMBNAIL_SIDE, write_video_note_thumbnail, write_video_thumbnail};
+pub use thumbnail::{
+    THUMBNAIL_LIMIT, THUMBNAIL_SIDE, write_video_note_thumbnail, write_video_thumbnail,
+};
 
 /// Dimensions and streaming hint for `inputVideo` (TDLib 1.8.67).
 ///
@@ -86,7 +88,13 @@ pub fn probe_local_video(path: &Path) -> Result<VideoProbe, String> {
 
 /// The same three numbers from the shipped decoder, for a machine with no
 /// `ffprobe` (a Mac package carries the decoder library but no tools).
-fn probe_with_decoder(path: &Path, supports_streaming: bool) -> Option<VideoProbe> {
+pub(crate) fn probe_with_decoder(path: &Path, supports_streaming: bool) -> Option<VideoProbe> {
+    let path = path.to_path_buf();
+    let read = move || decoder_probe(&path, supports_streaming);
+    thumbnail::within(THUMBNAIL_LIMIT, read, |_| {}).flatten()
+}
+
+fn decoder_probe(path: &Path, supports_streaming: bool) -> Option<VideoProbe> {
     if !crate::video_decode::available() {
         return None;
     }

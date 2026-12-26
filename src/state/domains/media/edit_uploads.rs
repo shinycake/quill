@@ -7,6 +7,7 @@ use crate::composer::EditMediaKind;
 use crate::ids::{ChatId, FileId, MessageId, RequestId};
 use crate::state::RequestRegistry;
 use crate::telegram::envelope::ParsedFile;
+use std::path::{Path, PathBuf};
 
 /// One media edit: live for as long as its `request` is unanswered.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,9 +17,10 @@ pub struct EditUpload {
     pub message_id: MessageId,
     /// The kind of media going up, which the cancelling edit must match.
     pub kind: EditMediaKind,
-    /// The file handed to TDLib.
-    pub path: String,
-    /// TDLib's id for it, once an `updateFile` named the path.
+    /// The file handed to TDLib, resolved by [`EditUploads::start`].
+    pub path: PathBuf,
+    /// TDLib's id for it, once a `file` object named the path. `None` can
+    /// last: TDLib may know the content under another path.
     pub file: Option<FileId>,
     pub stage: EditUploadStage,
 }
@@ -38,25 +40,38 @@ pub struct EditUploads(Vec<EditUpload>);
 
 impl EditUploads {
     /// Track `upload`, forgetting the edits `requests` no longer waits for.
-    pub fn start(&mut self, upload: EditUpload, requests: &RequestRegistry) {
+    pub fn start(&mut self, mut upload: EditUpload, requests: &RequestRegistry) {
+        upload.path = resolved(&upload.path);
         self.0.retain(|held| requests.get(held.request).is_some());
         self.0.push(upload);
     }
 
-    /// An uploading `file`: tie it to the edit that handed its path over.
+    /// A `file` object, uploading or not (the server may have had it
+    /// already): tie it to the edit that handed its path over.
     pub(crate) fn note_file(&mut self, file: &ParsedFile) {
-        if !file.local.is_uploading() {
+        let waiting = |held: &EditUpload| held.file.is_none();
+        if file.local.path().is_empty() || !self.0.iter().any(waiting) {
             return;
         }
+        let path = resolved(Path::new(file.local.path()));
         for held in &mut self.0 {
-            if held.path == file.local.path() {
+            if held.file.is_none() && held.path == path {
                 held.file = Some(file.id);
             }
         }
     }
 
-    pub(crate) fn uploads(&self, file: i32) -> bool {
-        self.0.iter().any(|held| held.file == Some(FileId(file)))
+    /// The message whose edit uploads file `id`.
+    pub(crate) fn message_uploading(&self, id: i32) -> Option<(ChatId, MessageId)> {
+        self.0
+            .iter()
+            .find(|held| held.file == Some(FileId(id)))
+            .map(|held| (held.chat_id, held.message_id))
+    }
+
+    /// The file of the edit sent as `request`.
+    pub(crate) fn file_of(&self, request: RequestId) -> Option<FileId> {
+        self.0.iter().find(|held| held.request == request)?.file
     }
 
     /// The edit sent as `request` is being replaced to cancel it.
@@ -87,4 +102,12 @@ impl EditUploads {
                 && requests.get(held.request).is_some()
         })
     }
+}
+
+/// `path` as the file system names it. TDLib reports a local file by its
+/// `realpath` (`GetFullPathNameW` on Windows), which need not be the spelling
+/// Quill handed over: `/var` is `/private/var` on a Mac. Both sides go through
+/// this, so links, case, short names and `\\?\` prefixes compare equal.
+fn resolved(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }

@@ -257,7 +257,7 @@ pub(in crate::ui) fn document_chip(
         .on_click(cx.listener(move |this, _, _, cx| primary_action(this, cx)));
     let disc = match upload {
         Some(upload) => row_disc(row_id, upload, disc_bg, disc_fg, cx),
-        None => file_disc,
+        None => file_disc.into_any_element(),
     };
     let link_color = (!outgoing).then_some(cx.theme().primary);
     let link = |id: (&'static str, u64), label: &'static str| {

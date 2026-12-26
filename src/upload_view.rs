@@ -5,7 +5,7 @@
 
 use crate::ids::FileId;
 use crate::state::{FileMap, HistoryMessage, SendState};
-use crate::telegram::envelope::MessageContent;
+use crate::telegram::envelope::{MessageContent, ServiceAction};
 
 /// The upload of an outgoing message that is not on the server yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +46,23 @@ pub fn upload_file_id(content: &MessageContent) -> Option<FileId> {
         _ => return None,
     };
     (id.0 != 0).then_some(id)
+}
+
+/// Every file `content` uploads: several for a paid media album, whose
+/// items each show their own progress.
+pub fn upload_file_ids(content: &MessageContent) -> Vec<FileId> {
+    if let MessageContent::Action(action) = content
+        && let ServiceAction::PaidMedia { unlocked, .. } = action.as_ref()
+    {
+        return unlocked.iter().filter_map(upload_file_id).collect();
+    }
+    upload_file_id(content).into_iter().collect()
+}
+
+/// Whether a message of `content` still being sent can be cancelled: a media
+/// message, or a paid album uploading its items.
+pub fn can_cancel_send(content: &MessageContent) -> bool {
+    crate::message_menu::media_target(content).is_some() || !upload_file_ids(content).is_empty()
 }
 
 /// The state of `file`, uploading for a message not yet on the server.

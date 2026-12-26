@@ -167,6 +167,8 @@ pub(in crate::ui) fn spoiler_cover(
     downloading: &quill::state::DownloadIntents,
     (frame_w, frame_h): (Pixels, Pixels),
     corners: MediaCorners,
+    // The file is going up: the upload's disc takes the play disc's place.
+    uploading: bool,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     let key = crate::ui::spoiler_fx::media_key(chat_id, message_id);
@@ -185,8 +187,8 @@ pub(in crate::ui) fn spoiler_cover(
             } else {
                 MediaDisc::Play
             };
-            Some([
-                video_badge(format_voice_duration(video.duration), false).into_any_element(),
+            let badge = video_badge(format_voice_duration(video.duration), false);
+            let disc = (!uploading).then(|| {
                 div()
                     .absolute()
                     .inset_0()
@@ -194,13 +196,14 @@ pub(in crate::ui) fn spoiler_cover(
                     .items_center()
                     .justify_center()
                     .child(media_disc(("spoiler-disc", row_id), disc))
-                    .into_any_element(),
-            ])
+                    .into_any_element()
+            });
+            Some([Some(badge.into_any_element()), disc])
         }
         _ => None,
     };
     spoiler_surface(row_id, minithumbnail, frame_w, frame_h, corners)
-        .children(video_marks.into_iter().flatten())
+        .children(video_marks.into_iter().flatten().flatten())
         .role(gpui_kit::Role::Button)
         .aria_label(tr(keys::Q_REST_REVEAL_SPOILER))
         .tab_index(0)

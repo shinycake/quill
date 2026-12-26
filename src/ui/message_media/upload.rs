@@ -105,11 +105,35 @@ fn upload_disc_face(upload: UploadUi) -> (Option<gpui_kit::assets::IconName>, bo
     }
 }
 
-/// The 48 px disc over a picture.
-fn picture_disc(key: u64, upload: UploadUi, cx: &mut Context<QuillApp>) -> Stateful<Div> {
+/// The ring and its glyph inside a disc.
+fn picture_ring(key: u64, upload: UploadUi, ring: bool, glyph: Option<Icon>) -> Div {
+    div()
+        .relative()
+        .size(px(34.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .when(ring, |this| {
+            this.child(
+                ProgressCircle::new(("upload-ring", key))
+                    .absolute()
+                    .inset_0()
+                    .size(px(34.))
+                    .color(gpui_kit::white())
+                    .loading(upload.view.fraction().is_none())
+                    .value(upload.view.fraction().unwrap_or(0.) * 100.)
+                    .accessibility_label(tr(keys::Q_CHAT_UPLOADING)),
+            )
+        })
+        .children(glyph)
+}
+
+/// The 48 px disc over a picture: a button, or plain progress once there is
+/// nothing left to press.
+fn picture_disc(key: u64, upload: UploadUi, cx: &mut Context<QuillApp>) -> AnyElement {
     let (icon, ring, label) = upload_disc_face(upload);
     let glyph = icon.map(|icon| Icon::new(icon).size(px(16.)).text_color(gpui_kit::white()));
-    div()
+    let disc = div()
         .id(("upload-disc", key))
         .debug_selector(move || format!("upload-disc-{key}"))
         .size(px(48.))
@@ -119,35 +143,20 @@ fn picture_disc(key: u64, upload: UploadUi, cx: &mut Context<QuillApp>) -> State
         .flex()
         .items_center()
         .justify_center()
-        .role(gpui_kit::Role::Button)
+        .child(picture_ring(key, upload, ring, glyph));
+    if !upload.can_cancel() {
+        return disc.into_any_element();
+    }
+    disc.role(gpui_kit::Role::Button)
         .aria_label(label)
         .tab_index(0)
         .cursor_pointer()
-        .child(
-            div()
-                .relative()
-                .size(px(34.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .when(ring, |this| {
-                    this.child(
-                        ProgressCircle::new(("upload-ring", key))
-                            .absolute()
-                            .inset_0()
-                            .size(px(34.))
-                            .color(gpui_kit::white())
-                            .loading(upload.view.fraction().is_none())
-                            .value(upload.view.fraction().unwrap_or(0.) * 100.)
-                            .accessibility_label(tr(keys::Q_CHAT_UPLOADING)),
-                    )
-                })
-                .children(glyph),
-        )
+        .focus_ring_visible(cx.theme())
         .on_click(cx.listener(move |this, _, _, cx| {
             cx.stop_propagation();
             this.press_upload(upload, cx);
         }))
+        .into_any_element()
 }
 
 /// Below this height the sizes would run into the ring.
@@ -217,9 +226,9 @@ pub(in crate::ui) fn row_disc(
     disc_bg: Hsla,
     disc_fg: Hsla,
     cx: &mut Context<QuillApp>,
-) -> Stateful<Div> {
+) -> AnyElement {
     let (icon, ring, label) = upload_disc_face(upload);
-    div()
+    let disc = div()
         .id(("upload-row-disc", key))
         .debug_selector(move || format!("upload-disc-{key}"))
         .relative()
@@ -230,11 +239,6 @@ pub(in crate::ui) fn row_disc(
         .flex()
         .items_center()
         .justify_center()
-        .role(gpui_kit::Role::Button)
-        .aria_label(label)
-        .tab_index(0)
-        .cursor_pointer()
-        .pressable(cx.theme())
         .when(ring, |this| {
             this.child(
                 div().absolute().inset(px(3.)).child(
@@ -247,11 +251,20 @@ pub(in crate::ui) fn row_disc(
                 ),
             )
         })
-        .children(icon.map(|icon| Icon::new(icon).size(px(20.)).text_color(disc_fg)))
+        .children(icon.map(|icon| Icon::new(icon).size(px(20.)).text_color(disc_fg)));
+    if !upload.can_cancel() {
+        return disc.into_any_element();
+    }
+    disc.role(gpui_kit::Role::Button)
+        .aria_label(label)
+        .tab_index(0)
+        .cursor_pointer()
+        .pressable(cx.theme())
         .on_click(cx.listener(move |this, _, _, cx| {
             cx.stop_propagation();
             this.press_upload(upload, cx);
         }))
+        .into_any_element()
 }
 
 impl QuillApp {
@@ -333,7 +346,9 @@ impl QuillApp {
                     live.driver.session.acks.forget(old);
                     self.chat_ui.back_to_editing();
                 }
-                StatusNote::silent(tr(keys::Q_CHAT_UPLOAD_CANCELED))
+                // The file may already have gone out, which TDLib's answer
+                // does not tell: say only what stays true.
+                StatusNote::silent(tr(keys::Q_CHAT_STOPPING_EDIT_UPLOAD))
             }
             Err(_) => StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_CANCEL_THE_UPLOAD)),
         };

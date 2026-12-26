@@ -11,6 +11,7 @@
 
 use super::VideoNoteThumbnail;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// Telegram's box for a video's thumbnail (schema: "usually shouldn't exceed
 /// 320").
@@ -19,13 +20,49 @@ pub const THUMBNAIL_SIDE: u32 = 320;
 /// The side of a round video's thumbnail.
 const NOTE_SIDE: u32 = 240;
 
+/// How long one picture may take: past it the video goes without one. The
+/// decoder has no time limit of its own, and a stalled disk or a seek far
+/// into a large file would hold every send behind it.
+pub const THUMBNAIL_LIMIT: Duration = Duration::from_secs(10);
+
+/// Run `work` on its own thread and wait at most `limit` for it. A result
+/// that comes later goes to `discard`, never to the caller. A thread stuck in
+/// the file system is left behind.
+pub(crate) fn within<T: Send + 'static>(
+    limit: Duration,
+    work: impl FnOnce() -> T + Send + 'static,
+    discard: impl FnOnce(T) + Send + 'static,
+) -> Option<T> {
+    // A rendezvous: the send fails once nobody waits, whenever that is.
+    let (done, answer) = std::sync::mpsc::sync_channel(0);
+    std::thread::Builder::new()
+        .name("quill-media-read".into())
+        .spawn(move || {
+            if let Err(late) = done.send(work()) {
+                discard(late.0);
+            }
+        })
+        .ok()?;
+    answer.recv_timeout(limit).ok()
+}
+
 /// A JPEG of the frame at `at_secs` (the video's cover time), at most
-/// [`THUMBNAIL_SIDE`] a side. `None` when the file cannot be decoded.
+/// [`THUMBNAIL_SIDE`] a side. `None` when the file cannot be decoded, or not
+/// within [`THUMBNAIL_LIMIT`].
 pub fn write_video_thumbnail(src: &Path, at_secs: i32) -> Option<VideoNoteThumbnail> {
-    write(|dest| {
-        decode_frame(src, at_secs, THUMBNAIL_SIDE, dest).or_else(|| {
+    write_video_thumbnail_within(src, at_secs, THUMBNAIL_LIMIT)
+}
+
+fn write_video_thumbnail_within(
+    src: &Path,
+    at_secs: i32,
+    limit: Duration,
+) -> Option<VideoNoteThumbnail> {
+    let src = src.to_path_buf();
+    write(limit, move |dest| {
+        decode_frame(&src, at_secs, THUMBNAIL_SIDE, dest).or_else(|| {
             let _ = std::fs::remove_file(dest);
-            ffmpeg_frame(src, at_secs, THUMBNAIL_SIDE, dest)
+            ffmpeg_frame(&src, at_secs, THUMBNAIL_SIDE, dest)
         })
     })
 }
@@ -35,19 +72,23 @@ pub fn write_video_thumbnail(src: &Path, at_secs: i32) -> Option<VideoNoteThumbn
 /// it, does not).
 pub fn write_video_note_thumbnail(src: &Path) -> Option<VideoNoteThumbnail> {
     let side = NOTE_SIDE as i32;
-    write(|dest| {
-        ffmpeg_frame(src, 0, NOTE_SIDE, dest)
+    let src = src.to_path_buf();
+    write(THUMBNAIL_LIMIT, move |dest| {
+        ffmpeg_frame(&src, 0, NOTE_SIDE, dest)
             .map(|_| (side, side))
             .or_else(|| {
                 let _ = std::fs::remove_file(dest);
-                decode_frame(src, 0, NOTE_SIDE, dest)
+                decode_frame(&src, 0, NOTE_SIDE, dest)
             })
     })
 }
 
 /// Run `make` on a fresh file in the thumbnail folder; it answers with the
 /// picture's size.
-fn write(make: impl FnOnce(&Path) -> Option<(i32, i32)>) -> Option<VideoNoteThumbnail> {
+fn write(
+    limit: Duration,
+    make: impl FnOnce(&Path) -> Option<(i32, i32)> + Send + 'static,
+) -> Option<VideoNoteThumbnail> {
     // Same shared `{temp}/quill-media-cache` tree the viewer-cache sweep
     // test deletes. Hold the lock for the whole write so a parallel sweep
     // cannot remove the directory mid-write or recreate it under the
@@ -57,7 +98,15 @@ fn write(make: impl FnOnce(&Path) -> Option<(i32, i32)>) -> Option<VideoNoteThum
     let dir = crate::local_path::media_cache_base().join("video-note-thumbs");
     crate::local_path::secure_create_dir(&dir).ok()?;
     let dest: PathBuf = dir.join(format!("{}.jpg", crate::scratch::unique_stamp()));
-    let Some((width, height)) = make(&dest) else {
+    let (out, late) = (dest.clone(), dest.clone());
+    let made = within(
+        limit,
+        move || make(&out),
+        move |_| {
+            let _ = std::fs::remove_file(late);
+        },
+    );
+    let Some((width, height)) = made.flatten() else {
         let _ = std::fs::remove_file(&dest);
         return None;
     };

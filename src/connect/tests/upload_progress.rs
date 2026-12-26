@@ -392,3 +392,167 @@ fn the_picture_stays_when_the_server_message_takes_over() {
     let files = &rig.driver.session.media.files;
     assert_eq!(files.sent_picture(41), picture.to_str());
 }
+
+/// A media edit of message 5 in this chat, out and waiting, whose file was
+/// handed to TDLib as `path`.
+fn held_edit(rig: &mut Rig, path: &std::path::Path) -> crate::ids::RequestId {
+    let held = rig.driver.session.request_for_message(
+        crate::state::RequestPurpose::EditMessage,
+        ChatId(CHAT),
+        MessageId(5),
+    );
+    let session = &mut rig.driver.session;
+    session.media.edit_uploads.start(
+        EditUpload {
+            request: held,
+            chat_id: ChatId(CHAT),
+            message_id: MessageId(5),
+            kind: EditMediaKind::Video,
+            path: path.to_str().expect("a UTF-8 path").into(),
+            file: None,
+            stage: Default::default(),
+        },
+        &session.requests,
+    );
+    held
+}
+
+/// `updateFile` naming `path`, as TDLib resolved it.
+fn update_file_at(path: &std::path::Path, uploading: bool, on_server: bool) -> Value {
+    let mut named = file(if on_server { SIZE } else { 0 }, uploading);
+    named["local"]["path"] = json!(path);
+    if on_server {
+        named["remote"]["unique_id"] = json!("abc");
+        named["remote"]["is_uploading_completed"] = json!(true);
+    }
+    json!({"@type": "updateFile", "file": named})
+}
+
+fn tied(rig: &Rig) -> Option<FileId> {
+    let session = &rig.driver.session;
+    session
+        .media
+        .edit_uploads
+        .of(ChatId(CHAT), MessageId(5), &session.requests)
+        .expect("still out")
+        .file
+}
+
+/// A Mac's `/var/folders/...` is `/private/var/folders/...` to TDLib.
+#[cfg(unix)]
+#[test]
+fn an_edit_is_tied_to_its_file_through_a_linked_folder() {
+    let mut rig = Rig::new();
+    rig.take(json!({"@type": "updateNewMessage", "message": video_message(5, None, false)}));
+    let real = rig.dir.join("real");
+    std::fs::create_dir_all(&real).expect("a folder");
+    std::fs::write(real.join("photo.jpg"), b"jpeg").expect("write");
+    let link = rig.dir.join("link");
+    std::os::unix::fs::symlink(&real, &link).expect("link");
+    held_edit(&mut rig, &link.join("photo.jpg"));
+    let resolved = std::fs::canonicalize(real.join("photo.jpg")).expect("resolves");
+    rig.take(update_file_at(&resolved, true, false));
+    assert_eq!(tied(&rig), Some(FileId(41)));
+}
+
+#[test]
+fn an_edit_with_a_file_the_server_has_is_tied_and_past_cancelling() {
+    let mut rig = Rig::new();
+    rig.take(json!({"@type": "updateNewMessage", "message": video_message(5, None, false)}));
+    let path = rig.dir.join("known.mp4");
+    std::fs::write(&path, b"mp4").expect("write");
+    let path = std::fs::canonicalize(path).expect("resolves");
+    held_edit(&mut rig, &path);
+    // TDLib never reports it uploading.
+    rig.take(update_file_at(&path, false, true));
+    assert_eq!(tied(&rig), Some(FileId(41)));
+    let sent = rig.recorder.snapshot().len();
+    assert!(
+        rig.driver
+            .cancel_media_edit(ChatId(CHAT), MessageId(5))
+            .is_err()
+    );
+    assert_eq!(rig.recorder.snapshot().len(), sent);
+}
+
+fn paid_album_message(id: i64) -> Value {
+    let item = |file_id: i64| {
+        let mut photo = file(SIZE / 2, true);
+        photo["id"] = json!(file_id);
+        json!({"@type": "paidMediaPhoto", "video": null, "photo": {"@type": "photo",
+            "has_stickers": false, "minithumbnail": null, "sizes": [{"@type": "photoSize",
+                "type": "x", "width": 800, "height": 600, "photo": photo,
+                "progressive_sizes": []}]}})
+    };
+    json!({"id": id, "chat_id": CHAT, "is_outgoing": true, "date": 1790640000,
+        "sending_state": {"@type": "messageSendingStatePending", "sending_id": 1},
+        "content": {"@type": "messagePaidMedia", "star_count": 5,
+            "show_caption_above_media": false,
+            "caption": {"@type": "formattedText", "text": "", "entities": []},
+            "media": [item(61), item(62)]}})
+}
+
+#[test]
+fn a_paid_album_going_up_redraws_and_can_be_cancelled() {
+    let mut rig = Rig::new();
+    rig.take(json!({"@type": "updateNewMessage", "message": paid_album_message(5)}));
+    rig.driver
+        .session
+        .note_rows_on_screen(Some(&[MessageId(5)]));
+    let mut second = file(750, true);
+    second["id"] = json!(62);
+    assert_eq!(
+        rig.need(json!({"@type": "updateFile", "file": second})),
+        RedrawNeed::Conversation
+    );
+    rig.driver
+        .cancel_upload(ChatId(CHAT), MessageId(5))
+        .expect("cancels");
+    assert_eq!(rig.last()["@type"], "deleteMessages");
+}
+
+#[test]
+fn a_file_sent_again_after_it_was_confirmed_shows_no_ring() {
+    let mut rig = Rig::new();
+    rig.take(json!({"@type": "updateNewMessage", "message": video_message(5, None, true)}));
+    rig.take(update_file(SIZE / 2));
+    let done = file_json_on_server(41);
+    rig.take(json!({"@type": "updateFile", "file": done.clone()}));
+    rig.take(
+        json!({"@type": "updateMessageSendSucceeded", "old_message_id": 5,
+        "message": video_message(1_048_576, None, false)}),
+    );
+    // The same file again: TDLib has it, so nothing goes up.
+    let mut again = video_message(6, None, true);
+    again["content"]["video"]["video"] = done;
+    rig.take(json!({"@type": "updateNewMessage", "message": again}));
+    let session = &rig.driver.session;
+    let row = session
+        .loaded_message(ChatId(CHAT), MessageId(6))
+        .expect("the row");
+    assert_eq!(upload_view(row, &session.media.files), None);
+}
+
+#[test]
+fn an_edit_in_another_chat_redraws_nothing_at_once() {
+    let mut rig = Rig::new();
+    rig.take(json!({"@type": "updateNewMessage", "message": video_message(5, None, false)}));
+    let path = rig.dir.join("edit.mp4");
+    std::fs::write(&path, b"mp4").expect("write");
+    let path = std::fs::canonicalize(path).expect("resolves");
+    held_edit(&mut rig, &path);
+    rig.take(update_file_at(&path, true, false));
+    rig.driver
+        .session
+        .note_rows_on_screen(Some(&[MessageId(5)]));
+    let progress = update_file_at(&path, true, false);
+    assert_eq!(rig.need(progress.clone()), RedrawNeed::Conversation);
+    // Another chat is opened: the edited message is not drawn any more.
+    rig.take(
+        json!({"@type": "updateNewChat", "chat": {"id": 8, "title": "Bob",
+        "type": {"@type": "chatTypePrivate", "user_id": 8}, "unread_count": 0}}),
+    );
+    rig.driver.session.open = crate::state::OpenView::of(Some(ChatId(8)));
+    rig.driver.session.note_rows_on_screen(Some(&[]));
+    assert_eq!(rig.need(progress), RedrawNeed::Later);
+}

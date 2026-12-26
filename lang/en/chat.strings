@@ -638,6 +638,7 @@
 "qll_chat_unpinning_all" = "Unpinning all…";
 "qll_chat_unsupported_chat" = "Unsupported chat";
 "qll_chat_upload_canceled" = "Upload canceled";
+"qll_chat_stopping_edit_upload" = "Stopping the upload. If the new file was already sent, the message still changes.";
 "qll_chat_v" = "⇧⌘V";
 "qll_chat_video" = "Video";
 "qll_chat_video_note_must_be_a" = "video note must be a square clip (max 60s, 640px)";
