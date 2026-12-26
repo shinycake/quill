@@ -540,7 +540,6 @@
 "qll_people_photo_update_requested" = "Photo update requested.";
 "qll_people_pick_a_chat_for_the" = "Pick a chat for the community";
 "qll_people_pick_a_date_and_time" = "Pick a date and time";
-"qll_people_pick_at_least_one_contact" = "Pick at least one contact to add";
 "qll_people_pinned_2" = " · pinned";
 "qll_people_pinning_needs_a_live_connection" = "Pinning needs a live connection (demo)";
 "qll_people_posting_as" = "Posting as {title}.";

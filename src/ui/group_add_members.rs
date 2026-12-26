@@ -11,27 +11,6 @@ use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use quill::lang::{keys, tr, tr_with};
-use quill::state::Session;
-
-/// What the picker says when it has no one to show.
-enum NoContacts {
-    Loading,
-    Failed,
-    NoneFound,
-}
-
-fn no_contacts(session: Option<&Session>) -> NoContacts {
-    let Some(contacts) = session.map(|session| &session.users_state.contacts) else {
-        return NoContacts::Loading;
-    };
-    if contacts.error().is_some() {
-        NoContacts::Failed
-    } else if contacts.data().is_some() {
-        NoContacts::NoneFound
-    } else {
-        NoContacts::Loading
-    }
-}
 
 impl QuillApp {
     /// Open or close the picker. Opening asks for the contacts, which only
@@ -99,13 +78,18 @@ impl QuillApp {
     }
 
     fn member_add_status(&self, cx: &mut Context<Self>) -> AnyElement {
-        let (id, text) = match no_contacts(self.session()) {
-            NoContacts::Loading => ("g1-add-loading", keys::CONTACTS_LOADING),
-            NoContacts::Failed => (
+        // What the picker says when it has no one to show.
+        let contacts = self.session().map(|session| &session.users_state.contacts);
+        let failed = contacts.is_some_and(|contacts| contacts.error().is_some());
+        let (id, text) = if failed {
+            (
                 "g1-add-failed-contacts",
                 keys::Q_PEOPLE_COULDN_T_LOAD_CONTACTS,
-            ),
-            NoContacts::NoneFound => ("g1-add-none", keys::CONTACTS_NOT_FOUND),
+            )
+        } else if contacts.is_some_and(|contacts| contacts.data().is_some()) {
+            ("g1-add-none", keys::CONTACTS_NOT_FOUND)
+        } else {
+            ("g1-add-loading", keys::CONTACTS_LOADING)
         };
         div()
             .id(id)
@@ -115,7 +99,7 @@ impl QuillApp {
             .text_sm()
             .text_color(cx.theme().muted_foreground)
             .child(tr(text))
-            .when(id == "g1-add-failed-contacts", |line| {
+            .when(failed, |line| {
                 line.child(
                     Button::new("g1-add-contacts-retry")
                         .label(tr(keys::Q_MONEY_RETRY))

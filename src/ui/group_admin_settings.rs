@@ -29,22 +29,6 @@ use quill::state::{DiscussionControl, ProfileChatsFetch, ProfileChatsKind, Sessi
 use quill::telegram::envelope::{ChatAvailableReactions, ChatKind, ReactionType};
 use std::rc::Rc;
 
-/// What a click on a settings switch row does.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum SwitchRow {
-    Ready,
-    /// A change of this chat is being saved.
-    Busy,
-    /// It cannot change; the row's explanation says why.
-    Locked,
-}
-
-impl SwitchRow {
-    pub(super) fn saving(busy: bool) -> Self {
-        if busy { Self::Busy } else { Self::Ready }
-    }
-}
-
 impl QuillApp {
     fn is_channel_chat(&self, chat_id: ChatId) -> bool {
         self.session()
@@ -380,7 +364,8 @@ impl QuillApp {
         icon: IconName,
         label: &'static str,
         on: bool,
-        state: SwitchRow,
+        saving: bool,
+        locked: bool,
         about: String,
         action: GroupSettingsAction,
         cx: &mut Context<Self>,
@@ -389,7 +374,7 @@ impl QuillApp {
         let mut row = action_row(id, Some(icon), label, false, cx)
             .aria_selected(on)
             .child(div().flex_1())
-            .when(state == SwitchRow::Busy, |row| {
+            .when(saving && !locked, |row| {
                 row.child(
                     div()
                         .id(SharedString::from(format!("{id}-busy")))
@@ -403,23 +388,22 @@ impl QuillApp {
                     .accessibility_label(label)
                     .small(),
             );
-        if state != SwitchRow::Ready {
+        if saving || locked {
             row = row.opacity(0.5).cursor_default();
         }
         let reason = about.clone();
-        row = row.on_click(cx.listener(move |this, _, _, cx| match state {
-            SwitchRow::Ready => this.group_chat_action(chat_id, action.clone(), cx),
-            SwitchRow::Busy => {
+        row = row.on_click(cx.listener(move |this, _, _, cx| {
+            // The line under a locked row is the reason it cannot change.
+            if locked {
+                this.set_note(StatusNote::info(reason.clone()));
+            } else if saving {
                 this.set_note(StatusNote::info(tr(
                     keys::Q_PEOPLE_REQUEST_ALREADY_IN_FLIGHT,
                 )));
-                cx.notify();
+            } else {
+                this.group_chat_action(chat_id, action.clone(), cx);
             }
-            // The line under the row is the reason it cannot change.
-            SwitchRow::Locked => {
-                this.set_note(StatusNote::info(reason.clone()));
-                cx.notify();
-            }
+            cx.notify();
         }));
         div()
             .flex()
@@ -588,7 +572,8 @@ impl QuillApp {
                 IconName::Star,
                 tr(keys::Q_PEOPLE_ENABLE_PAID_REACTIONS),
                 paid_on,
-                SwitchRow::saving(busy),
+                busy,
+                false,
                 tr(keys::Q_PEOPLE_SWITCH_THIS_ON_TO_LET).into(),
                 GroupSettingsAction::PaidReaction(!paid_on),
                 cx,

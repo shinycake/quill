@@ -8,7 +8,6 @@
 
 use crate::ui::app::QuillApp;
 use crate::ui::dialogs::{GroupSettingsAction, GroupSettingsView, MemberTab};
-use crate::ui::group_admin_settings::SwitchRow;
 use crate::ui::pressable::action_row;
 use gpui_kit::assets::IconName as I;
 use gpui_kit::component::*;
@@ -71,11 +70,8 @@ impl QuillApp {
                 I::MessagesSquare,
                 tr(keys::ADMIN_LOG_FILTER_TOPICS),
                 topics.enabled,
-                if !topics.enabled && topics.locked.is_some() {
-                    SwitchRow::Locked
-                } else {
-                    SwitchRow::saving(busy)
-                },
+                busy,
+                !topics.enabled && topics.locked.is_some(),
                 about,
                 GroupSettingsAction::Topics(!topics.enabled),
                 cx,

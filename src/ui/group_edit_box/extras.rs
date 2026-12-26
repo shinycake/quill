@@ -8,7 +8,6 @@ use super::manage::{management_row, management_toggle_row};
 use crate::ui::GroupConfirmAction;
 use crate::ui::app::QuillApp;
 use crate::ui::dialogs::{GroupSettingsAction, GroupSettingsView};
-use crate::ui::group_admin_settings::SwitchRow;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::assets::IconName as I;
 use gpui_kit::component::button::*;
@@ -107,7 +106,8 @@ impl QuillApp {
                 I::EyeOff,
                 tr(keys::Q_PEOPLE_HIDE_MEMBERS),
                 on,
-                SwitchRow::saving(busy),
+                busy,
+                false,
                 tr(keys::PROFILE_HIDE_PARTICIPANTS_ABOUT).into(),
                 GroupSettingsAction::HiddenMembers(!on),
                 cx,
