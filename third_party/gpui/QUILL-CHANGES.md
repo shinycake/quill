@@ -1135,3 +1135,10 @@ calling `dispatch_mouse_event` on a `MouseDownEvent` (matching
 state update hit-test the live layout instead of the previous frame.
 `MouseMove`, `Scroll`, `MouseUp`, and dirtiness caused only by flipping
 `last_input_modality` do not flush.
+
+## A test window's control hit point
+
+Test support: `TestWindow::set_window_control_hit_point` sets what
+`window_control_hit_point` answers
+(`src/platform/test/window.rs`), so Quill can test that its interface zoom
+window forwards it (`src/ui/interface_zoom/tests.rs`).

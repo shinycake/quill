@@ -40,6 +40,15 @@ pub(super) enum ReplyBarKind {
 /// Size of the commenter avatars in the bar.
 const BAR_AVATAR: f32 = 20.;
 
+/// Where leaving a thread ends, when it was opened in the same chat.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AfterLeaving {
+    /// On the post the thread was opened from.
+    ShowPost,
+    /// Where the chat was: the post is deleted.
+    Stay,
+}
+
 /// The bar at the bottom of a bubble that opens the thread: commenter
 /// avatars (or a comment icon), "N comments" / "Leave a comment" /
 /// "N replies", an unread dot and a chevron (tdesktop
@@ -384,13 +393,19 @@ impl QuillApp {
                 .update(cx, |input, cx| input.set_value("", window, cx));
             tr(keys::Q_OPS_POST_DELETED_COMMENT_COPIED)
         };
-        self.leave_thread_view(window, cx);
+        self.leave_thread(AfterLeaving::Stay, window, cx);
         self.set_note(StatusNote::info(note));
     }
 
     /// Back to where the thread was opened from.
     pub(super) fn leave_thread_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.hold_move(MoveTo::Elsewhere, cx, Self::leave_thread_view) {
+        self.leave_thread(AfterLeaving::ShowPost, window, cx);
+    }
+
+    fn leave_thread(&mut self, then: AfterLeaving, window: &mut Window, cx: &mut Context<Self>) {
+        if self.hold_move(MoveTo::Elsewhere, cx, move |this, window, cx| {
+            this.leave_thread(then, window, cx)
+        }) {
             return;
         }
         self.chat_ui.info_card.close_thread();
@@ -430,7 +445,7 @@ impl QuillApp {
             // the view lands on the post the thread was opened from.
             None => {
                 self.restore_open_draft(window, cx);
-                if let Some(message_id) = origin {
+                if let Some(message_id) = origin.filter(|_| then == AfterLeaving::ShowPost) {
                     self.jump_to_replied_message(message_id, cx);
                 }
             }

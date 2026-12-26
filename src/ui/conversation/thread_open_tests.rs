@@ -391,3 +391,38 @@ fn a_comment_typed_under_a_deleted_post_is_kept(cx: &mut TestAppContext) {
         .update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
     assert_eq!(copied.as_deref(), Some("My two cents"));
 }
+
+/// Comments opened from a post inside the discussion group itself: leaving
+/// them for the deleted post must not jump to it, which ends as "This
+/// message is unavailable" over the note that the comment was copied.
+#[gpui_kit::test]
+fn a_thread_of_the_same_group_leaves_without_jumping_to_the_deleted_post(cx: &mut TestAppContext) {
+    let mut rig = Rig::new(cx);
+    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+        app.select_listed_chat(ChatId(GROUP), window, cx);
+    });
+    rig.frame();
+    rig.answer(
+        "getChatHistory",
+        json!({"@type": "messages", "total_count": 1, "messages": [photo(ROOT, GROUP, 0)]}),
+    );
+    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+        app.open_thread_view(ChatId(GROUP), MessageId(ROOT), window, cx);
+    });
+    rig.frame();
+    rig.thread_info(vec![photo(ROOT, GROUP, 0)]);
+    rig.serve_history(&[502]);
+    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+        app.composer
+            .update(cx, |input, cx| input.set_value("My two cents", window, cx));
+    });
+    rig.frame();
+    let asks = |rig: &mut Rig| rig.sent("getMessage").len() + rig.sent("getChatHistory").len();
+    let before = asks(&mut rig);
+    rig.take(delete(&[ROOT]));
+    let (open, chat, note) = rig.view();
+    assert!(!open, "the thread view is left");
+    assert_eq!(chat, Some(GROUP));
+    assert!(note.contains("copied"), "{note}");
+    assert_eq!(asks(&mut rig), before, "nothing asks for the deleted post");
+}
