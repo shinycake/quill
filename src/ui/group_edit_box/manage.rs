@@ -332,6 +332,7 @@ pub(super) fn value_row(
             row.child(div().text_sm().text_color(muted).child(value))
         })
         .on_click(on_click)
+        .test_support()
         .into_any_element()
 }
 
@@ -346,6 +347,7 @@ pub(super) fn management_row(
 ) -> AnyElement {
     action_row(id, Some(icon), label, destructive, cx)
         .on_click(on_click)
+        .test_support()
         .into_any_element()
 }
 
@@ -376,6 +378,7 @@ pub(super) fn management_toggle_row(
                 .small(),
         )
         .on_click(on_click)
+        .test_support()
         .into_any_element()
 }
 
