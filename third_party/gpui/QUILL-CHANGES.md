@@ -11,6 +11,12 @@ shows every change. (The patch was first made on 0.3.8, vendored in `f55b3086`,
 and carried to 0.3.9 in `docs/decisions/gpui-kit-0-7-3.md`, to 0.3.10 in `docs/decisions/gpui-kit-0-8-1.md`, to 0.3.11 in `docs/decisions/gpui-kit-0-9-0.md`, to 0.3.12 in `docs/decisions/gpui-pre-0-3-12.md`, to 0.3.14 in `docs/decisions/gpui-kit-0-11-0.md`, to 0.3.15 in
 `docs/decisions/gpui-kit-0-12-0.md`, to 0.3.16 in `docs/decisions/gpui-kit-0-13-0.md`, and to the official `gpui` 0.3.0, which replaces `gpui-pre`, in `docs/decisions/gpui-kit-1-0-0.md`.)
 
+Window control hit test at the asked point (#1743): `WM_NCHITTEST` was answered
+from the last mouse position, so a touch or pen tap with no mouse move before
+it could be taken for a title bar press. `PlatformWindow::window_control_hit_point`
+gives the message's point, and `Window::window_control_area_at` decides for it.
+Not tried on a touch screen.
+
 0.3.0 note (`docs/decisions/gpui-kit-1-0-0.md`): Zed published GPUI as the
 official standalone `gpui` 0.3.0, which replaces the `gpui-pre` 0.3.16
 snapshot (same `gpui` library name; the split crates are now `gpui_util`,

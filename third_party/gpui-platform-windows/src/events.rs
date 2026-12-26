@@ -1092,9 +1092,23 @@ impl WindowsWindowInner {
             return None;
         }
 
+        // QUILL: answer for the point this message carries, not for where
+        // the mouse last was: a touch or pen tap moves no mouse first.
+        let mut asked = POINT {
+            x: lparam.signed_loword().into(),
+            y: lparam.signed_hiword().into(),
+        };
+        let asked = unsafe { ScreenToClient(handle, &mut asked) }
+            .as_bool()
+            .then(|| {
+                let scale = self.state.scale_factor.get();
+                point(px(asked.x as f32 / scale), px(asked.y as f32 / scale))
+            });
         let callback = self.state.callbacks.hit_test_window_control.take();
         let drag_area = if let Some(mut callback) = callback {
+            self.state.hit_test_point.set(asked);
             let area = callback();
+            self.state.hit_test_point.set(None);
             self.state
                 .callbacks
                 .hit_test_window_control

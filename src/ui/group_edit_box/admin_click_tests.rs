@@ -280,3 +280,34 @@ fn a_searched_person_with_no_record_yet_is_listed(cx: &mut TestAppContext) {
     rig.answer("getSupergroupMembers", unknown);
     assert!(rig.has(("admin-found", 999u64)), "Administrators");
 }
+
+/// A tap with no mouse move before it (touch, pen): the point asked about
+/// decides, so a row in a box is not the title bar or the backdrop behind.
+#[gpui_kit::test]
+fn the_window_control_hit_test_answers_for_the_asked_point(cx: &mut TestAppContext) {
+    use gpui_kit::test::TestWindowExt as _;
+    use gpui_kit::{WindowControlArea, point, px};
+    let mut rig = Rig::new(cx, Viewer::Owner);
+    let (title_bar, backdrop) = (point(px(600.), px(12.)), point(px(20.), px(700.)));
+    let at = |rig: &mut Rig, asked| {
+        rig.vcx.update(|window, cx| {
+            window.render_frame(cx);
+            window.window_control_area_at(Some(asked))
+        })
+    };
+    assert_eq!(at(&mut rig, title_bar), Some(WindowControlArea::Drag));
+    rig.edit_group(GROUP);
+    let row = rig.vcx.update(|window, cx| {
+        window.render_frame(cx);
+        window.find("g1-administrators").bounds().center()
+    });
+    // What was answered before: the last mouse position, over the backdrop.
+    let last = rig.vcx.update(|window, _| window.window_control_area_at(None));
+    assert_eq!(last, Some(WindowControlArea::Drag));
+    assert_eq!(at(&mut rig, row), None, "a row in the box");
+    assert_eq!(
+        at(&mut rig, backdrop),
+        Some(WindowControlArea::Drag),
+        "the backdrop still drags"
+    );
+}
