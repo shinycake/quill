@@ -19,8 +19,13 @@ use std::path::Path;
 /// nobody takes the answer.
 #[derive(Debug)]
 pub(in crate::ui) enum Read {
-    /// The probe, and the first frame for the preview.
-    Video(Result<quill::video::VideoProbe, String>, Option<TempFile>),
+    /// The probe, the first frame for the preview and the picture that goes
+    /// out with the video.
+    Video(
+        Result<quill::video::VideoProbe, String>,
+        Option<TempFile>,
+        Option<quill::video::VideoNoteThumbnail>,
+    ),
     /// The picture goes out as it is.
     Picture,
     /// It goes out as this copy.
@@ -64,6 +69,7 @@ fn read_file(path: &Path, kind: EditMediaKind) -> Read {
     Read::Video(
         quill::video::probe_local_video(path),
         frame.map(|frame| TempFile::new(frame.path)),
+        quill::video::write_video_thumbnail(path, 0),
     )
 }
 
@@ -100,11 +106,12 @@ fn apply_read(
     read: Read,
 ) -> Result<(), String> {
     match read {
-        Read::Video(Ok(probe), frame) => {
+        Read::Video(Ok(probe), frame, thumbnail) => {
+            replacement.thumbnail = thumbnail;
             replacement.preview = frame.map(|file| UnsentFile::new(file.claim()));
             replacement.probe = ReplacementProbe::Ready(probe);
         }
-        Read::Video(Err(reason), _) => return Err(reason),
+        Read::Video(Err(reason), _, _) => return Err(reason),
         Read::Picture => {
             replacement.probe = ReplacementProbe::Picture(replacement.path.clone());
         }

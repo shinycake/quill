@@ -200,6 +200,7 @@ mod topic_media;
 mod translate;
 mod unread_mark;
 mod update_batch;
+mod upload_progress;
 mod voice_restricted;
 mod web_apps;
 mod widgets;

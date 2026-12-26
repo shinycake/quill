@@ -51,6 +51,34 @@ pub(super) fn confirm_box_sending(
     sending: bool,
     cx: &mut App,
 ) -> Dialog {
+    let dismiss = tr(keys::CANCEL).into();
+    confirm_box_labelled(
+        app,
+        shell,
+        dialog,
+        kind,
+        ask,
+        (cancel, confirm),
+        sending,
+        dismiss,
+        cx,
+    )
+}
+
+/// [`confirm_box_sending`] with its own word for the button that dismisses
+/// (a question about cancelling cannot say "Cancel" there).
+#[allow(clippy::too_many_arguments)]
+fn confirm_box_labelled(
+    app: &Entity<QuillApp>,
+    shell: &Entity<QuillShell>,
+    dialog: Dialog,
+    kind: DialogKind,
+    ask: Ask,
+    (cancel, confirm): (Step, Step),
+    sending: bool,
+    dismiss: SharedString,
+    cx: &mut App,
+) -> Dialog {
     let on_close = QuillShell::on_close_kind(app, shell, kind, move |this, _, cx| cancel(this, cx));
     let footer = app.update(cx, |_, cx| {
         div()
@@ -59,7 +87,7 @@ pub(super) fn confirm_box_sending(
             .gap_2()
             .child(
                 Button::new("confirm-box-cancel")
-                    .label(tr(keys::CANCEL))
+                    .label(dismiss)
                     .ghost()
                     .on_click(cx.listener(move |this, _, _, cx| cancel(this, cx))),
             )
@@ -134,6 +162,31 @@ impl QuillApp {
         )
     }
 
+    /// tdesktop `cancelUploadLayer` (`lng_selected_cancel_sure_this`).
+    fn build_cancel_upload_dialog(
+        app: &Entity<QuillApp>,
+        shell: &Entity<QuillShell>,
+        dialog: Dialog,
+        cx: &mut App,
+    ) -> Dialog {
+        let ask = Ask {
+            title: tr(keys::Q_CHAT_CANCEL_UPLOAD).into(),
+            text: tr(keys::SELECTED_CANCEL_SURE_THIS).into(),
+            confirm: tr(keys::BOX_YES).into(),
+        };
+        confirm_box_labelled(
+            app,
+            shell,
+            dialog,
+            DialogKind::CancelUpload,
+            ask,
+            (Self::keep_uploading, Self::confirm_cancel_upload),
+            false,
+            tr(keys::BOX_NO).into(),
+            cx,
+        )
+    }
+
     /// TGX `DeleteSecretChat{Pending,Closed,}Confirm`, keyed on the secret
     /// chat's state.
     fn build_close_secret_chat_dialog(
@@ -171,6 +224,13 @@ crate::ui::shell::register_dialogs! {
     )
     .per_window()
     .close(|app, _, cx| app.cancel_stop_poll(cx)),
+    CancelUpload => DialogSpec::new(
+        2946,
+        |app| app.cancel_upload_asked(),
+        QuillApp::build_cancel_upload_dialog,
+    )
+    .per_window()
+    .close(|app, _, cx| app.keep_uploading(cx)),
     CloseSecretChat => DialogSpec::new(
         2945,
         |app| app.chat_list.pending_close_secret_chat.is_some(),

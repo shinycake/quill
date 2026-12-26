@@ -1,0 +1,132 @@
+//! The picture Quill sends with a video, a GIF or a round video
+//! (`inputThumbnail`), as tdesktop's `FileLoadTask` does for every video.
+//!
+//! TDLib uploads only the thumbnail the app gives it: without one the message
+//! has no picture while it uploads, and none after unless the server makes
+//! one. The frame comes from the decoder Quill already ships
+//! (`video_decode`), so nothing has to be installed; `ffmpeg` is tried only
+//! where that decoder is missing (a source build). Blocks: run it off the
+//! interface thread.
+#![deny(clippy::indexing_slicing)]
+
+use super::VideoNoteThumbnail;
+use std::path::{Path, PathBuf};
+
+/// Telegram's box for a video's thumbnail (schema: "usually shouldn't exceed
+/// 320").
+pub const THUMBNAIL_SIDE: u32 = 320;
+
+/// The side of a round video's thumbnail.
+const NOTE_SIDE: u32 = 240;
+
+/// A JPEG of the frame at `at_secs` (the video's cover time), at most
+/// [`THUMBNAIL_SIDE`] a side. `None` when the file cannot be decoded.
+pub fn write_video_thumbnail(src: &Path, at_secs: i32) -> Option<VideoNoteThumbnail> {
+    write(src, at_secs, THUMBNAIL_SIDE)
+}
+
+/// [`write_video_thumbnail`] for a round video.
+pub fn write_video_note_thumbnail(src: &Path) -> Option<VideoNoteThumbnail> {
+    write(src, 0, NOTE_SIDE)
+}
+
+fn write(src: &Path, at_secs: i32, side: u32) -> Option<VideoNoteThumbnail> {
+    // Same shared `{temp}/quill-media-cache` tree the viewer-cache sweep
+    // test deletes. Hold the lock for the whole write so a parallel sweep
+    // cannot remove the directory mid-write or recreate it under the
+    // sweep test's absence check.
+    #[cfg(test)]
+    let _guard = crate::local_path::lock_shared_media_cache();
+    let dir = crate::local_path::media_cache_base().join("video-note-thumbs");
+    crate::local_path::secure_create_dir(&dir).ok()?;
+    let dest: PathBuf = dir.join(format!("{}.jpg", crate::scratch::unique_stamp()));
+    let made = decode_frame(src, at_secs, side, &dest).or_else(|| {
+        let _ = std::fs::remove_file(&dest);
+        ffmpeg_frame(src, at_secs, side, &dest)
+    });
+    let Some((width, height)) = made else {
+        let _ = std::fs::remove_file(&dest);
+        return None;
+    };
+    // Owner-only thumbnail (defense in depth; the 0700 parent is the barrier).
+    let _ = crate::local_path::restrict_file(&dest);
+    Some(VideoNoteThumbnail {
+        path: dest,
+        width,
+        height,
+    })
+}
+
+/// The frame through the shipped decoder, saved as a JPEG.
+#[cfg(feature = "ui")]
+fn decode_frame(src: &Path, at_secs: i32, side: u32, dest: &Path) -> Option<(i32, i32)> {
+    use crate::video_decode::{Pixels, ThumbnailDecoder, available};
+    if !available() {
+        return None;
+    }
+    let mut decoder = ThumbnailDecoder::open(src, side, side).ok()?;
+    // A cover time past the end falls back to the start.
+    let frame = decoder
+        .frame_at(f64::from(at_secs.max(0)), false)
+        .or_else(|_| decoder.frame_at(0.0, false))
+        .ok()?;
+    let Pixels::Bgra(bgra) = &frame.pixels else {
+        return None;
+    };
+    let rgb: Vec<u8> = bgra
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|&[b, g, r, _]| [r, g, b])
+        .collect();
+    let file = std::fs::File::create(dest).ok()?;
+    let mut writer = std::io::BufWriter::new(file);
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut writer, 80)
+        .encode(
+            &rgb,
+            frame.width,
+            frame.height,
+            image::ExtendedColorType::Rgb8,
+        )
+        .ok()?;
+    std::io::Write::flush(&mut writer).ok()?;
+    Some((
+        i32::try_from(frame.width).ok()?,
+        i32::try_from(frame.height).ok()?,
+    ))
+}
+
+#[cfg(not(feature = "ui"))]
+fn decode_frame(_: &Path, _: i32, _: u32, _: &Path) -> Option<(i32, i32)> {
+    None
+}
+
+/// The same frame with the `ffmpeg` program. It does not say what size it
+/// wrote, so the size is left 0 ("unknown" in the schema).
+fn ffmpeg_frame(src: &Path, at_secs: i32, side: u32, dest: &Path) -> Option<(i32, i32)> {
+    let mut command = crate::media_tools::command("ffmpeg");
+    command.args(["-y", "-hide_banner", "-loglevel", "error"]);
+    if at_secs > 0 {
+        command.args(["-ss", &at_secs.to_string()]);
+    }
+    command
+        .arg("-i")
+        .arg(src)
+        .args(["-frames:v", "1", "-vf"])
+        .arg(format!(
+            "scale={side}:{side}:force_original_aspect_ratio=decrease"
+        ))
+        .args(["-q:v", "5"])
+        .arg(dest)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    let status =
+        crate::child_timeout::status_within(&mut command, crate::child_timeout::PROBE_LIMIT * 3)
+            .ok()?;
+    (status.success() && dest.is_file()).then_some((0, 0))
+}
+
+#[cfg(test)]
+#[cfg(feature = "ui")]
+#[path = "thumbnail_tests.rs"]
+mod tests;

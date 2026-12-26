@@ -15,6 +15,7 @@ use super::scheduled_box::ScheduledLoad;
 use super::shell::DialogKind;
 use super::shell::QuillShell;
 use super::wall_clock::WallClock;
+use crate::ui::message_media::upload_status;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::component::button::*;
 use gpui_kit::component::calendar::Matcher;
@@ -35,6 +36,7 @@ use quill::schedule::{
 use quill::telegram::envelope::{
     MessageSchedulingState, MessageSendState, ParsedMessage, effective_content,
 };
+use quill::upload_view::{file_upload_view, upload_file_id};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -820,6 +822,12 @@ impl QuillApp {
             let id = message.id;
             let preview = effective_content(&message.content, message.ephemeral.as_ref()).preview();
             let label = scheduled_message_label(&message, kind);
+            // A file still going up shows how far it is; Delete cancels it.
+            let uploading = (message.send_state == MessageSendState::Pending)
+                .then(|| upload_file_id(&message.content))
+                .flatten()
+                .zip(self.session())
+                .map(|(file, session)| upload_status(file_upload_view(file, &session.media.files)));
             // M1: scheduled sends are the user's own — editing routes
             // through the same composer edit flow with `scheduled: true`
             // so `edit_snapshot` validates against the scheduled list.
@@ -908,7 +916,19 @@ impl QuillApp {
                                             .text_xs()
                                             .text_color(cx.theme().muted_foreground)
                                             .child(label),
-                                    ),
+                                    )
+                                    .children(uploading.map(|status| {
+                                        div()
+                                            .debug_selector(move || {
+                                                format!("scheduled-upload-{}", id.0)
+                                            })
+                                            .text_xs()
+                                            .text_color(cx.theme().muted_foreground)
+                                            .child(format!(
+                                                "{} {status}",
+                                                tr(keys::Q_CHAT_UPLOADING)
+                                            ))
+                                    })),
                             ),
                     )
                     .child(actions),

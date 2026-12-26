@@ -49,6 +49,8 @@ pub enum RedrawNeed {
 pub struct RowsOnScreen {
     messages: HashSet<MessageId>,
     auto_download_files: HashSet<i32>,
+    /// The files these rows are still uploading.
+    upload_files: HashSet<i32>,
 }
 
 impl Session {
@@ -68,12 +70,53 @@ impl Session {
                 .filter_map(|message| super::session_files::auto_download_target(&message.content))
                 .map(|(_, file)| file.0)
                 .collect(),
+            upload_files: messages
+                .iter()
+                .filter_map(|id| history?.get(&id.0))
+                .filter_map(pending_upload)
+                .collect(),
         });
     }
 
     fn row_on_screen(&self, is_shown: impl Fn(&RowsOnScreen) -> bool) -> bool {
         self.messages.rows_on_screen.as_ref().is_none_or(is_shown)
     }
+}
+
+/// The file `message` still has to upload.
+fn pending_upload(message: &super::HistoryMessage) -> Option<i32> {
+    message
+        .pending()
+        .then(|| crate::upload_view::upload_file_id(&message.content))
+        .flatten()
+        .map(|file| file.0)
+}
+
+/// Newest rows of a chat window looked through for an uploading message.
+const UPLOAD_ROWS: usize = 40;
+
+/// Whether a bubble on screen draws the progress of uploading file `id`.
+fn upload_drawn(session: &Session, id: i32) -> bool {
+    let in_main = session
+        .messages
+        .rows_on_screen
+        .as_ref()
+        .is_none_or(|rows| rows.upload_files.contains(&id));
+    in_main
+        || session.media.edit_uploads.uploads(id)
+        || session
+            .views_shown()
+            .filter(|view| view.window.is_some())
+            .filter_map(|view| view.open_chat)
+            .filter_map(|chat| session.histories.get(&chat.0))
+            .any(|history| {
+                history
+                    .messages
+                    .values()
+                    .rev()
+                    .take(UPLOAD_ROWS)
+                    .any(|message| pending_upload(message) == Some(id))
+            })
 }
 
 /// Grade `envelope` against `session` as it is before the envelope is
@@ -282,6 +325,10 @@ fn file_need(session: &Session, file: &ParsedFile) -> RedrawNeed {
             .files
             .get(&id)
             .is_some_and(|known| known.local.is_downloading_completed());
+    // An upload's progress moves a ring in the conversation and nothing else.
+    if file.local.is_uploading() && upload_drawn(session, id) {
+        return RedrawNeed::Conversation;
+    }
     let asked_by = session.media.downloads.asked_by_chat(id);
     let open_chat = asked_by.is_some();
     // Only the main window reports its rows; a chat window that draws

@@ -265,6 +265,8 @@ pub(in crate::ui) fn session_history_row(
             .ai_compose
             .transcript_closed(message.chat_id, message.id)
     });
+    // The send (or media edit) still going out for this message.
+    let upload = upload_ui(message, session);
     let extra_media = match content {
         content if quill::media_spoiler::has_media_spoiler(content) => Some(spoiler_cover(
             message.id.0 as u64,
@@ -289,12 +291,25 @@ pub(in crate::ui) fn session_history_row(
                 corners,
                 caption_w,
                 media_max,
+                upload,
                 cx,
             ))
         }
         MessageContent::Document(doc) if quill::media_viewer::shows_as_photo(doc) => {
             let gif = gif_play.filter(|_| animation_playing);
-            Some(picture_file_attachment(message.id.0 as u64, doc, files, downloading, media_roots, (message.chat_id, message.id), (frame_w, frame_h), corners, gif, cx))
+            let picture = picture_file_attachment(
+                message.id.0 as u64,
+                doc,
+                files,
+                downloading,
+                media_roots,
+                (message.chat_id, message.id),
+                (frame_w, frame_h),
+                corners,
+                gif,
+                cx,
+            );
+            Some(with_upload(message.id.0 as u64, picture, upload, cx))
         }
         MessageContent::Document(doc) => Some(document_chip(
             message.id.0 as u64,
@@ -311,6 +326,7 @@ pub(in crate::ui) fn session_history_row(
             DocOrigin::Message(message.chat_id, message.id),
             room,
             can_preview && !session.is_some_and(|s| s.chat_has_protected_content(message.chat_id)),
+            upload,
             cx,
         )),
         MessageContent::Sticker(sticker) => Some(crate::ui::send_fly::wrap(
@@ -351,6 +367,7 @@ pub(in crate::ui) fn session_history_row(
                 seek_bar,
                 room,
                 f32::from(info_width).ceil() as i32,
+                upload,
                 cx,
             )
         }),
@@ -363,6 +380,7 @@ pub(in crate::ui) fn session_history_row(
                 media_roots,
                 seek_bar,
                 room,
+                upload,
                 cx,
             )
         }),
@@ -380,6 +398,7 @@ pub(in crate::ui) fn session_history_row(
             corners,
             caption_w,
             media_max,
+            upload,
             cx,
         )),
         MessageContent::Video(video) => Some(video_attachment(
@@ -394,6 +413,7 @@ pub(in crate::ui) fn session_history_row(
             corners,
             caption_w,
             media_max,
+            upload,
             cx,
         )),
         MessageContent::VideoNote(note) => Some(video_note_attachment(
@@ -408,6 +428,7 @@ pub(in crate::ui) fn session_history_row(
             downloading,
             media_roots,
             inline,
+            upload,
             cx,
         )),
         MessageContent::Poll(poll) => Some(poll_row(

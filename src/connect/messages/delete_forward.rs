@@ -55,6 +55,46 @@ impl<S: JsonSender> ConnectDriver<S> {
         }
     }
 
+    /// Cancel the upload of a media edit: the message keeps the media it
+    /// shows (`telegram::requests::current_media_content`). The cancelled
+    /// request is dropped, so its "canceled" answer is not reported.
+    pub fn cancel_media_edit(
+        &mut self,
+        chat_id: ChatId,
+        message_id: MessageId,
+    ) -> Result<RequestId, ConnectSendError> {
+        if !self.chats_path_active() {
+            return Err(ConnectSendError::InvalidRequest);
+        }
+        let held = self
+            .session
+            .media
+            .edit_uploads
+            .of(chat_id, message_id, &self.session.requests)
+            .map(|held| held.request);
+        let content = self
+            .session
+            .loaded_message(chat_id, message_id)
+            .and_then(|message| current_media_content(&message.content));
+        let (Some(held), Some(content)) = (held, content) else {
+            return Err(ConnectSendError::InvalidRequest);
+        };
+        let extra = self
+            .session
+            .request(RequestPurpose::EditMessage, Some(chat_id));
+        let json = edit_message_media(extra, chat_id, message_id, content);
+        match self.sender.send_json(&json) {
+            Ok(()) => {
+                self.session.requests.take(held);
+                Ok(extra)
+            }
+            Err(err) => {
+                self.session.requests.take(extra);
+                Err(err)
+            }
+        }
+    }
+
     /// [`Self::delete_confirmed`] for the message an edit emptied. The
     /// history window may have moved off it since the edit began; TDLib
     /// still knows it, and refuses what may not be deleted.

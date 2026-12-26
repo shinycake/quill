@@ -41,7 +41,14 @@ pub struct FileMap {
     /// `clock` before which [`Self::evict`] does not scan again after a
     /// pass that could not free enough (held files fill the map).
     retry_at: u64,
+    /// The picture of a video just sent, by the sent video's file id: the
+    /// server's thumbnail is a new file that still has to download, and the
+    /// bubble keeps drawing this one until it has.
+    sent_pictures: Vec<(i32, String)>,
 }
+
+/// Sent pictures kept; older ones have their server thumbnail by now.
+const SENT_PICTURES: usize = 64;
 
 /// Writes to wait after an eviction pass that fell short.
 const EVICT_RETRY_AFTER: u64 = 512;
@@ -60,7 +67,25 @@ impl FileMap {
             paths_revision: self.paths_revision,
             quiet_updates: self.quiet_updates,
             retry_at: self.retry_at,
+            sent_pictures: self.sent_pictures.clone(),
         }
+    }
+
+    /// Keep `path`, the picture the video `file` went out with.
+    pub(crate) fn keep_sent_picture(&mut self, file: i32, path: &str) {
+        self.sent_pictures.retain(|(id, _)| *id != file);
+        if self.sent_pictures.len() >= SENT_PICTURES {
+            self.sent_pictures.remove(0);
+        }
+        self.sent_pictures.push((file, path.to_string()));
+    }
+
+    /// The picture the video `file` went out with, if it was sent from here.
+    pub fn sent_picture(&self, file: i32) -> Option<&str> {
+        self.sent_pictures
+            .iter()
+            .find(|(id, _)| *id == file)
+            .map(|(_, path)| path.as_str())
     }
 
     /// The file, marking it used.
@@ -123,6 +148,7 @@ impl FileMap {
     }
 
     pub fn clear(&mut self) {
+        self.sent_pictures.clear();
         self.entries.clear();
     }
 

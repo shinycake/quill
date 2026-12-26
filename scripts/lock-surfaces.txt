@@ -75,7 +75,7 @@ src/composer/media_options.rs::scaled_photo_for_send | - | converts a photo bein
 src/sticker_video.rs::encode_sticker | - | encodes a sticker the user made: no device, no window
 src/video/mod.rs::extract_frames | - | reads frames from a video file: no device, no window
 src/video/mod.rs::probe_with_ffprobe | - | ffprobe on a video file: no device, no window
-src/video/mod.rs::write_video_note_thumbnail | - | a recorded round video's thumbnail: no device, no window
+src/video/thumbnail.rs::ffmpeg_frame | - | the picture of a video being sent or recorded: no device, no window
 src/video_edit.rs::probe_source | - | ffprobe on a video being edited: no device, no window
 src/video_edit.rs::run_h264 | - | encodes an edited video: no device, no window
 src/story_music.rs::probe_story_music | - | ffprobe on music picked for a story: no device, no window

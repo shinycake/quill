@@ -21,6 +21,8 @@ pub struct MediaState {
     pub media_library: MediaLibrary,
     /// TDLib `file.id` → latest `file` / `localFile` snapshot.
     pub files: FileMap,
+    /// The media edits whose file is going up.
+    pub edit_uploads: crate::state::EditUploads,
     /// How the disk stands: a low or full one holds automatic downloads.
     pub disk: DiskPressure,
     /// Listed downloads the low disk paused, resumed when it is healthy, and
@@ -204,6 +206,7 @@ impl MediaState {
             downloads: DownloadIntents::default(),
             folder_saves: FolderSaves::default(),
             originals: HashMap::new(),
+            edit_uploads: Default::default(),
             folders: Vec::new(),
             avatar_file_refs: HashMap::new(),
             avatar_due: AvatarDue::Everything,

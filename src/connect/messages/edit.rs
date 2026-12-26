@@ -110,6 +110,9 @@ impl<S: JsonSender> ConnectDriver<S> {
             )
             .ok_or(ConnectSendError::InvalidRequest)?;
             crate::json_access::set(&mut content, "caption", formatted.to_json(strip_blockquote));
+            if let Some(thumbnail) = rep.thumbnail.as_ref() {
+                content = crate::telegram::requests::with_thumbnail(content, "video", thumbnail);
+            }
             replacement_content = Some(content);
         }
         // The cover frame chosen in the video editor.
@@ -168,6 +171,18 @@ impl<S: JsonSender> ConnectDriver<S> {
             self.session
                 .request(RequestPurpose::EditMessage, Some(edit.chat_id))
         };
+        if let Some(path) = replacement.and_then(|rep| rep.send_path_str()) {
+            self.session.media.edit_uploads.start(
+                crate::state::EditUpload {
+                    request: extra,
+                    chat_id: edit.chat_id,
+                    message_id: edit.message_id,
+                    path,
+                    file: None,
+                },
+                &self.session.requests,
+            );
+        }
         let replacement_json = replacement_content
             .map(|content| edit_message_media(extra, edit.chat_id, edit.message_id, content));
         let json = match edit.kind {

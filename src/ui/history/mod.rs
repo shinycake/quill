@@ -9,7 +9,8 @@ use super::message_games::game_card;
 use super::message_media::{
     ContactCardState, action_card, animation_attachment, audio_row, call_card, contact_row,
     dice_row, document_chip, location_row, photo_attachment, picture_file_attachment,
-    sticker_attachment, venue_row, video_attachment, video_note_attachment, voice_note_row,
+    sticker_attachment, upload_ui, venue_row, video_attachment, video_note_attachment,
+    voice_note_row, with_upload,
 };
 use super::message_media::{
     DocOrigin, MediaCorners, fading_spoiler, leads_with_media, media_content_width,
@@ -308,6 +309,7 @@ pub(super) fn album_history_row(
                 revealed,
             ),
             Some(select.tile(message.id)),
+            upload_ui(message, session),
             cx,
         );
         mosaic = mosaic.child(tile);
@@ -646,6 +648,9 @@ mod community_rows;
 mod fast_share;
 mod file_album;
 mod file_album_demo;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod upload_tests;
 pub(super) use file_album::{FileAlbum, file_album_history_row};
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
