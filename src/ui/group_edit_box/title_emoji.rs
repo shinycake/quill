@@ -15,8 +15,7 @@ impl QuillApp {
     /// The emoji panel is open for the Edit box's name field. The panel is
     /// the window's own, so only the window whose toggle opened it counts.
     pub(in crate::ui) fn group_title_emoji_active(&self) -> bool {
-        self.group_edit_box().is_some()
-            && self.pickers.media_panel.for_group_title()
+        self.group_edit_box().is_some() && self.pickers.media_panel.for_group_title()
     }
 
     pub(in crate::ui) fn toggle_group_title_emoji(&mut self, cx: &mut Context<Self>) {

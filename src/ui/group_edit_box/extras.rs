@@ -5,10 +5,10 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::manage::{management_row, management_toggle_row};
-use crate::ui::group_admin_settings::SwitchRow;
 use crate::ui::GroupConfirmAction;
 use crate::ui::app::QuillApp;
 use crate::ui::dialogs::{GroupSettingsAction, GroupSettingsView};
+use crate::ui::group_admin_settings::SwitchRow;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::assets::IconName as I;
 use gpui_kit::component::button::*;

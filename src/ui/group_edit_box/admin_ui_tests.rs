@@ -131,6 +131,9 @@ impl Rig {
         });
         rig.take(json!({"@type": "updateAuthorizationState",
             "authorization_state": {"@type": "authorizationStateReady"}}));
+        // TDLib sends the viewer's id at startup.
+        rig.take(json!({"@type": "updateOption", "name": "my_id",
+            "value": {"@type": "optionValueInteger", "value": "1"}}));
         rig.take(user(ADA, "Ada", "ada"));
         rig.take(user(BOB, "Bob", "bobby"));
         rig.take(user(CY, "Cy", "cyrus"));

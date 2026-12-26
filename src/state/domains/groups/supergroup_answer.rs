@@ -33,7 +33,7 @@ impl Session {
         };
         let rights = status.rights();
         if pending.map(|p| p.purpose) == Some(RequestPurpose::GetSupergroup) {
-            self.groups.note_own_admin_rights(supergroup_id, rights);
+            self.groups.note_own_standing(supergroup_id, &status);
         }
         let can_restrict_members = rights.map(|r| r.can_restrict_members);
         let can_invite_users = rights.map(|r| r.can_invite_users);

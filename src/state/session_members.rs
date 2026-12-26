@@ -262,6 +262,11 @@ impl Session {
             .supergroup_own_rights
             .get(&supergroup_id)
             .copied();
+        let restriction = self
+            .groups
+            .supergroup_own_restriction
+            .get(&supergroup_id)
+            .copied();
         let Some(chat) = self.supergroup_chat_mut(supergroup_id) else {
             return;
         };
@@ -273,6 +278,10 @@ impl Session {
             && let Some(rights) = rights
         {
             chat.record_own_member(status, AdminRights::from(rights), None);
+        }
+        // The same restricted status can carry new limits.
+        if status == ChannelMemberStatus::Restricted && restriction.is_some() {
+            chat.record_own_member(status, AdminRights::default(), restriction);
         }
         self.drop_similar_strip_if_not_member(chat_id);
     }

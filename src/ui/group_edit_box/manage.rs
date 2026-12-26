@@ -6,9 +6,9 @@
 //! Quill's own rows, stickers and Delete.
 #![deny(clippy::indexing_slicing)]
 
-use crate::ui::group_admin_settings::SwitchRow;
 use crate::ui::app::QuillApp;
 use crate::ui::dialogs::{GroupSettingsAction, GroupSettingsView, MemberTab};
+use crate::ui::group_admin_settings::SwitchRow;
 use crate::ui::pressable::action_row;
 use gpui_kit::assets::IconName as I;
 use gpui_kit::component::*;

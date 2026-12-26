@@ -23,9 +23,8 @@ fn said(rig: &mut Rig) -> Option<String> {
 /// A click on `id` does nothing at all, as on a disabled button.
 fn inert(rig: &mut Rig, id: &'static str) -> bool {
     let note = |rig: &mut Rig| {
-        rig.app.read_with(&rig.vcx, |app, _| {
-            app.connection.status_note().to_string()
-        })
+        rig.app
+            .read_with(&rig.vcx, |app, _| app.connection.status_note().to_string())
     };
     let (sent, before) = (rig.asked_after_edit().len(), note(rig));
     rig.click(id);
@@ -89,9 +88,11 @@ fn a_second_add_keeps_the_picked_people(cx: &mut TestAppContext) {
 fn discussion(cx: &mut TestAppContext) -> Rig {
     let mut rig = Rig::new(cx, Viewer::Owner);
     rig.basic_group();
-    rig.take(json!({"@type": "updateSupergroup", "supergroup": {"@type": "supergroup",
+    rig.take(
+        json!({"@type": "updateSupergroup", "supergroup": {"@type": "supergroup",
         "id": 20, "member_count": 10, "is_channel": true,
-        "status": {"@type": "chatMemberStatusCreator", "is_member": true}}}));
+        "status": {"@type": "chatMemberStatusCreator", "is_member": true}}}),
+    );
     rig.take(json!({"@type": "updateNewChat", "chat": {"@type": "chat",
         "id": -1_000_020, "title": "News", "unread_count": 0,
         "type": {"@type": "chatTypeSupergroup", "supergroup_id": 20, "is_channel": true},
@@ -109,9 +110,11 @@ fn discussion(cx: &mut TestAppContext) -> Rig {
 
 /// TDLib upgrades the basic group into supergroup 99.
 fn upgraded(rig: &mut Rig) {
-    rig.take(json!({"@type": "updateSupergroup", "supergroup": {"@type": "supergroup",
+    rig.take(
+        json!({"@type": "updateSupergroup", "supergroup": {"@type": "supergroup",
         "id": 99, "member_count": 3,
-        "status": {"@type": "chatMemberStatusCreator", "is_member": true}}}));
+        "status": {"@type": "chatMemberStatusCreator", "is_member": true}}}),
+    );
     let chat = json!({"@type": "chat", "id": -1_000_099, "title": "Family",
         "unread_count": 0,
         "type": {"@type": "chatTypeSupergroup", "supergroup_id": 99, "is_channel": false},
@@ -130,7 +133,10 @@ fn a_basic_group_is_upgraded_then_linked_after_asking(cx: &mut TestAppContext) {
     rig.click("b7-link-upgrade-confirm");
     assert_eq!(rig.sent("upgradeBasicGroupChatToSupergroupChat").len(), 1);
     upgraded(&mut rig);
-    rig.answer("toggleSupergroupIsAllHistoryAvailable", json!({"@type": "ok"}));
+    rig.answer(
+        "toggleSupergroupIsAllHistoryAvailable",
+        json!({"@type": "ok"}),
+    );
     let link = rig.sent("setChatDiscussionGroup").pop().expect("linked");
     assert_eq!(link["discussion_chat_id"], -1_000_099);
     rig.answer("setChatDiscussionGroup", refusal());
@@ -155,16 +161,19 @@ fn a_click_the_driver_does_not_send_is_said(cx: &mut TestAppContext) {
     rig.click("g2-toggle-anti-spam");
     rig.click("g2-toggle-anti-spam");
     assert_eq!(
-        rig.sent("toggleSupergroupHasAggressiveAntiSpamEnabled").len(),
+        rig.sent("toggleSupergroupHasAggressiveAntiSpamEnabled")
+            .len(),
         1
     );
     let note = said(&mut rig).expect("a visible note");
     assert!(note.contains("already"), "{note}");
 
     let mut rig = Rig::new(cx, Viewer::Owner);
-    rig.take(json!({"@type": "updateChatPendingJoinRequests", "chat_id": GROUP.0,
+    rig.take(
+        json!({"@type": "updateChatPendingJoinRequests", "chat_id": GROUP.0,
         "pending_join_requests": {"@type": "chatJoinRequestsInfo", "total_count": 1,
-            "user_ids": [CY]}}));
+            "user_ids": [CY]}}),
+    );
     rig.edit_group(GROUP);
     rig.click("g1-join-requests");
     rig.answer(
@@ -258,7 +267,11 @@ fn save_waits_for_the_rights_and_a_failure_offers_retry(cx: &mut TestAppContext)
         "rights": {"@type": "chatAdministratorRights", "can_delete_messages": true}});
     rig.answer("getChatMember", bob);
     rig.click("admin-box-submit");
-    assert_eq!(rig.sent("setChatMemberStatus").len(), 1, "saves once loaded");
+    assert_eq!(
+        rig.sent("setChatMemberStatus").len(),
+        1,
+        "saves once loaded"
+    );
 }
 
 /// What the server's search returns is listed even before the person's
@@ -302,7 +315,9 @@ fn the_window_control_hit_test_answers_for_the_asked_point(cx: &mut TestAppConte
         window.find("g1-administrators").bounds().center()
     });
     // What was answered before: the last mouse position, over the backdrop.
-    let last = rig.vcx.update(|window, _| window.window_control_area_at(None));
+    let last = rig
+        .vcx
+        .update(|window, _| window.window_control_area_at(None));
     assert_eq!(last, Some(WindowControlArea::Drag));
     assert_eq!(at(&mut rig, row), None, "a row in the box");
     assert_eq!(

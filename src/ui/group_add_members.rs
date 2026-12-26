@@ -162,12 +162,12 @@ impl QuillApp {
             );
         };
         match live.driver.add_chat_members(chat_id, user_ids) {
-            Ok(Some(_)) => (
-                StatusNote::silent(tr(keys::Q_PEOPLE_ADDING_MEMBERS)),
-                true,
-            ),
+            Ok(Some(_)) => (StatusNote::silent(tr(keys::Q_PEOPLE_ADDING_MEMBERS)), true),
             // The last add is still out, or the right went.
-            Ok(None) => (StatusNote::info(tr(keys::Q_PEOPLE_REQUEST_ALREADY_IN_FLIGHT)), false),
+            Ok(None) => (
+                StatusNote::info(tr(keys::Q_PEOPLE_REQUEST_ALREADY_IN_FLIGHT)),
+                false,
+            ),
             Err(_) => (
                 StatusNote::error(tr(keys::Q_PEOPLE_COULD_NOT_ADD_MEMBERS)),
                 false,

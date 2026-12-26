@@ -240,6 +240,9 @@ pub struct GroupsState {
     /// The viewer's own administrator rights per supergroup, from the same
     /// `supergroup.status`; absent for every other standing.
     pub supergroup_own_rights: HashMap<i64, crate::telegram::envelope::ChatAdminRights>,
+    /// The viewer's own restriction per supergroup, from the same status;
+    /// absent for every other standing.
+    pub supergroup_own_restriction: HashMap<i64, crate::telegram::envelope::MemberRestriction>,
     /// `supergroup.is_forum` per supergroup. `updateSupergroup` precedes
     /// `updateNewChat`, so it is kept for the chat to adopt.
     pub supergroup_is_forum: HashMap<i64, bool>,
@@ -505,6 +508,7 @@ impl GroupsState {
             supergroup_chat_ids: HashMap::new(),
             supergroup_member_status: HashMap::new(),
             supergroup_own_rights: HashMap::new(),
+            supergroup_own_restriction: HashMap::new(),
             supergroup_is_forum: HashMap::new(),
             supergroups: HashMap::new(),
             anti_spam: HashMap::new(),

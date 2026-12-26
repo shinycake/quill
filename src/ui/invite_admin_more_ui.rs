@@ -239,7 +239,9 @@ impl QuillApp {
                 ),
         );
         block = match &state.active {
-            InviteLinkFetch::NeedsOwnId | InviteLinkFetch::Loading(_) => block.child(super::invite_admin_ui::loading_row(muted)),
+            InviteLinkFetch::NeedsOwnId | InviteLinkFetch::Loading(_) => {
+                block.child(super::invite_admin_ui::loading_row(muted))
+            }
             InviteLinkFetch::Failed(message) => {
                 block.child(div().text_xs().text_color(muted).child(message.clone()))
             }

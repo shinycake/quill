@@ -269,16 +269,23 @@ impl GroupsState {
         true
     }
 
-    /// Keep the viewer's own administrator rights of `supergroup_id` as
-    /// `supergroup.status` gave them.
-    pub(crate) fn note_own_admin_rights(
+    /// Keep what `supergroup.status` says about the viewer beyond the
+    /// standing: an administrator's rights, a restricted member's limits.
+    pub(crate) fn note_own_standing(
         &mut self,
         supergroup_id: i64,
-        rights: Option<crate::telegram::envelope::ChatAdminRights>,
+        status: &crate::telegram::envelope::MemberStatus,
     ) {
-        match rights {
+        use crate::telegram::envelope::MemberStatus;
+        match status.rights() {
             Some(rights) => self.supergroup_own_rights.insert(supergroup_id, rights),
             None => self.supergroup_own_rights.remove(&supergroup_id),
+        };
+        match status {
+            MemberStatus::Restricted(restriction) => self
+                .supergroup_own_restriction
+                .insert(supergroup_id, *restriction),
+            _ => self.supergroup_own_restriction.remove(&supergroup_id),
         };
     }
 

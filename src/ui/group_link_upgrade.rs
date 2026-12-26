@@ -31,7 +31,10 @@ impl QuillApp {
         let title = |chat: ChatId| {
             self.session()
                 .and_then(|session| session.chats.get(&chat.0))
-                .map_or_else(|| tr(keys::Q_PEOPLE_THIS_CHAT).to_string(), |c| c.title.clone())
+                .map_or_else(
+                    || tr(keys::Q_PEOPLE_THIS_CHAT).to_string(),
+                    |c| c.title.clone(),
+                )
         };
         let lines = [
             tr_with(
@@ -59,10 +62,7 @@ impl QuillApp {
                     .label(tr(keys::MANAGE_DISCUSSION_GROUP_LINK))
                     .primary()
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.group_settings_action(
-                            GroupSettingsAction::UpgradeAndLink(group),
-                            cx,
-                        );
+                        this.group_settings_action(GroupSettingsAction::UpgradeAndLink(group), cx);
                         this.set_group_settings_view(GroupSettingsView::Discussion, cx);
                     })),
             )
