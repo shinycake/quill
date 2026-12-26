@@ -13,8 +13,7 @@ fn members(list: Vec<Value>) -> Value {
 fn last_search(rig: &mut Rig) -> Option<Value> {
     rig.sent("getSupergroupMembers")
         .into_iter()
-        .filter(|ask| ask["filter"]["@type"] == "supergroupMembersFilterSearch")
-        .next_back()
+        .rfind(|ask| ask["filter"]["@type"] == "supergroupMembersFilterSearch")
 }
 
 fn searches(rig: &mut Rig) -> usize {

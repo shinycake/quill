@@ -91,8 +91,7 @@ impl Thread {
             .snapshot()
             .iter()
             .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
-            .filter(|ask| ask["@type"] == "getMessageThreadHistory")
-            .last()
+            .rfind(|ask| ask["@type"] == "getMessageThreadHistory")
             .expect("a history request")
     }
 

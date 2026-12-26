@@ -651,6 +651,16 @@ fn thread_asker_is_here(
     }
 }
 
+/// The rows in view of a thread changed: its window is drawn again.
+pub(super) fn redraw_thread_view(app: &Option<WeakEntity<QuillApp>>, cx: &mut App) {
+    if let Some(app) = app.clone() {
+        // screen-scope: a redraw of the window.
+        cx.defer(move |cx| {
+            let _ = app.update(cx, |_, cx| cx.notify());
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{ThreadAsker, thread_asker_is_here};
@@ -700,15 +710,5 @@ mod tests {
             None,
             |_| false
         ));
-    }
-}
-
-/// The rows in view of a thread changed: its window is drawn again.
-pub(super) fn redraw_thread_view(app: &Option<WeakEntity<QuillApp>>, cx: &mut App) {
-    if let Some(app) = app.clone() {
-        // screen-scope: a redraw of the window.
-        cx.defer(move |cx| {
-            let _ = app.update(cx, |_, cx| cx.notify());
-        });
     }
 }

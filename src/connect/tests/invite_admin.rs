@@ -675,7 +675,7 @@ fn a_fetch_that_cannot_be_sent_is_a_failed_page_with_a_retry() {
         Some(JoinRequestFetch::Failed(_))
     ));
     let mut rig = Rig::new(false, CREATOR);
-    rig.recorder.refuse(Some("getChatAdministrators"));
+    rig.recorder.refuse(Some("getSupergroupMembers"));
     assert!(rig.driver.fetch_chat_administrators(ChatId(13)).is_err());
     assert!(matches!(
         rig.driver.session.groups.admin_lists.get(&13),
