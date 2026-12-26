@@ -325,6 +325,7 @@ mod chatlist_style;
 mod checklist_box;
 mod checklists;
 mod collectible_info_ui;
+mod column_resize;
 mod command_shortcuts;
 mod communities;
 mod composer;

@@ -59,6 +59,7 @@ impl QuillApp {
                     Some(chat_id),
                     crate::ui::shell_layout::ForumPane::Column {
                         chats_button: false,
+                        width: self.chat_window_forum_width(window),
                     },
                     cx,
                 )
@@ -66,6 +67,7 @@ impl QuillApp {
         let drop_state = self.visible_drop_state(cx);
         let drop_overlay = drop_state.map(|state| self.drop_zone_overlay(state, cx));
         let viewer_open = self.viewer.state.is_open();
+        self.follow_viewer_cover(cx);
         // Without a conversation there is no compose box to sit above.
         let toast_in_body = viewer_open || topics_only;
         let toast = self

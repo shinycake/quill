@@ -1,10 +1,12 @@
 use super::*;
+use quill::settings::DEFAULT_FORUM_WIDTH;
 
 fn input(width: f32) -> ShellInput {
     ShellInput {
         width,
         rail: 0.,
         list_width: 300.,
+        forum_width: DEFAULT_FORUM_WIDTH,
         chat_open: true,
         forum: ForumColumn::Hidden,
         topic_open: false,
@@ -131,7 +133,13 @@ fn forum_column_replaces_the_list_on_a_two_column_window() {
         ..input(900.)
     });
     assert_eq!(layout.list, None);
-    assert_eq!(layout.forum, ForumPane::Column { chats_button: true });
+    assert_eq!(
+        layout.forum,
+        ForumPane::Column {
+            chats_button: true,
+            width: DEFAULT_FORUM_WIDTH
+        }
+    );
     assert!(layout.chat);
 }
 
@@ -144,7 +152,7 @@ fn forum_column_beside_leaves_the_chat_its_minimum() {
     });
     assert_eq!(
         layout.list,
-        Some(1100. - FORUM_COLUMN_WIDTH - CHAT_MIN_WIDTH)
+        Some(1100. - DEFAULT_FORUM_WIDTH - CHAT_MIN_WIDTH)
     );
 }
 
@@ -159,14 +167,20 @@ fn replacing_forum_never_leaves_the_chat_below_its_minimum() {
         assert!(layout.one_column, "{width}");
         assert!(layout.chat && layout.chat_back(), "{width}");
     }
-    let width = FORUM_COLUMN_WIDTH + CHAT_MIN_WIDTH;
+    let width = DEFAULT_FORUM_WIDTH + CHAT_MIN_WIDTH;
     let layout = shell_layout(ShellInput {
         forum: ForumColumn::Replacing,
         topic_open: true,
         ..input(width)
     });
     assert!(!layout.one_column);
-    assert_eq!(layout.forum, ForumPane::Column { chats_button: true });
+    assert_eq!(
+        layout.forum,
+        ForumPane::Column {
+            chats_button: true,
+            width: DEFAULT_FORUM_WIDTH
+        }
+    );
     assert!(layout.chat);
 }
 
@@ -293,14 +307,14 @@ fn a_toast_centres_in_forum_and_fill_layouts() {
     });
     assert!(matches!(beside.forum, ForumPane::Column { .. }));
     let (left, right) = beside.chat_insets(60.);
-    assert_eq!(left, beside.list.unwrap_or(0.) + 60. + FORUM_COLUMN_WIDTH);
+    assert_eq!(left, beside.list.unwrap_or(0.) + 60. + DEFAULT_FORUM_WIDTH);
     assert_eq!(right, 0.);
     let replacing = shell_layout(ShellInput {
         forum: ForumColumn::Replacing,
         ..input(1400.)
     });
     assert_eq!(replacing.list, None);
-    assert_eq!(replacing.chat_insets(0.), (FORUM_COLUMN_WIDTH, 0.));
+    assert_eq!(replacing.chat_insets(0.), (DEFAULT_FORUM_WIDTH, 0.));
     let fill = shell_layout(ShellInput {
         panels: Some(INFO_PANEL_WIDTH),
         ..input(900.)
@@ -427,14 +441,14 @@ fn the_list_column_owns_its_left_gutter() {
 #[test]
 fn the_drag_limit_leaves_the_chat_its_minimum_and_the_gutters() {
     assert_eq!(
-        max_list_width(1000., 0., false, 16.),
+        max_list_width(1000., 0., None, 16.),
         1000. - 16. - CHAT_MIN_WIDTH
     );
     assert_eq!(
-        max_list_width(1000., 0., true, 16.),
-        1000. - 16. - 16. - FORUM_COLUMN_WIDTH - CHAT_MIN_WIDTH
+        max_list_width(1000., 0., Some(DEFAULT_FORUM_WIDTH), 16.),
+        1000. - 16. - 16. - DEFAULT_FORUM_WIDTH - CHAT_MIN_WIDTH
     );
-    assert_eq!(max_list_width(1000., 0., false, 0.), 1000. - CHAT_MIN_WIDTH);
+    assert_eq!(max_list_width(1000., 0., None, 0.), 1000. - CHAT_MIN_WIDTH);
 }
 
 #[test]
@@ -480,7 +494,7 @@ fn forum_columns_take_their_gutter() {
     let input = floating(1440.);
     assert_eq!(
         chat_pane_width(input, &beside),
-        1440. - 316. - 16. - FORUM_COLUMN_WIDTH
+        1440. - 316. - 16. - DEFAULT_FORUM_WIDTH
     );
     let replacing = shell_layout(ShellInput {
         forum: ForumColumn::Replacing,
@@ -489,9 +503,9 @@ fn forum_columns_take_their_gutter() {
     assert_eq!(replacing.list, None);
     assert_eq!(
         chat_pane_width(input, &replacing),
-        1440. - 16. - FORUM_COLUMN_WIDTH
+        1440. - 16. - DEFAULT_FORUM_WIDTH
     );
-    assert_eq!(replacing.chat_insets(0.).0, 16. + FORUM_COLUMN_WIDTH);
+    assert_eq!(replacing.chat_insets(0.).0, 16. + DEFAULT_FORUM_WIDTH);
 }
 
 #[test]
@@ -582,4 +596,49 @@ fn above_the_band_the_pane_keeps_the_chat_minimum() {
         let input = floating(width as f32);
         assert_eq!(chat_pane_width(input, &shell_layout(input)), width as f32);
     }
+}
+
+fn forum_pane_width(layout: &ShellLayout) -> Option<f32> {
+    match layout.forum {
+        ForumPane::Column { width, .. } => Some(width),
+        ForumPane::Hidden | ForumPane::Fill => None,
+    }
+}
+
+#[test]
+fn the_chosen_topic_width_is_used_everywhere() {
+    let beside = shell_layout(ShellInput {
+        forum: ForumColumn::Beside,
+        forum_width: 440.,
+        list_width: 560.,
+        ..input(1200.)
+    });
+    assert_eq!(forum_pane_width(&beside), Some(440.));
+    assert_eq!(beside.list, Some(1200. - 440. - CHAT_MIN_WIDTH));
+    assert_eq!(beside.chat_insets(0.).0, 1200. - CHAT_MIN_WIDTH);
+    // In the list's place, the one-column threshold follows the width.
+    let replacing = |width| {
+        shell_layout(ShellInput {
+            forum: ForumColumn::Replacing,
+            forum_width: 440.,
+            ..input(width)
+        })
+    };
+    assert!(!replacing(440. + CHAT_MIN_WIDTH).one_column);
+    assert!(replacing(439. + CHAT_MIN_WIDTH).one_column);
+}
+
+#[test]
+fn the_topics_yield_only_once_the_chat_list_is_narrowest() {
+    let at = shell_layout(ShellInput {
+        forum: ForumColumn::Beside,
+        forum_width: 480.,
+        list_width: 560.,
+        ..input(1000.)
+    });
+    assert_eq!(at.list, Some(MIN_SIDEBAR_WIDTH));
+    assert_eq!(
+        forum_pane_width(&at),
+        Some(1000. - MIN_SIDEBAR_WIDTH - CHAT_MIN_WIDTH)
+    );
 }

@@ -416,7 +416,8 @@ impl QuillApp {
     fn tick_hidden(&self, view: EntityId, cx: &App) -> bool {
         let now = cx.background_executor().now();
         (self.frame.main_covered.get() && self.slices.owns(view))
-            || (self.slices.under_viewer(view) && self.frame.viewer_cover.get().is_opaque_at(now))
+            || self.slices.under_viewer(view, now)
+            || self.windows.under_viewer(view, now)
     }
 
     /// The main window's display timing and that display's latest vsync,

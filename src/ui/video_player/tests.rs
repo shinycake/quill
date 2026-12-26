@@ -668,6 +668,10 @@ mod userpics;
 #[cfg(target_os = "macos")]
 mod inline_budget;
 
+/// What the viewer paints behind a video.
+#[cfg(feature = "demo-capture")]
+mod backdrop;
+
 mod system_first;
 
 /// The viewer on a clip that is still opening: the transport shows it,

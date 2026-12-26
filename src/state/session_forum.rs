@@ -383,8 +383,6 @@ impl Session {
 
 /// Below this window width the topic column takes the chat list's place.
 pub const FORUM_COLUMN_COLLAPSE_BELOW: f32 = 1100.;
-/// Width of the topic column.
-pub const FORUM_COLUMN_WIDTH: f32 = 280.;
 
 /// Layout of the forum topic list next to the conversation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

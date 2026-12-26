@@ -43,6 +43,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 mod actions;
+mod backdrop;
 mod caption;
 mod chrome;
 mod controller;
@@ -75,6 +76,7 @@ mod seek_preview;
 #[cfg(feature = "demo-capture")]
 mod stream_ui_tests;
 mod swipe_indicator;
+mod transparency;
 mod ttl_ui;
 mod video;
 mod video_extras;
@@ -92,6 +94,8 @@ pub(super) struct ViewerExtra {
     pub shared_tab: SharedMediaTab,
     /// Items of that tab the viewer has already merged in.
     pub shared_seen: usize,
+    /// Which decoded picture was found see-through (`transparency`).
+    pub alpha_probe: transparency::AlphaProbe,
     /// Video full screen, kept in step with the window (`fullscreen`).
     pub(in crate::ui) video_fullscreen: fullscreen::VideoFullscreen,
     /// The "saved to your Downloads folder" toast; it owns its hide timer.

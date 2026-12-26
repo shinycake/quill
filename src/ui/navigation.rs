@@ -1,8 +1,6 @@
 //! Navigation keeps chat rows in the sidebar and preferences in Settings.
 #![deny(clippy::indexing_slicing)]
 use super::app::QuillApp;
-use gpui_kit::component::*;
-use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use quill::agent::ui_driver::guard::{self, HardSurface};
 use quill::new_chat::NewChatKind;
@@ -291,70 +289,7 @@ impl QuillApp {
     }
 }
 
-/// Drag payload for the chat list's resize edge.
-#[derive(Clone, Copy)]
-pub(super) struct SidebarResize;
-
-impl Render for SidebarResize {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        // The drag has no preview; the column itself follows the pointer.
-        div()
-    }
-}
-
 impl QuillApp {
-    /// The chat list's right edge: drag to resize, double-click to reset.
-    pub(super) fn sidebar_resize_handle(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .id("sidebar-resize-handle")
-            .relative()
-            .w_0()
-            .h_full()
-            .flex_none()
-            .child(
-                div()
-                    .id("sidebar-resize-hit")
-                    .debug_selector(|| "sidebar-resize-hit".into())
-                    .absolute()
-                    .top_0()
-                    .bottom_0()
-                    .left(px(-3.))
-                    .w(px(6.))
-                    .cursor_col_resize()
-                    .map(|this| {
-                        crate::ui::chrome::frames::resize_handle(this, &self.chrome(), cx.theme())
-                    })
-                    .on_drag(SidebarResize, |_, _, _, cx| cx.new(|_| SidebarResize))
-                    .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
-                        if event.click_count() == 2 {
-                            this.set_sidebar_width(
-                                px(quill::settings::DEFAULT_SIDEBAR_WIDTH),
-                                window,
-                                cx,
-                            );
-                        }
-                    })),
-            )
-    }
-
-    pub(super) fn set_sidebar_width(
-        &mut self,
-        width: Pixels,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        // The conversation keeps its minimum beside the list.
-        let max = self
-            .max_list_width()
-            .min(px(quill::settings::MAX_SIDEBAR_WIDTH));
-        let width = width.min(max).max(px(quill::settings::MIN_SIDEBAR_WIDTH));
-        if width != self.frame.sidebar_width {
-            self.frame.sidebar_width = width;
-            self.schedule_window_state_save(window, cx);
-            cx.notify();
-        }
-    }
-
     /// Save the window geometry shortly after the last change (moves and
     /// resizes arrive as a stream). The newest state is staged at once; the
     /// write itself runs on a background thread, and quitting flushes it
@@ -411,6 +346,7 @@ impl QuillApp {
             height: f32::from(bounds.size.height),
             maximized,
             sidebar_width: f32::from(self.frame.sidebar_width),
+            forum_width: f32::from(self.frame.forum_width),
             sidebar_hidden: self.frame.sidebar.hidden(),
         }
     }

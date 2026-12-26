@@ -50,8 +50,6 @@ pub(crate) struct FrameUi {
     /// render: the main window's own content asks for no ticks, as behind
     /// another app (`chat_window::cover`).
     pub(super) main_covered: std::cell::Cell<bool>,
-    /// The open viewer's fade: what it hides gets no ticks once it has ended.
-    pub(super) viewer_cover: std::cell::Cell<super::media_viewer::ViewerCover>,
     /// The title last handed to the platform window (`window_chrome`).
     pub(super) window_title_shown: std::cell::RefCell<String>,
     /// Unread badge memo for the title (`tray::badge_cache`).
@@ -84,6 +82,8 @@ pub(crate) struct FrameUi {
     pub(super) motion: super::motion::MotionState,
     /// Chat list column width (drag its right edge; double-click resets).
     pub(super) sidebar_width: Pixels,
+    /// Forum topic column width, dragged and reset like the chat list's.
+    pub(super) forum_width: Pixels,
     /// Whether the chat list column is hidden, and its slide and peek.
     pub(super) sidebar: super::sidebar_reveal::SidebarReveal,
     /// Dedicated focus-trap handle for the held sidebar drawer
@@ -153,7 +153,7 @@ impl FrameUi {
 
     pub(super) fn new(cx: &mut Context<QuillApp>) -> Self {
         let stored = quill::settings::load_window_state();
-        Self {
+        let mut frame = Self {
             animation_demand: Default::default(),
             animation_targets: Default::default(),
             still_ticks: Default::default(),
@@ -163,7 +163,6 @@ impl FrameUi {
             window_active: std::rc::Rc::new(std::cell::Cell::new(true)),
             main_active: std::cell::Cell::new(true),
             main_covered: Default::default(),
-            viewer_cover: Default::default(),
             window_title_shown: Default::default(),
             title_badge: Default::default(),
             media_roots_frame: Default::default(),
@@ -174,11 +173,8 @@ impl FrameUi {
             main_refresh: Default::default(),
             layers_drawn: Default::default(),
             motion: Default::default(),
-            sidebar_width: px(
-                stored.map_or(quill::settings::DEFAULT_SIDEBAR_WIDTH, |state| {
-                    state.sidebar_width
-                }),
-            ),
+            sidebar_width: px(quill::settings::DEFAULT_SIDEBAR_WIDTH),
+            forum_width: px(quill::settings::DEFAULT_FORUM_WIDTH),
             sidebar: super::sidebar_reveal::SidebarReveal::new(
                 stored.is_some_and(|state| state.sidebar_hidden),
                 quill::clock::Instant::now(),
@@ -193,6 +189,22 @@ impl FrameUi {
             menu: super::context_menu_keys::MenuFocus::new(cx),
             draft_timer: Default::default(),
             keyboard: super::keyboard_home::KeyboardHome::new(cx),
-        }
+        };
+        frame.restore_columns(stored);
+        frame
+    }
+
+    /// The column widths as the window was left, else the defaults.
+    pub(super) fn restore_columns(&mut self, stored: Option<quill::settings::WindowState>) {
+        self.sidebar_width = px(
+            stored.map_or(quill::settings::DEFAULT_SIDEBAR_WIDTH, |state| {
+                state.sidebar_width
+            }),
+        );
+        self.forum_width = px(
+            stored.map_or(quill::settings::DEFAULT_FORUM_WIDTH, |state| {
+                state.forum_width
+            }),
+        );
     }
 }

@@ -60,7 +60,6 @@ frame.own_window_tick | the window ticks on its own clock
 frame.window_active | the window is active
 frame.main_active | the main window is active
 frame.main_covered | the main window is covered
-frame.viewer_cover | the media viewer covers the window, for the frame clock
 frame.window_title_shown | the title last given to the OS window
 frame.title_badge | the unread badge image cache, by count
 frame.media_roots_frame | the media folders read this frame, rebuilt every frame
@@ -72,6 +71,7 @@ frame.main_refresh | the main window's refresh interval
 frame.layers_drawn | which layers drew this frame, reset each frame
 frame.motion * | reveal and selection motion: glides and per-row check fades of the frame drawn; nothing acts on them, and the selection fades clear when selection mode ends
 frame.sidebar_width | the sidebar's width, a window preference
+frame.forum_width | the forum topic column's width, a window preference
 frame.sidebar * | the sidebar's dock and peek glides
 frame.focus_drawer | focus-trap handle for the held sidebar drawer, matching frame.sidebar's lifetime
 frame.main_width | the main column's width, a window preference
