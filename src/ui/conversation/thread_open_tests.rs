@@ -318,3 +318,76 @@ fn a_link_to_a_comment_lands_on_it(cx: &mut TestAppContext) {
     });
     assert!(in_view, "the linked comment is on screen");
 }
+
+fn delete(ids: &[i64]) -> Value {
+    json!({"@type": "updateDeleteMessages", "chat_id": GROUP, "message_ids": ids,
+        "is_permanent": true, "from_cache": false})
+}
+
+impl Rig {
+    /// Comments open with older ones still to load, the root `root`.
+    fn open_partly_loaded(&mut self, root: Vec<Value>) {
+        self.open_comments();
+        self.thread_info(root);
+        let ask = self.sent("getMessageThreadHistory").pop().expect("history");
+        let page: Vec<Value> = (531..=560).rev().map(comment).collect();
+        self.take(
+            json!({"@type": "messages", "@extra": ask["@extra"], "total_count": -1,
+            "messages": page}),
+        );
+    }
+
+    fn view(&mut self) -> (bool, Option<i64>, String) {
+        self.app.read_with(&self.vcx, |app, _| {
+            (
+                app.session().is_some_and(|s| s.threads.thread.is_some()),
+                app.session().and_then(|s| s.open_chat_id()).map(|c| c.0),
+                app.connection.status_note().to_string(),
+            )
+        })
+    }
+}
+
+/// tdesktop leaves the comments when their post is deleted
+/// (`showBackFromStack` on the root's destruction).
+#[gpui_kit::test]
+fn deleting_the_post_leaves_its_comments(cx: &mut TestAppContext) {
+    let mut rig = Rig::new(cx);
+    rig.open_partly_loaded(vec![photo(ROOT, GROUP, 0)]);
+    rig.take(delete(&[ROOT]));
+    let (open, chat, note) = rig.view();
+    assert!(!open, "the thread view is left");
+    assert_eq!(chat, Some(CHANNEL));
+    assert!(note.contains("deleted"), "{note}");
+}
+
+/// An album root stays while any part of it is left.
+#[gpui_kit::test]
+fn an_album_post_stays_until_every_part_is_deleted(cx: &mut TestAppContext) {
+    let mut rig = Rig::new(cx);
+    rig.open_partly_loaded(vec![photo(ROOT, GROUP, 7), photo(ROOT - 1, GROUP, 7)]);
+    rig.take(delete(&[ROOT - 1]));
+    assert!(rig.view().0, "one picture is left");
+    rig.take(delete(&[ROOT]));
+    assert!(!rig.view().0);
+}
+
+/// What was typed under the deleted post is not dropped without a word.
+#[gpui_kit::test]
+fn a_comment_typed_under_a_deleted_post_is_kept(cx: &mut TestAppContext) {
+    let mut rig = Rig::new(cx);
+    rig.open_partly_loaded(vec![photo(ROOT, GROUP, 0)]);
+    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+        app.composer
+            .update(cx, |input, cx| input.set_value("My two cents", window, cx));
+    });
+    rig.frame();
+    rig.take(delete(&[ROOT]));
+    let (open, _, note) = rig.view();
+    assert!(!open);
+    assert!(note.contains("copied"), "{note}");
+    let copied = rig
+        .vcx
+        .update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+    assert_eq!(copied.as_deref(), Some("My two cents"));
+}
