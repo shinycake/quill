@@ -281,4 +281,30 @@ impl GroupsState {
             None => self.supergroup_own_rights.remove(&supergroup_id),
         };
     }
+
+    /// A supergroup's or channel's administrators, answered as members of
+    /// the administrators filter; `chatMember.tag` is the custom title.
+    pub(crate) fn answer_administrator_members(
+        &mut self,
+        chat: i64,
+        request: RequestId,
+        members: &[crate::telegram::envelope::ParsedChatMember],
+    ) {
+        let administrators = members
+            .iter()
+            .filter_map(|member| {
+                let crate::telegram::envelope::MessageSender::User { user_id } = member.member_id
+                else {
+                    return None;
+                };
+                Some(crate::state::ChatAdministratorEntry {
+                    user_id,
+                    custom_title: member.tag.clone(),
+                    is_owner: member.status() == crate::state::ChannelMemberStatus::Creator,
+                    can_be_edited: member.can_be_edited(),
+                })
+            })
+            .collect();
+        self.answer_administrators(chat, request, administrators);
+    }
 }

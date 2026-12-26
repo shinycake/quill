@@ -715,7 +715,7 @@ crate::ui::shell::register_dialogs! {
     // which show over it and hand it back when they close.
     GroupEditBox => DialogSpec::new(
         7700,
-        |app| app.group_edit_box().is_some() && !app.boxes_are_under_profile(),
+        |app| app.group_edit_box().is_some() && app.admin.boxes_under_profile.is_none(),
         QuillApp::build_group_edit_box_dialog,
     )
     .close(|app, _, cx| app.close_group_edit_box(cx)),

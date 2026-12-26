@@ -43,9 +43,11 @@ fn group(cx: &mut TestAppContext, who: Who) -> Rig {
             "can_set_sticker_set": true, "is_all_history_available": true,
             "can_toggle_aggressive_anti_spam": true}}),
     );
-    rig.take(json!({"@type": "updateChatPendingJoinRequests", "chat_id": GROUP.0,
+    rig.take(
+        json!({"@type": "updateChatPendingJoinRequests", "chat_id": GROUP.0,
         "pending_join_requests": {"@type": "chatJoinRequestsInfo", "total_count": 2,
-            "user_ids": [ADA]}}));
+            "user_ids": [ADA]}}),
+    );
     rig
 }
 
@@ -67,7 +69,11 @@ fn rows(who: Who) -> Vec<(&'static str, ElementId, Then)> {
     let mut rows: Vec<(&'static str, ElementId, Then)> = vec![
         ("history", "b7-history".into(), Shows("GroupHistoryBox")),
         ("reactions", "b7-reactions".into(), Shows("GroupSettings")),
-        ("appearance", "gl-appearance".into(), Shows("ChatAppearance")),
+        (
+            "appearance",
+            "gl-appearance".into(),
+            Shows("ChatAppearance"),
+        ),
         ("welcome", "g2-open-welcome".into(), Shows("Welcome")),
         (
             "permissions",
@@ -247,11 +253,7 @@ fn every_box_opened_from_these_boxes_is_on_top(cx: &mut TestAppContext) {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-fn wrong_push(
-    expect: &mut impl FnMut(&mut Rig, &str, &'static str),
-    rig: &mut Rig,
-    item: &str,
-) {
+fn wrong_push(expect: &mut impl FnMut(&mut Rig, &str, &'static str), rig: &mut Rig, item: &str) {
     expect(rig, &format!("menu item {item} is missing"), "-");
 }
 
@@ -326,18 +328,22 @@ fn a_refused_history_change_is_said(cx: &mut TestAppContext) {
 /// A channel the viewer owns.
 fn channel(cx: &mut TestAppContext) -> (Rig, quill::ids::ChatId) {
     let mut rig = Rig::new(cx, Viewer::Owner);
-    rig.take(json!({"@type": "updateSupergroup", "supergroup": {"@type": "supergroup",
+    rig.take(
+        json!({"@type": "updateSupergroup", "supergroup": {"@type": "supergroup",
         "id": 20, "member_count": 10, "is_channel": true,
-        "status": {"@type": "chatMemberStatusCreator", "is_member": true}}}));
+        "status": {"@type": "chatMemberStatusCreator", "is_member": true}}}),
+    );
     rig.take(json!({"@type": "updateNewChat", "chat": {"@type": "chat",
         "id": -1_000_020, "title": "News", "unread_count": 0,
         "type": {"@type": "chatTypeSupergroup", "supergroup_id": 20, "is_channel": true},
         "positions": [{"@type": "chatPosition", "list": {"@type": "chatListMain"},
             "order": "7", "is_pinned": false}]}}));
-    rig.take(json!({"@type": "updateSupergroupFullInfo", "supergroup_id": 20,
+    rig.take(
+        json!({"@type": "updateSupergroupFullInfo", "supergroup_id": 20,
         "supergroup_full_info": {"@type": "supergroupFullInfo", "description": "",
             "member_count": 10, "administrator_count": 1,
-            "direct_messages_chat_id": 0}}));
+            "direct_messages_chat_id": 0}}),
+    );
     (rig, quill::ids::ChatId(-1_000_020))
 }
 

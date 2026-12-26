@@ -15,7 +15,11 @@ fn owner_rows_work(rig: &mut Rig, wrong: &mut Vec<String>, case: &str) {
         wrong.push(format!("{case}: Edit group shows {:?}", rig.shown()));
         return;
     }
-    for row in ["g1-administrators", "g1-open-members", "g1-open-permissions"] {
+    for row in [
+        "g1-administrators",
+        "g1-open-members",
+        "g1-open-permissions",
+    ] {
         if !rig.has(row) {
             wrong.push(format!("{case}: no {row}"));
         }
@@ -181,7 +185,6 @@ fn a_forum_with_a_topic_open_keeps_the_rows(cx: &mut TestAppContext) {
     owner_rows_work(&mut rig, &mut wrong, "forum topic");
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
-
 
 /// In a small window the boxes the rows open keep their buttons in view.
 #[gpui_kit::test]

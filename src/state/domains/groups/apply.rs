@@ -517,10 +517,8 @@ impl Session {
                     && pending.purpose == RequestPurpose::GetChatAdministrators
                     && let Some(chat_id) = pending.chat_id
                 {
-                    // A supergroup's or channel's administrators.
-                    let administrators = members.iter().filter_map(administrator_entry).collect();
                     self.groups
-                        .answer_administrators(chat_id.0, pending.id, administrators);
+                        .answer_administrator_members(chat_id.0, pending.id, &members);
                 } else if let Some(pending) = pending
                     && pending.purpose == RequestPurpose::SearchMentionMembers
                 {
@@ -990,20 +988,4 @@ impl Session {
             }
         }
     }
-}
-
-/// An administrators-filter member as the administrators list keeps it;
-/// `chatMember.tag` is the custom title.
-fn administrator_entry(
-    member: &crate::telegram::envelope::ParsedChatMember,
-) -> Option<crate::state::ChatAdministratorEntry> {
-    let crate::telegram::envelope::MessageSender::User { user_id } = member.member_id else {
-        return None;
-    };
-    Some(crate::state::ChatAdministratorEntry {
-        user_id,
-        custom_title: member.tag.clone(),
-        is_owner: member.status() == crate::state::ChannelMemberStatus::Creator,
-        can_be_edited: member.can_be_edited(),
-    })
 }

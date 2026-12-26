@@ -422,7 +422,6 @@ impl QuillApp {
         let seen = self.history.seen.clone();
         let on_screen_rows = self.history.on_screen.clone();
         let seen_app = cx.weak_entity();
-        // A thread's "Original post" bar follows what is in view.
         let thread_app = self.thread_active().then(|| cx.weak_entity());
         let bar_probe = self.history.bar_probe.clone();
         let landing_probe = self.landing_probe();
@@ -751,12 +750,7 @@ impl QuillApp {
                             top_probe.set(top);
                         }
                         if range.is_some() && view_probe.replace(range) != range {
-                            if let Some(app) = thread_app.clone() {
-                                // screen-scope: a redraw of the window.
-                                cx.defer(move |cx| {
-                                    let _ = app.update(cx, |_, cx| cx.notify());
-                                });
-                            }
+                            crate::ui::threads::redraw_thread_view(&thread_app, cx);
                         }
                     },
                 )

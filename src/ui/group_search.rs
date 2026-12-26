@@ -278,6 +278,7 @@ impl QuillApp {
         // In a chat window the profile opens in the main one and covers
         // nothing here.
         if self.profile_modal_active() {
+            // box-host: hides the boxes here under the profile; nothing opens.
             self.admin.boxes_under_profile = Some(BoxesUnderProfile { selected });
         }
         cx.notify();

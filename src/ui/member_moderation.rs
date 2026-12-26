@@ -8,12 +8,12 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
-use quill::earn::{EarnPanel, EarnPeer};
 use super::dialogs::{AdminDialog, AdminDialogKind, GroupConfirmAction, LeaveGroupEdit};
 use super::shell::DialogKind;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::component::menu::{PopupMenu, PopupMenuItem};
 use gpui_kit::*;
+use quill::earn::{EarnPanel, EarnPeer};
 use quill::ids::ChatId;
 use quill::lang::{keys, tr};
 use quill::moderation::{
@@ -266,7 +266,10 @@ impl QuillApp {
         };
         let dead = [
             self.admin.group_edit_box.as_ref().map(|edit| edit.chat_id),
-            self.admin.member_dialog.as_ref().map(|dialog| dialog.chat_id),
+            self.admin
+                .member_dialog
+                .as_ref()
+                .map(|dialog| dialog.chat_id),
             self.admin
                 .group_settings_dialog
                 .as_ref()
@@ -275,7 +278,10 @@ impl QuillApp {
                 .permissions_dialog
                 .as_ref()
                 .map(|dialog| dialog.chat_id),
-            self.admin.admin_dialog.as_ref().map(|dialog| dialog.chat_id),
+            self.admin
+                .admin_dialog
+                .as_ref()
+                .map(|dialog| dialog.chat_id),
         ]
         .into_iter()
         .flatten()
@@ -285,11 +291,6 @@ impl QuillApp {
             self.leave_management_boxes(window, cx);
             cx.notify();
         }
-    }
-
-    /// Whether the management boxes wait under a profile.
-    pub(super) fn boxes_are_under_profile(&self) -> bool {
-        self.admin.boxes_under_profile.is_some() && self.profile_modal_active()
     }
 
     /// The profile over the boxes is gone: they show again. When it led to

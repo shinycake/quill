@@ -44,7 +44,10 @@ fn the_admin_search_is_asked_again_after_a_promotion(cx: &mut TestAppContext) {
     rig.answer("setChatMemberStatus", json!({"@type": "ok"}));
     rig.frame();
     assert_eq!(searches(&mut rig), before + 1, "the changed list is asked");
-    assert_eq!(last_search(&mut rig).expect("asked")["filter"]["query"], "cyr");
+    assert_eq!(
+        last_search(&mut rig).expect("asked")["filter"]["query"],
+        "cyr"
+    );
 }
 
 #[gpui_kit::test]
@@ -119,7 +122,10 @@ fn a_basic_group_has_no_rights_checkboxes(cx: &mut TestAppContext) {
     rig.click(SharedString::from("admin-edit-6"));
     rig.answer("getChatMember", admin(BOB));
     assert_eq!(rig.shown(), Some("AdminRights"));
-    assert!(!rig.has(SharedString::from("admin-edit-right-0")), "edit box");
+    assert!(
+        !rig.has(SharedString::from("admin-edit-right-0")),
+        "edit box"
+    );
 }
 
 /// The rights a non-owner holds: everything a promotion may hand out.
@@ -165,7 +171,10 @@ fn a_person_picked_during_the_typing_pause_stays_picked(cx: &mut TestAppContext)
     rig.click("g1-administrators");
     rig.answer_admins(&[BOB]);
     rig.click("admin-promote-open");
-    rig.answer("getSupergroupMembers", members(vec![member(ADA), member(CY)]));
+    rig.answer(
+        "getSupergroupMembers",
+        members(vec![member(ADA), member(CY)]),
+    );
     rig.vcx.simulate_input("c");
     rig.frame();
     rig.click(SharedString::from("admin-promote-member-5"));
@@ -204,8 +213,10 @@ fn a_reduced_or_lost_administrator_right_takes_effect(cx: &mut TestAppContext) {
         );
     }
     assert_eq!(may(&mut rig, GROUP), (true, true));
-    rig.supergroup(json!({"@type": "chatMemberStatusAdministrator", "can_be_edited": false,
-        "rights": {"@type": "chatAdministratorRights", "can_change_info": true}}));
+    rig.supergroup(
+        json!({"@type": "chatMemberStatusAdministrator", "can_be_edited": false,
+        "rights": {"@type": "chatAdministratorRights", "can_change_info": true}}),
+    );
     assert_eq!(may(&mut rig, GROUP), (false, false), "rights reduced");
     rig.supergroup(some_rights());
     assert_eq!(may(&mut rig, GROUP), (true, true), "given back");
@@ -224,8 +235,10 @@ fn a_basic_group_owner_has_the_invite_links_row(cx: &mut TestAppContext) {
 /// A channel the viewer administers with the invite right, known only from
 /// `updateSupergroup`.
 fn channel(rig: &mut Rig, status: Value) -> quill::ids::ChatId {
-    rig.take(json!({"@type": "updateSupergroup", "supergroup": {"@type": "supergroup",
-        "id": 20, "member_count": 10, "is_channel": true, "status": status}}));
+    rig.take(
+        json!({"@type": "updateSupergroup", "supergroup": {"@type": "supergroup",
+        "id": 20, "member_count": 10, "is_channel": true, "status": status}}),
+    );
     rig.take(json!({"@type": "updateNewChat", "chat": {"@type": "chat",
         "id": -1_000_020, "title": "News", "unread_count": 0,
         "type": {"@type": "chatTypeSupergroup", "supergroup_id": 20, "is_channel": true},
@@ -275,7 +288,10 @@ fn retitle(rig: &mut Rig) {
 
 fn open_members(rig: &mut Rig) {
     rig.click("g1-open-members");
-    rig.answer("getSupergroupMembers", members(vec![member(ADA), admin(BOB)]));
+    rig.answer(
+        "getSupergroupMembers",
+        members(vec![member(ADA), admin(BOB)]),
+    );
 }
 
 /// tdesktop shows the profile over the boxes; closing it gives them back.
