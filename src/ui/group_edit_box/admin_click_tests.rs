@@ -36,7 +36,7 @@ fn picked(rig: &mut Rig) -> Vec<i64> {
         app.admin
             .member_dialog
             .as_ref()
-            .map(|dialog| dialog.add_selected.iter().copied().collect())
+            .map(|dialog| dialog.add_selected.clone())
             .unwrap_or_default()
     })
 }
