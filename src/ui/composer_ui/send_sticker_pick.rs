@@ -430,6 +430,11 @@ impl QuillApp {
                     } else {
                         p.title.clone()
                     };
+                    // One line, as Telegram Desktop's draft header: a
+                    // break in the text would add rows to the chip.
+                    let one_line =
+                        |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+                    let title = one_line(&title);
                     let title = if title.is_empty() {
                         p.display_url.clone()
                     } else {
@@ -442,7 +447,7 @@ impl QuillApp {
                     };
                     let mut line = format!("{glyph}{title}");
                     if !p.description.is_empty() {
-                        let desc: String = p.description.chars().take(80).collect();
+                        let desc: String = one_line(&p.description).chars().take(80).collect();
                         line.push_str(&format!(" — {desc}"));
                     }
                     Some(line)
