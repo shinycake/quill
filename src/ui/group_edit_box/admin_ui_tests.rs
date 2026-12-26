@@ -20,23 +20,23 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 use std::time::Duration;
 
-const GROUP: ChatId = ChatId(-1_000_016);
-const BASIC: ChatId = ChatId(-77);
+pub(super) const GROUP: ChatId = ChatId(-1_000_016);
+pub(super) const BASIC: ChatId = ChatId(-77);
 /// A member, an administrator the viewer may edit, a second member.
-const ADA: i64 = 5;
-const BOB: i64 = 6;
-const CY: i64 = 7;
+pub(super) const ADA: i64 = 5;
+pub(super) const BOB: i64 = 6;
+pub(super) const CY: i64 = 7;
 
 #[derive(Clone, Copy, PartialEq)]
-enum Viewer {
+pub(super) enum Viewer {
     Owner,
     /// May restrict and delete, may not add administrators.
     Moderator,
 }
 
-struct Rig {
-    app: Entity<QuillApp>,
-    vcx: VisualTestContext,
+pub(super) struct Rig {
+    pub(super) app: Entity<QuillApp>,
+    pub(super) vcx: VisualTestContext,
     answers: std::sync::mpsc::Sender<OwnedEnvelope>,
     seq: AtomicU64,
     sink: Arc<dyn DiagnosticSink>,
@@ -49,7 +49,7 @@ impl Drop for Rig {
     }
 }
 
-fn user(id: i64, name: &str, username: &str) -> Value {
+pub(super) fn user(id: i64, name: &str, username: &str) -> Value {
     json!({"@type": "updateUser", "user": {"@type": "user", "id": id,
         "first_name": name, "last_name": "", "type": {"@type": "userTypeRegular"},
         "usernames": {"@type": "usernames", "active_usernames": [username],
@@ -57,24 +57,24 @@ fn user(id: i64, name: &str, username: &str) -> Value {
             "collectible_usernames": []}}})
 }
 
-fn member(id: i64) -> Value {
+pub(super) fn member(id: i64) -> Value {
     json!({"@type": "chatMember", "member_id": {"@type": "messageSenderUser", "user_id": id},
         "tag": "", "status": {"@type": "chatMemberStatusMember"}})
 }
 
-fn admin(id: i64) -> Value {
+pub(super) fn admin(id: i64) -> Value {
     json!({"@type": "chatMember", "member_id": {"@type": "messageSenderUser", "user_id": id},
         "tag": "", "status": {"@type": "chatMemberStatusAdministrator", "can_be_edited": true,
             "rights": {"@type": "chatAdministratorRights", "can_delete_messages": true}}})
 }
 
-fn admins() -> Value {
+pub(super) fn admins() -> Value {
     json!([{"@type": "chatAdministrator", "user_id": BOB, "custom_title": "",
         "is_owner": false, "can_be_edited": true}])
 }
 
 impl Rig {
-    fn new(cx: &mut TestAppContext, viewer: Viewer) -> Self {
+    pub(super) fn new(cx: &mut TestAppContext, viewer: Viewer) -> Self {
         cx.update(gpui_kit::init);
         cx.update(crate::ui::keybindings::bind_keys);
         let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
@@ -145,7 +145,7 @@ impl Rig {
         rig
     }
 
-    fn supergroup(&mut self, status: Value) {
+    pub(super) fn supergroup(&mut self, status: Value) {
         self.take(
             json!({"@type": "updateSupergroup", "supergroup": {"@type": "supergroup",
             "id": 16, "member_count": 324, "status": status}}),
@@ -153,7 +153,7 @@ impl Rig {
     }
 
     /// The viewer's own basic group, with Ada as a member.
-    fn basic_group(&mut self) {
+    pub(super) fn basic_group(&mut self) {
         self.take(
             json!({"@type": "updateBasicGroup", "basic_group": {"@type": "basicGroup",
             "id": 77, "member_count": 3, "is_active": true,
@@ -169,7 +169,7 @@ impl Rig {
     }
 
     /// `value` arrives from TDLib and the app's own pump takes it in.
-    fn take(&mut self, value: Value) {
+    pub(super) fn take(&mut self, value: Value) {
         let parsed =
             copy_and_parse(&value.to_string(), &self.seq, &self.sink).expect("a parsed answer");
         self.answers.send(parsed).expect("the app holds the bridge");
@@ -179,13 +179,13 @@ impl Rig {
         self.frame();
     }
 
-    fn frame(&mut self) {
+    pub(super) fn frame(&mut self) {
         self.vcx.run_until_parked();
         self.vcx.update(|window, cx| window.render_frame(cx));
         self.vcx.run_until_parked();
     }
 
-    fn sent(&mut self, kind: &str) -> Vec<Value> {
+    pub(super) fn sent(&mut self, kind: &str) -> Vec<Value> {
         self.app.read_with(&self.vcx, |app, _| {
             app.live
                 .as_ref()
@@ -199,13 +199,13 @@ impl Rig {
     }
 
     /// Answer the last `kind` request with `answer`.
-    fn answer(&mut self, kind: &str, mut answer: Value) {
+    pub(super) fn answer(&mut self, kind: &str, mut answer: Value) {
         let ask = self.sent(kind).pop().unwrap_or_else(|| panic!("no {kind}"));
         answer["@extra"] = ask["@extra"].clone();
         self.take(answer);
     }
 
-    fn click(&mut self, id: impl Into<gpui_kit::ElementId>) {
+    pub(super) fn click(&mut self, id: impl Into<gpui_kit::ElementId>) {
         let id = id.into();
         let at = self.vcx.update(|window, cx| {
             window.render_frame(cx);
@@ -215,7 +215,7 @@ impl Rig {
         self.frame();
     }
 
-    fn click_label(&mut self, label: &str) {
+    pub(super) fn click_label(&mut self, label: &str) {
         let at = self.vcx.update(|window, cx| {
             window.render_frame(cx);
             window.find_by_label(label).bounds().center()
@@ -224,14 +224,14 @@ impl Rig {
         self.frame();
     }
 
-    fn labelled(&mut self, label: &str) -> bool {
+    pub(super) fn labelled(&mut self, label: &str) -> bool {
         self.vcx.update(|window, cx| {
             window.render_frame(cx);
             !window.find_all_by_label(label).is_empty()
         })
     }
 
-    fn has(&mut self, id: impl Into<gpui_kit::ElementId>) -> bool {
+    pub(super) fn has(&mut self, id: impl Into<gpui_kit::ElementId>) -> bool {
         let id = id.into();
         self.vcx.update(|window, cx| {
             window.render_frame(cx);
@@ -240,12 +240,12 @@ impl Rig {
     }
 
     /// The box the window shows.
-    fn shown(&mut self) -> Option<&'static str> {
+    pub(super) fn shown(&mut self) -> Option<&'static str> {
         self.app
             .read_with(&self.vcx, |app, _| QuillShell::open_dialog_name(app))
     }
 
-    fn edit_group(&mut self, chat: ChatId) {
+    pub(super) fn edit_group(&mut self, chat: ChatId) {
         self.app.update_in(&mut self.vcx, |app, window, cx| {
             app.select_listed_chat(chat, window, cx);
             app.open_group_edit_box(chat, window, cx);
@@ -255,7 +255,7 @@ impl Rig {
     }
 
     /// "Edit group" > Members, with Ada (member) and Bob (administrator).
-    fn members(&mut self) {
+    pub(super) fn members(&mut self) {
         self.edit_group(GROUP);
         self.click("g1-open-members");
         self.answer(
@@ -265,19 +265,46 @@ impl Rig {
     }
 
     /// Ada's "more" button, then the item `item`.
-    fn member_menu(&mut self, item: &str) {
+    pub(super) fn member_menu(&mut self, item: &str) {
         self.members();
         self.click(gpui_kit::SharedString::from("g1-member-more-5"));
         self.click_label(item);
     }
 
+    /// Answer the administrators request, whichever method asked.
+    pub(super) fn answer_admins(&mut self, others: &[i64]) {
+        let by_members = self
+            .sent("getSupergroupMembers")
+            .pop()
+            .is_some_and(|ask| ask["filter"]["@type"] == "supergroupMembersFilterAdministrators");
+        if by_members {
+            let members: Vec<Value> = others.iter().map(|id| admin(*id)).collect();
+            self.answer(
+                "getSupergroupMembers",
+                json!({"@type": "chatMembers", "total_count": members.len(), "members": members}),
+            );
+        } else {
+            let list: Vec<Value> = others
+                .iter()
+                .map(|id| {
+                    json!({"@type": "chatAdministrator", "user_id": id,
+                        "custom_title": "", "is_owner": false, "can_be_edited": true})
+                })
+                .collect();
+            self.answer(
+                "getChatAdministrators",
+                json!({"@type": "chatAdministrators", "administrators": list}),
+            );
+        }
+    }
+
     /// Wait out the typing pause on the test clock.
-    fn pause(&mut self) {
+    pub(super) fn pause(&mut self) {
         self.vcx.executor().advance_clock(Duration::from_secs(1));
         self.frame();
     }
 
-    fn type_into(&mut self, field: &'static str, text: &str) {
+    pub(super) fn type_into(&mut self, field: &'static str, text: &str) {
         self.click(field);
         self.vcx.simulate_input(text);
         self.frame();
