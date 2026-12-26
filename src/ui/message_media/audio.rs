@@ -550,7 +550,8 @@ pub(in crate::ui) fn voice_note_row(
                                     cx,
                                 );
                             });
-                        })),
+                        }))
+                        .into_any_element(),
                 })
                 .child(
                     div()
@@ -734,7 +735,7 @@ pub(in crate::ui) fn audio_row(
             let (bg, fg) = disc_colors(outgoing, cx);
             row_disc(row_key, upload, bg, fg, cx)
         }
-        None => play_disc,
+        None => play_disc.into_any_element(),
     };
     // `msgFileMinWidth` to `msgMaxWidth`; the title widens the row between.
     let (min_width, max_width) = crate::ui::history::bubble_width::file_row_bounds(room);

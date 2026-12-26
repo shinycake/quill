@@ -180,7 +180,7 @@ impl<S: JsonSender> ConnectDriver<S> {
                     chat_id: edit.chat_id,
                     message_id: edit.message_id,
                     kind,
-                    path,
+                    path: path.into(),
                     file: None,
                     stage: Default::default(),
                 },

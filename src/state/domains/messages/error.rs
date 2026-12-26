@@ -208,6 +208,7 @@ impl Session {
             // Said here only when no edit bar waits for the answer: the one
             // that does says it in its own window. An edit that changed nothing has what it asked for.
             Some(RequestPurpose::EditMessage) => {
+                self.forget_edit_upload(pending);
                 if err.server_type.as_deref() == Some(MESSAGE_NOT_MODIFIED) {
                     if let Some(p) = pending {
                         self.acks.count_as_done(p.id);

@@ -72,8 +72,10 @@ pub(in crate::ui) fn album_tile(
                 downloading,
                 size,
                 corners,
+                upload.is_some(),
                 cx,
             ))
+            .children(upload.map(|upload| upload_layer(row_id, upload, Some(size.1), cx)))
             .into_any_element()
     } else {
         let media = plain_tile(
@@ -99,6 +101,7 @@ pub(in crate::ui) fn album_tile(
                         downloading,
                         size,
                         corners,
+                        upload.is_some(),
                         cx,
                     )
                 });

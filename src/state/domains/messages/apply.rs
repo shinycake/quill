@@ -1,6 +1,6 @@
 //! Applies TDLib updates and answers for history, sending, editing, reactions, polls, translation and message menus.
 use crate::state::*;
-use crate::telegram::envelope::MessagesPayload;
+use crate::telegram::envelope::{MessageContent, MessagesPayload};
 
 impl Session {
     /// Keep the temporary message TDLib made for send `request`, so the
@@ -30,6 +30,20 @@ impl Session {
             self.messages.send_permission_error.push(notice.into());
         } else if let Some(notice) = error.flood_notice() {
             self.messages.flood_notice.push(notice);
+        }
+    }
+
+    /// TDLib answered the media edit `pending`: its upload is over.
+    pub(crate) fn forget_edit_upload(&mut self, pending: Option<&PendingRequest>) {
+        if let Some(file) = pending.and_then(|p| self.media.edit_uploads.file_of(p.id)) {
+            self.media.files.forget_upload(file.0);
+        }
+    }
+
+    /// The send that uploaded `content`'s files is over.
+    fn forget_uploads(&mut self, content: &MessageContent) {
+        for file in crate::upload_view::upload_file_ids(content) {
+            self.media.files.forget_upload(file.0);
         }
     }
 
@@ -322,6 +336,11 @@ impl Session {
                     .renamed((chat_id.0, old_message_id.0), (chat_id.0, message.id.0));
                 let row = history_message(message, false);
                 self.keep_sent_picture(chat_id, old_message_id, &row);
+                if let Some(pending) = self.loaded_message(chat_id, old_message_id) {
+                    let content = pending.content.clone();
+                    self.forget_uploads(&content);
+                }
+                self.forget_uploads(&row.content);
                 self.index_poll(&row);
                 let history = self.history_entry(chat_id);
                 history.replace_id(old_message_id, row.clone());
@@ -351,6 +370,7 @@ impl Session {
                 error,
             } => {
                 self.note_send_error(&error);
+                self.forget_uploads(&message.content);
                 if message.scheduling_state.is_some() {
                     self.settle_scheduled_send(message, old_message_id, true);
                     return;
@@ -656,6 +676,7 @@ impl Session {
                     self.accept_reacted_message(p.id, Some(&message));
                     return;
                 }
+                self.forget_edit_upload(pending);
                 // M1 fix-up: editing a scheduled send returns the edited
                 // `message` with `scheduling_state` set — refresh the
                 // scheduled-list entry instead of inserting a phantom row

@@ -587,7 +587,7 @@ impl<S: JsonSender> ConnectDriver<S> {
                     .map(|m| &m.content)
             });
         if !self.session.upload_cancellable(chat_id, message_id)
-            || content.is_none_or(|c| crate::message_menu::media_target(c).is_none())
+            || content.is_none_or(|c| !crate::upload_view::can_cancel_send(c))
         {
             return Err(ConnectSendError::InvalidRequest);
         }

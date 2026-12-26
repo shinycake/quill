@@ -62,3 +62,39 @@ fn a_file_that_is_no_video_gets_no_picture() {
     assert_eq!(write_video_thumbnail(&junk, 0), None);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_read_that_misses_its_deadline_is_dropped_and_its_result_discarded() {
+    let (release, blocked) = std::sync::mpsc::channel::<()>();
+    let (discarded, late) = std::sync::mpsc::channel();
+    let answer = within(
+        Duration::ZERO,
+        move || blocked.recv().is_ok(),
+        move |result| {
+            let _ = discarded.send(result);
+        },
+    );
+    assert_eq!(answer, None);
+    // The read ends after all: its result goes to `discard`, not to anyone.
+    release.send(()).expect("the reader waits");
+    assert_eq!(late.recv(), Ok(true));
+}
+
+/// A named pipe nobody writes to reads like a stalled disk: without the
+/// deadline, opening it never returns.
+#[cfg(unix)]
+#[test]
+fn a_video_that_cannot_be_read_goes_without_a_picture() {
+    let dir = crate::scratch::temp_work_dir("quill-thumbnail-stalled");
+    std::fs::create_dir_all(&dir).expect("scratch dir");
+    let pipe = dir.join("stalled.mp4");
+    let made = std::process::Command::new("mkfifo")
+        .arg(&pipe)
+        .status()
+        .is_ok_and(|status| status.success());
+    if !made {
+        return;
+    }
+    assert_eq!(write_video_thumbnail_within(&pipe, 0, Duration::ZERO), None);
+    let _ = std::fs::remove_dir_all(dir);
+}

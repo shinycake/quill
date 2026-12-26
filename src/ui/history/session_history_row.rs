@@ -268,17 +268,21 @@ pub(in crate::ui) fn session_history_row(
     // The send (or media edit) still going out for this message.
     let upload = upload_ui(message, session);
     let extra_media = match content {
-        content if quill::media_spoiler::has_media_spoiler(content) => Some(spoiler_cover(
-            message.id.0 as u64,
-            message.chat_id,
-            message.id,
-            content,
-            files,
-            downloading,
-            (frame_w, frame_h),
-            corners,
-            cx,
-        )),
+        content if quill::media_spoiler::has_media_spoiler(content) => {
+            let cover = spoiler_cover(
+                message.id.0 as u64,
+                message.chat_id,
+                message.id,
+                content,
+                files,
+                downloading,
+                (frame_w, frame_h),
+                corners,
+                upload.is_some(),
+                cx,
+            );
+            Some(with_upload(message.id.0 as u64, cover, upload, cx))
+        }
         MessageContent::Photo(photo) => {
             Some(photo_attachment(
                 message.id.0 as u64,
@@ -714,6 +718,7 @@ pub(in crate::ui) fn session_history_row(
                     downloading,
                     (frame_w, frame_h),
                     corners,
+                    upload.is_some(),
                     cx,
                 )
             });

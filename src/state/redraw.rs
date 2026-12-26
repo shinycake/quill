@@ -73,7 +73,7 @@ impl Session {
             upload_files: messages
                 .iter()
                 .filter_map(|id| history?.get(&id.0))
-                .filter_map(pending_upload)
+                .flat_map(pending_uploads)
                 .collect(),
         });
     }
@@ -83,11 +83,12 @@ impl Session {
     }
 }
 
-/// The file `message` still has to upload.
-fn pending_upload(message: &super::HistoryMessage) -> Option<i32> {
+/// The files `message` still has to upload.
+fn pending_uploads(message: &super::HistoryMessage) -> impl Iterator<Item = i32> {
     message
         .pending()
-        .then(|| crate::upload_view::upload_file_id(&message.content))
+        .then(|| crate::upload_view::upload_file_ids(&message.content))
+        .into_iter()
         .flatten()
         .map(|file| file.0)
 }
@@ -102,8 +103,20 @@ fn upload_drawn(session: &Session, id: i32) -> bool {
         .rows_on_screen
         .as_ref()
         .is_none_or(|rows| rows.upload_files.contains(&id));
+    // A media edit's file is drawn on its own message, wherever that is.
+    let edit_drawn = session
+        .media
+        .edit_uploads
+        .message_uploading(id)
+        .is_some_and(|(chat, message)| {
+            shows_chat(session, chat)
+                && (session.row_on_screen(|rows| rows.messages.contains(&message))
+                    || session
+                        .views_shown()
+                        .any(|view| view.window.is_some() && view.draws_chat(chat)))
+        });
     in_main
-        || session.media.edit_uploads.uploads(id)
+        || edit_drawn
         || session
             .views_shown()
             .filter(|view| view.window.is_some())
@@ -115,7 +128,7 @@ fn upload_drawn(session: &Session, id: i32) -> bool {
                     .values()
                     .rev()
                     .take(UPLOAD_ROWS)
-                    .any(|message| pending_upload(message) == Some(id))
+                    .any(|message| pending_uploads(message).any(|file| file == id))
             })
 }
 

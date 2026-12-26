@@ -97,6 +97,12 @@ impl FileMap {
         self.seen_uploading.contains(&file)
     }
 
+    /// The send of `file` ended, confirmed or failed: sending it again
+    /// uploads nothing and shows no ring.
+    pub(crate) fn forget_upload(&mut self, file: i32) {
+        self.seen_uploading.remove(&file);
+    }
+
     /// The file, marking it used.
     pub fn get(&self, id: &i32) -> Option<&ParsedFile> {
         let entry = self.entries.get(id)?;
