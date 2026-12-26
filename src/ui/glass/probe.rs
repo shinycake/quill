@@ -1,13 +1,17 @@
 //! The system's Reduce Transparency and Increase Contrast, read after the
-//! first window is up, as `reduce_motion_probe` reads Reduce Motion. The
-//! helper programs (`defaults`, `gsettings`) can hang on a wedged settings
+//! first window is up, as `reduce_motion_probe` reads Reduce Motion, and
+//! again each time a Quill window becomes active: the person may be coming
+//! back from the system's settings. Each read takes a number, and an answer
+//! older than the one in force is dropped. The helper programs (`defaults`, `gsettings`) can hang on a wedged settings
 //! daemon, so the question runs on the background executor with a time
 //! limit; until it answers, glass counts the system as asking for no
 //! reduction. `QUILL_REDUCE_TRANSPARENCY=1` and `QUILL_INCREASE_CONTRAST=1`
 //! override it for tests and demos.
 #![deny(clippy::indexing_slicing)]
 
+use gpui_kit::component::Root;
 use gpui_kit::*;
+use std::sync::Arc;
 
 /// What the system asks of glass.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -16,21 +20,79 @@ pub(crate) struct SystemGlass {
     pub(crate) increase_contrast: bool,
 }
 
-/// Start the probe; its answer goes through the funnel (`super::set_system`).
+type Read = Arc<dyn Fn() -> SystemGlass + Send + Sync>;
+
+/// The reads under way and the newest answer in force.
+struct Probe {
+    read: Read,
+    /// The number of the latest read asked for.
+    asked: u64,
+    /// The number of the read whose answer is in force.
+    answered: u64,
+}
+
+impl Global for Probe {}
+
+/// Start the probe; its answers go through the funnel (`super::set_system`).
+/// Call it before the first window opens.
 pub(crate) fn start(cx: &mut App) {
-    let overridden = env_override();
+    start_with(env_override(), Arc::new(read_system), cx);
+}
+
+fn start_with(overridden: SystemGlass, read: Read, cx: &mut App) {
+    // An override stands in for the system: it is never read.
     if overridden != SystemGlass::default() {
         super::set_system(overridden, cx);
         return;
     }
-    cx.spawn(async move |cx| {
-        let answer = cx
-            .background_executor()
-            .spawn(async { read_system() })
-            .await;
-        cx.update(|cx| super::set_system(answer, cx));
+    cx.set_global(Probe {
+        read,
+        asked: 0,
+        answered: 0,
+    });
+    // Every Quill window has a `Root`.
+    cx.observe_new(|_: &mut Root, window, cx| {
+        let Some(window) = window else {
+            return;
+        };
+        cx.observe_window_activation(window, |_, window, cx| {
+            if window.is_window_active() {
+                ask(cx);
+            }
+        })
+        .detach();
     })
     .detach();
+    ask(cx);
+}
+
+/// Read the system off the interface thread.
+fn ask(cx: &mut App) {
+    let Some((ticket, read)) = next_read(cx) else {
+        return;
+    };
+    cx.spawn(async move |cx| {
+        let answer = cx.background_executor().spawn(async move { read() }).await;
+        cx.update(|cx| answered(ticket, answer, cx));
+    })
+    .detach();
+}
+
+fn next_read(cx: &mut App) -> Option<(u64, Read)> {
+    if !cx.has_global::<Probe>() {
+        return None;
+    }
+    let probe = cx.global_mut::<Probe>();
+    probe.asked += 1;
+    Some((probe.asked, probe.read.clone()))
+}
+
+fn answered(ticket: u64, answer: SystemGlass, cx: &mut App) {
+    if !cx.has_global::<Probe>() || ticket <= cx.global::<Probe>().answered {
+        return;
+    }
+    cx.global_mut::<Probe>().answered = ticket;
+    super::set_system(answer, cx);
 }
 
 fn env_flag(name: &str) -> bool {
@@ -106,3 +168,7 @@ fn read_system() -> SystemGlass {
         SystemGlass::default()
     }
 }
+
+#[cfg(test)]
+#[path = "probe_tests.rs"]
+mod tests;

@@ -22,8 +22,8 @@ llvmpipe, WARP) with the look forced, and real hardware there is unchecked.
   | Reading | Look | Caption under the switch |
   | --- | --- | --- |
   | Switch off | `Solid(Off)` | what glass does |
-  | Reduce Transparency (macOS), transparency effects off (Windows) | `Solid(ReduceTransparency)` | Paused while Reduce Transparency is on / while transparency effects are off |
-  | High contrast theme in Quill, Increase Contrast (macOS), a high-contrast theme (Windows, GNOME) | `Solid(HighContrast)` | Paused in high contrast |
+  | Reduce Transparency (macOS), transparency effects off (Windows) | `Solid(ReduceTransparency)` | Paused because … is off in Windows Settings / on in macOS System Settings |
+  | High contrast theme in Quill, Increase Contrast (macOS), a high-contrast theme (Windows, GNOME) | `Solid(HighContrast)` | Names the system's setting; "Paused in high contrast" when Quill's own theme is on |
   | Battery saver or a hot system (`quill::battery_saving::forcing`) | `Solid(SavingPower)` | Paused to save power |
   | A software graphics adapter (`Window::gpu_specs().is_software_emulated`) | `Solid(Unsupported)` | Not available on this graphics driver |
   | Reduce Motion | `Glass(Still)` | what glass does |
@@ -44,6 +44,22 @@ llvmpipe, WARP) with the look forced, and real hardware there is unchecked.
   also skips the software adapter row so CI can draw glass on lavapipe and
   WARP. `QUILL_REDUCE_TRANSPARENCY` and `QUILL_INCREASE_CONTRAST` stand in
   for the system settings in demos.
+
+## Reading the system
+
+`ui/glass/probe.rs` reads the system's two settings off the interface
+thread: once at start, and again each time a Quill window becomes active,
+since the person may be coming back from the system's settings (issue
+#1748). There is no polling and no timer. Each read takes a number, and an
+answer older than the one in force is dropped. An unchanged answer redraws
+nothing. With `QUILL_REDUCE_TRANSPARENCY` or `QUILL_INCREASE_CONTRAST` set,
+the system is never read.
+
+A pause the system causes names whose setting it is. For Windows'
+transparency effects the row also links to Settings › Personalization ›
+Colors (`ms-settings:personalization-colors`, from Microsoft's "Launch
+Windows Settings"). macOS gets no link: Apple documents no URL for the
+Accessibility display pane.
 
 ## The surfaces
 
