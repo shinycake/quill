@@ -45,6 +45,8 @@ pub struct FileMap {
     /// server's thumbnail is a new file that still has to download, and the
     /// bubble keeps drawing this one until it has.
     sent_pictures: Vec<(i32, String)>,
+    /// Files this session saw going up.
+    seen_uploading: std::collections::HashSet<i32>,
 }
 
 /// Sent pictures kept; older ones have their server thumbnail by now.
@@ -68,6 +70,7 @@ impl FileMap {
             quiet_updates: self.quiet_updates,
             retry_at: self.retry_at,
             sent_pictures: self.sent_pictures.clone(),
+            seen_uploading: self.seen_uploading.clone(),
         }
     }
 
@@ -86,6 +89,12 @@ impl FileMap {
             .iter()
             .find(|(id, _)| *id == file)
             .map(|(_, path)| path.as_str())
+    }
+
+    /// Whether `file` went up from here, as against being on the server
+    /// already (sent again, or sent by id).
+    pub fn was_uploading(&self, file: i32) -> bool {
+        self.seen_uploading.contains(&file)
     }
 
     /// The file, marking it used.
@@ -121,6 +130,9 @@ impl FileMap {
     pub fn insert(&mut self, file: ParsedFile) {
         self.clock = self.clock.wrapping_add(1);
         let id = file.id.0;
+        if file.local.is_uploading() {
+            self.seen_uploading.insert(id);
+        }
         let before = self.entries.get(&id).map(|entry| &entry.file);
         if before.and_then(ParsedFile::usable_path) != file.usable_path() {
             self.paths_revision = self.paths_revision.wrapping_add(1);
@@ -149,6 +161,7 @@ impl FileMap {
 
     pub fn clear(&mut self) {
         self.sent_pictures.clear();
+        self.seen_uploading.clear();
         self.entries.clear();
     }
 

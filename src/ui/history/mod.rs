@@ -648,6 +648,7 @@ mod community_rows;
 mod fast_share;
 mod file_album;
 mod file_album_demo;
+pub(in crate::ui) mod upload_demo;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 mod upload_tests;

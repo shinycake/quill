@@ -220,6 +220,7 @@ pub fn redraw_need(session: &Session, envelope: &Envelope) -> RedrawNeed {
             ..
         }) => interaction_need(session, *chat_id, *message_id),
         P::Media(MediaPayload::UpdateFile(file)) => file_need(session, file),
+        P::Media(MediaPayload::UpdateFileGenerationStart { .. }) => RedrawNeed::Nothing,
         P::Media(MediaPayload::UpdateFileDownload { file_id, .. }) => {
             if session.media.downloads.is_user(*file_id) {
                 RedrawNeed::Now

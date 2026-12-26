@@ -10,6 +10,16 @@ use crate::ui::status_note::StatusNote;
 use quill::lang::{keys, tr};
 use quill::upload_view::{UploadView, file_upload_view, upload_view};
 
+impl UploadUi {
+    /// Whether the upload can still be stopped (or, failed, acted on).
+    fn can_cancel(self) -> bool {
+        !matches!(
+            (self.view, self.target),
+            (UploadView::Processing { .. }, UploadTarget::Edit(..))
+        )
+    }
+}
+
 /// What a press on an upload's disc acts on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::ui) enum UploadTarget {
@@ -39,9 +49,12 @@ pub(in crate::ui) fn upload_ui(
         .edit_uploads
         .of(chat_id, message_id, &session.requests)
     {
-        let view = edit.file.map_or(UploadView::Queued { total: 0 }, |file| {
-            file_upload_view(file, &session.media.files)
-        });
+        let view = match edit.file {
+            None => UploadView::Queued { total: 0 },
+            // On the server already: only the edit itself is out.
+            Some(file) => file_upload_view(file, &session.media.files)
+                .unwrap_or(UploadView::Processing { total: 0 }),
+        };
         return Some(UploadUi {
             view,
             target: UploadTarget::Edit(chat_id, message_id),
@@ -74,31 +87,28 @@ pub(in crate::ui) fn upload_status(view: UploadView) -> String {
 }
 
 /// The icon, ring and name of the disc: cancel while it goes, retry once it
-/// failed, and a cross that removes a message that cannot be retried.
-fn upload_disc_face(view: UploadView) -> (gpui_kit::assets::IconName, bool, &'static str) {
-    match view {
-        UploadView::Failed { can_retry: true } => (
-            gpui_kit::assets::IconName::RotateCcw,
-            false,
-            tr(keys::Q_CHAT_RETRY),
-        ),
-        UploadView::Failed { can_retry: false } => (
-            gpui_kit::assets::IconName::X,
-            false,
-            tr(keys::Q_CHAT_CANCEL_UPLOAD),
-        ),
-        _ => (
-            gpui_kit::assets::IconName::X,
-            true,
-            tr(keys::Q_CHAT_CANCEL_UPLOAD),
-        ),
+/// failed, and a cross that removes a message that cannot be retried. An
+/// edit whose file is up may already be on its way, so it has no cross.
+fn upload_disc_face(upload: UploadUi) -> (Option<gpui_kit::assets::IconName>, bool, &'static str) {
+    use gpui_kit::assets::IconName;
+    if !upload.can_cancel() {
+        return (None, true, tr(keys::Q_CHAT_UPLOADING));
+    }
+    match upload.view {
+        UploadView::Failed { can_retry: true } => {
+            (Some(IconName::RotateCcw), false, tr(keys::Q_CHAT_RETRY))
+        }
+        UploadView::Failed { can_retry: false } => {
+            (Some(IconName::X), false, tr(keys::Q_CHAT_CANCEL_UPLOAD))
+        }
+        _ => (Some(IconName::X), true, tr(keys::Q_CHAT_CANCEL_UPLOAD)),
     }
 }
 
 /// The 48 px disc over a picture.
 fn picture_disc(key: u64, upload: UploadUi, cx: &mut Context<QuillApp>) -> Stateful<Div> {
-    let (icon, ring, label) = upload_disc_face(upload.view);
-    let glyph = Icon::new(icon).size(px(16.)).text_color(gpui_kit::white());
+    let (icon, ring, label) = upload_disc_face(upload);
+    let glyph = icon.map(|icon| Icon::new(icon).size(px(16.)).text_color(gpui_kit::white()));
     div()
         .id(("upload-disc", key))
         .debug_selector(move || format!("upload-disc-{key}"))
@@ -132,7 +142,7 @@ fn picture_disc(key: u64, upload: UploadUi, cx: &mut Context<QuillApp>) -> State
                             .accessibility_label(tr(keys::Q_CHAT_UPLOADING)),
                     )
                 })
-                .child(glyph),
+                .children(glyph),
         )
         .on_click(cx.listener(move |this, _, _, cx| {
             cx.stop_propagation();
@@ -208,7 +218,7 @@ pub(in crate::ui) fn row_disc(
     disc_fg: Hsla,
     cx: &mut Context<QuillApp>,
 ) -> Stateful<Div> {
-    let (icon, ring, label) = upload_disc_face(upload.view);
+    let (icon, ring, label) = upload_disc_face(upload);
     div()
         .id(("upload-row-disc", key))
         .debug_selector(move || format!("upload-disc-{key}"))
@@ -237,7 +247,7 @@ pub(in crate::ui) fn row_disc(
                 ),
             )
         })
-        .child(Icon::new(icon).size(px(20.)).text_color(disc_fg))
+        .children(icon.map(|icon| Icon::new(icon).size(px(20.)).text_color(disc_fg)))
         .on_click(cx.listener(move |this, _, _, cx| {
             cx.stop_propagation();
             this.press_upload(upload, cx);
@@ -249,6 +259,9 @@ impl QuillApp {
     /// cannot be retried, else ask before cancelling (tdesktop
     /// `cancelUploadLayer`).
     pub(in crate::ui) fn press_upload(&mut self, upload: UploadUi, cx: &mut Context<Self>) {
+        if !upload.can_cancel() {
+            return;
+        }
         match (upload.view, upload.target) {
             (UploadView::Failed { can_retry: true }, UploadTarget::Send(chat_id, message_id)) => {
                 self.retry_failed_message(chat_id, message_id, cx);
@@ -301,9 +314,8 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        let markup = self.composer_markup(cx);
-        // The edit bar that waits for the cancelled save waits for this
-        // request instead, and closes when TDLib answers it.
+        // The edit bar waiting for the save that is being cancelled goes
+        // back to editing, with what was picked still there.
         let waiting = self.chat_ui.edit_sending().filter(|_| {
             self.chat_ui
                 .pending_edit()
@@ -316,11 +328,10 @@ impl QuillApp {
             return;
         };
         let note = match live.driver.cancel_media_edit(chat_id, message_id) {
-            Ok(request) => {
+            Ok(_) => {
                 if let Some(old) = waiting {
                     live.driver.session.acks.forget(old);
-                    live.driver.session.acks.expect(request);
-                    self.chat_ui.mark_edit_sending(request, markup);
+                    self.chat_ui.back_to_editing();
                 }
                 StatusNote::silent(tr(keys::Q_CHAT_UPLOAD_CANCELED))
             }

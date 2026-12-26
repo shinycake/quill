@@ -827,7 +827,8 @@ impl QuillApp {
                 .then(|| upload_file_id(&message.content))
                 .flatten()
                 .zip(self.session())
-                .map(|(file, session)| upload_status(file_upload_view(file, &session.media.files)));
+                .and_then(|(file, session)| file_upload_view(file, &session.media.files))
+                .map(upload_status);
             // M1: scheduled sends are the user's own — editing routes
             // through the same composer edit flow with `scheduled: true`
             // so `edit_snapshot` validates against the scheduled list.

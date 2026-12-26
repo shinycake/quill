@@ -171,14 +171,18 @@ impl<S: JsonSender> ConnectDriver<S> {
             self.session
                 .request(RequestPurpose::EditMessage, Some(edit.chat_id))
         };
-        if let Some(path) = replacement.and_then(|rep| rep.send_path_str()) {
+        if let Some((path, kind)) =
+            replacement.and_then(|rep| Some((rep.send_path_str()?, rep.kind)))
+        {
             self.session.media.edit_uploads.start(
                 crate::state::EditUpload {
                     request: extra,
                     chat_id: edit.chat_id,
                     message_id: edit.message_id,
+                    kind,
                     path,
                     file: None,
+                    stage: Default::default(),
                 },
                 &self.session.requests,
             );

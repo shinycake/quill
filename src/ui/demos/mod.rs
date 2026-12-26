@@ -46,7 +46,6 @@ mod stories;
 mod story_repost;
 mod tdlib_1_8_71;
 mod topic_states;
-pub(in crate::ui) mod uploads;
 pub(in crate::ui) mod video_avatar;
 pub(in crate::ui) mod video_fixtures;
 mod video_userpics;

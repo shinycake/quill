@@ -22,15 +22,32 @@ const NOTE_SIDE: u32 = 240;
 /// A JPEG of the frame at `at_secs` (the video's cover time), at most
 /// [`THUMBNAIL_SIDE`] a side. `None` when the file cannot be decoded.
 pub fn write_video_thumbnail(src: &Path, at_secs: i32) -> Option<VideoNoteThumbnail> {
-    write(src, at_secs, THUMBNAIL_SIDE)
+    write(|dest| {
+        decode_frame(src, at_secs, THUMBNAIL_SIDE, dest).or_else(|| {
+            let _ = std::fs::remove_file(dest);
+            ffmpeg_frame(src, at_secs, THUMBNAIL_SIDE, dest)
+        })
+    })
 }
 
-/// [`write_video_thumbnail`] for a round video.
+/// The first frame of a round video, 240 square as it has always gone out
+/// (`ffmpeg` scales a smaller clip up; the decoder, for a machine without
+/// it, does not).
 pub fn write_video_note_thumbnail(src: &Path) -> Option<VideoNoteThumbnail> {
-    write(src, 0, NOTE_SIDE)
+    let side = NOTE_SIDE as i32;
+    write(|dest| {
+        ffmpeg_frame(src, 0, NOTE_SIDE, dest)
+            .map(|_| (side, side))
+            .or_else(|| {
+                let _ = std::fs::remove_file(dest);
+                decode_frame(src, 0, NOTE_SIDE, dest)
+            })
+    })
 }
 
-fn write(src: &Path, at_secs: i32, side: u32) -> Option<VideoNoteThumbnail> {
+/// Run `make` on a fresh file in the thumbnail folder; it answers with the
+/// picture's size.
+fn write(make: impl FnOnce(&Path) -> Option<(i32, i32)>) -> Option<VideoNoteThumbnail> {
     // Same shared `{temp}/quill-media-cache` tree the viewer-cache sweep
     // test deletes. Hold the lock for the whole write so a parallel sweep
     // cannot remove the directory mid-write or recreate it under the
@@ -40,11 +57,7 @@ fn write(src: &Path, at_secs: i32, side: u32) -> Option<VideoNoteThumbnail> {
     let dir = crate::local_path::media_cache_base().join("video-note-thumbs");
     crate::local_path::secure_create_dir(&dir).ok()?;
     let dest: PathBuf = dir.join(format!("{}.jpg", crate::scratch::unique_stamp()));
-    let made = decode_frame(src, at_secs, side, &dest).or_else(|| {
-        let _ = std::fs::remove_file(&dest);
-        ffmpeg_frame(src, at_secs, side, &dest)
-    });
-    let Some((width, height)) = made else {
+    let Some((width, height)) = make(&dest) else {
         let _ = std::fs::remove_file(&dest);
         return None;
     };

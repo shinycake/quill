@@ -1,6 +1,7 @@
 //! TDLib request builders, one domain per module.
 //! Pure code-motion split of the former `requests.rs`; all public paths unchanged.
 
+mod abort_edit;
 mod auth;
 mod backgrounds;
 mod boosts_usernames;
@@ -21,7 +22,6 @@ mod group_admin;
 mod group_calls;
 mod groups;
 mod invite_admin;
-mod keep_media;
 mod language;
 mod link_info;
 mod live_stories;
@@ -96,6 +96,7 @@ mod users;
 mod web_apps;
 mod widgets;
 
+pub use abort_edit::*;
 pub use auth::*;
 pub use backgrounds::*;
 pub use boosts_usernames::*;
@@ -116,7 +117,6 @@ pub use group_admin::*;
 pub use group_calls::*;
 pub use groups::*;
 pub use invite_admin::*;
-pub use keep_media::*;
 pub use language::*;
 pub use link_info::*;
 pub use live_stories::*;

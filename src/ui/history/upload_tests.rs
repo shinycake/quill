@@ -4,7 +4,7 @@
 //! item, and a neutral placeholder where there is no picture.
 
 use crate::ui::app::QuillApp;
-use crate::ui::demos::uploads::{
+use crate::ui::history::upload_demo::{
     UPLOAD_SIZE, pending_document, pending_video, pending_voice, upload_progress_update,
     uploading_file, video_content,
 };

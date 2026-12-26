@@ -4,7 +4,9 @@
 //! stays when the server's message takes over.
 use super::super::*;
 use super::*;
-use crate::composer::{AttachmentKind, ComposerAttachment, ComposerSnapshot, PreparedMedia};
+use crate::composer::{
+    AttachmentKind, ComposerAttachment, ComposerSnapshot, EditMediaKind, PreparedMedia,
+};
 use crate::diagnostics::{DiagnosticSink, MemorySink};
 use crate::ids::{ChatId, FileId, MessageId};
 use crate::platform::MemorySecretStore;
@@ -231,7 +233,7 @@ fn cancelling_a_send_deletes_the_message() {
 }
 
 #[test]
-fn cancelling_a_media_edit_puts_the_media_back_by_file_id() {
+fn cancelling_a_media_edit_sends_tdlib_nothing_it_could_send_on() {
     let mut rig = Rig::new();
     rig.take(json!({"@type": "updateNewMessage", "message": video_message(5, None, false)}));
     let held = rig.driver.session.request_for_message(
@@ -245,8 +247,10 @@ fn cancelling_a_media_edit_puts_the_media_back_by_file_id() {
             request: held,
             chat_id: ChatId(CHAT),
             message_id: MessageId(5),
+            kind: EditMediaKind::Video,
             path: "/x/clip.mp4".into(),
             file: None,
+            stage: Default::default(),
         },
         &session.requests,
     );
@@ -264,11 +268,104 @@ fn cancelling_a_media_edit_puts_the_media_back_by_file_id() {
         .expect("cancels");
     let request = rig.last();
     assert_eq!(request["@type"], "editMessageMedia");
-    let video = &request["input_message_content"]["video"]["video"];
-    assert_eq!(video["@type"], "inputFileId");
-    assert_eq!(video["id"], 41);
-    // The cancelled request is gone, so TDLib's "canceled" is not reported.
-    assert!(rig.driver.session.requests.get(held).is_none());
+    // A file TDLib has to ask Quill for: nothing of the message is in it.
+    let content = &request["input_message_content"];
+    let file = &content["video"]["video"];
+    assert_eq!(file["@type"], "inputFileGenerated");
+    assert_eq!(content["video"]["cover"], Value::Null);
+    assert_eq!(content["caption"]["text"], "");
+    let conversion = file["conversion"]
+        .as_str()
+        .expect("a conversion")
+        .to_string();
+    // TDLib asks for it, and Quill refuses, so it is never uploaded.
+    rig.take(
+        json!({"@type": "updateFileGenerationStart", "generation_id": "77",
+        "original_path": "", "destination_path": "/x/out", "conversion": conversion}),
+    );
+    let refusal = rig.last();
+    assert_eq!(refusal["@type"], "finishFileGeneration");
+    assert_eq!(refusal["generation_id"], "77");
+    assert_eq!(refusal["error"]["message"], "QUILL_UPLOAD_CANCELED");
+    // TDLib's answers to both edits are what was asked: nothing is reported.
+    let extra = request["@extra"].clone();
+    rig.take(
+        json!({"@type": "error", "@extra": held.as_extra(), "code": 400,
+        "message": "Canceled by new edit message request"}),
+    );
+    rig.take(json!({"@type": "error", "@extra": extra, "code": 400,
+        "message": "QUILL_UPLOAD_CANCELED"}));
+    assert!(rig.driver.session.messages.save_failed_note.is_empty());
+}
+
+#[test]
+fn an_edit_whose_file_is_up_can_no_longer_be_cancelled() {
+    let mut rig = Rig::new();
+    rig.take(json!({"@type": "updateNewMessage", "message": video_message(5, None, false)}));
+    let held = rig.driver.session.request_for_message(
+        crate::state::RequestPurpose::EditMessage,
+        ChatId(CHAT),
+        MessageId(5),
+    );
+    let session = &mut rig.driver.session;
+    session.media.edit_uploads.start(
+        EditUpload {
+            request: held,
+            chat_id: ChatId(CHAT),
+            message_id: MessageId(5),
+            kind: EditMediaKind::Video,
+            path: "/x/clip.mp4".into(),
+            file: None,
+            stage: Default::default(),
+        },
+        &session.requests,
+    );
+    rig.take(update_file(SIZE));
+    let sent = rig.recorder.snapshot().len();
+    assert!(
+        rig.driver
+            .cancel_media_edit(ChatId(CHAT), MessageId(5))
+            .is_err()
+    );
+    assert_eq!(rig.recorder.snapshot().len(), sent);
+}
+
+#[test]
+fn a_file_the_server_already_had_shows_no_ring() {
+    let mut rig = Rig::new();
+    let mut message = video_message(5, None, true);
+    // Sent again by id: on the server from the start, never uploading.
+    let file = &mut message["content"]["video"]["video"];
+    file["remote"]["is_uploading_active"] = json!(false);
+    file["remote"]["is_uploading_completed"] = json!(true);
+    file["remote"]["unique_id"] = json!("abc");
+    rig.take(json!({"@type": "updateNewMessage", "message": message}));
+    let session = &rig.driver.session;
+    let row = session
+        .loaded_message(ChatId(CHAT), MessageId(5))
+        .expect("the row");
+    assert_eq!(upload_view(row, &session.media.files), None);
+    // One that went up from here keeps its full ring until the server
+    // answers.
+    let mut done = file_json_on_server(41);
+    rig.take(update_file(SIZE / 2));
+    rig.take(json!({"@type": "updateFile", "file": done.take()}));
+    let session = &rig.driver.session;
+    let row = session
+        .loaded_message(ChatId(CHAT), MessageId(5))
+        .expect("the row");
+    assert_eq!(
+        upload_view(row, &session.media.files),
+        Some(UploadView::Processing { total: SIZE })
+    );
+}
+
+fn file_json_on_server(id: i32) -> Value {
+    let mut done = file(SIZE, false);
+    done["id"] = json!(id);
+    done["remote"]["is_uploading_completed"] = json!(true);
+    done["remote"]["unique_id"] = json!("abc");
+    done
 }
 
 #[test]

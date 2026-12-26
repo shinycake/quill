@@ -11,8 +11,8 @@ use crate::state::{ForwardFlight, RequestPurpose, WindowEdge};
 use crate::telegram::envelope::ChatKind;
 use crate::telegram::requests::{
     AnimationSend, SendReply, StickerSend, VideoNoteSend, VideoNoteThumbnailSend, VideoSend,
-    VoiceNoteSend, compose_rich_message_with_ai, compose_text_with_ai, create_rich_message_with_ai,
-    current_media_content, delete_messages, edit_media_content, edit_message_caption,
+    VoiceNoteSend, abort_edit_content, compose_rich_message_with_ai, compose_text_with_ai,
+    create_rich_message_with_ai, delete_messages, edit_media_content, edit_message_caption,
     edit_message_media, edit_message_scheduling_state, edit_message_text, fix_rich_message_with_ai,
     fix_text_with_ai, forward_messages_to_topic, get_chat_scheduled_messages,
     get_full_rich_message, input_message_document, input_message_photo, input_message_video,

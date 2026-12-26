@@ -55,9 +55,9 @@ impl<S: JsonSender> ConnectDriver<S> {
         }
     }
 
-    /// Cancel the upload of a media edit: the message keeps the media it
-    /// shows (`telegram::requests::current_media_content`). The cancelled
-    /// request is dropped, so its "canceled" answer is not reported.
+    /// Cancel the upload of a media edit, leaving the message as it is
+    /// (`telegram::requests::abort_edit_content`). Refused once the file is
+    /// up: TDLib may have sent the edit, and it can no longer be stopped.
     pub fn cancel_media_edit(
         &mut self,
         chat_id: ChatId,
@@ -66,26 +66,32 @@ impl<S: JsonSender> ConnectDriver<S> {
         if !self.chats_path_active() {
             return Err(ConnectSendError::InvalidRequest);
         }
-        let held = self
+        let Some((held, kind, file)) = self
             .session
             .media
             .edit_uploads
             .of(chat_id, message_id, &self.session.requests)
-            .map(|held| held.request);
-        let content = self
-            .session
-            .loaded_message(chat_id, message_id)
-            .and_then(|message| current_media_content(&message.content));
-        let (Some(held), Some(content)) = (held, content) else {
+            .map(|held| (held.request, held.kind, held.file))
+        else {
             return Err(ConnectSendError::InvalidRequest);
         };
+        let gone_up = file.is_some_and(|file| {
+            matches!(
+                crate::upload_view::file_upload_view(file, &self.session.media.files),
+                None | Some(crate::upload_view::UploadView::Processing { .. })
+            )
+        });
+        if gone_up {
+            return Err(ConnectSendError::InvalidRequest);
+        }
         let extra = self
             .session
             .request(RequestPurpose::EditMessage, Some(chat_id));
+        let content = abort_edit_content(kind, extra);
         let json = edit_message_media(extra, chat_id, message_id, content);
         match self.sender.send_json(&json) {
             Ok(()) => {
-                self.session.requests.take(held);
+                self.session.media.edit_uploads.cancelling(held);
                 Ok(extra)
             }
             Err(err) => {

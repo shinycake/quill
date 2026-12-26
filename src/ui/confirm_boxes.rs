@@ -225,7 +225,7 @@ crate::ui::shell::register_dialogs! {
     .per_window()
     .close(|app, _, cx| app.cancel_stop_poll(cx)),
     CancelUpload => DialogSpec::new(
-        2946,
+        2952,
         |app| app.cancel_upload_asked(),
         QuillApp::build_cancel_upload_dialog,
     )

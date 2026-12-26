@@ -49,23 +49,27 @@ pub fn upload_file_id(content: &MessageContent) -> Option<FileId> {
 }
 
 /// The state of `file`, uploading for a message not yet on the server.
-pub fn file_upload_view(file: FileId, files: &FileMap) -> UploadView {
-    let Some(file) = files.get(&file.0) else {
-        return UploadView::Queued { total: 0 };
+/// `None` when the server had the file before: nothing goes up, so there is
+/// no progress to show.
+pub fn file_upload_view(file: FileId, files: &FileMap) -> Option<UploadView> {
+    let id = file.0;
+    let Some(file) = files.get(&id) else {
+        return Some(UploadView::Queued { total: 0 });
     };
     let total = file.display_size();
-    match file.local.uploaded_size() {
+    Some(match file.local.uploaded_size() {
         Some(done) if done > 0 && done < total => UploadView::Progress { done, total },
         Some(done) if done > 0 => UploadView::Processing { total },
         Some(_) => UploadView::Queued { total },
         // TDLib gives a file its unique id once the server has all of it.
-        None if !file.remote_unique_id.is_empty() => UploadView::Processing { total },
-        None => UploadView::Queued { total },
-    }
+        None if file.remote_unique_id.is_empty() => UploadView::Queued { total },
+        None if files.was_uploading(id) => UploadView::Processing { total },
+        None => return None,
+    })
 }
 
 /// The upload `message`'s bubble shows: none once it is on the server, for
-/// a message without a file, and for a forward that uploads nothing.
+/// a message without a file, and for a send that uploads nothing.
 pub fn upload_view(message: &HistoryMessage, files: &FileMap) -> Option<UploadView> {
     if !message.is_outgoing {
         return None;
@@ -75,7 +79,7 @@ pub fn upload_view(message: &HistoryMessage, files: &FileMap) -> Option<UploadVi
         SendState::Delivered => None,
         SendState::Failed { can_retry } => Some(UploadView::Failed { can_retry }),
         SendState::Unconfirmed => {
-            let view = file_upload_view(file, files);
+            let view = file_upload_view(file, files)?;
             let forwarded =
                 message.forward_info.is_some() && !matches!(view, UploadView::Progress { .. });
             (!forwarded).then_some(view)
