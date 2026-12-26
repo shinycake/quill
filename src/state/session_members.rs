@@ -273,14 +273,17 @@ impl Session {
         let chat_id = chat.id;
         // TDLib's supergroup status is the viewer's current standing: a
         // promotion, a demotion, a handover and a changed right all land here.
+        let first_status = chat.member_status().is_none();
         chat.adopt_status_only(status);
         if status == ChannelMemberStatus::Administrator
             && let Some(rights) = rights
         {
             chat.record_own_member(status, AdminRights::from(rights), None);
         }
-        // The same restricted status can carry new limits.
-        if status == ChannelMemberStatus::Restricted && restriction.is_some() {
+        // A change carries the new limits; the same restricted status can
+        // too. The first status a chat learns leaves them to the own-member
+        // probe.
+        if !first_status && status == ChannelMemberStatus::Restricted && restriction.is_some() {
             chat.record_own_member(status, AdminRights::default(), restriction);
         }
         self.drop_similar_strip_if_not_member(chat_id);
