@@ -894,7 +894,7 @@ fn full_ui_permutation_matrix_across_animated_surfaces(cx: &mut TestAppContext) 
             );
             assert!(
                 !app.frame.surfaces.connection_pill.borrow().moving(now),
-                "{}: connection_banner still moving",
+                "{}: connection_pill still moving",
                 case.name
             );
             assert!(

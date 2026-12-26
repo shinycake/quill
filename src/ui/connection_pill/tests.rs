@@ -12,6 +12,7 @@ use gpui_kit::{
     AppContext as _, Bounds, Entity, Modifiers, Pixels, TestAppContext, VisualTestContext, point,
     px, size,
 };
+use quill::ids::AccountKey;
 use quill::layout_style::LayoutStyle;
 use quill::telegram::envelope::ConnectionState;
 use std::time::Duration;
@@ -219,29 +220,126 @@ fn a_click_beside_the_pill_reaches_the_chat_list(cx: &mut TestAppContext) {
     assert_ne!(after, before, "the row beside the pill took the click");
 }
 
+/// The header's card or row, the message rows' pane, and the composer.
+fn chat_layout(vcx: &mut VisualTestContext) -> [Bounds<Pixels>; 3] {
+    let header = vcx.debug_bounds("conversation-header").expect("header");
+    let messages = vcx.debug_bounds("conversation-slot").expect("messages");
+    [header, messages, composer_bounds(vcx)]
+}
+
+fn header_state(vcx: &mut VisualTestContext) -> Option<Bounds<Pixels>> {
+    vcx.debug_bounds("header-connection")
+}
+
+fn styled(
+    cx: &mut TestAppContext,
+    style: LayoutStyle,
+    width: f32,
+) -> (Entity<QuillApp>, VisualTestContext) {
+    let (app, mut vcx) = open(cx, "ready-chats", width, 800.);
+    app.update(&mut vcx, |app, cx| {
+        app.appearance.layout = style;
+        cx.notify();
+    });
+    wait(&mut vcx, START_QUIET);
+    (app, vcx)
+}
+
+/// One column with a chat open: the header says it, after the same delay,
+/// and nothing covers a message or moves. The demo chat has no status
+/// line of its own; a muted one has.
 #[gpui_kit::test]
-fn one_column_puts_the_pill_above_the_composer(cx: &mut TestAppContext) {
+fn one_column_says_it_in_the_chat_header(cx: &mut TestAppContext) {
     let _prefs = own_appearance_prefs("quill-pill-narrow");
     for style in [LayoutStyle::Classic, LayoutStyle::Floating] {
-        let (app, mut vcx) = open(cx, "ready-chats", 560., 800.);
-        app.update(&mut vcx, |app, cx| {
-            app.appearance.layout = style;
-            cx.notify();
-        });
-        wait(&mut vcx, START_QUIET);
-        assert!(app.read_with(&vcx, |app, _| app.shell_layout().one_column));
-        let composer = composer_bounds(&mut vcx);
+        for muted in [false, true] {
+            let (app, mut vcx) = styled(cx, style, 560.);
+            if muted {
+                mute_open_chat(&app, &mut vcx);
+            }
+            assert!(app.read_with(&vcx, |app, _| app.shell_layout().one_column));
+            let identity = vcx.debug_bounds("conversation-identity").expect("title");
+            let before = chat_layout(&mut vcx);
 
-        connect(&app, &mut vcx, ConnectionState::ConnectingToProxy);
-        wait(&mut vcx, DELAY);
-        let shown = pill(&mut vcx).expect("the connection pill");
-        assert!(
-            shown.bottom() <= composer.top(),
-            "{style:?}: {shown:?} {composer:?}"
-        );
-        assert!(shown.bottom() > composer.top() - px(48.), "{style:?}");
-        assert_eq!(composer_bounds(&mut vcx), composer);
+            connect(&app, &mut vcx, ConnectionState::ConnectingToProxy);
+            wait(&mut vcx, Duration::from_millis(990));
+            assert_eq!(header_state(&mut vcx), None, "{style:?}: the same delay");
+            wait(&mut vcx, Duration::from_millis(10));
+            let state = header_state(&mut vcx).expect("the header says it");
+            assert_eq!(pill(&mut vcx), None, "{style:?}: nothing over the messages");
+            assert_eq!(chat_layout(&mut vcx), before, "{style:?} muted {muted}");
+            // Wider than the title, perhaps; as high.
+            let now = vcx.debug_bounds("conversation-identity").expect("title");
+            assert_eq!(
+                (now.origin, now.size.height),
+                (identity.origin, identity.size.height),
+                "{style:?} muted {muted}"
+            );
+            let [_, messages, composer] = before;
+            assert!(state.bottom() <= composer.top(), "{state:?} {composer:?}");
+            let [header, ..] = before;
+            assert!(
+                state.bottom() <= header.bottom() && state.right() <= header.right(),
+                "{style:?} muted {muted}: inside the header: {state:?} {header:?} {messages:?}"
+            );
+
+            connect(&app, &mut vcx, ConnectionState::Ready);
+            assert_eq!(header_state(&mut vcx), None);
+            assert_eq!(chat_layout(&mut vcx), before);
+        }
     }
+}
+
+fn mute_open_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
+    app.update(vcx, |app, cx| {
+        let session = app.demo_session.as_mut().expect("demo session");
+        let chat = session.open_chat_id().expect("an open chat").0;
+        session
+            .chats
+            .get_mut(&chat)
+            .expect("chat")
+            .notification_settings
+            .mute_for = i32::MAX;
+        cx.notify();
+    });
+    frames(vcx);
+}
+
+/// Back on the chat list the pill is there, with its proxy link.
+#[gpui_kit::test]
+fn going_back_to_the_list_shows_the_pill(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-pill-back");
+    let (app, mut vcx) = styled(cx, LayoutStyle::Classic, 560.);
+    connect(&app, &mut vcx, ConnectionState::ConnectingToProxy);
+    wait(&mut vcx, DELAY);
+    assert_eq!(pill(&mut vcx), None);
+    vcx.update(|window, cx| app.update(cx, |app, cx| app.step_back(window, cx)));
+    frames(&mut vcx);
+    assert!(pill(&mut vcx).is_some(), "at once: the delay has passed");
+    assert_eq!(header_state(&mut vcx), None);
+    assert!(vcx.update(|window, _| window.try_find("proxy-strip-settings").is_some()));
+}
+
+#[gpui_kit::test]
+fn a_composer_that_grows_in_one_column_stays_uncovered(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-pill-grow");
+    let (app, mut vcx) = styled(cx, LayoutStyle::Classic, 560.);
+    connect(&app, &mut vcx, ConnectionState::Connecting);
+    wait(&mut vcx, DELAY);
+    let small = composer_bounds(&mut vcx);
+    let header = vcx.debug_bounds("conversation-header");
+    app.update_in(&mut vcx, |app, window, cx| {
+        app.composer.update(cx, |input, cx| {
+            input.set_value("one\ntwo\nthree\nfour\nfive", window, cx)
+        });
+    });
+    frames(&mut vcx);
+    frames(&mut vcx);
+    let grown = composer_bounds(&mut vcx);
+    assert!(grown.size.height > small.size.height, "{small:?} {grown:?}");
+    assert_eq!(pill(&mut vcx), None);
+    assert!(header_state(&mut vcx).is_some());
+    assert_eq!(vcx.debug_bounds("conversation-header"), header);
 }
 
 /// Behind another app the frame clock stands still, so the pill must not
@@ -270,25 +368,112 @@ fn a_window_behind_another_app_shows_the_pill_at_once(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_hidden_chat_list_puts_the_pill_above_the_composer(cx: &mut TestAppContext) {
+fn a_hidden_chat_list_says_it_in_the_chat_header(cx: &mut TestAppContext) {
     let _prefs = own_appearance_prefs("quill-pill-hidden-list");
     let (app, mut vcx) = running(cx);
-    // Set, not toggled: a toggle is saved to the window state, which the
-    // tests of this process share.
-    app.update(&mut vcx, |app, cx| {
+    hide_list(&app, &mut vcx);
+    let before = chat_layout(&mut vcx);
+    assert!(before[2].left() < px(20.), "the list is hidden: {before:?}");
+
+    connect(&app, &mut vcx, ConnectionState::Connecting);
+    wait(&mut vcx, DELAY);
+    assert!(header_state(&mut vcx).is_some());
+    assert_eq!(pill(&mut vcx), None);
+    assert_eq!(chat_layout(&mut vcx), before);
+}
+
+/// Set, not toggled: a toggle is saved to the window state, which the
+/// tests of this process share.
+fn hide_list(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
+    app.update(vcx, |app, cx| {
         app.frame.sidebar =
             crate::ui::sidebar_reveal::SidebarReveal::new(true, quill::clock::Instant::now());
         cx.notify();
     });
-    frames(&mut vcx);
-    let composer = composer_bounds(&mut vcx);
-    assert!(
-        composer.left() < px(20.),
-        "the list is hidden: {composer:?}"
-    );
+    frames(vcx);
+}
 
-    connect(&app, &mut vcx, ConnectionState::Connecting);
+/// With the list hidden beside a forum's topics, the topics are at the
+/// lower left: the pill lies over that column and keeps inside it.
+#[gpui_kit::test]
+fn a_hidden_list_beside_forum_topics_keeps_the_pill_on_them(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-pill-forum");
+    let (app, mut vcx) = open(cx, "ready-forum-topics", 1180., 800.);
+    wait(&mut vcx, START_QUIET);
+    hide_list(&app, &mut vcx);
+    let topics = vcx.debug_bounds("forum-column").expect("the topic column");
+    assert!(topics.left() < px(20.), "{topics:?}");
+
+    connect(&app, &mut vcx, ConnectionState::ConnectingToProxy);
     wait(&mut vcx, DELAY);
     let shown = pill(&mut vcx).expect("the connection pill");
-    assert!(shown.bottom() <= composer.top(), "{shown:?} {composer:?}");
+    assert!(
+        shown.bottom() > px(760.),
+        "not at composer height: {shown:?}"
+    );
+    assert!(
+        shown.right() <= topics.right() - px(BADGE_CLEAR),
+        "{shown:?} {topics:?}"
+    );
+    assert_eq!(header_state(&mut vcx), None);
+}
+
+/// Settings keeps its version line and "What's new" link in the clear.
+#[gpui_kit::test]
+fn the_pill_sits_above_the_settings_footer(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-pill-settings");
+    for style in [LayoutStyle::Classic, LayoutStyle::Floating] {
+        let (app, mut vcx) = styled(cx, style, 1180.);
+        app.update(&mut vcx, |app, cx| {
+            app.demo_release_notes();
+            app.open_settings(None, cx);
+            cx.notify();
+        });
+        frames(&mut vcx);
+        connect(&app, &mut vcx, ConnectionState::ConnectingToProxy);
+        wait(&mut vcx, DELAY);
+        let shown = pill(&mut vcx).expect("the connection pill");
+        let link = vcx.update(|window, _| window.find("settings-whats-new").bounds());
+        assert!(
+            shown.bottom() <= link.top(),
+            "{style:?}: {shown:?} {link:?}"
+        );
+        vcx.simulate_click(link.center(), Modifiers::none());
+        frames(&mut vcx);
+        assert!(
+            app.read_with(&vcx, |app, _| app.whats_new_window())
+                .is_some(),
+            "{style:?}: the link took the click"
+        );
+    }
+}
+
+/// The account switched to has not lost anything yet: it waits out its
+/// own delay.
+#[gpui_kit::test]
+fn an_account_switch_starts_the_delay_over(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-pill-switch");
+    let (app, mut vcx) = running(cx);
+    for already_shown in [false, true] {
+        connect(&app, &mut vcx, ConnectionState::Connecting);
+        wait(
+            &mut vcx,
+            if already_shown {
+                DELAY
+            } else {
+                Duration::from_millis(600)
+            },
+        );
+        assert_eq!(pill(&mut vcx).is_some(), already_shown);
+        app.update_in(&mut vcx, |app, window, cx| {
+            app.switch_account(&AccountKey("other".into()), "", window, cx);
+        });
+        frames(&mut vcx);
+        assert_eq!(pill(&mut vcx), None, "the old account's wait is gone");
+        wait(&mut vcx, Duration::from_millis(990));
+        assert_eq!(pill(&mut vcx), None);
+        wait(&mut vcx, Duration::from_millis(10));
+        assert!(pill(&mut vcx).is_some());
+        connect(&app, &mut vcx, ConnectionState::Ready);
+    }
 }

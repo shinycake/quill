@@ -175,6 +175,8 @@ impl Render for QuillApp {
             .session()
             .map(|session| session.connection)
             .and_then(connection_indicator);
+        // Before the page is built: the chat header reads it too.
+        let connection_lost = self.follow_outage(connection.is_some(), cx);
         // A focus left on something no longer drawn comes back where the
         // root's actions reach it: Settings while open, else the chat's
         // composer, else the chat list.
@@ -470,7 +472,7 @@ impl Render for QuillApp {
                             }
                         },
                     )
-                    .children(self.connection_pill(connection, cx)),
+                    .children(self.connection_pill(connection, connection_lost, window, cx)),
             )
             // Screenshot demos keep their caption as a fixed footer line
             // (`QUILL_DEMO_HIDE_STATUS=1` hides it, for recordings). The

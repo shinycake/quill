@@ -3,7 +3,8 @@
 //! `QUILL_DEMO_CONNECTION=offline|proxy|connecting` (default: proxy),
 //! `QUILL_DEMO_LAYOUT=floating`, `QUILL_DEMO_GLASS=on`,
 //! `QUILL_DEMO_DENSITY=compact`, `QUILL_DEMO_FOLDER_RAIL=left`; a narrow
-//! `QUILL_DEMO_WINDOW_SIZE` shows one column.
+//! `QUILL_DEMO_PAGE=settings` opens Settings, `=no-list` hides the chat
+//! list; a narrow `QUILL_DEMO_WINDOW_SIZE` shows one column.
 
 use crate::ui::screenshot_demo::{DemoSpec, register_demos};
 use crate::ui::*;
@@ -36,6 +37,17 @@ impl QuillApp {
                 a.folder_tabs_view = quill::folder_icons::FolderTabsView::Left;
             }
         });
+        match var("QUILL_DEMO_PAGE").as_str() {
+            "settings" => self.open_settings(None, cx),
+            // Set, not toggled: nothing is saved.
+            "no-list" => {
+                self.frame.sidebar = crate::ui::sidebar_reveal::SidebarReveal::new(
+                    true,
+                    quill::clock::Instant::now(),
+                );
+            }
+            _ => {}
+        }
         if let Some(session) = self.demo_session.as_mut() {
             session.connection = match var("QUILL_DEMO_CONNECTION").as_str() {
                 "offline" => ConnectionState::WaitingForNetwork,
