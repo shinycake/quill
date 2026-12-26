@@ -665,35 +665,6 @@ impl Session {
         })
     }
 
-    /// Phase D3a: invite-link / join-request gate for a chat. The
-    /// `ChatSummary` path covers channels (own membership probed via
-    /// `getChatMember`); non-channel supergroups carry own admin rights
-    /// on the `updateSupergroup` / `getSupergroup` status block instead.
-    pub fn chat_can_invite_users(&self, chat_id: ChatId) -> bool {
-        let Some(chat) = self.chats.get(&chat_id.0) else {
-            return false;
-        };
-        if chat.can_invite_users() {
-            return true;
-        }
-        // `updateSupergroup` / `updateBasicGroup` carry the viewer's own
-        // status; the own-member record is not always fetched.
-        match chat.kind {
-            ChatKind::Supergroup { supergroup_id, .. } => {
-                self.supergroup_own_status(supergroup_id) == Some(ChannelMemberStatus::Creator)
-                    || self.supergroup_can_invite_users(supergroup_id)
-            }
-            ChatKind::BasicGroup { basic_group_id } => self
-                .groups
-                .basic_group_own
-                .get(&basic_group_id)
-                .is_some_and(|own| {
-                    own.status == ChannelMemberStatus::Creator || own.can_invite_users
-                }),
-            _ => false,
-        }
-    }
-
     /// Slice G1: whether the viewer may add members to a chat.
     /// `addChatMember` / `addChatMembers` require the `can_invite_users`
     /// *member* right (schema 1.8.67, lines 13574/13580) — a plain member
