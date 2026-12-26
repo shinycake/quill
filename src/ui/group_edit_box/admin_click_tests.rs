@@ -311,3 +311,28 @@ fn the_window_control_hit_test_answers_for_the_asked_point(cx: &mut TestAppConte
         "the backdrop still drags"
     );
 }
+
+/// A restricted member's limits follow every change: `updateSupergroup`
+/// carries the whole current status.
+#[gpui_kit::test]
+fn a_restricted_members_new_limits_take_effect(cx: &mut TestAppContext) {
+    let mut rig = Rig::new(cx, Viewer::Owner);
+    let restricted = |photos: bool, until: i32| {
+        json!({"@type": "chatMemberStatusRestricted", "is_member": true,
+            "restricted_until_date": until,
+            "permissions": {"@type": "chatPermissions", "can_send_basic_messages": true,
+                "can_send_photos": photos}})
+    };
+    let limits = |rig: &mut Rig| {
+        rig.app.read_with(&rig.vcx, |app, _| {
+            app.session()
+                .and_then(|s| s.chats.get(&GROUP.0))
+                .and_then(|chat| chat.restriction())
+                .map(|r| (r.permissions.can_send_photos, r.until_date))
+        })
+    };
+    rig.supergroup(restricted(true, 100));
+    assert_eq!(limits(&mut rig), Some((true, 100)));
+    rig.supergroup(restricted(false, 200));
+    assert_eq!(limits(&mut rig), Some((false, 200)));
+}
