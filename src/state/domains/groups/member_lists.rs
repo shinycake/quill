@@ -93,13 +93,6 @@ impl GroupsState {
         }
     }
 
-    /// A stale administrators list nobody can ask again goes.
-    pub(crate) fn drop_stale_admin_list(&mut self, chat: i64) {
-        if self.admin_list_is_stale(chat) {
-            self.admin_lists.remove(&chat);
-        }
-    }
-
     /// A stale list nobody can ask again (no right to, not a group): it
     /// goes, so it does not wait for good.
     pub(crate) fn drop_stale_member_list(&mut self, key: Key) {

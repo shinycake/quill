@@ -25,7 +25,11 @@ impl QuillApp {
             })
             .map(|list| list.iter().map(|entry| entry.user_id).collect())
             .unwrap_or_default();
+        let basic = self.chat_is_basic_group(chat_id);
         let members = self.session().and_then(|session| {
+            if basic {
+                return session.groups.basic_group_members.get(&chat_id.0).cloned();
+            }
             // Slice G1: the promote picker browses Recent / Search
             // pages; show the page of the query last sent, not the text
             // being typed (round-7's member dialog rule).
@@ -105,14 +109,24 @@ impl QuillApp {
             Some(SupergroupMembersFetch::Loaded { members, .. }) => {
                 // Phase 6: kit RadioGroup (was: buttons with a ●/○ prefix).
                 // Controlled: the chosen index writes the value.
-                let candidates: Vec<(i64, String)> = members
+                let mut ids: Vec<i64> = members
                     .iter()
                     .filter_map(|member| match member.member_id {
                         MessageSender::User { user_id } => Some(user_id),
                         _ => None,
                     })
+                    .filter(|user_id| !basic || self.user_matches(*user_id, searched))
+                    .collect();
+                // The person the box was opened for is on the list even
+                // when this page does not hold them: Promote acts on them.
+                if let Some(chosen) = selected_user
+                    && !ids.contains(&chosen)
+                {
+                    ids.insert(0, chosen);
+                }
+                let candidates: Vec<(i64, String)> = ids
+                    .into_iter()
                     .filter(|user_id| !admin_ids.contains(user_id))
-                    .take(30)
                     .map(|user_id| {
                         let name = self
                             .session()
@@ -135,26 +149,34 @@ impl QuillApp {
                     let selected_ix = candidates
                         .iter()
                         .position(|(user_id, _)| selected_user == Some(*user_id));
+                    // Its own scroll: a long list leaves the rights in reach.
+                    let list = div()
+                        .id("admin-promote-list")
+                        .max_h(px(200.))
+                        .overflow_y_scroll();
                     panel = panel.child(
-                        RadioGroup::vertical("admin-promote-member")
-                            .selected_index(selected_ix)
-                            .children(candidates.iter().map(|(user_id, name)| {
-                                Radio::new(format!("admin-promote-member-{user_id}"))
-                                    .label(name.clone())
-                            }))
-                            .on_click(cx.listener(move |this, &ix: &usize, _, cx| {
-                                let Some(user_id) = candidates.get(ix).map(|candidate| candidate.0)
-                                else {
-                                    return;
-                                };
-                                if let Some(dialog) = this.admin.admin_dialog.as_mut()
-                                    && let AdminDialogKind::Promote { selected_user, .. } =
-                                        &mut dialog.kind
-                                {
-                                    *selected_user = Some(user_id);
-                                }
-                                cx.notify();
-                            })),
+                        list.child(
+                            RadioGroup::vertical("admin-promote-member")
+                                .selected_index(selected_ix)
+                                .children(candidates.iter().map(|(user_id, name)| {
+                                    Radio::new(format!("admin-promote-member-{user_id}"))
+                                        .label(name.clone())
+                                }))
+                                .on_click(cx.listener(move |this, &ix: &usize, _, cx| {
+                                    let Some(user_id) =
+                                        candidates.get(ix).map(|candidate| candidate.0)
+                                    else {
+                                        return;
+                                    };
+                                    if let Some(dialog) = this.admin.admin_dialog.as_mut()
+                                        && let AdminDialogKind::Promote { selected_user, .. } =
+                                            &mut dialog.kind
+                                    {
+                                        *selected_user = Some(user_id);
+                                    }
+                                    cx.notify();
+                                })),
+                        ),
                     );
                 }
             }

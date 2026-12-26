@@ -277,8 +277,8 @@ impl Rig {
         self.frame();
     }
 
-    fn type_into(&mut self, field: &str, text: &str) {
-        self.click_label(field);
+    fn type_into(&mut self, field: &'static str, text: &str) {
+        self.click(field);
         self.vcx.simulate_input(text);
         self.frame();
         self.pause();
@@ -329,7 +329,11 @@ fn a_member_row_opens_the_rights_box(cx: &mut TestAppContext) {
     rig.vcx.simulate_keystrokes("escape");
     rig.frame();
     rig.click_label("Bob");
-    assert_eq!(rig.shown(), Some("AdminRights"), "an administrator you may edit");
+    assert_eq!(
+        rig.shown(),
+        Some("AdminRights"),
+        "an administrator you may edit"
+    );
 }
 
 #[gpui_kit::test]
@@ -402,7 +406,7 @@ fn the_administrators_window_searches_admins_and_members(cx: &mut TestAppContext
         "getChatAdministrators",
         json!({"@type": "chatAdministrators", "administrators": admins()}),
     );
-    rig.type_into("Search members", "cyr");
+    rig.type_into("admin-search-field", "cyr");
     let ask = rig.sent("getSupergroupMembers").pop().expect("a search");
     assert_eq!(ask["filter"]["@type"], "supergroupMembersFilterSearch");
     assert_eq!(ask["filter"]["query"], "cyr");
@@ -425,7 +429,7 @@ fn the_admins_tab_search_narrows_the_list(cx: &mut TestAppContext) {
         "getSupergroupMembers",
         json!({"@type": "chatMembers", "total_count": 2, "members": [admin(ADA), admin(BOB)]}),
     );
-    rig.type_into("Search members", "bobb");
+    rig.type_into("g1-member-search-field", "bobb");
     assert!(rig.labelled("Bob"), "found by username");
     assert!(!rig.labelled("Ada"));
 }
@@ -434,7 +438,7 @@ fn the_admins_tab_search_narrows_the_list(cx: &mut TestAppContext) {
 fn typing_searches_the_members(cx: &mut TestAppContext) {
     let mut rig = Rig::new(cx, Viewer::Owner);
     rig.members();
-    rig.type_into("Search members", "cy");
+    rig.type_into("g1-member-search-field", "cy");
     let ask = rig.sent("getSupergroupMembers").pop().expect("a search");
     assert_eq!(ask["filter"]["query"], "cy");
 }
@@ -450,7 +454,7 @@ fn a_basic_groups_members_can_be_searched(cx: &mut TestAppContext) {
             "members": [member(ADA), member(CY)]}),
     );
     rig.click("g1-open-members");
-    rig.type_into("Search members", "cyr");
+    rig.type_into("g1-member-search-field", "cyr");
     assert!(rig.labelled("Cy"));
     assert!(!rig.labelled("Ada"));
 }
@@ -493,7 +497,9 @@ fn a_former_owner_is_not_shown_owner_rows(cx: &mut TestAppContext) {
     let mut rig = Rig::new(cx, Viewer::Owner);
     rig.edit_group(GROUP);
     assert!(rig.has("g1-transfer-ownership"));
-    rig.supergroup(json!({"@type": "chatMemberStatusAdministrator", "can_be_edited": false,
-        "rights": {"@type": "chatAdministratorRights", "can_change_info": true}}));
+    rig.supergroup(
+        json!({"@type": "chatMemberStatusAdministrator", "can_be_edited": false,
+        "rights": {"@type": "chatAdministratorRights", "can_change_info": true}}),
+    );
     assert!(!rig.has("g1-transfer-ownership"));
 }

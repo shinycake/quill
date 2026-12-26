@@ -24,7 +24,6 @@
 "qll_people_admin_actions_need_a_live" = "Для действий администратора нужно подключение (демо)";
 "qll_people_admin_demoted" = "Администратор разжалован";
 "qll_people_admin_rights_updated" = "Права администратора обновлены";
-"qll_people_administrators" = "Администраторы";
 "qll_people_administrators_need_a_live_connection" = "Для администраторов нужно подключение (демо)";
 "qll_people_aggressive_anti_spam" = "Агрессивный антиспам";
 "qll_people_all" = "Все";

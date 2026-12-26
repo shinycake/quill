@@ -22,7 +22,6 @@
 "qll_people_admin_actions_need_a_live" = "管理员操作需要实时连接（演示）";
 "qll_people_admin_demoted" = "管理员已降级";
 "qll_people_admin_rights_updated" = "管理员权限已更新";
-"qll_people_administrators" = "管理员";
 "qll_people_administrators_need_a_live_connection" = "管理员列表需要实时连接（演示）";
 "qll_people_aggressive_anti_spam" = "严格的反垃圾信息";
 "qll_people_all" = "全部";

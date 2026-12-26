@@ -717,12 +717,14 @@ mod tests {
         DialogKind::ReceivedGifts,
         DialogKind::PremiumFeatures,
         DialogKind::Marketplace,
+        // Moved above the Members box (4280, 4285): it opens both ("Remove
+        // from group", the member tag), and they must show over it (#1743).
+        DialogKind::GroupConfirm,
+        DialogKind::Username,
         DialogKind::Restrict,
         DialogKind::Member,
         DialogKind::Permissions,
-        DialogKind::Username,
         DialogKind::Ownership,
-        DialogKind::GroupConfirm,
         DialogKind::GroupSettings,
         DialogKind::ArchivedStickers,
         DialogKind::EmojiSets,

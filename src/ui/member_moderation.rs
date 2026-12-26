@@ -162,11 +162,11 @@ impl QuillApp {
     ) {
         match action {
             MemberAction::Mention => {
-                self.leave_member_dialog(window, cx);
+                self.leave_management_boxes(window, cx);
                 self.mention_member(user_id, window, cx);
             }
             MemberAction::SearchMessages => {
-                self.leave_member_dialog(window, cx);
+                self.leave_management_boxes(window, cx);
                 self.search_messages_from(user_id, window, cx);
             }
             MemberAction::EditTag => {
@@ -197,6 +197,23 @@ impl QuillApp {
             MemberAction::AddToGroup => self.add_removed_member(chat_id, user_id, cx),
             MemberAction::Unban => self.remove_from_banned(chat_id, user_id, cx),
             MemberAction::Unrestrict => self.unban_member(chat_id, user_id, cx),
+        }
+    }
+
+    /// Close every management box, for an action that goes to the chat or a
+    /// profile: "Edit group" or Permissions underneath would still cover it
+    /// (tdesktop `Ui::hideLayer`).
+    pub(super) fn leave_management_boxes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave_member_dialog(window, cx);
+        self.close_permissions_dialog(cx);
+        self.close_group_settings_dialog(cx);
+        self.close_group_edit_box(cx);
+        for kind in [
+            DialogKind::Permissions,
+            DialogKind::GroupSettings,
+            DialogKind::GroupEditBox,
+        ] {
+            self.close_kit_dialog_if_done(kind, window, cx);
         }
     }
 

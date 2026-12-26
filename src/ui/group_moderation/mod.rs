@@ -65,11 +65,16 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         self.admin.admin_dialog = Some(AdminDialog::promote(window, cx, chat_id));
+        let basic = self.chat_is_basic_group(chat_id);
         if let Some(live) = self.live.as_mut()
-            && live
-                .driver
-                .fetch_supergroup_members(chat_id, MemberListFilter::Recent, "")
-                .is_err()
+            && if basic {
+                // A basic group's members come with its full info.
+                live.driver.fetch_basic_group_members(chat_id).is_err()
+            } else {
+                live.driver
+                    .fetch_supergroup_members(chat_id, MemberListFilter::Recent, "")
+                    .is_err()
+            }
         {
             self.set_note(StatusNote::error(tr(keys::Q_PEOPLE_COULD_NOT_LOAD_MEMBERS)));
         }
@@ -88,7 +93,21 @@ impl QuillApp {
             },
             None => return,
         };
-        if let Some(live) = self.live.as_mut() {
+        if self.chat_is_basic_group(chat_id) {
+            // All members are held: narrowed by the text, asked again only
+            // while there is no list (its Retry).
+            if let Some(live) = self.live.as_mut() {
+                let _ = live.driver.fetch_basic_group_members(chat_id);
+            }
+            if let Some(AdminDialogKind::Promote { searched, .. }) = self
+                .admin
+                .admin_dialog
+                .as_mut()
+                .map(|dialog| &mut dialog.kind)
+            {
+                query.trim().clone_into(searched);
+            }
+        } else if let Some(live) = self.live.as_mut() {
             let filter = if query.trim().is_empty() {
                 MemberListFilter::Recent
             } else {

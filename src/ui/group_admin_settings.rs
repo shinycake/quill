@@ -53,6 +53,8 @@ impl QuillApp {
         if let Some(live) = self.live.as_mut() {
             let _ = live.driver.refresh_group_admin(chat_id);
         }
+        // Each open of the Administrators page starts with an empty search.
+        self.admin.admin_search = None;
         let same_chat = self
             .admin
             .group_settings_dialog
@@ -67,6 +69,7 @@ impl QuillApp {
 
     pub(super) fn close_group_settings_dialog(&mut self, cx: &mut Context<Self>) {
         self.set_group_settings_dialog(None);
+        self.admin.admin_search = None;
         cx.notify();
     }
 
@@ -133,10 +136,14 @@ impl QuillApp {
                     driver.ask_join_requests(chat_id, "", true);
                     Ok(())
                 }
+                // Asked at every open: TDLib tells only bots when another
+                // administrator changes the list.
                 GroupSettingsView::Administrators => {
-                    driver.fetch_chat_administrators(chat_id).map(|_| ())
+                    driver.refresh_chat_administrators(chat_id).map(|_| ())
                 }
+                // The filter box offers these administrators.
                 GroupSettingsView::RecentActions => {
+                    let _ = driver.fetch_chat_administrators(chat_id);
                     driver.fetch_chat_event_log(chat_id).map(|_| ())
                 }
                 _ => Ok(()),
@@ -728,8 +735,18 @@ impl QuillApp {
             .gap_2()
             .child(close("b7-close", tr(keys::BOX_DONE), cx))
             .into_any_element();
-        let section =
-            |section: Option<AnyElement>| section.unwrap_or_else(|| div().into_any_element());
+        // A page whose rights went away says so: never an empty box.
+        let muted = cx.theme().muted_foreground;
+        let section = |section: Option<AnyElement>| {
+            section.unwrap_or_else(|| {
+                div()
+                    .id("group-settings-unavailable")
+                    .text_sm()
+                    .text_color(muted)
+                    .child(tr(keys::Q_PEOPLE_THAT_SETTING_ISNT_AVAILABLE_FOR))
+                    .into_any_element()
+            })
+        };
         let title = self.chat_title_for_settings(chat_id);
         Some(match view {
             GroupSettingsView::Reactions => (

@@ -189,6 +189,7 @@ impl QuillApp {
             self.windows.scope,
         ) {
             self.event_log_search_upkeep(window, cx);
+            self.admin_search_upkeep(window, cx);
         }
         // Phase 4.6: push the playback clock into the seek sliders so the
         // thumb follows elapsed time (the tick has no `&mut Window`).
