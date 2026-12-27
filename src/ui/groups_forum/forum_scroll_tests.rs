@@ -9,7 +9,7 @@ use crate::ui::shell::QuillShell;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
-    AppContext, Bounds, Entity, Pixels, ScrollDelta, ScrollWheelEvent, TestAppContext,
+    AppContext, Bounds, Entity, Pixels, ScrollDelta, ScrollEvent, TestAppContext,
     VisualTestContext, point, px, size,
 };
 use quill::density::Density;
@@ -76,7 +76,7 @@ fn row(vcx: &mut VisualTestContext, id: i32) -> Bounds<Pixels> {
 }
 
 fn wheel(vcx: &mut VisualTestContext, over: Bounds<Pixels>, dy: f32) {
-    vcx.simulate_event(ScrollWheelEvent {
+    vcx.simulate_event(ScrollEvent {
         position: over.center(),
         delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
         ..Default::default()
@@ -151,7 +151,7 @@ fn the_topic_tabs_scroll_to_their_last_tab(cx: &mut TestAppContext) {
         // there.
         // The item's bounds are its place in the content.
         let mut last = scroll.bounds_for_item(60).expect("the last tab");
-        last.origin = last.origin + scroll.offset();
+        last.origin += scroll.offset();
         let area = scroll.bounds();
         assert!(
             last.right() <= area.right() + px(1.),

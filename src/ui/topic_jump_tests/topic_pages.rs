@@ -2,7 +2,7 @@
 //! its end, the reader's place, and the open topic brought into view.
 use super::*;
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{ScrollDelta, ScrollWheelEvent, point, px};
+use gpui_kit::{ScrollDelta, ScrollEvent, point, px};
 
 const TOPICS: &str = "getForumTopics";
 
@@ -44,7 +44,7 @@ fn forum_of_80(cx: &mut TestAppContext) -> Forum {
 
 fn wheel(forum: &mut Forum, dy: f32) {
     let area = forum.vcx.debug_bounds("forum-column").expect("the column");
-    forum.vcx.simulate_event(ScrollWheelEvent {
+    forum.vcx.simulate_event(ScrollEvent {
         position: area.center(),
         delta: ScrollDelta::Pixels(point(px(0.), px(dy))),
         ..Default::default()
@@ -219,14 +219,14 @@ fn saved_messages_by_chat_rows_keep_their_height(cx: &mut TestAppContext) {
         .app
         .read_with(&forum.vcx, |app, _| app.dialogs.saved_scroll.clone());
     let area = scroll.bounds();
-    forum.vcx.simulate_event(ScrollWheelEvent {
+    forum.vcx.simulate_event(ScrollEvent {
         position: area.center(),
         delta: ScrollDelta::Pixels(point(px(0.), px(-100_000.))),
         ..Default::default()
     });
     forum.serve();
     let mut last = scroll.bounds_for_item(39).expect("the last sublist");
-    last.origin = last.origin + scroll.offset();
+    last.origin += scroll.offset();
     assert_eq!(last.size.height, px(64.));
     assert!(last.bottom() <= scroll.bounds().bottom() + px(1.));
 }
