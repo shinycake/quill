@@ -972,3 +972,6 @@ mod tests;
 #[cfg(feature = "demo-capture")]
 #[path = "forum_topics_pane_tests.rs"]
 mod forum_topics_pane_tests;
+#[cfg(test)]
+#[path = "forum_scroll_tests.rs"]
+mod forum_scroll_tests;
