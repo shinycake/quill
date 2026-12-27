@@ -7,6 +7,7 @@
 src/ui/anim_layer.rs CURRENT,UNDER_LAYER | set and restored around one slice's draw
 src/ui/anim_layer.rs PAINT_SEQ | a paint-order counter; only its order matters
 src/ui/chat_palette.rs ACTIVE,OUTGOING | set and restored around one chat's draw
+src/ui/message_text/bubble_ink.rs AROUND | set and restored around one message row's builder
 src/ui/selectable_text.rs VIEWPORT | set and restored around one history's paint
 src/ui/image_budget.rs SCOPE,SCOPED | set and restored around one slice's draw; SCOPED carries its window
 src/ui/agent_driver_shot.rs CAPTURING | set around the agent's filtered draw only

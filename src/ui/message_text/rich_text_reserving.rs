@@ -574,6 +574,38 @@ pub(in crate::ui) fn message_text_block(
     block.into_any_element()
 }
 
+/// The colors of a link's preview: its own on every bubble, or a tint of the
+/// bubble it is in (`message.link_preview.fill`).
+struct CardInk {
+    fill: Hsla,
+    /// Under the pointer, where the usual one would not show.
+    lit: Option<Hsla>,
+    label: Hsla,
+    text: Hsla,
+    line: Hsla,
+}
+
+impl CardInk {
+    fn of(bubble: Option<super::bubble_ink::Bubble>) -> Self {
+        match bubble {
+            None => Self {
+                fill: bg_canvas().into(),
+                lit: None,
+                label: accent().into(),
+                text: text_primary().into(),
+                line: text_muted().opacity(0.25).into(),
+            },
+            Some(bubble) => Self {
+                fill: bubble.tint(),
+                lit: Some(bubble.lit_tint()),
+                label: bubble.readable_on_tint(accent()),
+                text: bubble.text,
+                line: bubble.text.opacity(0.25),
+            },
+        }
+    }
+}
+
 pub(in crate::ui) fn link_preview_card(
     msg_key: (i64, u64),
     preview: &quill::telegram::envelope::LinkPreview,
@@ -601,6 +633,7 @@ pub(in crate::ui) fn link_preview_card(
         preview.display_url.clone()
     };
     let small = font * (12.0 / 14.0);
+    let ink = CardInk::of(super::bubble_ink::under_preview());
     let thumb = preview.photo.as_ref().map(|photo| {
         let frame = preview_frame(preview, photo, font, small, room, cx);
         preview_thumb(row_id, photo, frame, files, downloading, media_roots)
@@ -699,7 +732,7 @@ pub(in crate::ui) fn link_preview_card(
             div()
                 .text_size(small)
                 .font_medium()
-                .text_color(accent())
+                .text_color(ink.label)
                 .child(card_text(msg_key, 0, above, site, LineBudget::Fixed(1))),
         );
     }
@@ -709,7 +742,7 @@ pub(in crate::ui) fn link_preview_card(
             div()
                 .text_size(font)
                 .font_medium()
-                .text_color(text_primary())
+                .text_color(ink.text)
                 .child(card_text(
                     msg_key,
                     1,
@@ -720,31 +753,31 @@ pub(in crate::ui) fn link_preview_card(
         );
     }
     if !description_empty {
+        copy = copy.child(div().text_size(small).text_color(ink.text).child(card_text(
+            msg_key,
+            2,
+            above,
+            description,
+            LineBudget::Rest {
+                site: usize::from(!site_empty),
+                title: title_for_rest,
+                title_size: font,
+            },
+        )));
+    }
+    if site_empty && title_empty && description_empty && !display.is_empty() {
         copy = copy.child(
             div()
                 .text_size(small)
-                .text_color(text_primary())
+                .text_color(ink.label)
                 .child(card_text(
                     msg_key,
-                    2,
+                    3,
                     above,
-                    description,
-                    LineBudget::Rest {
-                        site: usize::from(!site_empty),
-                        title: title_for_rest,
-                        title_size: font,
-                    },
+                    display,
+                    LineBudget::Fixed(PREVIEW_LINES),
                 )),
         );
-    }
-    if site_empty && title_empty && description_empty && !display.is_empty() {
-        copy = copy.child(div().text_size(small).text_color(accent()).child(card_text(
-            msg_key,
-            3,
-            above,
-            display,
-            LineBudget::Fixed(PREVIEW_LINES),
-        )));
     }
     // A wallpaper or theme link shows its picture under the copy
     // (`link_preview_tile`).
@@ -802,10 +835,16 @@ pub(in crate::ui) fn link_preview_card(
         .py_1()
         .rounded_md()
         .border_l_2()
-        .border_color(accent())
-        .bg(bg_canvas())
+        .border_color(ink.label)
+        .bg(ink.fill)
         .cursor_pointer()
-        .pressable(cx.theme())
+        .map(|this| match ink.lit {
+            None => this.pressable(cx.theme()),
+            Some(lit) => this
+                .hover(move |s| s.bg(lit))
+                .active(move |s| s.bg(lit))
+                .focus_ring_visible(cx.theme()),
+        })
         .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
             // A drag across the card selects its text; it opens nothing.
             if super::super::selectable_text::was_drag(event) {
@@ -828,11 +867,11 @@ pub(in crate::ui) fn link_preview_card(
                         .mt_1()
                         .pt_1()
                         .border_t_1()
-                        .border_color(text_muted().opacity(0.25))
+                        .border_color(ink.line)
                         .text_size(small)
                         .font_semibold()
                         .text_center()
-                        .text_color(accent())
+                        .text_color(ink.label)
                         .child(label),
                 )
             },

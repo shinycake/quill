@@ -1,6 +1,7 @@
 //! The time in a message's corner, with what stands beside it.
 #![deny(clippy::indexing_slicing)]
 
+use super::bubble_ink::MetaInk;
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -26,6 +27,7 @@ pub(in crate::ui) fn message_footer(
     delivery: DeliveryView,
     size: f32,
     drag: Option<quill::forward_drag::ForwardDrag>,
+    ink: MetaInk,
 ) -> Option<AnyElement> {
     use gpui_kit::assets::IconName;
     let time = message_time_hhmm(date)?;
@@ -52,10 +54,16 @@ pub(in crate::ui) fn message_footer(
         .items_center()
         .gap(px(TIME_MARK_GAP))
         .text_size(px(size))
-        .opacity(footer_alpha(outgoing))
+        .opacity(ink.alpha(outgoing))
+        .when_some(ink.time, |this, color| this.text_color(color))
         .child(time)
         .when_some(mark, |this, icon| {
-            this.child(Icon::new(icon).size(px(TIME_MARK)).flex_none())
+            this.child(
+                Icon::new(icon)
+                    .size(px(TIME_MARK))
+                    .flex_none()
+                    .when_some(ink.checks, |this, color| this.text_color(color)),
+            )
         });
     // Pressing the time and moving picks the message up for a chat row.
     Some(crate::ui::forward_drag_source::draggable(footer, drag).into_any_element())
@@ -115,6 +123,8 @@ pub(in crate::ui) struct FooterMeta {
     pub(in crate::ui) effect: Option<crate::ui::message_effect_badge::FooterEffect>,
     /// What pressing the time and moving carries to a chat row.
     pub(in crate::ui) forward_drag: Option<quill::forward_drag::ForwardDrag>,
+    /// The style's colors for it in this bubble.
+    pub(in crate::ui) ink: MetaInk,
 }
 
 /// The time footer of a message: author signature, pin, view count (eye
@@ -125,12 +135,13 @@ pub(in crate::ui) fn message_footer_meta(meta: &FooterMeta) -> Option<AnyElement
         meta.delivery,
         meta.size,
         meta.forward_drag.clone(),
+        meta.ink,
     );
     if meta.plain() {
         return time;
     }
     let tooltip = meta.tooltip.clone();
-    let alpha = footer_alpha(meta.delivery.is_outgoing());
+    let alpha = meta.ink.alpha(meta.delivery.is_outgoing());
     let label = meta.label();
     Some(
         div()
@@ -139,6 +150,7 @@ pub(in crate::ui) fn message_footer_meta(meta: &FooterMeta) -> Option<AnyElement
             .items_center()
             .gap(px(META_GAP))
             .text_size(px(meta.size))
+            .when_some(meta.ink.time, |this, color| this.text_color(color))
             .when_some(tooltip, |this, text| {
                 this.tooltip(move |window, cx| {
                     gpui_kit::component::tooltip::Tooltip::new(text.clone()).build(window, cx)
@@ -191,6 +203,16 @@ pub(in crate::ui) fn message_footer_meta(meta: &FooterMeta) -> Option<AnyElement
             .children(time)
             .into_any_element(),
     )
+}
+
+impl MetaInk {
+    /// A color of the style's own is as strong as it is.
+    fn alpha(self, outgoing: bool) -> f32 {
+        match self.time {
+            Some(_) => 1.,
+            None => footer_alpha(outgoing),
+        }
+    }
 }
 
 /// Opacity of the in-bubble time row (time, receipt ticks, views, edited).

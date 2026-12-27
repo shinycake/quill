@@ -22,6 +22,7 @@ use std::{
 mod color;
 mod mono_font;
 mod motion;
+mod part_shape;
 mod registry;
 mod schema;
 mod system_font;
@@ -30,6 +31,7 @@ mod theme_color;
 pub use color::*;
 pub use mono_font::{installed_font_names, prefetch_installed_font_names};
 pub use motion::*;
+pub use part_shape::*;
 pub use registry::*;
 pub use schema::*;
 pub use theme_color::*;
@@ -82,6 +84,10 @@ const PLOT_APPEAR: Duration = Duration::from_millis(1000);
 fn plot_appear_easing(t: f32) -> f32 {
     1. - (1. - t).powi(4)
 }
+
+/// QUILL: how much wider a thumb of the app's own width is under the pointer,
+/// as the kit's own grows from 6 to 8.
+const SCROLLBAR_THUMB_GROWS: Pixels = px(2.);
 
 /// How long the scrollbar stays visible after the last scroll, drag, or hover.
 const SCROLLBAR_IDLE: Duration = Duration::from_secs(2);
@@ -227,6 +233,10 @@ pub struct Theme {
     /// [`Theme::set_title_bar_height`], which moves them too.
     #[serde(skip, default = "default_title_bar_height")]
     pub title_bar_height: Pixels,
+    /// QUILL: sizes and corners of the kit's parts, by default the kit's
+    /// own. After a change to its scrollbar call [`Theme::sync_base`].
+    #[serde(skip)]
+    pub shape: PartShape,
     /// The notification setting.
     #[serde(skip)]
     pub notification: NotificationSettings,
@@ -459,6 +469,8 @@ impl Theme {
             gpui_base::ThemeAppearance::Light
         };
         theme.tokens = self.semantic_tokens();
+        let thumb = self.shape.scrollbar;
+        let radius = thumb.corner.unwrap_or(self.radius);
         theme.scrollbar = gpui_base::ScrollbarTheme::new()
             .with_mode(self.scrollbar_mode)
             .with_motion(scrollbar_motion(self.scrollbar_mode))
@@ -470,7 +482,9 @@ impl Theme {
                     .thumb(|style| {
                         style
                             .bg(self.tokens.scrollbar_thumb)
-                            .radius(self.radius)
+                            .radius(radius)
+                            .when_some(thumb.width, |style, width| style.width(width))
+                            .when_some(thumb.inset, |style, inset| style.inset(inset))
                             .when(gpui_base::is_mobile(), |style| {
                                 style
                                     .width(MOBILE_SCROLLBAR_THUMB_WIDTH)
@@ -481,7 +495,11 @@ impl Theme {
                     .thumb_hover(|style| {
                         style
                             .bg(self.tokens.scrollbar_thumb_hover)
-                            .radius(self.radius)
+                            .radius(radius)
+                            .when_some(thumb.width, |style, width| {
+                                style.width(width + SCROLLBAR_THUMB_GROWS)
+                            })
+                            .when_some(thumb.inset, |style, inset| style.inset(inset))
                             .when(gpui_base::is_mobile(), |style| {
                                 style
                                     .width(SCROLLBAR_THUMB_HOVER_WIDTH)
@@ -491,7 +509,11 @@ impl Theme {
                     .thumb_active(|style| {
                         style
                             .bg(self.tokens.scrollbar_thumb_hover)
-                            .radius(self.radius)
+                            .radius(radius)
+                            .when_some(thumb.width, |style, width| {
+                                style.width(width + SCROLLBAR_THUMB_GROWS)
+                            })
+                            .when_some(thumb.inset, |style, inset| style.inset(inset))
                             .when(gpui_base::is_mobile(), |style| {
                                 style
                                     .width(SCROLLBAR_THUMB_ACTIVE_WIDTH)
@@ -851,6 +873,7 @@ impl From<&ThemeColor> for Theme {
             shadow: true,
             focus_ring: true,
             scrollbar_mode: ScrollbarMode::default(),
+            shape: PartShape::default(),
             title_bar_height: crate::TITLE_BAR_HEIGHT,
             notification: NotificationSettings::default(),
             list: ListSettings::default(),

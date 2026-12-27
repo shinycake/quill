@@ -235,6 +235,7 @@ impl QuillApp {
         let sending = dialog.send.request().is_some();
         let footer = div()
             .flex()
+            .items_center()
             .justify_end()
             .gap_2()
             .child(

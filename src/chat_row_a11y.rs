@@ -87,6 +87,15 @@ fn media_label_and_fallback(icon: &str) -> Option<(Key, &'static str)> {
     }
 }
 
+/// Whether the preview is the word for a picture or file without a text
+/// ("Photo"), not something a person wrote.
+pub fn preview_is_label(chat: &ChatSummary) -> bool {
+    chat.last_preview_style()
+        .icon
+        .and_then(media_label_and_fallback)
+        .is_some_and(|(_, label)| chat.last_preview() == label)
+}
+
 fn format_last_message_summary(chat: &ChatSummary) -> String {
     let text = one_line_trimmed(chat.last_preview());
     let Some((media_key, fallback)) = chat

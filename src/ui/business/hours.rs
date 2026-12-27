@@ -204,7 +204,7 @@ impl QuillApp {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .child(div().text_sm().child(tr(keys::HOURS_SHOW)))
+                    .child(div().min_w_0().text_sm().child(tr(keys::HOURS_SHOW)))
                     .child(
                         Switch::new("business-hours-enable")
                             .checked(enabled)

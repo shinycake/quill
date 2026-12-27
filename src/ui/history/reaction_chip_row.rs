@@ -8,7 +8,7 @@ use quill::telegram::envelope::ChatKind;
 use quill::telegram::envelope::MessageReaction;
 
 /// Whether `message` shows reaction chips (or a paid reaction).
-fn has_reactions(message: &HistoryMessage) -> bool {
+pub(in crate::ui) fn has_reactions(message: &HistoryMessage) -> bool {
     !message.reaction_chips().is_empty() || message.paid_reaction().is_some()
 }
 

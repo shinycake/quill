@@ -140,6 +140,8 @@ pub(in crate::ui) fn title_badge_element(
     emoji: Option<StatusGlyph>,
     // The one colour on a solid row; the mark's own elsewhere.
     on_fill: Option<Hsla>,
+    // Size of the emoji (`chat_row.name.emoji.size` in the chat list).
+    emoji_size: f32,
     cx: &App,
 ) -> AnyElement {
     if let Some(label) = badge.label() {
@@ -164,7 +166,7 @@ pub(in crate::ui) fn title_badge_element(
             .flex_none()
             .text_color(on_fill.unwrap_or(accent_strong().into()))
             .into_any_element(),
-        (TitleBadge::EmojiStatus(_), Some(emoji)) => status_element(emoji, 14.),
+        (TitleBadge::EmojiStatus(_), Some(emoji)) => status_element(emoji, emoji_size),
         // A status that has not downloaded yet shows the star.
         (TitleBadge::EmojiStatus(_) | TitleBadge::PremiumStar, _) => div()
             .flex_none()

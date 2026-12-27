@@ -407,10 +407,68 @@ files now (`style/words.rs`); the log stays in English.
 **The preview** draws the style's rows, corners, bars and spacing. Classic's and
 Floating's previews are as they were.
 
+## Dialogs, controls and choices (step 7)
+
+**One object in the kit's theme.** The kit draws buttons, fields, switches, marks,
+sliders, dialogs, tooltips, scrollbars and its own menus. They read their sizes from
+`Theme::shape` (`PartShape`), where every field is empty by default: the kit then draws
+what it always drew. Quill fills it in one place (`appearance/part_shape.rs`), beside the
+title bar's height, from the shape all windows share. A value that is the base's too stays
+empty, so a style that changes one of them changes nothing else, and without a style no
+part takes another path than before.
+
+**Normal size only.** The kit has four sizes of most parts. A value is for the normal one;
+small buttons in rows and bars keep their size, because the rows around them were made for
+it. A button that is a picture alone takes only the corner: its size belongs to its bar.
+
+**Menus have two families.** `menu` is the menus of chats and messages, as before.
+`dropdown` is the menus a button opens. They could not share names: files that set `menu`
+today would have changed the other menus too.
+
+**Dialogs keep their width.** `dialog.padding` goes to 24 and no further, so that what a
+dialog holds still fits in the narrowest one. It grows with `dialog.corner`, as a bubble's
+does, so nothing stands in the curve.
+
+**A dialog's buttons as words.** The dialog marks what is built inside its foot, and a
+button built there draws itself as a word: the main one in the accent, one that removes something in red, the
+others as plain text.
+Buttons elsewhere are not touched. High contrast keeps the fills.
+
+**Colors stay the theme's.** A style names a role (text, accent, green), never a color.
+`bubble_ink.rs` moves it towards the bubble's own text until it has a contrast of 4.5 to
+the bubble. On a
+picture the time is always white on dark.
+
+**Around a picture.** `RowParts` decides, as it does for the time, so the row and the
+inline player agree. A choice holds only where there is room: a picture beside its time is
+at least 120 wide, and reactions take at most half of its height. Else they stay where they
+were. That is a rule on the picture's frame and the number of reactions, not on what was
+drawn, so measured and drawn sizes are the same.
+
+**Albums in the chat list** come from the messages Quill holds (`Session::last_album`).
+TDLib gives a chat's last message only, and asking for the others would be a request for
+each such chat. So an album from before the start shows its last picture until the chat is
+opened.
+
+**Repaired in the built-in styles:**
+
+- *Profile pictures were soft.* A picture of 46 with a line of 1 around it is 44 wide, but
+  was decoded at 46, and one decoded up to half larger for another place was used too. Now
+  it is decoded for exactly the device pixels it covers, by GPUI's own rounding, at every
+  scale (`image_budget/profile_picture.rs`). Photos in messages still share sizes: their
+  frames change with the window.
+- *The ring of a story was uneven.* The ring itself was drawn evenly. The picture in it
+  stands on whole device pixels, and at 125% or 150% the space around it is often an odd
+  number of them, so it stood one off the middle: one pixel on the left, three on the
+  right. The ring is now laid out around the picture and not around the box of both. Its
+  arcs are also curves; as a line with corners it had nicks at some of them.
+- *The bot's Menu button* is level with the buttons beside it.
+- *The emoji panel* is no wider than its chat and has fewer cells in a row there.
+- *The attach menu* opens over its button and not on it.
+
 ## Left out
 
-- Values for dialogs and tooltips, bubble shadows and the way menus open (steps 7
-  and 8).
+- Bubble shadows, the press effect and the way menus open (step 8).
 - Icons and fonts inside style files. A font will be named, not shipped; the note
   "font not installed" is ready for it.
 - A file watcher on Windows and macOS.

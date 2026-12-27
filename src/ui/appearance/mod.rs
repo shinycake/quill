@@ -151,7 +151,7 @@ impl QuillApp {
     pub(crate) fn apply_appearance(&mut self, cx: &mut Context<Self>) {
         self.sync_night_clock(cx);
         self.sync_style_file(cx);
-        self.apply_title_bar_height(cx);
+        self.apply_kit_shape(cx);
         let hc = self.appearance.theme == ThemeChoice::HighContrast;
         // The day or night theme (tdesktop keeps one of each and switches
         // with night mode); high contrast keeps its own palette.
@@ -270,6 +270,8 @@ impl QuillApp {
             }
         });
         self.preferences.appearance_applied = Some(applied);
+        // A dialog's words are in the new theme's accent.
+        self.apply_kit_shape(cx);
         cx.notify();
     }
 
@@ -875,6 +877,7 @@ impl QuillApp {
 }
 
 mod night_clock;
+mod part_shape;
 pub(super) use night_clock::NightClock;
 mod app_icon_row;
 pub(in crate::ui) use app_icon_row::apply_icons;
@@ -891,6 +894,12 @@ mod new_accent_picker;
 pub(in crate::ui) use new_accent_picker::{AccentSelect, LinkHandlerRecheck};
 mod send_to_menu_section;
 mod style_file;
+/// A drawn window for the tests of what a style file sets.
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+pub(in crate::ui) mod test_window {
+    pub(in crate::ui) use super::style_file::tests::{Named, bounds, follow, frames, open_demo};
+}
 mod style_rows;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]

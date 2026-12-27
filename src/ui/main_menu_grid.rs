@@ -370,7 +370,7 @@ impl QuillApp {
                     .size(rems(1.))
                     .text_color(theme.muted_foreground),
             )
-            .child(div().flex_1().text_sm().child(label))
+            .child(div().min_w_0().flex_1().text_sm().child(label))
             .child(
                 Switch::new("main-menu-night-switch")
                     .checked(self.night_mode_on())

@@ -20,6 +20,7 @@ use super::message_payments::{
     inline_keyboard, invoice_body, payment_received_row, payment_success_row,
 };
 use super::message_poll::session_poll_body as poll_row;
+use super::message_text::bubble_ink::{self, MetaInk};
 use super::message_text::{
     FooterMeta, caption_above_media, message_chrome, message_footer_meta, message_rich_block,
     message_text_block, rich_text_reserving,
@@ -38,6 +39,7 @@ use quill::ids::{ChatId, MessageId};
 use quill::lang::{keys, tr};
 use quill::local_path::sandboxed_display_path;
 use quill::state::{HistoryMessage, OutboxReceiptView, Session, unix_ms_now};
+use quill::style::{AlbumEdge, ReactionPlace, TimePlace};
 use quill::telegram::client::copy_and_parse;
 use quill::telegram::envelope::{MessageContent, effective_content};
 use quill::text::TextEntity;
@@ -199,6 +201,7 @@ pub(super) fn album_history_row(
     let Some(first) = messages.first() else {
         return div().into_any_element();
     };
+    let _bubble = bubble_ink::enter(&look, first.is_outgoing, cx);
     let sizes: Vec<(i32, i32)> = messages
         .iter()
         .map(|message| quill::album::album_pixel_size(&message.content))
@@ -213,20 +216,14 @@ pub(super) fn album_history_row(
     // Under a header the mosaic sits inside the bubble's padding, and the
     // bubble keeps to `msgMaxWidth`.
     let room = bubble_width::BubbleRoom::of(&look, sender_avatar.is_some());
+    // The style may have it fill the bubble there too.
+    let to_edge = !look.plain && look.sizes.album_edge == AlbumEdge::ToEdge;
     let media_max = match header {
         None => room.media(true),
+        Some(_) if to_edge => room.media(true),
         Some(_) if look.plain => room.media(false),
         Some(_) => room.media(false).min(room.padded()).max(1),
     };
-    let layout = quill::album::scale_layout(&layout, media_max, quill::album::ALBUM_SPACING);
-    let (box_w, box_h) = quill::album::layout_bounds(&layout);
-    let mut mosaic = div()
-        .id(("album", album_id as u64))
-        .debug_selector(move || format!("album-mosaic-{album_id}"))
-        .relative()
-        .w(px(box_w as f32))
-        .h(px(box_h as f32))
-        .overflow_hidden();
     let album_has_caption = messages.iter().any(|message| match &message.content {
         MessageContent::Photo(photo) => !photo.caption.is_empty(),
         MessageContent::Video(video) => !video.caption.is_empty(),
@@ -248,13 +245,46 @@ pub(super) fn album_history_row(
             ..Default::default()
         }
         .needs_bubble();
+    let footer_meta = row_footer_meta(first, receipt, session, files, media_roots, &look.sizes)
+        .with_ink(MetaInk::of(&look, first.is_outgoing, cx));
+    // Measured only where the style moves something around the mosaic.
+    let time = around_picture::moved(&look.sizes)
+        .then(|| bubble_width::time_width(cx, &footer_meta, first.is_outgoing, &look.sizes));
+    let beside = time
+        .filter(|_| bubbleless && first.date > 0)
+        .and_then(|time| {
+            around_picture::beside(time, &look.sizes, media_max, around_picture::LEAST_BESIDE)
+        });
+    let media_max = media_max - beside.unwrap_or(0);
+    let layout = quill::album::scale_layout(&layout, media_max, quill::album::ALBUM_SPACING);
+    let (box_w, box_h) = quill::album::layout_bounds(&layout);
+    let mut mosaic = div()
+        .id(("album", album_id as u64))
+        .debug_selector(move || format!("album-mosaic-{album_id}"))
+        .relative()
+        .w(px(box_w as f32))
+        .h(px(box_h as f32))
+        .overflow_hidden();
     // Reactions sit under the mosaic, on the chat background when the
     // album has no bubble (`quill::media_bubble`).
-    let footer_meta = row_footer_meta(first, receipt, session, files, media_roots, &look.sizes);
-    let chip_row = album_reactions_owner(messages).and_then(|owner| {
+    let owner = album_reactions_owner(messages);
+    let time_on_mosaic = beside.is_none()
+        && header.is_none()
+        && (bubbleless || (!album_has_caption && reply_bar.is_none()));
+    let taken = match time.filter(|_| time_on_mosaic) {
+        Some(time) => time.drawn + px(crate::ui::synthetic::MEDIA_PILL_CHROME),
+        None => px(0.),
+    };
+    let chips_on = look.sizes.media_reactions == ReactionPlace::OnPicture
+        && owner.is_some_and(|owner| {
+            let count = owner.reaction_chips().len() + 1;
+            let frame = (px(box_w as f32), px(box_h as f32));
+            around_picture::reactions_fit(count, frame, taken)
+        });
+    let chip_row = owner.and_then(|owner| {
         message_reactions_row(
             owner,
-            if bubbleless {
+            if bubbleless || chips_on {
                 ChipPlace::Outside
             } else {
                 ChipPlace::InBubble(&footer_meta, (!look.plain).then(|| look.outgoing_fill()))
@@ -266,6 +296,10 @@ pub(super) fn album_history_row(
             cx,
         )
     });
+    let (chips_on_mosaic, chip_row) = match chips_on {
+        true => (chip_row, None),
+        false => (None, chip_row),
+    };
     let corner_base = if bubbleless {
         look.bare_corners(
             quill::chat_wide::has_right_layout(first.is_outgoing, look.wide),
@@ -276,7 +310,7 @@ pub(super) fn album_history_row(
             cx,
             first.is_outgoing,
             &look,
-            header.is_none(),
+            header.is_none() || to_edge,
             sender.is_none() && header.is_none(),
             !album_has_caption && chip_row.is_none(),
         )
@@ -330,20 +364,24 @@ pub(super) fn album_history_row(
     }
     chrome.sender_status = sender_status;
     chrome.footer = message_footer_meta(&footer_meta);
-    chrome.media_led = header.is_none();
+    chrome.media_led = header.is_none() || to_edge;
     chrome.bubbleless = bubbleless;
-    chrome.media_width = Some(media_content_width(
-        px(box_w as f32),
-        px(0.),
-        media_max,
-        &look.sizes,
-    ));
-    chrome.footer_overlay =
-        !has_caption && chip_row.is_none() && reply_bar.is_none() && header.is_none();
+    chrome.media_width = Some(
+        media_content_width(px(box_w as f32), px(0.), media_max, &look.sizes)
+            + px(beside.unwrap_or(0) as f32),
+    );
+    chrome.footer_overlay = !has_caption
+        && chip_row.is_none()
+        && reply_bar.is_none()
+        && header.is_none()
+        && beside.is_none();
+    if chrome.footer_overlay {
+        chrome.footer = message_footer_meta(&footer_meta.on_picture());
+    }
     // Bubble-less, the time stays on the picture with reactions under it;
     // in a bubble it moves to the reactions' line.
-    let pill = (bubbleless && chip_row.is_some())
-        .then(|| message_footer_meta(&footer_meta))
+    let pill = (bubbleless && chip_row.is_some() && beside.is_none())
+        .then(|| message_footer_meta(&footer_meta.on_picture()))
         .flatten()
         .map(|footer| {
             let meta = footer_meta.mirrored();
@@ -352,10 +390,33 @@ pub(super) fn album_history_row(
                 Some(std::rc::Rc::new(move || message_footer_meta(&meta))),
             )
         });
-    if chip_row.is_some() {
+    if chip_row.is_some() || beside.is_some() {
         chrome.footer = None;
     }
-    let mosaic = div().relative().child(mosaic).children(pill);
+    let mosaic = match chips_on_mosaic {
+        Some(chips) => around_picture::with_reactions_on(
+            mosaic.into_any_element(),
+            chips,
+            px(box_w as f32),
+            taken,
+            messages
+                .iter()
+                .any(|message| !matches!(message.content, MessageContent::Photo(_))),
+        ),
+        None => mosaic.into_any_element(),
+    };
+    let mosaic = match beside {
+        Some(_) => around_picture::with_time_beside(
+            mosaic,
+            message_footer_meta(&footer_meta.on_picture()),
+            quill::chat_wide::has_right_layout(first.is_outgoing, look.wide),
+        ),
+        None => div()
+            .relative()
+            .child(mosaic)
+            .children(pill)
+            .into_any_element(),
+    };
     chrome.bottom_bar = reply_bar;
     chrome.actions = corner.mount(|| message_actions_button(first.chat_id, first.id, cx));
     let emoji: HashMap<i64, ImageSource> = HashMap::new();
@@ -612,6 +673,7 @@ pub(in crate::ui) fn map_tile_path(
 
 impl QuillApp {}
 
+mod around_picture;
 pub(in crate::ui) mod bubble_width;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]

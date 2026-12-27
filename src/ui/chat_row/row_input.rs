@@ -63,6 +63,9 @@ pub(in crate::ui) struct ChatRowInput<'a> {
     pub(in crate::ui) preview_sender: Option<String>,
     /// Images for custom emoji in the preview.
     pub(in crate::ui) preview_emoji: super::sticker_player::PreviewEmoji,
+    /// The album of the last message, where the style shows more of it than
+    /// that message (`chat_row.album`).
+    pub(in crate::ui) album: Option<quill::state::AlbumPreview>,
     /// Telegram Desktop marks groups, channels and bots before the title.
     pub(in crate::ui) kind_icon: Option<IconName>,
     /// A forum row (`displayAsForum`): its topics fill the second line, the

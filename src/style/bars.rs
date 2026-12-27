@@ -5,7 +5,8 @@ use super::resolve::Changes;
 use super::rows::LEAST_LINE;
 use super::tokens::natural_line;
 use super::{
-    ControlSize, Corner, MarkWidth, RailMark, RowText, SendShape, Shape, Shown, TabMarkShape,
+    ControlSize, Corner, MarkWidth, PinnedText, RailMark, RowText, SendShape, Shape, Shown,
+    TabMarkShape,
 };
 use crate::lang::{Key, keys};
 
@@ -50,6 +51,9 @@ pub struct PinnedSizes {
     pub preview: f32,
     pub line_height: Option<f32>,
     pub button: BarButton,
+    pub color: PinnedText,
+    /// The side of the message's small picture, `None` without one.
+    pub picture: Option<f32>,
 }
 
 /// The counter on a folder.
@@ -96,6 +100,9 @@ impl TabSizes {
         }
     }
 }
+
+/// The largest picture in the pinned bar.
+const PINNED_PICTURE: f32 = 36.;
 
 /// Beside a folder's name in the column, both sides together.
 const BESIDE_RAIL_NAME: f32 = 14.;
@@ -152,6 +159,10 @@ impl Shape {
                 press: self.pinned_bar_button_press,
                 corner: self.pinned_bar_button_corner,
             },
+            color: self.pinned_bar_preview_color,
+            // The bar holds its stripe, so a picture as high as that.
+            picture: (self.pinned_bar_picture == Shown::Shown)
+                .then(|| self.pinned_bar_stripe.min(PINNED_PICTURE)),
         }
     }
 

@@ -57,6 +57,8 @@ mod account_notices;
 mod own_originals;
 pub use own_originals::{OriginalFile, Stamp};
 mod acks;
+mod album_preview;
+pub use album_preview::{AlbumPreview, preview_picture};
 pub mod answers;
 mod bot_stop;
 mod business_bot_bar;

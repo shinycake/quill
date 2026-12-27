@@ -113,7 +113,7 @@ impl QuillApp {
                     .flex()
                     .flex_col()
                     .gap(section_gap)
-                    .pb(px(m.sidebar_vertical_padding.max(8.)))
+                    .pb(px(m.sidebar_bottom_padding.max(8.)))
                     .child(feeds_section)
                     .children(folders_section)
                     .child(interests_section)

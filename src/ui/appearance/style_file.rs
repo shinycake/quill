@@ -257,7 +257,7 @@ impl QuillApp {
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 #[path = "style_file_tests.rs"]
-mod tests;
+pub(super) mod tests;
 
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
@@ -283,3 +283,13 @@ mod time_and_gradient_tests;
 #[cfg(feature = "demo-capture")]
 #[path = "signed_picture_tests.rs"]
 mod signed_picture_tests;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "style_file_controls_tests.rs"]
+mod controls_tests;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "style_file_picture_tests.rs"]
+mod picture_tests;

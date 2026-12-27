@@ -1001,6 +1001,10 @@ impl RenderOnce for Input {
                 this.input_px(self.size).input_py(self.size)
             })
             .input_h(self.size)
+            // QUILL: the app's own sizes (`PartShape`).
+            .when(!is_multi_line && self.appearance, |this| {
+                cx.theme().shape.field.frame(this, self.size)
+            })
             .input_text_size(self.size)
             .items_center()
             .when(presentation.is_multi_line(), |this| {
@@ -1009,7 +1013,10 @@ impl RenderOnce for Input {
             })
             .when(self.appearance, |this| {
                 this.bg(bg)
-                    .rounded(cx.theme().radius)
+                    .rounded(match is_multi_line {
+                        true => cx.theme().radius,
+                        false => cx.theme().field_corner(),
+                    })
                     .when(self.bordered, |this| {
                         this.border_1().border_color(cx.theme().input)
                     })

@@ -148,6 +148,15 @@ impl RowInk {
 }
 
 impl RowInk {
+    /// The line under the name; `accented` where it is the word for a picture
+    /// or file and the style has that in the accent.
+    pub(in crate::ui) fn preview(&self, accented: bool) -> Hsla {
+        match accented {
+            true => self.activity,
+            false => self.secondary,
+        }
+    }
+
     /// The ink of a row on a glass card, whose open row is a glass
     /// highlight: Classic's tint colours, but the lens is the open row's
     /// fill, so the row keeps the list's own (`rest_fill`) and no hover fill

@@ -2,7 +2,10 @@
 //! it and what lays media out in it all read this one value.
 
 use super::value::device_pixels;
-use super::{BubbleTail, Corner, Paddings, RowText, Shape, SmallCorners};
+use super::{
+    AlbumEdge, BubbleTail, CodeFill, Corner, MetaColor, Paddings, PreviewFill, ReactionPlace,
+    RowText, Shape, Shown, SmallCorners, TimePlace,
+};
 use crate::density::Density;
 
 /// The clear line the kit draws around a bubble's content.
@@ -68,6 +71,14 @@ pub struct BubbleSizes {
     /// Above and below the bubble in its row.
     pub row_padding: f32,
     pub reply: ReplySizes,
+    pub time_color: MetaColor,
+    pub checks_color: MetaColor,
+    /// The time of a picture without a bubble.
+    pub media_time: TimePlace,
+    pub media_reactions: ReactionPlace,
+    pub album_edge: AlbumEdge,
+    pub code_fill: CodeFill,
+    pub preview_fill: PreviewFill,
     /// Set where the file changes the padding beside the text.
     beside_picture: Option<f32>,
     /// The file changes a padding or the corner of the bubble.
@@ -129,6 +140,13 @@ impl Shape {
                 padding: self.reply_padding,
                 text: self.reply_text_size,
             },
+            time_color: self.message_time_color,
+            checks_color: self.message_checks_color,
+            media_time: self.message_media_time,
+            media_reactions: self.message_media_reactions,
+            album_edge: self.message_album_edge,
+            code_fill: self.message_code_fill,
+            preview_fill: self.message_preview_fill,
             beside_picture: (self.bubble_side_padding != base.bubble_side_padding)
                 .then_some(self.bubble_side_padding - BORDER),
             own_box: self.bubble_side_padding != base.bubble_side_padding
@@ -314,6 +332,8 @@ pub struct MenuSizes {
     icon_left: f32,
     text_left: f32,
     pub divider_gap: f32,
+    /// A line under "Open in new window" in a chat's menu.
+    pub line_under_new_window: bool,
 }
 
 /// The icon of a menu's row.
@@ -335,6 +355,7 @@ impl Shape {
             icon_left: self.menu_row_icon_left,
             text_left: self.menu_row_text_left,
             divider_gap: self.menu_divider_gap,
+            line_under_new_window: self.menu_new_window_line == Shown::Shown,
         }
     }
 }

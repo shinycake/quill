@@ -5,10 +5,12 @@
 
 use super::super::pressable::PressableDiv;
 use super::*;
-use quill::style::BarButton;
+use quill::style::{BarButton, Shown};
 
 /// What the header's identity block shows.
 pub(super) struct HeaderIdentity {
+    /// The chat's picture before its title (`header.narrow_photo`).
+    pub(super) photo: Option<AnyElement>,
     pub(super) title: String,
     pub(super) verify_icon: Option<PathBuf>,
     pub(super) badges: Vec<quill::peer_badge::TitleBadge>,
@@ -34,6 +36,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let HeaderIdentity {
+            photo,
             title,
             verify_icon,
             badges,
@@ -80,7 +83,13 @@ impl QuillApp {
                     ),
                     _ => None,
                 };
-                super::super::chat_row::title_badge_element(badge, emoji, None, cx)
+                super::super::chat_row::title_badge_element(
+                    badge,
+                    emoji,
+                    None,
+                    crate::ui::status_emoji::STATUS_SIZE,
+                    cx,
+                )
             }));
         div()
             .id("conversation-identity")
@@ -89,6 +98,7 @@ impl QuillApp {
             .items_center()
             .gap_3()
             .min_w_0()
+            .children(photo)
             .child(
                 div()
                     .flex()
@@ -114,6 +124,35 @@ impl QuillApp {
             })
             .test_support()
             .into_any_element()
+    }
+
+    /// The picture of `chat_id` for a header with no list beside it, where
+    /// the style shows it. A bar of any height has room for it: it holds a
+    /// button as high.
+    pub(super) fn header_photo(&self, chat_id: ChatId, title: &str) -> Option<AnyElement> {
+        if self.shape().header_narrow_photo == Shown::Hidden
+            || self.windows.scope.is_some()
+            || !self.shell_layout().chat_back()
+        {
+            return None;
+        }
+        let session = self.session()?;
+        let photo = if session.is_saved_messages(chat_id) {
+            super::super::chat_row::saved_messages_avatar(HEADER_PHOTO)
+        } else {
+            let path = session
+                .chat_photo_path(chat_id)
+                .and_then(|path| sandboxed_display_path(path, &self.history.shared.media_roots));
+            super::super::chat_row::chat_avatar(title, path.as_deref(), HEADER_PHOTO)
+                .into_any_element()
+        };
+        Some(
+            div()
+                .debug_selector(|| "header-photo".into())
+                .flex_none()
+                .child(photo)
+                .into_any_element(),
+        )
     }
 
     /// The buttons at the header's end: View in Chat, call, search, voice
@@ -180,6 +219,9 @@ impl QuillApp {
 /// The height of a status line added under a title that had none: short
 /// enough for both to fit the compact header.
 const ADDED_LINE: f32 = 16.;
+
+/// The chat's picture in the header.
+const HEADER_PHOTO: f32 = 32.;
 
 /// The connection in the status line's place: a spinner and the state
 /// (tdesktop `TopBarWidget::paintConnectingState`).

@@ -24,6 +24,7 @@ const TEXT_PARTS: &[&str] = &[
     "chat_row.text.line_height",
     "chat_row.text.gap",
     "chat_row.name.text.size",
+    "chat_row.name.emoji.size",
     "chat_row.preview.text.size",
     "chat_row.time.text.size",
     "chat_row.counter.height",
@@ -38,6 +39,7 @@ const EXTRA_LINE_PARTS: &[&str] = &[
     "chat_row.text.line_height",
     "chat_row.text.gap",
     "chat_row.name.text.size",
+    "chat_row.name.emoji.size",
     "chat_row.preview.text.size",
     "chat_row.time.text.size",
     "chat_row.counter.height",
@@ -51,6 +53,10 @@ impl Shape {
         // file says otherwise.
         if !changes.is_written("archive_row.photo") {
             self.archive_row_photo = self.archive_row_photo.min(self.chat_row_photo);
+        }
+
+        if !changes.is_written("sidebar.bottom_padding") {
+            self.sidebar_bottom_padding = self.sidebar_vertical_padding;
         }
 
         // Text is never cut: a line is at least as high as 16 is for 14, and
@@ -141,6 +147,7 @@ impl Shape {
             keys::Q_STYLE_WHY_TITLE_BAR,
         );
         self.apply_bar_rules(changes);
+        self.apply_control_rules(changes);
     }
 
     fn apply_message_rules(&mut self, changes: &mut Changes<'_>) {

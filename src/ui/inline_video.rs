@@ -236,7 +236,12 @@ impl QuillApp {
         );
         let time =
             super::history::bubble_width::time_width(cx, &meta, message.is_outgoing, &look.sizes);
-        parts.caption_width(cx, message, &look, time, quill::state::unix_ms_now())
+        let photo = chrome.is_some_and(|chrome| chrome.sender_avatar.is_some());
+        let room = super::history::bubble_width::BubbleRoom::of(&look, photo);
+        let now_ms = quill::state::unix_ms_now();
+        parts
+            .placed(cx, message, &look, room, time, now_ms)
+            .caption_width(cx, message, &look, time, now_ms)
     }
 
     /// At the start of each frame of the window in scope, before anything

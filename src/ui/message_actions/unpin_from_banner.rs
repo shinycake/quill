@@ -7,7 +7,9 @@ use crate::ui::surface_reveal::{self, PinnedShown};
 use quill::ids::AccountChat;
 use quill::ids::TopicId;
 use quill::lang::{keys, tr, tr_with};
-use quill::style::{BarButton, PinnedSizes};
+use quill::state::preview_picture;
+use quill::style::{BarButton, PinnedSizes, PinnedText};
+use quill::telegram::envelope::effective_content;
 
 /// `st::msgReplyBarSkip`: how far the swapped text slides.
 const PINNED_SWAP_SHIFT: f32 = 10.;
@@ -30,7 +32,10 @@ fn pinned_bar_lines_block(title: String, preview: String, sizes: &PinnedSizes) -
             div()
                 .text_size(px(sizes.preview))
                 .truncate()
-                .text_color(text_primary())
+                .text_color(match sizes.color {
+                    PinnedText::Text => text_primary(),
+                    PinnedText::Muted => text_muted(),
+                })
                 .child(crate::ui::bidi_line::one_line_plain(
                     crate::ui::search_ui::one_line_preview(&preview),
                 )),
@@ -208,6 +213,11 @@ impl QuillApp {
                 })
         });
         let sizes = self.shape().pinned_sizes();
+        let picture = sizes.picture.and_then(|side| {
+            let pinned = list.iter().find(|item| item.id == message_id)?;
+            let content = effective_content(&pinned.content, pinned.ephemeral.as_ref());
+            Some(pinned_picture(preview_picture(content)?, side))
+        });
         let right = if count == 1 {
             pinned_bar_close_button(can_pin, chat_id, message_id, newest, sizes.button, cx)
         } else {
@@ -303,6 +313,7 @@ impl QuillApp {
                                 .h(lines_height)
                                 .children(segments),
                         )
+                        .children(picture)
                         .child(text),
                 )
                 .child(right)
@@ -331,6 +342,23 @@ impl QuillApp {
         }
         cx.notify();
     }
+}
+
+/// The small picture of a pinned photo or video.
+fn pinned_picture(
+    mini: std::sync::Arc<quill::telegram::envelope::MiniThumbnail>,
+    side: f32,
+) -> AnyElement {
+    use crate::ui::image_budget::{SizedSource, sized_image};
+    img(sized_image(SizedSource::Mini(mini), px(side)))
+        .id("pinned-message-picture")
+        .debug_selector(|| "pinned-message-picture".into())
+        .size(px(side))
+        .aspect_square()
+        .flex_none()
+        .rounded_sm()
+        .object_fit(ObjectFit::Cover)
+        .into_any_element()
 }
 
 /// The pinned bar's close button for a lone pin: unpins it, or for readers

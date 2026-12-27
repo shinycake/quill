@@ -379,7 +379,7 @@ impl QuillApp {
             .items_center()
             .justify_between()
             .gap_2()
-            .child(div().text_sm().child(tr(label)))
+            .child(div().min_w_0().text_sm().child(tr(label)))
             .child(
                 Switch::new(id)
                     .checked(checked)
