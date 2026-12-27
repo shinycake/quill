@@ -253,6 +253,58 @@ fn sizes_corners_and_compact_follow_the_file(cx: &mut TestAppContext) {
     assert!(first.bottom() <= second.top() + px(0.5));
 }
 
+/// Folder tags stand under the text and never move it.
+#[gpui_kit::test]
+fn a_taller_tag_strip_leaves_fixed_lines_where_they_are(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-list-tags");
+    let file = Named::new("list-tags");
+    let (app, mut vcx) = open(cx);
+    let vcx = &mut vcx;
+    for base in ["classic", "floating"] {
+        for tags in [24., 48.] {
+            file.write(&format!("{}\nchat_row.tags: {tags};", example(base)));
+            follow(&app, vcx, &file);
+            // The chat in a folder.
+            let row = bounds(vcx, chat_row(23));
+            assert_eq!(row.size.height, px(62. + tags));
+            let name = bounds(vcx, ("row-name", 23_u64));
+            let preview = bounds(vcx, ("row-preview", 23_u64));
+            close(name.center().y - row.top(), 10. + 10.5);
+            close(preview.center().y - row.top(), 34. + 10.5);
+        }
+    }
+}
+
+/// On the solid row the selection circle takes the row's text colour, and
+/// its tick the row's fill.
+#[gpui_kit::test]
+fn the_selection_circle_shows_on_a_solid_row(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-list-select");
+    let file = Named::new("list-select");
+    let (app, mut vcx) = open(cx);
+    let vcx = &mut vcx;
+    open_chat(&app, vcx, 24);
+    app.update(vcx, |app, cx| {
+        app.chat_list.selected.extend([22, 24]);
+        app.notify_sidebar(cx);
+    });
+    let accent = Hsla::from(crate::ui::chat_theme::accent_strong());
+    for base in ["classic", "floating"] {
+        for fill in ["solid", "tint"] {
+            file.write(&format!("base: {base}; chat_row.open.fill: {fill};"));
+            follow(&app, vcx, &file);
+            let text = vcx.update(|_, cx| cx.theme().primary_foreground);
+            let circle = |vcx: &mut VisualTestContext, chat: u64| {
+                let at = bounds(vcx, ("select-check", chat));
+                quad(vcx, at).1
+            };
+            let wanted = if fill == "solid" { text } else { accent };
+            assert_eq!(circle(vcx, 24), wanted, "{base} {fill}");
+            assert_eq!(circle(vcx, 22), accent);
+        }
+    }
+}
+
 /// Contacts have a renderer and sizes of their own, and follow the file.
 #[gpui_kit::test]
 fn contacts_follow_what_a_file_changes(cx: &mut TestAppContext) {

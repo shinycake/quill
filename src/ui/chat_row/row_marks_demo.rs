@@ -1,7 +1,10 @@
 //! Screenshot demo of every mark a chat's row can have: online, voice chat,
 //! verified, Premium, scam, checks, a failed send, a draft, typing, counters
 //! with a mention and a reaction, folder tags, a secret chat and a
-//! right-to-left name. `QUILL_DEMO_ROW_LINES=3` has a third line of text,
+//! right-to-left name, and stories, one read and two not.
+//! `QUILL_DEMO_ROW_OPEN=24` opens that chat, `QUILL_DEMO_ROW_SELECT=24,22`
+//! has those selected.
+//! `QUILL_DEMO_ROW_LINES=3` has a third line of text,
 //! `QUILL_DEMO_GLASSINESS=full` glass.
 
 use crate::ui::app::QuillApp;
@@ -147,6 +150,7 @@ impl QuillApp {
         .chain([
             r#"{"@type":"updateChatFolders","chat_folders":[{"@type":"chatFolderInfo","id":5,"name":{"@type":"chatFolderName","text":{"@type":"formattedText","text":"Channels","entities":[]}},"icon":{"@type":"chatFolderIcon","name":"Channels"},"color_id":2,"is_shareable":false,"has_my_invite_links":false}],"main_chat_list_position":0,"are_tags_enabled":true}"#.to_string(),
             r#"{"@type":"updateChatPosition","chat_id":23,"position":{"@type":"chatPosition","list":{"@type":"chatListFolder","chat_folder_id":5},"order":"9","is_pinned":false}}"#.to_string(),
+            r#"{"@type":"updateChatActiveStories","active_stories":{"@type":"chatActiveStories","chat_id":24,"list":{"@type":"storyListMain"},"order":"24","can_be_archived":false,"max_read_story_id":1,"stories":[{"@type":"storyInfo","story_id":1,"date":1790000000,"is_for_close_friends":false,"is_live":false},{"@type":"storyInfo","story_id":2,"date":1790000100,"is_for_close_friends":false,"is_live":false},{"@type":"storyInfo","story_id":3,"date":1790000200,"is_for_close_friends":false,"is_live":false}]}}"#.to_string(),
             r#"{"@type":"updateChatVideoChat","chat_id":22,"video_chat":{"@type":"videoChat","group_call_id":61,"has_participants":true,"default_participant_id":null}}"#.to_string(),
             r#"{"@type":"updateChatUnreadMentionCount","chat_id":22,"unread_mention_count":1}"#.to_string(),
             r#"{"@type":"updateChatUnreadReactionCount","chat_id":22,"unread_reaction_count":1}"#.to_string(),
@@ -164,6 +168,16 @@ impl QuillApp {
                 session.apply(owned);
             }
         }
+        let listed = |name: &str| -> Vec<i64> {
+            let ids = std::env::var(name).unwrap_or_default();
+            ids.split(',').filter_map(|id| id.parse().ok()).collect()
+        };
+        if let Some(open) = listed("QUILL_DEMO_ROW_OPEN").first() {
+            session.open_chat(quill::ids::ChatId(*open));
+        }
+        self.chat_list
+            .selected
+            .extend(listed("QUILL_DEMO_ROW_SELECT"));
         self.demo_ui
             .seq
             .store(seq.load(Ordering::SeqCst), Ordering::SeqCst);

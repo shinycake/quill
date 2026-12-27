@@ -156,15 +156,18 @@ it, which is what 16 for 14 was already allowed to be.
 **Rows of other sizes.** Contacts and the chats inside Saved Messages are drawn in
 sizes of their own, and results have lighter names. They keep those until a file
 changes the chat rows' value from its base's, and then take it
-(`Shape::contact_sizes`, `saved_sizes`, `result_sizes`). Values of their own would
-have been about twenty more names for what should look alike.
+(`Shape::contact_sizes`, `saved_sizes`, `result_sizes`). A line height too low for
+their larger text grows for them alone. Values of their own would have been about
+twenty more names for what should look alike.
 
-**Marks on the solid row.** Checks, the clock, the failed mark, the verified, Premium
-and scam marks, the lock, the draft's lead, the heart and the folder tags had their
-own colours on the accent; a blue check on blue could not be seen. They take the row's one text colour
-there (`BadgeInk::on_fill`). This also changes built-in Floating, where the same row
-was drawn; a style file on Floating cannot be told from it. On glass the open row is
-glass, whatever `chat_row.open.fill` says, and marks keep their colours.
+**Marks on the solid row.** Checks, the clock, the failed mark, the verified,
+Premium and scam marks, the lock, the draft's lead, the heart, the folder tags,
+the selection circle and the ring of unread stories had their own colours on the
+accent; a blue check on blue could not be seen. They take the row's one text
+colour there (`BadgeInk::on_fill`). This also changes built-in Floating, where the
+same row was drawn; a style file on Floating cannot be told from it. On glass the
+open row is glass, whatever `chat_row.open.fill` says, and marks keep their
+colours.
 
 **A filled search field** has the foreground at 6 % and no line until it has the
 focus. High contrast keeps the line: a fill that faint is no edge there.

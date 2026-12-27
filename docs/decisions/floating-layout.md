@@ -470,9 +470,9 @@ docked slide was measured.
   theme and accent.
 - **Search field and folder tabs** (`chrome/list_parts.rs`): the field is
   a pill and the folder tabs take the kit's Pill variant in Floating.
-- Topic rows inside a forum keep the tint, and the select-mode check
-  circle on the open row keeps its accent ring (it shows on the solid
-  fill, but faintly): both are left as they are.
+- Topic rows inside a forum keep the tint. The select-mode check circle
+  on the open row takes the row's text colour, as its other marks do
+  (docs/decisions/style-files.md).
 - Compact mode was not captured (no demo switch for it); the table test
   proves it is unchanged.
 

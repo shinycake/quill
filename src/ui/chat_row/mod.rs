@@ -19,6 +19,7 @@ use quill::lang::{keys, tr};
 use quill::local_path::sandboxed_display_path;
 use quill::peer_badge::TitleBadge;
 use quill::state::{ChatSummary, RowStatusIcon, Session, SidebarLine};
+use quill::style::RowLines;
 use quill::telegram::envelope::{
     ChatKind, EphemeralMessageContent, MessageContent, effective_content,
 };
@@ -559,7 +560,7 @@ pub(super) fn session_chat_row(
                 // every chat-list row / chat type.
                 // Slice CL3: the select-mode check circle precedes the
                 // avatar while multi-select is active.
-                .when(selecting, |this| this.child(select_check(id, checked)))
+                .when(selecting, |this| this.child(select_check(id, checked, ink.badges)))
                 .child(with_presence_dot_scaled(
                     with_call_badge(
                     match story_ring {
@@ -578,6 +579,7 @@ pub(super) fn session_chat_row(
                             ring,
                             avatar_size,
                             muted_fg,
+                            on_fill,
                         ),
                         None if saved => saved_messages_avatar(avatar_size),
                         None => UserpicFrame::over(
@@ -840,7 +842,11 @@ pub(super) fn session_chat_row(
             // kit Phase 3: the tag strip has a fixed height so tagged rows
             // stay exactly `chat_row_height` tall; extra chips clip.
             this.child(
-                div().pt_1().child(
+                div().pt_1().map(|strip| match m.chat_row_lines {
+                    RowLines::Centred => strip,
+                    // All of its height, so nothing above it moves.
+                    RowLines::Fixed => strip.flex_none().h(px(m.chat_row_tags)),
+                }).child(
                     div()
                         .flex()
                         .flex_row()

@@ -311,21 +311,22 @@ pub(super) fn reaction_badge(muted: bool, ink: BadgeInk) -> impl IntoElement {
 /// Slice CL3: the select-mode check circle shown on every row while
 /// multi-select is active (TGX select mode shows checkboxes over the
 /// rows).
-pub(super) fn select_check(chat_id: ChatId, checked: bool) -> impl IntoElement {
+pub(super) fn select_check(chat_id: ChatId, checked: bool, ink: BadgeInk) -> impl IntoElement {
+    let (disc, tick): (Hsla, Hsla) = match ink {
+        BadgeInk::Own => (accent_strong().into(), text_bright().into()),
+        BadgeInk::OnFill { fill, text } => (text, fill),
+    };
     div()
         .id(("select-check", chat_id.0 as u64))
+        .test_support()
         .flex()
         .items_center()
         .justify_center()
         .rounded_full()
         .border_1()
-        .border_color(accent_strong())
-        .bg(if checked {
-            accent_strong()
-        } else {
-            bg_black().opacity(0.0)
-        })
-        .text_color(text_bright())
+        .border_color(disc)
+        .bg(if checked { disc } else { disc.opacity(0.) })
+        .text_color(tick)
         .text_xs()
         .font_semibold()
         .w(px(20.))
