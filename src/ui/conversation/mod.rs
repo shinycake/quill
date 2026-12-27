@@ -425,7 +425,7 @@ fn unread_divider(
     super::chrome::history_parts::unread_mark(
         row,
         text.into(),
-        |label| super::chat_wide_ui::wide_column(wide, label),
+        |label| super::chat_wide_ui::wide_column(wide, metrics.message_side_margin, label),
         ink,
         metrics,
     )

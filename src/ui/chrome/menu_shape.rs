@@ -21,8 +21,18 @@ use quill::layout_style::Look;
 use quill::style::{Shape, built_in};
 use std::collections::HashMap;
 
-/// Web K's menu corner radius.
-pub(in crate::ui) const MENU_RADIUS: f32 = 16.;
+/// The corner of the kit's own popovers in Floating: Web K's, as Floating's
+/// menus have it. A style file changes Quill's menus alone (`menu_surface`).
+fn popover_radius(look: Look, cx: &App) -> Pixels {
+    let corner = built_in(look, Density::Standard).menu_corner;
+    match cx.try_global::<Theme>() {
+        Some(theme) => super::list_parts::corner(corner, theme),
+        None => px(DIALOG_RADIUS),
+    }
+}
+
+/// A dialog's corner before there is a theme.
+const DIALOG_RADIUS: f32 = 16.;
 
 /// What menus and dialogs take from the window they are in.
 #[derive(Clone, Copy, PartialEq)]
@@ -98,7 +108,7 @@ pub(in crate::ui) fn menu_shape_in(look: Look, cx: &App) -> Option<PopoverShape>
         Look::Cards => {
             let (fill, edge) = dark_surface(cx);
             Some(PopoverShape {
-                radius: px(MENU_RADIUS),
+                radius: popover_radius(look, cx),
                 shadow: menu_shadow(edge.is_some()),
                 fill,
                 edge,
@@ -122,7 +132,7 @@ const SECTION_RADIUS: f32 = 16.;
 fn dialog_radius(card_corner: f32, cx: &App) -> Pixels {
     match cx.try_global::<Theme>() {
         Some(theme) => theme.radius * card_corner,
-        None => px(MENU_RADIUS),
+        None => px(DIALOG_RADIUS),
     }
 }
 

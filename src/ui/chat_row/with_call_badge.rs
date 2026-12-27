@@ -313,7 +313,7 @@ pub(super) fn reaction_badge(muted: bool, ink: BadgeInk) -> impl IntoElement {
 /// rows).
 pub(super) fn select_check(chat_id: ChatId, checked: bool, ink: BadgeInk) -> impl IntoElement {
     let (disc, tick): (Hsla, Hsla) = match ink {
-        BadgeInk::Own => (accent_strong().into(), text_bright().into()),
+        BadgeInk::Own => (accent_strong().into(), text_on_fill().into()),
         BadgeInk::OnFill { fill, text } => (text, fill),
     };
     div()

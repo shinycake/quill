@@ -172,11 +172,84 @@ colours.
 **A filled search field** has the foreground at 6 % and no line until it has the
 focus. High contrast keeps the line: a fill that faint is no edge there.
 
+## Messages and menus (step 4 and part of 7)
+
+**One home for a bubble's sizes.** The padding was known to the kit, to a constant
+for widths and to the media layout; the small corner stood in two files; the room for
+the time was a guess of 46 or 62. `BubbleSizes` (`src/style/bubble.rs`) holds them now,
+made once a frame from the table and the user's text size, and both what draws and what
+measures read it. A menu's are in `MenuSizes`.
+
+**Paddings count from the bubble's edge.** The kit draws a clear line of 1 around a
+bubble's content. `bubble.side_padding: 11` is 11 from the edge to the text, that line
+included, because the edge is what an author sees.
+
+**The text size setting and the file's size.** `message.text.size` is the size at the
+setting's 14; the setting scales it, its line height and the sender's name by as much.
+So a style of 13 is 18.6 at 20, and the setting always does something. Text is never
+under 12. The time and the text of a reply do not scale, as before. The line height is
+a number for that size and is drawn as a factor, so headings and lines of large emoji
+keep their proportion.
+
+**The room for the time is measured** from the time's real width at its real size, with
+the icons beside it. It is never less than the old guess, which is why Classic and
+Floating break their lines where they did.
+
+**Corners.** `bubble.small_corner.where` is `always_below` in both bases: the lower
+corner on the sender's side is small in every bubble. `where_joined` makes it small only
+between two bubbles. Pictures that fill a bubble, albums and the gradient of a theme
+take the bubble's corners from one function (`BubbleLook::corners`).
+
+**The tail** stands outside the bubble, so it takes no part in the layout: rows are as
+high as before and nothing in it can be clicked. The corner over it is square, and it
+is painted from the bubble's own pixel edge, so there is no seam. It has the bubble's
+fill; under a gradient, the slice at its height.
+
+- The last thing in the bubble is a picture, inline buttons or a comments row: the tail
+  stands at the bubble's foot all the same. A picture that fills the bubble has the
+  square corner there, too.
+- Stickers, large emoji and round videos have no bubble and so no tail.
+- Selection, the highlight of a jump and the swipe to reply move or cover the row, and
+  the tail with it.
+- Posts in a channel form runs like any other messages.
+- With "Adaptive layout for wide screens" all bubbles hang on the left, and so do
+  the tails.
+- `message.side_margin` grows to the tail's width and 2. A sender's photo moves away
+  when the tail does not fit between the two.
+
+**Whether a bubble is the last of its run** is asked of the next row when a row is
+drawn, not kept: a new message would otherwise have to rebuild the one before it. A
+service line or a date between two messages ends the run.
+
+**Beside a picture.** Captions, reactions and buttons under a picture that fills its
+bubble stand 8 from its side in the bases, not 13. They keep that until a file changes
+`bubble.side_padding`, and then line up with other text.
+
+**The time under an album** stands at the bubble's very edge in the bases. In a bubble
+whose padding or corner a file changes it stands where it does under text, or a round
+corner would cut into it.
+
+**Menus.** The message menu shares its surface and rows with the menus of chats,
+folders, stories, the archive, communities, playlists, top people and links, and with
+all their submenus. They follow the same values; a second path would have been a copy.
+The emoji and mention lists over the message field and the reaction strip only follow
+`menu.corner`. The kit's own popovers, drop-downs, dialogs and tooltips stay.
+
+**`menu.row.icon.left` and `menu.row.text.left` count from the menu's edge**, not from
+the row's, so they stay where they are when the rows get a side padding.
+
+**What the rules hold.** A line is at least 1.2 times its text and its time; paddings
+keep the text inside a round corner's curve; a menu's row is as high as its text, and
+its text stands beside the icon.
+
+**Reload.** The history of each window and the open list of pinned messages measure
+their rows again around the row at the top.
+
 ## Left out
 
 - A setting, import and a picker (step 6). Until then names may change.
-- Values for messages, menus and dialogs, and named choices for their
-  shapes (steps 4 to 8).
+- Values for the message field, the header, dialogs and tooltips, bubble shadows and
+  the way menus open (steps 5, 7 and 8).
 - Icons and fonts inside style files. A font will be named, not shipped; the note
   "font not installed" is ready for it.
 - A file watcher on Windows and macOS.

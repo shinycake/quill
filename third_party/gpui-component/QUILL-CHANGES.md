@@ -519,3 +519,11 @@ caller gave it, not always from the theme's `input`. A field without a line at
 rest then has none when the focus begins to show either.
 
 Re-apply when re-vendoring.
+
+## A part outside a `Bubble`'s surface
+
+Changed by the Quill project in 2026 (`src/bubble.rs`): `Bubble::outside` takes
+one element drawn beside the bubble's surface and not clipped by it. Quill draws
+a bubble's tail there.
+
+Re-apply when re-vendoring.

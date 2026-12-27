@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::ui::chrome::WallpaperSeat;
-use crate::ui::chrome::frame::HistoryInsets;
 use crate::ui::history_state::ScrollGoal;
 use crate::ui::hover_reaction;
 use crate::ui::section_swipe_ui::SwipeSurface;
@@ -430,6 +429,7 @@ impl QuillApp {
         // What floats over the rows (Floating): the first and last rows
         // carry it as padding, and reads use what is left.
         let insets = self.history_insets();
+        let margin = self.shape().message_side_margin;
         self.note_history_insets(insets, cx);
         let history_focus = self.message_ui.history_focus.clone();
         let drag_app = cx.weak_entity();
@@ -560,18 +560,7 @@ impl QuillApp {
                     // supplies row px and list py, so the outer div needs
                     // neither.
                     .with_row_style(StyleRefinement::default().pb(px(self.shape().message_gap)))
-                    // The kit's own 8 px at the list's ends, past the pills.
-                    .when(insets != HistoryInsets::ZERO, |scroller| {
-                        scroller.with_list_style(
-                            StyleRefinement::default()
-                                .pt(insets.top + px(8.))
-                                .pb(insets.bottom + px(8.))
-                                // The kit's own row inset stays inside the
-                                // column: these replace its `px_3`.
-                                .pl(insets.left + px(crate::ui::chat_wide_ui::ROW_INSET))
-                                .pr(insets.right + px(crate::ui::chat_wide_ui::ROW_INSET)),
-                        )
-                    })
+                    .with_list_style(insets.list_style(margin))
                     // Jump to latest: shows the unread count, and replaces a
                     // window that stops short of the latest message instead of
                     // only scrolling to its end.
@@ -790,7 +779,8 @@ impl QuillApp {
         let outgoing = super::chat_palette::row_is_outgoing(row);
         let can_preview = window.can_preview_files();
         let element = super::chat_palette::with_palette(palette, outgoing, || {
-            self.render_history_row_body(row, corner, can_preview, cx)
+            let joined_below = HistoryRow::joined_below(&self.history.rows, ix);
+            self.render_history_row_body(row, joined_below, corner, can_preview, cx)
         });
         let element = match first_id {
             Some(id) => hover.area(id, element),
@@ -799,6 +789,7 @@ impl QuillApp {
         let element = self.swiped_history_row(first_id, element, cx);
         let has_day = row.day_label().is_some();
         let covered = self.history.scroll_date.covered_row() == Some(ix);
+        let margin = self.shape().message_side_margin;
         // The wide layout centres dates and the unread label in its column.
         let wide = self.chat_wide();
         let metrics = self.shape();
@@ -855,7 +846,7 @@ impl QuillApp {
             .when_some(row.day_label(), |this, label| {
                 this.child(super::chat_palette::with_palette(palette, false, || {
                     let separator =
-                        super::chat_wide_ui::wide_column(wide, day_separator(label, cx));
+                        super::chat_wide_ui::wide_column(wide, margin, day_separator(label, cx));
                     // The floating pill stands in for it.
                     div()
                         .when(covered, |this| this.opacity(0.))

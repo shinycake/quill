@@ -49,13 +49,13 @@ pub(in crate::ui) struct BubbleRoom {
 impl BubbleRoom {
     /// The row of a bubble with this look; `photo` when the row keeps the
     /// sender photo column.
-    pub(in crate::ui) const fn of(look: &BubbleLook, photo: bool) -> Self {
+    pub(in crate::ui) fn of(look: &BubbleLook, photo: bool) -> Self {
         Self::new(look.history, photo, look.plain, &look.sizes)
     }
 
-    const fn new(history: HistoryWidth, photo: bool, plain: bool, sizes: &BubbleSizes) -> Self {
+    fn new(history: HistoryWidth, photo: bool, plain: bool, sizes: &BubbleSizes) -> Self {
         Self {
-            room: history.bubble_room(photo, plain),
+            room: history.bubble_room(photo, plain, sizes),
             plain,
             chrome: sizes.whole_chrome(),
             line: sizes.line,
@@ -63,8 +63,8 @@ impl BubbleRoom {
     }
 
     /// A row in a wide history: nothing is narrowed.
-    pub(in crate::ui) const fn wide(plain: bool) -> Self {
-        Self::new(HistoryWidth::WIDE, true, plain, &BubbleSizes::BUILT_IN)
+    pub(in crate::ui) fn wide(plain: bool) -> Self {
+        Self::new(HistoryWidth::WIDE, true, plain, &BubbleSizes::built_in())
     }
 
     /// The bubble's outer width limit: `msgMaxWidth`, less in a narrow
@@ -493,8 +493,9 @@ mod tests {
     use quill::bubble_layout::HistoryWidth;
     use quill::style::BubbleSizes;
 
-    const PADDED: BubbleRoom = BubbleRoom::wide(false);
-    const PLAIN: BubbleRoom = BubbleRoom::wide(true);
+    static PADDED: LazyLock<BubbleRoom> = LazyLock::new(|| BubbleRoom::wide(false));
+    static PLAIN: LazyLock<BubbleRoom> = LazyLock::new(|| BubbleRoom::wide(true));
+    use std::sync::LazyLock;
 
     #[test]
     fn rows_take_telegram_desktop_widths_less_the_bubble_chrome() {
@@ -502,20 +503,20 @@ mod tests {
         // adds 12 + 12 + 2 around its content.
         assert_eq!(PADDED.content(268), px(242.));
         assert_eq!(PLAIN.content(268), px(268.));
-        assert_eq!(poll_min_width(PLAIN), px(268.));
+        assert_eq!(poll_min_width(*PLAIN), px(268.));
     }
 
     #[test]
     fn a_voice_row_is_as_wide_as_a_full_waveform() {
         // 100 bars of 3 px, the row's 12 + 10 padding, the 44 px disc and
         // its 11 px skip: 377, as Telegram Desktop; 351 inside the bubble.
-        assert_eq!(voice_row_width(40, 30, 0, PLAIN), px(377.));
-        assert_eq!(voice_row_width(40, 30, 0, PADDED), px(351.));
+        assert_eq!(voice_row_width(40, 30, 0, *PLAIN), px(377.));
+        assert_eq!(voice_row_width(40, 30, 0, *PADDED), px(351.));
         // A very wide status line (a long "played / total") still wins.
         // 67 text left + 300 status + 12 unread dot + 40 skip block + 11.
-        assert_eq!(voice_row_width(300, 30, 0, PLAIN), px(430.));
+        assert_eq!(voice_row_width(300, 30, 0, *PLAIN), px(430.));
         // The transcribe button and its skip widen the row by their width.
-        assert_eq!(voice_row_width(40, 30, 38, PLAIN), px(415.));
+        assert_eq!(voice_row_width(40, 30, 38, *PLAIN), px(415.));
     }
 
     #[test]
@@ -549,25 +550,31 @@ mod tests {
     #[test]
     fn file_rows_in_the_plain_look_take_the_whole_bubble_widths() {
         // No bubble padding to leave out: 268..430, not 242..404.
-        assert_eq!(file_row_bounds(PLAIN), (px(268.), px(430.)));
-        assert_eq!(file_row_bounds(PADDED), (px(242.), px(404.)));
+        assert_eq!(file_row_bounds(*PLAIN), (px(268.), px(430.)));
+        assert_eq!(file_row_bounds(*PADDED), (px(242.), px(404.)));
     }
 
     #[test]
     fn a_wide_monospace_block_lifts_the_bubble_limit() {
         // No block, or one that fits: msgMaxWidth stays.
-        assert_eq!(bubble_width_limit(0, false, &BubbleSizes::BUILT_IN), None);
-        assert_eq!(bubble_width_limit(404, false, &BubbleSizes::BUILT_IN), None);
+        assert_eq!(bubble_width_limit(0, false, &BubbleSizes::built_in()), None);
+        assert_eq!(
+            bubble_width_limit(404, false, &BubbleSizes::built_in()),
+            None
+        );
         // 500 px of code (its chrome included) and the 26 px bubble chrome.
         assert_eq!(
-            bubble_width_limit(500, false, &BubbleSizes::BUILT_IN),
+            bubble_width_limit(500, false, &BubbleSizes::built_in()),
             Some(px(526.))
         );
         assert_eq!(
-            bubble_width_limit(500, true, &BubbleSizes::BUILT_IN),
+            bubble_width_limit(500, true, &BubbleSizes::built_in()),
             Some(px(500.))
         );
-        assert_eq!(bubble_width_limit(430, true, &BubbleSizes::BUILT_IN), None);
+        assert_eq!(
+            bubble_width_limit(430, true, &BubbleSizes::built_in()),
+            None
+        );
     }
 
     #[test]
@@ -623,7 +630,7 @@ mod tests {
                 description,
             }
         };
-        let inner = preview_inner_max(PADDED);
+        let inner = preview_inner_max(*PADDED);
         assert_eq!(inner, 386);
         // Site, title and one description line: 16.8 + 19.6 + 16.8.
         assert_eq!(article_thumb((90, 90), heights, inner, copy(1)), (53, 53));
@@ -640,11 +647,11 @@ mod tests {
     fn a_large_preview_photo_fills_the_cards_inside() {
         // A landscape photo's optimal width is msgMaxWidth: the whole
         // inside of the card at the widest bubble.
-        let (w, h) = preview_photo_frame((1100, 740), PADDED);
-        assert_eq!(w, preview_inner_max(PADDED));
+        let (w, h) = preview_photo_frame((1100, 740), *PADDED);
+        assert_eq!(w, preview_inner_max(*PADDED));
         assert_eq!(h, 259);
         // A small one keeps `historyPhotoBubbleMinWidth`.
-        assert_eq!(preview_photo_frame((90, 90), PADDED).0, 200);
+        assert_eq!(preview_photo_frame((90, 90), *PADDED).0, 200);
     }
 
     #[test]
@@ -662,23 +669,28 @@ mod tests {
                 HistoryWidth::new(width),
                 true,
                 false,
-                &BubbleSizes::BUILT_IN,
+                &BubbleSizes::built_in(),
             )
         };
-        assert_eq!(at(640.), PADDED);
-        assert_eq!(at(1180.), PADDED);
+        assert_eq!(at(640.), *PADDED);
+        assert_eq!(at(1180.), *PADDED);
     }
 
     #[test]
     fn a_narrow_history_narrows_every_row_kind() {
         // A 380 px history: a group row (sender photo column) has 252 px
         // for its bubble, an outgoing row 284.
-        let group = BubbleRoom::new(HistoryWidth::new(380.), true, false, &BubbleSizes::BUILT_IN);
+        let group = BubbleRoom::new(
+            HistoryWidth::new(380.),
+            true,
+            false,
+            &BubbleSizes::built_in(),
+        );
         let own = BubbleRoom::new(
             HistoryWidth::new(380.),
             false,
             false,
-            &BubbleSizes::BUILT_IN,
+            &BubbleSizes::built_in(),
         );
         assert_eq!(group.outer(), 252);
         assert_eq!(own.outer(), 284);
@@ -697,14 +709,19 @@ mod tests {
         assert_eq!(w, 208);
         assert!(h < 259 && h > 100, "{h}");
         // A 500 px history only narrows the photo rows a little.
-        let mid = BubbleRoom::new(HistoryWidth::new(500.), true, false, &BubbleSizes::BUILT_IN);
+        let mid = BubbleRoom::new(
+            HistoryWidth::new(500.),
+            true,
+            false,
+            &BubbleSizes::built_in(),
+        );
         assert_eq!(mid.outer(), 348);
         assert_eq!(
             BubbleRoom::new(
                 HistoryWidth::new(600.),
                 false,
                 false,
-                &BubbleSizes::BUILT_IN
+                &BubbleSizes::built_in()
             )
             .outer(),
             430

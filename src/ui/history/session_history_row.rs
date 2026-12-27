@@ -79,6 +79,7 @@ pub(in crate::ui) fn session_history_row(
     if super::super::service_row::is_service_row(&message.content) {
         return super::super::chat_wide_ui::wide_column(
             wide,
+            look.sizes.margin,
             super::super::service_row::service_message_row(
                 message,
                 session,
@@ -95,6 +96,7 @@ pub(in crate::ui) fn session_history_row(
     {
         return super::super::chat_wide_ui::wide_column(
             wide,
+            look.sizes.margin,
             service_pill(("community-service-row", message.id.0 as u64), text, cx),
         );
     }
@@ -108,6 +110,7 @@ pub(in crate::ui) fn session_history_row(
     {
         return super::super::chat_wide_ui::wide_column(
             wide,
+            look.sizes.margin,
             QuillApp::group_call_invitation_row(message, *is_active, *was_missed, session, cx),
         );
     }
@@ -117,7 +120,7 @@ pub(in crate::ui) fn session_history_row(
         reply_header,
         forward_header,
         via_bot,
-        on_fill,
+        &look,
         session,
         files,
         media_roots,
@@ -139,7 +142,7 @@ pub(in crate::ui) fn session_history_row(
         actions_span = span;
         buttons
     });
-    let footer_meta = row_footer_meta(message, receipt, session, files, media_roots);
+    let footer_meta = row_footer_meta(message, receipt, session, files, media_roots, &look.sizes);
     let views = footer_meta.views;
     let signature = footer_meta.signature.clone();
     // Telegram Desktop widens a picture to its caption's longest line (the
@@ -211,10 +214,9 @@ pub(in crate::ui) fn session_history_row(
     // picture that leads the bubble takes its radius on the edges that are
     // free of the sender name, a caption above/below, badges or reactions.
     let corners = if bubbleless {
-        MediaCorners::bare(
-            cx,
+        look.bare_corners(
             quill::chat_wide::has_right_layout(message.is_outgoing, look.wide),
-            look.joined_above,
+            cx,
         )
     } else {
         let media_led = header.is_none()
@@ -526,7 +528,7 @@ pub(in crate::ui) fn session_history_row(
         div()
             .id(("self-destruct-badge", message.id.0 as u64))
             .mt_1()
-            .text_xs()
+            .text_size(px(look.sizes.time))
             // Outgoing bubbles are accent-filled: inherit their text
             // color like the time footer instead of warning orange.
             .map(|this| {
@@ -545,7 +547,7 @@ pub(in crate::ui) fn session_history_row(
         div()
             .id(("auto-delete-chip", message.id.0 as u64))
             .mt_1()
-            .text_xs()
+            .text_size(px(look.sizes.time))
             // Outgoing bubbles are accent-filled: inherit their text
             // color like the time footer instead of warning orange.
             .map(|this| {

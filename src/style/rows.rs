@@ -5,7 +5,7 @@ use super::value::{SAME, whole_pixels_up};
 use super::{RowLines, Shape};
 
 /// A line's natural height for each pixel of its text (the golden ratio).
-const NATURAL_LINE: f32 = 1.618;
+pub(super) const NATURAL_LINE: f32 = 1.618;
 /// The least height of a line for each pixel of its text.
 pub(super) const LEAST_LINE: f32 = 8. / 7.;
 /// The ring that parts a mark from the picture it is on.

@@ -250,7 +250,7 @@ pub(super) fn album_history_row(
         .needs_bubble();
     // Reactions sit under the mosaic, on the chat background when the
     // album has no bubble (`quill::media_bubble`).
-    let footer_meta = row_footer_meta(first, receipt, session, files, media_roots);
+    let footer_meta = row_footer_meta(first, receipt, session, files, media_roots, &look.sizes);
     let chip_row = album_reactions_owner(messages).and_then(|owner| {
         message_reactions_row(
             owner,
@@ -267,10 +267,9 @@ pub(super) fn album_history_row(
         )
     });
     let corner_base = if bubbleless {
-        MediaCorners::bare(
-            cx,
+        look.bare_corners(
             quill::chat_wide::has_right_layout(first.is_outgoing, look.wide),
-            look.joined_above,
+            cx,
         )
     } else {
         MediaCorners::in_bubble(

@@ -829,7 +829,7 @@ fn the_page_for_authors_is_current() {
         .filter_map(|block| block.split("```").next())
         .filter(|block| block.starts_with("format: 1;"))
         .collect();
-    assert_eq!(examples.len(), 2);
+    assert_eq!(examples.len(), 3);
     for example in examples {
         for base in [LayoutStyle::Classic, LayoutStyle::Floating] {
             let example = example.replace("base: classic;", &format!("base: {};", base.word()));

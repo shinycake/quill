@@ -4,6 +4,7 @@ use super::*;
 use crate::ui::status_note::StatusNote;
 use quill::connect::ConnectSendError;
 use quill::lang::{keys, tr};
+use quill::style::SmallCorners;
 
 impl QuillApp {
     pub(in crate::ui) fn history_row_seek_bar(
@@ -21,6 +22,8 @@ impl QuillApp {
     pub(in crate::ui) fn render_history_row_body(
         &self,
         row: &HistoryRow,
+        // The row under it continues its run (`HistoryRow::joined_below`).
+        joined_below: bool,
         corner: crate::ui::history::CornerActions,
         can_preview: bool,
         cx: &mut Context<Self>,
@@ -34,7 +37,10 @@ impl QuillApp {
         let files = session.map_or(&no_files, |s| &s.media.files);
         let downloading = session.map_or(&no_ids, |s| &s.media.downloads);
         // Settings → Appearance: font size + bubble/plain style.
-        let look = self.bubble_look(cx);
+        let look = BubbleLook {
+            joined_below,
+            ..self.bubble_look(cx)
+        };
         match row {
             HistoryRow::Album {
                 album_id,
@@ -42,6 +48,15 @@ impl QuillApp {
                 chrome,
                 ..
             } => {
+                // Where the lower corner is always small, an album's upper one
+                // never was.
+                let look = BubbleLook {
+                    joined_above: match look.sizes.small_corners {
+                        SmallCorners::AlwaysBelow => false,
+                        SmallCorners::WhereJoined => row.joins_above(),
+                    },
+                    ..look
+                };
                 for message in messages {
                     self.tick_media_spoiler(message, cx);
                 }
@@ -66,7 +81,7 @@ impl QuillApp {
                         chrome.reply_header.clone(),
                         chrome.forward_header.clone(),
                         chrome.via_bot.clone(),
-                        first.is_outgoing && !look.plain,
+                        &look,
                         session,
                         files,
                         &shared.media_roots,

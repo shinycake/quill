@@ -4,7 +4,7 @@
 //! Sizes are pixels at the kit's fixed 16px rem; the interface scale zooms
 //! whole windows after them.
 
-use super::value::{Corner, Kind, choices, device_pixels, limits};
+use super::value::{Corner, Kind, Paddings, choices, device_pixels, limits};
 use crate::layout_style::LayoutStyle;
 
 choices! {
@@ -33,6 +33,25 @@ choices! {
         Centred = "centred",
         /// Each at its own distance from the top of the row.
         Fixed = "fixed",
+    }
+}
+
+choices! {
+    /// Where a bubble has its small corners, on the side it hangs on.
+    pub enum SmallCorners {
+        /// Below always, above where it joins the bubble above.
+        AlwaysBelow = "always_below",
+        /// Only where it joins another bubble.
+        WhereJoined = "where_joined",
+    }
+}
+
+choices! {
+    /// The tail of a bubble.
+    pub enum BubbleTail {
+        None = "none",
+        /// On the last bubble of a sender's run.
+        LastInRun = "last_in_run",
     }
 }
 
@@ -139,6 +158,14 @@ const fn line_height(least: f32, most: f32) -> Kind {
 const fn corner(least: f32, most: f32) -> Kind {
     Kind::Corner(limits(least, most))
 }
+
+/// The reply strip's paddings: 2 of line and 8 before the text at its left.
+const REPLY_PADDING: Paddings = Paddings {
+    top: 4.,
+    right: 8.,
+    bottom: 4.,
+    left: 10.,
+};
 
 /// The Quill version style files came with.
 const FIRST: &str = "2026.1227";
@@ -296,6 +323,94 @@ tokens! {
     /// Extra space above the first message of another sender.
     message_run_gap: f32 = "message.run_gap", length(0., 40.), since FIRST,
         classic 8., 4.; floating 8., 4.;
+
+    /// Space above and below each bubble in its row. Two bubbles are twice this and `message.gap` apart.
+    message_vertical_padding: f32 = "message.vertical_padding", length(0., 12.), since FIRST,
+        classic 2., 2.; floating 2., 2.;
+    /// From the edge of the chat to the bubbles, or to the pictures beside them.
+    message_side_margin: f32 = "message.side_margin", length(4., 24.), since FIRST,
+        classic 12., 12.; floating 12., 12.;
+    /// Size of the messages' text while Message text size in Settings is 14; other sizes there make it larger or smaller by as much.
+    message_text_size: f32 = "message.text.size", length(12., 20.), since FIRST,
+        classic 14., 14.; floating 14., 14.;
+    /// Height of one line of the messages' text at that size; auto is 1.4 times the size.
+    message_line_height: Option<f32> = "message.text.line_height", line_height(14., 40.), since FIRST,
+        classic None, None; floating None, None;
+    /// Size of the sender's name in a bubble. It follows Message text size in Settings as the text does.
+    message_name_size: f32 = "message.name.text.size", length(10., 20.), since FIRST,
+        classic 13.02, 13.02; floating 13.02, 13.02;
+    /// Weight of the sender's name; 400 is regular, 600 semibold, 700 bold.
+    message_name_weight: f32 = "message.name.text.weight", Kind::Weight, since FIRST,
+        classic 600., 600.; floating 600., 600.;
+    /// Size of the time in a bubble and of what stands beside it.
+    message_time_size: f32 = "message.time.text.size", length(10., 16.), since FIRST,
+        classic 12., 12.; floating 12., 12.;
+
+    /// From the bubble's edge to its text, left and right.
+    bubble_side_padding: f32 = "bubble.side_padding", length(4., 24.), since FIRST,
+        classic 13., 13.; floating 13., 13.;
+    /// From the bubble's edge to its text, above and below.
+    bubble_vertical_padding: f32 = "bubble.vertical_padding", length(3., 20.), since FIRST,
+        classic 9., 9.; floating 9., 9.;
+    /// Corners of a bubble; auto is the theme's, round is half the height of a bubble with one line.
+    bubble_corner: Corner = "bubble.corner", corner(0., 30.), since FIRST,
+        classic Corner::Auto, Corner::Auto; floating Corner::Auto, Corner::Auto;
+    /// The small corners, on the side the bubble hangs on.
+    bubble_small_corner: Corner = "bubble.small_corner", corner(0., 30.), since FIRST,
+        classic Corner::Pixels(5.), Corner::Pixels(5.); floating Corner::Pixels(5.), Corner::Pixels(5.);
+    /// Which corners are small: the lower one always and the upper one where a bubble joins the one above, or both only where bubbles join.
+    bubble_small_corners: SmallCorners = "bubble.small_corner.where", Kind::Choice(SmallCorners::NAMES), since FIRST,
+        classic SmallCorners::AlwaysBelow, SmallCorners::AlwaysBelow; floating SmallCorners::AlwaysBelow, SmallCorners::AlwaysBelow;
+    /// A tail outside the last bubble of a run, at the sender's side. Pictures and stickers without a bubble have none.
+    bubble_tail: BubbleTail = "bubble.tail", Kind::Choice(BubbleTail::NAMES), since FIRST,
+        classic BubbleTail::None, BubbleTail::None; floating BubbleTail::None, BubbleTail::None;
+    /// How far the tail reaches out of the bubble.
+    bubble_tail_width: f32 = "bubble.tail.width", length(2., 16.), since FIRST,
+        classic 6., 6.; floating 6., 6.;
+    /// Height of the tail.
+    bubble_tail_height: f32 = "bubble.tail.height", length(4., 20.), since FIRST,
+        classic 10., 10.; floating 10., 10.;
+
+    /// Width of the line at the left of a reply's strip.
+    reply_line_width: f32 = "reply.line.width", length(1., 6.), since FIRST,
+        classic 2., 2.; floating 2., 2.;
+    /// Corners of a reply's strip; auto is the theme's, round makes its ends half circles.
+    reply_corner: Corner = "reply.corner", corner(0., 24.), since FIRST,
+        classic Corner::Pixels(6.), Corner::Pixels(6.); floating Corner::Pixels(6.), Corner::Pixels(6.);
+    /// From the edge of a reply's strip to its text; the line at its left counts.
+    reply_padding: Paddings = "reply.padding", Kind::Paddings(limits(0., 24.)), since FIRST,
+        classic REPLY_PADDING, REPLY_PADDING; floating REPLY_PADDING, REPLY_PADDING;
+    /// Size of the name and the text in a reply's strip.
+    reply_text_size: f32 = "reply.text.size", length(10., 18.), since FIRST,
+        classic 14., 14.; floating 14., 14.;
+
+    /// Corners of the menus of messages, chats and links; auto is the theme's, round is the largest corner a file can write.
+    menu_corner: Corner = "menu.corner", corner(0., 24.), since FIRST,
+        classic Corner::Auto, Corner::Auto; floating Corner::Pixels(16.), Corner::Pixels(16.);
+    /// Space left and right of a menu's rows; at 0 they run from edge to edge.
+    menu_side_padding: f32 = "menu.side_padding", length(0., 16.), since FIRST,
+        classic 4., 4.; floating 4., 4.;
+    /// Space above the first and below the last row of a menu.
+    menu_vertical_padding: f32 = "menu.vertical_padding", length(0., 24.), since FIRST,
+        classic 4., 4.; floating 4., 4.;
+    /// Height of a menu's row; auto is its text with 6 above and below. A row with more lines is higher.
+    menu_row_height: Option<f32> = "menu.row.height", line_height(24., 56.), since FIRST,
+        classic None, None; floating None, None;
+    /// Corners of a row's fill under the pointer; auto fits the menu's corners.
+    menu_row_corner: Corner = "menu.row.corner", corner(0., 24.), since FIRST,
+        classic Corner::Auto, Corner::Auto; floating Corner::Auto, Corner::Auto;
+    /// Size of a row's text.
+    menu_row_text_size: f32 = "menu.row.text.size", length(10., 18.), since FIRST,
+        classic 14., 14.; floating 14., 14.;
+    /// From the menu's edge to a row's icon.
+    menu_row_icon_left: f32 = "menu.row.icon.left", length(4., 40.), since FIRST,
+        classic 16., 16.; floating 16., 16.;
+    /// From the menu's edge to a row's text.
+    menu_row_text_left: f32 = "menu.row.text.left", length(24., 90.), since FIRST,
+        classic 44., 44.; floating 44., 44.;
+    /// Space above and below a dividing line.
+    menu_divider_gap: f32 = "menu.divider.gap", length(0., 16.), since FIRST,
+        classic 4., 4.; floating 4., 4.;
 
     /// Height of the search field over the chat list.
     search_height: f32 = "search.height", length(24., 56.), since FIRST,

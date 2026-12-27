@@ -1,5 +1,6 @@
 //! Methods moved out of `message_text.rs` to keep files under 1000 lines.
 
+use super::footer::{META_GAP, META_ICON, TIME_MARK, TIME_MARK_GAP};
 use super::*;
 
 impl FooterMeta {
@@ -10,6 +11,7 @@ impl FooterMeta {
         signature: Option<String>,
     ) -> Self {
         Self {
+            size: quill::style::BubbleSizes::built_in().time,
             date: message.date,
             delivery: DeliveryView::of(message.pending(), receipt),
             views,
@@ -21,6 +23,12 @@ impl FooterMeta {
             effect: None,
             forward_drag: None,
         }
+    }
+
+    /// The time line set at this size.
+    pub(in crate::ui) fn at_size(mut self, size: f32) -> Self {
+        self.size = size;
+        self
     }
 
     /// The footer of a message sent with an effect gets its badge.
@@ -158,6 +166,7 @@ mod tests {
     fn a_mirrored_footer_builds_no_hitboxes(cx: &mut TestAppContext) {
         cx.update(gpui_kit::init);
         let meta = FooterMeta {
+            size: 12.,
             date: 1_790_000_000,
             delivery: DeliveryView::Incoming,
             views: None,
@@ -185,6 +194,7 @@ mod tests {
     /// The plain footer of an outgoing read message.
     fn read_meta() -> FooterMeta {
         FooterMeta {
+            size: 12.,
             date: 1_790_000_000,
             delivery: DeliveryView::Read,
             views: None,
@@ -219,7 +229,7 @@ mod tests {
             let _pin = style.pin();
             let width = footer_width(cx);
             let meta = read_meta();
-            let sizes = quill::style::BubbleSizes::BUILT_IN;
+            let sizes = quill::style::BubbleSizes::built_in();
             let room = cx
                 .update(|cx| crate::ui::history::bubble_width::time_room(cx, &meta, true, &sizes));
             assert!(width <= room, "{style:?}: {width:?} over {room:?}");

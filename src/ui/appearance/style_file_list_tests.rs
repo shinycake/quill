@@ -13,7 +13,7 @@ use quill::style::{FieldFill, OpenFill, RowLines};
 
 /// The chat list example of docs/style-files.md, on `base`.
 fn example(base: &str) -> String {
-    let page = include_str!("../../../docs/style-files.md");
+    let page = include_str!("../../../docs/style-files.md").replace("\r\n", "\n");
     let example = page
         .split("```text\n")
         .filter_map(|block| block.split("```").next())

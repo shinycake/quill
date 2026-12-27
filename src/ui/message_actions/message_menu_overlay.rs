@@ -1,9 +1,10 @@
 //! Methods moved out of `message_actions.rs` to keep files under 1000 lines.
 
 use super::*;
+use crate::ui::context_menu_keys::MenuItemShape as _;
 use crate::ui::dismiss_layer::DismissLayer;
 use crate::ui::menu_surface::MenuSurface;
-use crate::ui::menu_surface::{MenuRowCorners as _, RowHighlight as _};
+use crate::ui::menu_surface::{MenuRowShape as _, RowHighlight as _, menu_row_radius};
 use quill::lang::{keys, tr, tr_with};
 
 impl QuillApp {
@@ -71,8 +72,10 @@ impl QuillApp {
         // so no row shows for a frame and leaves.
         let is_secret = self.session().is_some_and(|s| s.is_secret_chat(chat_id));
 
+        let menu_look = self.menu_look();
         let mut panel = div()
             .id("message-menu-panel")
+            .test_support()
             .role(gpui_kit::Role::Group)
             .a11y_tag(quill::agent::ui_driver::redact::REGION_MENU)
             // Clicks inside the panel (the reaction strip's plain cells)
@@ -81,9 +84,7 @@ impl QuillApp {
             .flex()
             .flex_col()
             .min_w(px(180.))
-            .px_1()
-            .py_1()
-            .menu_surface(self.look(), cx);
+            .menu_panel(self.menu_look(), cx);
         // Reactions lead the menu (Telegram Desktop): the chat's quick
         // strip in its own pill above the menu, expandable to every
         // reaction it allows.
@@ -106,14 +107,8 @@ impl QuillApp {
                     div()
                         .id($id)
                         .test_support()
-                        .flex()
-                        .items_center()
-                        .gap_3()
-                        .px_3()
-                        .py_1p5()
-                        .menu_row_corners(&self.frame.menu.items, $cx)
+                        .menu_item(&self.frame.menu.items, $cx)
                         .cursor_pointer()
-                        .text_sm()
                         .text_color(if danger { danger_bright() } else { text_menu() })
                         .hover_highlight(row_hover, $cx)
                         .menu_key_target(row_key($order), &self.frame.menu.items, $cx)
@@ -206,14 +201,8 @@ impl QuillApp {
                 order::REPLY_TIMECODE,
                 div()
                     .id("menu-reply-timecode")
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .px_3()
-                    .py_1p5()
-                    .menu_row_corners(&self.frame.menu.items, cx)
+                    .menu_item(&self.frame.menu.items, cx)
                     .cursor_pointer()
-                    .text_sm()
                     .text_color(text_menu())
                     .hover_highlight(row_hover, cx)
                     .menu_key_target(row_key(order::REPLY_TIMECODE), &self.frame.menu.items, cx)
@@ -354,6 +343,7 @@ impl QuillApp {
                 rows.push((
                     order::TON_EXPLORER,
                     super::super::ton_wallet_ui::explorer_menu_row(
+                        self.menu_look(),
                         "menu-ton-explorer",
                         address,
                         |this| this.close_message_menu(),
@@ -368,6 +358,7 @@ impl QuillApp {
                 rows.push((
                     order::TON_SEND_MONEY,
                     super::super::ton_wallet_ui::send_money_menu_row(
+                        self.menu_look(),
                         "menu-ton-send-money",
                         |this| this.close_message_menu(),
                         Some((&self.frame.menu.items, row_key(order::TON_SEND_MONEY))),
@@ -827,14 +818,13 @@ impl QuillApp {
             && let Some(&first) = packs.first()
         {
             let row_hover = cx.theme().accent;
-            rows.push(menu_separator(order::EMOJI_PACKS - 1));
+            rows.push(menu_separator(menu_look, order::EMOJI_PACKS - 1));
             rows.push((
                 order::EMOJI_PACKS,
                 div()
                     .id("menu-emoji-packs")
-                    .px_3()
-                    .py_1p5()
-                    .menu_row_corners(&self.frame.menu.items, cx)
+                    .menu_row_paddings(menu_look)
+                    .rounded(menu_row_radius(menu_look, cx))
                     .cursor_pointer()
                     .text_xs()
                     .max_w(px(260.))
@@ -857,7 +847,7 @@ impl QuillApp {
         self.add_origin_rows(&mut audience_rows, chat_id, &message);
         audience_rows.extend(self.menu_author_row(chat_id, message_id, cx));
         if !audience_rows.is_empty() {
-            rows.push(menu_separator(order::AUDIENCE - 1));
+            rows.push(menu_separator(menu_look, order::AUDIENCE - 1));
             rows.extend(audience_rows);
         }
         // Nothing to copy or forward: say why (`AddSelectRestrictionAction`).
@@ -881,6 +871,7 @@ impl QuillApp {
             let protected_by_me = actions.map(|a| a.has_protected_content_by_current_user);
             if peer.is_none() || is_bot || protected_by_me.is_some() {
                 rows.push(info_row(
+                    menu_look,
                     order::SELECT,
                     "menu-noforwards",
                     None,
@@ -965,7 +956,7 @@ impl QuillApp {
                         div()
                             .id("message-menu-reactions")
                             .occlude()
-                            .menu_surface(self.look(), cx)
+                            .menu_surface(self.menu_look(), cx)
                             .rounded_xl()
                             .child(strip),
                     )

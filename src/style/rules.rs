@@ -1,9 +1,11 @@
 //! The rules between a style's values. They correct in one direction: the
 //! container grows, text and pictures are never cut or shrunk.
 
+use super::bubble::{BEFORE_TAIL, IN_HIGH_ROW, MENU_ICON};
 use super::resolve::Changes;
 use super::rows::LEAST_LINE;
-use super::{RowLines, Shape};
+use super::rows::NATURAL_LINE;
+use super::{BubbleTail, Corner, RowLines, Shape};
 
 /// The strip of folder tags with the space over it. The limits hold it; it can
 /// only fall short by rounding.
@@ -14,6 +16,8 @@ const TEXT_SIZES: &[&str] = &[
     "chat_row.preview.text.size",
     "chat_row.time.text.size",
 ];
+/// How far a corner's curve cuts into the box, for each pixel of it.
+const IN_CORNER: f32 = 0.293;
 /// What the room for two lines of a row's text is made of.
 const TEXT_PARTS: &[&str] = &[
     "chat_row.text.line_height",
@@ -125,6 +129,9 @@ impl Shape {
             "a row holds two lines of text",
         );
 
+        self.apply_message_rules(changes);
+        self.apply_menu_rules(changes);
+
         changes.grow(
             "title_bar.height",
             &mut self.title_bar_height,
@@ -139,6 +146,86 @@ impl Shape {
             pinned,
             &["pinned_bar.text.line_height", "pinned_bar.stripe"],
             "the pinned bar holds two lines of text and its stripe",
+        );
+    }
+
+    fn apply_message_rules(&mut self, changes: &mut Changes<'_>) {
+        // `auto` is a height too: it becomes a number where it is too low.
+        let (mut line, least) = (self.message_line(), self.least_message_line());
+        if line < least {
+            changes.grow(
+                "message.text.line_height",
+                &mut line,
+                least,
+                &["message.text.size", "message.time.text.size"],
+                "a line holds the text and the time",
+            );
+            self.message_line_height = Some(line);
+        }
+        for (corner, from) in [
+            (self.bubble_corner, "bubble.corner"),
+            (self.bubble_small_corner, "bubble.small_corner"),
+        ] {
+            let Corner::Pixels(corner) = corner else {
+                continue;
+            };
+            // Text at this distance is inside the curve of its corner.
+            let room = corner * IN_CORNER;
+            for (name, padding) in [
+                ("bubble.side_padding", &mut self.bubble_side_padding),
+                ("bubble.vertical_padding", &mut self.bubble_vertical_padding),
+            ] {
+                changes.grow(
+                    name,
+                    padding,
+                    room,
+                    &[from],
+                    "the text stays inside the bubble's corners",
+                );
+            }
+        }
+        if self.bubble_tail == BubbleTail::LastInRun {
+            changes.grow(
+                "message.side_margin",
+                &mut self.message_side_margin,
+                self.bubble_tail_width + BEFORE_TAIL,
+                &["bubble.tail.width", "bubble.tail"],
+                "the margin holds the tail",
+            );
+        }
+        changes.grow(
+            "reply.padding",
+            &mut self.reply_padding.left,
+            self.reply_line_width + 2.,
+            &["reply.line.width"],
+            "the text stands beside the line",
+        );
+    }
+
+    fn apply_menu_rules(&mut self, changes: &mut Changes<'_>) {
+        if let Some(height) = &mut self.menu_row_height {
+            changes.grow(
+                "menu.row.height",
+                height,
+                self.menu_row_text_size * NATURAL_LINE + 2. * IN_HIGH_ROW,
+                &["menu.row.text.size"],
+                "a row holds its text",
+            );
+        }
+        changes.grow(
+            "menu.row.icon.left",
+            &mut self.menu_row_icon_left,
+            self.menu_side_padding,
+            &["menu.side_padding"],
+            "the icon is in the row",
+        );
+        let text = self.menu_row_icon_left + MENU_ICON + 4.;
+        changes.grow(
+            "menu.row.text.left",
+            &mut self.menu_row_text_left,
+            text,
+            &["menu.row.icon.left", "menu.side_padding"],
+            "the text stands beside the icon",
         );
     }
 }

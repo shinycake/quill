@@ -215,6 +215,34 @@ fn classic_and_floating_keep_every_value_they_had() {
             channel_bar_height,
             message_gap,
             message_run_gap,
+            message_vertical_padding,
+            message_side_margin,
+            message_text_size,
+            message_line_height,
+            message_name_size,
+            message_name_weight,
+            message_time_size,
+            bubble_side_padding,
+            bubble_vertical_padding,
+            bubble_corner,
+            bubble_small_corner,
+            bubble_small_corners,
+            bubble_tail,
+            bubble_tail_width: _,
+            bubble_tail_height: _,
+            reply_line_width,
+            reply_corner,
+            reply_padding,
+            reply_text_size,
+            menu_corner,
+            menu_side_padding,
+            menu_vertical_padding,
+            menu_row_height,
+            menu_row_corner,
+            menu_row_text_size,
+            menu_row_icon_left,
+            menu_row_text_left,
+            menu_divider_gap,
             search_height,
             search_corner,
             search_fill,
@@ -277,6 +305,41 @@ fn classic_and_floating_keep_every_value_they_had() {
         assert_eq!(channel_bar_height, was.channel_bar);
         assert_eq!(message_gap, was.message_gap);
         assert_eq!(message_run_gap, was.sender_gap);
+        // What the bubble, the reply strip and the menus had written into
+        // them, the same in both densities.
+        assert_eq!((message_vertical_padding, message_side_margin), (2., 12.));
+        assert_eq!((message_text_size, message_line_height), (14., None));
+        assert_eq!((message_name_size, message_name_weight), (14. * 0.93, 600.));
+        assert_eq!(message_time_size, 12.);
+        // 12 and 8 inside the kit's line of 1.
+        assert_eq!((bubble_side_padding, bubble_vertical_padding), (13., 9.));
+        assert_eq!(
+            (bubble_corner, bubble_small_corner),
+            (Corner::Auto, Corner::Pixels(5.))
+        );
+        assert_eq!(bubble_small_corners, SmallCorners::AlwaysBelow);
+        assert_eq!(bubble_tail, BubbleTail::None);
+        assert_eq!((reply_line_width, reply_corner), (2., Corner::Pixels(6.)));
+        let Paddings {
+            top,
+            right,
+            bottom,
+            left,
+        } = reply_padding;
+        assert_eq!((top, right, bottom, left), (4., 8., 4., 2. + 8.));
+        assert_eq!(reply_text_size, 14.);
+        let corner = match was.look {
+            Look::Lines => Corner::Auto,
+            Look::Cards => Corner::Pixels(16.),
+        };
+        assert_eq!((menu_corner, menu_row_corner), (corner, Corner::Auto));
+        assert_eq!((menu_side_padding, menu_vertical_padding), (4., 4.));
+        assert_eq!((menu_row_height, menu_row_text_size), (None, 14.));
+        assert_eq!(
+            (menu_row_icon_left, menu_row_text_left),
+            (4. + 12., 4. + 12. + 16. + 12.)
+        );
+        assert_eq!(menu_divider_gap, 4.);
         assert_eq!(search_height, was.search_field);
         assert_eq!(search_result_photo, was.search_photo);
         assert_eq!(search_result_vertical_padding, was.search_inset_y);
@@ -321,6 +384,32 @@ fn contacts_saved_chats_and_results_keep_their_sizes() {
         assert_eq!((row.preview.size, row.time.size), (12., 12.));
         assert_eq!((m.unread_dot(), m.call_mark()), (12., 18.));
         assert_eq!(m.chat_sizes().online, 13.);
+    }
+}
+
+#[test]
+fn a_bubble_keeps_what_was_drawn_at_every_text_size() {
+    for at in Situation::ALL {
+        for setting in 12_u8..=20 {
+            let setting = f32::from(setting);
+            let bubble = Shape::built_in(at).bubble_sizes(setting);
+            assert_eq!((bubble.font, bubble.line), (setting, 1.4));
+            assert!((bubble.name.size - setting * 0.93).abs() < 1e-4);
+            assert_eq!((bubble.chrome(), bubble.whole_chrome()), (26., 26));
+            assert_eq!(
+                (bubble.padding(), bubble.time_place()),
+                ((12., 8.), (12., 7.))
+            );
+            assert_eq!((bubble.led_chrome(), bubble.beside_picture()), (2., 8.));
+            assert_eq!((bubble.tail, bubble.beyond_photo_gap()), (None, 0.));
+            assert_eq!(bubble.corner_in(18.), 18.);
+        }
+        let menu = Shape::built_in(at).menu_sizes();
+        assert_eq!(
+            (menu.row_side(), menu.row_gap(), menu.row_vertical()),
+            (12., 12., 6.)
+        );
+        assert_eq!(menu.inset(), (5., 5.));
     }
 }
 

@@ -344,18 +344,21 @@ impl MediaCorners {
         }
     }
 
-    /// Corners for media drawn without a bubble (`media_bubble`): the
-    /// bubble's radius everywhere, small only on the top corner that joins
-    /// the sender's bubble above (Telegram Desktop `countMessageRounding`;
-    /// such media skips the tail).
-    pub(in crate::ui) fn bare(cx: &App, right: bool, joined_above: bool) -> Self {
-        let joined = |side: bool| !(joined_above && side);
+    /// Corners for media drawn without a bubble (`BubbleLook::bare_corners`):
+    /// `large` everywhere, small only on the corners that join the sender's
+    /// bubbles above and below (Telegram Desktop `countMessageRounding`).
+    pub(in crate::ui) fn bare(
+        large: Pixels,
+        right: bool,
+        joined_above: bool,
+        joined_below: bool,
+    ) -> Self {
         Self::edges(
-            cx.theme().radius_2xl(),
-            joined(!right),
-            joined(right),
-            true,
-            true,
+            large,
+            right || !joined_above,
+            !right || !joined_above,
+            !right || !joined_below,
+            right || !joined_below,
             None,
         )
     }
@@ -404,7 +407,6 @@ mod tests {
 
     /// `maxMediaSize`: what a wide history leaves a picture.
     const WIDE: i32 = 430;
-    const SIZES: quill::style::BubbleSizes = quill::style::BubbleSizes::BUILT_IN;
 
     #[test]
     fn a_narrow_bubble_scales_the_picture_down_keeping_its_shape() {
@@ -476,9 +478,28 @@ mod tests {
 
     #[test]
     fn outer_width_adds_only_the_bubble_chrome() {
-        assert_eq!(bubble_outer_width(px(360.), true, false, &SIZES), px(362.));
-        assert_eq!(bubble_outer_width(px(360.), false, false, &SIZES), px(386.));
-        assert_eq!(bubble_outer_width(px(360.), true, true, &SIZES), px(360.));
+        assert_eq!(
+            bubble_outer_width(
+                px(360.),
+                true,
+                false,
+                &quill::style::BubbleSizes::built_in()
+            ),
+            px(362.)
+        );
+        assert_eq!(
+            bubble_outer_width(
+                px(360.),
+                false,
+                false,
+                &quill::style::BubbleSizes::built_in()
+            ),
+            px(386.)
+        );
+        assert_eq!(
+            bubble_outer_width(px(360.), true, true, &quill::style::BubbleSizes::built_in()),
+            px(360.)
+        );
     }
 
     /// A media-led tile keeps the bubble's outline: the bubble's corners

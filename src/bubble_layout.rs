@@ -10,6 +10,8 @@
 //! `docs/decisions/codex-bubble-layout.md` has the rules in words.
 #![deny(clippy::indexing_slicing)]
 
+use crate::style::BubbleSizes;
+
 /// `msgMaxWidth`: the widest a text bubble gets (padding included).
 pub const MSG_MAX_WIDTH: i32 = 430;
 /// `msgMinWidth`: narrower bubbles still lay their text out at this width.
@@ -512,10 +514,6 @@ pub fn sticker_size(dims: Size) -> Size {
     }
 }
 
-/// The history scroller's inset on each side of a row (`MessageScroller`
-/// wraps every row in `px_3`).
-pub const HISTORY_ROW_INSET: i32 = 12;
-
 /// The history's width as bubble layout reads it. Telegram Desktop
 /// narrows every bubble to the history it is laid out in
 /// (`Message::resizeContentGetHeight` takes the history width less the
@@ -530,7 +528,8 @@ impl HistoryWidth {
     /// From this width on every bubble gets its whole `msgMaxWidth` and a
     /// picture its whole `maxMediaSize` inside the bubble's border: the
     /// narrowest row, one with a sender photo, leaves
-    /// `(640 - 24 - 40) * 4 / 5 = 460`.
+    /// `(640 - 24 - 40) * 4 / 5 = 460`, and still 433 with the widest
+    /// margins and tail a style file can give.
     pub const WIDE: Self = Self(640);
 
     /// `width` in logical pixels, as the history measured it at paint.
@@ -552,9 +551,13 @@ impl HistoryWidth {
     /// that (the kit `Bubble`'s `max_w(relative(0.8))`, which stands in for
     /// `msgMargin.right`), and a plain-look row all of it. Never under
     /// `msgMinWidth`, below which Telegram Desktop stops narrowing.
-    pub const fn bubble_room(self, photo: bool, plain: bool) -> i32 {
-        let skip = if photo { MSG_PHOTO_SKIP } else { 0 };
-        let column = self.0 - 2 * HISTORY_ROW_INSET - skip;
+    pub fn bubble_room(self, photo: bool, plain: bool, sizes: &BubbleSizes) -> i32 {
+        let skip = if photo {
+            MSG_PHOTO_SKIP + sizes.beyond_photo_gap().ceil() as i32
+        } else {
+            0
+        };
+        let column = self.0 - (2. * sizes.margin).ceil() as i32 - skip;
         let room = if plain { column } else { column * 4 / 5 };
         if room < MSG_MIN_WIDTH {
             MSG_MIN_WIDTH
@@ -779,11 +782,14 @@ mod tests {
         let wide = HistoryWidth::WIDE;
         for (photo, plain) in [(false, false), (true, false), (false, true), (true, true)] {
             // msgMaxWidth, plus the 1 px border on each side of a picture.
-            assert!(wide.bubble_room(photo, plain) >= MSG_MAX_WIDTH + 2);
+            assert!(wide.bubble_room(photo, plain, &BubbleSizes::built_in()) >= MSG_MAX_WIDTH + 2);
         }
-        assert_eq!(wide.bubble_room(true, false), 460);
-        assert_eq!(wide.bubble_room(false, false), 492);
-        assert_eq!(wide.bubble_room(true, true), 576);
+        assert_eq!(wide.bubble_room(true, false, &BubbleSizes::built_in()), 460);
+        assert_eq!(
+            wide.bubble_room(false, false, &BubbleSizes::built_in()),
+            492
+        );
+        assert_eq!(wide.bubble_room(true, true, &BubbleSizes::built_in()), 576);
     }
 
     #[test]
@@ -791,16 +797,25 @@ mod tests {
         // A 380 px history (Telegram Desktop's narrowest): 356 px of row,
         // 316 beside a sender photo; a bubble takes four fifths.
         let narrow = HistoryWidth::new(380.);
-        assert_eq!(narrow.bubble_room(false, false), 284);
-        assert_eq!(narrow.bubble_room(true, false), 252);
-        assert_eq!(narrow.bubble_room(true, true), 316);
+        assert_eq!(
+            narrow.bubble_room(false, false, &BubbleSizes::built_in()),
+            284
+        );
+        assert_eq!(
+            narrow.bubble_room(true, false, &BubbleSizes::built_in()),
+            252
+        );
+        assert_eq!(
+            narrow.bubble_room(true, true, &BubbleSizes::built_in()),
+            316
+        );
         // Never under msgMinWidth.
         assert_eq!(
-            HistoryWidth::new(100.).bubble_room(true, false),
+            HistoryWidth::new(100.).bubble_room(true, false, &BubbleSizes::built_in()),
             MSG_MIN_WIDTH
         );
         assert_eq!(
-            HistoryWidth::new(0.).bubble_room(false, true),
+            HistoryWidth::new(0.).bubble_room(false, true, &BubbleSizes::built_in()),
             MSG_MIN_WIDTH
         );
     }

@@ -42,9 +42,7 @@ impl QuillApp {
             .flex()
             .flex_col()
             .w(px(MENU_WIDTH))
-            .px_1()
-            .py_1()
-            .menu_surface(self.look(), cx)
+            .menu_panel(self.menu_look(), cx)
             .children(rows)
             .menu_aim_panel(&self.frame.menu.items);
         DismissLayer::menu(
@@ -83,7 +81,15 @@ impl QuillApp {
         };
         let hover = cx.theme().accent;
         let border = cx.theme().border;
-        let separator = move || div().h(px(1.)).mx_2().my_1().bg(border).into_any_element();
+        let gap = self.menu_look().sizes.divider_gap;
+        let separator = move || {
+            div()
+                .h(px(1.))
+                .mx_2()
+                .my(px(gap))
+                .bg(border)
+                .into_any_element()
+        };
         let mut rows: Vec<AnyElement> = Vec::new();
         if self.can_open_chat_window(&chat) {
             rows.push(selectable(

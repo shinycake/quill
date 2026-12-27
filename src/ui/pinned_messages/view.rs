@@ -292,6 +292,7 @@ impl QuillApp {
         let palette = self.history_palette(&look, cx);
         self.history.palette.set(palette);
         let insets = self.history_insets();
+        let margin = self.shape().message_side_margin;
         if let Some(view) = self.chat_ui.pinned_view.as_mut()
             && view.insets_laid != insets
         {
@@ -423,15 +424,7 @@ impl QuillApp {
                     },
                 )
                 .with_row_style(StyleRefinement::default().pb(px(self.shape().message_gap)))
-                .when(insets != HistoryInsets::ZERO, |scroller| {
-                    scroller.with_list_style(
-                        StyleRefinement::default()
-                            .pt(insets.top + px(8.))
-                            .pb(insets.bottom + px(8.))
-                            .pl(insets.left + px(crate::ui::chat_wide_ui::ROW_INSET))
-                            .pr(insets.right + px(crate::ui::chat_wide_ui::ROW_INSET)),
-                    )
-                })
+                .with_list_style(insets.list_style(margin))
                 .with_jump_button_shown_after(px(480.))
                 .with_jump_button_renderer({
                     let glass = crate::ui::glass::lens(crate::ui::glass::GlassRole::Control, cx);
@@ -501,6 +494,11 @@ impl QuillApp {
         else {
             return div().into_any_element();
         };
+        let joined_below = self
+            .chat_ui
+            .pinned_view
+            .as_ref()
+            .is_some_and(|view| HistoryRow::joined_below(&view.rows, ix));
         let first_id = row.first_id();
         let pending = row.first_message().is_some_and(|message| message.pending());
         let hover = &self.history.row_hover;
@@ -509,7 +507,7 @@ impl QuillApp {
         let outgoing = super::super::chat_palette::row_is_outgoing(row);
         let can_preview = window.can_preview_files();
         let bubble = super::super::chat_palette::with_palette(palette, outgoing, || {
-            self.render_history_row_body(row, corner, can_preview, cx)
+            self.render_history_row_body(row, joined_below, corner, can_preview, cx)
         });
         let bubble = match first_id {
             Some(id) => hover.area(id, bubble),
@@ -553,7 +551,13 @@ impl QuillApp {
                 this.child(super::super::chat_palette::with_palette(
                     palette,
                     false,
-                    || super::super::chat_wide_ui::wide_column(wide, day_separator(label, cx)),
+                    || {
+                        super::super::chat_wide_ui::wide_column(
+                            wide,
+                            self.shape().message_side_margin,
+                            day_separator(label, cx),
+                        )
+                    },
                 ))
             })
             .child(row_body)

@@ -1,4 +1,4 @@
-use super::{MENU_RADIUS, menu_shadow, note_drawn_window};
+use super::{menu_shadow, note_drawn_window};
 use gpui_kit::component::popover_shape::popover_shape;
 use gpui_kit::{AnyWindowHandle, AppContext as _, Empty, TestAppContext, px};
 use quill::density::Density;
@@ -32,10 +32,7 @@ fn a_menu_takes_the_shape_of_the_window_it_is_in(cx: &mut TestAppContext) {
         );
     });
     let shape = shape_in(cards, cx);
-    assert_eq!(
-        shape.as_ref().map(|shape| shape.radius),
-        Some(px(MENU_RADIUS))
-    );
+    assert_eq!(shape.as_ref().map(|shape| shape.radius), Some(px(16.)));
     assert_eq!(shape.map(|shape| shape.shadow), Some(menu_shadow(false)));
     assert_eq!(shape_in(lines, cx), None, "the Classic window beside it");
 }

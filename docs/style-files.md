@@ -80,6 +80,61 @@ The corner of the search field is a number here and not `round`, because `round`
 is what Floating has already, and a value the base has changes nothing: a narrow
 Floating window would keep Classic's corner (see below).
 
+## Messages and their menu
+
+Bubbles with tails, small corners only where two bubbles join, and a menu with
+rows from edge to edge. It works on either base; for Floating, write
+`base: floating;`.
+
+```text
+format: 1;
+name: "Messages";
+base: classic;
+
+// Text. The setting "Message text size" makes it larger or smaller.
+message.text.size: 13;
+message.text.line_height: 18;
+message.name.text.size: 13;
+message.name.text.weight: 600;
+message.time.text.size: 13;
+
+// Bubbles
+bubble.side_padding: 11;
+bubble.vertical_padding: 8;
+bubble.corner: 16;
+bubble.small_corner: 6;
+bubble.small_corner.where: where_joined;
+bubble.tail: last_in_run;
+bubble.tail.width: 6;
+bubble.tail.height: 10;
+
+// 2 between the bubbles of a run, 8 between two runs
+message.vertical_padding: 1;
+message.gap: 0;
+message.run_gap: 6;
+message.side_margin: 16;
+
+// The strip of a reply
+reply.line.width: 3;
+reply.corner: 5;
+reply.padding: 2 4 2 10;
+reply.text.size: 13;
+
+// The menu of a message
+menu.corner: 8;
+menu.side_padding: 0;
+menu.vertical_padding: 8;
+menu.row.height: 33;
+menu.row.corner: 0;
+menu.row.text.size: 13;
+menu.row.icon.left: 15;
+menu.row.text.left: 54;
+menu.divider.gap: 5;
+```
+
+A tail stands outside the last bubble of a run, on the sender's side. It takes
+no room of its own, so the margin grows where it is too narrow for the tail.
+
 ## Start Quill with it
 
 Close Quill first, also in the tray. Then:
@@ -209,6 +264,34 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `channel_bar.height` | A number, 32 to 80 | 52, compact 36 | 52, compact 36 | Height of a channel's bar with Mute in place of the message field, with the line above it. The bar with Join follows `composer.height`. |
 | `message.gap` | A number, 0 to 24 | 4, compact 0 | 4, compact 0 | Space under each message. |
 | `message.run_gap` | A number, 0 to 40 | 8, compact 4 | 8, compact 4 | Extra space above the first message of another sender. |
+| `message.vertical_padding` | A number, 0 to 12 | 2 | 2 | Space above and below each bubble in its row. Two bubbles are twice this and `message.gap` apart. |
+| `message.side_margin` | A number, 4 to 24 | 12 | 12 | From the edge of the chat to the bubbles, or to the pictures beside them. |
+| `message.text.size` | A number, 12 to 20 | 14 | 14 | Size of the messages' text while Message text size in Settings is 14; other sizes there make it larger or smaller by as much. |
+| `message.text.line_height` | A number, 14 to 40, or auto | auto | auto | Height of one line of the messages' text at that size; auto is 1.4 times the size. |
+| `message.name.text.size` | A number, 10 to 20 | 13.02 | 13.02 | Size of the sender's name in a bubble. It follows Message text size in Settings as the text does. |
+| `message.name.text.weight` | A font weight, 100 to 900 | 600 | 600 | Weight of the sender's name; 400 is regular, 600 semibold, 700 bold. |
+| `message.time.text.size` | A number, 10 to 16 | 12 | 12 | Size of the time in a bubble and of what stands beside it. |
+| `bubble.side_padding` | A number, 4 to 24 | 13 | 13 | From the bubble's edge to its text, left and right. |
+| `bubble.vertical_padding` | A number, 3 to 20 | 9 | 9 | From the bubble's edge to its text, above and below. |
+| `bubble.corner` | A number, 0 to 30, or auto or round | auto | auto | Corners of a bubble; auto is the theme's, round is half the height of a bubble with one line. |
+| `bubble.small_corner` | A number, 0 to 30, or auto or round | 5 | 5 | The small corners, on the side the bubble hangs on. |
+| `bubble.small_corner.where` | One of: always_below, where_joined | always_below | always_below | Which corners are small: the lower one always and the upper one where a bubble joins the one above, or both only where bubbles join. |
+| `bubble.tail` | One of: none, last_in_run | none | none | A tail outside the last bubble of a run, at the sender's side. Pictures and stickers without a bubble have none. |
+| `bubble.tail.width` | A number, 2 to 16 | 6 | 6 | How far the tail reaches out of the bubble. |
+| `bubble.tail.height` | A number, 4 to 20 | 10 | 10 | Height of the tail. |
+| `reply.line.width` | A number, 1 to 6 | 2 | 2 | Width of the line at the left of a reply's strip. |
+| `reply.corner` | A number, 0 to 24, or auto or round | 6 | 6 | Corners of a reply's strip; auto is the theme's, round makes its ends half circles. |
+| `reply.padding` | One number for every side or four (top right bottom left), each 0 to 24 | 4 8 4 10 | 4 8 4 10 | From the edge of a reply's strip to its text; the line at its left counts. |
+| `reply.text.size` | A number, 10 to 18 | 14 | 14 | Size of the name and the text in a reply's strip. |
+| `menu.corner` | A number, 0 to 24, or auto or round | auto | 16 | Corners of the menus of messages, chats and links; auto is the theme's, round is the largest corner a file can write. |
+| `menu.side_padding` | A number, 0 to 16 | 4 | 4 | Space left and right of a menu's rows; at 0 they run from edge to edge. |
+| `menu.vertical_padding` | A number, 0 to 24 | 4 | 4 | Space above the first and below the last row of a menu. |
+| `menu.row.height` | A number, 24 to 56, or auto | auto | auto | Height of a menu's row; auto is its text with 6 above and below. A row with more lines is higher. |
+| `menu.row.corner` | A number, 0 to 24, or auto or round | auto | auto | Corners of a row's fill under the pointer; auto fits the menu's corners. |
+| `menu.row.text.size` | A number, 10 to 18 | 14 | 14 | Size of a row's text. |
+| `menu.row.icon.left` | A number, 4 to 40 | 16 | 16 | From the menu's edge to a row's icon. |
+| `menu.row.text.left` | A number, 24 to 90 | 44 | 44 | From the menu's edge to a row's text. |
+| `menu.divider.gap` | A number, 0 to 16 | 4 | 4 | Space above and below a dividing line. |
 | `search.height` | A number, 24 to 56 | 40, compact 24 | 44, compact 24 | Height of the search field over the chat list. |
 | `search.corner` | A number, 0 to 36, or auto or round | auto | round | Corners of the search fields over the chat list, in a chat, in Settings, and over forwards, emoji and stickers; auto is the theme's, round makes the ends half circles. The field in Contacts keeps the theme's. |
 | `search.fill` | One of: outlined, filled | outlined | outlined | The look of the same search fields: a line around it, or a neutral fill without a line until it has the focus. High contrast keeps the line. |

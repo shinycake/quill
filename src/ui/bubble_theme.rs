@@ -12,7 +12,9 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::chat_theme::accent_strong;
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+use quill::style::TailSize;
 use quill::telegram::envelope::ThemeSettings;
 use quill::wallpaper_raster::vertical_color_at;
 use std::cell::Cell;
@@ -203,6 +205,63 @@ pub(crate) fn gradient_layer(fill: OutgoingFill, radii: Corners<Pixels>) -> Opti
         .size_full()
         .into_any_element(),
     )
+}
+
+/// What fills a tail: its bubble's own fill.
+#[derive(Clone, Copy)]
+pub(crate) enum TailFill {
+    Plain(Hsla),
+    /// The slice of the gradient beside the tail.
+    Slice(OutgoingFill),
+}
+
+/// A bubble's tail, outside its lower corner on the side it hangs on. It has
+/// no hitbox and takes no room: the row stays as high as its bubble.
+pub(crate) fn tail(row: u64, size: TailSize, right: bool, fill: TailFill) -> impl IntoElement {
+    let (width, height) = (px(size.width), px(size.height));
+    let drawn = canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            // On the bubble's own edge as it is painted, so nothing shows
+            // between the two and nothing is painted twice.
+            let edge = window.pixel_snap(if right { bounds.left() } else { bounds.right() });
+            let bottom = window.pixel_snap(bounds.bottom());
+            let top = bottom - height;
+            let tip = if right { edge + width } else { edge - width };
+            let bend = |x: f32, y: f32| point(edge + (tip - edge) * x, top + height * y);
+            let mut path = PathBuilder::fill();
+            path.move_to(point(edge, top));
+            path.curve_to(bend(1., 1.), bend(0.15, 0.75));
+            path.line_to(point(edge, bottom));
+            path.close();
+            let Ok(path) = path.build() else {
+                return;
+            };
+            let fill: Background = match fill {
+                TailFill::Plain(color) => color.into(),
+                TailFill::Slice(fill) => {
+                    let area = history_area_of(window).unwrap_or(bounds);
+                    let (from, to) = slice_of(area, top, bottom);
+                    linear_gradient(
+                        180.,
+                        linear_color_stop(rgb(fill.color_at(from)), 0.),
+                        linear_color_stop(rgb(fill.color_at(to)), 1.),
+                    )
+                }
+            };
+            window.paint_path(path, fill);
+        },
+    );
+    div()
+        .id(("bubble-tail", row))
+        .test_support()
+        .absolute()
+        .bottom_0()
+        .w(width)
+        .h(height)
+        .child(drawn.size_full())
+        .when(right, |tail| tail.right(-width))
+        .when(!right, |tail| tail.left(-width))
 }
 
 #[cfg(test)]

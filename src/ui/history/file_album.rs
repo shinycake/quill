@@ -155,7 +155,7 @@ pub(in crate::ui) fn file_album_history_row(
     }
     chrome.sender_status = sender_status;
     // Reactions close the bubble and carry its time.
-    let footer_meta = row_footer_meta(first, receipt, session, files, media_roots);
+    let footer_meta = row_footer_meta(first, receipt, session, files, media_roots, &look.sizes);
     chrome.footer = message_footer_meta(&footer_meta);
     let chip_row = album_reactions_owner(messages).and_then(|owner| {
         message_reactions_row(

@@ -95,6 +95,10 @@ impl QuillApp {
                 app.history
                     .scroller
                     .update(cx, |state, cx| state.remeasure(cx));
+                if let Some(view) = app.chat_ui.pinned_view.as_ref() {
+                    let scroller = view.scroller.clone();
+                    scroller.update(cx, |state, cx| state.remeasure(cx));
+                }
             });
         }
         cx.refresh_windows();

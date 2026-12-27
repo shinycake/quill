@@ -206,6 +206,23 @@ impl HistoryRow {
         }
     }
 
+    /// The row's bubble continues the one above it: the same sender, and no
+    /// day or unread marker between.
+    pub(crate) fn joins_above(&self) -> bool {
+        !self.spot().sender_changed && self.day_label().is_none() && !self.unread_divider()
+    }
+
+    /// The bubble of `rows[ix]` is continued by the row under it. A service
+    /// message ends a run: it has no bubble to join.
+    pub(crate) fn joined_below(rows: &[Self], ix: usize) -> bool {
+        rows.get(ix + 1).is_some_and(|next| {
+            next.joins_above()
+                && !next
+                    .first_message()
+                    .is_some_and(|message| crate::ui::service_row::is_service_row(&message.content))
+        })
+    }
+
     pub(crate) fn first_message(&self) -> Option<&HistoryMessage> {
         match self {
             HistoryRow::Single(inputs) => Some(&inputs.message),
