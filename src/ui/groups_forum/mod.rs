@@ -450,6 +450,7 @@ impl QuillApp {
                     .unwrap_or_default();
                 let mut list = div()
                     .id("g2-topic-list")
+                    .debug_selector(|| "forum-manage-list".into())
                     .flex()
                     .flex_col()
                     .gap_1()
@@ -704,7 +705,13 @@ impl QuillApp {
         if topic.is_pinned {
             badges.push_str(tr(keys::Q_PEOPLE_PINNED_2));
         }
-        let row = div().flex().flex_col().w_full().gap_1().child(
+        let row = div()
+            .debug_selector(move || format!("forum-manage-row-{topic_id}"))
+            .flex()
+            .flex_col()
+            .w_full()
+            .gap_1()
+            .child(
             div()
                 .flex()
                 .items_center()

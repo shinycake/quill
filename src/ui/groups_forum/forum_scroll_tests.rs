@@ -122,3 +122,69 @@ fn the_topic_column_scrolls_to_its_last_topic(cx: &mut TestAppContext) {
 fn a_one_column_window_scrolls_to_its_last_topic(cx: &mut TestAppContext) {
     scrolls_to_the_last_topic(cx, 460., "forum-column");
 }
+
+/// Many tabs: the strip (top, bottom) and the column (left) scroll to their
+/// last tab with the mouse wheel.
+#[gpui_kit::test]
+fn the_topic_tabs_scroll_to_their_last_tab(cx: &mut TestAppContext) {
+    let _prefs = crate::ui::appearance::own_appearance_prefs("quill-forum-tabs-scroll");
+    let (app, mut vcx) = open(cx, 1100.);
+    app.update(&mut vcx, |app, cx| {
+        let session = app.demo_session.as_mut().expect("demo session");
+        session.threads.forum_tabs_supergroups.insert(FORUM);
+        cx.notify();
+    });
+    fill(&app, &mut vcx, 60);
+    // Top, Bottom, Left: the toggle's order.
+    for vertical in [false, false, true] {
+        let scroll = app.update(&mut vcx, |app, _| {
+            let tabs = &app.history.subsection_tabs;
+            if vertical {
+                tabs.column.clone()
+            } else {
+                tabs.strip.clone()
+            }
+        });
+        let area = scroll.bounds();
+        wheel(&mut vcx, area, -100_000.);
+        // "All" and 60 topics; the column's mark for more pages is not
+        // there.
+        // The item's bounds are its place in the content.
+        let mut last = scroll.bounds_for_item(60).expect("the last tab");
+        last.origin = last.origin + scroll.offset();
+        let area = scroll.bounds();
+        assert!(last.right() <= area.right() + px(1.), "strip: {last:?} in {area:?}");
+        assert!(last.bottom() <= area.bottom() + px(1.), "column: {last:?} in {area:?}");
+        let moved = if vertical {
+            scroll.offset().y
+        } else {
+            scroll.offset().x
+        };
+        assert!(moved < px(0.), "vertical {vertical}: nothing scrolled");
+        app.update(&mut vcx, |app, cx| {
+            let chat = app.open_chat_id().expect("open");
+            let session = app.demo_session.as_mut().expect("demo session");
+            session.cycle_subsection_tabs_mode(chat);
+            cx.notify();
+        });
+        frames(&mut vcx);
+    }
+}
+
+/// The manage dialog's list scrolls to its last topic.
+#[gpui_kit::test]
+fn the_manage_topics_box_scrolls_to_its_last_topic(cx: &mut TestAppContext) {
+    let _prefs = crate::ui::appearance::own_appearance_prefs("quill-forum-manage-scroll");
+    let (app, mut vcx) = open(cx, 1280.);
+    fill(&app, &mut vcx, 60);
+    vcx.update(|window, cx| {
+        app.update(cx, |app, cx| {
+            app.open_forum_manage_dialog(quill::ids::ChatId(FORUM), window, cx);
+        });
+    });
+    frames(&mut vcx);
+    let area = bounds(&mut vcx, "forum-manage-list");
+    wheel(&mut vcx, area, -100_000.);
+    let last = bounds(&mut vcx, "forum-manage-row-1059");
+    assert!(last.bottom() <= area.bottom() + px(1.), "{last:?} in {area:?}");
+}
