@@ -218,12 +218,14 @@ impl QuillApp {
         ) {
             return 0;
         }
+        let look = self.bubble_look(cx);
         super::history::bubble_width::caption_width(
             cx,
             &message.content,
-            self.bubble_look(cx).font,
-            Some(
-                super::message_text::FooterMeta::of(
+            look.font,
+            Some(super::history::bubble_width::time_room(
+                cx,
+                &super::message_text::FooterMeta::of(
                     message,
                     quill::state::OutboxReceiptView::None,
                     message
@@ -232,9 +234,10 @@ impl QuillApp {
                         .map(|info| info.view_count)
                         .filter(|&count| count > 0),
                     None,
-                )
-                .reserve(super::synthetic::footer_reserve(message.is_outgoing)),
-            ),
+                ),
+                message.is_outgoing,
+                &look.sizes,
+            )),
         )
     }
 

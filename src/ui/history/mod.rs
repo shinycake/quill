@@ -25,7 +25,7 @@ use super::message_text::{
     message_text_block, rich_text_reserving,
 };
 use super::pressable::PressableDiv;
-use super::synthetic::{BubbleLook, footer_reserve, session_bubble_quoted, session_bubble_rich};
+use super::synthetic::{BubbleLook, session_bubble_quoted, session_bubble_rich};
 use super::*;
 use gpui_kit::component::button::*;
 use gpui_kit::component::skeleton::Skeleton;
@@ -212,14 +212,11 @@ pub(super) fn album_history_row(
     // A narrow history scales the mosaic down (`GroupedMedia::countCurrentSize`).
     // Under a header the mosaic sits inside the bubble's padding, and the
     // bubble keeps to `msgMaxWidth`.
-    let room = bubble_width::BubbleRoom::new(look.history, sender_avatar.is_some(), look.plain);
+    let room = bubble_width::BubbleRoom::of(&look, sender_avatar.is_some());
     let media_max = match header {
         None => room.media(true),
         Some(_) if look.plain => room.media(false),
-        Some(_) => room
-            .media(false)
-            .min(room.outer() - bubble_width::PADDED_CHROME)
-            .max(1),
+        Some(_) => room.media(false).min(room.padded()).max(1),
     };
     let layout = quill::album::scale_layout(&layout, media_max, quill::album::ALBUM_SPACING);
     let (box_w, box_h) = quill::album::layout_bounds(&layout);
@@ -279,14 +276,10 @@ pub(super) fn album_history_row(
         MediaCorners::in_bubble(
             cx,
             first.is_outgoing,
-            look.plain,
+            &look,
             header.is_none(),
             sender.is_none() && header.is_none(),
             !album_has_caption && chip_row.is_none(),
-        )
-        .joined(
-            quill::chat_wide::has_right_layout(first.is_outgoing, look.wide),
-            look.joined_above,
         )
     };
     for (index, message) in messages.iter().enumerate() {
@@ -376,7 +369,7 @@ pub(super) fn album_history_row(
             this.child(
                 div()
                     .w(px(box_w as f32))
-                    .px_2()
+                    .px(px(look.sizes.beside_picture()))
                     .py_1()
                     .child(rich_text_reserving(
                         &text,
@@ -393,7 +386,9 @@ pub(super) fn album_history_row(
             )
         })
         .when_some(chip_row, |this, chips| {
-            this.child(chips.when(!bubbleless, reaction_chip_row::under_media))
+            this.child(chips.when(!bubbleless, |chips| {
+                reaction_chip_row::under_media(chips, &look.sizes)
+            }))
         })
         .into_any_element();
     session_bubble_quoted(
@@ -406,6 +401,7 @@ pub(super) fn album_history_row(
         header,
         // Settings → Appearance: font size + bubble/plain style.
         look,
+        cx,
     )
 }
 

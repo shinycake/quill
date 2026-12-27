@@ -531,8 +531,10 @@ pub(super) fn preview_frame(
             ratio: w as f32 / h.max(1) as f32,
         };
     }
-    // The bubble's line height (`relative(1.4)`).
-    let heights = (f32::from(font) * 1.4, f32::from(small) * 1.4);
+    let heights = (
+        f32::from(font) * room.line(),
+        f32::from(small) * room.line(),
+    );
     let site = usize::from(!preview.site_name.is_empty());
     let title = preview.title.replace('\n', " ");
     let description = preview.description.trim_end();

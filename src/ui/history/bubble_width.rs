@@ -29,43 +29,42 @@ use quill::bubble_layout::{
     WAVEFORM_BAR, WAVEFORM_MAX, WAVEFORM_MIN, WAVEFORM_SAMPLES, WAVEFORM_SKIP, file_max_width,
     skip_block_width,
 };
-
-/// Horizontal chrome of a padded bubble around its content: the kit
-/// bubble's `px_3` on each side and its 1 px border
-/// (`message_media::bubble_outer_width`). Telegram Desktop's widths are
-/// bubble widths, so a row inside a padded bubble takes this much less.
-pub(in crate::ui) const PADDED_CHROME: i32 = 26;
-
-/// Content width of a bubble Telegram Desktop makes `outer` wide.
-pub(in crate::ui) fn content_for_outer(outer: i32, plain: bool) -> Pixels {
-    let inner = if plain { outer } else { outer - PADDED_CHROME };
-    px(inner.max(0) as f32)
-}
+use quill::style::BubbleSizes;
 
 /// How wide one row's bubble may get in the history it is drawn in
 /// ([`HistoryWidth::bubble_room`]), and whether the row has the plain
 /// look. In a wide history it changes nothing; in a narrow one it caps
 /// the bubble, its rows and its pictures so they shrink instead of being
 /// clipped at the history's edge.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::ui) struct BubbleRoom {
     room: i32,
     plain: bool,
+    /// What the bubble's padding takes of its width (`BubbleSizes::chrome`).
+    chrome: i32,
+    /// A text line's height for each pixel of its size.
+    line: f32,
 }
 
 impl BubbleRoom {
-    /// A row in a history `history` wide; `photo` when the row keeps the
+    /// The row of a bubble with this look; `photo` when the row keeps the
     /// sender photo column.
-    pub(in crate::ui) const fn new(history: HistoryWidth, photo: bool, plain: bool) -> Self {
+    pub(in crate::ui) const fn of(look: &BubbleLook, photo: bool) -> Self {
+        Self::new(look.history, photo, look.plain, &look.sizes)
+    }
+
+    const fn new(history: HistoryWidth, photo: bool, plain: bool, sizes: &BubbleSizes) -> Self {
         Self {
             room: history.bubble_room(photo, plain),
             plain,
+            chrome: sizes.whole_chrome(),
+            line: sizes.line,
         }
     }
 
     /// A row in a wide history: nothing is narrowed.
     pub(in crate::ui) const fn wide(plain: bool) -> Self {
-        Self::new(HistoryWidth::WIDE, true, plain)
+        Self::new(HistoryWidth::WIDE, true, plain, &BubbleSizes::BUILT_IN)
     }
 
     /// The bubble's outer width limit: `msgMaxWidth`, less in a narrow
@@ -83,7 +82,7 @@ impl BubbleRoom {
         } else if led {
             2
         } else {
-            PADDED_CHROME
+            self.chrome
         };
         MAX_MEDIA_SIZE.min(self.room - chrome).max(1)
     }
@@ -97,9 +96,33 @@ impl BubbleRoom {
         } else if led {
             2
         } else {
-            PADDED_CHROME
+            self.chrome
         };
         (self.outer() - chrome).max(1)
+    }
+
+    pub(in crate::ui) const fn line(self) -> f32 {
+        self.line
+    }
+
+    pub(in crate::ui) const fn is_plain(self) -> bool {
+        self.plain
+    }
+
+    /// Content width of a bubble `outer` wide: its padding less, unless the
+    /// row has the plain look.
+    pub(in crate::ui) fn content(self, outer: i32) -> Pixels {
+        let inner = if self.plain {
+            outer
+        } else {
+            outer - self.chrome
+        };
+        px(inner.max(0) as f32)
+    }
+
+    /// The widest a padded bubble's inside gets.
+    pub(in crate::ui) fn padded(self) -> i32 {
+        self.outer() - self.chrome
     }
 
     /// A width Telegram Desktop gives a bubble, narrowed to the room.
@@ -129,7 +152,7 @@ pub(in crate::ui) fn voice_row_width(
         skip_block_width: skip_block_width(info_width),
         transcribe_width,
     });
-    content_for_outer(room.cap(outer), room.plain)
+    room.content(room.cap(outer))
 }
 
 /// A music or document row: `msgFileMinWidth` at the narrowest and
@@ -138,8 +161,8 @@ pub(in crate::ui) fn voice_row_width(
 /// A narrow history lowers both to its room.
 pub(in crate::ui) fn file_row_bounds(room: BubbleRoom) -> (Pixels, Pixels) {
     (
-        content_for_outer(room.cap(FILE_MIN_WIDTH), room.plain),
-        content_for_outer(room.outer(), room.plain),
+        room.content(room.cap(FILE_MIN_WIDTH)),
+        room.content(room.outer()),
     )
 }
 
@@ -147,7 +170,7 @@ pub(in crate::ui) fn file_row_bounds(room: BubbleRoom) -> (Pixels, Pixels) {
 /// (`Poll::countOptimalSize`) unless the history is narrower; its question
 /// and answers widen it.
 pub(in crate::ui) fn poll_min_width(room: BubbleRoom) -> Pixels {
-    content_for_outer(room.cap(FILE_MIN_WIDTH), room.plain)
+    room.content(room.cap(FILE_MIN_WIDTH))
 }
 
 pub(in crate::ui) use super::text_measure::longest_line_width;
@@ -181,6 +204,20 @@ pub(in crate::ui) fn caption_width(
     let (caption, entities) = caption_parts(content);
     let extra = footer_reserve.map_or(0, |reserve| f32::from(reserve).ceil() as i32);
     super::text_measure::styled_longest_line(cx, caption, entities, font, extra)
+}
+
+/// The room a bubble's text leaves on its last line for its time: the
+/// width `meta` takes when drawn, with a gap before it.
+pub(in crate::ui) fn time_room(
+    cx: &App,
+    meta: &crate::ui::message_text::FooterMeta,
+    outgoing: bool,
+    sizes: &BubbleSizes,
+) -> Pixels {
+    let (measured, usual) = meta.widths(outgoing, |text| {
+        super::text_measure::one_line_width(cx, text, px(sizes.time))
+    });
+    px(sizes.time_room(measured, usual))
 }
 
 /// What follows a caption in its bubble, for [`caption_ends_bubble`].
@@ -248,11 +285,11 @@ pub(in crate::ui) fn caption_tail(
 /// chrome included, `text_measure::widest_pre_block`) fits unwrapped
 /// (`monospaceMaxWidth`). The kit bubble's own share of the pane still
 /// caps it. `None` keeps the default limit.
-pub(in crate::ui) fn bubble_width_limit(monospace: i32, plain: bool) -> Option<Pixels> {
+fn bubble_width_limit(monospace: i32, plain: bool, sizes: &BubbleSizes) -> Option<Pixels> {
     let outer = if plain {
         monospace
     } else {
-        monospace + PADDED_CHROME
+        monospace + sizes.whole_chrome()
     };
     (outer > MSG_MAX_WIDTH).then(|| px(outer as f32))
 }
@@ -261,15 +298,14 @@ pub(in crate::ui) fn bubble_width_limit(monospace: i32, plain: bool) -> Option<P
 pub(in crate::ui) fn message_width_limit(
     cx: &App,
     content: &MessageContent,
-    font: Pixels,
-    plain: bool,
+    look: &BubbleLook,
 ) -> Option<Pixels> {
     let (text, entities) = match content {
         MessageContent::Text(text) => (text.text.as_str(), text.entities.as_slice()),
         other => caption_parts(other),
     };
-    let monospace = super::text_measure::monospace_width(cx, text, entities, font);
-    bubble_width_limit(monospace, plain)
+    let monospace = super::text_measure::monospace_width(cx, text, entities, look.font);
+    bubble_width_limit(monospace, look.plain, &look.sizes)
 }
 
 /// Horizontal room the link preview card takes around its copy and media
@@ -284,7 +320,7 @@ pub(in crate::ui) const PREVIEW_PHOTO_DELTA: i32 = 8;
 /// outer limit (`msgMaxWidth` in a wide history), less the card's own
 /// chrome.
 pub(in crate::ui) fn preview_inner_max(room: BubbleRoom) -> i32 {
-    (room.outer() - PADDED_CHROME - PREVIEW_CARD_CHROME).max(1)
+    (room.padded() - PREVIEW_CARD_CHROME).max(1)
 }
 
 /// `ArticleThumbWidth`: a thumbnail of `dims` in a box `height` tall
@@ -450,12 +486,12 @@ pub(in crate::ui) fn waveform_bars(values: &[u8], available: i32) -> Vec<WaveBar
 mod tests {
     use super::{
         BubbleRoom, CaptionTail, CopyLines, WAVEFORM_MAX, WAVEFORM_MIN, article_thumb,
-        article_thumb_width, bubble_width_limit, caption_ends_bubble, content_for_outer,
-        file_row_bounds, poll_min_width, preview_inner_max, preview_photo_frame, voice_row_width,
-        waveform_bars,
+        article_thumb_width, bubble_width_limit, caption_ends_bubble, file_row_bounds,
+        poll_min_width, preview_inner_max, preview_photo_frame, voice_row_width, waveform_bars,
     };
     use gpui_kit::px;
     use quill::bubble_layout::HistoryWidth;
+    use quill::style::BubbleSizes;
 
     const PADDED: BubbleRoom = BubbleRoom::wide(false);
     const PLAIN: BubbleRoom = BubbleRoom::wide(true);
@@ -464,8 +500,8 @@ mod tests {
     fn rows_take_telegram_desktop_widths_less_the_bubble_chrome() {
         // msgFileMinWidth 268 is the bubble's width; the padded kit bubble
         // adds 12 + 12 + 2 around its content.
-        assert_eq!(content_for_outer(268, false), px(242.));
-        assert_eq!(content_for_outer(268, true), px(268.));
+        assert_eq!(PADDED.content(268), px(242.));
+        assert_eq!(PLAIN.content(268), px(268.));
         assert_eq!(poll_min_width(PLAIN), px(268.));
     }
 
@@ -520,12 +556,18 @@ mod tests {
     #[test]
     fn a_wide_monospace_block_lifts_the_bubble_limit() {
         // No block, or one that fits: msgMaxWidth stays.
-        assert_eq!(bubble_width_limit(0, false), None);
-        assert_eq!(bubble_width_limit(404, false), None);
+        assert_eq!(bubble_width_limit(0, false, &BubbleSizes::BUILT_IN), None);
+        assert_eq!(bubble_width_limit(404, false, &BubbleSizes::BUILT_IN), None);
         // 500 px of code (its chrome included) and the 26 px bubble chrome.
-        assert_eq!(bubble_width_limit(500, false), Some(px(526.)));
-        assert_eq!(bubble_width_limit(500, true), Some(px(500.)));
-        assert_eq!(bubble_width_limit(430, true), None);
+        assert_eq!(
+            bubble_width_limit(500, false, &BubbleSizes::BUILT_IN),
+            Some(px(526.))
+        );
+        assert_eq!(
+            bubble_width_limit(500, true, &BubbleSizes::BUILT_IN),
+            Some(px(500.))
+        );
+        assert_eq!(bubble_width_limit(430, true, &BubbleSizes::BUILT_IN), None);
     }
 
     #[test]
@@ -615,7 +657,14 @@ mod tests {
             assert_eq!(room.media(false), 430);
         }
         // Any history from 640 px on reads the same, so nothing changes.
-        let at = |width: f32| BubbleRoom::new(HistoryWidth::new(width), true, false);
+        let at = |width: f32| {
+            BubbleRoom::new(
+                HistoryWidth::new(width),
+                true,
+                false,
+                &BubbleSizes::BUILT_IN,
+            )
+        };
         assert_eq!(at(640.), PADDED);
         assert_eq!(at(1180.), PADDED);
     }
@@ -624,8 +673,13 @@ mod tests {
     fn a_narrow_history_narrows_every_row_kind() {
         // A 380 px history: a group row (sender photo column) has 252 px
         // for its bubble, an outgoing row 284.
-        let group = BubbleRoom::new(HistoryWidth::new(380.), true, false);
-        let own = BubbleRoom::new(HistoryWidth::new(380.), false, false);
+        let group = BubbleRoom::new(HistoryWidth::new(380.), true, false, &BubbleSizes::BUILT_IN);
+        let own = BubbleRoom::new(
+            HistoryWidth::new(380.),
+            false,
+            false,
+            &BubbleSizes::BUILT_IN,
+        );
         assert_eq!(group.outer(), 252);
         assert_eq!(own.outer(), 284);
         // Pictures: inside the 1 px border, or the padding under a header.
@@ -643,10 +697,16 @@ mod tests {
         assert_eq!(w, 208);
         assert!(h < 259 && h > 100, "{h}");
         // A 500 px history only narrows the photo rows a little.
-        let mid = BubbleRoom::new(HistoryWidth::new(500.), true, false);
+        let mid = BubbleRoom::new(HistoryWidth::new(500.), true, false, &BubbleSizes::BUILT_IN);
         assert_eq!(mid.outer(), 348);
         assert_eq!(
-            BubbleRoom::new(HistoryWidth::new(600.), false, false).outer(),
+            BubbleRoom::new(
+                HistoryWidth::new(600.),
+                false,
+                false,
+                &BubbleSizes::BUILT_IN
+            )
+            .outer(),
             430
         );
     }

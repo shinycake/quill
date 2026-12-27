@@ -126,7 +126,7 @@ pub(in crate::ui) fn session_history_row(
     // How wide the bubble may get in this history (`BubbleRoom`), and its
     // picture: inside the border when it leads the bubble, inside the
     // padding under a header.
-    let room = bubble_width::BubbleRoom::new(look.history, sender_avatar.is_some(), look.plain);
+    let room = bubble_width::BubbleRoom::of(&look, sender_avatar.is_some());
     let media_max = room.media(header.is_none());
     let header_free = header.is_none();
     let chat_id = message.chat_id;
@@ -144,7 +144,7 @@ pub(in crate::ui) fn session_history_row(
     let signature = footer_meta.signature.clone();
     // Telegram Desktop widens a picture to its caption's longest line (the
     // time's skip block included when the caption ends the bubble).
-    let info_width = footer_meta.reserve(footer_reserve(message.is_outgoing));
+    let info_width = bubble_width::time_room(cx, &footer_meta, message.is_outgoing, &look.sizes);
     let mut reply_bar_el = row_reply_bar(message, session, media_roots, cx);
     let fast_buttons = session.is_some_and(|session| {
         session
@@ -229,14 +229,10 @@ pub(in crate::ui) fn session_history_row(
         MediaCorners::in_bubble(
             cx,
             message.is_outgoing,
-            look.plain,
+            &look,
             media_led,
             sender.is_none() && !caption_above,
             !caption_below && !badges && !has_chips,
-        )
-        .joined(
-            quill::chat_wide::has_right_layout(message.is_outgoing, look.wide),
-            look.joined_above,
         )
     };
     let covered_content = effective_content(&message.content, message.ephemeral.as_ref());
@@ -567,7 +563,7 @@ pub(in crate::ui) fn session_history_row(
         message,
         fact_check_expanded,
         revealed,
-        look.font,
+        &look,
         session,
         cx,
     );
@@ -622,7 +618,7 @@ pub(in crate::ui) fn session_history_row(
             // Settings → Appearance: message font size.
             look.font,
             session.is_none_or(|s| s.settings.media_prefs.big_emoji),
-            reserve_footer.then(|| footer_meta.reserve(footer_reserve(message.is_outgoing))),
+            reserve_footer.then_some(info_width),
             room,
             reveal,
             cx,
@@ -640,7 +636,7 @@ pub(in crate::ui) fn session_history_row(
             revealed,
             look.font,
             // The game card's padding and border.
-            room.media(false) - bubble_width::PADDED_CHROME,
+            room.media(false) - look.sizes.whole_chrome(),
             cx,
         )),
         // `HistoryView::Call`: a card in an ordinary bubble.
@@ -656,7 +652,7 @@ pub(in crate::ui) fn session_history_row(
             *duration,
             message.date,
             super::super::calls::call_message_peer(session, message.chat_id).map(|(id, _)| id),
-            look.plain,
+            room,
             cx,
         )),
         _ => None,
@@ -688,8 +684,7 @@ pub(in crate::ui) fn session_history_row(
                     media_roots,
                 ),
                 &HashMap::new(),
-                (below && reserve_footer)
-                    .then(|| footer_meta.reserve(footer_reserve(message.is_outgoing))),
+                (below && reserve_footer).then_some(info_width),
                 cx,
             )
         });
@@ -742,9 +737,14 @@ pub(in crate::ui) fn session_history_row(
             MessageContent::Widget(_) => time_over_widget(message, reply_bar_el.is_some()),
             _ => caption_below_el.is_none() && (reserve_footer || (bubbleless && message.date > 0)),
         };
+    let beside_picture = px(look.sizes.beside_picture());
     let caption_below_el = caption_below_el.map(|caption| {
         if media_led {
-            div().px_2().py_1().child(caption).into_any_element()
+            div()
+                .px(beside_picture)
+                .py_1()
+                .child(caption)
+                .into_any_element()
         } else {
             caption
         }
@@ -788,17 +788,16 @@ pub(in crate::ui) fn session_history_row(
             .when_some(caption_below_el, |this, el| this.child(el))
             .when_some(fact_check, |this, block| this.child(block))
             .when_some(self_destruct_badge, |this, badge| {
-                this.child(badge.when(media_led, |badge| badge.px_2()))
+                this.child(badge.when(media_led, |badge| badge.px(beside_picture)))
             })
             .when_some(auto_delete_chip, |this, chip| {
-                this.child(chip.when(media_led, |chip| chip.px_2()))
+                this.child(chip.when(media_led, |chip| chip.px(beside_picture)))
             })
             .when_some(keyboard, |this, keyboard| this.child(keyboard))
             .when_some(chip_row, |this, chips| {
-                this.child(chips.when(
-                    media_led && !bubbleless,
-                    super::reaction_chip_row::under_media,
-                ))
+                this.child(chips.when(media_led && !bubbleless, |chips| {
+                    super::reaction_chip_row::under_media(chips, &look.sizes)
+                }))
             })
             .into_any_element(),
     )
@@ -829,7 +828,7 @@ pub(in crate::ui) fn session_history_row(
         .map(|width| media_content_width(width, info_width, media_max))
         // A widget is as wide as its card.
         .or_else(|| widget_width(content, room, header_free).filter(|_| extra_media_present));
-    let max_width = bubble_width::message_width_limit(cx, content, look.font, look.plain);
+    let max_width = bubble_width::message_width_limit(cx, content, &look);
     let mut avatar_link = avatar_link(&sender_avatar, message, cx);
     let mut sender_status = sender_status;
     let mut chrome = |footer_inline: bool| {
@@ -894,6 +893,7 @@ pub(in crate::ui) fn session_history_row(
             header,
             // Settings → Appearance: font size + bubble/plain style.
             look,
+            cx,
         );
     }
     if let Some(text_body) = text_body {
@@ -909,6 +909,7 @@ pub(in crate::ui) fn session_history_row(
             header,
             // Settings → Appearance: font size + bubble/plain style.
             look,
+            cx,
         );
     }
     // MED4: caption above the media → bubble body. Caption below the
@@ -925,6 +926,7 @@ pub(in crate::ui) fn session_history_row(
             header,
             // Settings → Appearance: font size + bubble/plain style.
             look,
+            cx,
         );
     }
     session_bubble_quoted(
@@ -937,5 +939,6 @@ pub(in crate::ui) fn session_history_row(
         header,
         // Settings → Appearance: font size + bubble/plain style.
         look,
+        cx,
     )
 }

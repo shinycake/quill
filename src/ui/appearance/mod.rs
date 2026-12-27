@@ -462,6 +462,7 @@ impl QuillApp {
                 .outgoing,
             wide: self.chat_wide(),
             history: self.history.measure.get().width(),
+            sizes: quill::style::BubbleSizes::BUILT_IN,
         }
     }
 

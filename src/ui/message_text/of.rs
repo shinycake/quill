@@ -53,25 +53,54 @@ impl FooterMeta {
         }
     }
 
-    /// Width the whole footer needs: `base` (time and receipt) plus the
-    /// extras that precede it.
-    pub(in crate::ui) fn reserve(&self, base: Pixels) -> Pixels {
-        let mut width = base;
-        if self.edited || self.imported {
-            width += px(44.);
+    /// The widths of the whole time line at the size `width` measures in:
+    /// what it takes when drawn ([`message_footer_meta`]), and what a time
+    /// line with the same parts usually takes at 12.
+    pub(in crate::ui) fn widths(&self, outgoing: bool, width: impl Fn(&str) -> f32) -> (f32, f32) {
+        use quill::clock_style::ClockStyle;
+        let time = quill::state::message_time_hhmm(self.date).unwrap_or_default();
+        let mut measured = width(&time);
+        // The 12-hour clock's " AM" widens the time.
+        let mut usual = match ClockStyle::current() {
+            ClockStyle::Hour24 => 46.,
+            ClockStyle::Hour12 => 66.,
+        };
+        if outgoing {
+            measured += TIME_MARK_GAP + TIME_MARK;
+            usual += 16.;
+        }
+        if let Some(label) = self.label() {
+            measured += width(label) + META_GAP;
+            usual += 44.;
         }
         if self.pinned {
-            width += px(20.);
+            measured += META_ICON + META_GAP;
+            usual += 20.;
         }
-        if self.views.is_some() {
-            width += px(48.);
+        if let Some(views) = self.views {
+            let count = super::super::statistics::format_view_count(views);
+            measured += META_ICON + 2. + width(&count) + META_GAP;
+            usual += 48.;
         }
         if self.effect.is_some() {
             // The cell and the footer's gap after it (tdesktop
             // `countEffectMaxWidth`).
-            width += px(crate::ui::message_effect_badge::CELL + 8.0);
+            let cell = crate::ui::message_effect_badge::CELL + META_GAP;
+            measured += cell;
+            usual += cell;
         }
-        width
+        (measured, usual)
+    }
+
+    /// "edited" or "imported" before the time.
+    pub(super) fn label(&self) -> Option<&'static str> {
+        if self.imported {
+            Some(tr(keys::IMPORTED))
+        } else if self.edited {
+            Some(tr(keys::Q_MEDIA_EDITED))
+        } else {
+            None
+        }
     }
 
     pub(super) fn plain(&self) -> bool {
@@ -153,9 +182,9 @@ mod tests {
         }
     }
 
-    /// Width of the plain footer of an outgoing read message.
-    fn footer_width(cx: &mut TestAppContext) -> gpui_kit::Pixels {
-        let meta = FooterMeta {
+    /// The plain footer of an outgoing read message.
+    fn read_meta() -> FooterMeta {
+        FooterMeta {
             date: 1_790_000_000,
             delivery: DeliveryView::Read,
             views: None,
@@ -166,7 +195,12 @@ mod tests {
             tooltip: None,
             effect: None,
             forward_drag: None,
-        };
+        }
+    }
+
+    /// Its width as drawn.
+    fn footer_width(cx: &mut TestAppContext) -> gpui_kit::Pixels {
+        let meta = read_meta();
         let window = cx.open_window(size(px(400.), px(100.)), |_, _| Row(meta));
         let mut vcx = VisualTestContext::from_window(window.into(), cx);
         vcx.update(|window, cx| window.render_frame(cx));
@@ -184,8 +218,11 @@ mod tests {
         for style in [ClockStyle::Hour24, ClockStyle::Hour12] {
             let _pin = style.pin();
             let width = footer_width(cx);
-            let reserve = crate::ui::synthetic::footer_reserve(true);
-            assert!(width <= reserve, "{style:?}: {width:?} over {reserve:?}");
+            let meta = read_meta();
+            let sizes = quill::style::BubbleSizes::BUILT_IN;
+            let room = cx
+                .update(|cx| crate::ui::history::bubble_width::time_room(cx, &meta, true, &sizes));
+            assert!(width <= room, "{style:?}: {width:?} over {room:?}");
         }
     }
 }

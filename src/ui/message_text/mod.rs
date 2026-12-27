@@ -235,6 +235,13 @@ pub(super) fn caption_above_media(content: &MessageContent) -> bool {
     }
 }
 
+/// The delivery mark after the time, and the gap between them.
+const TIME_MARK: f32 = 14.;
+const TIME_MARK_GAP: f32 = 3.;
+/// The pin and the eye before the time, and the gap between the parts.
+const META_ICON: f32 = 12.;
+const META_GAP: f32 = 8.;
+
 /// kit Phase 4: in-bubble footer — `HH:MM` plus the outgoing delivery
 /// state as Telegram Desktop draws it: a clock while sending, one check
 /// when sent, the joined double check when read. Incoming rows show just
@@ -268,12 +275,12 @@ pub(super) fn message_footer(
         .aria_label(accessible)
         .flex()
         .items_center()
-        .gap(px(3.))
+        .gap(px(TIME_MARK_GAP))
         .text_xs()
         .opacity(footer_alpha(outgoing))
         .child(time)
         .when_some(mark, |this, icon| {
-            this.child(Icon::new(icon).size(px(14.)).flex_none())
+            this.child(Icon::new(icon).size(px(TIME_MARK)).flex_none())
         });
     // Pressing the time and moving picks the message up for a chat row.
     Some(crate::ui::forward_drag_source::draggable(footer, drag).into_any_element())
@@ -342,19 +349,13 @@ pub(super) fn message_footer_meta(meta: &FooterMeta) -> Option<AnyElement> {
     }
     let tooltip = meta.tooltip.clone();
     let alpha = footer_alpha(meta.delivery.is_outgoing());
-    let label = if meta.imported {
-        Some(tr(keys::IMPORTED))
-    } else if meta.edited {
-        Some(tr(keys::Q_MEDIA_EDITED))
-    } else {
-        None
-    };
+    let label = meta.label();
     Some(
         div()
             .id("message-footer")
             .flex()
             .items_center()
-            .gap_2()
+            .gap(px(META_GAP))
             .text_xs()
             .when_some(tooltip, |this, text| {
                 this.tooltip(move |window, cx| {
@@ -378,7 +379,7 @@ pub(super) fn message_footer_meta(meta: &FooterMeta) -> Option<AnyElement> {
                         .role(Role::Label)
                         .aria_label(tr(keys::PINNED_MESSAGE))
                         .opacity(alpha)
-                        .child(Icon::new(gpui_kit::assets::IconName::Pin).size(px(12.))),
+                        .child(Icon::new(gpui_kit::assets::IconName::Pin).size(px(META_ICON))),
                 )
             })
             .when_some(meta.views, |this, views| {
@@ -394,7 +395,7 @@ pub(super) fn message_footer_meta(meta: &FooterMeta) -> Option<AnyElement> {
                         .items_center()
                         .gap_0p5()
                         .opacity(alpha)
-                        .child(Icon::new(gpui_kit::assets::IconName::Eye).size(px(12.)))
+                        .child(Icon::new(gpui_kit::assets::IconName::Eye).size(px(META_ICON)))
                         .child(super::statistics::format_view_count(views)),
                 )
             })

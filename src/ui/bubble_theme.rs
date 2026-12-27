@@ -12,7 +12,6 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::chat_theme::accent_strong;
-use gpui_kit::component::theme::ActiveTheme;
 use gpui_kit::*;
 use quill::telegram::envelope::ThemeSettings;
 use quill::wallpaper_raster::vertical_color_at;
@@ -173,26 +172,18 @@ pub(crate) fn slice_of(area: Bounds<Pixels>, top: Pixels, bottom: Pixels) -> (f3
 }
 
 /// The gradient a bubble paints over its solid fill when the theme has
-/// several outgoing colors; `None` for a single color. `joined_above`
-/// matches the bubble's small top corner.
-pub(crate) fn gradient_layer(fill: OutgoingFill, joined_above: bool) -> Option<AnyElement> {
+/// several outgoing colors; `None` for a single color. `radii` are the
+/// bubble's own corners.
+pub(crate) fn gradient_layer(fill: OutgoingFill, radii: Corners<Pixels>) -> Option<AnyElement> {
     if !fill.is_gradient() {
         return None;
     }
     Some(
         canvas(
             |_, _, _| {},
-            move |bounds, _, window, cx| {
+            move |bounds, _, window, _| {
                 let area = history_area_of(window).unwrap_or(bounds);
                 let (top, bottom) = slice_of(area, bounds.top(), bounds.bottom());
-                let big = cx.theme().radius_2xl();
-                let small = px(5.);
-                let radii = Corners {
-                    top_left: big,
-                    top_right: if joined_above { small } else { big },
-                    bottom_right: small,
-                    bottom_left: big,
-                };
                 window.paint_quad(
                     gpui_kit::fill(
                         bounds,

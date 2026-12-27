@@ -29,8 +29,11 @@ pub(super) fn album_reactions_owner<'a>(
 /// album): the caption's side inset and tdesktop's `msgPadding.bottom`
 /// below, so they sit off the picture and the bubble's edge. Outside a
 /// bubble they stay flush with the media.
-pub(in crate::ui) fn under_media(chips: Stateful<Div>) -> Stateful<Div> {
-    chips.px_2().pb_2()
+pub(in crate::ui) fn under_media(
+    chips: Stateful<Div>,
+    sizes: &quill::style::BubbleSizes,
+) -> Stateful<Div> {
+    chips.px(px(sizes.beside_picture())).pb_2()
 }
 
 /// Where a reaction row stands.

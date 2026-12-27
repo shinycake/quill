@@ -177,11 +177,8 @@ impl QuillApp {
                 // A widget fills its bubble edge to edge, inside the
                 // border, as wide as the bubble gets (Telegram Desktop
                 // `HtmlWidget::countCurrentSize`).
-                let room = crate::ui::history::bubble_width::BubbleRoom::new(
-                    look.history,
-                    avatar.is_some(),
-                    look.plain,
-                );
+                let room =
+                    crate::ui::history::bubble_width::BubbleRoom::of(&look, avatar.is_some());
                 let led = chrome.reply_header.is_none()
                     && chrome.forward_header.is_none()
                     && chrome.via_bot.is_none();

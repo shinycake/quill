@@ -1,5 +1,6 @@
 #![deny(clippy::indexing_slicing)]
 use super::chat_theme::*;
+use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::message_scroller::{MessageScroller, MessageScrollerState};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -175,6 +176,8 @@ pub(crate) struct BubbleLook {
     /// The history's width at the last paint: a narrow history narrows
     /// the bubbles (`bubble_width::BubbleRoom`).
     pub history: quill::bubble_layout::HistoryWidth,
+    /// The bubble's paddings, corners, line height and time.
+    pub sizes: quill::style::BubbleSizes,
 }
 
 impl BubbleLook {
@@ -192,11 +195,24 @@ impl BubbleLook {
     }
 }
 
-/// Radius of a corner that joins a neighbouring bubble or carries the
-/// bubble's tail (tdesktop `bubbleRadiusSmall`).
-pub(in crate::ui) const JOINED_RADIUS: f32 = 5.0;
-
 impl BubbleLook {
+    /// The bubble's corners: on the side facing the sender's avatar the
+    /// bottom one is small (the tail of the last bubble, the join of the
+    /// others) and so is the top one when the bubble continues the one
+    /// above. The bubble, its gradient and the pictures in it all take these.
+    pub(crate) fn corners(&self, right: bool, cx: &App) -> Corners<Pixels> {
+        let big = cx.theme().radius_2xl();
+        let small = px(self.sizes.small_corner);
+        let above = if self.joined_above { small } else { big };
+        let pick = |on: bool, corner: Pixels| if on { corner } else { big };
+        Corners {
+            top_left: pick(!right, above),
+            top_right: pick(right, above),
+            bottom_right: pick(right, small),
+            bottom_left: pick(!right, small),
+        }
+    }
+
     /// Pre-login synthetic placeholder: today's fixed look.
     pub(crate) fn demo() -> Self {
         Self {
@@ -207,30 +223,8 @@ impl BubbleLook {
             out_fill: None,
             wide: false,
             history: quill::bubble_layout::HistoryWidth::WIDE,
+            sizes: quill::style::BubbleSizes::BUILT_IN,
         }
-    }
-}
-
-/// Grouped corners: on the side facing the sender's avatar the bottom
-/// corner is small (the tail of the last bubble, the join of the others)
-/// and so is the top corner when the bubble continues the one above.
-fn bubble_corners(
-    content: component::bubble::BubbleContent,
-    right: bool,
-    look: BubbleLook,
-) -> component::bubble::BubbleContent {
-    if look.plain {
-        return content;
-    }
-    let small = px(JOINED_RADIUS);
-    if right {
-        content
-            .when(look.joined_above, |this| this.rounded_tr(small))
-            .rounded_br(small)
-    } else {
-        content
-            .when(look.joined_above, |this| this.rounded_tl(small))
-            .rounded_bl(small)
     }
 }
 
@@ -269,10 +263,10 @@ impl Render for SyntheticChat {
                 MessageScroller::new(
                     "synthetic-history",
                     self.scroller.clone(),
-                    move |ix, _, _| {
+                    move |ix, _, cx| {
                         rows.get(ix)
                             .cloned()
-                            .map(message_bubble)
+                            .map(|row| message_bubble(row, cx))
                             .unwrap_or_else(|| div().into_any_element())
                     },
                 )
@@ -338,6 +332,8 @@ pub(crate) struct MessageChrome {
 const MEDIA_PILL_INSET: f32 = 10.;
 /// The time pill's padding beside the time (`px_1p5`).
 const MEDIA_PILL_PAD_X: f32 = 6.;
+/// What the pill needs of the picture's width beside the time in it.
+pub(in crate::ui) const MEDIA_PILL_CHROME: f32 = 2. * (MEDIA_PILL_INSET + MEDIA_PILL_PAD_X);
 
 /// The time on a picture: a dark pill in the bottom-right corner of the
 /// nearest positioned parent (the bubble, or a bubble-less media block).
@@ -370,17 +366,6 @@ pub(crate) fn media_footer_pill(
     }
 }
 
-/// Width the time/receipt footer needs inside a bubble (`21:44 ✓✓` at
-/// `text_xs` plus breathing room). Outgoing rows carry delivery marks; the
-/// 12-hour clock's ` AM` widens the time (as `send_effects::preview`'s).
-pub(crate) fn footer_reserve(outgoing: bool) -> Pixels {
-    let time = match quill::clock_style::ClockStyle::current() {
-        quill::clock_style::ClockStyle::Hour24 => px(0.),
-        quill::clock_style::ClockStyle::Hour12 => px(20.),
-    };
-    time + if outgoing { px(62.) } else { px(46.) }
-}
-
 pub(crate) fn session_bubble_quoted(
     chat: quill::ids::ChatId,
     id: u64,
@@ -390,6 +375,7 @@ pub(crate) fn session_bubble_quoted(
     extra: Option<AnyElement>,
     quote: Option<AnyElement>,
     look: BubbleLook,
+    cx: &App,
 ) -> AnyElement {
     message_bubble_with_quote(
         row(
@@ -405,6 +391,7 @@ pub(crate) fn session_bubble_quoted(
         None,
         chrome,
         look,
+        cx,
     )
 }
 
@@ -417,6 +404,7 @@ pub(crate) fn session_bubble_rich(
     extra: Option<AnyElement>,
     quote: Option<AnyElement>,
     look: BubbleLook,
+    cx: &App,
 ) -> AnyElement {
     message_bubble_with_quote(
         row(
@@ -432,15 +420,16 @@ pub(crate) fn session_bubble_rich(
         Some(body),
         chrome,
         look,
+        cx,
     )
 }
 
-fn message_bubble(row: SyntheticRow) -> AnyElement {
+fn message_bubble(row: SyntheticRow, cx: &App) -> AnyElement {
     let chrome = MessageChrome {
         sender: Some(row.sender.clone()),
         ..Default::default()
     };
-    message_bubble_with_quote(row, None, None, None, chrome, BubbleLook::demo())
+    message_bubble_with_quote(row, None, None, None, chrome, BubbleLook::demo(), cx)
 }
 
 fn message_bubble_with_quote(
@@ -450,6 +439,7 @@ fn message_bubble_with_quote(
     body_el: Option<AnyElement>,
     chrome: MessageChrome,
     look: BubbleLook,
+    cx: &App,
 ) -> AnyElement {
     let image_h = match row.kind {
         SyntheticKind::ImageLoading(_) => px(40.),
@@ -478,8 +468,7 @@ fn message_bubble_with_quote(
         max_width,
     } = chrome;
     let has_sender_status = sender_status.is_some();
-    let room =
-        super::history::bubble_width::BubbleRoom::new(look.history, avatar.is_some(), look.plain);
+    let room = super::history::bubble_width::BubbleRoom::of(&look, avatar.is_some());
     // tdesktop `Element::hasRightLayout`: the wide layout keeps outgoing
     // messages on the left, tail and all; only their colors differ.
     let right = quill::chat_wide::has_right_layout(row.outgoing, look.wide);
@@ -498,10 +487,13 @@ fn message_bubble_with_quote(
     // `Ghost` variant (no surface, padding, or border).
     // A theme with several outgoing colors: the bubble shows its slice of
     // the gradient laid over the message area.
+    let corners = look.corners(right, cx);
+    let (pad_x, pad_y) = look.sizes.padding();
+    let beside_picture = px(look.sizes.beside_picture());
     let gradient = look
         .out_fill
         .filter(|_| row.outgoing && !look.plain && !bubbleless)
-        .and_then(|fill| super::bubble_theme::gradient_layer(fill, look.joined_above));
+        .and_then(|fill| super::bubble_theme::gradient_layer(fill, corners));
     let bubble_content = component::bubble::BubbleContent::new()
         .relative()
         .children(gradient)
@@ -528,7 +520,14 @@ fn message_bubble_with_quote(
             Hsla::from(text_bright())
         })
         .when(rtl, |this| this.text_right())
-        .map(|this| bubble_corners(this, right, look))
+        .when(!look.plain, |this| {
+            this.rounded_tl(corners.top_left)
+                .rounded_tr(corners.top_right)
+                .rounded_br(corners.bottom_right)
+                .rounded_bl(corners.bottom_left)
+                .px(px(pad_x))
+                .py(px(pad_y))
+        })
         // Telegram Desktop names a group sender inside the bubble, on its
         // first line, in the sender's color. Bubble-less rows (stickers,
         // round videos, big emoji) keep the name above instead.
@@ -538,7 +537,7 @@ fn message_bubble_with_quote(
                     .id("sender")
                     .role(Role::Label)
                     .aria_label(sender.clone())
-                    .when(media_led, |this| this.px_2().pt_1())
+                    .when(media_led, |this| this.px(beside_picture).pt_1())
                     .pb_0p5()
                     .text_size(look.font * 0.93)
                     .font_weight(FontWeight::SEMIBOLD)
@@ -591,25 +590,37 @@ fn message_bubble_with_quote(
         // a narrow history (`BubbleRoom`). A wide monospace block lifts it
         // (`monospaceMaxWidth`); the kit bubble's 80% share caps that one.
         .max_w(max_width.unwrap_or(px(room.outer() as f32)))
-        .line_height(relative(1.4))
+        .line_height(relative(look.sizes.line))
         .when(media_led && !look.plain, |this| this.p_0())
         .when_some(media_width, |this, width| {
             this.w(super::message_media::bubble_outer_width(
                 width,
                 media_led,
                 look.plain || bubbleless,
+                &look.sizes,
             ))
         })
         .map(|this| match footer {
             Some(footer) if footer_overlay => this.child(media_footer_pill(footer, footer_rebuild)),
             Some(footer) if footer_inline => {
-                this.child(div().absolute().right(px(12.)).bottom(px(7.)).child(footer))
+                let (right, bottom) = look.sizes.time_place();
+                this.child(
+                    div()
+                        .absolute()
+                        .right(px(right))
+                        .bottom(px(bottom))
+                        .child(footer),
+                )
             }
             Some(footer) => this.child(div().flex().justify_end().mt_0p5().child(footer)),
             None => this,
         })
         .when_some(bottom_bar, |this, bar| {
-            this.child(div().when(media_led, |bar| bar.px_2()).child(bar))
+            this.child(
+                div()
+                    .when(media_led, |bar| bar.px(beside_picture))
+                    .child(bar),
+            )
         });
     let mut bubble = component::bubble::Bubble::new()
         .alignment(alignment)
