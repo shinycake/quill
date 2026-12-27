@@ -109,6 +109,45 @@ impl QuillApp {
         })
     }
 
+    /// Scrolls the selected tab into view when the selection (or the tab
+    /// list's `extent` on screen) changes. A topic is known by its id, so a
+    /// page of topics loaded at the end does not pull the reader back.
+    fn reveal_selected_tab(&self, tabs: &TabsSnapshot, scroll: &ScrollHandle, extent: Pixels) {
+        let topic_ids: Vec<i32> = tabs.topics.iter().map(|t| t.forum_topic_id).collect();
+        let (at, selected, tab_count) = match &tabs.direct {
+            Some(direct) => {
+                let at = direct.selected_child();
+                (at, at, direct.tabs.len())
+            }
+            None => {
+                let id = usize::try_from(tabs.active.unwrap_or(0)).ok();
+                (selected_child(tabs.active, &topic_ids), id, 0)
+            }
+        };
+        let (Some(at), Some(selected)) = (at, selected) else {
+            return;
+        };
+        let key = RevealKey {
+            selected,
+            tab_count,
+            strip_width: f32::from(extent) as i32,
+        };
+        let last = self.chat_ui.tabs_revealed.get();
+        if needs_reveal(last, key) {
+            self.chat_ui.tabs_revealed.set(Some(key));
+            // The reveal asked before the first layout was done by that
+            // layout: asking again here would undo the reader's scroll.
+            let first_layout = last
+                == Some(RevealKey {
+                    strip_width: 0,
+                    ..key
+                });
+            if !first_layout {
+                scroll.scroll_to_item(at);
+            }
+        }
+    }
+
     /// The horizontal strip for `at` (Top or Bottom), if the open chat
     /// uses tabs in that layout.
     pub(super) fn subsection_tabs_strip(
@@ -123,26 +162,7 @@ impl QuillApp {
         // A vertical wheel already scrolls this horizontal strip: GPUI maps
         // it to x on a div that only scrolls along x.
         let scroll = self.history.subsection_tabs.strip.clone();
-        let topic_ids: Vec<i32> = tabs.topics.iter().map(|t| t.forum_topic_id).collect();
-        let selected = match &tabs.direct {
-            Some(direct) => direct.selected_child(),
-            None => selected_child(tabs.active, &topic_ids),
-        };
-        let tab_count = tabs
-            .direct
-            .as_ref()
-            .map_or(topic_ids.len(), |d| d.tabs.len());
-        if let Some(selected) = selected {
-            let key = RevealKey {
-                selected,
-                tab_count,
-                strip_width: f32::from(scroll.bounds().size.width) as i32,
-            };
-            if needs_reveal(self.chat_ui.tabs_revealed.get(), key) {
-                self.chat_ui.tabs_revealed.set(Some(key));
-                scroll.scroll_to_item(selected);
-            }
-        }
+        self.reveal_selected_tab(&tabs, &scroll, scroll.bounds().size.width);
         let mut row = div()
             .id("subsection-tabs-scroll")
             .flex()
@@ -225,25 +245,7 @@ impl QuillApp {
         // The open topic is brought into view once per change, as on the
         // strip.
         let scroll = &self.history.subsection_tabs.column;
-        let topic_ids: Vec<i32> = tabs.topics.iter().map(|t| t.forum_topic_id).collect();
-        let selected = match &tabs.direct {
-            Some(direct) => direct.selected_child(),
-            None => selected_child(tabs.active, &topic_ids),
-        };
-        if let Some(selected) = selected {
-            let key = RevealKey {
-                selected,
-                tab_count: tabs
-                    .direct
-                    .as_ref()
-                    .map_or(topic_ids.len(), |d| d.tabs.len()),
-                strip_width: f32::from(scroll.bounds().size.height) as i32,
-            };
-            if needs_reveal(self.chat_ui.tabs_revealed.get(), key) {
-                self.chat_ui.tabs_revealed.set(Some(key));
-                scroll.scroll_to_item(selected);
-            }
-        }
+        self.reveal_selected_tab(&tabs, scroll, scroll.bounds().size.height);
         let list = self.direct_tabs_paging(&tabs, list, true, cx);
         Some(
             div()

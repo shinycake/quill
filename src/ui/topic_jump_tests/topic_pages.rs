@@ -230,3 +230,80 @@ fn saved_messages_by_chat_rows_keep_their_height(cx: &mut TestAppContext) {
     assert_eq!(last.size.height, px(64.));
     assert!(last.bottom() <= scroll.bounds().bottom() + px(1.));
 }
+
+/// Tabs scrolled to their end stay there when the next page arrives.
+#[gpui_kit::test]
+fn a_new_page_does_not_move_the_scrolled_tabs(cx: &mut TestAppContext) {
+    let mut forum = Forum::served_by(cx, true, Some(TOPICS));
+    forum.take(
+        json!({"@type": "updateSupergroup", "supergroup": {"@type": "supergroup",
+        "id": 16, "is_forum": true, "has_forum_tabs": true}}),
+    );
+    forum.open_forum();
+    answer_last(&mut forum, page_of(100, 40), 80, 139);
+    // Top, then Left.
+    for vertical in [false, true] {
+        if vertical {
+            forum.update(|app, _, cx| {
+                let session = &mut app.live.as_mut().expect("live").driver.session;
+                session.cycle_subsection_tabs_mode(FORUM);
+                session.cycle_subsection_tabs_mode(FORUM);
+                cx.notify();
+            });
+            forum.serve();
+        }
+        let scroll = forum.app.read_with(&forum.vcx, |app, _| {
+            let tabs = &app.history.subsection_tabs;
+            if vertical {
+                tabs.column.clone()
+            } else {
+                tabs.strip.clone()
+            }
+        });
+        let asked = asks(&mut forum).len();
+        forum.vcx.simulate_event(ScrollEvent {
+            position: scroll.bounds().center(),
+            delta: ScrollDelta::Pixels(point(px(0.), px(-100_000.))),
+            ..Default::default()
+        });
+        forum.serve();
+        forum.serve();
+        let place = scroll.offset();
+        assert!(
+            place.x < px(0.) || place.y < px(0.),
+            "vertical {vertical}: not scrolled"
+        );
+        if !vertical {
+            assert_eq!(asks(&mut forum).len(), asked + 1, "the next page");
+            answer_last(&mut forum, page_of(140, 20), 80, 159);
+            forum.serve();
+            assert_eq!(scroll.offset(), place, "the strip moved");
+        } else {
+            answer_last(&mut forum, page_of(160, 20), 80, 0);
+            forum.serve();
+            assert_eq!(scroll.offset(), place, "the column moved");
+        }
+    }
+}
+
+/// With tabs, a topic opened out of view is brought into view.
+#[gpui_kit::test]
+fn a_topic_opened_out_of_view_is_scrolled_to_in_the_tabs(cx: &mut TestAppContext) {
+    let mut forum = Forum::served_by(cx, true, Some(TOPICS));
+    forum.take(
+        json!({"@type": "updateSupergroup", "supergroup": {"@type": "supergroup",
+        "id": 16, "is_forum": true, "has_forum_tabs": true}}),
+    );
+    forum.open_forum();
+    answer_last(&mut forum, page_of(100, 40), 40, 0);
+    forum.open_topic(130);
+    forum.serve();
+    let scroll = forum.app.read_with(&forum.vcx, |app, _| {
+        app.history.subsection_tabs.strip.clone()
+    });
+    // "All", then topic 100 first: topic 130 is child 31.
+    let mut tab = scroll.bounds_for_item(31).expect("its tab");
+    tab.origin += scroll.offset();
+    assert!(tab.left() >= scroll.bounds().left() - px(1.));
+    assert!(tab.right() <= scroll.bounds().right() + px(1.));
+}
