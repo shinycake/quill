@@ -163,7 +163,9 @@ choices! {
 
 choices! {
     /// Where the time of a picture without a bubble stands.
+    #[derive(Default)]
     pub enum TimePlace {
+        #[default]
         OnPicture = "on_picture",
         Beside = "beside",
     }
@@ -171,21 +173,11 @@ choices! {
 
 choices! {
     /// Where the reactions to a picture stand.
+    #[derive(Default)]
     pub enum ReactionPlace {
+        #[default]
         Under = "under",
         OnPicture = "on_picture",
-    }
-}
-
-impl Default for ReactionPlace {
-    fn default() -> Self {
-        Self::Under
-    }
-}
-
-impl Default for TimePlace {
-    fn default() -> Self {
-        Self::OnPicture
     }
 }
 
