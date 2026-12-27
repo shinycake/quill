@@ -17,6 +17,7 @@ use super::GroupConfirmAction;
 use super::app::QuillApp;
 use super::chat_theme::{accent, accent_strong, text_on_fill};
 use super::folder_tabs_fit::{RevealKey, needs_reveal};
+use super::history_state::Follow;
 use super::pressable::PressableDiv;
 use super::subsection_tabs_fit::{LABEL_MAX_WIDTH, label_may_be_cut, selected_child};
 use crate::ui::chrome::bars::BarLine;
@@ -127,6 +128,11 @@ impl QuillApp {
         let (Some(at), Some(selected)) = (at, selected) else {
             return;
         };
+        let page = self
+            .session()
+            .filter(|_| tabs.direct.is_none())
+            .and_then(|s| s.threads.forum_topics.more(tabs.chat_id.0).cursor());
+        let follow = &self.history.subsection_tabs.follow;
         let key = RevealKey {
             selected,
             tab_count,
@@ -145,6 +151,13 @@ impl QuillApp {
             if !first_layout {
                 scroll.scroll_to_item(at);
             }
+            // A resize alone does not take a reader back to following.
+            if last.is_none_or(|last| last.selected != key.selected) {
+                follow.set(Follow::Kept(page));
+            }
+        } else if follow.get().page_landed(page) {
+            follow.set(Follow::Kept(page));
+            scroll.scroll_to_item(at);
         }
     }
 
@@ -163,6 +176,7 @@ impl QuillApp {
         // it to x on a div that only scrolls along x.
         let scroll = self.history.subsection_tabs.strip.clone();
         self.reveal_selected_tab(&tabs, &scroll, scroll.bounds().size.width);
+        let follow = self.history.subsection_tabs.follow.clone();
         let mut row = div()
             .id("subsection-tabs-scroll")
             .flex()
@@ -172,6 +186,7 @@ impl QuillApp {
             .items_center()
             .overflow_x_scroll()
             .track_scroll(&scroll)
+            .on_scroll(move |_, _, _| follow.set(Follow::Left))
             .child(self.horizontal_tab(&tabs, Tab::All, cx));
         for tab in tab_list(&tabs) {
             row = row.child(self.horizontal_tab(&tabs, tab, cx));
@@ -225,6 +240,7 @@ impl QuillApp {
         let tabs = self
             .subsection_tabs_snapshot()
             .filter(|t| t.mode == SubsectionTabsMode::Left)?;
+        let follow = self.history.subsection_tabs.follow.clone();
         let mut list = div()
             .id("subsection-tabs-column-scroll")
             .flex()
@@ -234,6 +250,7 @@ impl QuillApp {
             .w_full()
             .overflow_y_scroll()
             .track_scroll(&self.history.subsection_tabs.column)
+            .on_scroll(move |_, _, _| follow.set(Follow::Left))
             .child(self.vertical_tab(&tabs, Tab::All, cx));
         for tab in tab_list(&tabs) {
             list = list.child(self.vertical_tab(&tabs, tab, cx));

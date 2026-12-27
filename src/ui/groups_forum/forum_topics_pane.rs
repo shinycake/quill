@@ -1,7 +1,7 @@
 //! Methods moved out of `groups_forum.rs` to keep files under 1000 lines.
 
 use super::*;
-use crate::ui::history_state::ForumPeek;
+use crate::ui::history_state::{Follow, ForumPeek};
 use crate::ui::recording_leave::MoveTo;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::component::menu::PopupMenu;
@@ -33,17 +33,24 @@ impl QuillApp {
         let total = session.map_or(0, |s| s.threads.forum_topics.total(chat_id.0));
         let scroll = &self.history.topic_list;
         // An opened topic (a link, a notification, the keyboard) is brought
-        // into view once. The count line is the first child.
+        // into view once, and again when a page lands above it before the
+        // reader scrolled. The count line is the first child.
+        let page = session.and_then(|s| s.threads.forum_topics.more(chat_id.0).cursor());
         match selected_topic {
-            Some(open) if scroll.revealed.get() != Some((chat_id, open)) => {
+            Some(open)
+                if scroll.revealed.get() != Some((chat_id, open))
+                    || scroll.follow.get().page_landed(page) =>
+            {
                 if let Some(at) = topics.iter().position(|t| t.forum_topic_id == open) {
                     scroll.revealed.set(Some((chat_id, open)));
+                    scroll.follow.set(Follow::Kept(page));
                     scroll.handle.scroll_to_item(at + 1);
                 }
             }
             Some(_) => {}
             None => scroll.revealed.set(None),
         }
+        let follow = scroll.follow.clone();
         let mut list = div()
             .id("forum-topics")
             .flex()
@@ -53,6 +60,7 @@ impl QuillApp {
             .min_w_0()
             .overflow_y_scroll()
             .track_scroll(&scroll.handle)
+            .on_scroll(move |_, _, _| follow.set(Follow::Left))
             .px_3()
             .pt_2()
             .child(

@@ -241,6 +241,24 @@ pub(crate) struct HistoryUi {
 pub(super) struct TopicListScroll {
     pub(super) handle: ScrollHandle,
     pub(super) revealed: std::cell::Cell<Option<(ChatId, i32)>>,
+    pub(super) follow: std::rc::Rc<std::cell::Cell<Follow>>,
+}
+
+/// Whether a page of topics landing above the open one brings it back into
+/// view: until the reader scrolls.
+#[derive(Clone, Copy, Default)]
+pub(super) enum Follow {
+    #[default]
+    Left,
+    /// Brought into view when the next page started at this cursor.
+    Kept(Option<quill::telegram::envelope::TopicCursor>),
+}
+
+impl Follow {
+    /// A page landed since the open topic was last brought into view.
+    pub(super) fn page_landed(self, next: Option<quill::telegram::envelope::TopicCursor>) -> bool {
+        matches!(self, Self::Kept(then) if then != next)
+    }
 }
 
 /// Where a window's subsection tabs are scrolled (`subsection_tabs`).
@@ -250,6 +268,7 @@ pub(super) struct SubsectionTabsScroll {
     pub(super) strip: gpui_kit::ScrollHandle,
     /// The Left layout's column.
     pub(super) column: gpui_kit::ScrollHandle,
+    pub(super) follow: std::rc::Rc<std::cell::Cell<Follow>>,
 }
 
 /// The open chat is left as any leave: the draft is saved through the old

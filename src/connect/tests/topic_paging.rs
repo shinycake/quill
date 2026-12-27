@@ -154,13 +154,42 @@ fn the_next_page_is_asked_from_the_answers_offsets_and_appended_once() {
     assert_eq!(rig.total(), 4);
 }
 
+/// TDLib names the last topic's offsets on the last page too: only an empty
+/// page says there is no more.
 #[test]
-fn an_answer_with_no_offsets_is_the_whole_list() {
+fn an_empty_page_ends_the_list() {
     let mut rig = Rig::new();
-    rig.first(&[1, 2, 3], 3, 0);
+    rig.first(&[1, 2, 3], 3, 3);
+    let ask = rig.load_more().expect("the offsets name a next page");
+    rig.page(&ask, 3, &[], 0);
     assert_eq!(rig.more(), MoreTopics::End);
     assert!(rig.load_more().is_none());
-    assert_eq!(rig.asks().len(), 1);
+    assert_eq!(rig.asks().len(), 2);
+}
+
+#[test]
+fn a_topic_someone_else_deleted_leaves_with_the_refetch() {
+    let mut rig = Rig::new();
+    rig.first(&[1, 2, 3], 3, 3);
+    let ask = rig.load_more().expect("a next page");
+    rig.page(&ask, 3, &[], 0);
+    rig.driver.refresh_forum_topics(FORUM).expect("asked");
+    let refetch = rig.asks().pop().expect("the refetch");
+    rig.page(&refetch, 2, &topics(&[1, 2]), 2);
+    assert_eq!(rig.ids(), [1, 2]);
+    let next = rig.load_more().expect("from the page's own offsets");
+    assert_eq!(next["offset_forum_topic_id"], 2);
+}
+
+/// `total_count` is approximate: a list with every topic counts its own.
+#[test]
+fn a_complete_list_counts_the_topics_it_holds() {
+    let mut rig = Rig::new();
+    rig.first(&[1, 2, 3], 5, 3);
+    assert_eq!(rig.total(), 5);
+    let ask = rig.load_more().expect("a next page");
+    rig.page(&ask, 5, &[], 0);
+    assert_eq!(rig.total(), 3);
 }
 
 #[test]
@@ -178,7 +207,7 @@ fn a_failed_page_keeps_the_list_and_is_asked_again_on_retry() {
     assert_eq!(retry["offset_forum_topic_id"], 2);
     // The failed ask's late answer is not taken.
     rig.page(&ask, 4, &topics(&[9]), 0);
-    rig.page(&retry, 4, &topics(&[3, 4]), 0);
+    rig.page(&retry, 4, &topics(&[3, 4]), 4);
     assert_eq!(rig.ids(), [1, 2, 3, 4]);
 }
 
@@ -188,7 +217,7 @@ fn a_topic_created_between_pages_is_listed_first_and_only_once() {
     rig.first(&[2, 3], 4, 3);
     let ask = rig.load_more().expect("a next page");
     rig.ingest(json!({"@type": "updateForumTopicInfo", "info": info(1)}));
-    rig.page(&ask, 5, &topics(&[1, 4, 5]), 0);
+    rig.page(&ask, 5, &topics(&[1, 4, 5]), 5);
     assert_eq!(rig.ids()[1..], [2, 3, 4, 5]);
     assert_eq!(rig.ids()[0], 1);
     assert_eq!(rig.total(), 5);
@@ -236,6 +265,6 @@ fn a_pin_between_pages_drops_the_page_in_flight_and_reorders() {
     assert_eq!(rig.ids(), [4, 1, 2, 3]);
     let next = rig.load_more().expect("the third page again");
     assert_eq!(next["offset_forum_topic_id"], 4);
-    rig.page(&next, 5, &topics(&[5]), 0);
+    rig.page(&next, 5, &topics(&[5]), 5);
     assert_eq!(rig.ids(), [4, 1, 2, 3, 5]);
 }

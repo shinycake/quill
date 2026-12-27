@@ -118,6 +118,10 @@ impl QuillApp {
                     .topic_list
                     .revealed
                     .set(Some((chat_id, topic_id)));
+                this.history
+                    .topic_list
+                    .follow
+                    .set(crate::ui::history_state::Follow::Left);
                 this.select_topic_ui(topic_id, cx);
             }))
             .context_menu(menu)

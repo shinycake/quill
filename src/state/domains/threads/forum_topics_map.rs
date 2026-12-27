@@ -24,6 +24,17 @@ pub enum MoreTopics {
 }
 
 impl MoreTopics {
+    /// Where the page after the held topics starts: it moves when a page
+    /// lands.
+    pub fn cursor(&self) -> Option<TopicCursor> {
+        match self {
+            Self::End => None,
+            Self::Ready { cursor } | Self::Loading { cursor, .. } | Self::Failed { cursor } => {
+                Some(*cursor)
+            }
+        }
+    }
+
     fn from_next(next: Option<TopicCursor>) -> Self {
         next.map_or(Self::End, |cursor| Self::Ready { cursor })
     }
@@ -64,12 +75,14 @@ impl TopicList {
             topics: page.topics,
         };
         let Some(mut held) = held else { return list };
+        // A first page with the whole forum drops what else was held, so a
+        // topic deleted elsewhere leaves.
+        if usize::try_from(list.total).is_ok_and(|total| list.topics.len() >= total) {
+            return list;
+        }
         let Some(oldest) = list.topics.iter().map(|topic| topic.order).min() else {
             return list;
         };
-        if page.next.is_none() {
-            return list;
-        }
         let shown: HashSet<i32> = list.topics.iter().map(|t| t.forum_topic_id).collect();
         held.topics
             .retain(|t| t.order < oldest && !shown.contains(&t.forum_topic_id));
@@ -123,10 +136,13 @@ impl ForumTopicsMap {
         self.lists.get(chat_id).and_then(Fetch::data)
     }
 
-    /// How many topics the forum has: the last answer's `total_count`, and
-    /// never fewer than are held.
+    /// How many topics the forum has: those held once every one is, else the
+    /// last answer's approximate `total_count`, never fewer than are held.
     pub fn total(&self, chat_id: i64) -> usize {
         self.list(&chat_id).map_or(0, |list| {
+            if list.more == MoreTopics::End {
+                return list.topics.len();
+            }
             usize::try_from(list.total)
                 .unwrap_or(0)
                 .max(list.topics.len())

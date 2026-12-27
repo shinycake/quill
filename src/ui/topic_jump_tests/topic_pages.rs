@@ -26,7 +26,13 @@ fn asks(forum: &mut Forum) -> Vec<Value> {
         .collect()
 }
 
-fn answer_last(forum: &mut Forum, topics: Vec<Value>, total: i32, next: i32) {
+/// Answers the last ask as TDLib does: the offsets are the last topic's,
+/// on the last page too, and zero only when no topic comes back.
+fn answer_last(forum: &mut Forum, topics: Vec<Value>, total: i32) {
+    let next = topics
+        .last()
+        .and_then(|topic| topic["info"]["forum_topic_id"].as_i64())
+        .unwrap_or(0);
     let ask = asks(forum).pop().expect("an ask");
     forum.take(json!({"@type": "forumTopics", "@extra": ask["@extra"],
         "total_count": total, "topics": topics, "next_offset_date": next,
@@ -38,7 +44,7 @@ fn answer_last(forum: &mut Forum, topics: Vec<Value>, total: i32, next: i32) {
 fn forum_of_80(cx: &mut TestAppContext) -> Forum {
     let mut forum = Forum::served_by(cx, true, Some(TOPICS));
     forum.open_forum();
-    answer_last(&mut forum, page_of(100, 40), 80, 139);
+    answer_last(&mut forum, page_of(100, 40), 80);
     forum
 }
 
@@ -80,17 +86,20 @@ fn the_next_page_is_asked_for_only_as_the_list_nears_its_end(cx: &mut TestAppCon
     assert_eq!(asks(&mut forum)[1]["offset_forum_topic_id"], 139);
     wheel(&mut forum, -10.);
     assert_eq!(asks(&mut forum).len(), 2, "one page at a time");
-    answer_last(&mut forum, page_of(140, 40), 80, 0);
+    answer_last(&mut forum, page_of(140, 40), 80);
     wheel(&mut forum, -100_000.);
     assert!(shown(&mut forum, 179), "the very last topic");
-    assert_eq!(asks(&mut forum).len(), 2, "every topic is held");
+    assert_eq!(asks(&mut forum).len(), 3);
+    answer_last(&mut forum, Vec::new(), 80);
+    wheel(&mut forum, -100_000.);
+    assert_eq!(asks(&mut forum).len(), 3, "every topic is held");
 }
 
 #[gpui_kit::test]
 fn a_short_page_asks_for_the_next_without_a_scroll(cx: &mut TestAppContext) {
     let mut forum = Forum::served_by(cx, true, Some(TOPICS));
     forum.open_forum();
-    answer_last(&mut forum, page_of(100, 3), 6, 102);
+    answer_last(&mut forum, page_of(100, 3), 6);
     forum.serve();
     assert_eq!(asks(&mut forum).len(), 2);
 }
@@ -172,7 +181,7 @@ fn another_group_starts_at_the_top(cx: &mut TestAppContext) {
 fn the_drop_chooser_asks_for_the_pages_it_has_room_for(cx: &mut TestAppContext) {
     let mut forum = Forum::served_by(cx, true, Some(TOPICS));
     forum.open_forum();
-    answer_last(&mut forum, page_of(100, 2), 40, 101);
+    answer_last(&mut forum, page_of(100, 2), 40);
     let before = asks(&mut forum).len();
     forum.update(|app, window, cx| {
         app.open_drop_topic(
@@ -188,7 +197,7 @@ fn the_drop_chooser_asks_for_the_pages_it_has_room_for(cx: &mut TestAppContext) 
     forum.serve();
     // The column's own ask is already out: the chooser sends no second one.
     assert_eq!(asks(&mut forum).len(), before);
-    answer_last(&mut forum, page_of(102, 2), 40, 103);
+    answer_last(&mut forum, page_of(102, 2), 40);
     forum.serve();
     assert_eq!(asks(&mut forum).len(), before + 1);
 }
@@ -240,7 +249,7 @@ fn a_new_page_does_not_move_the_scrolled_tabs(cx: &mut TestAppContext) {
         "id": 16, "is_forum": true, "has_forum_tabs": true}}),
     );
     forum.open_forum();
-    answer_last(&mut forum, page_of(100, 40), 80, 139);
+    answer_last(&mut forum, page_of(100, 40), 80);
     // Top, then Left.
     for vertical in [false, true] {
         if vertical {
@@ -275,11 +284,11 @@ fn a_new_page_does_not_move_the_scrolled_tabs(cx: &mut TestAppContext) {
         );
         if !vertical {
             assert_eq!(asks(&mut forum).len(), asked + 1, "the next page");
-            answer_last(&mut forum, page_of(140, 20), 80, 159);
+            answer_last(&mut forum, page_of(140, 20), 80);
             forum.serve();
             assert_eq!(scroll.offset(), place, "the strip moved");
         } else {
-            answer_last(&mut forum, page_of(160, 20), 80, 0);
+            answer_last(&mut forum, page_of(160, 20), 80);
             forum.serve();
             assert_eq!(scroll.offset(), place, "the column moved");
         }
@@ -295,7 +304,7 @@ fn a_topic_opened_out_of_view_is_scrolled_to_in_the_tabs(cx: &mut TestAppContext
         "id": 16, "is_forum": true, "has_forum_tabs": true}}),
     );
     forum.open_forum();
-    answer_last(&mut forum, page_of(100, 40), 40, 0);
+    answer_last(&mut forum, page_of(100, 40), 40);
     forum.open_topic(130);
     forum.serve();
     let scroll = forum.app.read_with(&forum.vcx, |app, _| {
@@ -306,4 +315,146 @@ fn a_topic_opened_out_of_view_is_scrolled_to_in_the_tabs(cx: &mut TestAppContext
     tab.origin += scroll.offset();
     assert!(tab.left() >= scroll.bounds().left() - px(1.));
     assert!(tab.right() <= scroll.bounds().right() + px(1.));
+}
+
+/// Where an open topic that no page holds yet is listed.
+#[derive(Clone, Copy, Debug)]
+enum Listed {
+    Column,
+    TopTabs,
+    LeftTabs,
+}
+
+impl Listed {
+    fn scroll(self, forum: &mut Forum) -> gpui_kit::ScrollHandle {
+        forum.app.read_with(&forum.vcx, |app, _| match self {
+            Self::Column => app.history.topic_list.handle.clone(),
+            Self::TopTabs => app.history.subsection_tabs.strip.clone(),
+            Self::LeftTabs => app.history.subsection_tabs.column.clone(),
+        })
+    }
+
+    /// Topic 150's place among the scroller's children once it is at
+    /// `ix` in the list (after the count line, or the "All" tab).
+    fn shows(self, forum: &mut Forum, ix: usize) -> bool {
+        let scroll = self.scroll(forum);
+        let mut item = scroll.bounds_for_item(ix + 1).expect("the topic");
+        item.origin += scroll.offset();
+        let area = scroll.bounds();
+        item.left() >= area.left() - px(1.)
+            && item.right() <= area.right() + px(1.)
+            && item.top() >= area.top() - px(1.)
+            && item.bottom() <= area.bottom() + px(1.)
+    }
+}
+
+/// A few more frames: a bar over the list may still be taking its place.
+fn settle(forum: &mut Forum) {
+    for _ in 0..3 {
+        forum.update(|_, _, cx| cx.notify());
+        forum.vcx.run_until_parked();
+    }
+}
+
+/// The forum with topics 100..140 of 80, then topic 150 opened: asked for on
+/// its own, listed after them, with the second page asked for behind it.
+fn open_unheld_topic(cx: &mut TestAppContext, listed: Listed) -> Forum {
+    let mut forum = Forum::served_by(cx, true, Some(TOPICS));
+    if !matches!(listed, Listed::Column) {
+        forum.take(
+            json!({"@type": "updateSupergroup", "supergroup": {"@type": "supergroup",
+            "id": 16, "is_forum": true, "has_forum_tabs": true}}),
+        );
+    }
+    forum.open_forum();
+    answer_last(&mut forum, page_of(100, 40), 80);
+    if matches!(listed, Listed::LeftTabs) {
+        forum.update(|app, _, cx| {
+            let session = &mut app.live.as_mut().expect("live").driver.session;
+            session.cycle_subsection_tabs_mode(FORUM);
+            session.cycle_subsection_tabs_mode(FORUM);
+            cx.notify();
+        });
+        forum.serve();
+    }
+    forum.open_topic(150);
+    forum.serve();
+    // What TDLib sends about the topic has it asked for.
+    forum.take(
+        json!({"@type": "updateForumTopic", "chat_id": FORUM.0, "forum_topic_id": 150,
+        "notification_settings": {"@type": "chatNotificationSettings"}}),
+    );
+    let ask = forum
+        .sent()
+        .into_iter()
+        .rfind(|ask| ask["@type"] == "getForumTopic")
+        .expect("the open topic is asked for");
+    let mut answer = page_of(150, 1).remove(0);
+    answer["@extra"] = ask["@extra"].clone();
+    forum.take(answer);
+    forum.serve();
+    forum.serve();
+    settle(&mut forum);
+    assert!(
+        listed.shows(&mut forum, 40),
+        "{listed:?}: brought into view"
+    );
+    assert_eq!(asks(&mut forum).len(), 2, "{listed:?}: the next page");
+    forum
+}
+
+fn a_page_above_keeps_the_open_topic_in_view(cx: &mut TestAppContext, listed: Listed) {
+    let mut forum = open_unheld_topic(cx, listed);
+    answer_last(&mut forum, page_of(140, 40), 80);
+    settle(&mut forum);
+    // 100..180: topic 150 is the 51st.
+    assert!(
+        listed.shows(&mut forum, 50),
+        "{listed:?}: moved out of view"
+    );
+}
+
+fn a_page_above_leaves_a_reader_who_scrolled(cx: &mut TestAppContext, listed: Listed) {
+    let mut forum = open_unheld_topic(cx, listed);
+    let scroll = listed.scroll(&mut forum);
+    forum.vcx.simulate_event(ScrollEvent {
+        position: scroll.bounds().center(),
+        delta: ScrollDelta::Pixels(point(px(0.), px(100.))),
+        ..Default::default()
+    });
+    settle(&mut forum);
+    let place = scroll.offset();
+    answer_last(&mut forum, page_of(140, 40), 80);
+    settle(&mut forum);
+    assert_eq!(scroll.offset(), place, "{listed:?}: the reader was moved");
+}
+
+#[gpui_kit::test]
+fn a_page_keeps_the_open_topic_in_the_column(cx: &mut TestAppContext) {
+    a_page_above_keeps_the_open_topic_in_view(cx, Listed::Column);
+}
+
+#[gpui_kit::test]
+fn a_page_keeps_the_open_topic_in_the_top_tabs(cx: &mut TestAppContext) {
+    a_page_above_keeps_the_open_topic_in_view(cx, Listed::TopTabs);
+}
+
+#[gpui_kit::test]
+fn a_page_keeps_the_open_topic_in_the_left_tabs(cx: &mut TestAppContext) {
+    a_page_above_keeps_the_open_topic_in_view(cx, Listed::LeftTabs);
+}
+
+#[gpui_kit::test]
+fn a_page_leaves_a_scrolled_column_alone(cx: &mut TestAppContext) {
+    a_page_above_leaves_a_reader_who_scrolled(cx, Listed::Column);
+}
+
+#[gpui_kit::test]
+fn a_page_leaves_scrolled_top_tabs_alone(cx: &mut TestAppContext) {
+    a_page_above_leaves_a_reader_who_scrolled(cx, Listed::TopTabs);
+}
+
+#[gpui_kit::test]
+fn a_page_leaves_scrolled_left_tabs_alone(cx: &mut TestAppContext) {
+    a_page_above_leaves_a_reader_who_scrolled(cx, Listed::LeftTabs);
 }
