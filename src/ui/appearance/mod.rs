@@ -127,7 +127,10 @@ impl QuillApp {
     /// Load persisted prefs (defaults when the file is missing/corrupt).
     pub(crate) fn load_appearance() -> AppearancePrefs {
         let mut prefs = load_appearance_prefs(&Self::appearance_paths());
-        prefs.style = style_file::early_style();
+        let named = quill::style::named_file();
+        let has_style = named.is_some() || prefs.style_name.is_some();
+        prefs.start_with = quill::style::start::this_run(has_style);
+        prefs.style = style_file::early_style(style_file::StyleSource::of(&prefs, named));
         quill::tray::monochrome::set_monochrome(prefs.tray_icon_monochrome);
         prefs
     }
@@ -888,8 +891,14 @@ mod new_accent_picker;
 pub(in crate::ui) use new_accent_picker::{AccentSelect, LinkHandlerRecheck};
 mod send_to_menu_section;
 mod style_file;
+mod style_rows;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod style_setting_tests;
+mod style_store;
 pub(in crate::ui) use send_to_menu_section::SendToMenu;
-pub(in crate::ui) use style_file::StyleFileWatch;
+pub(in crate::ui) use style_store::StylesUi;
+pub(in crate::ui) use style_store::demo_styles;
 mod telegram_wallpapers;
 
 #[cfg(test)]

@@ -815,7 +815,7 @@ impl QuillApp {
         };
         if let Some((before, bold, after)) =
             quill::message_menu::emoji_pack_footer(packs.len(), pack_name.as_deref())
-            && let Some(&first) = packs.first()
+            && !packs.is_empty()
         {
             let row_hover = cx.theme().accent;
             rows.push(menu_separator(menu_look, order::EMOJI_PACKS - 1));
@@ -823,6 +823,7 @@ impl QuillApp {
                 order::EMOJI_PACKS,
                 div()
                     .id("menu-emoji-packs")
+                    .test_support()
                     .menu_row_paddings(menu_look)
                     .rounded(menu_row_radius(menu_look, cx))
                     .cursor_pointer()
@@ -838,7 +839,7 @@ impl QuillApp {
                     .child(after)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.close_message_menu();
-                        this.view_message_sticker_set(first, cx);
+                        this.view_message_emoji_packs(&packs, cx);
                     }))
                     .into_any_element(),
             ));

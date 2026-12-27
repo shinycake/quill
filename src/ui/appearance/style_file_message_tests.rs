@@ -7,7 +7,6 @@ use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::chat_theme::{accent_strong, bg_bubble_incoming};
 use crate::ui::menu_states::MessageMenuState;
-use gpui_kit::component::ActiveTheme;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Bounds, Entity, Hsla, Pixels, Quad, TestAppContext, VisualTestContext, point, px};
 use quill::density::Density;
@@ -17,7 +16,7 @@ use quill::style::{BubbleTail, SmallCorners};
 /// The two sides of the chat: three messages of a run each, the last of the
 /// second an answer to a message.
 const THEIRS: [u64; 3] = [1001, 1002, 1003];
-const OURS: [u64; 3] = [1004, 1005, 1006];
+pub(super) const OURS: [u64; 3] = [1004, 1005, 1006];
 
 /// The messages example of docs/style-files.md, on `base`.
 fn example(base: &str) -> String {
@@ -45,7 +44,13 @@ fn say(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: u64, ours: bool,
 }
 
 /// A message with this content, given as TDLib writes it.
-fn send(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: u64, ours: bool, content: &str) {
+pub(super) fn send(
+    app: &Entity<QuillApp>,
+    vcx: &mut VisualTestContext,
+    id: u64,
+    ours: bool,
+    content: &str,
+) {
     let json = format!(
         r#"{{"@type":"updateNewMessage","message":{{"id":{id},"chat_id":11,"is_outgoing":{ours},"date":1790700000,"content":{content}}}}}"#
     );
@@ -64,7 +69,7 @@ fn apply(app: &mut QuillApp, json: &str) {
     session.apply(owned);
 }
 
-fn open(cx: &mut TestAppContext, height: f32) -> (Entity<QuillApp>, VisualTestContext) {
+pub(super) fn open(cx: &mut TestAppContext, height: f32) -> (Entity<QuillApp>, VisualTestContext) {
     let (app, mut vcx) = open_demo(cx, "ready-reactions", height);
     app.update(&mut vcx, |app, cx| {
         app.close_message_menu();
@@ -135,7 +140,7 @@ fn tail(vcx: &mut VisualTestContext, id: u64) -> Option<Bounds<Pixels>> {
 }
 
 /// Something of one message, by its name in the row.
-fn part(vcx: &mut VisualTestContext, id: u64, name: &'static str) -> Bounds<Pixels> {
+pub(super) fn part(vcx: &mut VisualTestContext, id: u64, name: &'static str) -> Bounds<Pixels> {
     vcx.update(|window, _| window.within(("row", id)).find(name).bounds())
 }
 
@@ -144,7 +149,7 @@ fn close(a: impl Into<f32>, b: f32) {
     assert!((a - b).abs() <= 0.51, "{a} is not {b}");
 }
 
-fn set(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, density: Density, font: u8) {
+pub(super) fn set(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, density: Density, font: u8) {
     app.update(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| {
             appearance.density = density;
@@ -573,44 +578,6 @@ fn a_caption_that_fits_does_not_wrap_at_any_side_padding(cx: &mut TestAppContext
             side if side <= 12 => assert_eq!(Some(frame), bases),
             _ => {}
         }
-    }
-}
-
-/// In the wide layout the bases have the gradient's small corners on the
-/// right, and a file that names a corner has them where the bubble's are.
-#[gpui_kit::test]
-fn the_gradient_keeps_the_bases_corners_in_the_wide_layout(cx: &mut TestAppContext) {
-    let _prefs = own_appearance_prefs("quill-style-prefs-message-gradient");
-    let file = Named::new("message-gradient");
-    let (app, mut vcx) = open(cx, 700.);
-    let vcx = &mut vcx;
-    let radii = |vcx: &mut VisualTestContext| {
-        app.update(vcx, |app, cx| {
-            let look = crate::ui::synthetic::BubbleLook {
-                joined_above: true,
-                ..app.bubble_look(cx)
-            };
-            let of = |c: gpui_kit::Corners<Pixels>| {
-                [c.top_left, c.top_right, c.bottom_right, c.bottom_left].map(f32::from)
-            };
-            // The bubble hangs on the left.
-            (
-                of(look.corners(false, cx)),
-                of(look.gradient_corners(false, cx)),
-            )
-        })
-    };
-    let big = vcx.update(|_, cx| f32::from(cx.theme().radius_2xl()));
-    for base in ["classic", "floating"] {
-        file.write(&format!("base: {base}; message.time.text.size: 13;"));
-        follow(&app, vcx, &file);
-        let (bubble, gradient) = radii(vcx);
-        assert_eq!(bubble, [5., big, big, 5.]);
-        assert_eq!(gradient, [big, 5., 5., big], "{base}");
-        file.write(&format!("base: {base}; bubble.corner: 12;"));
-        follow(&app, vcx, &file);
-        let (bubble, gradient) = radii(vcx);
-        assert_eq!(gradient, bubble);
     }
 }
 

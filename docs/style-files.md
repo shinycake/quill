@@ -1,14 +1,66 @@
-# Writing a style
+# Styles from files
 
 A style file sets the shape of Quill: sizes, spacing, corners. It has no
 colors; those come from the theme, and any theme works with any style.
 
-**This is experimental.** There is no setting for it yet. Until there is one,
-names and limits may still change.
+**This is experimental.** A later Quill may read a file differently.
+
+## Use a style
+
+Open **Settings > Appearance** and go to **Layout**. Behind Classic and Floating
+stand the styles you have.
+
+- **Import a style** asks for a file. Quill checks it, keeps a copy of its own and
+  uses it at once. The file you chose stays where it is and is no longer needed. If
+  something is wrong with the file, nothing changes and the reason stands there.
+- **Choose another tile** to change the style, or go back to Classic or Floating.
+- **Remove the style** deletes Quill's copy of the chosen one. The layout it is based
+  on is left.
+
+If you import a file whose name you already have, you get a second style, such as
+"Flat 2", as with color themes. To change a style, you do not import it again:
+
+## Change a style or make your own
+
+1. Choose the style. To begin a new one, press **New style from Classic** or **New
+   style from Floating**: it looks the same as that layout and has every value in it,
+   each with a line that says what it does.
+2. Press **Show the file**. (For a new style this happens by itself.) Your file
+   manager opens on Quill's copy.
+3. Open the file with a text editor. On Windows that can be Notepad, on a Mac
+   TextEdit: with a right click, "Open with".
+4. Change something, save, and go back to Quill. The change shows.
+
+The name on the tile is the name of the file. To give the style to someone else, copy
+the file from that folder.
+
+If you save something Quill cannot read, it keeps the style as it was and says why.
+Under the chosen style also stand notes about single lines: a name Quill does not know,
+a value outside its limits. The rest of the file still counts.
+
+## When a style makes Quill hard to use
+
+Start Quill with Classic. Your style is kept, and Settings offers to use it again.
+
+- **Windows and macOS:** hold **Shift** while Quill starts, until its window is there.
+- **Linux:** right-click Quill's icon in the list of apps and choose **Start with
+  Classic**. This also works while Quill is running. With X11, holding Shift works too;
+  with Wayland, programs cannot see a key before they have a window.
+  An entry that is already in your list of apps from an older Quill may not have the
+  line: Quill does not change entries that exist. A new install or a new package brings
+  it. Until then, use the next way.
+- **On every system,** in a terminal: start Quill with `--start-classic`. If Quill is
+  running, its windows change to Classic.
+
+If the file of your style is gone or damaged when Quill starts, you see the layout it is
+based on and the reason in Settings. Your choice is kept: once the file is back, so is the
+style.
+
+# Writing a style
 
 ## An example
 
-Save this as `mine.quill-style`, a plain text file:
+Save this as `mine.quill-style`, a plain text file, and import it:
 
 ```text
 format: 1;
@@ -208,9 +260,10 @@ Formatting, and on the keyboard. The heights of the header, of the bar over the
 field, of the folders and of the bottom bar count for Compact only when the file
 has them for Compact, such as `header.height@compact: 44;`.
 
-## Start Quill with it
+## Another way: name the file at the start
 
-Close Quill first, also in the tray. Then:
+You can also tell Quill at the start which file to use, wherever the file is. This is
+handy while you write one. Close Quill first, also in the tray. Then:
 
 Windows, in PowerShell:
 
@@ -231,17 +284,15 @@ Linux, in a terminal:
 QUILL_STYLE_FILE="$HOME/Documents/mine.quill-style" quill
 ```
 
-Use the place where Quill is on your computer. Without the variable nothing
-changes. While a style file is in use, its base decides between Classic and
-Floating, not the choice in Settings.
-
-Edit the file, save it, and go back to a Quill window: the change shows. If
-Quill cannot use what you saved, it keeps the last style that worked.
+Use the place where Quill is on your computer. This file wins over the choice in
+Settings, which says so and keeps what you chose there for a start without it. Here too,
+save the file and go back to a Quill window to see a change.
 
 ## When something does not work
 
 Quill tells you which line it is about:
 
+- in Settings, under the chosen style;
 - in the terminal you started it from. On Windows this works from PowerShell
   and from the Command Prompt; Quill's lines appear between the prompt's own.
 - in the file `style.log`, in every case. It is written only when there is
@@ -253,7 +304,7 @@ Quill tells you which line it is about:
 | macOS | `~/Library/Application Support/org.shinycake.Quill/logs/style.log` |
 | Linux | `~/.local/share/quill/logs/style.log` |
 
-If you report a problem, first try without the file.
+If you report a problem, first try with Classic or Floating.
 
 ## How a file is written
 

@@ -13,6 +13,8 @@ pub(super) const TIME_MARK_GAP: f32 = 3.;
 /// The pin and the eye before the time, and the gap between the parts.
 pub(super) const META_ICON: f32 = 12.;
 pub(super) const META_GAP: f32 = 8.;
+/// The widest a signature before the time is drawn.
+pub(super) const SIGNATURE_MAX: f32 = 200.;
 
 /// kit Phase 4: in-bubble footer — `HH:MM` plus the outgoing delivery
 /// state as Telegram Desktop draws it: a clock while sending, one check
@@ -151,7 +153,7 @@ pub(in crate::ui) fn message_footer_meta(meta: &FooterMeta) -> Option<AnyElement
                 this.child(
                     div()
                         .opacity(alpha)
-                        .max_w(px(200.))
+                        .max_w(px(SIGNATURE_MAX))
                         .truncate()
                         .child(signature),
                 )

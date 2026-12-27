@@ -81,7 +81,7 @@ pub(super) fn frames(vcx: &mut VisualTestContext) {
 
 pub(super) fn follow(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, file: &Named) {
     let path = file.0.clone();
-    app.update(vcx, |app, cx| app.follow_style_file(path, cx));
+    app.update(vcx, |app, cx| app.follow_named_file(path, cx));
     frames(vcx);
 }
 

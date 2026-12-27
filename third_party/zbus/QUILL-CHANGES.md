@@ -45,12 +45,20 @@ itself. The index of a file descriptor is not looked up: a wrong index in a
 field nobody knows would else close the connection. zbus 6.9.0 does not look
 it up either.
 
+A signature with GVariant's "maybe" type is refused before the walk, as zbus
+6.9.0 does. zvariant only reads one when its `gvariant` feature is on, which
+nothing in Quill turns on.
+
 `Header` can also be decoded on its own through serde. That way unknown fields
 are ignored too, within zvariant's limits; no connection uses it.
 
 What zbus writes did not change. The idea is upstream's
 (https://github.com/z-galaxy/zbus/pull/2251, in zbus 6.9.0, MIT); the code is
 not, as zbus 6 has another parser.
+
+An invalid path or name in a known field still panics in `FieldPos::read`, as in
+the unmodified 5.19.0. A bus refuses such a message first, so this matters only
+if Quill ever uses zbus 5 without a bus.
 
 A message of an unknown type is still an error, as it is in zbus 6.9.0.
 

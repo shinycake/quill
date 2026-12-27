@@ -1,7 +1,7 @@
 //! Methods moved out of `history.rs` to keep files under 1000 lines.
 
 use super::*;
-use crate::ui::widget_bubble::{time_over_widget, widget_width};
+use crate::ui::widget_bubble::widget_width;
 use quill::lang::{keys, tr};
 
 pub(in crate::ui) fn session_history_row(
@@ -143,11 +143,10 @@ pub(in crate::ui) fn session_history_row(
         buttons
     });
     let footer_meta = row_footer_meta(message, receipt, session, files, media_roots, &look.sizes);
-    let views = footer_meta.views;
-    let signature = footer_meta.signature.clone();
     // Telegram Desktop widens a picture to its caption's longest line (the
     // time's skip block included when the caption ends the bubble).
-    let info_width = bubble_width::time_room(cx, &footer_meta, message.is_outgoing, &look.sizes);
+    let time = bubble_width::time_width(cx, &footer_meta, message.is_outgoing, &look.sizes);
+    let info_width = time.room;
     let mut reply_bar_el = row_reply_bar(message, session, media_roots, cx);
     let fast_buttons = session.is_some_and(|session| {
         session
@@ -157,34 +156,18 @@ pub(in crate::ui) fn session_history_row(
             })
     });
     let keyboard = inline_keyboard(message, fast_buttons, session, cx);
-    let has_caption = match &message.content {
-        MessageContent::Photo(photo) => !photo.caption.is_empty(),
-        MessageContent::Document(doc) => !doc.caption.is_empty(),
-        MessageContent::Video(video) => !video.caption.is_empty(),
-        MessageContent::Animation(animation) => !animation.caption.is_empty(),
-        MessageContent::Widget(widget) => !widget.caption.is_empty(),
-        _ => false,
+    let has_caption = picture_row::has_caption(message);
+    let now_ms = unix_ms_now();
+    let parts = picture_row::RowParts {
+        header: header.is_some(),
+        sender_name: sender.is_some(),
+        comments_bar: reply_bar_el.is_some(),
     };
     // A picture, video or GIF with nothing else in its bubble stands on its
     // own, as in Telegram Desktop (`quill::media_bubble`).
-    // A widget keeps its bubble: the bubble's color is its page.
-    let bubbleless = !look.plain
-        && !matches!(message.content, MessageContent::Widget(_))
-        && leads_with_media(effective_content(
-            &message.content,
-            message.ephemeral.as_ref(),
-        ))
-        && !quill::media_bubble::MediaSurroundings {
-            caption: has_caption,
-            header: header.is_some(),
-            sender_name: sender.is_some(),
-            comments_bar: reply_bar_el.is_some(),
-            keyboard: keyboard.is_some(),
-            fact_check: message.extras.fact_check.is_some(),
-            countdown: message.self_destruct_badge(unix_ms_now()).is_some()
-                || message.auto_delete_chip(unix_ms_now()).is_some(),
-        }
-        .needs_bubble();
+    let bubbleless = parts.bubbleless(message, look.plain, now_ms);
+    // Media with nothing under it shows its time on the picture.
+    let time_on_picture = parts.time_on_picture(message, look.plain, now_ms);
     let chip_row = message_reactions_row(
         message,
         if bubbleless {
@@ -199,13 +182,7 @@ pub(in crate::ui) fn session_history_row(
         cx,
     );
     let has_chips = chip_row.is_some();
-    let tail = bubble_width::caption_tail(message, reply_bar_el.is_some(), unix_ms_now());
-    let caption_w = bubble_width::caption_width(
-        cx,
-        &message.content,
-        &look,
-        bubble_width::caption_ends_bubble(tail).then_some(info_width),
-    );
+    let caption_w = parts.caption_width(cx, message, &look, time, now_ms);
     // A spoiler stays covered until clicked; once revealed, it renders as
     // the plain media it is.
     let reveal_key = super::super::spoiler_fx::media_key(message.chat_id, message.id);
@@ -569,28 +546,8 @@ pub(in crate::ui) fn session_history_row(
         session,
         cx,
     );
-    let tail_empty = keyboard.is_none()
-        && fact_check.is_none()
-        && self_destruct_badge.is_none()
-        && auto_delete_chip.is_none()
-        && views.is_none()
-        && signature.is_none()
-        && reply_bar_el.is_none()
-        && chip_row.is_none();
-    // A message ending in a right-to-left line takes its time on a line of
-    // its own (Telegram Desktop): that line ends at the bubble's left.
-    let ends_rtl = match effective_content(&message.content, message.ephemeral.as_ref()) {
-        MessageContent::Text(text) => quill::text::last_line_is_rtl(&text.text),
-        MessageContent::Photo(photo) => quill::text::last_line_is_rtl(&photo.caption),
-        MessageContent::Document(doc) => quill::text::last_line_is_rtl(&doc.caption),
-        MessageContent::Animation(animation) => quill::text::last_line_is_rtl(&animation.caption),
-        MessageContent::Video(video) => quill::text::last_line_is_rtl(&video.caption),
-        MessageContent::VoiceNote(note) => quill::text::last_line_is_rtl(&note.caption),
-        MessageContent::Audio(audio) => quill::text::last_line_is_rtl(&audio.caption),
-        MessageContent::Widget(widget) => quill::text::last_line_is_rtl(&widget.caption),
-        _ => false,
-    };
-    let reserve_footer = tail_empty && message.date > 0 && !ends_rtl;
+    let tail_empty = parts.nothing_after(message, now_ms);
+    let reserve_footer = tail_empty && message.date > 0 && !picture_row::ends_rtl(message);
     // M2: ephemeral content replaces the regular content for rendering
     // (bot-built flows show the ephemeral variant to the current user).
     // A lone animated emoji or big custom emoji: stickers, not text.
@@ -732,13 +689,7 @@ pub(in crate::ui) fn session_history_row(
             &message.content,
             message.ephemeral.as_ref(),
         ));
-    // Media with nothing under it shows its time on the picture.
-    // Bubble-less media keeps it there even with reactions under it.
-    let footer_overlay = media_led
-        && match &message.content {
-            MessageContent::Widget(_) => time_over_widget(message, reply_bar_el.is_some()),
-            _ => caption_below_el.is_none() && (reserve_footer || (bubbleless && message.date > 0)),
-        };
+    let footer_overlay = media_led && time_on_picture;
     let beside_picture = px(look.sizes.beside_picture());
     let caption_below_el = caption_below_el.map(|caption| {
         if media_led {
@@ -783,6 +734,7 @@ pub(in crate::ui) fn session_history_row(
     let extra = Some(
         div()
             .id(("bubble-extra", message.id.0 as u64))
+            .test_support()
             .flex()
             .flex_col()
             .when_some(extra_media, |this, media| this.child(media))
@@ -818,6 +770,11 @@ pub(in crate::ui) fn session_history_row(
         );
     // The leading picture / video / GIF decides the bubble's width; the
     // footer only widens it when the media is tiny.
+    // A picture with the time on it is wide enough for it already.
+    let under_picture = match time_on_picture {
+        true => px(0.),
+        false => time.under_picture,
+    };
     let media_width = (extra_media_present && !emoji_only)
         .then(|| {
             single_media_width(
@@ -827,7 +784,7 @@ pub(in crate::ui) fn session_history_row(
             )
         })
         .flatten()
-        .map(|width| media_content_width(width, info_width, media_max, &look.sizes))
+        .map(|width| media_content_width(width, under_picture, media_max, &look.sizes))
         // A widget is as wide as its card.
         .or_else(|| widget_width(content, room, header_free).filter(|_| extra_media_present));
     let max_width = bubble_width::message_width_limit(cx, content, &look);

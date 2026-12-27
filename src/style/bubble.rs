@@ -72,8 +72,6 @@ pub struct BubbleSizes {
     beside_picture: Option<f32>,
     /// The file changes a padding or the corner of the bubble.
     own_box: bool,
-    /// The file changes the bubble's corners or its tail.
-    own_corners: bool,
     /// The file changes the size of the text or of the time.
     own_time: bool,
     /// Where the base has the time ([`Self::time_place`]).
@@ -136,10 +134,6 @@ impl Shape {
             own_box: self.bubble_side_padding != base.bubble_side_padding
                 || self.bubble_vertical_padding != base.bubble_vertical_padding
                 || self.bubble_corner != base.bubble_corner,
-            own_corners: self.bubble_corner != base.bubble_corner
-                || self.bubble_small_corner != base.bubble_small_corner
-                || self.bubble_small_corners != base.bubble_small_corners
-                || self.bubble_tail != base.bubble_tail,
             own_time: self.message_time_size != base.message_time_size
                 || self.message_text_size != base.message_text_size,
             base_time_place: time_place(base.bubble_side_padding, base.bubble_vertical_padding),
@@ -246,20 +240,35 @@ impl BubbleSizes {
         }
     }
 
-    /// The room the text leaves on its last line for its time. `usual` is what
-    /// such a time takes at 12. The bases always leave that, though a long
-    /// "edited" or a wide font needs more; with a file's own text or time size
-    /// it is what `measured` finds, and never less than the usual.
-    pub fn time_room(&self, usual: f32, measured: impl FnOnce() -> f32) -> f32 {
+    /// The room the text leaves on its last line for its time, which is
+    /// `drawn` wide. `usual` is what such a time takes at 12 with some space
+    /// before it. The bases leave that wherever the time fits in it, so lines
+    /// break where they always did; a long "edited", a long view count or a
+    /// wide font gets what it needs. With a file's own text or time size it is
+    /// the drawn width with its space, and never less than the usual.
+    pub fn time_room(&self, usual: f32, drawn: f32) -> f32 {
         if self.own_time {
-            (measured() + BEFORE_TIME).max(usual * self.time / 12.)
+            (drawn + BEFORE_TIME).max(usual * self.time / 12.)
+        } else if drawn > usual {
+            drawn + BEFORE_TIME
         } else {
             usual
         }
     }
 
-    /// What a picture's width leaves beside the time on it, whose pill takes
-    /// `drawn`. The bases leave less than that.
+    /// The room a bubble led by a picture keeps for a time under the picture.
+    /// The bases count the usual one there, whatever is drawn: the time has a
+    /// line of its own or the caption's room.
+    pub fn time_room_under_picture(&self, usual: f32, drawn: f32) -> f32 {
+        if self.own_time {
+            self.time_room(usual, drawn)
+        } else {
+            usual
+        }
+    }
+
+    /// What a picture's width leaves beside [`Self::time_room_under_picture`];
+    /// `drawn` is what the time's pill takes. The bases leave less than that.
     pub fn beside_time_on_picture(&self, drawn: f32) -> f32 {
         if self.own_time {
             drawn
@@ -268,11 +277,16 @@ impl BubbleSizes {
         }
     }
 
-    /// Whether the gradient of a theme takes the bubble's own corners. The
-    /// bases always have its small corners on the right, also where the wide
-    /// layout hangs the bubble on the left.
-    pub fn gradient_follows_corners(&self) -> bool {
-        self.own_corners
+    /// The least width of a picture with the time on it: `room` is its
+    /// [`Self::time_room`], and its pill takes `pill` more than the time's
+    /// `drawn`. The bases leave less beside the room than a pill takes, which
+    /// is enough while the time is shorter than its room.
+    pub fn least_picture_with_time(&self, room: f32, drawn: f32, pill: f32) -> f32 {
+        if self.own_time {
+            (room + pill).max(drawn + pill)
+        } else {
+            (room + BESIDE_TIME_ON_PICTURE).max(drawn + pill)
+        }
     }
 
     /// What a caption beside its paddings needs beyond the room of 22 the

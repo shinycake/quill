@@ -155,6 +155,9 @@ pub(crate) struct ChatUi {
     pub(super) rich: super::rich_draft::RichComposer,
     /// The composer's "send as" identity list is open.
     pub(super) send_as_open: bool,
+    /// The list of the emoji packs a message of this chat uses, by set id
+    /// (`ui/emoji_packs_box.rs`), while it is open.
+    pub(super) emoji_packs: Option<Vec<i64>>,
     /// Messages of this chat whose fact-check block is expanded (tdesktop
     /// `Factcheck::expanded`, held by the view's own message element): each
     /// window has its own, and a chat change starts them collapsed.
@@ -298,7 +301,7 @@ impl ChatUi {
         if self
             .schedule_picker
             .as_ref()
-            .is_some_and(|picker| picker.target != super::scheduled::ScheduleTarget::Share)
+            .is_some_and(|picker| !picker.target.in_box())
         {
             self.schedule_picker = None;
         }
@@ -308,7 +311,7 @@ impl ChatUi {
     pub(super) fn schedule_popup_shown(&self) -> bool {
         self.schedule_picker
             .as_ref()
-            .is_some_and(|picker| picker.target != super::scheduled::ScheduleTarget::Share)
+            .is_some_and(|picker| !picker.target.in_box())
     }
 
     /// A fresh value for `chat`.

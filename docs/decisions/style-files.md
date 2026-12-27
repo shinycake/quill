@@ -106,7 +106,7 @@ or chat window comes to the front (`wake::STYLE_FILE`). Nothing waits for it.
 The reader is the task in `StyleFileWatch::Watching`; unchanged bytes are not
 read twice into a style. A new style takes the same step as `set_appearance`,
 which lays the lists out again where they are, but it saves nothing: a style
-file is no setting, and a damaged settings file must not be replaced with
+file's values are no setting, and a damaged settings file must not be replaced with
 defaults. A refused file changes nothing: the last good style stays, or the
 layout chosen in Settings when there was none.
 
@@ -191,15 +191,15 @@ under 12. The time and the text of a reply do not scale, as before. The line hei
 a number for that size and is drawn as a factor, so headings and lines of large emoji
 keep their proportion.
 
-**The room for the time is measured** once a file changes the size of the text or of the
-time: from the time's real width, with the icons beside it, and never less than the old
-number. Without such a value the old number is used exactly.
+**The room for the time is measured** from the time's real width, with the icons beside
+it. Without a file's text or time size the old number is used wherever the time fits in
+it, so lines break where they always did, and only a longer time gets more. With such a
+value it is the measured width, never less than the old number.
 
 **Corners.** `bubble.small_corner.where` is `always_below` in both bases: the lower
 corner on the sender's side is small in every bubble. `where_joined` makes it small only
 between two bubbles. Pictures that fill a bubble and albums take the bubble's corners
-from one function (`BubbleLook::corners`), and so does a theme's gradient once a file
-changes a corner or the tail.
+from one function (`BubbleLook::corners`), and so does a theme's gradient.
 
 **The tail** stands outside the bubble, so it takes no part in the layout: rows are as
 high as before and nothing in it can be clicked. The corner over it is square, and it
@@ -225,16 +225,26 @@ on both sides: service lines, community notices and invitations to a call
 (`service_row::has_no_bubble`). With `always_below` the upper corner under such a line
 stays small, as it was.
 
-**Faults that stay in the built-in styles.** Without a style file nothing may look
-different, repairs included. These stay until a file changes a value they hang on:
+**Three old faults of the built-in styles** were left as they were in this step and
+repaired in step 6. With the marks on the solid row (step 3) and the tick on selected
+chats (step 4) these are the only places where a Quill without a style file looks
+different from before:
 
-- The room for the time is a fixed number, so a long "edited" or "imported", a long
-  view count or a wide font can meet the text. It goes with `message.text.size` and
-  `message.time.text.size`.
-- A small picture leaves 24 beside its time, though the time's pill takes 32. It goes
-  with the same two values.
-- A theme's gradient has its small corners on the right, also where the wide layout
-  hangs the bubble on the left. It goes with the corners and the tail.
+- The room for the time was a fixed number, so a long "edited" or "imported", a long
+  view count, a long name in a signature or a wide font met the text.
+- A small picture was narrower than a long time on it, so the time was cut off or stood
+  beside the picture. The picture is now as wide as its time, the way a caption widens it.
+- A theme's gradient had its small corners on the right, also where the wide layout
+  hangs the bubble on the left. (Floating's column is never wide enough for that layout.)
+
+One place answers where the time of a picture stands (`history/picture_row.rs`), for the
+picture's width, its bubble's and the player that decodes a clip. Under the picture, as
+with a signature under a caption, over comments or over buttons, the widths are what they
+always were: only a time on the picture widens it. That includes one old unevenness: with
+the time under a small picture, a very long time line (edited, pinned, with views, in the
+12-hour clock) makes the bubble slightly wider than the picture.
+
+An album narrower than a very long time keeps the second one.
 
 **Without bubbles** ("Message bubbles" off) no padding applies, and the time keeps the
 base's place whatever a file writes.
@@ -336,9 +346,69 @@ the buttons beside it until a file gives those another size. The emoji panel is 
 windows narrower than itself. The attach menu opens over its own button, since it has no
 room under it.
 
+## The setting (step 6)
+
+**What is stored.** `style_name` in `appearance_prefs.json`, the name of a file in
+`styles/` next to `themes/`. `layout` is set to the layout the style names, and follows
+when an edit changes that. So whoever does not know or cannot use the style shows its
+base: an older Quill, which ignores a field it does not know, and this one when the file is
+gone. An older Quill that saves its settings drops the field; the file stays.
+
+**The picker** shows one choice: Classic, Floating or a style. A chosen style has "Based
+on Floating" under its name; neither of the two layouts is marked beside it. The
+onboarding card keeps its two tiles.
+
+**The store** is the themes' (`named_files.rs`): names, "name 2", the list. The same file
+again therefore becomes a second style, as a theme does. Styles add what a file from a
+stranger needs and themes do not have today:
+
+- The name comes from the file's head, or else from the file's own name. It never becomes a
+  path: names Windows keeps for devices get "Style" in front, and names are at most 56
+  characters and 120 bytes, so that a number and the ending still fit.
+- Only a regular file is read, by itself: a link or a pipe is refused, also one that takes
+  the file's place meanwhile.
+- The copy is written beside its place and renamed, so it is whole or not there. It is the
+  file byte for byte, with its comments and with names this Quill does not know.
+
+**Editing is done on Quill's copy.** "Show the file" opens the folder; what is saved there
+shows when a Quill window comes to the front, by the same reader as before. That is one
+step on every system and needs no second import. The alternatives were worse: an export and
+an import under the same name need a question ("replace?"), and following the imported file
+where it was, as themes do, breaks when it lay in a download folder that is emptied, and on
+Linux in a sandbox. A new style is therefore a file in the folder too, not one saved
+elsewhere that then has to be imported.
+
+**Removing asks first**, unlike for themes, because the copy may hold work that is nowhere
+else.
+
+**One place decides which file counts** (`StyleSource::of`): started with Classic, none;
+else the one `QUILL_STYLE_FILE` names; else the stored one. Every change of a setting goes
+through it, and the reader is replaced when its answer changes. The folder is read when
+Settings first shows it, and again with every window that comes to the front.
+
+**Before the first frame.** A stored style is read as early as a named one: on a thread, while
+the window is being made. Nothing waits for it.
+
+**Starting with Classic** changes nothing that is stored. Three ways:
+
+- `--start-classic`. A second start with it reaches a Quill that is already running, which
+  matters most: with a style that hides half of the window, quitting first is hard, too.
+- Shift held at the start, on macOS (`CGEventSourceFlagsState`, which needs no permission),
+  Windows (`GetAsyncKeyState`) and X11 (`QueryPointer`). It counts only when a style is in
+  use and not for a start in the tray, so a Shift held by chance changes nothing for anyone
+  else.
+- Wayland tells a program about keys only while its window has the focus, so a held key
+  cannot be read there. The app icon's menu has "Start with Classic" instead, on every Linux
+  desktop that shows such menus.
+
+**The sentences** about a file were English text in the loader. They are in the language
+files now (`style/words.rs`); the log stays in English.
+
+**The preview** draws the style's rows, corners, bars and spacing. Classic's and
+Floating's previews are as they were.
+
 ## Left out
 
-- A setting, import and a picker (step 6). Until then names may change.
 - Values for dialogs and tooltips, bubble shadows and the way menus open (steps 7
   and 8).
 - Icons and fonts inside style files. A font will be named, not shipped; the note

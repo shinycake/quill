@@ -161,33 +161,21 @@ fn the_time_under_a_picture_keeps_clear_of_a_file_s_corners() {
     }
 }
 
-/// What the bases draw differently from what a file asks for changes only
-/// with the values it hangs on.
+/// With its own size of the text or the time a file always has the time as it
+/// is drawn, with a space before it; the bases only where it is too long.
 #[test]
-fn the_bases_faults_go_with_the_values_they_hang_on() {
+fn a_file_s_own_time_is_measured() {
     let sizes = |body: &str| standard(body).bubble_sizes(14.);
     for body in ["message.text.size: 13;", "message.time.text.size: 13;"] {
-        assert_eq!(sizes(body).time_room(46., || 200.), 208., "{body}");
-        assert!(sizes(body).time_room(46., || 10.) >= 46., "{body}");
-        assert_eq!(sizes(body).beside_time_on_picture(32.), 32.);
+        assert_eq!(sizes(body).time_room(46., 200.), 208., "{body}");
+        assert_eq!(sizes(body).time_room(46., 45.), 53., "{body}");
+        assert!(sizes(body).time_room(46., 10.) >= 46., "{body}");
+        assert_eq!(sizes(body).least_picture_with_time(53., 45., 32.), 85.);
     }
-    for body in [
-        "bubble.side_padding: 20;",
-        "menu.corner: 3;",
-        "bubble.corner: 9;",
-    ] {
-        assert_eq!(sizes(body).time_room(46., || 200.), 46., "{body}");
-        assert_eq!(sizes(body).beside_time_on_picture(32.), 24.);
+    for body in ["bubble.side_padding: 20;", "bubble.corner: 9;"] {
+        assert_eq!(sizes(body).time_room(46., 45.), 46., "{body}");
+        assert_eq!(sizes(body).least_picture_with_time(46., 30., 32.), 70.);
     }
-    for body in [
-        "bubble.corner: 9;",
-        "bubble.small_corner: 9;",
-        "bubble.small_corner.where: where_joined;",
-        "bubble.tail: last_in_run;",
-    ] {
-        assert!(sizes(body).gradient_follows_corners(), "{body}");
-    }
-    assert!(!sizes("message.time.text.size: 13;").gradient_follows_corners());
 }
 
 /// Without a bubble there is no padding for the time to stand in.

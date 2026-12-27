@@ -494,11 +494,14 @@ fn a_bubble_keeps_what_was_drawn_at_every_text_size() {
                 ((12., 8.), (12., 7.))
             );
             assert_eq!((bubble.led_chrome(), bubble.beside_picture()), (2., 8.));
-            // The usual room for the time, however long it is; 24 beside it on
-            // a picture; the gradient's own corners; 22 beside a caption.
-            assert_eq!(bubble.time_room(106., || 500.), 106.);
-            assert_eq!(bubble.beside_time_on_picture(32.), 24.);
-            assert!(!bubble.gradient_follows_corners());
+            // The usual room for the time wherever it fits, 24 beside it on
+            // a picture, 22 beside a caption.
+            assert_eq!(bubble.time_room(106., 90.), 106.);
+            assert_eq!(bubble.time_room(106., 106.), 106.);
+            assert_eq!(bubble.least_picture_with_time(106., 90., 32.), 130.);
+            // A longer time gets what it takes.
+            assert_eq!(bubble.time_room(106., 120.), 128.);
+            assert_eq!(bubble.least_picture_with_time(106., 104., 32.), 136.);
             assert_eq!(bubble.beyond_caption_chrome(), 0);
             assert_eq!((bubble.tail, bubble.beyond_photo_gap()), (None, 0.));
             assert_eq!(bubble.corner_in(18.), 18.);

@@ -20,15 +20,18 @@ mod notes;
 mod resolve;
 mod rows;
 mod rules;
+pub mod start;
+pub mod store;
 mod tokens;
 mod value;
+mod words;
 mod write;
 
 pub use bars::{BarButton, CounterSizes, HeaderSizes, PinnedSizes, RailSizes, TabSizes};
 pub use bubble::{BubbleSizes, LARGEST_SETTING, MenuSizes, ReplySizes, TailSize};
 pub use file::{FILE_LIMIT, Refused, StyleFile};
-pub use load::{FILE_VARIABLE, load, named_file, read, report};
-pub use notes::{Note, NoteKind};
+pub use load::{FILE_VARIABLE, load, named_file, read, read_itself, report, shown_file_name};
+pub use notes::{NOTES_SHOWN, Note, NoteKind};
 pub use resolve::{Qualifier, Table};
 pub use rows::{RowSizes, RowText};
 pub use tokens::{
@@ -258,3 +261,7 @@ mod message_tests;
 #[cfg(test)]
 #[path = "kind_tests.rs"]
 mod kind_tests;
+
+#[cfg(test)]
+#[path = "store_tests.rs"]
+mod store_tests;

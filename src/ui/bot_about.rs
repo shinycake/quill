@@ -135,7 +135,7 @@ impl QuillApp {
             quill::telegram::envelope::MessageContent::Animation(animation),
         );
         let still = about_picture(thumb.as_deref(), dims, cx);
-        match self.inline_frame(&message, cx) {
+        match self.inline_frame(&message, None, cx) {
             Some(inline) => {
                 let (w, h) = about_frame(dims);
                 let corners = super::message_media::MediaCorners::edges(

@@ -8,7 +8,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
-use super::composer_sends::SendSlot;
+use super::composer_sends::{SendOnce, SendSlot};
 use super::danger_dark;
 use super::message_text::format_unix_date_time;
 use super::scheduled_box::ScheduledLoad;
@@ -95,12 +95,19 @@ pub(super) enum ScheduleTarget {
     RescheduleSelected,
     /// The share box's destinations (`forwardMessages` scheduling state).
     Share,
+    /// The poll box's poll, sent when the time is confirmed.
+    Poll,
 }
 
 impl ScheduleTarget {
     /// The time goes to the composer's next send.
     pub(super) fn is_composer(self) -> bool {
         matches!(self, Self::Composer | Self::ComposerThenSend { .. })
+    }
+
+    /// The picker is a step inside its box, not the popup over the composer.
+    pub(super) fn in_box(self) -> bool {
+        matches!(self, Self::Share | Self::Poll)
     }
 }
 
@@ -253,6 +260,20 @@ impl QuillApp {
             .is_some_and(|chat| session.chat_takes_send_when_online(chat))
     }
 
+    /// "Send when online" from the Send button's menu: what is in the
+    /// composer goes now, scheduled for when the other person is online.
+    pub(super) fn send_when_online(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The person may have hidden their last seen since the menu opened.
+        if !self.can_send_when_online() {
+            return;
+        }
+        let once = SendOnce {
+            when_online: true,
+            ..SendOnce::default()
+        };
+        self.submit_from_send_button(once, window, cx);
+    }
+
     /// Opens the picker above the composer at the target's current time
     /// (or ten minutes from now).
     pub(super) fn open_schedule_picker(
@@ -262,7 +283,9 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         // The shortcut and the effects menu end here too.
-        if target.is_composer() && !self.open_chat_takes_scheduled() {
+        if (target.is_composer() || target == ScheduleTarget::Poll)
+            && !self.open_chat_takes_scheduled()
+        {
             return;
         }
         let now = WallClock::of(cx).now();
@@ -273,7 +296,9 @@ impl QuillApp {
                     _ => None,
                 }
             }
-            ScheduleTarget::Share | ScheduleTarget::RescheduleSelected => None,
+            ScheduleTarget::Share | ScheduleTarget::Poll | ScheduleTarget::RescheduleSelected => {
+                None
+            }
             ScheduleTarget::Reschedule(id) => self.session().and_then(|s| {
                 s.scheduled_in(s.open_chat_id()?)
                     .find(|m| m.id == id)
@@ -430,6 +455,15 @@ impl QuillApp {
                     self.edit_scheduled_state(id, scheduling, cx);
                 }
                 self.resume_scheduled_dialog(cx);
+            }
+            ScheduleTarget::Poll => {
+                let options = self
+                    .open_chat_id()
+                    .map(|chat| quill::composer::SendOptions {
+                        scheduling,
+                        ..self.send_options_to(chat)
+                    });
+                self.submit_poll_dialog_with(options, window, cx);
             }
             ScheduleTarget::Share => {
                 self.submit_share(

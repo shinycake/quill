@@ -1,6 +1,6 @@
 //! Methods moved out of `message_text.rs` to keep files under 1000 lines.
 
-use super::footer::{META_GAP, META_ICON, TIME_MARK, TIME_MARK_GAP};
+use super::footer::{META_GAP, META_ICON, SIGNATURE_MAX, TIME_MARK, TIME_MARK_GAP};
 use super::*;
 
 impl FooterMeta {
@@ -80,6 +80,13 @@ impl FooterMeta {
             all += META_ICON + 2. + width(&count) + META_GAP;
         }
         all + self.effect_width()
+    }
+
+    /// What an author's signature before the time takes of it.
+    pub(in crate::ui) fn signature_width(&self, width: impl Fn(&str) -> f32) -> f32 {
+        self.signature
+            .as_ref()
+            .map_or(0., |name| width(name).min(SIGNATURE_MAX) + META_GAP)
     }
 
     /// The room the built-in styles leave for a time line with these parts,
@@ -245,10 +252,11 @@ mod tests {
             let width = footer_width(cx);
             let meta = read_meta();
             let sizes = quill::style::BubbleSizes::built_in();
-            let room = cx
-                .update(|cx| crate::ui::history::bubble_width::time_room(cx, &meta, true, &sizes));
+            let room = cx.update(|cx| {
+                crate::ui::history::bubble_width::time_width(cx, &meta, true, &sizes).room
+            });
             assert!(width <= room, "{style:?}: {width:?} over {room:?}");
-            // The bases leave what they always did, also where more is drawn.
+            // The bases leave what they always did, for it fits.
             let usual = if style == ClockStyle::Hour24 {
                 62.
             } else {

@@ -61,6 +61,15 @@ pub const fn limits(least: f32, most: f32) -> Limits {
     Limits { least, most }
 }
 
+// The table's limits are plain numbers, never NaN.
+impl Eq for Limits {}
+
+impl std::hash::Hash for Limits {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        [self.least.to_bits(), self.most.to_bits()].hash(state);
+    }
+}
+
 impl Limits {
     fn hold(self, value: f32) -> f32 {
         value.clamp(self.least, self.most)
@@ -68,15 +77,15 @@ impl Limits {
 }
 
 /// Font weights, thin to black.
-const WEIGHTS: Limits = limits(100., 900.);
+pub(super) const WEIGHTS: Limits = limits(100., 900.);
 /// `auto` in a file.
-const AUTO: &str = "auto";
+pub(super) const AUTO: &str = "auto";
 /// `round` in a file.
-const ROUND: &str = "round";
+pub(super) const ROUND: &str = "round";
 /// The longest font name taken.
 const FONT_NAME: usize = 64;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     /// Pixels, before the interface scale.
     Length(Limits),
@@ -209,31 +218,6 @@ impl Kind {
             }
             _ => return None,
         })
-    }
-
-    /// What a file may write here, in words, limits included.
-    pub fn wants(self) -> String {
-        let range = |limits: Limits| format!("{} to {}", limits.least, limits.most);
-        match self {
-            Self::Length(limits) => format!("a number, {}", range(limits)),
-            Self::LineHeight(limits) => format!("a number, {}, or {AUTO}", range(limits)),
-            Self::Corner(limits) => format!("a number, {}, or {AUTO} or {ROUND}", range(limits)),
-            Self::Ratio(limits) => format!("a factor, {}", range(limits)),
-            Self::Time(limits) => format!("milliseconds, {}", range(limits)),
-            Self::Weight => format!("a font weight, {}", range(WEIGHTS)),
-            Self::Paddings(limits) => format!(
-                "one number for every side or four (top right bottom left), each {}",
-                range(limits)
-            ),
-            Self::Text { size, line_height } => format!(
-                "a text size, {}, then if wanted a line height, {} or {AUTO}, and a weight, {}",
-                range(size),
-                range(line_height),
-                range(WEIGHTS)
-            ),
-            Self::Font => "the name of an installed font in quotes".to_string(),
-            Self::Choice(choices) => format!("one of: {}", choices.join(", ")),
-        }
     }
 
     /// The value at an end of the limits, for kinds that have ends.

@@ -7,6 +7,7 @@ use super::tokens::natural_line;
 use super::{
     ControlSize, Corner, MarkWidth, RailMark, RowText, SendShape, Shape, Shown, TabMarkShape,
 };
+use crate::lang::{Key, keys};
 
 /// A button with a picture in one of the bars.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -260,7 +261,7 @@ impl Shape {
     }
 
     pub(super) fn apply_bar_rules(&mut self, changes: &mut Changes<'_>) {
-        const BUTTON: &str = "a button is as wide as its press area";
+        const BUTTON: Key = keys::Q_STYLE_WHY_BUTTON_WIDTH;
         for (name, width, press, from) in [
             (
                 "header.button.width",
@@ -295,7 +296,7 @@ impl Shape {
         ] {
             if let Some(line) = line {
                 let least = texts * LEAST_LINE;
-                changes.grow(name, line, least, &from, "a line holds its text");
+                changes.grow(name, line, least, &from, keys::Q_STYLE_WHY_LINE);
             }
         }
         let header = self.header_content();
@@ -310,7 +311,7 @@ impl Shape {
                     "header.text.line_height",
                     "header.button.press_area",
                 ],
-                "the bar holds its title, its status and its buttons",
+                keys::Q_STYLE_WHY_HEADER,
             );
         }
         let pinned = self.pinned_bar_content();
@@ -325,7 +326,7 @@ impl Shape {
                 "pinned_bar.preview.text.size",
                 "pinned_bar.button.press_area",
             ],
-            "the pinned bar holds two lines of text, its stripe and its button",
+            keys::Q_STYLE_WHY_PINNED_BAR,
         );
         let content = self.composer_content();
         changes.grow(
@@ -333,21 +334,21 @@ impl Shape {
             &mut self.composer_height,
             content,
             &["composer.button.press_area"],
-            "the bar holds its buttons",
+            keys::Q_STYLE_WHY_BAR_BUTTONS,
         );
         changes.grow(
             "channel_bar.height",
             &mut self.channel_bar_height,
             FIELD + LINE,
             &[],
-            "the bar holds its button",
+            keys::Q_STYLE_WHY_BAR_BUTTON,
         );
         changes.grow(
             "folder_counter.height",
             &mut self.folder_counter_height,
             self.folder_counter_size * 1.2,
             &["folder_counter.text.size"],
-            "the counter holds its number",
+            keys::Q_STYLE_WHY_COUNTER,
         );
         let tab = (self.folder_tabs_size * TAB_LINE).max(self.folder_counter_height)
             + AROUND_TAB.max(self.folder_tabs_mark_height + 7.);
@@ -361,7 +362,7 @@ impl Shape {
                     "folder_counter.height",
                     "folder_tabs.mark.height",
                 ],
-                "a folder holds its name, its counter and its mark",
+                keys::Q_STYLE_WHY_FOLDER,
             );
         }
     }

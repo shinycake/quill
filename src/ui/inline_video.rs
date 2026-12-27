@@ -203,13 +203,14 @@ impl InlineTile {
 }
 
 impl QuillApp {
-    /// The caption's width for a video or GIF tile: it widens the frame
-    /// (`media_frame_for`); its skip block is counted as if the caption
-    /// ended the bubble, so the decoded pictures are never smaller than
-    /// the frame they fill. 0 for other content.
+    /// The caption's width for a video or GIF tile, as its row takes it
+    /// (`history::picture_row`): it widens the frame (`media_frame_for`), and
+    /// so does a long time on a small one. `chrome` is the row's; a clip
+    /// outside the history has none. 0 for other content.
     pub(super) fn inline_caption_width(
         &self,
         message: &HistoryMessage,
+        chrome: Option<&super::history_row::RowChrome>,
         cx: &mut Context<Self>,
     ) -> i32 {
         if !matches!(
@@ -218,27 +219,24 @@ impl QuillApp {
         ) {
             return 0;
         }
+        let Some(session) = self.session() else {
+            return 0;
+        };
         let look = self.bubble_look(cx);
-        super::history::bubble_width::caption_width(
-            cx,
-            &message.content,
-            &look,
-            Some(super::history::bubble_width::time_room(
-                cx,
-                &super::message_text::FooterMeta::of(
-                    message,
-                    quill::state::OutboxReceiptView::None,
-                    message
-                        .interaction_info
-                        .as_ref()
-                        .map(|info| info.view_count)
-                        .filter(|&count| count > 0),
-                    None,
-                ),
-                message.is_outgoing,
-                &look.sizes,
-            )),
-        )
+        let parts = chrome.map_or_else(Default::default, |chrome| {
+            super::history::picture_row::RowParts::of(message, chrome, Some(session))
+        });
+        let meta = super::history::row_footer_meta(
+            message,
+            quill::state::OutboxReceiptView::None,
+            Some(session),
+            &session.media.files,
+            &self.history.shared.media_roots,
+            &look.sizes,
+        );
+        let time =
+            super::history::bubble_width::time_width(cx, &meta, message.is_outgoing, &look.sizes);
+        parts.caption_width(cx, message, &look, time, quill::state::unix_ms_now())
     }
 
     /// At the start of each frame of the window in scope, before anything
@@ -282,6 +280,7 @@ impl QuillApp {
     pub(super) fn inline_frame(
         &self,
         message: &HistoryMessage,
+        chrome: Option<&super::history_row::RowChrome>,
         cx: &mut Context<Self>,
     ) -> Option<InlineFrame> {
         if !super::video_player::supported()
@@ -304,7 +303,7 @@ impl QuillApp {
         let autoplay_videos = prefs.autoplay_videos;
         let autoplay_gifs = prefs.autoplay_gifs;
         let autoplay_notes = prefs.autoplay_video_messages();
-        let caption_width = self.inline_caption_width(message, cx);
+        let caption_width = self.inline_caption_width(message, chrome, cx);
         let spoiler_covered = self.media_spoiler_covered(message);
         // `viewed`: a round video, whether it was watched.
         let (file_id, tile, duration, autoplay, viewed, kind) = match &message.content {

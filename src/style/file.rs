@@ -5,7 +5,7 @@
 //! The text comes from strangers: nothing here can panic, run anything or
 //! name a path, and every size has a limit.
 
-use super::notes::{Note, NoteKind};
+use super::notes::{Note, NoteKind, Wants};
 use crate::layout_style::LayoutStyle;
 use crate::name_value::{PairError, Rules, Uncommented};
 
@@ -31,7 +31,11 @@ const RULES: Rules = Rules {
 pub enum Refused {
     /// It could not be opened or read; the reason is the system's.
     Unreadable(String),
+    Gone,
+    /// A folder, a pipe or a device.
     NotAFile,
+    /// Import takes no links.
+    Link,
     TooLarge,
     TooManyEntries,
     NotText,
@@ -39,23 +43,18 @@ pub enum Refused {
     NewerFormat,
     Syntax {
         line: u32,
-        why: String,
+        slip: Slip,
     },
 }
 
-impl std::fmt::Display for Refused {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Unreadable(why) => write!(f, "it could not be read: {why}"),
-            Self::NotAFile => f.write_str("it is not a file"),
-            Self::TooLarge => write!(f, "it is larger than {} KB", FILE_LIMIT / 1024),
-            Self::TooManyEntries => write!(f, "it has more than {ENTRY_LIMIT} entries"),
-            Self::NotText => f.write_str("it is not plain text (save it as UTF-8)"),
-            Self::NoFormat => write!(f, "it does not begin with \"format: {FORMAT};\""),
-            Self::NewerFormat => f.write_str("it was made for a newer Quill"),
-            Self::Syntax { line, why } => write!(f, "line {line}: {why}"),
-        }
-    }
+/// What is wrong with a line that cannot be read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Slip {
+    NoName,
+    NoColon { name: String },
+    NoValue { name: String },
+    NoEnd { name: String },
+    OpenComment,
 }
 
 /// A value as written, before anyone knows which kind is wanted.
@@ -221,7 +220,7 @@ pub struct Entry {
 /// A style file as written.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StyleFile {
-    /// Cleaned like a theme's name: safe to show and as a file name.
+    /// Safe to show and as a file name.
     pub name: Option<String>,
     pub author: Option<String>,
     pub base: LayoutStyle,
@@ -230,21 +229,13 @@ pub struct StyleFile {
 }
 
 fn syntax(error: PairError) -> Refused {
-    let (line, why) = match error {
-        PairError::NoName { line } => (line, "expected a name".to_string()),
-        PairError::NoColon { line, name } => (line, format!("expected ':' after {}", short(&name))),
-        PairError::NoValue { line, name } => (line, format!("no value for {}", short(&name))),
-        PairError::NoEnd { line, name } => (
-            line,
-            format!("expected ';' after the value of {}", short(&name)),
-        ),
+    let (line, slip) = match error {
+        PairError::NoName { line } => (line, Slip::NoName),
+        PairError::NoColon { line, name } => (line, Slip::NoColon { name }),
+        PairError::NoValue { line, name } => (line, Slip::NoValue { name }),
+        PairError::NoEnd { line, name } => (line, Slip::NoEnd { name }),
     };
-    Refused::Syntax { line, why }
-}
-
-/// Names are plain letters by the reader's rules, but may be very long.
-fn short(name: &str) -> String {
-    name.chars().take(NAME_LIMIT).collect()
+    Refused::Syntax { line, slip }
 }
 
 /// Whether a value ran on into the next entry because its `;` is missing.
@@ -325,14 +316,14 @@ impl StyleFile {
         if let Some(line) = text.open_comment {
             return Err(Refused::Syntax {
                 line,
-                why: "a comment begins here and never ends".to_string(),
+                slip: Slip::OpenComment,
             });
         }
         Ok(file)
     }
 
     fn take(&mut self, line: u32, name: &str, value: Raw) {
-        let shown = |text: &str| Some(crate::app_theme::store::clean_name(text));
+        let shown = |text: &str| Some(super::store::tidy_name(text));
         let wants = match (name, &value) {
             ("name", Raw::Quoted(text)) => {
                 self.name = shown(text);
@@ -346,8 +337,8 @@ impl StyleFile {
                 self.base = base;
                 return;
             }
-            ("name" | "author", _) => "text in quotes",
-            ("base", _) => "classic or floating",
+            ("name" | "author", _) => Wants::Quoted,
+            ("base", _) => Wants::Base,
             _ => {
                 let (name, qualifier) = match name.split_once(QUALIFIER_MARK) {
                     Some((name, qualifier)) => (name, Some(qualifier.to_string())),
@@ -365,9 +356,7 @@ impl StyleFile {
         self.notes.push(Note {
             line: Some(line),
             name: name.to_string(),
-            kind: NoteKind::WrongKind {
-                wants: wants.to_string(),
-            },
+            kind: NoteKind::WrongKind { wants },
         });
     }
 }
