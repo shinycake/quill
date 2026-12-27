@@ -770,6 +770,7 @@ mod recording_window_tests;
 mod scheduled_refusal_tests;
 mod send_paths_tests;
 mod send_rights_tests;
+mod send_when_online_tests;
 mod slow_mode_tests;
 mod suggestion_lists_tests;
 mod task_rig_tests;

@@ -8,7 +8,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
-use super::composer_sends::SendSlot;
+use super::composer_sends::{SendOnce, SendSlot};
 use super::danger_dark;
 use super::message_text::format_unix_date_time;
 use super::scheduled_box::ScheduledLoad;
@@ -251,6 +251,17 @@ impl QuillApp {
             .open_chat_id()
             .and_then(|id| session.chats.get(&id.0))
             .is_some_and(|chat| session.chat_takes_send_when_online(chat))
+    }
+
+    /// "Send when online" from the Send button's menu: what is in the
+    /// composer goes now, scheduled for when the other person is online.
+    pub(super) fn send_when_online(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The person may have hidden their last seen since the menu opened.
+        if !self.can_send_when_online() {
+            return;
+        }
+        self.update_pending_send(|send| send.scheduling = ComposerScheduling::SendWhenOnline);
+        self.submit_from_send_button(SendOnce::default(), window, cx);
     }
 
     /// Opens the picker above the composer at the target's current time
