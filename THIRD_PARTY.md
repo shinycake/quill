@@ -34,6 +34,7 @@ Notes on specific crates:
 | gpui_platform_web 0.3.0 | Apache-2.0 | Patched copy in `third_party/gpui-platform-web` (browser platform, never built for Quill's targets); the change is listed in `third_party/gpui-platform-web/QUILL-CHANGES.md`. |
 | opus-decoder 0.1.1 | MIT OR Apache-2.0 | Patched copy in `third_party/opus-decoder`; the changes are listed in `third_party/opus-decoder/QUILL-CHANGES.md` and marked in each changed file. The crates.io package has no license file; `LICENSE-MIT` and `LICENSE-APACHE` there are the upstream repository's, at the 0.1.1 release commit. |
 | blocking 1.7.0 | Apache-2.0 OR MIT | Patched copy in `third_party/blocking`; the change is listed in `third_party/blocking/QUILL-CHANGES.md` and marked `QUILL`. |
+| zbus 5.19.0 | MIT | Patched copy in `third_party/zbus`; the change is listed in `third_party/zbus/QUILL-CHANGES.md` and marked `QUILL`. |
 | gpui-kit-assets 1.0.0 | Apache-2.0; bundled Lucide icons ISC, some derived from Feather (MIT) | The icon license is in `licenses/lucide-ISC.txt` (copied from the crate's `LICENSE-LUCIDE`). |
 | spellbook, symphonia (via rodio), dwrote, option-ext | MPL-2.0 | Unmodified crates.io releases. MPL-2.0 is file-level copyleft; the source of these files is on crates.io and in each project's repository (links in `THIRD_PARTY_LICENSES.md`). |
 | webpki-roots | CDLA-Permissive-2.0 | Mozilla CA certificate data. |

@@ -113,10 +113,20 @@ pub enum Flags {
 pub struct PrimaryHeader {
     endian_sig: EndianSig,
     msg_type: Type,
+    // QUILL: flags the specification does not define are ignored.
+    #[serde(deserialize_with = "known_flags")]
     flags: BitFlags<Flags>,
     protocol_version: u8,
     body_len: u32,
     serial_num: NonZeroU32,
+}
+
+/// QUILL: the flags that are known, without the others.
+fn known_flags<'de, D>(deserializer: D) -> Result<BitFlags<Flags>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    u8::deserialize(deserializer).map(BitFlags::from_bits_truncate)
 }
 
 impl PrimaryHeader {
