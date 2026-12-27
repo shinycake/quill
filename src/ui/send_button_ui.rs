@@ -24,8 +24,6 @@ use quill::send_button::{
 use quill::send_rights::SendKind;
 use std::sync::OnceLock;
 
-/// Diameter of the round button.
-const BUTTON_SIZE: f32 = 32.;
 /// Glyph size at full scale.
 const GLYPH_SIZE: f32 = 16.;
 /// A record button whose recording the chat refuses is drawn at this
@@ -157,6 +155,7 @@ impl QuillApp {
             })
             .child(glyph_layer(morph.target(), wait, incoming, cx));
 
+        let size = self.shape().composer_button().press;
         let button = Button::new("composer-send")
             // `custom` washes its fill out 20%, so only the fade itself uses
             // it; settled states use the kit's own solid variants.
@@ -164,8 +163,8 @@ impl QuillApp {
             .when(!animating && kind.filled(), |b| b.primary())
             .when(!animating && !kind.filled(), |b| b.ghost())
             .rounded_full()
-            .w(px(BUTTON_SIZE))
-            .h(px(BUTTON_SIZE))
+            .w(px(size))
+            .h(px(size))
             .p_0()
             .tooltip(kind.tooltip(wait))
             .accessibility_label(match kind {

@@ -12,6 +12,7 @@
 //! file needs from a token stands in its entry, so there is no second list.
 #![deny(clippy::indexing_slicing)]
 
+mod bars;
 mod bubble;
 mod file;
 mod load;
@@ -23,6 +24,7 @@ mod tokens;
 mod value;
 mod write;
 
+pub use bars::{BarButton, CounterSizes, RailSizes, TabMark};
 pub use bubble::{BubbleSizes, LARGEST_SETTING, MenuSizes, ReplySizes, TailSize};
 pub use file::{FILE_LIMIT, Refused, StyleFile};
 pub use load::{FILE_VARIABLE, load, named_file, read, report};

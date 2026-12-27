@@ -184,7 +184,7 @@ impl QuillApp {
             Look::Cards => {
                 let gutter = chrome.shape.card_margin;
                 let bar_gap = chrome.shape.card_gap;
-                let header_h = m.controls.icon_button() + 2. * m.header_vertical_padding;
+                let header_h = m.newsfeed_header_height();
                 let compact_h = if compact_bar.is_some() {
                     compact_bar_field(m.controls)
                         + m.controls.icon_button()

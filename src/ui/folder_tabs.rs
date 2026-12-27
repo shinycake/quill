@@ -23,13 +23,8 @@ use quill::chat_row_a11y::format_folder_tab_label;
 use quill::folder_icons::{FolderTabsMode, FolderTabsView};
 use quill::lang::{keys, tr};
 use quill::state::FolderBadge;
+use quill::style::{CounterSizes, RailSizes};
 
-/// Column width (tdesktop `windowFiltersWidth` is 72px; the topic column
-/// uses 68px with the same name width).
-pub(super) const RAIL_WIDTH: f32 = 68.;
-/// Narrower column when only icons show.
-pub(super) const RAIL_WIDTH_ICONS: f32 = 52.;
-const RAIL_NAME_WIDTH: f32 = 54.;
 /// Key contexts over the tabs, so the history shortcuts can tell that the
 /// focused control moves with these keys itself.
 pub(super) const FOLDER_TABS_CONTEXT: &str = "QuillFolderTabs";
@@ -112,7 +107,12 @@ pub(super) fn selected_slot(
 /// The unread-chats counter on a folder tab: accent when something unmuted
 /// is unread, muted gray when every counted chat is muted. On the solid
 /// accent pill of the selected tab it inverts, or it would vanish into it.
-fn folder_badge_pill(badge: FolderBadge, on_accent: bool, cx: &App) -> AnyElement {
+fn folder_badge_pill(
+    badge: FolderBadge,
+    on_accent: bool,
+    sizes: CounterSizes,
+    cx: &App,
+) -> AnyElement {
     let (bg, fg) = match (on_accent, badge.muted) {
         (true, _) => (Hsla::from(text_on_fill()), Hsla::from(accent_strong())),
         (false, true) => (
@@ -129,17 +129,17 @@ fn folder_badge_pill(badge: FolderBadge, on_accent: bool, cx: &App) -> AnyElemen
     div()
         .id(("folder-badge", badge.count as usize))
         .flex_none()
-        .h(px(16.))
-        .min_w(px(16.))
-        .px(px(4.))
+        .h(px(sizes.height))
+        .min_w(px(sizes.height))
+        .px(px(sizes.side))
         .rounded_full()
         .flex()
         .items_center()
         .justify_center()
         .bg(bg)
         .text_color(fg)
-        .text_size(px(10.))
-        .font_semibold()
+        .text_size(px(sizes.text.size))
+        .font_weight(FontWeight(sizes.text.weight))
         .child(label)
         .into_any_element()
 }
@@ -213,6 +213,7 @@ fn folder_tab(
     show_icon: bool,
     show_text: bool,
     premium: bool,
+    counter: CounterSizes,
     weak: &WeakEntity<QuillApp>,
     cx: &mut Context<QuillApp>,
 ) -> Tab {
@@ -231,7 +232,7 @@ fn folder_tab(
         _ => tab,
     };
     if let Some(badge) = slot.badge {
-        tab = tab.suffix(folder_badge_pill(badge, on_accent, cx));
+        tab = tab.suffix(folder_badge_pill(badge, on_accent, counter, cx));
     }
     // Right-click & keyboard menu: Edit / Mark as read / Remove (the All tab:
     // Mark all as read / Edit folders; Newsfeed: Hide Newsfeed).
@@ -338,7 +339,8 @@ fn folder_rail_item(
     ix: usize,
     slot_count: usize,
     active: bool,
-    width: f32,
+    sizes: RailSizes,
+    counter: CounterSizes,
     show_icon: bool,
     show_text: bool,
     premium: bool,
@@ -388,9 +390,10 @@ fn folder_rail_item(
         .when(show_text, |this| {
             this.child(
                 div()
-                    .w(px(RAIL_NAME_WIDTH.min(width - 6.)))
-                    .text_size(px(10.))
-                    .line_height(px(12.))
+                    .w(px(sizes.name_width()))
+                    .text_size(px(sizes.text.size))
+                    .line_height(px(sizes.line()))
+                    .font_weight(FontWeight(sizes.text.weight))
                     .text_center()
                     .line_clamp(2)
                     .text_ellipsis()
@@ -404,7 +407,7 @@ fn folder_rail_item(
                     .absolute()
                     .top(px(2.))
                     .right(px(6.))
-                    .child(folder_badge_pill(badge, false, cx)),
+                    .child(folder_badge_pill(badge, false, counter, cx)),
             )
         })
         .when(active, |this| {
@@ -539,10 +542,11 @@ impl QuillApp {
             .appearance
             .folder_tabs_mode
             .resolved(self.appearance.folder_tabs_view);
+        let sizes = self.shape().rail_sizes();
         if icon && !text {
-            RAIL_WIDTH_ICONS
+            sizes.icons_width
         } else {
-            RAIL_WIDTH
+            sizes.width
         }
     }
 
@@ -656,7 +660,7 @@ impl QuillApp {
                         this.child(
                             self.folders
                                 .tabs_underline
-                                .painter(*cx.theme().tokens.primary),
+                                .painter(*cx.theme().tokens.primary, self.shape().tab_mark()),
                         )
                     })
                     .when(fades.start > 0., |this| {
@@ -697,13 +701,15 @@ impl QuillApp {
         let accent_pill = super::chrome::list_parts::folder_tabs_pill(&self.shape())
             && !super::glass::draws(super::glass::GlassRole::Highlight, cx);
         let tab_count = slots.len();
+        let counter = self.shape().folder_counter();
         let tabs: Vec<Tab> = slots
             .iter()
             .enumerate()
             .map(|(ix, slot)| {
                 let on_accent = accent_pill && ix == selected;
                 folder_tab(
-                    slot, ix, tab_count, on_accent, show_icon, show_text, premium, &weak, cx,
+                    slot, ix, tab_count, on_accent, show_icon, show_text, premium, counter, &weak,
+                    cx,
                 )
             })
             .collect();
@@ -826,6 +832,10 @@ impl QuillApp {
         let selected = self.selected_folder_slot(&slots);
         let slot_count = slots.len();
         let width = self.folder_rail_width();
+        let (sizes, counter) = {
+            let shape = self.shape();
+            (shape.rail_sizes(), shape.folder_counter())
+        };
         let premium = self.session().is_some_and(|s| s.my_is_premium());
         self.folders.tabs_underline.reset();
         let use_layered_indicator = super::anim_layer::current().is_some();
@@ -866,7 +876,8 @@ impl QuillApp {
                 ix,
                 slot_count,
                 ix == selected,
-                width,
+                sizes,
+                counter,
                 show_icon,
                 show_text,
                 premium,
