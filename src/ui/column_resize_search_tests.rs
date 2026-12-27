@@ -140,6 +140,9 @@ fn both_ways(
 
 /// Every look and folder position with `search` on screen.
 fn every_look(cx: &mut TestAppContext, search: Search) {
+    // The look is stored: keep it out of other tests' preferences.
+    let _prefs =
+        crate::ui::appearance::own_appearance_prefs(&format!("quill-resize-search-{search:?}"));
     for floating in [false, true] {
         for folders in [FolderTabsView::Top, FolderTabsView::Left] {
             // Wide: the topics sit beside the list. Narrow: in its place.
@@ -150,7 +153,7 @@ fn every_look(cx: &mut TestAppContext, search: Search) {
                 let case = format!("{search:?} floating={floating} {folders:?} {width}");
                 let (app, mut vcx) = open(cx, width);
                 let vcx = &mut vcx;
-                // The look is stored, so say both halves every time.
+                // Say both halves every time: the last case's is stored.
                 app.update(vcx, |app, cx| {
                     app.set_floating_layout(floating, cx);
                     app.set_appearance(cx, |a| a.folder_tabs_view = folders);

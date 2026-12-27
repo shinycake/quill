@@ -76,6 +76,7 @@ impl QuillApp {
         let mut panel = div()
             .id("message-menu-panel")
             .test_support()
+            .debug_selector(|| "message-menu-panel".into())
             .role(gpui_kit::Role::Group)
             .a11y_tag(quill::agent::ui_driver::redact::REGION_MENU)
             // Clicks inside the panel (the reaction strip's plain cells)
@@ -945,24 +946,20 @@ impl QuillApp {
             }),
         )
         .layer(|layer| layer.track_focus(&self.frame.menu.focus))
-        .anchored(
+        .anchored_stack(
             menu.position,
-            div()
-                .flex()
-                .flex_col()
-                .items_start()
-                .gap_1()
-                .when_some(strip, |this, strip| {
-                    this.child(
-                        div()
-                            .id("message-menu-reactions")
-                            .occlude()
-                            .menu_surface(self.menu_look(), cx)
-                            .rounded_xl()
-                            .child(strip),
-                    )
+            strip
+                .map(|strip| {
+                    div()
+                        .id("message-menu-reactions")
+                        .test_support()
+                        .debug_selector(|| "message-menu-reactions".into())
+                        .menu_surface(self.menu_look(), cx)
+                        .rounded_xl()
+                        .child(strip)
                 })
-                .child(panel),
+                .into_iter()
+                .chain([panel]),
             self.look(),
             cx,
         )

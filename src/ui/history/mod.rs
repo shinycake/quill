@@ -665,6 +665,9 @@ mod card_lines_tests;
 mod hover_reaction_tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
+mod menu_beside_tests;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
 mod reaction_around_tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]

@@ -333,14 +333,17 @@ pub(in crate::ui) fn card_shadow(theme: &Theme) -> Vec<BoxShadow> {
 /// The surface the hidden column peeks in on: kit's sheet surface (the
 /// sidebar fill with the overlay shadow), or, where the slot inside draws
 /// the list card, a deeper shadow behind that card: the drawer stands over
-/// the chat, not beside it (Web K's sliding left column).
-pub(in crate::ui) fn peek_surface<E: Styled + ParentElement + FluentBuilder>(
-    this: E,
-    chrome: &Chrome,
-    theme: &Theme,
-) -> E {
+/// the chat, not beside it (Web K's sliding left column). `blocks`: what
+/// is drawn occludes, and the card's margin does not.
+pub(in crate::ui) fn peek_surface<E>(this: E, chrome: &Chrome, theme: &Theme, blocks: bool) -> E
+where
+    E: Styled + ParentElement + FluentBuilder + InteractiveElement,
+{
     match chrome.shape.at.look {
-        Look::Lines => this.bg(theme.sidebar).shadow_xl(),
+        Look::Lines => this
+            .bg(theme.sidebar)
+            .shadow_xl()
+            .when(blocks, |this| this.occlude()),
         Look::Cards => {
             let gutter = px(chrome.shape.card_margin);
             this.child(
@@ -351,7 +354,8 @@ pub(in crate::ui) fn peek_surface<E: Styled + ParentElement + FluentBuilder>(
                     .left(gutter)
                     .right_0()
                     .rounded(card_in(&chrome.shape, theme))
-                    .shadow(drawer_shadow(theme)),
+                    .shadow(drawer_shadow(theme))
+                    .when(blocks, |this| this.occlude()),
             )
         }
     }
