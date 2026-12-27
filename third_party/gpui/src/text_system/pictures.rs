@@ -1,3 +1,5 @@
+// Added by the Quill project (2026) to gpui 0.3.0; licensed Apache-2.0 like the rest
+// of this crate. See third_party/gpui/QUILL-CHANGES.md.
 //! QUILL: pictures painted in place of stretches of text (Quill's chosen
 //! emoji set). The swap happens only when glyphs are painted: shaping,
 //! measuring, wrapping, truncation, direction, hit testing, selection and the
@@ -22,7 +24,8 @@ pub struct TextPictures(pub Rc<dyn Fn(&str) -> TextPictureList>);
 impl Global for TextPictures {}
 
 /// The picture's edge relative to the font size: what an emoji's placeholder in
-/// message text takes (an em, drawn a tenth larger).
+/// message text takes (an em, drawn a tenth larger). A narrower room shrinks
+/// it.
 const EDGE: f32 = 1.1;
 
 /// The pictures of one line, and where each goes in the row being painted.
@@ -122,7 +125,9 @@ impl LinePictures {
         if std::mem::replace(painted, true) {
             return Ok(true);
         }
-        let edge = font_size * EDGE;
+        // Never wider than the room: a font may draw ©️ or ❤️ with a narrow
+        // text glyph, and the picture must not cover its neighbours.
+        let edge = (font_size * EDGE).min(end - start);
         let left = glyph_origin.x - (glyph.position.x - start);
         let origin = point(
             left + (end - start - edge) / 2.,

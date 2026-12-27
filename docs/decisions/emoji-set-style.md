@@ -256,7 +256,12 @@ centred on the room the glyphs take
 - `emoji_sprites::system_emoji` keeps a subtree on the system font (the set
   picker's own previews).
 - Message text, the chat list, reactions and the panel still draw their own
-  pictures as before; they hold no emoji glyph for this to replace.
+  pictures as before. Where they keep the characters, this step draws the set
+  too: emoji in code and code blocks, and right-to-left names.
+- A picture is never wider than the room its glyphs take, so a narrow text
+  glyph (©️ in some fonts) gets a smaller one.
+- In fully transparent text (a covered spoiler) no emoji is painted, with any
+  set: colour glyphs take no text colour, so the system set showed them too.
 
 Not covered:
 

@@ -1156,7 +1156,8 @@ and (with `test-support`) `Window::painted_images_at` lets tests see where a fra
 painted each image.
 Lines painted from a bare `LineLayout` (no text) are not touched.
 
-Also in `line.rs`, with or without pictures: a colour emoji glyph is not painted in a
+A picture is never wider than the room of the glyphs it replaces. Also in
+`line.rs`, with or without pictures: a colour emoji glyph is not painted in a
 fully transparent text colour (it takes no colour, so a covered spoiler showed
 it). With `test-support`, `Window::painted_emoji_at` lists the emoji glyphs a
 frame painted.

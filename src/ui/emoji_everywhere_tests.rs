@@ -10,8 +10,9 @@ use gpui_kit::component::Root;
 use gpui_kit::component::input::TextareaState;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
-    AppContext, Entity, EntityInputHandler, Focusable, ImageId, TestAppContext, VisualTestContext,
-    Window, px, size,
+    AppContext, Bounds, Context, Entity, EntityInputHandler, Focusable, ImageId, IntoElement,
+    ParentElement, Pixels, Point, Render, Styled, TestAppContext, VisualTestContext, Window, div,
+    px, size,
 };
 use quill::emoji_sets_style::catalog::EmojiSetId;
 use quill::emoji_sets_style::pack::SpritePack;
@@ -23,7 +24,7 @@ use std::sync::Arc;
 
 const GRIN: &str = "😀";
 
-/// A one-sheet pack with 😀 and 👍🏽.
+/// A one-sheet pack with 😀, 👍🏽, ⭐ and a family.
 fn fixture() -> (PathBuf, Arc<SpritePack>) {
     let dir = quill::scratch::process_dir("quill-emoji-everywhere")
         .join(format!("{:?}", std::thread::current().id()));
@@ -438,6 +439,108 @@ fn a_line_of_many_emoji_places_each(cx: &mut TestAppContext) {
     }
 }
 
+/// One text in a box of its own, to see where its picture lands.
+struct Line {
+    text: &'static str,
+    width: f32,
+}
+
+impl Render for Line {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .w(px(self.width))
+            .text_size(px(FONT))
+            .line_height(px(LINE))
+            .child(self.text)
+    }
+}
+
+const FONT: f32 = 20.;
+const LINE: f32 = 30.;
+/// The test text system's advances: 0.6 em per glyph, twice that for a
+/// character of two UTF-16 units, which it also takes for a colour emoji.
+const NARROW: f32 = 0.6 * FONT;
+const WIDE: f32 = 1.2 * FONT;
+
+/// Where `text` in a `width` box paints its emoji glyphs with the system set,
+/// and its pictures of `emoji` with the fixture set.
+fn placed(
+    cx: &mut TestAppContext,
+    text: &'static str,
+    width: f32,
+    emoji: &str,
+) -> (Vec<Point<Pixels>>, Vec<Bounds<Pixels>>) {
+    cx.update(gpui_kit::init);
+    let (_, vcx) = cx.add_window_view(move |_, _| Line { text, width });
+    frames(vcx);
+    let glyphs = vcx.update(|window, _| window.painted_emoji_at());
+    use_set(vcx, true);
+    let _ = emoji_sprites::sprite(emoji);
+    frames(vcx);
+    let id = emoji_sprites::sprite(emoji).expect("decoded").id;
+    let pictures = vcx.update(|window, _| {
+        assert_eq!(window.painted_emoji_at(), [], "no glyph under a picture");
+        window
+            .painted_images_at()
+            .into_iter()
+            .filter(|(image, _)| *image == id)
+            .map(|(_, at)| at)
+            .collect()
+    });
+    use_set(vcx, false);
+    (glyphs, pictures)
+}
+
+#[track_caller]
+fn near(actual: Pixels, expected: f32) {
+    assert!(
+        (actual - px(expected)).abs() < px(0.1),
+        "{actual:?} is not {expected}"
+    );
+}
+
+#[gpui_kit::test]
+fn a_right_to_left_line_places_the_picture_in_the_glyph_s_room(cx: &mut TestAppContext) {
+    let (glyphs, pictures) = placed(cx, "שלום 😀", 300., GRIN);
+    assert_eq!((glyphs.len(), pictures.len()), (1, 1));
+    // The emoji reads last, so it is painted first from the left.
+    near(glyphs[0].x, 0.);
+    near(pictures[0].center().x, WIDE / 2.);
+    near(pictures[0].center().y, LINE / 2.);
+    near(pictures[0].size.width, 1.1 * FONT);
+}
+
+#[gpui_kit::test]
+fn a_wrapped_line_places_the_picture_on_its_row(cx: &mut TestAppContext) {
+    let (glyphs, pictures) = placed(cx, "mmmm mmmm 😀", 100., GRIN);
+    assert_eq!((glyphs.len(), pictures.len()), (1, 1));
+    assert!(glyphs[0].y > px(LINE), "on the second row: {glyphs:?}");
+    near(pictures[0].center().x, f32::from(glyphs[0].x) + WIDE / 2.);
+    near(pictures[0].center().y, LINE * 1.5);
+}
+
+#[gpui_kit::test]
+fn an_emoji_of_several_glyphs_gets_one_picture_over_them_all(cx: &mut TestAppContext) {
+    // The test text system shapes the family as three emoji and two joiners.
+    let (glyphs, pictures) = placed(cx, "a 👨‍👩‍👧 b", 300., "👨‍👩‍👧");
+    assert_eq!((glyphs.len(), pictures.len()), (3, 1));
+    let room = 3. * WIDE + 2. * NARROW;
+    near(glyphs[0].x, 2. * NARROW);
+    near(pictures[0].center().x, 2. * NARROW + room / 2.);
+    near(pictures[0].size.width, 1.1 * FONT);
+}
+
+#[gpui_kit::test]
+fn a_picture_is_no_wider_than_a_narrow_room(cx: &mut TestAppContext) {
+    // ⭐ is one UTF-16 unit, so the test text system gives it a text glyph's
+    // room, narrower than the picture's usual 1.1 em.
+    let (_, pictures) = placed(cx, "a⭐b", 300., "⭐");
+    assert_eq!(pictures.len(), 1);
+    near(pictures[0].size.width, NARROW);
+    near(pictures[0].left(), NARROW);
+    near(pictures[0].center().y, LINE / 2.);
+}
+
 fn reveal(app: &Entity<QuillApp>, cx: &mut gpui_kit::App) {
     app.update(cx, |app, cx| {
         app.message_ui.revealed.reveal_spoiler((11, 9001, 0, false));
@@ -474,4 +577,24 @@ fn a_covered_spoiler_shows_nothing_while_the_sheet_loads(cx: &mut TestAppContext
         window.render_frame(cx);
         assert_eq!(window.painted_emoji_at().len(), 1);
     });
+}
+
+#[gpui_kit::test]
+fn an_emoji_in_code_draws_the_set(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx, "ready-chats");
+    let vcx = &mut vcx;
+    rename_chat(&app, vcx, "Zed");
+    use_set(vcx, true);
+    for (id, kind) in [(9003, "textEntityTypeCode"), (9004, "textEntityTypePre")] {
+        update(
+            &app,
+            vcx,
+            &format!(
+                r#"{{"@type":"updateNewMessage","message":{{"id":{id},"chat_id":11,"is_outgoing":false,"date":1790650000,"content":{{"@type":"messageText","text":{{"@type":"formattedText","text":"run 😀","entities":[{{"@type":"textEntity","offset":0,"length":6,"type":{{"@type":"{kind}"}}}}]}}}}}}}}"#
+            ),
+        );
+    }
+    // A newer message, so the chat list previews neither.
+    spoiler(&app, vcx);
+    assert_eq!(pictures(vcx, "conversation-slot", GRIN), 2);
 }
