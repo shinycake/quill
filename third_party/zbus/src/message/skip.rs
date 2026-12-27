@@ -51,6 +51,11 @@ fn variant(bytes: &[u8], pos: usize, endian: Endian, depth: usize) -> Option<usi
     let start = pos + 1;
     let end = start + usize::from(*bytes.get(pos)?);
     let signature = Signature::from_bytes(bytes.get(start..end)?).ok()?;
+    // D-Bus has no "maybe" type. zvariant reads one when its `gvariant` feature
+    // is on, and `Signature::alignment` panics for it.
+    if signature.contains_maybe() {
+        return None;
+    }
     // The 0 after the signature.
     value(bytes, end + 1, &signature, endian, depth + 1)
 }

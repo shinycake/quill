@@ -284,6 +284,9 @@ fn a_malformed_field_is_still_an_error() {
         // No type, half a type, a string that is not UTF-8, a boolean of 2.
         vec![UNKNOWN, 0, 0],
         vec![UNKNOWN, 1, b'(', 0, 0, 0, 0, 0],
+        // GVariant's "maybe", which zvariant only reads with its `gvariant`.
+        vec![UNKNOWN, 2, b'm', b'y', 0, 0, 0, 0, 1],
+        vec![UNKNOWN, 3, b'a', b'm', b'y', 0, 0, 0, 0, 0, 0, 0],
         vec![UNKNOWN, 1, b's', 0, 1, 0, 0, 0, 0xff, 0],
         number(LITTLE, UNKNOWN, b'b', 2),
     ] {
