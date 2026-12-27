@@ -138,3 +138,8 @@ impl QuillApp {
 #[cfg(feature = "demo-capture")]
 #[path = "column_resize_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "column_resize_search_tests.rs"]
+mod search_tests;

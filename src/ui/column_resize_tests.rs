@@ -15,7 +15,7 @@ use quill::settings::{
     DEFAULT_FORUM_WIDTH, MAX_FORUM_WIDTH, MAX_SIDEBAR_WIDTH, MIN_FORUM_WIDTH, WindowState,
 };
 
-fn frames(vcx: &mut VisualTestContext) {
+pub(super) fn frames(vcx: &mut VisualTestContext) {
     vcx.run_until_parked();
     for _ in 0..3 {
         vcx.update(|window, cx| window.render_frame(cx));
@@ -25,7 +25,7 @@ fn frames(vcx: &mut VisualTestContext) {
 
 /// The forum topics demo in a window `width` wide: beside the chat list
 /// from 1100, in its place under that.
-fn open(cx: &mut TestAppContext, width: f32) -> (Entity<QuillApp>, VisualTestContext) {
+pub(super) fn open(cx: &mut TestAppContext, width: f32) -> (Entity<QuillApp>, VisualTestContext) {
     cx.update(gpui_kit::init);
     cx.update(bind_keys);
     crate::ui::interface_zoom::set_initial_zoom(1.);
@@ -54,7 +54,7 @@ fn edge(vcx: &mut VisualTestContext, selector: &'static str) -> Point<Pixels> {
     vcx.debug_bounds(selector).expect(selector).center()
 }
 
-fn drag(vcx: &mut VisualTestContext, selector: &'static str, by: f32) {
+pub(super) fn drag(vcx: &mut VisualTestContext, selector: &'static str, by: f32) {
     let from = edge(vcx, selector);
     let none = Modifiers::default();
     vcx.simulate_mouse_down(from, MouseButton::Left, none);
@@ -94,7 +94,7 @@ fn double_click(vcx: &mut VisualTestContext, selector: &'static str) {
     }
 }
 
-fn widths(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (f32, f32) {
+pub(super) fn widths(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (f32, f32) {
     app.read_with(vcx, |app, _| {
         (
             f32::from(app.frame.sidebar_width),
