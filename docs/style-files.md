@@ -566,14 +566,14 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `menu.new_window.line` | One of: shown, hidden | hidden | hidden | A line under Open in new window in a chat's menu. |
 | `button.corner` | A number, 0 to 24, or auto or round | auto | auto | Corners of buttons; auto is the theme's, round is half the height. Buttons in the bars around a chat have their own. |
 | `button.height` | A number, 24 to 48 | 32 | 32 | Height of a button with a text, in dialogs and Settings. Small ones keep theirs. |
-| `button.side_padding` | A number, 4 to 32 | 10 | 10 | Space left and right of that text. |
-| `button.text.size` | A number, 10 to 18 | 14 | 14 | Size of that text. |
+| `button.side_padding` | A number, 4 to 20 | 10 | 10 | Space left and right of that text. At the foot of a narrow dialog it is less. |
+| `button.text.size` | A number, 10 to 16 | 14 | 14 | Size of that text. |
 | `button.text.weight` | A font weight, 100 to 900 | 400 | 400 | Weight of the text of buttons; 400 is regular, 600 semibold. |
 | `field.corner` | A number, 0 to 24, or auto or round | auto | auto | Corners of fields with one line; auto is the theme's, round is half the height. The search field and the message field have their own. |
 | `field.height` | A number, 24 to 48 | 32 | 32 | Height of these fields. |
 | `field.side_padding` | A number, 4 to 24 | 10 | 10 | Space left and right of the text in them. |
-| `switch.width` | A number, 28 to 64 | 36 | 36 | Width of a switch. |
-| `switch.height` | A number, 16 to 32 | 20 | 20 | Height of a switch. |
+| `switch.width` | A number, 28 to 52 | 36 | 36 | Width of a switch. |
+| `switch.height` | A number, 16 to 28 | 20 | 20 | Height of a switch. |
 | `check.size` | A number, 14 to 24 | 16 | 16 | The square of a check mark. |
 | `check.corner` | A number, 0 to 8, or auto | auto | auto | Corners of that square; auto is the theme's, at most 4. |
 | `radio.size` | A number, 14 to 24 | 16 | 16 | The circle of a radio button. |
