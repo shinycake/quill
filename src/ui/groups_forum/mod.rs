@@ -450,6 +450,7 @@ impl QuillApp {
                     .unwrap_or_default();
                 let mut list = div()
                     .id("g2-topic-list")
+                    .debug_selector(|| "forum-manage-list".into())
                     .flex()
                     .flex_col()
                     .gap_1()
@@ -458,6 +459,7 @@ impl QuillApp {
                 for topic in &topics {
                     list = list.child(this.forum_topic_manage_row(chat_id, topic, cx));
                 }
+                list = list.children(this.forum_topics_tail(chat_id, gpui_kit::Axis::Vertical, cx));
                 div()
                     .flex()
                     .flex_col()
@@ -703,26 +705,32 @@ impl QuillApp {
         if topic.is_pinned {
             badges.push_str(tr(keys::Q_PEOPLE_PINNED_2));
         }
-        let row = div().flex().flex_col().w_full().gap_1().child(
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(super::subsection_tabs::topic_icon(topic, 22., cx))
-                .child(
-                    div()
-                        .flex_1()
-                        .text_sm()
-                        .font_medium()
-                        .child(topic.name.clone()),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(badges.trim_start_matches(" · ").to_string()),
-                ),
-        );
+        let row = div()
+            .debug_selector(move || format!("forum-manage-row-{topic_id}"))
+            .flex()
+            .flex_col()
+            .w_full()
+            .gap_1()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(super::subsection_tabs::topic_icon(topic, 22., cx))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_sm()
+                            .font_medium()
+                            .child(topic.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(badges.trim_start_matches(" · ").to_string()),
+                    ),
+            );
         let mut actions = div().flex().flex_wrap().gap_1();
         actions = actions.child(
             Button::new(format!("g2-topic-rename-{topic_id}"))
@@ -932,6 +940,7 @@ mod closed_sends;
 mod forum_topic_row;
 mod forum_topics_pane;
 mod topic_notify;
+mod topic_paging;
 pub(super) use closed_sends::ClosedTopicSend;
 
 #[cfg(test)]
@@ -968,6 +977,9 @@ mod forum_editor_tests {
 #[path = "topic_editor_tests.rs"]
 mod tests;
 
+#[cfg(test)]
+#[path = "forum_scroll_tests.rs"]
+mod forum_scroll_tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 #[path = "forum_topics_pane_tests.rs"]

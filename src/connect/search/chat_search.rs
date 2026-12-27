@@ -780,7 +780,7 @@ impl<S: JsonSender> ConnectDriver<S> {
         // rows; the page around the target goes below.
         let _ = self.maybe_download_open_thumbs();
         let _ = self.maybe_download_open_chat_media();
-        // The topic list holds its first page only.
+        // The topic list may not have reached the open topic.
         self.ask_unlisted_open_topics();
         self.send_jump(need, message_id)
     }

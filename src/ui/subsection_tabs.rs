@@ -17,6 +17,7 @@ use super::GroupConfirmAction;
 use super::app::QuillApp;
 use super::chat_theme::{accent, accent_strong, text_on_fill};
 use super::folder_tabs_fit::{RevealKey, needs_reveal};
+use super::history_state::Follow;
 use super::pressable::PressableDiv;
 use super::subsection_tabs_fit::{LABEL_MAX_WIDTH, label_may_be_cut, selected_child};
 use crate::ui::chrome::bars::BarLine;
@@ -109,6 +110,57 @@ impl QuillApp {
         })
     }
 
+    /// Scrolls the selected tab into view when the selection (or the tab
+    /// list's `extent` on screen) changes. A topic is known by its id, so a
+    /// page of topics loaded at the end does not pull the reader back.
+    fn reveal_selected_tab(&self, tabs: &TabsSnapshot, scroll: &ScrollHandle, extent: Pixels) {
+        let topic_ids: Vec<i32> = tabs.topics.iter().map(|t| t.forum_topic_id).collect();
+        let (at, selected, tab_count) = match &tabs.direct {
+            Some(direct) => {
+                let at = direct.selected_child();
+                (at, at, direct.tabs.len())
+            }
+            None => {
+                let id = usize::try_from(tabs.active.unwrap_or(0)).ok();
+                (selected_child(tabs.active, &topic_ids), id, 0)
+            }
+        };
+        let (Some(at), Some(selected)) = (at, selected) else {
+            return;
+        };
+        let page = self
+            .session()
+            .filter(|_| tabs.direct.is_none())
+            .and_then(|s| s.threads.forum_topics.more(tabs.chat_id.0).cursor());
+        let follow = &self.history.subsection_tabs.follow;
+        let key = RevealKey {
+            selected,
+            tab_count,
+            strip_width: f32::from(extent) as i32,
+        };
+        let last = self.chat_ui.tabs_revealed.get();
+        if needs_reveal(last, key) {
+            self.chat_ui.tabs_revealed.set(Some(key));
+            // The reveal asked before the first layout was done by that
+            // layout: asking again here would undo the reader's scroll.
+            let first_layout = last
+                == Some(RevealKey {
+                    strip_width: 0,
+                    ..key
+                });
+            if !first_layout {
+                scroll.scroll_to_item(at);
+            }
+            // A resize alone does not take a reader back to following.
+            if last.is_none_or(|last| last.selected != key.selected) {
+                follow.set(Follow::Kept(page));
+            }
+        } else if follow.get().page_landed(page) {
+            follow.set(Follow::Kept(page));
+            scroll.scroll_to_item(at);
+        }
+    }
+
     /// The horizontal strip for `at` (Top or Bottom), if the open chat
     /// uses tabs in that layout.
     pub(super) fn subsection_tabs_strip(
@@ -123,26 +175,8 @@ impl QuillApp {
         // A vertical wheel already scrolls this horizontal strip: GPUI maps
         // it to x on a div that only scrolls along x.
         let scroll = self.history.subsection_tabs.strip.clone();
-        let topic_ids: Vec<i32> = tabs.topics.iter().map(|t| t.forum_topic_id).collect();
-        let selected = match &tabs.direct {
-            Some(direct) => direct.selected_child(),
-            None => selected_child(tabs.active, &topic_ids),
-        };
-        let tab_count = tabs
-            .direct
-            .as_ref()
-            .map_or(topic_ids.len(), |d| d.tabs.len());
-        if let Some(selected) = selected {
-            let key = RevealKey {
-                selected,
-                tab_count,
-                strip_width: f32::from(scroll.bounds().size.width) as i32,
-            };
-            if needs_reveal(self.chat_ui.tabs_revealed.get(), key) {
-                self.chat_ui.tabs_revealed.set(Some(key));
-                scroll.scroll_to_item(selected);
-            }
-        }
+        self.reveal_selected_tab(&tabs, &scroll, scroll.bounds().size.width);
+        let follow = self.history.subsection_tabs.follow.clone();
         let mut row = div()
             .id("subsection-tabs-scroll")
             .flex()
@@ -152,9 +186,14 @@ impl QuillApp {
             .items_center()
             .overflow_x_scroll()
             .track_scroll(&scroll)
+            .on_scroll(move |_, _, _| follow.set(Follow::Left))
             .child(self.horizontal_tab(&tabs, Tab::All, cx));
         for tab in tab_list(&tabs) {
             row = row.child(self.horizontal_tab(&tabs, tab, cx));
+        }
+        if tabs.direct.is_none() {
+            row =
+                row.children(self.forum_topics_tail(tabs.chat_id, gpui_kit::Axis::Horizontal, cx));
         }
         let row = self.direct_tabs_paging(&tabs, row, false, cx);
         Some(
@@ -201,6 +240,7 @@ impl QuillApp {
         let tabs = self
             .subsection_tabs_snapshot()
             .filter(|t| t.mode == SubsectionTabsMode::Left)?;
+        let follow = self.history.subsection_tabs.follow.clone();
         let mut list = div()
             .id("subsection-tabs-column-scroll")
             .flex()
@@ -210,10 +250,19 @@ impl QuillApp {
             .w_full()
             .overflow_y_scroll()
             .track_scroll(&self.history.subsection_tabs.column)
+            .on_scroll(move |_, _, _| follow.set(Follow::Left))
             .child(self.vertical_tab(&tabs, Tab::All, cx));
         for tab in tab_list(&tabs) {
             list = list.child(self.vertical_tab(&tabs, tab, cx));
         }
+        if tabs.direct.is_none() {
+            list =
+                list.children(self.forum_topics_tail(tabs.chat_id, gpui_kit::Axis::Vertical, cx));
+        }
+        // The open topic is brought into view once per change, as on the
+        // strip.
+        let scroll = &self.history.subsection_tabs.column;
+        self.reveal_selected_tab(&tabs, scroll, scroll.bounds().size.height);
         let list = self.direct_tabs_paging(&tabs, list, true, cx);
         Some(
             div()

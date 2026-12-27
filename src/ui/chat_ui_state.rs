@@ -771,6 +771,13 @@ impl QuillApp {
             self.cancel_recording_here(cx);
         }
         self.profile_modal_leaves_chat(cx);
+        self.forget_topic_scroll();
+    }
+
+    /// Another chat's topic list and tabs start at the top.
+    fn forget_topic_scroll(&mut self) {
+        self.history.topic_list = Default::default();
+        self.history.subsection_tabs = Default::default();
     }
 
     /// The one writer of the value in place: the visit it ends takes with
@@ -874,6 +881,7 @@ impl QuillApp {
     /// The view in place shows no chat any more (`leave_open_chat`).
     pub(super) fn leave_chat_ui(&mut self, cx: &mut Context<Self>) {
         self.replace_chat_ui(ChatUi::for_chat(None), cx);
+        self.forget_topic_scroll();
     }
 
     /// Frame upkeep: the value follows the chat and topic the view shows,

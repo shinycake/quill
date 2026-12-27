@@ -471,6 +471,7 @@ impl QuillApp {
             .w_full()
             .px(px(sizes.side_padding))
             .h(px(sizes.height))
+            .flex_none()
             .flex()
             .items_center()
             .rounded(self.list_row_corners(cx))

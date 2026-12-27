@@ -587,12 +587,6 @@ fn a_bar_is_exactly_as_high_as_its_file_says() {
     assert_eq!(shape.pinned_bar_padding(), (3., 3.));
 }
 
-#[test]
-fn only_a_changed_topic_row_holds_its_height() {
-    assert!(!standard("chat_row.height: 70;").topic_row_holds());
-    assert!(standard("topic_row.height: 70;").topic_row_holds());
-}
-
 /// Rows, bars and what is added up from them are whole at every scale, and
 /// still hold what is in them.
 #[test]

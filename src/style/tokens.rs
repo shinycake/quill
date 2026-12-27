@@ -528,13 +528,6 @@ impl Shape {
         self.around(self.composer_height, base, COMPOSER_CONTENT)
     }
 
-    /// Whether topic rows hold their height in a list longer than its pane.
-    /// The built-in ones are squeezed there down to their content; a height
-    /// from a file is what is drawn.
-    pub fn topic_row_holds(&self) -> bool {
-        self.topic_row_height != self.base().topic_row_height
-    }
-
     /// The least height of the message field: a field shorter than the
     /// buttons beside it is centred on them.
     pub fn composer_field_min_height(&self) -> Option<f32> {
