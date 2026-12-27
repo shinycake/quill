@@ -248,9 +248,10 @@ pub(super) fn kit_avatar_element(
             .name(name)
             .with_size(size)
             // Decoded at the drawn size, not the file's (`image_budget`).
-            .src(super::image_budget::sized_image(
-                super::image_budget::SizedSource::Path(std::sync::Arc::from(path)),
+            .src(super::image_budget::profile_picture(
+                path,
                 size,
+                super::image_budget::PictureEdge::Avatar,
             ))
             .into_any_element();
     }

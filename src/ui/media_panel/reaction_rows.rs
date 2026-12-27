@@ -98,7 +98,7 @@ impl QuillApp {
                     label: tr(keys::Q_MISC_RECENTLY_USED).into(),
                     set_id: None,
                 });
-                push_grid(&mut rows, recent_cells, EMOJI_COLS, false);
+                push_grid(&mut rows, recent_cells, self.emoji_cells(), false);
             }
             let mut rest = Vec::new();
             for choice in options.top.iter().chain(&options.popular) {
@@ -117,7 +117,7 @@ impl QuillApp {
                     label: tr(keys::Q_MISC_REACTIONS).into(),
                     set_id: None,
                 });
-                push_grid(&mut rows, rest_cells, EMOJI_COLS, false);
+                push_grid(&mut rows, rest_cells, self.emoji_cells(), false);
             }
         } else {
             let cells: Vec<PanelCell> = options.all().iter().filter_map(to_cell).collect();
@@ -127,11 +127,17 @@ impl QuillApp {
                     icon: SectionIcon::Glyph(gpui_kit::assets::IconName::Heart),
                     first_row: rows.len(),
                 });
-                push_grid(&mut rows, cells, EMOJI_COLS, false);
+                push_grid(&mut rows, cells, self.emoji_cells(), false);
             }
         }
         if options.allow_custom_emoji {
-            push_custom_packs(&mut rows, &mut sections, session, matches.as_ref());
+            push_custom_packs(
+                self.emoji_cells(),
+                &mut rows,
+                &mut sections,
+                session,
+                matches.as_ref(),
+            );
         }
         (rows, sections)
     }
@@ -167,9 +173,15 @@ impl QuillApp {
                 label: tr(keys::Q_MISC_REACTIONS).into(),
                 set_id: None,
             });
-            push_grid(&mut rows, cells, EMOJI_COLS, false);
+            push_grid(&mut rows, cells, self.emoji_cells(), false);
         }
-        push_custom_packs(&mut rows, &mut sections, session, matches.as_ref());
+        push_custom_packs(
+            self.emoji_cells(),
+            &mut rows,
+            &mut sections,
+            session,
+            matches.as_ref(),
+        );
         (rows, sections)
     }
 

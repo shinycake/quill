@@ -96,19 +96,16 @@ pub(in crate::ui) fn beside_line(sizes: BarButton) -> f32 {
 }
 
 /// Something in the message field's row that is not one of its square
-/// buttons (the bot's menu, a sender's picture): level with buttons higher
-/// than the field.
+/// buttons (the bot's menu, a sender's picture): level with those buttons,
+/// whatever its own height.
 pub(in crate::ui) fn beside_field(this: AnyElement, shape: &Shape) -> AnyElement {
     let button = shape.composer_button();
-    if button.press <= FIELD {
-        return this;
-    }
     div()
         .flex()
         .flex_none()
         .items_center()
-        .h(px(button.press))
-        .px(px((button.width - FIELD) / 2.))
+        .h(px(button.press.max(FIELD)))
+        .px(px(((button.width - FIELD) / 2.).max(0.)))
         .child(this)
         .into_any_element()
 }
