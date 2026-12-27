@@ -70,7 +70,11 @@ fn shown(forum: &mut Forum, id: i32) -> bool {
 #[gpui_kit::test]
 fn the_next_page_is_asked_for_only_as_the_list_nears_its_end(cx: &mut TestAppContext) {
     let mut forum = forum_of_80(cx);
-    assert_eq!(asks(&mut forum).len(), 1, "the top of a long list asks no more");
+    assert_eq!(
+        asks(&mut forum).len(),
+        1,
+        "the top of a long list asks no more"
+    );
     wheel(&mut forum, -100_000.);
     assert_eq!(asks(&mut forum).len(), 2);
     assert_eq!(asks(&mut forum)[1]["offset_forum_topic_id"], 139);
@@ -153,8 +157,10 @@ fn another_group_starts_at_the_top(cx: &mut TestAppContext) {
     wheel(&mut forum, -600.);
     assert!(offset(&mut forum) < 0.);
     let other = ChatId(-1_000_099);
-    forum.take(json!({"@type": "updateNewChat", "chat": {"id": other.0, "title": "Other",
-        "type": {"@type": "chatTypeBasicGroup", "basic_group_id": 99}, "unread_count": 0}}));
+    forum.take(
+        json!({"@type": "updateNewChat", "chat": {"id": other.0, "title": "Other",
+        "type": {"@type": "chatTypeBasicGroup", "basic_group_id": 99}, "unread_count": 0}}),
+    );
     forum.update(|app, window, cx| app.select_listed_chat(other, window, cx));
     forum.serve();
     forum.open_forum();
@@ -197,8 +203,10 @@ fn saved_messages_by_chat_rows_keep_their_height(cx: &mut TestAppContext) {
         session.my_user_id = Some(me.0);
         session.set_chat_view_as_topics(me.0, true);
     });
-    forum.take(json!({"@type": "updateNewChat", "chat": {"id": me.0, "title": "Saved",
-        "type": {"@type": "chatTypePrivate", "user_id": me.0}, "unread_count": 0}}));
+    forum.take(
+        json!({"@type": "updateNewChat", "chat": {"id": me.0, "title": "Saved",
+        "type": {"@type": "chatTypePrivate", "user_id": me.0}, "unread_count": 0}}),
+    );
     for id in 1..=40 {
         forum.take(json!({"@type": "updateSavedMessagesTopic", "topic": {
             "@type": "savedMessagesTopic", "id": id,

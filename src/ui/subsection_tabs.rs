@@ -157,7 +157,8 @@ impl QuillApp {
             row = row.child(self.horizontal_tab(&tabs, tab, cx));
         }
         if tabs.direct.is_none() {
-            row = row.children(self.forum_topics_tail(tabs.chat_id, gpui_kit::Axis::Horizontal, cx));
+            row =
+                row.children(self.forum_topics_tail(tabs.chat_id, gpui_kit::Axis::Horizontal, cx));
         }
         let row = self.direct_tabs_paging(&tabs, row, false, cx);
         Some(
@@ -218,7 +219,8 @@ impl QuillApp {
             list = list.child(self.vertical_tab(&tabs, tab, cx));
         }
         if tabs.direct.is_none() {
-            list = list.children(self.forum_topics_tail(tabs.chat_id, gpui_kit::Axis::Vertical, cx));
+            list =
+                list.children(self.forum_topics_tail(tabs.chat_id, gpui_kit::Axis::Vertical, cx));
         }
         // The open topic is brought into view once per change, as on the
         // strip.

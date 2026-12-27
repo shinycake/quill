@@ -1,17 +1,9 @@
 //! TDLib updates and answers for forum topics, comment threads and Saved Messages.
 mod parse;
 
-use crate::ids::{ChatId, MessageId};
+use crate::ids::ChatId;
 use crate::telegram::envelope::*;
 pub(crate) use parse::parse_threads_payload;
-
-/// Where the next `getForumTopics` page starts (`forumTopics.next_offset_*`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TopicCursor {
-    pub date: i32,
-    pub message_id: MessageId,
-    pub topic_id: i32,
-}
 
 /// Payloads for forum topics, comment threads and Saved Messages; wrapped as
 /// [`EnvelopePayload::Threads`].

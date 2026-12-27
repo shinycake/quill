@@ -452,15 +452,7 @@ impl Session {
                 | RequestPurpose::ToggleGeneralForumTopicHidden,
             ) => {
                 if let Some(chat_id) = pending.and_then(|p| p.chat_id) {
-                    if let Some(RequestPurpose::Threads(ThreadsPurpose::DeleteForumTopic {
-                        forum_topic_id,
-                    })) = pending.map(|p| p.purpose)
-                    {
-                        self.threads
-                            .forum_topics
-                            .forget_topic(chat_id.0, forum_topic_id);
-                    }
-                    self.threads.forum_topics.outdate(chat_id.0);
+                    self.forum_topics_changed(chat_id, pending.map(|p| p.purpose));
                 }
             }
             // Slice G2: welcome-message mutations confirmed —

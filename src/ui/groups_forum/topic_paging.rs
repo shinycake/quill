@@ -22,7 +22,7 @@ impl QuillApp {
         let more = self.session()?.threads.forum_topics.more(chat_id.0);
         let tail = match more {
             MoreTopics::End => return None,
-            MoreTopics::Ready { .. } => near_end_mark(chat_id, axis, cx),
+            MoreTopics::Ready { .. } => self.near_end_mark(chat_id, axis, cx),
             MoreTopics::Loading { .. } if axis == Axis::Horizontal => div()
                 .flex()
                 .flex_none()
@@ -43,11 +43,9 @@ impl QuillApp {
                         .label(tr(keys::Q_MEDIA_RETRY))
                         .ghost()
                         .small()
-                        .on_click(
-                            cx.listener(move |this, _, _, cx| {
-                                this.load_more_forum_topics(chat_id, cx)
-                            }),
-                        ),
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.load_more_forum_topics(chat_id, cx)
+                        })),
                 )
                 .into_any_element(),
         };
@@ -63,32 +61,38 @@ impl QuillApp {
             }
         }
     }
-}
 
-/// An empty mark after the last row. Once it is laid out within
-/// [`NEAR_END_PX`] of what the list's clip shows, the next page is asked
-/// for: after a scroll, and also when a page leaves the list short of its
-/// view. A failed page is not asked again from here.
-fn near_end_mark(chat_id: ChatId, axis: Axis, cx: &mut Context<QuillApp>) -> AnyElement {
-    let app = cx.entity().downgrade();
-    canvas(
-        move |bounds, window, cx| {
-            let shown = window.content_mask().bounds;
-            let near = match axis {
-                Axis::Vertical => bounds.top() <= shown.bottom() + px(NEAR_END_PX),
-                Axis::Horizontal => bounds.left() <= shown.right() + px(NEAR_END_PX),
-            };
-            if near {
-                // window-scope: the request names its own forum
-                cx.defer(move |cx| {
-                    let _ = app.update(cx, |this, cx| this.load_more_forum_topics(chat_id, cx));
-                });
-            }
-        },
-        |_, _, _, _| {},
-    )
-    .flex_none()
-    .w(px(1.))
-    .h(px(1.))
-    .into_any_element()
+    /// An empty mark after the last row. Once it is laid out within
+    /// [`NEAR_END_PX`] of what the list's clip shows, the next page is asked
+    /// for: after a scroll, and also when a page leaves the list short of its
+    /// view. A failed page is not asked again from here.
+    fn near_end_mark(&self, chat_id: ChatId, axis: Axis, cx: &mut Context<Self>) -> AnyElement {
+        let app = cx.entity().downgrade();
+        let screen = self.screen_epoch();
+        canvas(
+            move |bounds, window, cx| {
+                let shown = window.content_mask().bounds;
+                let near = match axis {
+                    Axis::Vertical => bounds.top() <= shown.bottom() + px(NEAR_END_PX),
+                    Axis::Horizontal => bounds.left() <= shown.right() + px(NEAR_END_PX),
+                };
+                if near {
+                    // window-scope: the request names its own forum
+                    // screen-scope: in_screen_scope below, for this screen
+                    cx.defer(move |cx| {
+                        let _ = app.update(cx, |this, cx| {
+                            this.in_screen_scope(screen, cx, |this, cx| {
+                                this.load_more_forum_topics(chat_id, cx)
+                            })
+                        });
+                    });
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .flex_none()
+        .w(px(1.))
+        .h(px(1.))
+        .into_any_element()
+    }
 }

@@ -712,25 +712,25 @@ impl QuillApp {
             .w_full()
             .gap_1()
             .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(super::subsection_tabs::topic_icon(topic, 22., cx))
-                .child(
-                    div()
-                        .flex_1()
-                        .text_sm()
-                        .font_medium()
-                        .child(topic.name.clone()),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(badges.trim_start_matches(" · ").to_string()),
-                ),
-        );
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(super::subsection_tabs::topic_icon(topic, 22., cx))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_sm()
+                            .font_medium()
+                            .child(topic.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(badges.trim_start_matches(" · ").to_string()),
+                    ),
+            );
         let mut actions = div().flex().flex_wrap().gap_1();
         actions = actions.child(
             Button::new(format!("g2-topic-rename-{topic_id}"))
@@ -939,8 +939,8 @@ crate::ui::shell::register_dialogs! {
 mod closed_sends;
 mod forum_topic_row;
 mod forum_topics_pane;
-mod topic_paging;
 mod topic_notify;
+mod topic_paging;
 pub(super) use closed_sends::ClosedTopicSend;
 
 #[cfg(test)]
@@ -978,9 +978,9 @@ mod forum_editor_tests {
 mod tests;
 
 #[cfg(test)]
+#[path = "forum_scroll_tests.rs"]
+mod forum_scroll_tests;
+#[cfg(test)]
 #[cfg(feature = "demo-capture")]
 #[path = "forum_topics_pane_tests.rs"]
 mod forum_topics_pane_tests;
-#[cfg(test)]
-#[path = "forum_scroll_tests.rs"]
-mod forum_scroll_tests;

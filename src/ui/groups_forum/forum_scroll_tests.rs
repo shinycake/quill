@@ -153,8 +153,14 @@ fn the_topic_tabs_scroll_to_their_last_tab(cx: &mut TestAppContext) {
         let mut last = scroll.bounds_for_item(60).expect("the last tab");
         last.origin = last.origin + scroll.offset();
         let area = scroll.bounds();
-        assert!(last.right() <= area.right() + px(1.), "strip: {last:?} in {area:?}");
-        assert!(last.bottom() <= area.bottom() + px(1.), "column: {last:?} in {area:?}");
+        assert!(
+            last.right() <= area.right() + px(1.),
+            "strip: {last:?} in {area:?}"
+        );
+        assert!(
+            last.bottom() <= area.bottom() + px(1.),
+            "column: {last:?} in {area:?}"
+        );
         let moved = if vertical {
             scroll.offset().y
         } else {
@@ -186,7 +192,10 @@ fn the_manage_topics_box_scrolls_to_its_last_topic(cx: &mut TestAppContext) {
     let area = bounds(&mut vcx, "forum-manage-list");
     wheel(&mut vcx, area, -100_000.);
     let last = bounds(&mut vcx, "forum-manage-row-1059");
-    assert!(last.bottom() <= area.bottom() + px(1.), "{last:?} in {area:?}");
+    assert!(
+        last.bottom() <= area.bottom() + px(1.),
+        "{last:?} in {area:?}"
+    );
 }
 
 /// Peeking at the chat list on a narrow window draws the topics in the

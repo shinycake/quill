@@ -39,12 +39,16 @@ impl Rig {
         };
         rig.ingest(json!({"@type": "updateAuthorizationState",
             "authorization_state": {"@type": "authorizationStateReady"}}));
-        rig.ingest(json!({"@type": "updateNewChat", "chat": {"id": 13, "title": "g",
+        rig.ingest(
+            json!({"@type": "updateNewChat", "chat": {"id": 13, "title": "g",
             "type": {"@type": "chatTypeSupergroup", "supergroup_id": 13, "is_channel": false},
-            "unread_count": 0}}));
-        rig.ingest(json!({"@type": "updateSupergroup", "supergroup": {"@type": "supergroup",
+            "unread_count": 0}}),
+        );
+        rig.ingest(
+            json!({"@type": "updateSupergroup", "supergroup": {"@type": "supergroup",
             "id": 13, "is_forum": true,
-            "status": {"@type": "chatMemberStatusCreator", "is_member": true}}}));
+            "status": {"@type": "chatMemberStatusCreator", "is_member": true}}}),
+        );
         rig
     }
 
