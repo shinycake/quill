@@ -240,7 +240,9 @@ different from before:
 One place answers where the time of a picture stands (`history/picture_row.rs`), for the
 picture's width, its bubble's and the player that decodes a clip. Under the picture, as
 with a signature under a caption, over comments or over buttons, the widths are what they
-always were: only a time on the picture widens it.
+always were: only a time on the picture widens it. That includes one old unevenness: with
+the time under a small picture, a very long time line (edited, pinned, with views, in the
+12-hour clock) makes the bubble slightly wider than the picture.
 
 An album narrower than a very long time keeps the second one.
 

@@ -1,6 +1,12 @@
-//! A picture is as wide as the inside of its bubble wherever its time stands:
-//! on it, or under it with a signature, a comments bar or buttons. On both
+//! A picture is as wide as the inside of its bubble in ordinary posts, with the
+//! time on it or under it: a signature, views, a comments bar, buttons. On both
 //! bases, and the inline player decodes for the same width.
+//!
+//! It does not hold for every post. With the time under the picture, a very
+//! long time line (edited, pinned, with views, in the 12-hour clock) makes the
+//! bubble slightly wider than a small picture, as it always did.
+//!
+//! A widget's time goes under a caption that reads from right to left.
 
 use super::message_tests::{open, send, set};
 use super::tests::{Named, follow, frames};
@@ -8,6 +14,7 @@ use super::time_and_gradient_tests::{part_of_bubble, speak, to_the_end};
 use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::message_media::{MediaFrameKind, media_frame_for};
+use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext, px};
 use quill::clock_style::ClockStyle;
 use quill::density::Density;
@@ -74,7 +81,7 @@ fn decoded(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: u64) -> f32 
 }
 
 #[gpui_kit::test]
-fn a_picture_fills_its_bubble_wherever_its_time_stands(cx: &mut TestAppContext) {
+fn a_picture_fills_the_bubble_of_an_ordinary_post(cx: &mut TestAppContext) {
     let _prefs = own_appearance_prefs("quill-style-prefs-signed");
     let _clock = ClockStyle::Hour12.pin();
     speak("ru");
@@ -169,4 +176,42 @@ fn a_picture_fills_its_bubble_wherever_its_time_stands(cx: &mut TestAppContext) 
         }
     }
     frames(vcx);
+}
+
+/// The time shares the last line of a widget's caption, but not of one that
+/// reads from right to left: there it has a line of its own.
+#[gpui_kit::test]
+fn a_widget_s_time_goes_under_a_right_to_left_caption(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-widget-caption");
+    let _clock = ClockStyle::Hour24.pin();
+    let file = Named::new("widget-caption");
+    let (app, mut vcx) = open(cx, 1400.);
+    let vcx = &mut vcx;
+    let captions = ["Look here", "שלום", "مرحبا"];
+    for (id, caption) in (1400..).zip(captions) {
+        let content = format!(
+            r#"{{"@type":"messageWidget","width":320,"height":100,"html":"<p>hi</p>","public_data":"","chat_data":"","caption":{{"@type":"formattedText","text":"{caption}","entities":[]}}}}"#
+        );
+        send(&app, vcx, id, false, &content);
+    }
+    for base in ["classic", "floating"] {
+        file.write(&format!("base: {base};"));
+        follow(&app, vcx, &file);
+        to_the_end(&app, vcx);
+        let shares_a_line = |vcx: &mut VisualTestContext, id: u64| {
+            vcx.update(|window, _| {
+                let mut row = window.within(("row", id));
+                row.try_find("time-place").is_some()
+            })
+        };
+        assert!(shares_a_line(vcx, 1400), "{base}: left to right");
+        for id in [1401, 1402] {
+            assert!(!shares_a_line(vcx, id), "{base}: {id}");
+            assert!(row_height(vcx, id) > row_height(vcx, 1400), "{base}: {id}");
+        }
+    }
+}
+
+fn row_height(vcx: &mut VisualTestContext, id: u64) -> f32 {
+    f32::from(super::tests::bounds(vcx, ("row", id)).size.height)
 }

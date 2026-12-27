@@ -145,6 +145,7 @@ pub(in crate::ui) fn ends_rtl(message: &HistoryMessage) -> bool {
         MessageContent::Video(video) => &video.caption,
         MessageContent::VoiceNote(note) => &note.caption,
         MessageContent::Audio(audio) => &audio.caption,
+        MessageContent::Widget(widget) => &widget.caption,
         _ => return false,
     };
     quill::text::last_line_is_rtl(text)
