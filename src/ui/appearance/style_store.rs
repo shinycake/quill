@@ -362,7 +362,6 @@ impl QuillApp {
 /// taken in, in the order of their names. The last one that can be used is
 /// chosen, and a refused one leaves its reason. `QUILL_DEMO_START_CLASSIC=1`
 /// then starts with Classic, `QUILL_DEMO_GLASS=on` turns the glass on.
-#[cfg(feature = "demo-capture")]
 pub(in crate::ui) fn demo_styles(app: &mut QuillApp, cx: &mut Context<QuillApp>) {
     let folder = QuillApp::styles_folder();
     let files = std::env::var_os("QUILL_DEMO_STYLES")

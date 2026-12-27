@@ -898,7 +898,6 @@ mod style_setting_tests;
 mod style_store;
 pub(in crate::ui) use send_to_menu_section::SendToMenu;
 pub(in crate::ui) use style_store::StylesUi;
-#[cfg(feature = "demo-capture")]
 pub(in crate::ui) use style_store::demo_styles;
 mod telegram_wallpapers;
 

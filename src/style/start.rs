@@ -51,16 +51,18 @@ impl Asked {
     }
 }
 
-static ASKED: OnceLock<Asked> = OnceLock::new();
-
-/// Note once how this run was started.
-pub fn remember(asked: Asked) {
-    let _ = ASKED.set(asked);
-}
-
-/// How this run was started.
+/// How this run was started. The first call finds out: it comes when the
+/// settings are read, before there is a window.
 pub fn asked() -> Asked {
-    ASKED.get().copied().unwrap_or_default()
+    static ASKED: OnceLock<Asked> = OnceLock::new();
+    *ASKED.get_or_init(|| {
+        let args: Vec<String> = std::env::args_os()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        // Tests do not listen to the keyboard of who runs them.
+        let held = || cfg!(not(any(test, feature = "test-support"))) && shift_held();
+        Asked::from_launch(&args, held)
+    })
 }
 
 /// Whether the launch arguments ask for Classic.
@@ -88,7 +90,7 @@ pub fn take_running_ask() -> bool {
 /// Wayland tells a program about keys only while one of its windows has the
 /// focus, so there the answer is always no; the entry "Start with Classic" in
 /// the app icon's menu passes [`CLASSIC_OPTION`] instead.
-pub fn shift_held() -> bool {
+fn shift_held() -> bool {
     #[cfg(target_os = "macos")]
     {
         #[link(name = "CoreGraphics", kind = "framework")]

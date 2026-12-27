@@ -238,11 +238,6 @@ fn ui_main(args: &[String]) {
 
     let credentials = quill::credentials::load();
     ui::early_connect::begin(credentials.clone());
-    // The way back from a style that makes Settings hard to use.
-    quill::style::start::remember(quill::style::start::Asked::from_launch(
-        args,
-        quill::style::start::shift_held,
-    ));
     let appearance = ui::QuillApp::load_appearance();
     quill::tray::set_tray_enabled(appearance.work_mode.has_tray());
     ui::window_frame::set_native(appearance.native_window_frame);
