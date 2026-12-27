@@ -32,6 +32,11 @@ fn line<E: Styled>(this: E, line: BarLine, theme: &Theme) -> E {
 /// Extra room under the pinned bar at the foot of Floating's header card.
 const PINNED_CARD_FOOT: f32 = 4.;
 
+/// The space above and below what a bar holds.
+pub(in crate::ui) fn bar_padding<E: Styled>(this: E, (above, below): (f32, f32)) -> E {
+    this.pt(px(above)).pb(px(below))
+}
+
 /// The search field in the newsfeed's compact bar, a kit input.
 fn compact_bar_field(controls: ControlSize) -> f32 {
     match controls {
@@ -121,7 +126,7 @@ impl QuillApp {
             Look::Lines => this,
             Look::Cards => this
                 .pl(px(m.header_side_padding))
-                .pb(px(m.pinned_bar_padding() + PINNED_CARD_FOOT)),
+                .pb(px(m.pinned_bar_padding().1 + PINNED_CARD_FOOT)),
         }
     }
 

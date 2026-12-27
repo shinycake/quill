@@ -18,6 +18,8 @@ pub(super) struct RowLayout {
     bubbles: bool,
     adaptive_for_wide: bool,
     layout: quill::layout_style::LayoutStyle,
+    /// A style file's style, by its number.
+    style: Option<u64>,
 }
 
 impl RowLayout {
@@ -28,22 +30,30 @@ impl RowLayout {
             bubbles: prefs.bubbles,
             adaptive_for_wide: prefs.adaptive_for_wide,
             layout: prefs.layout,
+            style: prefs.style.as_ref().map(|style| style.number()),
         }
     }
 }
 
 impl QuillApp {
     /// The style in force.
-    pub(in crate::ui) fn style(&self) -> &'static Arc<Style> {
-        Style::built_in(self.layout_choice())
+    pub(in crate::ui) fn style(&self) -> &Arc<Style> {
+        match &self.appearance.style {
+            Some(style) => style,
+            None => Style::built_in(self.layout_choice()),
+        }
     }
 
     /// Every size the window whose state is in place draws with: the
     /// style's values for its look and the chosen density.
     pub(in crate::ui) fn shape(&self) -> Arc<Shape> {
-        self.style()
-            .shape(Situation::of(self.look(), self.appearance.density))
-            .clone()
+        let at = Situation::of(self.look(), self.appearance.density);
+        match &self.appearance.style {
+            // Whole device pixels of this window: two monitors can differ,
+            // and the interface scale counts.
+            Some(style) => self.slices.window.scaled_shape(style, at),
+            None => self.style().shape(at).clone(),
+        }
     }
 
     /// The kit size of the density's controls (`Shape::controls`).
@@ -74,7 +84,7 @@ impl QuillApp {
     /// window's history measures its rows again around its anchor, and what
     /// was placed in the old sizes (a pinned-row drag, the tab strips'
     /// scroll to the selected tab) starts over.
-    pub(super) fn appearance_layout_changed(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::ui) fn appearance_layout_changed(&mut self, cx: &mut Context<Self>) {
         self.chat_list.pin.end_drag();
         self.keep_chat_list_top();
         self.folders.tabs_revealed.set(None);

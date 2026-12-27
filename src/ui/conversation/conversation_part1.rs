@@ -1,7 +1,7 @@
 //! Methods moved out of `conversation.rs` to keep files under 1000 lines.
 
 use super::*;
-use crate::ui::chrome::bars::BarLine;
+use crate::ui::chrome::bars::{BarLine, bar_padding};
 use crate::ui::chrome::frame::ConversationFrame;
 use quill::lang::{keys, tr};
 
@@ -238,7 +238,7 @@ impl QuillApp {
         div()
             .id("composer-note")
             .px_3()
-            .py(px(self.shape().composer_padding()))
+            .map(|this| bar_padding(this, self.shape().composer_padding()))
             .map(|this| self.bar_frame(this, BarLine::Over, cx))
             .text_sm()
             .text_color(cx.theme().muted_foreground)
@@ -319,7 +319,7 @@ impl QuillApp {
                 )
             })
             .px_3()
-            .py(px(self.shape().composer_padding()))
+            .map(|this| bar_padding(this, self.shape().composer_padding()))
             .map(|this| self.composer_frame(this, cx))
             .flex()
             .flex_col()

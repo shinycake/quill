@@ -209,6 +209,18 @@ impl QuillApp {
         self.sidebar_chats(list, focus_visible, window, cx)
     }
 
+    /// The rows' own space at the sides: they may reach further out than the
+    /// header and search field over them, or less far.
+    fn chat_list_inset(&self, body: Div) -> Div {
+        let m = self.shape();
+        if m.chat_list_side_padding == m.sidebar_side_padding {
+            return body;
+        }
+        // Without a width the column stretches it over the margins.
+        body.w_auto()
+            .mx(px(m.chat_list_side_padding - m.sidebar_side_padding))
+    }
+
     /// The chat rows: the select bar, the empty state, and the main list
     /// and archive section in one virtual list.
     #[inline(never)]
@@ -226,7 +238,8 @@ impl QuillApp {
             .flex_1()
             .min_h_0()
             .w_full()
-            .gap(px(self.shape().sidebar_gap));
+            .gap(px(self.shape().sidebar_gap))
+            .map(|body| self.chat_list_inset(body));
         let folder = self.chat_list.view.folder();
         let filter = self.chat_list.view.filter();
         // Parity slice: folder names + tags flag for chat-row chips.

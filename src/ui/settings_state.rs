@@ -225,6 +225,8 @@ pub(crate) struct PreferencesUi {
     pub(super) appearance_applied: Option<(ThemeMode, u64, bool, u16, String)>,
     /// The wake for scheduled auto-night (`appearance/night_clock.rs`).
     pub(super) night_clock: super::appearance::NightClock,
+    /// The style file being followed (`appearance/style_file.rs`).
+    pub(super) style_file: super::appearance::StyleFileWatch,
     /// App themes: custom theme list, the applied palette, the editor.
     pub(super) app_theme: super::app_theme::AppThemeUi,
     /// The operating system's accent color, once read
@@ -279,6 +281,7 @@ impl PreferencesUi {
             keybinding_focus: cx.focus_handle(),
             appearance_applied: None,
             night_clock: Default::default(),
+            style_file: Default::default(),
             app_theme: Default::default(),
             system_accent: SystemAccent::Unread,
             link_handler_watch: None,

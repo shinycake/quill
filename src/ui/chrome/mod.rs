@@ -64,7 +64,11 @@ impl QuillApp {
     /// The layout in force: the `QUILL_DEMO_LAYOUT` override when set, else
     /// the Appearance choice. The Settings card and the onboarding card
     /// show this one, so a demo run with the override shows it selected.
+    /// A style file brings its own base and wins over both.
     pub(in crate::ui) fn layout_choice(&self) -> LayoutStyle {
+        if let Some(style) = &self.appearance.style {
+            return style.base();
+        }
         quill::layout_style::choice(self.appearance.layout, LayoutStyle::demo_override())
     }
 
@@ -94,8 +98,8 @@ impl QuillApp {
     /// The look of the window whose state is in place.
     pub(in crate::ui) fn look(&self) -> Look {
         look_for(
-            self.appearance.layout,
-            LayoutStyle::demo_override(),
+            self.layout_choice(),
+            None,
             f32::from(self.slices.window.width.get()),
         )
     }
@@ -223,7 +227,7 @@ impl QuillApp {
             Look::Lines => theme.radius,
             Look::Cards => gpui_kit::component::popover_shape::concentric_radius(
                 radius::card_in(&chrome.shape, theme),
-                px(self.shape().sidebar_side_padding)
+                px(self.shape().chat_list_side_padding)
                     + match self.card_glass(cx) {
                         Some(_) => px(0.),
                         None => frames::edge_width(&chrome, theme),
@@ -343,12 +347,28 @@ impl QuillApp {
         self.chat_look(chat, cx).wallpaper
     }
 
+    /// The window went to a display of another scale, or the interface scale
+    /// changed: a style file's lengths are other whole pixels there, so the
+    /// lists are laid out again where they are, after this frame.
+    fn note_window_scale(&self, scale: f32, cx: &mut Context<Self>) {
+        let before = self.slices.window.scale.replace(scale);
+        if before == scale || before == 0. || self.appearance.style.is_none() {
+            return;
+        }
+        let app = cx.weak_entity();
+        // window-scope: the step visits every window itself.
+        cx.defer(move |cx| {
+            let _ = app.update(cx, |app, cx| app.appearance_layout_changed(cx));
+        });
+    }
+
     /// A window's frame begins: store its width and resolve its chrome
     /// once for the frame. When the chrome changed (a resize across 600
     /// px, a wallpaper with another contrast), render the cached slices
     /// again, as their own bounds may not have changed.
     pub(in crate::ui) fn note_window_width(&self, window: &Window, cx: &mut Context<Self>) {
         self.slices.window.width.set(window.viewport_size().width);
+        self.note_window_scale(window.scale_factor(), cx);
         let chrome = resolve(self.shape(), || self.chrome_readings(cx));
         menu_shape::note_drawn_window(window.window_handle().window_id(), &chrome.shape, cx);
         if self.slices.window.chrome.changed_to(chrome) {

@@ -158,11 +158,13 @@ fn classic_and_floating_keep_every_value_they_had() {
         // says what it was before.
         let Shape {
             at: made_for,
+            scale,
             controls,
             title_bar_height,
             sidebar_side_padding,
             sidebar_vertical_padding,
             sidebar_gap,
+            chat_list_side_padding,
             chat_row_height,
             chat_row_extra_line,
             chat_row_tags,
@@ -194,7 +196,7 @@ fn classic_and_floating_keep_every_value_they_had() {
             card_gap,
             card_corner,
         } = Shape::built_in(at);
-        assert_eq!(made_for, at);
+        assert_eq!((made_for, scale), (at, None));
         assert_eq!(controls, was.control);
         assert_eq!(controls.icon_button(), was.icon_button);
         assert_eq!(controls.tab_padding(), was.tab_padding);
@@ -202,6 +204,7 @@ fn classic_and_floating_keep_every_value_they_had() {
         assert_eq!(sidebar_side_padding, was.sidebar_inset);
         assert_eq!(sidebar_vertical_padding, was.sidebar_inset);
         assert_eq!(sidebar_gap, was.sidebar_gap);
+        assert_eq!(chat_list_side_padding, was.sidebar_inset);
         assert_eq!(chat_row_height, was.row_base);
         assert_eq!(chat_row_extra_line, was.row_line);
         assert_eq!(chat_row_tags, was.row_tags);
@@ -235,9 +238,15 @@ fn classic_and_floating_keep_every_value_they_had() {
         // The two bars are named by the height a person sees; what is drawn
         // is still the padding around what they hold.
         let shape = built_in(was.look, was.density);
-        assert_eq!(shape.pinned_bar_padding(), was.pinned_inset_y);
+        assert_eq!(
+            shape.pinned_bar_padding(),
+            (was.pinned_inset_y, was.pinned_inset_y)
+        );
         assert_eq!(shape.pinned_bar_first_guess(), was.pinned_bar);
-        assert_eq!(shape.composer_padding(), was.composer_inset_y);
+        assert_eq!(
+            shape.composer_padding(),
+            (was.composer_inset_y, was.composer_inset_y)
+        );
         assert_eq!(shape.composer_field_min_height(), was.composer_field_min_h);
     }
 }

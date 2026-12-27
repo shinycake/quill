@@ -59,6 +59,7 @@ impl ChatWindowView {
                 if window.is_window_active() {
                     // The battery probe rests while no window is in front.
                     quill::wake::BATTERY.poke();
+                    quill::wake::STYLE_FILE.poke();
                 }
                 glyph_sweep::window_activation(
                     window.window_handle().window_id(),

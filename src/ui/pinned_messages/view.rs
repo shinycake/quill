@@ -4,7 +4,7 @@
 
 use super::super::app::QuillApp;
 use super::super::chrome::WallpaperSeat;
-use super::super::chrome::bars::BarLine;
+use super::super::chrome::bars::{BarLine, bar_padding};
 use super::super::chrome::frame::HistoryInsets;
 use super::super::conversation::day_separator;
 use super::super::conversation::row_build::RowBuild;
@@ -153,7 +153,7 @@ impl QuillApp {
         div()
             .id("pinned-messages-footer")
             .px(px(m.header_side_padding))
-            .py(px(m.composer_padding()))
+            .map(|this| bar_padding(this, m.composer_padding()))
             .map(|this| self.bar_frame(this, BarLine::Over, cx))
             .flex()
             .items_center()

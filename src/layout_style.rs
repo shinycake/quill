@@ -43,6 +43,26 @@ impl LayoutStyle {
         }
     }
 
+    /// The word a file writes for it.
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Classic => "classic",
+            Self::Floating => "floating",
+        }
+    }
+
+    /// Whether a window with this layout ever draws `look`: Floating draws
+    /// lines while it is narrow.
+    pub fn draws(self, look: Look) -> bool {
+        match look {
+            Look::Lines => true,
+            Look::Cards => match self {
+                Self::Classic => false,
+                Self::Floating => true,
+            },
+        }
+    }
+
     /// The look of a window wide enough for it.
     pub const fn widest_look(self) -> Look {
         match self {

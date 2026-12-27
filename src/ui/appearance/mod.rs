@@ -116,7 +116,8 @@ impl QuillApp {
 
     /// Load persisted prefs (defaults when the file is missing/corrupt).
     pub(crate) fn load_appearance() -> AppearancePrefs {
-        let prefs = load_appearance_prefs(&Self::appearance_paths());
+        let mut prefs = load_appearance_prefs(&Self::appearance_paths());
+        prefs.style = style_file::early_style();
         quill::tray::monochrome::set_monochrome(prefs.tray_icon_monochrome);
         prefs
     }
@@ -136,6 +137,7 @@ impl QuillApp {
     /// reverted by the schedule.
     pub(crate) fn apply_appearance(&mut self, cx: &mut Context<Self>) {
         self.sync_night_clock(cx);
+        self.sync_style_file(cx);
         self.apply_title_bar_height(cx);
         let hc = self.appearance.theme == ThemeChoice::HighContrast;
         // The day or night theme (tdesktop keeps one of each and switches
@@ -850,7 +852,9 @@ pub(in crate::ui) use test_prefs::own_appearance_prefs;
 mod new_accent_picker;
 pub(in crate::ui) use new_accent_picker::{AccentSelect, LinkHandlerRecheck};
 mod send_to_menu_section;
+mod style_file;
 pub(in crate::ui) use send_to_menu_section::SendToMenu;
+pub(in crate::ui) use style_file::StyleFileWatch;
 mod telegram_wallpapers;
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 //! Methods moved out of `groups.rs` to keep files under 1000 lines.
 
 use super::*;
-use crate::ui::chrome::bars::BarLine;
+use crate::ui::chrome::bars::{BarLine, bar_padding};
 use crate::ui::status_note::StatusNote;
 use gpui_kit::component::checkbox::Checkbox;
 use quill::clear_history::{DeleteChatTarget, Revoke};
@@ -464,7 +464,7 @@ impl QuillApp {
         let m = self.shape();
         let footer = div()
             .px_3()
-            .py(px(m.composer_padding()))
+            .map(|this| bar_padding(this, m.composer_padding()))
             .map(|this| self.bar_frame(this, BarLine::Over, cx))
             .flex()
             .items_center()

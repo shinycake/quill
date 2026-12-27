@@ -1,7 +1,7 @@
 //! Methods moved out of `message_actions.rs` to keep files under 1000 lines.
 
 use super::*;
-use crate::ui::chrome::bars::BarLine;
+use crate::ui::chrome::bars::{BarLine, bar_padding};
 use crate::ui::status_note::StatusNote;
 use crate::ui::surface_reveal::{self, PinnedShown};
 use quill::ids::AccountChat;
@@ -257,7 +257,7 @@ impl QuillApp {
                 .items_center()
                 .gap_2()
                 .px_3()
-                .py(px(m.pinned_bar_padding()))
+                .map(|this| bar_padding(this, m.pinned_bar_padding()))
                 .bg(bg_canvas())
                 .map(|this| self.bar_frame(this, BarLine::Under, cx))
                 .map(|this| self.pinned_bar_frame(this))

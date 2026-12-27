@@ -243,6 +243,10 @@ pub struct AppearancePrefs {
         deserialize_with = "crate::layout_style::LayoutStyle::deserialize_or_classic"
     )]
     pub layout: crate::layout_style::LayoutStyle,
+    /// The style of the file `QUILL_STYLE_FILE` names, over `layout`. Not
+    /// saved: there is no setting for it yet.
+    #[serde(skip)]
+    pub style: Option<std::sync::Arc<crate::style::Style>>,
     /// Appearance → App icon (`crate::app_icon`): Quill's icon or one of
     /// its variants. Classic for a value this build does not know, so the
     /// rest of the file still loads.
@@ -392,6 +396,7 @@ impl Default for AppearancePrefs {
             interface_scale_pct: INTERFACE_SCALE_DEFAULT,
             density: crate::density::Density::Standard,
             layout: crate::layout_style::LayoutStyle::Classic,
+            style: None,
             app_icon: crate::app_icon::AppIcon::Classic,
             app_icon_custom: String::new(),
             tray_icon: crate::app_icon::AppIcon::Classic,
@@ -642,6 +647,7 @@ mod tests {
             interface_scale_pct: 150,
             density: crate::density::Density::Compact,
             layout: crate::layout_style::LayoutStyle::Floating,
+            style: None,
             app_icon: crate::app_icon::AppIcon::Sunset,
             app_icon_custom: "custom-0123456789abcdef.png".into(),
             tray_icon: crate::app_icon::AppIcon::Mint,
