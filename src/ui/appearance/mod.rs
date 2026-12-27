@@ -62,6 +62,16 @@ const WALLPAPER_PRESETS: &[(u32, Key)] = &[
     (0x141414, keys::Q_LEFTOVERS_WALLPAPER_NEAR_BLACK),
 ];
 
+/// Where a change of the appearance comes from.
+#[derive(Clone, Copy)]
+enum AppearanceSource {
+    /// A person chose it: it is saved.
+    Setting,
+    /// The style file was read. Nothing is saved: the settings on disk may be
+    /// damaged and the ones in memory the defaults that stand in for them.
+    StyleFile,
+}
+
 impl QuillApp {
     /// Closing the window keeps Quill running in the tray.
     pub(crate) fn run_in_background(&self) -> bool {
@@ -297,6 +307,17 @@ impl QuillApp {
         cx: &mut Context<Self>,
         f: impl FnOnce(&mut AppearancePrefs),
     ) {
+        self.change_appearance(AppearanceSource::Setting, cx, f);
+    }
+
+    /// The step behind [`Self::set_appearance`], for changes that are no
+    /// setting too.
+    fn change_appearance(
+        &mut self,
+        source: AppearanceSource,
+        cx: &mut Context<Self>,
+        f: impl FnOnce(&mut AppearancePrefs),
+    ) {
         let rows = density::RowLayout::of(&self.appearance);
         let icons = (
             self.appearance.app_icon,
@@ -324,7 +345,12 @@ impl QuillApp {
             self.close_hidden_menu_bar(cx);
         }
         self.appearance.font_size_px = clamp_font_size(self.appearance.font_size_px);
-        save_appearance_prefs(&Self::appearance_paths(), &self.appearance);
+        match source {
+            AppearanceSource::Setting => {
+                save_appearance_prefs(&Self::appearance_paths(), &self.appearance);
+            }
+            AppearanceSource::StyleFile => {}
+        }
         self.apply_appearance(cx);
         if density::RowLayout::of(&self.appearance) != rows {
             self.appearance_layout_changed(cx);

@@ -117,7 +117,7 @@ fn declared(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> f32 {
 
 #[gpui_kit::test]
 fn a_file_sets_what_the_window_draws(cx: &mut TestAppContext) {
-    let _prefs = own_appearance_prefs("quill-style-draws");
+    let _prefs = own_appearance_prefs("quill-style-prefs-draws");
     let file = Named::new("draws");
     file.write(
         "chat_list.side_padding: 3; sidebar.side_padding: 9; chat_row.height: 70; chat_row.photo: 58;
@@ -172,7 +172,7 @@ fn a_file_sets_what_the_window_draws(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn an_edit_shows_when_the_window_comes_to_the_front(cx: &mut TestAppContext) {
-    let _prefs = own_appearance_prefs("quill-style-edit");
+    let _prefs = own_appearance_prefs("quill-style-prefs-edit");
     let file = Named::new("edit");
     file.write("chat_row.height: 70;");
     let (app, mut vcx) = open(cx, 760.);
@@ -199,7 +199,7 @@ fn an_edit_shows_when_the_window_comes_to_the_front(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_broken_or_missing_file_keeps_the_last_good_style(cx: &mut TestAppContext) {
-    let _prefs = own_appearance_prefs("quill-style-broken");
+    let _prefs = own_appearance_prefs("quill-style-prefs-broken");
     let file = Named::new("broken");
     file.write("chat_row.height: 70;");
     let (app, mut vcx) = open(cx, 760.);
@@ -228,7 +228,7 @@ fn a_broken_or_missing_file_keeps_the_last_good_style(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn the_app_starts_whatever_the_file_is(cx: &mut TestAppContext) {
-    let _prefs = own_appearance_prefs("quill-style-start");
+    let _prefs = own_appearance_prefs("quill-style-prefs-start");
     let file = Named::new("start");
     let (app, mut vcx) = open(cx, 760.);
     let vcx = &mut vcx;
@@ -264,7 +264,7 @@ fn the_app_starts_whatever_the_file_is(cx: &mut TestAppContext) {
 /// the device, at a scale where the file's own number is not.
 #[gpui_kit::test]
 fn a_row_is_a_whole_number_of_device_pixels_everywhere(cx: &mut TestAppContext) {
-    let _prefs = own_appearance_prefs("quill-style-pixels");
+    let _prefs = own_appearance_prefs("quill-style-prefs-pixels");
     let file = Named::new("pixels");
     file.write("chat_row.height: 62.3; sidebar.side_padding: 5.1;");
     let (app, mut vcx) = open(cx, 760.);
@@ -291,7 +291,7 @@ fn a_row_is_a_whole_number_of_device_pixels_everywhere(cx: &mut TestAppContext) 
 
 #[gpui_kit::test]
 fn a_new_style_keeps_the_place_in_the_list_and_the_history(cx: &mut TestAppContext) {
-    let _prefs = own_appearance_prefs("quill-style-place");
+    let _prefs = own_appearance_prefs("quill-style-prefs-place");
     let file = Named::new("place");
     file.write("");
     let (app, mut vcx) = open(cx, 420.);
@@ -343,6 +343,95 @@ fn a_new_style_keeps_the_place_in_the_list_and_the_history(cx: &mut TestAppConte
     assert_eq!(row_height_of(vcx, chat.0), 90.);
     assert!((list_top(vcx) - list).abs() < 0.01, "{}", list_top(vcx));
     assert_eq!(history_top(vcx), history);
+}
+
+/// Another scale stands in for a window that went to another monitor: the
+/// rows are other whole pixels there, and the list and the history stay
+/// where they were read.
+#[gpui_kit::test]
+fn another_scale_keeps_the_place_in_the_list_and_the_history(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-scale");
+    let file = Named::new("scale");
+    // 88.5 at 2 and 88.8 at 1.25: a little more in every row above.
+    file.write("chat_row.height: 88.7; message.gap: 5.3;");
+    let (app, mut vcx) = open(cx, 420.);
+    let vcx = &mut vcx;
+    app.update(vcx, |app, cx| {
+        if let Some(session) = app.demo_session.as_mut() {
+            crate::ui::demo::add_stress_chats(session, 400);
+        }
+        app.notify_sidebar(cx);
+    });
+    follow(&app, vcx, &file);
+    // A tenth into the row a long way down.
+    let (row, offset) = app.read_with(vcx, |app, _| {
+        let items = &app.chat_list.items;
+        let above: f32 = items.iter().take(350).map(|i| f32::from(i.height())).sum();
+        let item = items.get(350).expect("many items");
+        (item.list_row(), above + f32::from(item.height()) / 10.)
+    });
+    let Some(ListRow::Chat(chat)) = row else {
+        panic!("the item is a chat: {row:?}");
+    };
+    app.update(vcx, |app, cx| {
+        app.chat_list
+            .scroll
+            .set_offset(gpui_kit::point(px(0.), px(-offset)));
+        app.history
+            .scroller
+            .update(cx, |state, cx| state.scroll_by(px(-40.), cx));
+    });
+    frames(vcx);
+    let list_top = |vcx: &mut VisualTestContext| {
+        let list = app.read_with(vcx, |app, _| app.chat_list.scroll.bounds());
+        let row = bounds(vcx, chat_row(chat.0));
+        (list.top() - row.top()) / row.size.height
+    };
+    let history_top = |vcx: &mut VisualTestContext| {
+        app.read_with(vcx, |app, cx| {
+            app.history.scroller.read(cx).logical_scroll_top().item_ix
+        })
+    };
+    let (list, history) = (list_top(vcx), history_top(vcx));
+    assert!((list - 0.1).abs() < 0.02, "{list}");
+    let before = declared(&app, vcx);
+    for scale in [1.25, 1.5, 2.] {
+        vcx.simulate_scale_factor_change(scale);
+        frames(vcx);
+        let height = declared(&app, vcx);
+        assert!((height * scale - (height * scale).round()).abs() < 1e-3);
+        let now = list_top(vcx);
+        assert!((now - list).abs() < 0.02, "at {scale}: {now} vs {list}");
+        assert_eq!(history_top(vcx), history, "at {scale}");
+        if scale == 1.25 {
+            assert!(height != before, "the rows are of another height");
+        }
+    }
+}
+
+/// A style from a file is no setting: applying one leaves the settings file
+/// alone, a damaged one too, which a save would replace with defaults.
+#[gpui_kit::test]
+fn a_style_from_a_file_saves_no_settings(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-unsaved");
+    let settings = QuillApp::appearance_paths()
+        .root
+        .join("appearance_prefs.json");
+    std::fs::create_dir_all(settings.parent().expect("a folder")).expect("dir");
+    let damaged = "{ \"density\": \"compact\", ";
+    std::fs::write(&settings, damaged).expect("write");
+    let file = Named::new("unsaved");
+    file.write("chat_row.height: 70;");
+    let (app, mut vcx) = open(cx, 760.);
+    let vcx = &mut vcx;
+    follow(&app, vcx, &file);
+    assert_eq!(row_height(vcx), 70.);
+    file.write("chat_row.height: 50;");
+    come_back(vcx);
+    assert_eq!(row_height(vcx), 50.);
+    quill::settings::flush_deferred_writes();
+    let now = std::fs::read_to_string(&settings).expect("still there");
+    assert_eq!(now, damaged);
 }
 
 fn row_height_of(vcx: &mut VisualTestContext, chat: i64) -> f32 {

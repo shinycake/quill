@@ -349,10 +349,17 @@ impl QuillApp {
 
     /// The window went to a display of another scale, or the interface scale
     /// changed: a style file's lengths are other whole pixels there, so the
-    /// lists are laid out again where they are, after this frame.
-    fn note_window_scale(&self, scale: f32, cx: &mut Context<Self>) {
-        let before = self.slices.window.scale.replace(scale);
-        if before == scale || before == 0. || self.appearance.style.is_none() {
+    /// lists are laid out again where they are.
+    fn note_window_scale(&mut self, scale: f32, cx: &mut Context<Self>) {
+        let before = self.slices.window.scale.get();
+        let moved = before != scale && before != 0. && self.appearance.style.is_some();
+        // The chat list is the main window's. Its place is noted before the
+        // scale is: this frame may build the rows in their new heights.
+        if moved && self.windows.scope.is_none() {
+            self.keep_chat_list_top();
+        }
+        self.slices.window.scale.set(scale);
+        if !moved {
             return;
         }
         let app = cx.weak_entity();
@@ -367,7 +374,7 @@ impl QuillApp {
     /// once for the frame. When the chrome changed (a resize across 600
     /// px, a wallpaper with another contrast), render the cached slices
     /// again, as their own bounds may not have changed.
-    pub(in crate::ui) fn note_window_width(&self, window: &Window, cx: &mut Context<Self>) {
+    pub(in crate::ui) fn note_window_width(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.slices.window.width.set(window.viewport_size().width);
         self.note_window_scale(window.scale_factor(), cx);
         let chrome = resolve(self.shape(), || self.chrome_readings(cx));

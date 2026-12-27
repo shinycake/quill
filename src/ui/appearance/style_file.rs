@@ -125,7 +125,9 @@ impl QuillApp {
             return;
         };
         if self.appearance.style.as_ref() != Some(&style) {
-            self.set_appearance(cx, |appearance| appearance.style = Some(style));
+            self.change_appearance(AppearanceSource::StyleFile, cx, |appearance| {
+                appearance.style = Some(style);
+            });
         }
     }
 }
