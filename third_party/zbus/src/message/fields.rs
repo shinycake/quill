@@ -1,11 +1,11 @@
 use serde::{
     Deserialize, Deserializer, Serialize, Serializer,
-    de::{DeserializeSeed, Error, IgnoredAny, MapAccess, SeqAccess, Visitor},
+    de::{Error, SeqAccess, Visitor},
     ser::{SerializeSeq, SerializeStruct},
 };
 use std::{borrow::Cow, num::NonZeroU32};
 use zbus_names::{BusName, ErrorName, InterfaceName, MemberName, UniqueName};
-use zvariant::{ObjectPath, Signature, Type, Value};
+use zvariant::{ObjectPath, Signature, Type, Value, serialized};
 
 use crate::message::{FieldCode, Header, Message};
 
@@ -30,6 +30,60 @@ impl Fields<'_> {
     /// Create an empty collection of fields.
     pub fn new() -> Self {
         Self::default()
+    }
+}
+
+impl<'f> Fields<'f> {
+    /// QUILL: the fields that [`super::known_fields`] found, each read on its own.
+    pub fn read(known: &'f [serialized::Data<'_, '_>]) -> crate::Result<Self> {
+        let mut fields = Self::new();
+        for field in known {
+            let (code, value) = field.deserialize()?.0;
+            fields.set::<zvariant::Error>(code, value)?;
+        }
+        Ok(fields)
+    }
+
+    /// QUILL: moved out of [`FieldsVisitor`].
+    fn set<E: Error>(&mut self, code: FieldCode, value: Value<'f>) -> Result<(), E> {
+        match code {
+            // Of an unknown field the value is dropped.
+            FieldCode::Unknown => (),
+            FieldCode::Invalid => return Err(E::custom("invalid header field code")),
+            FieldCode::Path => {
+                self.path = Some(ObjectPath::try_from(value).map_err(E::custom)?)
+            }
+            FieldCode::Interface => {
+                self.interface =
+                    Some(InterfaceName::try_from(value).map_err(E::custom)?)
+            }
+            FieldCode::Member => {
+                self.member = Some(MemberName::try_from(value).map_err(E::custom)?)
+            }
+            FieldCode::ErrorName => {
+                self.error_name = Some(ErrorName::try_from(value).map_err(E::custom)?)
+            }
+            FieldCode::ReplySerial => {
+                let value = u32::try_from(value)
+                    .map_err(E::custom)
+                    .and_then(|v| v.try_into().map_err(E::custom))?;
+                self.reply_serial = Some(value)
+            }
+            FieldCode::Destination => {
+                self.destination = Some(BusName::try_from(value).map_err(E::custom)?)
+            }
+            FieldCode::Sender => {
+                self.sender = Some(UniqueName::try_from(value).map_err(E::custom)?)
+            }
+            FieldCode::Signature => {
+                self.signature =
+                    Cow::Owned(Signature::try_from(value).map_err(E::custom)?)
+            }
+            FieldCode::UnixFDs => {
+                self.unix_fds = Some(u32::try_from(value).map_err(E::custom)?)
+            }
+        }
+        Ok(())
     }
 }
 
@@ -118,163 +172,11 @@ impl<'de> Visitor<'de> for FieldsVisitor {
         V: SeqAccess<'de>,
     {
         let mut fields = Fields::new();
-        // QUILL: a field of an unknown code is ignored (`None`).
-        while let Some(field) = visitor.next_element_seed(FieldSeed)? {
-            let Some((code, value)) = field else {
-                continue;
-            };
-            match code {
-                FieldCode::Invalid | FieldCode::Unknown => {
-                    return Err(V::Error::custom("invalid header field code"));
-                }
-                FieldCode::Path => {
-                    fields.path = Some(ObjectPath::try_from(value).map_err(V::Error::custom)?)
-                }
-                FieldCode::Interface => {
-                    fields.interface =
-                        Some(InterfaceName::try_from(value).map_err(V::Error::custom)?)
-                }
-                FieldCode::Member => {
-                    fields.member = Some(MemberName::try_from(value).map_err(V::Error::custom)?)
-                }
-                FieldCode::ErrorName => {
-                    fields.error_name = Some(ErrorName::try_from(value).map_err(V::Error::custom)?)
-                }
-                FieldCode::ReplySerial => {
-                    let value = u32::try_from(value)
-                        .map_err(V::Error::custom)
-                        .and_then(|v| v.try_into().map_err(V::Error::custom))?;
-                    fields.reply_serial = Some(value)
-                }
-                FieldCode::Destination => {
-                    fields.destination = Some(BusName::try_from(value).map_err(V::Error::custom)?)
-                }
-                FieldCode::Sender => {
-                    fields.sender = Some(UniqueName::try_from(value).map_err(V::Error::custom)?)
-                }
-                FieldCode::Signature => {
-                    fields.signature =
-                        Cow::Owned(Signature::try_from(value).map_err(V::Error::custom)?)
-                }
-                FieldCode::UnixFDs => {
-                    fields.unix_fds = Some(u32::try_from(value).map_err(V::Error::custom)?)
-                }
-            }
+        while let Some((code, value)) = visitor.next_element::<(FieldCode, Value<'de>)>()? {
+            fields.set(code, value)?;
         }
 
         Ok(fields)
-    }
-}
-
-/// QUILL: one header field, or `None` for one whose code is unknown.
-struct FieldSeed;
-
-impl<'de> DeserializeSeed<'de> for FieldSeed {
-    type Value = Option<(FieldCode, Value<'de>)>;
-
-    fn deserialize<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        deserializer.deserialize_tuple(2, self)
-    }
-}
-
-impl<'de> Visitor<'de> for FieldSeed {
-    type Value = Option<(FieldCode, Value<'de>)>;
-
-    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("a D-Bus message header field")
-    }
-
-    fn visit_seq<V>(self, mut visitor: V) -> Result<Self::Value, V::Error>
-    where
-        V: SeqAccess<'de>,
-    {
-        let missing = |at| V::Error::invalid_length(at, &"a code and a value");
-        let code = visitor.next_element()?.ok_or_else(|| missing(0))?;
-        if code == FieldCode::Unknown {
-            let value = visitor.next_element_seed(Skip(&Signature::Variant))?;
-            return value.map(|()| None).ok_or_else(|| missing(1));
-        }
-        let value = visitor.next_element()?.ok_or_else(|| missing(1))?;
-        Ok(Some((code, value)))
-    }
-}
-
-/// QUILL: reads a value of this signature and drops it. It is checked as any
-/// value is, except that a file descriptor is not looked up: its index means
-/// nothing to who does not know the field, and a wrong one is no reason to
-/// refuse the message.
-struct Skip<'s>(&'s Signature);
-
-impl<'de> DeserializeSeed<'de> for Skip<'_> {
-    type Value = ();
-
-    fn deserialize<D>(self, deserializer: D) -> Result<(), D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        match self.0 {
-            #[cfg(unix)]
-            Signature::Fd => u32::deserialize(deserializer).map(drop),
-            Signature::Variant
-            | Signature::Array(_)
-            | Signature::Dict { .. }
-            | Signature::Structure(_) => deserializer.deserialize_any(self),
-            // An empty signature: a variant without a value.
-            Signature::Unit => Err(D::Error::custom("a variant holds a value")),
-            _ => IgnoredAny::deserialize(deserializer).map(drop),
-        }
-    }
-}
-
-impl<'de> Visitor<'de> for Skip<'_> {
-    type Value = ();
-
-    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "a value of signature `{}`", self.0)
-    }
-
-    fn visit_seq<V>(self, mut visitor: V) -> Result<(), V::Error>
-    where
-        V: SeqAccess<'de>,
-    {
-        match self.0 {
-            Signature::Variant => {
-                let signature: Option<Signature> = visitor.next_element()?;
-                let value = match &signature {
-                    Some(signature) => visitor.next_element_seed(Skip(signature))?,
-                    None => None,
-                };
-                value.ok_or_else(|| V::Error::invalid_length(0, &self))
-            }
-            Signature::Structure(fields) => fields.iter().try_for_each(|field| {
-                let value = visitor.next_element_seed(Skip(field))?;
-                value.ok_or_else(|| V::Error::invalid_length(0, &self))
-            }),
-            Signature::Array(child) => {
-                while visitor
-                    .next_element_seed(Skip(child.signature()))?
-                    .is_some()
-                {}
-                Ok(())
-            }
-            _ => Err(V::Error::custom("not a container")),
-        }
-    }
-
-    fn visit_map<V>(self, mut visitor: V) -> Result<(), V::Error>
-    where
-        V: MapAccess<'de>,
-    {
-        let Signature::Dict { key, value } = self.0 else {
-            return Err(V::Error::custom("not a dictionary"));
-        };
-        while visitor.next_key_seed(Skip(key.signature()))?.is_some() {
-            visitor.next_value_seed(Skip(value.signature()))?;
-        }
-        Ok(())
     }
 }
 
