@@ -95,12 +95,19 @@ pub(super) enum ScheduleTarget {
     RescheduleSelected,
     /// The share box's destinations (`forwardMessages` scheduling state).
     Share,
+    /// The poll box's poll, sent when the time is confirmed.
+    Poll,
 }
 
 impl ScheduleTarget {
     /// The time goes to the composer's next send.
     pub(super) fn is_composer(self) -> bool {
         matches!(self, Self::Composer | Self::ComposerThenSend { .. })
+    }
+
+    /// The picker is a step inside its box, not the popup over the composer.
+    pub(super) fn in_box(self) -> bool {
+        matches!(self, Self::Share | Self::Poll)
     }
 }
 
@@ -273,7 +280,9 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         // The shortcut and the effects menu end here too.
-        if target.is_composer() && !self.open_chat_takes_scheduled() {
+        if (target.is_composer() || target == ScheduleTarget::Poll)
+            && !self.open_chat_takes_scheduled()
+        {
             return;
         }
         let now = WallClock::of(cx).now();
@@ -284,7 +293,9 @@ impl QuillApp {
                     _ => None,
                 }
             }
-            ScheduleTarget::Share | ScheduleTarget::RescheduleSelected => None,
+            ScheduleTarget::Share | ScheduleTarget::Poll | ScheduleTarget::RescheduleSelected => {
+                None
+            }
             ScheduleTarget::Reschedule(id) => self.session().and_then(|s| {
                 s.scheduled_in(s.open_chat_id()?)
                     .find(|m| m.id == id)
@@ -441,6 +452,15 @@ impl QuillApp {
                     self.edit_scheduled_state(id, scheduling, cx);
                 }
                 self.resume_scheduled_dialog(cx);
+            }
+            ScheduleTarget::Poll => {
+                let options = self
+                    .open_chat_id()
+                    .map(|chat| quill::composer::SendOptions {
+                        scheduling,
+                        ..self.send_options_to(chat)
+                    });
+                self.submit_poll_dialog_with(options, window, cx);
             }
             ScheduleTarget::Share => {
                 self.submit_share(

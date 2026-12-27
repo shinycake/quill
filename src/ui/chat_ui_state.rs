@@ -301,7 +301,7 @@ impl ChatUi {
         if self
             .schedule_picker
             .as_ref()
-            .is_some_and(|picker| picker.target != super::scheduled::ScheduleTarget::Share)
+            .is_some_and(|picker| !picker.target.in_box())
         {
             self.schedule_picker = None;
         }
@@ -311,7 +311,7 @@ impl ChatUi {
     pub(super) fn schedule_popup_shown(&self) -> bool {
         self.schedule_picker
             .as_ref()
-            .is_some_and(|picker| picker.target != super::scheduled::ScheduleTarget::Share)
+            .is_some_and(|picker| !picker.target.in_box())
     }
 
     /// A fresh value for `chat`.
