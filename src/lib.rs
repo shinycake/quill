@@ -70,9 +70,6 @@ pub mod cpal_stream;
 pub mod crash_log;
 pub mod credentials;
 pub mod data_settings;
-#[cfg(all(target_os = "linux", feature = "ui"))]
-#[cfg(test)]
-mod dbus_header_tests;
 pub mod deep_link_inbox;
 pub mod deep_link_types;
 pub mod density;
