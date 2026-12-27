@@ -168,7 +168,7 @@ impl QuillApp {
                 let message = &inputs.message;
                 let chrome = &inputs.chrome;
                 let inline = self
-                    .inline_frame(message, cx)
+                    .inline_frame(message, Some(chrome), cx)
                     .map(|frame| self.with_speed_pill(frame, cx));
                 let animation_playing = self.gif_playing(message.chat_id, message.id);
                 let animation = animation_playing

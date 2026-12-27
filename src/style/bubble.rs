@@ -256,6 +256,27 @@ impl BubbleSizes {
         }
     }
 
+    /// The room a bubble led by a picture keeps for a time under the picture.
+    /// The bases count the usual one there, whatever is drawn: the time has a
+    /// line of its own or the caption's room.
+    pub fn time_room_under_picture(&self, usual: f32, drawn: f32) -> f32 {
+        if self.own_time {
+            self.time_room(usual, drawn)
+        } else {
+            usual
+        }
+    }
+
+    /// What a picture's width leaves beside [`Self::time_room_under_picture`];
+    /// `drawn` is what the time's pill takes. The bases leave less than that.
+    pub fn beside_time_on_picture(&self, drawn: f32) -> f32 {
+        if self.own_time {
+            drawn
+        } else {
+            BESIDE_TIME_ON_PICTURE
+        }
+    }
+
     /// The least width of a picture with the time on it: `room` is its
     /// [`Self::time_room`], and its pill takes `pill` more than the time's
     /// `drawn`. The bases leave less beside the room than a pill takes, which

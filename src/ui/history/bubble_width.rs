@@ -211,21 +211,18 @@ pub(in crate::ui) fn caption_width(
 }
 
 /// How wide a message's time line is drawn, its signature included, and the
-/// room its bubble's text leaves for it on the last line
-/// ([`BubbleSizes::time_room`]); a line with a signature is under the text.
+/// room its bubble leaves for it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::ui) struct TimeWidth {
     pub(in crate::ui) drawn: Pixels,
+    /// On the text's last line ([`BubbleSizes::time_room`]); a line with a
+    /// signature is under the text.
     pub(in crate::ui) room: Pixels,
+    /// In a bubble whose picture has the time under it.
+    pub(in crate::ui) under_picture: Pixels,
 }
 
 impl TimeWidth {
-    /// No time stands there.
-    pub(in crate::ui) const NONE: Self = Self {
-        drawn: px(0.),
-        room: px(0.),
-    };
-
     /// The least width of a picture with this time on it.
     pub(in crate::ui) fn least_picture(self, sizes: &BubbleSizes) -> Pixels {
         px(sizes.least_picture_with_time(
@@ -255,9 +252,11 @@ pub(in crate::ui) fn time_width(
 ) -> TimeWidth {
     let width = |text: &str| super::text_measure::one_line_width(cx, text, px(sizes.time));
     let drawn = meta.drawn_width(outgoing, width);
+    let usual = meta.usual_width(outgoing);
     TimeWidth {
         drawn: px(drawn + meta.signature_width(width)),
-        room: px(sizes.time_room(meta.usual_width(outgoing), drawn)),
+        room: px(sizes.time_room(usual, drawn)),
+        under_picture: px(sizes.time_room_under_picture(usual, drawn)),
     }
 }
 
@@ -284,15 +283,10 @@ pub(in crate::ui) fn caption_ends_bubble(tail: CaptionTail) -> bool {
     !tail.above_media && !tail.rows_after && !tail.footer_own_line && !tail.ends_rtl && tail.dated
 }
 
-/// [`CaptionTail`] for `message` from what it carries itself;
-/// `bottom_bar` says whether a comments / replies bar renders under it.
-pub(in crate::ui) fn caption_tail(
-    message: &HistoryMessage,
-    bottom_bar: bool,
-    now_ms: u64,
-) -> CaptionTail {
+/// Whether the message has an inline keyboard with a button in it.
+pub(in crate::ui) fn has_inline_keyboard(message: &HistoryMessage) -> bool {
     use quill::telegram::envelope::ReplyMarkup;
-    let keyboard = message
+    message
         .ephemeral
         .as_ref()
         .and_then(|ephemeral| ephemeral.reply_markup.as_ref())
@@ -300,7 +294,16 @@ pub(in crate::ui) fn caption_tail(
         .is_some_and(|markup| {
             matches!(markup, ReplyMarkup::InlineKeyboard(keyboard)
                 if keyboard.rows.iter().any(|row| !row.is_empty()))
-        });
+        })
+}
+
+/// [`CaptionTail`] for `message` from what it carries itself;
+/// `bottom_bar` says whether a comments / replies bar renders under it.
+pub(in crate::ui) fn caption_tail(
+    message: &HistoryMessage,
+    bottom_bar: bool,
+    now_ms: u64,
+) -> CaptionTail {
     let views = message
         .interaction_info
         .as_ref()
@@ -309,7 +312,7 @@ pub(in crate::ui) fn caption_tail(
     let (caption, _) = caption_parts(&message.content);
     CaptionTail {
         above_media: crate::ui::message_text::caption_above_media(&message.content),
-        rows_after: keyboard
+        rows_after: has_inline_keyboard(message)
             || bottom_bar
             || !message.reaction_chips().is_empty()
             || message.paid_reaction().is_some()

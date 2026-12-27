@@ -10,7 +10,7 @@ use quill::thread_guard::spawn_guarded;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash as _, Hasher as _};
 use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// Which file the style in use comes from.
@@ -254,14 +254,6 @@ impl QuillApp {
     }
 }
 
-/// The name of a file, to be shown.
-pub(super) fn file_name(path: &Path) -> String {
-    path.file_name()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned()
-}
-
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 #[path = "style_file_tests.rs"]
@@ -286,3 +278,8 @@ mod bar_tests;
 #[cfg(feature = "demo-capture")]
 #[path = "time_and_gradient_tests.rs"]
 mod time_and_gradient_tests;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "signed_picture_tests.rs"]
+mod signed_picture_tests;

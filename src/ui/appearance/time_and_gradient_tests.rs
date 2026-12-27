@@ -17,7 +17,7 @@ const BASES: [&str; 2] = ["classic", "floating"];
 const ID: u64 = 1200;
 
 /// This thread's texts in the language of `code`.
-fn speak(code: &str) {
+pub(super) fn speak(code: &str) {
     quill::lang::isolate_thread();
     let choice = LanguageChoice {
         pack_id: code.into(),
@@ -37,7 +37,7 @@ fn text(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: u64, ours: bool
 const WORDS: &str = "See you there";
 const EDITED: &str = r#","edit_date":1790700100"#;
 
-fn to_the_end(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
+pub(super) fn to_the_end(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     frames(vcx);
     app.update(vcx, |app, cx| {
         app.history
@@ -149,7 +149,7 @@ fn a_small_picture_holds_its_whole_time(cx: &mut TestAppContext) {
 }
 
 /// What a message's bubble has around its picture and the time on it.
-fn part_of_bubble(vcx: &mut VisualTestContext, id: u64) -> Bounds<Pixels> {
+pub(super) fn part_of_bubble(vcx: &mut VisualTestContext, id: u64) -> Bounds<Pixels> {
     vcx.update(|window, _| {
         window
             .within(("row", id))

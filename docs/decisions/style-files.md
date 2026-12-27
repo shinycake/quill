@@ -237,6 +237,11 @@ different from before:
 - A theme's gradient had its small corners on the right, also where the wide layout
   hangs the bubble on the left. (Floating's column is never wide enough for that layout.)
 
+One place answers where the time of a picture stands (`history/picture_row.rs`), for the
+picture's width, its bubble's and the player that decodes a clip. Under the picture, as
+with a signature under a caption, over comments or over buttons, the widths are what they
+always were: only a time on the picture widens it.
+
 An album narrower than a very long time keeps the second one.
 
 **Without bubbles** ("Message bubbles" off) no padding applies, and the time keeps the

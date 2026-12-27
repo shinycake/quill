@@ -334,7 +334,7 @@ pub(super) fn album_history_row(
     chrome.bubbleless = bubbleless;
     chrome.media_width = Some(media_content_width(
         px(box_w as f32),
-        bubble_width::TimeWidth::NONE,
+        px(0.),
         media_max,
         &look.sizes,
     ));
@@ -617,13 +617,14 @@ pub(in crate::ui) mod bubble_width;
 #[cfg(feature = "demo-capture")]
 #[path = "demo_chat_tests.rs"]
 pub(in crate::ui) mod demo_chat;
+pub(in crate::ui) mod picture_row;
 mod reaction_chip_row;
 mod reaction_copies_paint;
 mod reaction_custom_play;
 mod reaction_flight;
 mod row_parts;
-pub(in crate::ui) use row_parts::row_header;
-use row_parts::{row_footer_meta, row_reply_bar};
+use row_parts::row_reply_bar;
+pub(in crate::ui) use row_parts::{row_footer_meta, row_header};
 mod row_hover;
 pub(in crate::ui) use row_hover::{CornerActions, RowHover};
 pub(in crate::ui) mod text_measure;
