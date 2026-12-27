@@ -299,7 +299,17 @@ makes one only of several lines. The field's menu has "Code block" while the but
 hidden, and three backticks work as always. With the button shown the menu is as it was.
 
 **A forward with a height** is one line like a reply. Its two checkboxes and "Change
-recipient" do not fit in that and are in a menu on the bar.
+recipient" do not fit in that and are in a menu on the bar, "Options". Of the pictures it
+shows the first.
+
+**Bars in the message field's place** (a note why nothing can be sent, a channel's
+footer, the pinned messages' footer) have none of the field's buttons, so
+`composer.button.press_area` does not count for them. They are as high as
+`composer.height` where that is not the base's; the base leaves one line of text lower than
+the field, and that stays.
+
+**A given line height** of the header and the pinned bar grows to hold the larger text of
+its bar, as `chat_row.text.line_height` does, before the bars grow to hold their lines.
 
 **`folder_rail.mark: tile`** is a tint of the accent behind the whole entry, with the name
 in the theme's text color, as the accent on its own tint is too faint for text. High
@@ -312,7 +322,8 @@ line under a label needs the label's place, which the kit's tabs now report.
 is the column's alone, where the counter stands on a picture.
 
 **`bottom_bar.action: bar`** makes Join, Start, Unblock, Restart and Add to Chats fill their
-bar. Mute did already.
+bar. Mute did already. A sentence over such a button (only Premium users may write) has
+12 around it, or as much as the card's corner cuts into it.
 
 **Bars that do not follow.** The bars between the header and the history (report or add
 a contact, join requests, a group call, translate, the player) hold several controls

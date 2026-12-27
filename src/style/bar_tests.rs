@@ -161,3 +161,72 @@ fn weights_corners_and_gaps_reach_the_bars() {
         assert_eq!(shape.bottom_bar_action, BottomAction::Bar);
     }
 }
+
+/// A given line height holds the larger text of its bar, and the bar both
+/// lines; the bases' own stay.
+#[test]
+fn a_given_line_holds_its_text_and_the_bar_its_lines() {
+    let least = |size: f32| size * 8. / 7. - 0.01;
+    for base in BASES {
+        for density in [Density::Standard, Density::Compact] {
+            let at = match density {
+                Density::Standard => "",
+                Density::Compact => "@compact",
+            };
+            for given in ["", "16"] {
+                let lines = match given {
+                    "" => String::new(),
+                    line => format!(
+                        "header.text.line_height{at}: {line}; pinned_bar.text.line_height{at}: {line};"
+                    ),
+                };
+                for (header, pinned) in [
+                    ("header.name.text.size", "pinned_bar.label.text.size"),
+                    ("header.status.text.size", "pinned_bar.preview.text.size"),
+                ] {
+                    let shape = shape(
+                        &format!(
+                            "base: {base}; {lines} header.height{at}: 36; pinned_bar.height{at}: 33;
+                            {header}{at}: 18; {pinned}{at}: 18;"
+                        ),
+                        density,
+                    );
+                    let bar = shape.header_sizes();
+                    let Some(line) = bar.line_height else {
+                        // The font's own, in Standard without a given one.
+                        assert_eq!((given, at), ("", ""));
+                        continue;
+                    };
+                    assert!(line >= least(18.), "{base} {at} {header}: {line}");
+                    assert!(bar.height.expect("given") >= 2. * line + 1.);
+                    let line = shape.pinned_sizes().line_height.expect("given");
+                    assert!(line >= least(18.), "{base} {at} {pinned}: {line}");
+                    assert!(shape.pinned_bar_height >= 2. * line + 1.);
+                }
+            }
+        }
+        let own = shape(&format!("base: {base};"), Density::Compact);
+        assert_eq!(own.header_sizes().line_height, Some(18.));
+        assert_eq!(own.pinned_sizes().line_height, Some(16.));
+    }
+}
+
+/// A larger press area leaves the bars in the field's place alone.
+#[test]
+fn a_bar_in_the_field_s_place_reckons_without_the_field_s_buttons() {
+    for base in BASES {
+        let plain = standard(&format!("base: {base};"));
+        assert_eq!(plain.in_field_place_padding(), plain.composer_padding());
+        assert_eq!(plain.in_field_place_height(), None);
+        let press = standard(&format!("base: {base}; composer.button.press_area: 40;"));
+        assert_eq!(
+            press.in_field_place_padding(),
+            plain.in_field_place_padding()
+        );
+        let low = standard(&format!(
+            "base: {base}; composer.height: 46; composer.button.press_area: 40;"
+        ));
+        assert_eq!(low.in_field_place_padding(), (7., 7.));
+        assert_eq!(low.in_field_place_height(), Some(46.));
+    }
+}

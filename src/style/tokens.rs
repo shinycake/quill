@@ -700,7 +700,7 @@ impl Shape {
     /// Above and below `content` in a bar `height` high. The base's own
     /// height splits evenly; one a file gives in whole device pixels stays
     /// that high, with an odd pixel under the content.
-    fn around(&self, height: f32, base: f32, content: f32) -> (f32, f32) {
+    pub(super) fn around(&self, height: f32, base: f32, content: f32) -> (f32, f32) {
         let Some(scale) = self.scale.filter(|_| height != base) else {
             let room = (height - content).max(0.);
             return (room / 2., room / 2.);

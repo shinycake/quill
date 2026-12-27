@@ -532,11 +532,16 @@ fn a_forward_takes_the_bar_s_height(cx: &mut TestAppContext) {
     let file = Named::new("forward");
     let (app, mut vcx) = open_demo(cx, "ready-chats", 760.);
     let vcx = &mut vcx;
+    update(
+        &app,
+        vcx,
+        r#"{"@type":"updateNewMessage","message":{"id":901,"chat_id":11,"is_outgoing":false,"date":1790640000,"content":{"@type":"messagePhoto","photo":{"@type":"photo","has_stickers":false,"minithumbnail":{"@type":"minithumbnail","width":40,"height":30,"data":"/9j/4AAQSkZJRg=="},"sizes":[]},"caption":{"@type":"formattedText","text":"","entities":[]},"show_caption_above_media":false,"has_spoiler":false,"is_secret":false}}}"#,
+    );
     app.update(vcx, |app, cx| {
         let draft = quill::composer::ForwardDraft::from_message(
             ChatId(11),
             quill::ids::TopicId::None,
-            MessageId(101),
+            MessageId(901),
             false,
         )
         .expect("a forward");
@@ -557,6 +562,13 @@ fn a_forward_takes_the_bar_s_height(cx: &mut TestAppContext) {
             assert!(drawn(vcx, button), "{base} {button}");
         }
         assert!(!drawn(vcx, "forward-bar-change"));
+        // The picture stands in the bar, as a reply's does.
+        let bar = bounds(vcx, "forward-bar");
+        let picture = vcx
+            .debug_bounds("forward-line-thumb")
+            .expect("the picture forwarded");
+        assert_eq!(picture.size.height, px(32.));
+        assert!(picture.top() >= bar.top() && picture.bottom() <= bar.bottom());
     }
     vcx.update(|window, cx| window.click("forward-bar-cancel", cx));
     frames(vcx);
@@ -590,4 +602,82 @@ fn a_code_block_needs_no_button(cx: &mut TestAppContext) {
         format!("{:?}", app.composer_formatted(cx).entities)
     });
     assert!(kinds.contains("Pre"), "{kinds}");
+}
+
+/// Bars in the message field's place have none of its buttons: larger press
+/// areas do not make them lower, and they are as high as the field's.
+#[gpui_kit::test]
+fn a_note_in_the_field_s_place_is_as_high_as_the_field(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-note");
+    let file = Named::new("note");
+    let (app, mut vcx) = open_demo(cx, "ready-group-commands", 760.);
+    let vcx = &mut vcx;
+    let chat = app.read_with(vcx, |app, _| app.open_chat_id().expect("a group").0);
+    update(
+        &app,
+        vcx,
+        &format!(
+            r#"{{"@type":"updateChatPermissions","chat_id":{chat},"permissions":{{"@type":"chatPermissions","can_send_basic_messages":false}}}}"#
+        ),
+    );
+    for base in BASES {
+        let line = if base == "classic" { 1. } else { 0. };
+        file.write(&format!("base: {base};"));
+        follow(&app, vcx, &file);
+        let own = bounds(vcx, "composer-note").size.height;
+        file.write(&format!("base: {base}; composer.button.press_area: 40;"));
+        follow(&app, vcx, &file);
+        assert_eq!(bounds(vcx, "composer-note").size.height, own, "{base}");
+        file.write(&example(base));
+        follow(&app, vcx, &file);
+        close(bounds(vcx, "composer-note").size.height, 46. + line);
+    }
+}
+
+/// The sentence over a bar that is its button keeps off the bar's edges and
+/// a card's round corners, on one line and on several.
+#[gpui_kit::test]
+fn a_sentence_over_a_whole_bar_has_its_own_space(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-sentence");
+    let file = Named::new("sentence");
+    let (app, mut vcx) = open_demo(cx, "ready-chats", 760.);
+    let vcx = &mut vcx;
+    app.update(vcx, |app, cx| {
+        let session = app.demo_session.as_mut().expect("a session");
+        session.payments.premium_option = Some(false);
+        session.payments.paid_messages.record_answer(
+            11,
+            quill::paid_messages::CanSend::RestrictsNewChats,
+            1,
+            false,
+        );
+        cx.notify();
+    });
+    for width in [1100., 380.] {
+        vcx.simulate_resize(gpui_kit::size(px(width), px(760.)));
+        if width < 400. {
+            update(
+                &app,
+                vcx,
+                r#"{"@type":"updateChatTitle","chat_id":11,"title":"Somebody with a name so long that the sentence takes three lines"}"#,
+            );
+        }
+        for base in BASES {
+            file.write(&example(base));
+            follow(&app, vcx, &file);
+            let bar = bounds(vcx, "bottom-action-bar");
+            let button = bounds(vcx, "bottom-action");
+            let text = vcx
+                .debug_bounds("bottom-sentence-text")
+                .expect("the sentence");
+            assert!(text.left() - bar.left() >= px(12.), "{base} {width}");
+            assert!(bar.right() - text.right() >= px(12.), "{base} {width}");
+            assert!(text.top() - bar.top() >= px(12.), "{base} {width}");
+            assert!(button.top() - text.bottom() >= px(8.), "{base} {width}");
+            assert!(button.bottom() <= bar.bottom());
+            if width < 400. {
+                assert!(text.size.height > px(40.), "on several lines: {text:?}");
+            }
+        }
+    }
 }

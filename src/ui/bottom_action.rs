@@ -135,10 +135,15 @@ impl QuillApp {
                 .when_some(sentence, |this, line| {
                     this.child(
                         div()
+                            .map(|this| bars::bottom_sentence(this, &shape, cx.theme()))
                             .text_sm()
                             .text_center()
                             .text_color(cx.theme().muted_foreground)
-                            .child(line),
+                            .child(
+                                div()
+                                    .debug_selector(|| "bottom-sentence-text".into())
+                                    .child(line),
+                            ),
                     )
                 })
                 .child(bars::bottom_button(

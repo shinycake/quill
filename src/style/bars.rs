@@ -2,6 +2,7 @@
 //! and what reckons with their height read the same values here.
 
 use super::resolve::Changes;
+use super::rows::LEAST_LINE;
 use super::tokens::natural_line;
 use super::{
     ControlSize, Corner, MarkWidth, RailMark, RowText, SendShape, Shape, Shown, TabMarkShape,
@@ -236,6 +237,19 @@ impl Shape {
         self.composer_button_press.max(FIELD)
     }
 
+    /// Above and below what a bar in the message field's place holds, a line
+    /// of text or a button of 32: such a bar has none of the field's buttons.
+    pub fn in_field_place_padding(&self) -> (f32, f32) {
+        self.around(self.composer_height, self.base().composer_height, FIELD)
+    }
+
+    /// The least height of such a bar, without a line over it, where the
+    /// message field has another height than the base's. A line of text is
+    /// lower than a button, and the base leaves its bar that much lower.
+    pub fn in_field_place_height(&self) -> Option<f32> {
+        (self.composer_height != self.base().composer_height).then_some(self.composer_height)
+    }
+
     /// The least height of the bar above a chat with one title and one status.
     fn header_content(&self) -> f32 {
         let text = self.header_line_height.map_or_else(
@@ -262,6 +276,27 @@ impl Shape {
             ),
         ] {
             changes.grow(name, width, press, &[from], BUTTON);
+        }
+        // Text is never cut: a given line holds the larger of its two texts,
+        // before the bars are made to hold the lines.
+        for (name, line, texts, from) in [
+            (
+                "header.text.line_height",
+                &mut self.header_line_height,
+                self.header_name_size.max(self.header_status_size),
+                ["header.name.text.size", "header.status.text.size"],
+            ),
+            (
+                "pinned_bar.text.line_height",
+                &mut self.pinned_bar_line_height,
+                self.pinned_bar_label_size.max(self.pinned_bar_preview_size),
+                ["pinned_bar.label.text.size", "pinned_bar.preview.text.size"],
+            ),
+        ] {
+            if let Some(line) = line {
+                let least = texts * LEAST_LINE;
+                changes.grow(name, line, least, &from, "a line holds its text");
+            }
         }
         let header = self.header_content();
         if let Some(height) = &mut self.header_height {

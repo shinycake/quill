@@ -39,6 +39,24 @@ pub(in crate::ui) fn bar_padding<E: Styled>(this: E, (above, below): (f32, f32))
     this.pt(px(above)).pb(px(below))
 }
 
+/// The height of a bar in the message field's place: as the field's with one
+/// line where the style gives that, and more for more lines of text.
+pub(in crate::ui) fn in_field_place<E: Styled>(this: E, shape: &Shape) -> E {
+    let this = bar_padding(this, shape.in_field_place_padding());
+    match shape.in_field_place_height() {
+        Some(height) => this.min_h(px(height + line_over(shape))),
+        None => this,
+    }
+}
+
+/// The line over a bar at the foot of the chat, which Floating has not.
+fn line_over(shape: &Shape) -> f32 {
+    match shape.at.look {
+        Look::Lines => 1.,
+        Look::Cards => 0.,
+    }
+}
+
 /// The height of a bar above the chat: the style's, or its text and buttons
 /// with the header's space around them.
 pub(in crate::ui) fn header_height<E: Styled>(this: E, sizes: &HeaderSizes) -> E {
@@ -159,6 +177,22 @@ pub(in crate::ui) fn bottom_box<E: Styled>(this: E, shape: &Shape) -> E {
     }
 }
 
+/// A sentence over that button. A bar that is its button has no space of its
+/// own, so there the sentence brings it: 12, or as much as a card's corner
+/// cuts into it.
+pub(in crate::ui) fn bottom_sentence<E: Styled>(this: E, shape: &Shape, theme: &Theme) -> E {
+    match shape.bottom_bar_action {
+        BottomAction::Button => this,
+        BottomAction::Bar => {
+            let around = (card_in(shape, theme) * IN_CORNER + px(4.)).max(px(12.));
+            this.w_full().px(around).pt(around)
+        }
+    }
+}
+
+/// How far a round corner cuts into its box, for each pixel of it.
+const IN_CORNER: f32 = 0.293;
+
 /// The button in that bar; as the bar itself it has the bar's whole height,
 /// which is the channel's bar's where the style names none.
 pub(in crate::ui) fn bottom_button(button: Button, shape: &Shape, cx: &App) -> AnyElement {
@@ -167,13 +201,9 @@ pub(in crate::ui) fn bottom_button(button: Button, shape: &Shape, cx: &App) -> A
         BottomAction::Button => button.into_any_element(),
         BottomAction::Bar => {
             let height = shape.bottom_bar_height.unwrap_or(shape.channel_bar_height);
-            let line = match shape.at.look {
-                Look::Lines => 1.,
-                Look::Cards => 0.,
-            };
             div()
                 .w_full()
-                .h(px(height - line))
+                .h(px(height - line_over(shape)))
                 .child(button)
                 .into_any_element()
         }

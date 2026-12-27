@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::ui::chrome::bars::{
-    BarLine, bar_padding, beside_field, field_button, field_row, over_emoji_button,
+    BarLine, bar_padding, beside_field, field_button, field_row, in_field_place, over_emoji_button,
 };
 use crate::ui::chrome::frame::ConversationFrame;
 use quill::lang::{keys, tr};
@@ -238,10 +238,12 @@ impl QuillApp {
         // `TextErrorSendRestriction`; other notes stay left.
         let centered = self.composer_restriction().is_some();
         let delete_closed = self.open_closed_secret_chat_to_delete();
+        let shape = self.shape();
         div()
             .id("composer-note")
+            .test_support()
             .px_3()
-            .map(|this| bar_padding(this, self.shape().composer_padding()))
+            .map(|this| in_field_place(this, &shape))
             .map(|this| self.bar_frame(this, BarLine::Over, cx))
             .text_sm()
             .text_color(cx.theme().muted_foreground)
@@ -261,7 +263,12 @@ impl QuillApp {
                     )
             })
             .when(delete_closed.is_none(), |this| {
-                this.when(centered, |this| this.text_center()).child(note)
+                // Higher than its text, the bar has it in the middle.
+                this.when(shape.in_field_place_height().is_some(), |this| {
+                    this.flex().flex_col().justify_center()
+                })
+                .when(centered, |this| this.text_center())
+                .child(note)
             })
             .into_any_element()
     }

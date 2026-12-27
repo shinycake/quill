@@ -537,7 +537,7 @@ impl QuillApp {
                 .truncate()
                 .child(super::bidi_line::one_line_plain(text))
                 .into_any_element(),
-            None,
+            self.forward_line_thumb(cx),
             Some(options),
             Button::new("forward-bar-cancel")
                 .icon(gpui_kit::assets::IconName::X)
@@ -566,8 +566,8 @@ impl QuillApp {
             .icon(gpui_kit::assets::IconName::EllipsisVertical)
             .ghost()
             .small()
-            .tooltip(tr(keys::Q_OPS_FORWARD))
-            .accessibility_label(tr(keys::Q_OPS_FORWARD))
+            .tooltip(tr(keys::Q_MEDIA_OPTIONS))
+            .accessibility_label(tr(keys::Q_MEDIA_OPTIONS))
             .on_click(|event, window, cx| {
                 if matches!(event, ClickEvent::Keyboard(_)) {
                     window.dispatch_action(
