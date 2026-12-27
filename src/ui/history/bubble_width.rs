@@ -25,9 +25,9 @@
 
 use super::*;
 use quill::bubble_layout::{
-    FILE_MIN_WIDTH, FileContext, HistoryWidth, MAX_MEDIA_SIZE, MSG_MAX_WIDTH, MediaContext,
-    WAVEFORM_BAR, WAVEFORM_MAX, WAVEFORM_MIN, WAVEFORM_SAMPLES, WAVEFORM_SKIP, file_max_width,
-    skip_block_width,
+    CAPTION_CHROME, FILE_MIN_WIDTH, FileContext, HistoryWidth, MAX_MEDIA_SIZE, MSG_MAX_WIDTH,
+    MediaContext, PHOTO_BUBBLE_MIN_WIDTH, WAVEFORM_BAR, WAVEFORM_MAX, WAVEFORM_MIN,
+    WAVEFORM_SAMPLES, WAVEFORM_SKIP, file_max_width, skip_block_width,
 };
 use quill::style::BubbleSizes;
 
@@ -210,20 +210,55 @@ pub(in crate::ui) fn caption_width(
     }
 }
 
-/// The room a bubble's text leaves on its last line for its time
-/// ([`BubbleSizes::time_room`]).
-pub(in crate::ui) fn time_room(
+/// How wide a message's time line is drawn, its signature included, and the
+/// room its bubble's text leaves for it on the last line
+/// ([`BubbleSizes::time_room`]); a line with a signature is under the text.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::ui) struct TimeWidth {
+    pub(in crate::ui) drawn: Pixels,
+    pub(in crate::ui) room: Pixels,
+}
+
+impl TimeWidth {
+    /// No time stands there.
+    pub(in crate::ui) const NONE: Self = Self {
+        drawn: px(0.),
+        room: px(0.),
+    };
+
+    /// The least width of a picture with this time on it.
+    pub(in crate::ui) fn least_picture(self, sizes: &BubbleSizes) -> Pixels {
+        px(sizes.least_picture_with_time(
+            self.room.into(),
+            self.drawn.into(),
+            crate::ui::synthetic::MEDIA_PILL_CHROME,
+        ))
+    }
+
+    /// `caption_width` of a picture that has this time on it: a small picture
+    /// is widened to hold it the way a caption widens it.
+    pub(in crate::ui) fn widening_picture(self, caption_width: i32, sizes: &BubbleSizes) -> i32 {
+        let least = f32::from(self.least_picture(sizes)).ceil() as i32;
+        if least > PHOTO_BUBBLE_MIN_WIDTH {
+            caption_width.max(least - CAPTION_CHROME)
+        } else {
+            caption_width
+        }
+    }
+}
+
+pub(in crate::ui) fn time_width(
     cx: &App,
     meta: &crate::ui::message_text::FooterMeta,
     outgoing: bool,
     sizes: &BubbleSizes,
-) -> Pixels {
-    let measured = || {
-        meta.drawn_width(outgoing, |text| {
-            super::text_measure::one_line_width(cx, text, px(sizes.time))
-        })
-    };
-    px(sizes.time_room(meta.usual_width(outgoing), measured))
+) -> TimeWidth {
+    let width = |text: &str| super::text_measure::one_line_width(cx, text, px(sizes.time));
+    let drawn = meta.drawn_width(outgoing, width);
+    TimeWidth {
+        drawn: px(drawn + meta.signature_width(width)),
+        room: px(sizes.time_room(meta.usual_width(outgoing), drawn)),
+    }
 }
 
 /// What follows a caption in its bubble, for [`caption_ends_bubble`].

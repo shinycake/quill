@@ -151,3 +151,8 @@ mod message_tests;
 #[cfg(feature = "demo-capture")]
 #[path = "style_file_bar_tests.rs"]
 mod bar_tests;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "time_and_gradient_tests.rs"]
+mod time_and_gradient_tests;

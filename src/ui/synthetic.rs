@@ -227,11 +227,6 @@ impl BubbleLook {
         }
     }
 
-    /// The corners of the gradient a theme lays over the bubble's fill.
-    pub(in crate::ui) fn gradient_corners(&self, right: bool, cx: &App) -> Corners<Pixels> {
-        self.corners(right || !self.sizes.gradient_follows_corners(), cx)
-    }
-
     /// The corners of media that stands without a bubble: the bubble's, small
     /// where it joins one. It has no tail.
     pub(in crate::ui) fn bare_corners(&self, right: bool, cx: &App) -> MediaCorners {
@@ -393,6 +388,7 @@ pub(crate) fn media_footer_pill(
     };
     let pill_at = |footer| {
         pill(footer)
+            .debug_selector(|| "media-time".into())
             .absolute()
             .right(px(MEDIA_PILL_INSET))
             .bottom(px(MEDIA_PILL_INSET))
@@ -543,9 +539,8 @@ fn message_bubble_with_quote(
     };
     let (pad_x, pad_y) = look.sizes.padding();
     let beside_picture = px(look.sizes.beside_picture());
-    let gradient = gradient_fill.and_then(|fill| {
-        super::bubble_theme::gradient_layer(fill, look.gradient_corners(right, cx))
-    });
+    let gradient = gradient_fill
+        .and_then(|fill| super::bubble_theme::gradient_layer(fill, look.corners(right, cx)));
     let bubble_content = component::bubble::BubbleContent::new()
         .relative()
         .children(gradient)

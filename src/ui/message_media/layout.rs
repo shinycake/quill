@@ -48,18 +48,18 @@ pub(in crate::ui) fn media_frame_for(
 /// Content width of a bubble led by media of `media` width: the media
 /// decides it (Telegram Desktop `Photo::countCurrentSize`), never less
 /// than `historyPhotoBubbleMinWidth` or the width the time pill needs
-/// (`footer_min` plus its margins, `minWidthForMedia`), unless the
+/// (`time` with its margins, `minWidthForMedia`), unless the
 /// bubble's room (`width_max`) is narrower still. Captions and reactions
 /// wrap to this width.
 pub(in crate::ui) fn media_content_width(
     media: Pixels,
-    footer_min: Pixels,
+    time: crate::ui::history::bubble_width::TimeWidth,
     width_max: i32,
     sizes: &quill::style::BubbleSizes,
 ) -> Pixels {
     use quill::bubble_layout::PHOTO_BUBBLE_MIN_WIDTH;
-    let pill = if footer_min > px(0.) {
-        footer_min + px(sizes.beside_time_on_picture(crate::ui::synthetic::MEDIA_PILL_CHROME))
+    let pill = if time.room > px(0.) {
+        time.least_picture(sizes)
     } else {
         px(0.)
     };
@@ -409,6 +409,13 @@ mod tests {
     /// `maxMediaSize`: what a wide history leaves a picture.
     const WIDE: i32 = 430;
 
+    fn time(room: f32, drawn: f32) -> crate::ui::history::bubble_width::TimeWidth {
+        crate::ui::history::bubble_width::TimeWidth {
+            drawn: px(drawn),
+            room: px(room),
+        }
+    }
+
     #[test]
     fn a_narrow_bubble_scales_the_picture_down_keeping_its_shape() {
         let sizes = quill::style::BubbleSizes::built_in();
@@ -432,8 +439,9 @@ mod tests {
             px(250.)
         );
         // The bubble's floor and the time pill give way to the room too.
-        assert_eq!(media_content_width(px(150.), px(0.), 180, &sizes), px(180.));
-        assert_eq!(media_content_width(px(250.), px(0.), 250, &sizes), px(250.));
+        let none = time(0., 0.);
+        assert_eq!(media_content_width(px(150.), none, 180, &sizes), px(180.));
+        assert_eq!(media_content_width(px(250.), none, 250, &sizes), px(250.));
     }
 
     #[test]
@@ -473,15 +481,21 @@ mod tests {
         let sizes = quill::style::BubbleSizes::built_in();
         // A wide photo is never widened by its caption or footer.
         assert_eq!(
-            media_content_width(px(360.), px(120.), WIDE, &sizes),
+            media_content_width(px(360.), time(120., 112.), WIDE, &sizes),
             px(360.)
         );
         // Tiny media keeps `historyPhotoBubbleMinWidth` and room for the
         // time pill with its margins (`minWidthForMedia`).
-        assert_eq!(media_content_width(px(40.), px(0.), WIDE, &sizes), px(200.));
+        let none = time(0., 0.);
+        assert_eq!(media_content_width(px(40.), none, WIDE, &sizes), px(200.));
         assert_eq!(
-            media_content_width(px(100.), px(200.), WIDE, &sizes),
+            media_content_width(px(100.), time(200., 180.), WIDE, &sizes),
             px(224.)
+        );
+        // A time as long as its room gets its whole pill.
+        assert_eq!(
+            media_content_width(px(100.), time(200., 198.), WIDE, &sizes),
+            px(230.)
         );
     }
 

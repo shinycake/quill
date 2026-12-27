@@ -147,7 +147,8 @@ pub(in crate::ui) fn session_history_row(
     let signature = footer_meta.signature.clone();
     // Telegram Desktop widens a picture to its caption's longest line (the
     // time's skip block included when the caption ends the bubble).
-    let info_width = bubble_width::time_room(cx, &footer_meta, message.is_outgoing, &look.sizes);
+    let time = bubble_width::time_width(cx, &footer_meta, message.is_outgoing, &look.sizes);
+    let info_width = time.room;
     let mut reply_bar_el = row_reply_bar(message, session, media_roots, cx);
     let fast_buttons = session.is_some_and(|session| {
         session
@@ -206,6 +207,18 @@ pub(in crate::ui) fn session_history_row(
         &look,
         bubble_width::caption_ends_bubble(tail).then_some(info_width),
     );
+    // Nothing under the picture: the time stands on it.
+    let time_on_picture = header.is_none()
+        && leads_with_media(effective_content(
+            &message.content,
+            message.ephemeral.as_ref(),
+        ))
+        && (!has_caption || caption_above_media(&message.content))
+        && (bubbleless || (!has_chips && bubble_width::caption_ends_bubble(tail)));
+    let caption_w = match time_on_picture {
+        true => time.widening_picture(caption_w, &look.sizes),
+        false => caption_w,
+    };
     // A spoiler stays covered until clicked; once revealed, it renders as
     // the plain media it is.
     let reveal_key = super::super::spoiler_fx::media_key(message.chat_id, message.id);
@@ -783,6 +796,7 @@ pub(in crate::ui) fn session_history_row(
     let extra = Some(
         div()
             .id(("bubble-extra", message.id.0 as u64))
+            .test_support()
             .flex()
             .flex_col()
             .when_some(extra_media, |this, media| this.child(media))
@@ -827,7 +841,7 @@ pub(in crate::ui) fn session_history_row(
             )
         })
         .flatten()
-        .map(|width| media_content_width(width, info_width, media_max, &look.sizes))
+        .map(|width| media_content_width(width, time, media_max, &look.sizes))
         // A widget is as wide as its card.
         .or_else(|| widget_width(content, room, header_free).filter(|_| extra_media_present));
     let max_width = bubble_width::message_width_limit(cx, content, &look);

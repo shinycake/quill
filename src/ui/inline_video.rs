@@ -219,26 +219,31 @@ impl QuillApp {
             return 0;
         }
         let look = self.bubble_look(cx);
-        super::history::bubble_width::caption_width(
+        let views = message
+            .interaction_info
+            .as_ref()
+            .map(|info| info.view_count)
+            .filter(|&count| count > 0);
+        let signature = message
+            .author_signature
+            .clone()
+            .filter(|_| message.forward_info.is_none());
+        let meta = super::message_text::FooterMeta::of(
+            message,
+            quill::state::OutboxReceiptView::None,
+            views,
+            signature,
+        );
+        let time =
+            super::history::bubble_width::time_width(cx, &meta, message.is_outgoing, &look.sizes);
+        let caption = super::history::bubble_width::caption_width(
             cx,
             &message.content,
             &look,
-            Some(super::history::bubble_width::time_room(
-                cx,
-                &super::message_text::FooterMeta::of(
-                    message,
-                    quill::state::OutboxReceiptView::None,
-                    message
-                        .interaction_info
-                        .as_ref()
-                        .map(|info| info.view_count)
-                        .filter(|&count| count > 0),
-                    None,
-                ),
-                message.is_outgoing,
-                &look.sizes,
-            )),
-        )
+            Some(time.room),
+        );
+        // A small clip without a caption is as wide as the time on it.
+        time.widening_picture(caption, &look.sizes)
     }
 
     /// At the start of each frame of the window in scope, before anything

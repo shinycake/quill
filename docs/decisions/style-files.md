@@ -191,15 +191,15 @@ under 12. The time and the text of a reply do not scale, as before. The line hei
 a number for that size and is drawn as a factor, so headings and lines of large emoji
 keep their proportion.
 
-**The room for the time is measured** once a file changes the size of the text or of the
-time: from the time's real width, with the icons beside it, and never less than the old
-number. Without such a value the old number is used exactly.
+**The room for the time is measured** from the time's real width, with the icons beside
+it. Without a file's text or time size the old number is used wherever the time fits in
+it, so lines break where they always did, and only a longer time gets more. With such a
+value it is the measured width, never less than the old number.
 
 **Corners.** `bubble.small_corner.where` is `always_below` in both bases: the lower
 corner on the sender's side is small in every bubble. `where_joined` makes it small only
 between two bubbles. Pictures that fill a bubble and albums take the bubble's corners
-from one function (`BubbleLook::corners`), and so does a theme's gradient once a file
-changes a corner or the tail.
+from one function (`BubbleLook::corners`), and so does a theme's gradient.
 
 **The tail** stands outside the bubble, so it takes no part in the layout: rows are as
 high as before and nothing in it can be clicked. The corner over it is square, and it
@@ -225,16 +225,19 @@ on both sides: service lines, community notices and invitations to a call
 (`service_row::has_no_bubble`). With `always_below` the upper corner under such a line
 stays small, as it was.
 
-**Faults that stay in the built-in styles.** Without a style file nothing may look
-different, repairs included. These stay until a file changes a value they hang on:
+**Three old faults of the built-in styles** were left as they were in this step and
+repaired in step 6. With the marks on the solid row (step 3) and the tick on selected
+chats (step 4) these are the only places where a Quill without a style file looks
+different from before:
 
-- The room for the time is a fixed number, so a long "edited" or "imported", a long
-  view count or a wide font can meet the text. It goes with `message.text.size` and
-  `message.time.text.size`.
-- A small picture leaves 24 beside its time, though the time's pill takes 32. It goes
-  with the same two values.
-- A theme's gradient has its small corners on the right, also where the wide layout
-  hangs the bubble on the left. It goes with the corners and the tail.
+- The room for the time was a fixed number, so a long "edited" or "imported", a long
+  view count, a long name in a signature or a wide font met the text.
+- A small picture was narrower than a long time on it, so the time was cut off or stood
+  beside the picture. The picture is now as wide as its time, the way a caption widens it.
+- A theme's gradient had its small corners on the right, also where the wide layout
+  hangs the bubble on the left. (Floating's column is never wide enough for that layout.)
+
+An album narrower than a very long time keeps the second one.
 
 **Without bubbles** ("Message bubbles" off) no padding applies, and the time keeps the
 base's place whatever a file writes.
