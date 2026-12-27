@@ -77,9 +77,9 @@ the tests, not offered to people.
 the whole side bar, rows from edge to edge would also put the tabs and the
 menu button on the window's edge.
 
-**Topic rows.** The list of a forum's topics squeezes its rows once they do not
-all fit, down to their picture and text. Classic and Floating keep that; a
-height from a file is held (`Shape::topic_row_holds`).
+**Topic rows.** A topic list scrolls and its rows keep the declared height, so
+a height from a file needs nothing of its own
+(`claude-forum-topics-scroll.md`).
 
 **Whole device pixels.** GPUI already rounds each written length to device pixels
 when it lays out, and so does the virtual list. What it cannot round is arithmetic
