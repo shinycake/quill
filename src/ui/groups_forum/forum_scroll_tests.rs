@@ -188,3 +188,24 @@ fn the_manage_topics_box_scrolls_to_its_last_topic(cx: &mut TestAppContext) {
     let last = bounds(&mut vcx, "forum-manage-row-1059");
     assert!(last.bottom() <= area.bottom() + px(1.), "{last:?} in {area:?}");
 }
+
+/// Peeking at the chat list on a narrow window draws the topics in the
+/// conversation's place: that list scrolls too.
+#[gpui_kit::test]
+fn the_topics_in_the_conversation_pane_scroll(cx: &mut TestAppContext) {
+    let _prefs = crate::ui::appearance::own_appearance_prefs("quill-forum-pane-scroll");
+    let (app, mut vcx) = open(cx, 900.);
+    fill(&app, &mut vcx, 60);
+    app.update(&mut vcx, |app, cx| {
+        app.history.forum_peek = crate::ui::history_state::ForumPeek::Chats {
+            forum: quill::ids::ChatId(FORUM),
+        };
+        cx.notify();
+    });
+    frames(&mut vcx);
+    assert!(vcx.debug_bounds("forum-column").is_none(), "no column here");
+    let area = app.update(&mut vcx, |app, _| app.history.topic_list.handle.bounds());
+    wheel(&mut vcx, area, -100_000.);
+    let last = row(&mut vcx, 1059);
+    assert!(last.bottom() <= area.bottom() && last.top() >= area.top());
+}

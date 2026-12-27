@@ -468,6 +468,7 @@ impl QuillApp {
             .w_full()
             .px_2()
             .h(px(64.))
+            .flex_none()
             .flex()
             .items_center()
             .gap_3()

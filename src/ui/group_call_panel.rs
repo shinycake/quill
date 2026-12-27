@@ -229,6 +229,7 @@ impl QuillApp {
                 .aria_label(tr(keys::GROUP_CALL_INVITE))
                 .tab_index(0)
                 .h(px(INVITE_ROW_HEIGHT))
+                .flex_none()
                 .px(px(14.))
                 .flex()
                 .items_center()
@@ -293,6 +294,7 @@ impl QuillApp {
                                         |this| this.opacity(0.5),
                                     )
                                     .h(px(40.))
+                                    .flex_none()
                                     .flex()
                                     .items_center()
                                     .justify_center()

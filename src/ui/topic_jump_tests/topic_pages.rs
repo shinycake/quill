@@ -186,3 +186,39 @@ fn the_drop_chooser_asks_for_the_pages_it_has_room_for(cx: &mut TestAppContext) 
     forum.serve();
     assert_eq!(asks(&mut forum).len(), before + 1);
 }
+
+/// Saved Messages by chat: its rows keep their height and scroll to the end.
+#[gpui_kit::test]
+fn saved_messages_by_chat_rows_keep_their_height(cx: &mut TestAppContext) {
+    let me = ChatId(777);
+    let mut forum = Forum::new(cx);
+    forum.update(|app, _, _| {
+        let session = &mut app.live.as_mut().expect("live").driver.session;
+        session.my_user_id = Some(me.0);
+        session.set_chat_view_as_topics(me.0, true);
+    });
+    forum.take(json!({"@type": "updateNewChat", "chat": {"id": me.0, "title": "Saved",
+        "type": {"@type": "chatTypePrivate", "user_id": me.0}, "unread_count": 0}}));
+    for id in 1..=40 {
+        forum.take(json!({"@type": "updateSavedMessagesTopic", "topic": {
+            "@type": "savedMessagesTopic", "id": id,
+            "type": {"@type": "savedMessagesTopicTypeSavedFromChat", "chat_id": 100 + id},
+            "is_pinned": false, "order": (1000 - id).to_string()}}));
+    }
+    forum.update(|app, window, cx| app.select_listed_chat(me, window, cx));
+    forum.serve();
+    let scroll = forum
+        .app
+        .read_with(&forum.vcx, |app, _| app.dialogs.saved_scroll.clone());
+    let area = scroll.bounds();
+    forum.vcx.simulate_event(ScrollWheelEvent {
+        position: area.center(),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-100_000.))),
+        ..Default::default()
+    });
+    forum.serve();
+    let mut last = scroll.bounds_for_item(39).expect("the last sublist");
+    last.origin = last.origin + scroll.offset();
+    assert_eq!(last.size.height, px(64.));
+    assert!(last.bottom() <= scroll.bounds().bottom() + px(1.));
+}
