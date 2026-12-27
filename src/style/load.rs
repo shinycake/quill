@@ -93,3 +93,41 @@ pub fn report(path: &Path, notes: Result<&[Note], &Refused>) -> Option<String> {
         Err(refused) => Some(format!("Style file {name} is not used: {refused}")),
     }
 }
+
+/// The longest file name shown in a sentence, in characters.
+const NAME_SHOWN: usize = 48;
+
+/// The name of the file at `path` as a sentence shows it. A stranger chose it:
+/// without line breaks and marks nobody sees, which can turn the rest of the
+/// sentence around, and cut in its middle where it is very long, so that its
+/// ending stays.
+pub fn shown_file_name(path: &Path) -> String {
+    let unseen = |c: char| {
+        c.is_control()
+            || matches!(c,
+                '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}'
+                | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}'
+                | '\u{e0000}'..='\u{e007f}')
+    };
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let name: Vec<char> = name.chars().filter(|c| !unseen(*c)).collect();
+    let shown: String = if name.len() <= NAME_SHOWN {
+        name.into_iter().collect()
+    } else {
+        let end = 16;
+        let begin = NAME_SHOWN - end - 1;
+        let tail = name.len() - end;
+        let kept = name
+            .iter()
+            .enumerate()
+            .filter(|(ix, _)| *ix < begin || *ix >= tail);
+        let mut shown: String = kept.map(|(_, c)| *c).collect();
+        let cut = shown
+            .char_indices()
+            .nth(begin)
+            .map_or(shown.len(), |(at, _)| at);
+        shown.insert(cut, '…');
+        shown
+    };
+    crate::text::isolate(&shown)
+}

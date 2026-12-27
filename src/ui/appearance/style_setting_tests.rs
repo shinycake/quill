@@ -377,6 +377,43 @@ fn started_with_classic_the_choice_stays_stored(cx: &mut TestAppContext) {
     });
 }
 
+/// Choosing another tile meanwhile stops neither the dialog that is open nor
+/// a removal that was confirmed.
+#[gpui_kit::test]
+fn another_choice_leaves_a_dialog_and_a_removal_alone(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-setting-meanwhile");
+    let (app, mut vcx) = open(cx, 1200.);
+    let vcx = &mut vcx;
+    import(vcx, file("meanwhile", "name: \"First\";"));
+    press(vcx, "style-import");
+    click(vcx, "layout-option-floating");
+    click(vcx, "style-option-First");
+    let second = file("meanwhile", "name: \"Second\";");
+    vcx.simulate_path_prompt_response(|_| Some(vec![second]));
+    frames(vcx);
+    assert_eq!(chosen(&app, vcx).0.as_deref(), Some("Second"));
+
+    // Confirmed, and another tile pressed before the file is gone.
+    app.update(vcx, |app, cx| {
+        app.ask_remove_style("Second".into(), cx);
+        app.remove_style(cx);
+        app.choose_style("First".into(), cx);
+        app.choose_layout(LayoutStyle::Floating, cx);
+    });
+    frames(vcx);
+    let left = store::list(&QuillApp::styles_folder());
+    let left: Vec<&str> = left.iter().map(|style| style.name.as_str()).collect();
+    assert_eq!(left, ["First"]);
+    assert!(vcx.debug_bounds("style-option-Second").is_none());
+    assert_eq!(chosen(&app, vcx), (None, LayoutStyle::Floating));
+
+    // An old reason still goes with the next choice.
+    import(vcx, file("meanwhile", "nothing"));
+    assert!(failed(&app, vcx).is_some());
+    click(vcx, "layout-option-classic");
+    assert_eq!(failed(&app, vcx), None);
+}
+
 /// Tab goes through the picker once and then through what can be done; the
 /// arrows move the choice.
 #[gpui_kit::test]

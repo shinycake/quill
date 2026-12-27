@@ -129,7 +129,7 @@ impl QuillApp {
         let mut prefs = load_appearance_prefs(&Self::appearance_paths());
         let named = quill::style::named_file();
         let has_style = named.is_some() || prefs.style_name.is_some();
-        prefs.start_with = quill::style::start::asked().start(has_style);
+        prefs.start_with = quill::style::start::this_run(has_style);
         prefs.style = style_file::early_style(style_file::StyleSource::of(&prefs, named));
         quill::tray::monochrome::set_monochrome(prefs.tray_icon_monochrome);
         prefs

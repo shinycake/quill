@@ -46,6 +46,9 @@ Start Quill with Classic. Your style is kept, and Settings offers to use it agai
 - **Linux:** right-click Quill's icon in the list of apps and choose **Start with
   Classic**. This also works while Quill is running. With X11, holding Shift works too;
   with Wayland, programs cannot see a key before they have a window.
+  An entry that is already in your list of apps from an older Quill may not have the
+  line: Quill does not change entries that exist. A new install or a new package brings
+  it. Until then, use the next way.
 - **On every system,** in a terminal: start Quill with `--start-classic`. If Quill is
   running, its windows change to Classic.
 

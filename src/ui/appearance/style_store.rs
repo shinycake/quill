@@ -128,9 +128,18 @@ impl QuillApp {
         Some(stored.read.as_ref().ok()?.style.clone())
     }
 
+    /// Another choice: an old reason goes. A dialog that is open and a file
+    /// being written go on.
+    fn forget_failure(&mut self) {
+        let work = &mut self.preferences.styles.work;
+        if matches!(work, StyleWork::Failed(_)) {
+            *work = StyleWork::Idle;
+        }
+    }
+
     /// Classic or Floating, without a style over it.
     pub(super) fn choose_layout(&mut self, layout: LayoutStyle, cx: &mut Context<Self>) {
-        self.preferences.styles.work = StyleWork::Idle;
+        self.forget_failure();
         self.set_appearance(cx, |appearance| {
             appearance.layout = layout;
             appearance.style_name = None;
@@ -140,7 +149,7 @@ impl QuillApp {
 
     /// The stored style `name`, and the layout it is based on.
     pub(super) fn choose_style(&mut self, name: String, cx: &mut Context<Self>) {
-        self.preferences.styles.work = StyleWork::Idle;
+        self.forget_failure();
         let known = self.known_style(&StyleSource::Stored {
             folder: Self::styles_folder(),
             name: name.clone(),
@@ -198,7 +207,7 @@ impl QuillApp {
 
     /// Check the file, copy it into the folder and choose it.
     fn take_in(&mut self, path: PathBuf, cx: &mut Context<Self>) -> StyleWork {
-        let file = style_file::file_name(&path);
+        let file = quill::style::shown_file_name(&path);
         let folder = Self::styles_folder();
         self.write_styles(
             cx,
@@ -293,7 +302,7 @@ impl QuillApp {
     }
 
     /// Delete the style's file; the layout it was based on is left.
-    fn remove_style(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn remove_style(&mut self, cx: &mut Context<Self>) {
         let Some(name) = self.preferences.styles.removing.take() else {
             return;
         };
@@ -376,7 +385,10 @@ pub(in crate::ui) fn demo_styles(app: &mut QuillApp, cx: &mut Context<QuillApp>)
         match store::import(&folder, &path) {
             Ok(style) => app.choose_style(style.name, cx),
             Err(ImportError::Refused(refused)) => {
-                why = Some(import_failed(&style_file::file_name(&path), &refused));
+                why = Some(import_failed(
+                    &quill::style::shown_file_name(&path),
+                    &refused,
+                ));
             }
             Err(ImportError::NotSaved(why_not)) => why = Some(not_saved(&why_not)),
         }

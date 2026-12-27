@@ -93,19 +93,24 @@ fn reserved(name: &str) -> bool {
 /// `text` as the name of a style: safe to show and as a file name on every
 /// system, whatever a file from a stranger says.
 pub fn tidy_name(text: &str) -> String {
+    let ends = [' ', '.'];
+    let cleaned = STYLES.clean_name(text);
+    // A mix such as ". . a" too, which cleaning takes only half of.
+    let kept = cleaned.trim_matches(ends);
+    let whole = match kept {
+        "" => STYLES.unnamed.to_string(),
+        kept if reserved(kept) => format!("{} {kept}", STYLES.unnamed),
+        kept => kept.to_string(),
+    };
     let mut name = String::new();
-    for c in STYLES.clean_name(text).chars().take(NAME_CHARS) {
+    for c in whole.chars().take(NAME_CHARS) {
         if name.len() + c.len_utf8() > NAME_BYTES {
             break;
         }
         name.push(c);
     }
-    let name = name.trim_end_matches([' ', '.']);
-    if reserved(name) {
-        format!("{} {name}", STYLES.unnamed)
-    } else {
-        name.to_string()
-    }
+    name.truncate(name.trim_end_matches(ends).len());
+    name
 }
 
 /// Whether `name` can be a file of the folder, so that a name from the

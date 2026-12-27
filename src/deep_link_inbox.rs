@@ -194,6 +194,8 @@ pub fn handle_forwarded_launch_with_token(args: &[String], activation_token: Opt
     }
     if crate::style::start::option_given(args) {
         crate::style::start::ask_running();
+        // Also a silent launch without a link has to be heard now.
+        wake_ui();
     }
     let mut accepted = false;
     for arg in args {

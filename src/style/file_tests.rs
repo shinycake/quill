@@ -853,3 +853,17 @@ fn only_a_plain_file_of_a_fair_size_is_read() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_file_name_is_cleaned_and_cut_before_it_is_shown() {
+    use super::load::shown_file_name;
+    let shown = |name: &str| shown_file_name(&std::path::PathBuf::from(name));
+    assert_eq!(shown("/some/where/flat.quill-style"), "flat.quill-style");
+    assert_eq!(shown("a\u{202e}elyts\u{2066}\n\u{200b}.txt"), "aelyts.txt");
+    let long = shown(&format!("{}.quill-style", "x".repeat(200)));
+    assert_eq!(long.chars().count(), 48);
+    assert!(long.starts_with("xxx") && long.contains('…'), "{long}");
+    assert!(long.ends_with(".quill-style"), "{long}");
+    // One that reads from right to left does not turn the sentence around.
+    assert_eq!(shown("סגנון"), "\u{2068}סגנון\u{2069}");
+}

@@ -708,8 +708,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Prefs written before "Use monochrome icon" existed keep it on, as
-    /// tdesktop's default, and an explicit off survives.
     /// A chosen style is stored by its name. A Quill without that field reads
     /// the file as before and shows the layout the style is based on; one
     /// that does not know a field keeps the others.
@@ -743,6 +741,8 @@ mod tests {
         assert_eq!(written.get("style_name"), None, "the file as it always was");
     }
 
+    /// Prefs written before "Use monochrome icon" existed keep it on, as
+    /// tdesktop's default, and an explicit off survives.
     #[test]
     fn monochrome_tray_icon_defaults_on() {
         let old: AppearancePrefs = serde_json::from_str("{}").unwrap();

@@ -30,7 +30,7 @@ mod write;
 pub use bars::{BarButton, CounterSizes, HeaderSizes, PinnedSizes, RailSizes, TabSizes};
 pub use bubble::{BubbleSizes, LARGEST_SETTING, MenuSizes, ReplySizes, TailSize};
 pub use file::{FILE_LIMIT, Refused, StyleFile};
-pub use load::{FILE_VARIABLE, load, named_file, read, read_itself, report};
+pub use load::{FILE_VARIABLE, load, named_file, read, read_itself, report, shown_file_name};
 pub use notes::{NOTES_SHOWN, Note, NoteKind};
 pub use resolve::{Qualifier, Table};
 pub use rows::{RowSizes, RowText};

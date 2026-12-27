@@ -163,6 +163,8 @@ fn a_name_from_a_stranger_stays_in_the_folder() {
         ("C:\\\\Windows\\\\x", "CWindowsx"),
         ("..", "Style"),
         (". . .", "Style 2"),
+        (". . . a", "a"),
+        (". .aux", "Style aux"),
         ("name. ", "name"),
         (".hidden", "hidden"),
         ("CON", "Style CON"),
@@ -179,10 +181,17 @@ fn a_name_from_a_stranger_stays_in_the_folder() {
         let text = format!("format: 1; name: \"{written}\";");
         let name = dir.import(&dir.file("in.quill-style", &text)).unwrap().name;
         assert_eq!(name, stored, "{written:?}");
+        let tidy = tidy_name(written);
+        assert_eq!(tidy_name(&tidy), tidy, "{written:?} tidied twice");
+        assert!(is_name(&tidy), "{tidy:?}");
         assert!(is_name(&name), "{name:?}");
         assert!(read(&dir.styles(), &name).is_ok(), "{name:?}");
         assert_eq!(path(&dir.styles(), &name).parent(), Some(&*dir.styles()));
     }
+    // Also where the name is cut after the word in front of it.
+    let long = tidy_name(&format!("con.{}", "x".repeat(90)));
+    assert_eq!(tidy_name(&long), long);
+    assert!(is_name(&long));
     // A settings file somebody wrote by hand reaches nothing else either.
     let outside = dir.file("secret.quill-style", "format: 1;");
     for name in ["../secret", "..", "", "nul", "a/b", ".x", "x."] {

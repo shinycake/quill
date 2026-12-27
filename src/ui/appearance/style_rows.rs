@@ -3,7 +3,7 @@
 //! be done with styles.
 
 use super::layout_row::{LayoutChoice, LayoutTile, OPTIONS, PREVIEW, layout_name};
-use super::style_file::{Said, StyleFile, StyleSource, file_name};
+use super::style_file::{Said, StyleFile, StyleSource};
 use super::style_store::{Listed, StyleWork};
 use super::*;
 use gpui_kit::component::h_flex;
@@ -12,7 +12,7 @@ use quill::density::Density;
 use quill::lang::{tr_with, trn};
 use quill::layout_style::LayoutStyle;
 use quill::style::start::StartWith;
-use quill::style::{NOTES_SHOWN, Note, store::StoredStyle};
+use quill::style::{NOTES_SHOWN, Note, shown_file_name, store::StoredStyle};
 
 /// The most room the notes take; more of them scroll.
 const NOTES_HEIGHT: Pixels = px(132.);
@@ -117,7 +117,7 @@ impl QuillApp {
         }
         let named = self.preferences.styles.named.as_deref();
         let waiting = match (named, &self.appearance.style_name) {
-            (Some(path), _) => file_name(path),
+            (Some(path), _) => shown_file_name(path),
             (None, Some(name)) => name.clone(),
             (None, None) => match self.appearance.layout {
                 // Nothing waits: Classic is what is stored.
@@ -172,7 +172,10 @@ impl QuillApp {
         };
         Some(sentence(
             "style-variable",
-            tr_with(keys::Q_STYLE_FROM_VARIABLE, &[("file", &file_name(path))]),
+            tr_with(
+                keys::Q_STYLE_FROM_VARIABLE,
+                &[("file", &shown_file_name(path))],
+            ),
             cx.theme().foreground,
         ))
     }
@@ -184,7 +187,7 @@ impl QuillApp {
             return None;
         };
         let name = match source {
-            StyleSource::Variable(path) => file_name(path),
+            StyleSource::Variable(path) => shown_file_name(path),
             StyleSource::Stored { name, .. } => name.clone(),
         };
         match said {
