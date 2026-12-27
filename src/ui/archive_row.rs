@@ -143,12 +143,12 @@ impl QuillApp {
             .and_then(|s| s.archive_row_summary())
             .unwrap_or_default();
         let badge = summary.badge();
-        let m = self.density();
+        let m = self.shape();
         div()
             .id("archive-row")
             .a11y_tag(quill::agent::ui_driver::redact::ARCHIVE)
             .w_full()
-            .px(px(m.row_inset))
+            .px(px(m.chat_row_side_padding))
             .h(height)
             .flex()
             .flex_col()
@@ -175,10 +175,10 @@ impl QuillApp {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(m.row_gap))
-                    .child(archive_avatar(m.avatar))
+                    .gap(px(m.chat_row_gap))
+                    .child(archive_avatar(m.archive_row_photo))
                     .child(
-                        row_text_lines(m)
+                        row_text_lines(&m)
                             .child(
                                 div()
                                     .text_sm()

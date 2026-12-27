@@ -93,7 +93,7 @@ impl QuillApp {
                     .flex_col()
                     .min_w_0()
                     .when(adds_line, |this| this.my(px(-ADDED_LINE / 2.)))
-                    .when_some(self.density().line_height, |identity, line| {
+                    .when_some(self.shape().header_line_height, |identity, line| {
                         identity.line_height(px(line))
                     })
                     .child(title_row)

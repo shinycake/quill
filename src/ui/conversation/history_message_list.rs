@@ -559,7 +559,7 @@ impl QuillApp {
                     // Compact, where bubbles keep their own inset). The kit also
                     // supplies row px and list py, so the outer div needs
                     // neither.
-                    .with_row_style(StyleRefinement::default().pb(px(self.density().message_gap)))
+                    .with_row_style(StyleRefinement::default().pb(px(self.shape().message_gap)))
                     // The kit's own 8 px at the list's ends, past the pills.
                     .when(insets != HistoryInsets::ZERO, |scroller| {
                         scroller.with_list_style(
@@ -801,7 +801,7 @@ impl QuillApp {
         let covered = self.history.scroll_date.covered_row() == Some(ix);
         // The wide layout centres dates and the unread label in its column.
         let wide = self.chat_wide();
-        let metrics = self.chrome_metrics();
+        let metrics = self.shape();
         let bar_probe = self.history.bar_probe.clone();
         let probe = self.history.scroll_probe.clone();
         let painted_ids = self.history.painted_ids.clone();
@@ -864,7 +864,7 @@ impl QuillApp {
             })
             .when(row.unread_divider(), |this| {
                 this.child(super::chat_palette::with_palette(palette, false, || {
-                    unread_divider(wide, bar_focused, bar_probe.clone(), metrics, cx)
+                    unread_divider(wide, bar_focused, bar_probe.clone(), &metrics, cx)
                 }))
             })
             .child(element);

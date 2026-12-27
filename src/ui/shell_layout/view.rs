@@ -38,7 +38,7 @@ impl QuillApp {
     fn shell_input(&self) -> ShellInput {
         let width = f32::from(self.frame.main_width);
         let session = self.session();
-        let metrics = self.chrome_metrics();
+        let metrics = self.shape();
         ShellInput {
             width,
             rail: self.folder_rail_width(),
@@ -57,7 +57,7 @@ impl QuillApp {
                 1.
             },
             panels_shown: self.frame.panels.shown(self.frame.panels.now()),
-            columns: Columns::of(metrics),
+            columns: Columns::of(&metrics),
         }
     }
 

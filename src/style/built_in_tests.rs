@@ -1,0 +1,284 @@
+//! Classic and Floating stay what they were: the numbers below are the
+//! constants of `layout_style.rs` and `density.rs` before style files
+//! existed, written down by hand. Do not take them from the table.
+
+use super::*;
+
+struct Before {
+    look: Look,
+    density: Density,
+    control: ControlSize,
+    icon_button: f32,
+    title_bar: f32,
+    sidebar_inset: f32,
+    sidebar_gap: f32,
+    tab_padding: f32,
+    row_base: f32,
+    row_line: f32,
+    row_tags: f32,
+    avatar: f32,
+    /// The archive, community and topic rows kept Quill's photo and row
+    /// size in Floating.
+    own_scale_row: f32,
+    own_scale_avatar: f32,
+    row_inset: f32,
+    row_gap: f32,
+    row_lines_gap: f32,
+    line_height: Option<f32>,
+    header_inset: (f32, f32),
+    pinned_inset_y: f32,
+    pinned_lines: f32,
+    pinned_line_height: Option<f32>,
+    pinned_bar: f32,
+    composer_inset_y: f32,
+    composer_gap: f32,
+    composer_field_min_h: Option<f32>,
+    channel_bar: f32,
+    message_gap: f32,
+    sender_gap: f32,
+    search_field: f32,
+    search_photo: f32,
+    search_inset_y: f32,
+    search_gap: f32,
+    top_photo: f32,
+    gutter: f32,
+    bar_gap: f32,
+    radius: f32,
+}
+
+const CLASSIC_STANDARD: Before = Before {
+    look: Look::Lines,
+    density: Density::Standard,
+    control: ControlSize::Medium,
+    icon_button: 32.,
+    title_bar: 34.,
+    sidebar_inset: 12.,
+    sidebar_gap: 8.,
+    tab_padding: 34.,
+    row_base: 64.,
+    row_line: 16.,
+    row_tags: 24.,
+    avatar: 46.,
+    own_scale_row: 64.,
+    own_scale_avatar: 46.,
+    row_inset: 8.,
+    row_gap: 12.,
+    row_lines_gap: 2.,
+    line_height: None,
+    header_inset: (16., 8.),
+    pinned_inset_y: 6.,
+    pinned_lines: 34.,
+    pinned_line_height: None,
+    pinned_bar: 48.,
+    composer_inset_y: 12.,
+    composer_gap: 8.,
+    composer_field_min_h: None,
+    channel_bar: 52.,
+    message_gap: 4.,
+    sender_gap: 8.,
+    search_field: 40.,
+    search_photo: 40.,
+    search_inset_y: 6.,
+    search_gap: 4.,
+    top_photo: 46.,
+    gutter: 0.,
+    bar_gap: 0.,
+    radius: 0.,
+};
+
+const CLASSIC_COMPACT: Before = Before {
+    look: Look::Lines,
+    density: Density::Compact,
+    control: ControlSize::Small,
+    icon_button: 24.,
+    title_bar: 26.,
+    sidebar_inset: 8.,
+    sidebar_gap: 4.,
+    tab_padding: 30.,
+    row_base: 40.,
+    row_line: 20.,
+    row_tags: 24.,
+    avatar: 32.,
+    own_scale_row: 40.,
+    own_scale_avatar: 32.,
+    row_inset: 4.,
+    row_gap: 8.,
+    row_lines_gap: 0.,
+    line_height: Some(18.),
+    header_inset: (12., 4.),
+    pinned_inset_y: 2.,
+    pinned_lines: 32.,
+    pinned_line_height: Some(16.),
+    pinned_bar: 37.,
+    composer_inset_y: 4.,
+    composer_gap: 4.,
+    composer_field_min_h: Some(32.),
+    channel_bar: 36.,
+    message_gap: 0.,
+    sender_gap: 4.,
+    search_field: 24.,
+    search_photo: 32.,
+    search_inset_y: 2.,
+    search_gap: 0.,
+    top_photo: 32.,
+    gutter: 0.,
+    bar_gap: 0.,
+    radius: 0.,
+};
+
+const FLOATING_STANDARD: Before = Before {
+    look: Look::Cards,
+    row_base: 72.,
+    avatar: 54.,
+    search_field: 44.,
+    gutter: 16.,
+    bar_gap: 8.,
+    radius: 4.,
+    ..CLASSIC_STANDARD
+};
+
+const FLOATING_COMPACT: Before = Before {
+    look: Look::Cards,
+    gutter: 16.,
+    bar_gap: 8.,
+    radius: 4.,
+    ..CLASSIC_COMPACT
+};
+
+#[test]
+fn classic_and_floating_keep_every_value_they_had() {
+    for was in [
+        CLASSIC_STANDARD,
+        CLASSIC_COMPACT,
+        FLOATING_STANDARD,
+        FLOATING_COMPACT,
+    ] {
+        let at = Situation::of(was.look, was.density);
+        // Every field by name: a new token does not compile here until it
+        // says what it was before.
+        let Shape {
+            at: made_for,
+            controls,
+            title_bar_height,
+            sidebar_side_padding,
+            sidebar_vertical_padding,
+            sidebar_gap,
+            chat_row_height,
+            chat_row_extra_line,
+            chat_row_tags,
+            chat_row_photo,
+            chat_row_side_padding,
+            chat_row_gap,
+            chat_row_text_gap,
+            chat_row_line_height,
+            archive_row_photo,
+            topic_row_height,
+            topic_row_photo,
+            header_side_padding,
+            header_vertical_padding,
+            header_line_height,
+            pinned_bar_height: _,
+            pinned_bar_stripe,
+            pinned_bar_line_height,
+            composer_height: _,
+            composer_gap,
+            channel_bar_height,
+            message_gap,
+            message_run_gap,
+            search_height,
+            search_result_photo,
+            search_result_vertical_padding,
+            search_result_gap,
+            frequent_contact_photo,
+            card_margin,
+            card_gap,
+            card_corner,
+        } = Shape::built_in(at);
+        assert_eq!(made_for, at);
+        assert_eq!(controls, was.control);
+        assert_eq!(controls.icon_button(), was.icon_button);
+        assert_eq!(controls.tab_padding(), was.tab_padding);
+        assert_eq!(title_bar_height, was.title_bar);
+        assert_eq!(sidebar_side_padding, was.sidebar_inset);
+        assert_eq!(sidebar_vertical_padding, was.sidebar_inset);
+        assert_eq!(sidebar_gap, was.sidebar_gap);
+        assert_eq!(chat_row_height, was.row_base);
+        assert_eq!(chat_row_extra_line, was.row_line);
+        assert_eq!(chat_row_tags, was.row_tags);
+        assert_eq!(chat_row_photo, was.avatar);
+        assert_eq!(chat_row_side_padding, was.row_inset);
+        assert_eq!(chat_row_gap, was.row_gap);
+        assert_eq!(chat_row_text_gap, was.row_lines_gap);
+        assert_eq!(chat_row_line_height, was.line_height);
+        assert_eq!(archive_row_photo, was.own_scale_avatar);
+        assert_eq!(topic_row_height, was.own_scale_row);
+        assert_eq!(topic_row_photo, was.own_scale_avatar);
+        assert_eq!(
+            (header_side_padding, header_vertical_padding),
+            was.header_inset
+        );
+        assert_eq!(header_line_height, was.line_height);
+        assert_eq!(pinned_bar_stripe, was.pinned_lines);
+        assert_eq!(pinned_bar_line_height, was.pinned_line_height);
+        assert_eq!(composer_gap, was.composer_gap);
+        assert_eq!(channel_bar_height, was.channel_bar);
+        assert_eq!(message_gap, was.message_gap);
+        assert_eq!(message_run_gap, was.sender_gap);
+        assert_eq!(search_height, was.search_field);
+        assert_eq!(search_result_photo, was.search_photo);
+        assert_eq!(search_result_vertical_padding, was.search_inset_y);
+        assert_eq!(search_result_gap, was.search_gap);
+        assert_eq!(frequent_contact_photo, was.top_photo);
+        assert_eq!(card_margin, was.gutter);
+        assert_eq!(card_gap, was.bar_gap);
+        assert_eq!(card_corner, was.radius);
+        // The two bars are named by the height a person sees; what is drawn
+        // is still the padding around what they hold.
+        let shape = built_in(was.look, was.density);
+        assert_eq!(shape.pinned_bar_padding(), was.pinned_inset_y);
+        assert_eq!(shape.pinned_bar_first_guess(), was.pinned_bar);
+        assert_eq!(shape.composer_padding(), was.composer_inset_y);
+        assert_eq!(shape.composer_field_min_height(), was.composer_field_min_h);
+    }
+}
+
+#[test]
+fn the_frame_keeps_its_limits() {
+    let lines = Look::Lines.frame();
+    assert_eq!((lines.chat_column, lines.drawer_to), (None, None));
+    let cards = Look::Cards.frame();
+    assert_eq!(cards.chat_column, Some(696.));
+    assert_eq!(cards.drawer_to, Some(925.));
+}
+
+#[test]
+fn a_built_in_style_is_shared_not_copied() {
+    let classic = Style::built_in(LayoutStyle::Classic);
+    assert!(Arc::ptr_eq(classic, Style::built_in(LayoutStyle::Classic)));
+    let at = Situation::of(Look::Lines, Density::Standard);
+    assert!(Arc::ptr_eq(classic.shape(at), classic.shape(at)));
+}
+
+/// Checks the density table carried before its values moved here.
+#[test]
+fn built_in_rows_and_bars_hold_what_they_show() {
+    for at in Situation::ALL {
+        let m = Shape::built_in(at);
+        assert!(m.chat_row_photo <= m.chat_row_height, "{at:?}");
+        assert!(m.title_bar_height >= m.controls.icon_button(), "{at:?}");
+        if let Some(line) = m.chat_row_line_height {
+            assert!(2. * line + m.chat_row_text_gap <= m.chat_row_height);
+            assert!(line <= m.chat_row_extra_line);
+        }
+    }
+    // A compact search result is as tall as a compact chat row.
+    let m = built_in(Look::Lines, Density::Compact);
+    let lines = m
+        .chat_row_line_height
+        .map_or(0., |line| 2. * line + m.chat_row_text_gap);
+    let content = lines.max(m.search_result_photo);
+    assert_eq!(
+        content + 2. * m.search_result_vertical_padding,
+        m.chat_row_height
+    );
+}

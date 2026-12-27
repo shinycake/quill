@@ -249,7 +249,7 @@ impl QuillApp {
                             .size_4()
                             .text_color(cx.theme().muted_foreground),
                     ),
-                self.chrome_metrics(),
+                &self.shape(),
             )
             .into_any_element(),
         )

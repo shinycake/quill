@@ -370,8 +370,8 @@ impl QuillApp {
         let Some(summary) = self.community_row_summary(community_id) else {
             return div().into_any_element();
         };
-        let m = self.density();
-        let avatar_size = m.avatar;
+        let m = self.shape();
+        let avatar_size = m.archive_row_photo;
         let badge = summary.badge();
         let mentioned = summary.mentioned;
         let joined_names = summary.joined_names();
@@ -386,7 +386,7 @@ impl QuillApp {
         div()
             .id(("community-row", community_id as u64))
             .w_full()
-            .px(px(m.row_inset))
+            .px(px(m.chat_row_side_padding))
             .h(height)
             .flex()
             .flex_col()
@@ -412,7 +412,7 @@ impl QuillApp {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(m.row_gap))
+                    .gap(px(m.chat_row_gap))
                     .child(
                         div()
                             .ml(px(-avatar_size * PEEK))
@@ -424,7 +424,7 @@ impl QuillApp {
                             )),
                     )
                     .child(
-                        row_text_lines(m)
+                        row_text_lines(&m)
                             .child(
                                 div()
                                     .flex()

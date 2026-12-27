@@ -461,10 +461,10 @@ impl QuillApp {
         }
         let status = chat.member_status();
         let muted = session.effective_muted(chat);
-        let m = self.density();
+        let m = self.shape();
         let footer = div()
             .px_3()
-            .py(px(m.composer_inset_y))
+            .py(px(m.composer_padding()))
             .map(|this| self.bar_frame(this, BarLine::Over, cx))
             .flex()
             .items_center()
@@ -487,7 +487,7 @@ impl QuillApp {
         let bar = |action: AnyElement, right: Option<Button>| {
             let side = || div().w(px(CHANNEL_BAR_SIDE)).h_full().flex().items_center();
             div()
-                .h(px(m.channel_bar))
+                .h(px(m.channel_bar_height))
                 .map(|this| self.bar_frame(this, BarLine::Over, cx))
                 .flex()
                 .items_center()
@@ -529,9 +529,7 @@ impl QuillApp {
                         Button::new("channel-join")
                             .label(tr(keys::PROFILE_JOIN_CHANNEL))
                             .primary()
-                            .rounded(crate::ui::chrome::bars::action_rounding(
-                                self.chrome_metrics(),
-                            ))
+                            .rounded(crate::ui::chrome::bars::action_rounding(&self.shape()))
                             .w_full()
                             .max_w(px(360.))
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -562,9 +560,7 @@ impl QuillApp {
                     let add_to_chats = Button::new("channel-add-to-chats")
                         .label(tr(keys::Q_NEWSFEED_ADD_TO_CHATS))
                         .primary()
-                        .rounded(crate::ui::chrome::bars::action_rounding(
-                            self.chrome_metrics(),
-                        ))
+                        .rounded(crate::ui::chrome::bars::action_rounding(&self.shape()))
                         .w_full()
                         .max_w(px(360.))
                         .on_click(cx.listener(move |this, _, _, cx| {

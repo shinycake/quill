@@ -104,18 +104,15 @@ impl ChatListItem {
 /// kit Phase 9: a loading placeholder row for the chat list — a kit
 /// `Skeleton` avatar circle plus two skeleton text lines, in the shape and
 /// sizes of the two-line chat row it stands for.
-pub(super) fn chat_list_skeleton_row(
-    index: usize,
-    m: &quill::density::DensityMetrics,
-) -> impl IntoElement {
+pub(super) fn chat_list_skeleton_row(index: usize, m: &quill::style::Shape) -> impl IntoElement {
     div()
         .id(("chat-list-skeleton", index))
         .flex()
         .items_center()
-        .gap(px(m.row_gap))
-        .px(px(m.row_inset))
-        .h(px(m.row_base))
-        .child(Skeleton::new().size(px(m.avatar)).rounded_full())
+        .gap(px(m.chat_row_gap))
+        .px(px(m.chat_row_side_padding))
+        .h(px(m.chat_row_height))
+        .child(Skeleton::new().size(px(m.chat_row_photo)).rounded_full())
         .child(
             div()
                 .flex()
@@ -288,7 +285,7 @@ pub(super) fn chat_row_has_tags(
 pub(super) fn chat_row_height(
     has_tags: bool,
     preview_lines: u8,
-    m: &quill::density::DensityMetrics,
+    m: &quill::style::Shape,
 ) -> Pixels {
     px(quill::chatlist_style::chat_row_height_px(
         has_tags,
@@ -300,12 +297,14 @@ pub(super) fn chat_row_height(
 /// A list row's text column, title over preview, at the density's line
 /// height and gap (the row heights fit them). Chat, archive and community
 /// rows share it.
-pub(super) fn row_text_lines(m: &quill::density::DensityMetrics) -> Div {
+pub(super) fn row_text_lines(m: &quill::style::Shape) -> Div {
     div()
         .flex()
         .flex_col()
-        .gap(px(m.row_lines_gap))
-        .when_some(m.line_height, |lines, line| lines.line_height(px(line)))
+        .gap(px(m.chat_row_text_gap))
+        .when_some(m.chat_row_line_height, |lines, line| {
+            lines.line_height(px(line))
+        })
         .min_w_0()
         .flex_1()
 }
@@ -467,20 +466,20 @@ pub(super) fn session_chat_row(
     // kit Phase 3: tag chips via the shared helper — the row height
     // (declared to the `VirtualList`) is derived from the same list.
     let tags = chat_row_tags(chat, folders, show_tags, viewing_folder);
-    let m = row_style.metrics();
-    let avatar_size = m.avatar;
+    let m = &row_style.shape;
+    let avatar_size = m.chat_row_photo;
     div()
         .id(("chat-row", id.0 as u64))
         .a11y_tag(quill::agent::ui_driver::redact::chat_tag(id.0))
         .w_full()
-        .px(px(m.row_inset))
+        .px(px(m.chat_row_side_padding))
         .map(|row| a11y::chat_row_role_and_state(row, selecting, selected, checked))
         .aria_label(row_label)
         // kit Phase 3: fixed height (`chat_row_height`) — the `VirtualList`
         // positions rows from declared sizes, so the row enforces the same
         // height and centers its content. Title and preview truncate to one
         // line each, so content can never overflow it; the heights fit the
-        // density's line height (`DensityMetrics::line_height`).
+        // density's line height (`Shape::chat_row_line_height`).
         .h(height)
         .flex()
         .flex_col()
@@ -565,7 +564,7 @@ pub(super) fn session_chat_row(
             div()
                 .flex()
                 .items_center()
-                .gap(px(m.row_gap))
+                .gap(px(m.chat_row_gap))
                 // Parity slice: circular chat photo or colored initials for
                 // every chat-list row / chat type.
                 // Slice CL3: the select-mode check circle precedes the

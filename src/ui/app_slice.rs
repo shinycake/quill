@@ -587,7 +587,7 @@ impl QuillApp {
     /// and the list sits in a card inside it.
     pub(super) fn sidebar_slot(&self, cx: &App) -> AnyElement {
         let chrome = self.chrome();
-        let gutter = px(chrome.metrics.gutter);
+        let gutter = px(chrome.shape.card_margin);
         let column = div()
             .id("sidebar-slot")
             .role(gpui_kit::Role::Group)

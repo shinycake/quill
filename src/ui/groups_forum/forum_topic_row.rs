@@ -9,8 +9,7 @@
 use super::*;
 use crate::ui::chat_row::row_badges::row_badges;
 use crate::ui::chat_row::{
-    chat_row_height, draft_prefix, row_glyph, row_text_lines, selected_secondary_fg,
-    tinted_open_row_hover_fill,
+    draft_prefix, row_glyph, row_text_lines, selected_secondary_fg, tinted_open_row_hover_fill,
 };
 use crate::ui::chatlist_style::chat_list_preview_line_layered;
 use crate::ui::pressable::PressableDiv;
@@ -27,7 +26,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let session = self.session();
-        let m = self.density();
+        let m = self.shape();
         let topic_id = topic.forum_topic_id;
         let muted = session.is_some_and(|s| s.topic_is_muted(chat_id, topic));
         let badge = session.map_or(TopicBadge::None, |s| s.topic_badge(chat_id, topic));
@@ -56,7 +55,7 @@ impl QuillApp {
         };
         let sender = last.and_then(|last| session?.topic_preview_sender(last));
         let style = last.map(|last| &last.style);
-        let (emoji, icon) = self.topic_row_emoji(topic, m.avatar, cx);
+        let (emoji, icon) = self.topic_row_emoji(topic, m.topic_row_photo, cx);
         let stamp = topic
             .last_message
             .as_ref()
@@ -88,8 +87,8 @@ impl QuillApp {
         div()
             .id(("forum-topic-row", topic_id as u64))
             .w_full()
-            .h(chat_row_height(false, 2, m))
-            .px(px(m.row_inset))
+            .h(px(m.topic_row_height))
+            .px(px(m.chat_row_side_padding))
             .flex()
             .flex_col()
             .justify_center()
@@ -118,12 +117,15 @@ impl QuillApp {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(m.row_gap))
+                    .gap(px(m.chat_row_gap))
                     .child(super::super::subsection_tabs::topic_icon_or_emoji(
-                        topic, m.avatar, icon, cx,
+                        topic,
+                        m.topic_row_photo,
+                        icon,
+                        cx,
                     ))
                     .child(
-                        row_text_lines(m)
+                        row_text_lines(&m)
                             .child(
                                 div()
                                     .flex()

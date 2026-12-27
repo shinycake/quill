@@ -31,7 +31,6 @@ use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use quill::connect::{ChatSearchQueryOutcome, SEARCH_DEBOUNCE, SearchQueryOutcome};
-use quill::density::DensityMetrics;
 use quill::diagnostics::{DiagnosticSink, MemorySink};
 use quill::ids::{ChatId, MessageId};
 use quill::lang::{keys, tr};
@@ -42,6 +41,7 @@ use quill::search_tabs::SearchTab;
 use quill::state::{
     ChatSearchJump, FromPicker, RequestPurpose, SearchConfirm, SearchStateView, Session,
 };
+use quill::style::Shape;
 use quill::telegram::client::copy_and_parse;
 use quill::telegram::envelope::MessageSender;
 use std::sync::Arc;
@@ -67,7 +67,7 @@ pub(super) fn search_result_row(
     photo: Option<std::path::PathBuf>,
     saved: bool,
     corners: Pixels,
-    m: &DensityMetrics,
+    m: &Shape,
     cx: &mut Context<QuillApp>,
     on_pick: impl Fn(&mut QuillApp, &mut Window, &mut Context<QuillApp>) + 'static,
 ) -> gpui_kit::Stateful<Div> {
@@ -93,9 +93,9 @@ pub(super) fn search_result_row(
         .id(id)
         .flex()
         .items_center()
-        .gap(px(m.row_gap))
-        .px(px(m.row_inset))
-        .py(px(m.search_inset_y))
+        .gap(px(m.chat_row_gap))
+        .px(px(m.chat_row_side_padding))
+        .py(px(m.search_result_vertical_padding))
         .rounded(corners)
         .role(gpui_kit::Role::Button)
         .aria_label(format!("{title} · {preview}"))
@@ -104,9 +104,9 @@ pub(super) fn search_result_row(
         .pressable(cx.theme())
         .on_click(cx.listener(move |this, _, window, cx| on_pick(this, window, cx)))
         .child(if saved {
-            super::chat_row::saved_messages_avatar(m.search_photo)
+            super::chat_row::saved_messages_avatar(m.search_result_photo)
         } else {
-            super::chat_row::chat_avatar(&title, photo.as_deref(), m.search_photo)
+            super::chat_row::chat_avatar(&title, photo.as_deref(), m.search_result_photo)
                 .into_any_element()
         })
         .child(
@@ -958,9 +958,7 @@ impl QuillApp {
             .label(label.to_string())
             .ghost()
             .xsmall()
-            .rounded(crate::ui::chrome::bars::action_rounding(
-                self.chrome_metrics(),
-            ))
+            .rounded(crate::ui::chrome::bars::action_rounding(&self.shape()))
             .selected(selected)
             .toggled(selected)
             .on_click(cx.listener(move |this, _, window, cx| on_click(this, window, cx)))

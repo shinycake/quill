@@ -82,7 +82,7 @@ impl QuillApp {
     /// chrome and folder strip.
     pub(in crate::ui) fn newsfeed_sidebar(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
-        let m = self.density();
+        let m = self.shape();
         let active_tab = self.newsfeed.active_tab();
 
         let search_row = self.render_newsfeed_sidebar_search(cx);
@@ -113,7 +113,7 @@ impl QuillApp {
                     .flex()
                     .flex_col()
                     .gap(section_gap)
-                    .pb(px(m.sidebar_inset_y.max(8.)))
+                    .pb(px(m.sidebar_vertical_padding.max(8.)))
                     .child(feeds_section)
                     .children(folders_section)
                     .child(interests_section)
@@ -162,10 +162,10 @@ impl QuillApp {
         let for_you_active = active_tab == NewsfeedTab::ForYou;
         let channels_active = active_tab == (NewsfeedTab::Channels { folder_id: 0 });
 
-        let m = self.density();
-        let row_px = px(m.row_gap.clamp(6., 10.));
-        let row_py = px(m.search_inset_y.clamp(4., 7.));
-        let icon_size = px((m.icon_button * 0.5).clamp(13., 16.));
+        let m = self.shape();
+        let row_px = px(m.chat_row_gap.clamp(6., 10.));
+        let row_py = px(m.search_result_vertical_padding.clamp(4., 7.));
+        let icon_size = px((m.controls.icon_button() * 0.5).clamp(13., 16.));
 
         div()
             .flex()
@@ -230,10 +230,10 @@ impl QuillApp {
         if folders.is_empty() {
             return None;
         }
-        let m = self.density();
-        let row_px = px(m.row_gap.clamp(6., 10.));
-        let row_py = px(m.search_inset_y.clamp(4., 7.));
-        let icon_size = px((m.icon_button * 0.5).clamp(13., 16.));
+        let m = self.shape();
+        let row_px = px(m.chat_row_gap.clamp(6., 10.));
+        let row_py = px(m.search_result_vertical_padding.clamp(4., 7.));
+        let icon_size = px((m.controls.icon_button() * 0.5).clamp(13., 16.));
         let mut col = div().flex().flex_col().gap_1().child(section_heading(
             tr(keys::SETTINGS_SECTION_FILTERS),
             row_px,
@@ -278,7 +278,7 @@ impl QuillApp {
         let has_draft = self.newsfeed.draft_interests.is_some();
         let selected = self.selected_newsfeed_interests();
 
-        let row_px = px(self.density().row_gap.clamp(6., 10.));
+        let row_px = px(self.shape().chat_row_gap.clamp(6., 10.));
         let mut header =
             div()
                 .flex()
@@ -381,10 +381,10 @@ impl QuillApp {
             .map(|session| followed_newsfeed_channels(session, &media_roots))
             .unwrap_or_default();
 
-        let m = self.density();
-        let row_px = px(m.row_gap.clamp(6., 10.));
-        let row_py = px(m.search_inset_y.clamp(4., 7.));
-        let avatar_size = (m.avatar * 0.55).clamp(18., 24.);
+        let m = self.shape();
+        let row_px = px(m.chat_row_gap.clamp(6., 10.));
+        let row_py = px(m.search_result_vertical_padding.clamp(4., 7.));
+        let avatar_size = (m.chat_row_photo * 0.55).clamp(18., 24.);
 
         let mut col = div()
             .id("newsfeed-sidebar-channels")
@@ -419,7 +419,7 @@ impl QuillApp {
                 .flex()
                 .items_center()
                 .justify_between()
-                .gap(px(m.row_gap.clamp(6., 10.)))
+                .gap(px(m.chat_row_gap.clamp(6., 10.)))
                 .px(row_px)
                 .py(row_py)
                 .rounded_md()
@@ -432,7 +432,7 @@ impl QuillApp {
                     div()
                         .flex()
                         .items_center()
-                        .gap(px(m.row_gap.clamp(6., 10.)))
+                        .gap(px(m.chat_row_gap.clamp(6., 10.)))
                         .flex_1()
                         .min_w_0()
                         .child(chat_avatar(

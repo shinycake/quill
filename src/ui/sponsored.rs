@@ -81,7 +81,7 @@ pub(super) fn sponsored_message_row(
     revealed: &crate::ui::message_text::revealed::Revealed,
     // Settings → Appearance: font size + bubble/plain style.
     look: BubbleLook,
-    metrics: &quill::layout_style::ChromeMetrics,
+    metrics: &quill::style::Shape,
     can_preview: bool,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
@@ -438,7 +438,7 @@ impl QuillApp {
                 &media_roots,
                 &self.message_ui.revealed,
                 look,
-                self.chrome_metrics(),
+                &self.shape(),
                 can_preview,
                 cx,
             );

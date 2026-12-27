@@ -5,6 +5,10 @@ has no density switch (it only scales the whole interface), so this is a
 Quill feature; Telegram Desktop is still the reference for the spacing it
 keeps.
 
+The table of sizes (`DensityMetrics`, `density()`) described here is part of
+the shared style object since [style-files.md](style-files.md); render sites
+read `shape()`.
+
 ## Shape
 
 - `AppearancePrefs::density: quill::density::Density` (`Standard` /

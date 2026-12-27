@@ -236,7 +236,7 @@ impl QuillApp {
                     .pl(px(30.))
                     .h(px(36.))
                     .center_line(true),
-                self.chrome_metrics(),
+                &self.shape(),
             ))
             .child(
                 div()
@@ -315,7 +315,7 @@ impl QuillApp {
         let bar = TabBar::new("forward-folder-tabs")
             .children(tabs)
             .selected_index(selected);
-        let bar = super::chrome::list_parts::folder_tabs(bar, self.chrome_metrics())
+        let bar = super::chrome::list_parts::folder_tabs(bar, &self.shape())
             .with_size(self.control_size())
             .max_width(px(140.))
             .track_scroll(&self.share.folder_scroll)

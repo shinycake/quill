@@ -306,6 +306,7 @@ pub mod story_tray_walk;
 pub mod story_upload_ring;
 pub mod story_video;
 pub mod story_viewer;
+pub mod style;
 pub mod subsection_tabs;
 pub mod suggest;
 pub mod suggested_posts;

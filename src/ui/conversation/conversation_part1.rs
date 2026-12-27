@@ -238,7 +238,7 @@ impl QuillApp {
         div()
             .id("composer-note")
             .px_3()
-            .py(px(self.density().composer_inset_y))
+            .py(px(self.shape().composer_padding()))
             .map(|this| self.bar_frame(this, BarLine::Over, cx))
             .text_sm()
             .text_color(cx.theme().muted_foreground)
@@ -319,7 +319,7 @@ impl QuillApp {
                 )
             })
             .px_3()
-            .py(px(self.density().composer_inset_y))
+            .py(px(self.shape().composer_padding()))
             .map(|this| self.composer_frame(this, cx))
             .flex()
             .flex_col()
@@ -437,7 +437,7 @@ impl QuillApp {
                     .relative()
                     .flex()
                     .items_end()
-                    .gap(px(self.density().composer_gap))
+                    .gap(px(self.shape().composer_gap))
                     .when(show_attach, |row| {
                         row.when_some(self.bot_menu_button(cx), |row, button| row.child(button))
                             .child(
@@ -626,7 +626,7 @@ impl QuillApp {
         };
         super::subsection_tabs::with_left_column(
             tabs_left,
-            px(self.chrome_metrics().gutter),
+            px(self.shape().card_margin),
             if let Some(reason) = gate {
                 pane(
                     pane_placeholder(tr(keys::Q_CHAT_UNSUPPORTED_CHAT), reason, cx)

@@ -25,9 +25,9 @@ impl QuillApp {
     /// beside the chat, the whole window in one column) less the sidebar's
     /// inset on both sides and its border.
     fn top_people_width(&self) -> f32 {
-        let m = self.density();
-        let chrome = 2. * m.sidebar_inset_x + LIST_BORDER;
-        (f32::from(self.list_width()) - chrome).max(m.top_tile_width())
+        let m = self.shape();
+        let chrome = 2. * m.sidebar_side_padding + LIST_BORDER;
+        (f32::from(self.list_width()) - chrome).max(m.frequent_contact_width())
     }
 
     /// The strip's people, its columns when expanded, and whether it is
@@ -49,11 +49,11 @@ impl QuillApp {
             return None;
         }
         let width = self.top_people_width();
-        let m = self.density();
+        let m = self.shape();
         let expanded =
-            model::overflows(people.len(), width, m) && session.search.search.top_view.expanded();
+            model::overflows(people.len(), width, &m) && session.search.search.top_view.expanded();
         let ids = people.iter().map(|person| person.chat_id).collect();
-        Some((ids, model::columns(width, m), expanded))
+        Some((ids, model::columns(width, &m), expanded))
     }
 
     /// How far the strip is toward its expanded form: 0 collapsed, 1
@@ -130,12 +130,12 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let id = person.chat_id;
-        let m = self.density();
+        let m = self.shape();
         let avatar = if person.is_saved_messages() {
-            super::super::chat_row::saved_messages_avatar(m.top_photo)
+            super::super::chat_row::saved_messages_avatar(m.frequent_contact_photo)
         } else {
             let photo = self.chat_photo_for_row(id);
-            super::super::chat_row::chat_avatar(title, photo.as_deref(), m.top_photo)
+            super::super::chat_row::chat_avatar(title, photo.as_deref(), m.frequent_contact_photo)
                 .into_any_element()
         };
         let avatar = super::super::chat_row::with_presence_dot(avatar, person.online(), DOT, cx)
@@ -147,7 +147,7 @@ impl QuillApp {
             .debug_selector(move || format!("top-tile-{}", id.0))
             .flex_none()
             .w(px(width))
-            .h(px(m.top_tile_height()))
+            .h(px(m.frequent_contact_height()))
             .pt(px(8.))
             .flex()
             .flex_col()
@@ -233,15 +233,15 @@ impl QuillApp {
             return None;
         }
         let width = self.top_people_width();
-        let m = self.density();
+        let m = self.shape();
         let count = people.len();
-        let overflow = model::overflows(count, width, m);
+        let overflow = model::overflows(count, width, &m);
         let view = session.search.search.top_view;
         let expanded = overflow && view.expanded();
         let progress = self.top_expand_progress(expanded, cx);
-        let columns = model::columns(width, m);
+        let columns = model::columns(width, &m);
         let grid_rows = model::rows(count, columns);
-        let (tile_width, tile_height) = (m.top_tile_width(), m.top_tile_height());
+        let (tile_width, tile_height) = (m.frequent_contact_width(), m.frequent_contact_height());
         let height = tile_height * (1. + (grid_rows as f32 - 1.) * progress);
         let single = tile_width + (width / columns as f32 - tile_width) * progress;
         let menu_target = self
@@ -398,7 +398,7 @@ impl QuillApp {
                 f32::from(scroll.bounds().size.width),
                 index,
                 f32::from(scroll.max_offset().x),
-                self.density(),
+                &self.shape(),
             );
             scroll.set_offset(point(px(-next), scroll.offset().y));
         }

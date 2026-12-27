@@ -176,7 +176,7 @@ impl QuillApp {
                             .w_full()
                             .segmented()
                             .glass_selection(),
-                        self.chrome_metrics(),
+                        &self.shape(),
                         theme,
                     )
                     .small()

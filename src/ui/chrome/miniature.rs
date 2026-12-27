@@ -1,5 +1,5 @@
 //! The layout picker's previews: a small drawing of a window in each
-//! layout, laid out from the same [`ChromeMetrics`] the real window reads,
+//! layout, laid out from the same [`Shape`] the real window reads,
 //! so a change to a metric changes its preview too. About twenty quads, no
 //! image (docs/decisions/floating-layout.md).
 
@@ -8,8 +8,9 @@ use super::frames;
 use gpui_kit::component::theme::Theme;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use quill::density::Density;
-use quill::layout_style::{Chrome, ChromeMetrics, Edge, Elevation, Look, SelectedRow};
+use quill::layout_style::{Chrome, Edge, Elevation, Look, SelectedRow};
+use quill::style::Shape;
+use std::sync::Arc;
 
 /// The real window the preview stands for, in interface pixels.
 const MODEL_WIDTH: f32 = 1200.;
@@ -18,46 +19,41 @@ const MODEL_LIST: f32 = 340.;
 /// The header and the composer of the model window.
 const MODEL_BAR: f32 = 56.;
 
-/// A preview of a window laid out with `metrics`, `size` large. The cards
+/// A preview of a window laid out with `shape`, `size` large. The cards
 /// are the real ones (`frames::surface`, `frames::pill`) with their radius
-/// scaled down, and the rows take the density table's Standard sizes.
-pub(in crate::ui) fn miniature(
-    metrics: &'static ChromeMetrics,
-    size: Size<Pixels>,
-    theme: &Theme,
-) -> Div {
+/// scaled down, and the rows take shape's own sizes.
+pub(in crate::ui) fn miniature(shape: &Arc<Shape>, size: Size<Pixels>, theme: &Theme) -> Div {
     let scale = f32::from(size.width) / MODEL_WIDTH;
     let s = |v: f32| px((v * scale).max(0.));
-    let rows = Density::Standard.metrics_in(metrics.rows);
-    let radius = super::radius::card_in(metrics, theme) * scale;
+    let radius = super::radius::card_in(shape, theme) * scale;
     let chrome = Chrome {
-        metrics,
+        shape: shape.clone(),
         edge: Edge::None,
         elevation: Elevation::Shadowed,
     };
     let pane = theme.background;
 
     let row = |selected: bool| {
-        let fill = match (selected, metrics.look.selected_row()) {
+        let fill = match (selected, shape.at.look.selected_row()) {
             (false, _) => None,
             (true, SelectedRow::Tint) => Some(theme.primary.opacity(0.16)),
             (true, SelectedRow::Solid) => Some(theme.primary),
         };
-        let ink = match (selected, metrics.look.selected_row()) {
+        let ink = match (selected, shape.at.look.selected_row()) {
             (true, SelectedRow::Solid) => theme.primary_foreground,
             _ => theme.muted_foreground,
         };
         div()
             .flex()
             .items_center()
-            .gap(s(rows.row_gap))
-            .h(s(rows.row_base))
-            .px(s(rows.row_inset))
+            .gap(s(shape.chat_row_gap))
+            .h(s(shape.chat_row_height))
+            .px(s(shape.chat_row_side_padding))
             .rounded(radius * 0.66)
             .when_some(fill, |row, fill| row.bg(fill))
             .child(
                 div()
-                    .size(s(rows.avatar))
+                    .size(s(shape.chat_row_photo))
                     .rounded_full()
                     .bg(ink.opacity(0.5)),
             )
@@ -84,7 +80,7 @@ pub(in crate::ui) fn miniature(
         .h_full()
         .p(s(8.))
         .map(|list| frames::list_frame(list, &chrome, theme, None))
-        .rounded(match metrics.look {
+        .rounded(match shape.at.look {
             Look::Lines => px(0.),
             Look::Cards => radius,
         })
@@ -111,7 +107,7 @@ pub(in crate::ui) fn miniature(
     // or the real pills.
     let bar = |line: BarLine| {
         let bar = div().h(s(MODEL_BAR)).flex_none();
-        match (metrics.look, line) {
+        match (shape.at.look, line) {
             (Look::Lines, BarLine::Under) => bar.bg(pane).border_b_1().border_color(theme.border),
             (Look::Lines, BarLine::Over) => bar.bg(pane).border_t_1().border_color(theme.border),
             (Look::Cards, _) => frames::pill(bar, &chrome, theme, None).rounded(radius),
@@ -127,9 +123,9 @@ pub(in crate::ui) fn miniature(
         .py(s(12.))
         .child(bubble(false, 260.))
         .child(bubble(true, 200.));
-    let (window_fill, chat_fill, stack_gap) = match metrics.look {
+    let (window_fill, chat_fill, stack_gap) = match shape.at.look {
         Look::Lines => (Background::from(pane), Some(wallpaper(theme)), px(0.)),
-        Look::Cards => (wallpaper(theme), None, s(metrics.bar_gap.max(8.) * 0.5)),
+        Look::Cards => (wallpaper(theme), None, s(shape.card_gap.max(8.) * 0.5)),
     };
     let chat = div()
         .flex()
@@ -141,7 +137,7 @@ pub(in crate::ui) fn miniature(
         .child(bar(BarLine::Under))
         .child(history)
         .child(bar(BarLine::Over));
-    let gutter = s(metrics.gutter);
+    let gutter = s(shape.card_margin);
     div()
         .flex()
         .w(size.width)

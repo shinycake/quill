@@ -671,7 +671,7 @@ impl QuillApp {
                     let height = chat_row_height(
                         chat_row_has_tags(chat, &names, tags, viewing),
                         session.chat_row_lines(chat.id, setting),
-                        self.row_density(),
+                        &self.shape(),
                     );
                     Some((*id, f32::from(height)))
                 })

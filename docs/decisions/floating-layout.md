@@ -7,6 +7,10 @@ centred 696 px conversation column. Modelled on Telegram Web K by the
 owner's decision. Classic stays the default and keeps every pixel and
 every timing it had.
 
+The numbers named below (`ChromeMetrics`, `chrome_metrics()`,
+`STANDARD_WEBK`, `row_density()`) are values of the shared style object
+since [style-files.md](style-files.md); render sites read `shape()`.
+
 This record grows with the work; each section names the step that
 landed it.
 

@@ -279,7 +279,7 @@ impl QuillApp {
                         row_chat, row_msg,
                     )))
                     .when(inputs.run_start, |this| {
-                        this.pt(px(self.density().sender_gap))
+                        this.pt(px(self.shape().message_run_gap))
                     })
                     // Jump target, forward selection and failed sends tint
                     // the whole row instead of outlining it: no border or

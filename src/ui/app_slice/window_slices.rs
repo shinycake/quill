@@ -17,6 +17,24 @@ use std::rc::Rc;
 /// The header slice's height before its first measure: one bar.
 const FIRST_TOP_HEIGHT: f32 = 48.;
 
+/// A value kept between frames that is handed out by clone (a shared
+/// pointer): a `Cell`, so no borrow can be held.
+#[derive(Default)]
+pub(in crate::ui) struct Kept<T>(Cell<T>);
+
+impl<T: Default + Clone + PartialEq> Kept<T> {
+    pub(in crate::ui) fn peek(&self) -> T {
+        let value = self.0.take();
+        self.0.set(value.clone());
+        value
+    }
+
+    /// Keep `value`; whether it differs from the one before.
+    pub(in crate::ui) fn changed_to(&self, value: T) -> bool {
+        self.0.replace(value.clone()) != value
+    }
+}
+
 /// What a window's render did with its conversation since the last
 /// `history_drawn`.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -54,7 +72,7 @@ pub(in crate::ui) struct WindowSlices {
     pub(in crate::ui) width: Cell<Pixels>,
     /// The chrome the window's frame resolved (`note_window_width`); every
     /// part of the frame reads this one.
-    pub(in crate::ui) chrome: Cell<quill::layout_style::Chrome>,
+    pub(in crate::ui) chrome: Kept<quill::layout_style::Chrome>,
     /// What the window's last render did with the conversation.
     conversation_frame: Cell<ConversationFrame>,
     /// The composer height the rows are drawn against (`composer_glide`);

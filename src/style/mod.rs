@@ -1,0 +1,129 @@
+//! The shape of Quill: every size, gap and corner a style decides, in one
+//! resolved, shared object (docs/decisions/style-files.md).
+//!
+//! [`Shape`] is what drawing code reads: plain fields, one finished value
+//! per token for one look and one density. [`Style`] is a whole style, the
+//! shapes of every [`Situation`]. Classic and Floating are the two built-in
+//! styles; their values stand in the table in `tokens.rs`, the only place
+//! that knows them. Colors are not here: they belong to the theme.
+#![deny(clippy::indexing_slicing)]
+
+mod tokens;
+
+pub use tokens::{ControlSize, Shape};
+
+use crate::density::Density;
+use crate::layout_style::{LayoutStyle, Look};
+use std::sync::{Arc, LazyLock};
+
+/// What a window draws for, beside its style: each combination has its own
+/// finished [`Shape`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Situation {
+    pub look: Look,
+    pub density: Density,
+}
+
+impl Situation {
+    pub const ALL: [Self; 4] = [
+        Self::of(Look::Lines, Density::Standard),
+        Self::of(Look::Lines, Density::Compact),
+        Self::of(Look::Cards, Density::Standard),
+        Self::of(Look::Cards, Density::Compact),
+    ];
+
+    pub const fn of(look: Look, density: Density) -> Self {
+        Self { look, density }
+    }
+}
+
+/// One value for each [`Situation`].
+#[derive(Clone, Debug, PartialEq)]
+struct PerSituation<T> {
+    lines: T,
+    lines_compact: T,
+    cards: T,
+    cards_compact: T,
+}
+
+impl<T> PerSituation<T> {
+    fn new(mut value: impl FnMut(Situation) -> T) -> Self {
+        let mut at = |look, density| value(Situation::of(look, density));
+        Self {
+            lines: at(Look::Lines, Density::Standard),
+            lines_compact: at(Look::Lines, Density::Compact),
+            cards: at(Look::Cards, Density::Standard),
+            cards_compact: at(Look::Cards, Density::Compact),
+        }
+    }
+
+    fn get(&self, at: Situation) -> &T {
+        match (at.look, at.density) {
+            (Look::Lines, Density::Standard) => &self.lines,
+            (Look::Lines, Density::Compact) => &self.lines_compact,
+            (Look::Cards, Density::Standard) => &self.cards,
+            (Look::Cards, Density::Compact) => &self.cards_compact,
+        }
+    }
+}
+
+/// A whole style. Never changed once made: another style is another object.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Style {
+    /// The frame it draws in: lines or cards, the drawer, the width limits
+    /// (`layout_style`). A narrow Floating window draws lines, so a style
+    /// has shapes for both looks whatever its base is.
+    base: LayoutStyle,
+    shapes: PerSituation<Arc<Shape>>,
+}
+
+static CLASSIC: LazyLock<Arc<Style>> = LazyLock::new(|| Style::built(LayoutStyle::Classic));
+static FLOATING: LazyLock<Arc<Style>> = LazyLock::new(|| Style::built(LayoutStyle::Floating));
+
+impl Style {
+    fn built(base: LayoutStyle) -> Arc<Self> {
+        Arc::new(Self {
+            base,
+            shapes: PerSituation::new(|at| Arc::new(Shape::built_in(at))),
+        })
+    }
+
+    /// Classic or Floating.
+    pub fn built_in(base: LayoutStyle) -> &'static Arc<Self> {
+        match base {
+            LayoutStyle::Classic => &CLASSIC,
+            LayoutStyle::Floating => &FLOATING,
+        }
+    }
+
+    pub fn base(&self) -> LayoutStyle {
+        self.base
+    }
+
+    /// The finished values in the look its base has when the window is wide
+    /// enough: for what all windows share.
+    pub fn at_full_width(&self, density: Density) -> &Arc<Shape> {
+        self.shape(Situation::of(self.base.widest_look(), density))
+    }
+
+    /// The finished values for `at`.
+    pub fn shape(&self, at: Situation) -> &Arc<Shape> {
+        self.shapes.get(at)
+    }
+}
+
+/// The built-in shape of `look` at `density`: Classic's for lines,
+/// Floating's for cards.
+pub fn built_in(look: Look, density: Density) -> &'static Arc<Shape> {
+    CLASSIC.shape(Situation::of(look, density))
+}
+
+/// Classic's shape at `density`: what a window draws that has no style of
+/// its own yet.
+pub fn classic(density: Density) -> &'static Arc<Shape> {
+    built_in(Look::Lines, density)
+}
+
+#[cfg(test)]
+#[path = "built_in_tests.rs"]
+mod built_in_tests;

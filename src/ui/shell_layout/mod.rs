@@ -68,7 +68,7 @@ pub(crate) struct ShellInput {
     /// slides in or out (`panel_reveal`). A panel filling the window in
     /// the chat's place ignores it.
     pub(crate) panels_shown: f32,
-    /// How the columns sit (`ChromeMetrics`'s look and numbers).
+    /// How the columns sit (`Shape`'s look and numbers).
     pub(crate) columns: Columns,
 }
 
@@ -88,13 +88,13 @@ pub(crate) enum Columns {
 }
 
 impl Columns {
-    pub(crate) fn of(metrics: &quill::layout_style::ChromeMetrics) -> Self {
-        match metrics.look {
+    pub(crate) fn of(metrics: &quill::style::Shape) -> Self {
+        match metrics.at.look {
             quill::layout_style::Look::Lines => Columns::Lined,
             quill::layout_style::Look::Cards => Columns::Cards {
-                gutter: metrics.gutter,
-                chat_column: metrics.chat_column,
-                drawer_to: metrics.drawer_to,
+                gutter: metrics.card_margin,
+                chat_column: metrics.at.look.frame().chat_column,
+                drawer_to: metrics.at.look.frame().drawer_to,
             },
         }
     }

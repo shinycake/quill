@@ -20,8 +20,8 @@ use gpui_kit::component::theme::ActiveTheme;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use quill::layout_style::{
-    BackdropKind, Chrome, ChromeMetrics, Contrast, LayoutStyle, Look, Power, Readings,
-    contrast_ratio, look_for, metrics_of, resolve,
+    BackdropKind, Chrome, Contrast, LayoutStyle, Look, Power, Readings, contrast_ratio, look_for,
+    resolve,
 };
 
 /// WCAG 2.1 relative luminance of a colour.
@@ -100,16 +100,10 @@ impl QuillApp {
         )
     }
 
-    /// The metrics of the window whose state is in place, which need no
-    /// theme: the shell's columns read them.
-    pub(in crate::ui) fn chrome_metrics(&self) -> &'static ChromeMetrics {
-        metrics_of(self.look())
-    }
-
     /// The room around this window's cards; `None` where its columns are
     /// lined and nothing stands apart.
     pub(in crate::ui) fn card_gutter(&self) -> Option<f32> {
-        match crate::ui::shell_layout::Columns::of(self.chrome_metrics()) {
+        match crate::ui::shell_layout::Columns::of(&self.shape()) {
             crate::ui::shell_layout::Columns::Lined => None,
             crate::ui::shell_layout::Columns::Cards { gutter, .. } => Some(gutter),
         }
@@ -120,7 +114,7 @@ impl QuillApp {
     /// no other column's width, so the folder rail can ask it.
     pub(in crate::ui) fn list_dock_by_width(&self) -> crate::ui::shell_layout::ListDock {
         let width = f32::from(self.slices.window.width.get());
-        match crate::ui::shell_layout::Columns::of(self.chrome_metrics()).drawer_at(width) {
+        match crate::ui::shell_layout::Columns::of(&self.shape()).drawer_at(width) {
             true => crate::ui::shell_layout::ListDock::Drawer,
             false => crate::ui::shell_layout::ListDock::Beside,
         }
@@ -156,22 +150,22 @@ impl QuillApp {
     /// Where the conversation's parts sit in this window's frame, from
     /// the pane's measured width and the pills' measured heights.
     pub(in crate::ui) fn conversation_frame(&self) -> frame::ConversationFrame {
-        let metrics = self.chrome_metrics();
-        match metrics.look {
+        let shape = self.shape();
+        match shape.at.look {
             Look::Lines => frame::ConversationFrame::Stacked,
             Look::Cards => {
                 let (top, composer) = self.slices.window.pill_heights();
                 let placed = frame::floating_frame(frame::FrameInput {
                     pane: f32::from(self.history.measure.get().pane()),
-                    gutter: metrics.gutter,
-                    bar_gap: metrics.bar_gap,
-                    chat_column: metrics.chat_column.unwrap_or(0.),
+                    gutter: shape.card_margin,
+                    bar_gap: shape.card_gap,
+                    chat_column: shape.at.look.frame().chat_column.unwrap_or(0.),
                     top: f32::from(top),
                     composer: f32::from(composer),
                 });
                 frame::ConversationFrame::Floating(frame::Pills {
-                    gutter: px(metrics.gutter),
-                    column: metrics.chat_column.map(px),
+                    gutter: px(shape.card_margin),
+                    column: shape.at.look.frame().chat_column.map(px),
                     lanes_left: px(self.left_tabs_reserved()),
                     insets: placed.insets,
                 })
@@ -225,11 +219,11 @@ impl QuillApp {
     pub(in crate::ui) fn list_row_corners(&self, cx: &App) -> Pixels {
         let theme = cx.theme();
         let chrome = self.chrome();
-        match chrome.metrics.look {
+        match chrome.shape.at.look {
             Look::Lines => theme.radius,
             Look::Cards => gpui_kit::component::popover_shape::concentric_radius(
-                radius::card_in(chrome.metrics, theme),
-                px(self.density().sidebar_inset_x)
+                radius::card_in(&chrome.shape, theme),
+                px(self.shape().sidebar_side_padding)
                     + match self.card_glass(cx) {
                         Some(_) => px(0.),
                         None => frames::edge_width(&chrome, theme),
@@ -313,7 +307,7 @@ impl QuillApp {
     /// What the window whose state is in place draws this frame, as its
     /// frame resolved it (`note_window_width`).
     pub(in crate::ui) fn chrome(&self) -> Chrome {
-        self.slices.window.chrome.get()
+        self.slices.window.chrome.peek()
     }
 
     fn chrome_readings(&self, cx: &App) -> Readings {
@@ -355,10 +349,9 @@ impl QuillApp {
     /// again, as their own bounds may not have changed.
     pub(in crate::ui) fn note_window_width(&self, window: &Window, cx: &mut Context<Self>) {
         self.slices.window.width.set(window.viewport_size().width);
-        let look = self.look();
-        let chrome = resolve(look, || self.chrome_readings(cx));
-        menu_shape::note_drawn_window(window.window_handle().window_id(), look, cx);
-        if self.slices.window.chrome.replace(chrome) != chrome {
+        let chrome = resolve(self.shape(), || self.chrome_readings(cx));
+        menu_shape::note_drawn_window(window.window_handle().window_id(), &chrome.shape, cx);
+        if self.slices.window.chrome.changed_to(chrome) {
             self.notify_slices(cx);
         }
     }

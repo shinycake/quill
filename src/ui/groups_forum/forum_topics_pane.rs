@@ -226,7 +226,7 @@ impl QuillApp {
                 .is_some_and(|s| s.threads.forum_topics.contains_key(&id.0))
         });
         let chrome = self.chrome();
-        let gutter = chrome.metrics.gutter;
+        let gutter = chrome.shape.card_margin;
         let slot = div()
             .id("forum-column")
             .debug_selector(|| "forum-column".into())

@@ -17,7 +17,7 @@ impl QuillApp {
             .flex_1()
             .min_w_0()
             // A field shorter than the buttons beside it is centred on them.
-            .when_some(self.density().composer_field_min_h, |field, height| {
+            .when_some(self.shape().composer_field_min_height(), |field, height| {
                 field.min_h(px(height)).flex().items_center()
             })
             .map(|field| self.emoji_words_hover(field, cx))

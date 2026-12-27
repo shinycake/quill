@@ -105,7 +105,7 @@ impl QuillApp {
                             .left_0()
                             .right_0()
                             // Over the composer pill when it floats.
-                            .bottom(px(this.chrome_metrics().gutter))
+                            .bottom(px(this.shape().card_margin))
                             .h(this.slices.composer_height())
                             .child(toast)
                     }))

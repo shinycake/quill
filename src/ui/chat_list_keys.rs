@@ -616,7 +616,7 @@ impl QuillApp {
             .and_then(|row| rows.iter().position(|(_, candidate)| *candidate == row));
         let page = rows_per_page(
             self.chat_list.scroll.bounds().size.height,
-            chat_row_height(false, self.appearance.preview_lines, self.row_density()),
+            chat_row_height(false, self.appearance.preview_lines, &self.shape()),
         );
         let Some(next) = step(key, current, rows.len(), page, false) else {
             return;
@@ -728,7 +728,7 @@ impl QuillApp {
             .first()
             .and_then(|row| keys.search_bounds_of(row).map(|b| b.size.height))
             .unwrap_or_else(|| {
-                chat_row_height(false, self.appearance.preview_lines, self.row_density())
+                chat_row_height(false, self.appearance.preview_lines, &self.shape())
             });
         let page = rows_per_page(
             self.search_ui.results_scroll.bounds().size.height,

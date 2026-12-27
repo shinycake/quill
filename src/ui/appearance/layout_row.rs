@@ -7,8 +7,11 @@
 use super::*;
 use crate::ui::chrome::miniature::miniature;
 use gpui_kit::component::radio::{Radio, RadioGroup};
-use quill::layout_style::{CLASSIC, ChromeMetrics, FLOATING, LayoutStyle};
+use quill::density::Density;
+use quill::layout_style::{LayoutStyle, Look};
 use quill::settings::WallpaperSource;
+use quill::style::{Shape, built_in};
+use std::sync::Arc;
 
 /// The two options, in the order they are shown.
 const OPTIONS: [LayoutStyle; 2] = [LayoutStyle::Classic, LayoutStyle::Floating];
@@ -30,17 +33,17 @@ const ABOUT_LINES: Pixels = px(32.);
 /// A tile's padding around the radio, the preview and the text.
 const TILE_PAD: Pixels = px(10.);
 
-fn option_text(style: LayoutStyle) -> (&'static str, &'static str, &'static ChromeMetrics) {
+fn option_text(style: LayoutStyle) -> (&'static str, &'static str, &'static Arc<Shape>) {
     match style {
         LayoutStyle::Classic => (
             tr(keys::Q_PREFS_LAYOUT_CLASSIC),
             tr(keys::Q_PREFS_LAYOUT_CLASSIC_ABOUT),
-            &CLASSIC,
+            built_in(Look::Lines, Density::Standard),
         ),
         LayoutStyle::Floating => (
             tr(keys::Q_PREFS_LAYOUT_FLOATING),
             tr(keys::Q_PREFS_LAYOUT_FLOATING_ABOUT),
-            &FLOATING,
+            built_in(Look::Cards, Density::Standard),
         ),
     }
 }
@@ -65,7 +68,7 @@ impl QuillApp {
         let chosen = self.layout_choice();
         let theme = cx.theme().clone();
         let radios = OPTIONS.map(|style| {
-            let (name, about, metrics) = option_text(style);
+            let (name, about, shape) = option_text(style);
             let selected = style == chosen;
             let ring = if selected {
                 theme.primary
@@ -92,7 +95,7 @@ impl QuillApp {
                                 .overflow_hidden()
                                 .border_1()
                                 .border_color(theme.border)
-                                .child(miniature(metrics, preview, &theme)),
+                                .child(miniature(shape, preview, &theme)),
                         )
                         .child(div().pt_1().text_sm().font_medium().child(name))
                         .child(

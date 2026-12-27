@@ -168,7 +168,7 @@ impl QuillApp {
                     &chat.kind,
                     selected,
                     saved,
-                    self.row_density().avatar,
+                    self.shape().chat_row_photo,
                     cx,
                 );
                 // Swipe action for this row (none while selecting).
@@ -206,8 +206,7 @@ impl QuillApp {
                             }),
                             self.appearance.chat_list_media_icons,
                             self.appearance.chat_list_rich_preview,
-                            self.appearance.density,
-                            self.chrome_metrics(),
+                            self.shape(),
                         ),
                         height,
                         saved,

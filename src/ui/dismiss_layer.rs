@@ -276,7 +276,9 @@ mod tests {
                         layer.anchored(
                             point(px(100.), px(100.)),
                             panel,
-                            quill::layout_style::CLASSIC.look,
+                            quill::style::classic(quill::density::Density::Standard)
+                                .at
+                                .look,
                             cx,
                         )
                     } else {
