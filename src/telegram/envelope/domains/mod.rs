@@ -42,7 +42,7 @@ pub use search::SearchPayload;
 pub use settings::SettingsPayload;
 pub use stickers::StickersPayload;
 pub use stories::StoriesPayload;
-pub use threads::ThreadsPayload;
+pub use threads::{ThreadsPayload, TopicCursor};
 pub use users::UsersPayload;
 
 pub(crate) use auth::parse_auth_payload;

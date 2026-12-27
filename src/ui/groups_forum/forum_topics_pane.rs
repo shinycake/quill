@@ -26,30 +26,49 @@ impl QuillApp {
             })
             .unwrap_or_default();
         let selected_topic = session.and_then(|s| s.open_forum_topic());
+        if topics.is_empty() {
+            return self.forum_topics_absent(open, cx);
+        }
+        let chat_id = open.unwrap_or(ChatId(0));
+        let total = session.map_or(0, |s| s.threads.forum_topics.total(chat_id.0));
+        let scroll = &self.history.topic_list;
+        // An opened topic (a link, a notification, the keyboard) is brought
+        // into view once. The count line is the first child.
+        match selected_topic {
+            Some(open) if scroll.revealed.get() != Some((chat_id, open)) => {
+                if let Some(at) = topics.iter().position(|t| t.forum_topic_id == open) {
+                    scroll.revealed.set(Some((chat_id, open)));
+                    scroll.handle.scroll_to_item(at + 1);
+                }
+            }
+            Some(_) => {}
+            None => scroll.revealed.set(None),
+        }
         let mut list = div()
             .id("forum-topics")
             .flex()
             .flex_col()
             .flex_1()
             .min_h_0()
+            .min_w_0()
+            .overflow_y_scroll()
+            .track_scroll(&scroll.handle)
             .px_3()
-            .pt_2();
-        if topics.is_empty() {
-            return self.forum_topics_absent(open, cx);
-        }
-        list = list.child(
-            div()
-                .id("forum-topics-count")
-                .text_xs()
-                .text_color(cx.theme().muted_foreground)
-                .child(trn(keys::Q_PEOPLE_TOPICS_COUNT, topics.len() as i64)),
-        );
-        let chat_id = open.unwrap_or(ChatId(0));
+            .pt_2()
+            .child(
+                div()
+                    .id("forum-topics-count")
+                    .flex_none()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(trn(keys::Q_PEOPLE_TOPICS_COUNT, total as i64)),
+            );
         for topic in &topics {
             let selected = selected_topic == Some(topic.forum_topic_id);
             list = list.child(self.forum_topic_row(chat_id, topic, selected, cx));
         }
-        list.into_any_element()
+        list.children(self.forum_topics_tail(chat_id, Axis::Vertical, cx))
+            .into_any_element()
     }
 
     /// No rows to list: the list is on its way, it failed, or the forum
@@ -219,7 +238,7 @@ impl QuillApp {
             .map(|chat| chat.title.clone())
             .unwrap_or_default();
         let count = open
-            .and_then(|id| self.session().map(|s| s.ordered_forum_topics(id).len()))
+            .and_then(|id| self.session().map(|s| s.threads.forum_topics.total(id.0)))
             .unwrap_or(0);
         let listed = open.is_some_and(|id| {
             self.session()
@@ -308,16 +327,7 @@ impl QuillApp {
                     ),
             )
             .child(self.section_swipe_listener(SwipeSurface::ForumColumn, cx))
-            .child(
-                div()
-                    .id("forum-column-scroll")
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .child(self.forum_topics_pane(open, cx)),
-            )
+            .child(self.forum_topics_pane(open, cx))
             .child(swipe);
         crate::ui::chrome::frames::side_column(
             slot,

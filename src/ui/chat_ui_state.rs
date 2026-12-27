@@ -900,10 +900,14 @@ impl QuillApp {
         let topic = self.open_topic_id(chat);
         match self.chat_ui.chat {
             None => {
+                self.history.topic_list = Default::default();
+                self.history.subsection_tabs = Default::default();
                 self.screen.chat_ui.chat = Some(chat);
                 self.screen.chat_ui.topic = topic;
             }
             Some(made_for) if made_for != chat => {
+                self.history.topic_list = Default::default();
+                self.history.subsection_tabs = Default::default();
                 self.end_leftovers_of_left_chat(chat, cx);
                 self.replace_chat_ui(ChatUi::for_topic(chat, topic), cx);
             }

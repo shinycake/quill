@@ -156,6 +156,9 @@ impl QuillApp {
         for tab in tab_list(&tabs) {
             row = row.child(self.horizontal_tab(&tabs, tab, cx));
         }
+        if tabs.direct.is_none() {
+            row = row.children(self.forum_topics_tail(tabs.chat_id, gpui_kit::Axis::Horizontal, cx));
+        }
         let row = self.direct_tabs_paging(&tabs, row, false, cx);
         Some(
             div()
@@ -213,6 +216,31 @@ impl QuillApp {
             .child(self.vertical_tab(&tabs, Tab::All, cx));
         for tab in tab_list(&tabs) {
             list = list.child(self.vertical_tab(&tabs, tab, cx));
+        }
+        if tabs.direct.is_none() {
+            list = list.children(self.forum_topics_tail(tabs.chat_id, gpui_kit::Axis::Vertical, cx));
+        }
+        // The open topic is brought into view once per change, as on the
+        // strip.
+        let scroll = &self.history.subsection_tabs.column;
+        let topic_ids: Vec<i32> = tabs.topics.iter().map(|t| t.forum_topic_id).collect();
+        let selected = match &tabs.direct {
+            Some(direct) => direct.selected_child(),
+            None => selected_child(tabs.active, &topic_ids),
+        };
+        if let Some(selected) = selected {
+            let key = RevealKey {
+                selected,
+                tab_count: tabs
+                    .direct
+                    .as_ref()
+                    .map_or(topic_ids.len(), |d| d.tabs.len()),
+                strip_width: f32::from(scroll.bounds().size.height) as i32,
+            };
+            if needs_reveal(self.chat_ui.tabs_revealed.get(), key) {
+                self.chat_ui.tabs_revealed.set(Some(key));
+                scroll.scroll_to_item(selected);
+            }
         }
         let list = self.direct_tabs_paging(&tabs, list, true, cx);
         Some(

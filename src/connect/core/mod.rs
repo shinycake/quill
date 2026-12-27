@@ -686,7 +686,7 @@ impl<S: JsonSender> ConnectDriver<S> {
                 | RequestPurpose::Threads(ThreadsPurpose::ToggleForumTopicPinned { .. })
                 | RequestPurpose::Threads(ThreadsPurpose::DeleteForumTopic { .. })
                 | RequestPurpose::ToggleGeneralForumTopicHidden
-                    if !self.session.threads.forum_topics.contains_key(&chat_id.0) =>
+                    if self.session.threads.forum_topics.wants_fetch(chat_id.0) =>
                 {
                     let _ = self.refresh_forum_topics(chat_id);
                 }

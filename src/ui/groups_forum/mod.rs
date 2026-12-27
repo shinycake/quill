@@ -458,6 +458,7 @@ impl QuillApp {
                 for topic in &topics {
                     list = list.child(this.forum_topic_manage_row(chat_id, topic, cx));
                 }
+                list = list.children(this.forum_topics_tail(chat_id, gpui_kit::Axis::Vertical, cx));
                 div()
                     .flex()
                     .flex_col()
@@ -931,6 +932,7 @@ crate::ui::shell::register_dialogs! {
 mod closed_sends;
 mod forum_topic_row;
 mod forum_topics_pane;
+mod topic_paging;
 mod topic_notify;
 pub(super) use closed_sends::ClosedTopicSend;
 

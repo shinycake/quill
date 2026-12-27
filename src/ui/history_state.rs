@@ -231,6 +231,16 @@ pub(crate) struct HistoryUi {
     /// topics, bot topics, channel direct messages): each window scrolls
     /// its own.
     pub(super) subsection_tabs: SubsectionTabsScroll,
+    pub(super) topic_list: TopicListScroll,
+}
+
+/// The forum's topic list: its scroll place, and the open topic it was
+/// last brought into view for (once per topic, so the reader's own
+/// scrolling stays). A new value when another chat opens.
+#[derive(Default)]
+pub(super) struct TopicListScroll {
+    pub(super) handle: ScrollHandle,
+    pub(super) revealed: std::cell::Cell<Option<(ChatId, i32)>>,
 }
 
 /// Where a window's subsection tabs are scrolled (`subsection_tabs`).
@@ -331,6 +341,7 @@ impl HistoryUi {
             measure: Default::default(),
             pull: Default::default(),
             subsection_tabs: Default::default(),
+            topic_list: Default::default(),
         }
     }
 }

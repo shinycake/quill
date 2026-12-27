@@ -442,8 +442,8 @@ impl Session {
                     tracked.share_links = Default::default();
                 }
             }
-            // Slice G2: forum-topic mutations confirmed — drop
-            // the cached topic list so the UI refetches it.
+            // Slice G2: forum-topic mutations confirmed — the
+            // topic list is fetched again, and stays on screen meanwhile.
             Some(
                 RequestPurpose::Threads(ThreadsPurpose::EditForumTopic { .. })
                 | RequestPurpose::Threads(ThreadsPurpose::ToggleForumTopicClosed { .. })
@@ -452,7 +452,15 @@ impl Session {
                 | RequestPurpose::ToggleGeneralForumTopicHidden,
             ) => {
                 if let Some(chat_id) = pending.and_then(|p| p.chat_id) {
-                    self.threads.forum_topics.remove(&chat_id.0);
+                    if let Some(RequestPurpose::Threads(ThreadsPurpose::DeleteForumTopic {
+                        forum_topic_id,
+                    })) = pending.map(|p| p.purpose)
+                    {
+                        self.threads
+                            .forum_topics
+                            .forget_topic(chat_id.0, forum_topic_id);
+                    }
+                    self.threads.forum_topics.outdate(chat_id.0);
                 }
             }
             // Slice G2: welcome-message mutations confirmed —
