@@ -46,12 +46,9 @@ impl QuillApp {
             return None;
         }
         let close_max = self.poll_close_max_secs();
-        let draft = match self.chat_ui.poll_dialog.as_ref() {
-            Some(dialog) => PollDraft {
-                close_max,
-                ..dialog.draft(cx)
-            },
-            None => return None,
+        let draft = PollDraft {
+            close_max,
+            ..self.chat_ui.poll_dialog.as_ref()?.draft(cx)
         };
         // A custom deadline that passed while the box was open.
         if matches!(draft.deadline, Some(PollClose::Date(date)) if date > 0 && date <= quill::local_time::now_unix())
