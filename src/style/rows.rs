@@ -1,11 +1,13 @@
 //! The sizes of a list row's parts, worked out from the values: what every
 //! kind of row in the chat list draws, and the room its text needs.
 
-use super::value::whole_pixels_up;
+use super::value::{SAME, whole_pixels_up};
 use super::{RowLines, Shape};
 
 /// A line's natural height for each pixel of its text (the golden ratio).
 const NATURAL_LINE: f32 = 1.618;
+/// The least height of a line for each pixel of its text.
+pub(super) const LEAST_LINE: f32 = 8. / 7.;
 /// The ring that parts a mark from the picture it is on.
 const RING: f32 = 2.;
 
@@ -67,6 +69,12 @@ const SAVED: RowSizes = RowSizes {
 };
 
 impl RowSizes {
+    /// The least height of a written line that cuts none of the row's text.
+    pub(super) fn least_line(&self) -> f32 {
+        let largest = self.name.size.max(self.preview.size).max(self.time.size);
+        largest * LEAST_LINE
+    }
+
     fn line_height(&self, text: RowText) -> f32 {
         self.line
             .unwrap_or_else(|| (text.size * NATURAL_LINE * 10.).ceil() / 10.)
@@ -153,10 +161,20 @@ impl Shape {
             },
             online: pick(own.online, |row| row.online),
         };
-        // The rules hold a chat's row; one that mixes both sets grows here.
+        // The rules hold a chat's row; one that mixes both sets grows here:
+        // first the line, with a text larger than the chats', then the row.
+        let whole = |room: f32| whole_pixels_up(room, self.scale.unwrap_or(1.));
+        let least = sizes.least_line();
+        sizes.line = sizes.line.map(|line| {
+            if line + SAME < least {
+                whole(least)
+            } else {
+                line
+            }
+        });
         let room = self.text_room(&sizes).max(sizes.photo);
         if room > sizes.height {
-            sizes.height = whole_pixels_up(room, self.scale.unwrap_or(1.));
+            sizes.height = whole(room);
         }
         sizes
     }

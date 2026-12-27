@@ -2,14 +2,13 @@
 //! container grows, text and pictures are never cut or shrunk.
 
 use super::resolve::Changes;
+use super::rows::LEAST_LINE;
 use super::{RowLines, Shape};
 
 /// The strip of folder tags with the space over it. The limits hold it; it can
 /// only fall short by rounding.
 const TAGS: f32 = 24.;
 
-/// The least height of a line for each pixel of its text.
-const LEAST_LINE: f32 = 8. / 7.;
 const TEXT_SIZES: &[&str] = &[
     "chat_row.name.text.size",
     "chat_row.preview.text.size",
@@ -51,14 +50,12 @@ impl Shape {
 
         // Text is never cut: a line is at least as high as 16 is for 14, and
         // the counter as its number.
-        let largest = (self.chat_row_name_size)
-            .max(self.chat_row_preview_size)
-            .max(self.chat_row_time_size);
+        let least_line = self.chat_sizes().least_line();
         if let Some(line) = &mut self.chat_row_line_height {
             changes.grow(
                 "chat_row.text.line_height",
                 line,
-                largest * LEAST_LINE,
+                least_line,
                 TEXT_SIZES,
                 "a line holds its text",
             );

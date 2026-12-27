@@ -32,6 +32,13 @@ fn check_holds(m: &Shape, what: &str) {
         let three = m.chat_row_height + m.chat_row_extra_line;
         assert!(tops[2] + row.preview_line() <= three + slack, "{what}");
     }
+    // A written line is as high as its text needs, 16 for 14.
+    for row in [row, m.contact_sizes(), m.saved_sizes(), m.result_sizes()] {
+        for text in [row.name, row.preview, row.time] {
+            let line = row.line.unwrap_or(f32::INFINITY);
+            assert!(line + slack >= text.size * 8. / 7., "{row:?} {what}");
+        }
+    }
     for own in [m.contact_sizes(), m.saved_sizes()] {
         assert!(own.height + slack >= m.text_room(&own), "{what}");
         assert!(own.height + slack >= own.photo, "{what}");
@@ -108,6 +115,20 @@ fn a_line_and_a_counter_hold_their_text() {
     // 16 for text of 14 is as tight as it was allowed to be.
     let m = standard("chat_row.text.line_height: 16;");
     assert_eq!(m.chat_row_line_height, Some(16.));
+}
+
+/// Contacts keep names of 16 where a file only lowers the line.
+#[test]
+fn a_low_line_grows_with_the_larger_text_of_other_rows() {
+    let loaded = parse("chat_row.text.line_height: 16;");
+    let at = Situation::of(Look::Lines, Density::Standard);
+    let m = loaded.style.shape(at);
+    assert_eq!(m.chat_sizes().line, Some(16.));
+    assert_eq!(m.saved_sizes().line, Some(16.));
+    assert_eq!(m.contact_sizes().line, Some(19.));
+    // 18.3 in whole device pixels: 23 at 1.25.
+    let m = loaded.style.shape_at_scale(at, 1.25);
+    assert_eq!(m.contact_sizes().line, Some(23. / 1.25));
 }
 
 #[test]
