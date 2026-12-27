@@ -1,33 +1,40 @@
 //! Methods moved out of `message_actions.rs` to keep files under 1000 lines.
 
 use super::*;
-use crate::ui::chrome::bars::{BarLine, bar_padding};
+use crate::ui::chrome::bars::{BarLine, bar_button, bar_padding};
 use crate::ui::status_note::StatusNote;
 use crate::ui::surface_reveal::{self, PinnedShown};
 use quill::ids::AccountChat;
 use quill::ids::TopicId;
 use quill::lang::{keys, tr, tr_with};
+use quill::style::{BarButton, PinnedSizes};
 
 /// `st::msgReplyBarSkip`: how far the swapped text slides.
 const PINNED_SWAP_SHIFT: f32 = 10.;
 
 /// The bar's title over its one-line preview.
-fn pinned_bar_lines_block(title: String, preview: String, line_height: Option<f32>) -> Div {
+fn pinned_bar_lines_block(title: String, preview: String, sizes: &PinnedSizes) -> Div {
     div()
         .flex()
         .flex_col()
         .min_w_0()
-        .when_some(line_height, |lines, line| lines.line_height(px(line)))
+        .when_some(sizes.line_height, |lines, line| lines.line_height(px(line)))
         .child(
             div()
-                .text_xs()
-                .font_medium()
+                .text_size(px(sizes.label.size))
+                .font_weight(FontWeight(sizes.label.weight))
                 .text_color(accent())
                 .child(title),
         )
-        .child(div().text_sm().truncate().text_color(text_primary()).child(
-            crate::ui::bidi_line::one_line_plain(crate::ui::search_ui::one_line_preview(&preview)),
-        ))
+        .child(
+            div()
+                .text_size(px(sizes.preview))
+                .truncate()
+                .text_color(text_primary())
+                .child(crate::ui::bidi_line::one_line_plain(
+                    crate::ui::search_ui::one_line_preview(&preview),
+                )),
+        )
 }
 
 impl QuillApp {
@@ -200,10 +207,16 @@ impl QuillApp {
                     accent().opacity(0.45)
                 })
         });
+        let sizes = self.shape().pinned_sizes();
         let right = if count == 1 {
-            pinned_bar_close_button(can_pin, chat_id, message_id, newest, cx)
+            pinned_bar_close_button(can_pin, chat_id, message_id, newest, sizes.button, cx)
         } else {
-            pinned_bar_list_button(self.pinned_view_open_for(chat_id), chat_id, cx)
+            pinned_bar_list_button(
+                self.pinned_view_open_for(chat_id),
+                chat_id,
+                sizes.button,
+                cx,
+            )
         };
         // Stepping to another pinned message swaps the text the way
         // tdesktop's `MessageBar` does: the old lines slide out towards the
@@ -219,8 +232,7 @@ impl QuillApp {
             });
         let m = self.shape();
         let lines_height = px(m.pinned_bar_stripe);
-        let lines =
-            |title, preview| pinned_bar_lines_block(title, preview, m.pinned_bar_line_height);
+        let lines = |title, preview| pinned_bar_lines_block(title, preview, &sizes);
         let text = match previous {
             None => lines(title, preview).into_any_element(),
             Some(((old_title, old_preview), up)) => {
@@ -253,6 +265,7 @@ impl QuillApp {
         Some(
             div()
                 .id("pinned-message-bar")
+                .test_support()
                 .flex()
                 .items_center()
                 .gap_2()
@@ -327,9 +340,10 @@ fn pinned_bar_close_button(
     chat_id: ChatId,
     message_id: MessageId,
     newest: MessageId,
+    sizes: BarButton,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
-    Button::new("pinned-bar-close")
+    let button = Button::new("pinned-bar-close")
         .icon(gpui_kit::assets::IconName::X)
         .ghost()
         .small()
@@ -360,14 +374,19 @@ fn pinned_bar_close_button(
             } else {
                 confirm_hide_pinned(window, cx, app, chat_id, newest);
             }
-        }))
-        .into_any_element()
+        }));
+    bar_button(button, sizes).into_any_element()
 }
 
 /// The pinned bar's list button when several messages are pinned: opens the
 /// full-pane Pinned Messages view (Telegram Desktop `HistoryView::PinnedSection`).
-fn pinned_bar_list_button(open: bool, chat_id: ChatId, cx: &mut Context<QuillApp>) -> AnyElement {
-    Button::new("pinned-bar-list")
+fn pinned_bar_list_button(
+    open: bool,
+    chat_id: ChatId,
+    sizes: BarButton,
+    cx: &mut Context<QuillApp>,
+) -> AnyElement {
+    let button = Button::new("pinned-bar-list")
         .icon(gpui_kit::assets::IconName::List)
         .ghost()
         .small()
@@ -376,6 +395,6 @@ fn pinned_bar_list_button(open: bool, chat_id: ChatId, cx: &mut Context<QuillApp
         .accessibility_label(tr(keys::Q_CHAT_PINNED_MESSAGES))
         .on_click(cx.listener(move |this, _, _, cx| {
             this.open_pinned_messages_view(chat_id, cx);
-        }))
-        .into_any_element()
+        }));
+    bar_button(button, sizes).into_any_element()
 }

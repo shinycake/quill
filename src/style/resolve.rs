@@ -48,6 +48,9 @@ pub struct Token<T: 'static> {
     /// Tokens with the same word here are added up to one length, so they are
     /// rounded together or not at all.
     pub sum: Option<&'static str>,
+    /// Its `auto` is the smaller one in Compact, where a number without a
+    /// value for Compact does not count.
+    pub standard_only: bool,
     pub read: fn(&T) -> Value,
     /// Leaves the field alone when the value is of another kind, which the
     /// resolver never hands over.
@@ -355,6 +358,9 @@ impl<'a, T: Table> Resolver<'a, T> {
             .iter()
             .filter(|qualifier| qualifier.holds(at))
             .fold(value, |value, qualifier| {
+                if token.standard_only && base == Value::Auto {
+                    return base.clone();
+                }
                 qualifier.when_only_plain(token.kind, value, &base, &plain_base)
             })
     }

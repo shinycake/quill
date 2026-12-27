@@ -207,6 +207,47 @@ fn classic_and_floating_keep_every_value_they_had() {
             header_side_padding,
             header_vertical_padding,
             header_line_height,
+            header_height,
+            header_name_size,
+            header_name_weight,
+            header_status_size,
+            header_button_width,
+            header_button_press,
+            header_button_corner,
+            header_gap,
+            pinned_bar_label_size,
+            pinned_bar_label_weight,
+            pinned_bar_preview_size,
+            pinned_bar_button_press,
+            pinned_bar_button_corner,
+            folder_rail_width,
+            folder_rail_icons_width,
+            folder_rail_item_height,
+            folder_rail_item_size,
+            folder_rail_item_weight,
+            folder_rail_mark,
+            folder_rail_counter_ring,
+            folder_tabs_height,
+            folder_tabs_size,
+            folder_tabs_weight,
+            folder_tabs_mark,
+            folder_tabs_mark_width,
+            folder_tabs_mark_height,
+            folder_tabs_mark_corner,
+            folder_counter_height,
+            folder_counter_side_padding,
+            folder_counter_size,
+            folder_counter_weight,
+            composer_side_padding,
+            composer_button_width,
+            composer_button_press,
+            composer_button_corner,
+            composer_emoji_place,
+            composer_format_button,
+            composer_send_shape,
+            composer_bar_height,
+            bottom_bar_height,
+            bottom_bar_action,
             pinned_bar_height: _,
             pinned_bar_stripe,
             pinned_bar_line_height,
@@ -299,6 +340,58 @@ fn classic_and_floating_keep_every_value_they_had() {
             was.header_inset
         );
         assert_eq!(header_line_height, was.line_height);
+        // What the bars and the folders had written into them.
+        assert_eq!((header_height, header_gap), (None, 4.));
+        assert_eq!((header_name_size, header_name_weight), (14., 600.));
+        assert_eq!(header_status_size, 12.);
+        assert_eq!((header_button_width, header_button_press), (32., 32.));
+        assert_eq!(header_button_corner, Corner::Auto);
+        assert_eq!(
+            (pinned_bar_label_size, pinned_bar_label_weight),
+            (12., 500.)
+        );
+        assert_eq!(
+            (pinned_bar_preview_size, pinned_bar_button_press),
+            (14., 24.)
+        );
+        assert_eq!(pinned_bar_button_corner, Corner::Auto);
+        assert_eq!((folder_rail_width, folder_rail_icons_width), (68., 52.));
+        assert_eq!(folder_rail_item_height, None);
+        assert_eq!(
+            (folder_rail_item_size, folder_rail_item_weight),
+            (10., 400.)
+        );
+        assert_eq!(
+            (folder_rail_mark, folder_rail_counter_ring),
+            (RailMark::Bar, 0.)
+        );
+        assert_eq!(folder_tabs_height, None);
+        assert_eq!((folder_tabs_size, folder_tabs_weight), (14., 400.));
+        let mark = match was.look {
+            Look::Lines => TabMarkShape::Line,
+            Look::Cards => TabMarkShape::Pill,
+        };
+        assert_eq!(
+            (folder_tabs_mark, folder_tabs_mark_width),
+            (mark, MarkWidth::Tab)
+        );
+        assert_eq!(
+            (folder_tabs_mark_height, folder_tabs_mark_corner),
+            (2., Corner::Pixels(0.))
+        );
+        assert_eq!(
+            (folder_counter_height, folder_counter_side_padding),
+            (16., 4.)
+        );
+        assert_eq!((folder_counter_size, folder_counter_weight), (10., 600.));
+        assert_eq!(composer_side_padding, 12.);
+        assert_eq!((composer_button_width, composer_button_press), (32., 32.));
+        assert_eq!(composer_button_corner, Corner::Auto);
+        assert_eq!(composer_emoji_place, EmojiPlace::First);
+        assert_eq!(composer_format_button, Shown::Shown);
+        assert_eq!(composer_send_shape, SendShape::Circle);
+        assert_eq!((composer_bar_height, bottom_bar_height), (None, None));
+        assert_eq!(bottom_bar_action, BottomAction::Button);
         assert_eq!(pinned_bar_stripe, was.pinned_lines);
         assert_eq!(pinned_bar_line_height, was.pinned_line_height);
         assert_eq!(composer_gap, was.composer_gap);

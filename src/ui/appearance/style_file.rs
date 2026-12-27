@@ -146,3 +146,8 @@ mod list_tests;
 #[cfg(feature = "demo-capture")]
 #[path = "style_file_message_tests.rs"]
 mod message_tests;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "style_file_bar_tests.rs"]
+mod bar_tests;

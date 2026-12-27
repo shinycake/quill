@@ -24,14 +24,17 @@ mod tokens;
 mod value;
 mod write;
 
-pub use bars::{BarButton, CounterSizes, RailSizes, TabMark};
+pub use bars::{BarButton, CounterSizes, HeaderSizes, PinnedSizes, RailSizes, TabSizes};
 pub use bubble::{BubbleSizes, LARGEST_SETTING, MenuSizes, ReplySizes, TailSize};
 pub use file::{FILE_LIMIT, Refused, StyleFile};
 pub use load::{FILE_VARIABLE, load, named_file, read, report};
 pub use notes::{Note, NoteKind};
 pub use resolve::{Qualifier, Table};
 pub use rows::{RowSizes, RowText};
-pub use tokens::{BubbleTail, ControlSize, FieldFill, OpenFill, RowLines, Shape, SmallCorners};
+pub use tokens::{
+    BottomAction, BubbleTail, ControlSize, EmojiPlace, FieldFill, MarkWidth, OpenFill, RailMark,
+    RowLines, SendShape, Shape, Shown, SmallCorners, TabMarkShape,
+};
 pub use value::{Corner, Paddings};
 
 use crate::density::Density;
@@ -243,6 +246,10 @@ mod file_tests;
 #[cfg(test)]
 #[path = "row_tests.rs"]
 mod row_tests;
+
+#[cfg(test)]
+#[path = "bar_tests.rs"]
+mod bar_tests;
 
 #[cfg(test)]
 #[path = "message_tests.rs"]

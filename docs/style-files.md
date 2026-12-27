@@ -135,6 +135,79 @@ menu.divider.gap: 5;
 A tail stands outside the last bubble of a run, on the sender's side. It takes
 no room of its own, so the margin grows where it is too narrow for the tail.
 
+## The bars and the folders
+
+A header of one height, round buttons, folders as tiles or with a mark under
+their name, and a message field with Send as a picture. It works on either base;
+for Floating, write `base: floating;`.
+
+```text
+format: 1;
+name: "Bars";
+base: classic;
+
+// The bar above a chat
+header.height: 54;
+header.side_padding: 17;
+header.name.text.size: 13;
+header.name.text.weight: 600;
+header.status.text.size: 13;
+header.button.width: 40;
+header.button.press_area: 40;
+header.button.corner: round;
+header.gap: 0;
+
+// The pinned message
+pinned_bar.height: 49;
+pinned_bar.label.text.size: 13;
+pinned_bar.label.text.weight: 600;
+pinned_bar.preview.text.size: 13;
+pinned_bar.button.press_area: 40;
+pinned_bar.button.corner: round;
+
+// Folders beside the chat list
+folder_rail.width: 72;
+folder_rail.item.height: 62;
+folder_rail.item.text.size: 11;
+folder_rail.item.text.weight: 600;
+folder_rail.mark: tile;
+folder_rail.counter.ring: 2;
+folder_counter.height: 17;
+folder_counter.text.size: 12;
+folder_counter.text.weight: 600;
+
+// Folders over the chat list
+folder_tabs.height: 33;
+folder_tabs.text.size: 13;
+folder_tabs.text.weight: 600;
+folder_tabs.mark: line;
+folder_tabs.mark.width: label;
+folder_tabs.mark.height: 3;
+folder_tabs.mark.corner: round;
+
+// The message field
+composer.height: 46;
+composer.side_padding: 0;
+composer.gap: 0;
+composer.button.width: 44;
+composer.button.press_area: 40;
+composer.button.corner: round;
+composer.emoji.place: last;
+composer.format.button: hidden;
+composer.send.shape: picture;
+composer_bar.height: 49;
+
+// The bars in its place
+channel_bar.height: 46;
+bottom_bar.height: 46;
+bottom_bar.action: bar;
+```
+
+Without the Aa button the formats are in the menu of the message field, under
+Formatting, and on the keyboard. The heights of the header, of the bar over the
+field, of the folders and of the bottom bar count for Compact only when the file
+has them for Compact, such as `header.height@compact: 44;`.
+
 ## Start Quill with it
 
 Close Quill first, also in the tray. Then:
@@ -256,12 +329,53 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `header.side_padding` | A number, 0 to 40 | 16, compact 12 | 16, compact 12 | Space left and right in the bar above a chat. |
 | `header.vertical_padding` | A number, 0 to 24 | 8, compact 4 | 8, compact 4 | Space above and below the title and buttons in that bar. |
 | `header.text.line_height` | A number, 16 to 32, or auto | auto, compact 18 | auto, compact 18 | Height of one line of the title and status; auto is the font's own. |
+| `header.height` | A number, 36 to 96, or auto | auto | auto | Height of the bar above a chat, with the line under it; auto fits the title and the status with header.vertical_padding around them. In Compact it is auto unless the file has a value for Compact. |
+| `header.name.text.size` | A number, 10 to 20 | 14 | 14 | Size of the title in that bar. |
+| `header.name.text.weight` | A font weight, 100 to 900 | 600 | 600 | Weight of the title; 400 is regular, 600 semibold, 700 bold. |
+| `header.status.text.size` | A number, 10 to 18 | 12 | 12 | Size of the status under the title. |
+| `header.button.width` | A number, 24 to 56 | 32 | 32 | Width of each button in that bar. |
+| `header.button.press_area` | A number, 24 to 56 | 32 | 32 | The square in such a button that lights under the pointer and takes the click. |
+| `header.button.corner` | A number, 0 to 28, or auto or round | auto | auto | Corners of that square; auto is the theme's, round makes it a circle. |
+| `header.gap` | A number, 0 to 16 | 4 | 4 | Space between these buttons. |
 | `pinned_bar.height` | A number, 33 to 80 | 55, compact 37 | 55, compact 37 | Height of the pinned message bar, with the line under it. In Floating it has no line and 4 more under the text. |
 | `pinned_bar.stripe` | A number, 16 to 64 | 34, compact 32 | 34, compact 32 | Height of the stripe that shows which pinned message is on. |
 | `pinned_bar.text.line_height` | A number, 16 to 32, or auto | auto, compact 16 | auto, compact 16 | Height of one line of text in the pinned bar; auto is the font's own. |
+| `pinned_bar.label.text.size` | A number, 10 to 18 | 12 | 12 | Size of the label in the pinned bar. |
+| `pinned_bar.label.text.weight` | A font weight, 100 to 900 | 500 | 500 | Weight of the label; 400 is regular, 500 medium, 600 semibold. |
+| `pinned_bar.preview.text.size` | A number, 10 to 18 | 14 | 14 | Size of the message under the label. |
+| `pinned_bar.button.press_area` | A number, 24 to 56 | 24 | 24 | The square of the pinned bar's button that lights under the pointer and takes the click. |
+| `pinned_bar.button.corner` | A number, 0 to 28, or auto or round | auto | auto | Corners of that square; auto is the theme's, round makes it a circle. |
+| `folder_rail.width` | A number, 60 to 120 | 68 | 68 | Width of the column of folders beside the chat list. |
+| `folder_rail.icons.width` | A number, 44 to 120 | 52 | 52 | Width of that column when it shows the folders' pictures alone. |
+| `folder_rail.item.height` | A number, 32 to 120, or auto | auto | auto | Least height of a folder in the column; auto fits its picture and name with 8 above and below. A long name makes it higher. In Compact it is auto unless the file has a value for Compact. |
+| `folder_rail.item.text.size` | A number, 10 to 16 | 10 | 10 | Size of the folders' names in the column. |
+| `folder_rail.item.text.weight` | A font weight, 100 to 900 | 400 | 400 | Weight of these names; 400 is regular, 600 semibold. |
+| `folder_rail.mark` | One of: bar, tile | bar | bar | The open folder in the column: a bar at its edge, or a tint behind all of it. |
+| `folder_rail.counter.ring` | A number, 0 to 4 | 0 | 0 | The ring in the column's color around a counter, which counts for nothing in its height. |
+| `folder_tabs.height` | A number, 24 to 56, or auto | auto | auto | Height of a folder in the strip over the chat list; auto is the strip's own. In Compact it is auto unless the file has a value for Compact. |
+| `folder_tabs.text.size` | A number, 10 to 18 | 14 | 14 | Size of the folders' names in the strip. |
+| `folder_tabs.text.weight` | A font weight, 100 to 900 | 400 | 400 | Weight of these names; 400 is regular, 600 semibold. |
+| `folder_tabs.mark` | One of: line, pill | line | pill | The open folder in the strip: a line under it, or a pill in the accent behind it. |
+| `folder_tabs.mark.width` | One of: tab, label | tab | tab | The line is as wide as the folder with its picture and counter, or as its name. |
+| `folder_tabs.mark.height` | A number, 1 to 6 | 2 | 2 | Height of the line. |
+| `folder_tabs.mark.corner` | A number, 0 to 3, or auto or round | 0 | 0 | Ends of the line; round makes them half circles. |
+| `folder_counter.height` | A number, 12 to 24 | 16 | 16 | Height of the unread counter on a folder, in the column and in the strip, and its least width. |
+| `folder_counter.side_padding` | A number, 0 to 10 | 4 | 4 | Space left and right of the number in that counter. |
+| `folder_counter.text.size` | A number, 8 to 16 | 10 | 10 | Size of the number. |
+| `folder_counter.text.weight` | A font weight, 100 to 900 | 600 | 600 | Weight of the number. |
 | `composer.height` | A number, 32 to 80 | 56, compact 40 | 56, compact 40 | Height of the message field's bar while the message has one line, without the line above it. |
 | `composer.gap` | A number, 0 to 24 | 8, compact 4 | 8, compact 4 | Space between the message field and the buttons beside it. |
-| `channel_bar.height` | A number, 32 to 80 | 52, compact 36 | 52, compact 36 | Height of a channel's bar with Mute in place of the message field, with the line above it. The bar with Join follows `composer.height`. |
+| `composer.side_padding` | A number, 0 to 40 | 12 | 12 | Space left and right in the message field's bar. |
+| `composer.button.width` | A number, 24 to 56 | 32 | 32 | Width of each button beside the message field. |
+| `composer.button.press_area` | A number, 24 to 56 | 32 | 32 | The square in such a button that lights under the pointer and takes the click; for Send it is the size of the circle. |
+| `composer.button.corner` | A number, 0 to 28, or auto or round | auto | auto | Corners of that square; auto is the theme's, round makes it a circle. Send and the microphone are always round. |
+| `composer.emoji.place` | One of: first, last | first | first | The emoji button stands before the message field, or after it beside Send. |
+| `composer.format.button` | One of: shown, hidden | shown | shown | The Aa button with the text formats. Without it they are in the field's own menu under Formatting and on the keyboard. |
+| `composer.send.shape` | One of: circle, picture | circle | circle | Send as a picture on a filled circle, or as the picture alone in the accent. |
+| `composer_bar.height` | A number, 46 to 80, or auto | auto | auto | Height of the bar over the message field for a reply, an edit or a forward; auto fits its text. With a height the options of a forward are in a menu on that bar. In Compact it is auto unless the file has a value for Compact. |
+| `channel_bar.height` | A number, 32 to 80 | 52, compact 36 | 52, compact 36 | Height of a channel's bar with Mute in place of the message field, with the line above it. The bar with Join has the same height. |
+| `bottom_bar.height` | A number, 36 to 80, or auto | auto | auto | Height of the bar with Start, Join, Unblock or Restart in place of the message field, with the line above it; auto is the button with 12 around it. In Compact it is auto unless the file has a value for Compact. |
+| `bottom_bar.action` | One of: button, bar | button | button | The bars with Join, Start, Unblock and the like hold a button, or are one from edge to edge. |
 | `message.gap` | A number, 0 to 24 | 4, compact 0 | 4, compact 0 | Space under each message. |
 | `message.run_gap` | A number, 0 to 40 | 8, compact 4 | 8, compact 4 | Extra space above the first message of another sender. |
 | `message.vertical_padding` | A number, 0 to 12 | 2 | 2 | Space above and below each bubble in its row. Two bubbles are twice this and `message.gap` apart. |

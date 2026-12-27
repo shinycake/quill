@@ -4,6 +4,7 @@
 //! Sizes are pixels at the kit's fixed 16px rem; the interface scale zooms
 //! whole windows after them.
 
+use super::rows::NATURAL_LINE;
 use super::value::{Corner, Kind, Paddings, choices, device_pixels, limits};
 use crate::layout_style::LayoutStyle;
 
@@ -65,6 +66,74 @@ choices! {
     }
 }
 
+choices! {
+    /// The mark of the open folder in the column beside the chat list.
+    pub enum RailMark {
+        /// A bar at the column's edge.
+        Bar = "bar",
+        /// A tint behind the whole entry.
+        Tile = "tile",
+    }
+}
+
+choices! {
+    /// The mark of the open folder in the strip over the chat list.
+    pub enum TabMarkShape {
+        /// A line under it.
+        Line = "line",
+        /// The accent behind it.
+        Pill = "pill",
+    }
+}
+
+choices! {
+    /// What the line under the open folder is as wide as.
+    pub enum MarkWidth {
+        /// The folder's name with its picture and counter.
+        Tab = "tab",
+        /// The folder's name.
+        Label = "label",
+    }
+}
+
+choices! {
+    /// Where the emoji button stands in the message field's bar.
+    pub enum EmojiPlace {
+        /// Before the field, beside the attach button.
+        First = "first",
+        /// After the field, before Send.
+        Last = "last",
+    }
+}
+
+choices! {
+    /// Whether a button that has other ways to it is drawn.
+    pub enum Shown {
+        Shown = "shown",
+        Hidden = "hidden",
+    }
+}
+
+choices! {
+    /// The look of Send.
+    pub enum SendShape {
+        /// A picture on a filled circle.
+        Circle = "circle",
+        /// The picture alone, in the accent.
+        Picture = "picture",
+    }
+}
+
+choices! {
+    /// What the bar in the message field's place is.
+    pub enum BottomAction {
+        /// A bar with a button in it.
+        Button = "button",
+        /// One button from edge to edge.
+        Bar = "bar",
+    }
+}
+
 /// Declare a table of tokens: the struct drawing code reads, and beside
 /// each field all a style file needs to know about it.
 ///
@@ -73,7 +142,8 @@ choices! {
 /// `standard | compact` for Classic and for Floating. Classic's are also
 /// what a Floating window draws while it is too narrow for cards. Then,
 /// where wanted, `only` for a value one base alone draws, `sum` for values
-/// that are added up to one length, and `was` for names it had before.
+/// that are added up to one length, `standard_only` for a value whose `auto` is
+/// the smaller one in Compact, and `was` for names it had before.
 macro_rules! tokens {
     (
         $(#[$meta:meta])*
@@ -84,7 +154,7 @@ macro_rules! tokens {
             $(#[doc = $help:literal])+
             $field:ident: $ty:ty = $name:literal, $kind:expr, since $since:expr,
                 classic $c:expr, $cc:expr; floating $f:expr, $fc:expr;
-                $(only $only:expr;)? $(sum $sum:literal;)? $(was $was:expr;)?
+                $(only $only:expr;)? $(sum $sum:literal;)? $(standard_only $tight:literal;)? $(was $was:expr;)?
         )+
     ) => {
         $(#[$meta])*
@@ -108,6 +178,7 @@ macro_rules! tokens {
                     since: $since,
                     only: { let _only: Option<$crate::layout_style::LayoutStyle> = None; $(let _only = Some($only);)? _only },
                     sum: { let _sum: Option<&'static str> = None; $(let _sum = Some($sum);)? _sum },
+                    standard_only: { let _tight = false; $(let _tight = $tight;)? _tight },
                     read: |shape| $crate::style::value::Field::value(&shape.$field),
                     write: |shape, value| {
                         if let Some(value) = $crate::style::value::Field::from_value(value) {
@@ -297,6 +368,31 @@ tokens! {
     header_line_height: Option<f32> = "header.text.line_height", line_height(16., 32.), since FIRST,
         classic None, Some(18.); floating None, Some(18.);
 
+    /// Height of the bar above a chat, with the line under it; auto fits the title and the status with header.vertical_padding around them. In Compact it is auto unless the file has a value for Compact.
+    header_height: Option<f32> = "header.height", line_height(36., 96.), since FIRST,
+        classic None, None; floating None, None; standard_only true;
+    /// Size of the title in that bar.
+    header_name_size: f32 = "header.name.text.size", length(10., 20.), since FIRST,
+        classic 14., 14.; floating 14., 14.;
+    /// Weight of the title; 400 is regular, 600 semibold, 700 bold.
+    header_name_weight: f32 = "header.name.text.weight", Kind::Weight, since FIRST,
+        classic 600., 600.; floating 600., 600.;
+    /// Size of the status under the title.
+    header_status_size: f32 = "header.status.text.size", length(10., 18.), since FIRST,
+        classic 12., 12.; floating 12., 12.;
+    /// Width of each button in that bar.
+    header_button_width: f32 = "header.button.width", length(24., 56.), since FIRST,
+        classic 32., 32.; floating 32., 32.;
+    /// The square in such a button that lights under the pointer and takes the click.
+    header_button_press: f32 = "header.button.press_area", length(24., 56.), since FIRST,
+        classic 32., 32.; floating 32., 32.;
+    /// Corners of that square; auto is the theme's, round makes it a circle.
+    header_button_corner: Corner = "header.button.corner", corner(0., 28.), since FIRST,
+        classic Corner::Auto, Corner::Auto; floating Corner::Auto, Corner::Auto;
+    /// Space between these buttons.
+    header_gap: f32 = "header.gap", length(0., 16.), since FIRST,
+        classic 4., 4.; floating 4., 4.;
+
     /// Height of the pinned message bar, with the line under it. In Floating it has no line and 4 more under the text.
     pinned_bar_height: f32 = "pinned_bar.height", length(33., 80.), since FIRST,
         classic 55., 37.; floating 55., 37.;
@@ -307,15 +403,119 @@ tokens! {
     pinned_bar_line_height: Option<f32> = "pinned_bar.text.line_height", line_height(16., 32.), since FIRST,
         classic None, Some(16.); floating None, Some(16.);
 
+    /// Size of the label in the pinned bar.
+    pinned_bar_label_size: f32 = "pinned_bar.label.text.size", length(10., 18.), since FIRST,
+        classic 12., 12.; floating 12., 12.;
+    /// Weight of the label; 400 is regular, 500 medium, 600 semibold.
+    pinned_bar_label_weight: f32 = "pinned_bar.label.text.weight", Kind::Weight, since FIRST,
+        classic 500., 500.; floating 500., 500.;
+    /// Size of the message under the label.
+    pinned_bar_preview_size: f32 = "pinned_bar.preview.text.size", length(10., 18.), since FIRST,
+        classic 14., 14.; floating 14., 14.;
+    /// The square of the pinned bar's button that lights under the pointer and takes the click.
+    pinned_bar_button_press: f32 = "pinned_bar.button.press_area", length(24., 56.), since FIRST,
+        classic 24., 24.; floating 24., 24.;
+    /// Corners of that square; auto is the theme's, round makes it a circle.
+    pinned_bar_button_corner: Corner = "pinned_bar.button.corner", corner(0., 28.), since FIRST,
+        classic Corner::Auto, Corner::Auto; floating Corner::Auto, Corner::Auto;
+
+    /// Width of the column of folders beside the chat list.
+    folder_rail_width: f32 = "folder_rail.width", length(60., 120.), since FIRST,
+        classic 68., 68.; floating 68., 68.;
+    /// Width of that column when it shows the folders' pictures alone.
+    folder_rail_icons_width: f32 = "folder_rail.icons.width", length(44., 120.), since FIRST,
+        classic 52., 52.; floating 52., 52.;
+    /// Least height of a folder in the column; auto fits its picture and name with 8 above and below. A long name makes it higher. In Compact it is auto unless the file has a value for Compact.
+    folder_rail_item_height: Option<f32> = "folder_rail.item.height", line_height(32., 120.), since FIRST,
+        classic None, None; floating None, None; standard_only true;
+    /// Size of the folders' names in the column.
+    folder_rail_item_size: f32 = "folder_rail.item.text.size", length(10., 16.), since FIRST,
+        classic 10., 10.; floating 10., 10.;
+    /// Weight of these names; 400 is regular, 600 semibold.
+    folder_rail_item_weight: f32 = "folder_rail.item.text.weight", Kind::Weight, since FIRST,
+        classic 400., 400.; floating 400., 400.;
+    /// The open folder in the column: a bar at its edge, or a tint behind all of it.
+    folder_rail_mark: RailMark = "folder_rail.mark", Kind::Choice(RailMark::NAMES), since FIRST,
+        classic RailMark::Bar, RailMark::Bar; floating RailMark::Bar, RailMark::Bar;
+    /// The ring in the column's color around a counter, which counts for nothing in its height.
+    folder_rail_counter_ring: f32 = "folder_rail.counter.ring", length(0., 4.), since FIRST,
+        classic 0., 0.; floating 0., 0.;
+
+    /// Height of a folder in the strip over the chat list; auto is the strip's own. In Compact it is auto unless the file has a value for Compact.
+    folder_tabs_height: Option<f32> = "folder_tabs.height", line_height(24., 56.), since FIRST,
+        classic None, None; floating None, None; standard_only true;
+    /// Size of the folders' names in the strip.
+    folder_tabs_size: f32 = "folder_tabs.text.size", length(10., 18.), since FIRST,
+        classic 14., 14.; floating 14., 14.;
+    /// Weight of these names; 400 is regular, 600 semibold.
+    folder_tabs_weight: f32 = "folder_tabs.text.weight", Kind::Weight, since FIRST,
+        classic 400., 400.; floating 400., 400.;
+    /// The open folder in the strip: a line under it, or a pill in the accent behind it.
+    folder_tabs_mark: TabMarkShape = "folder_tabs.mark", Kind::Choice(TabMarkShape::NAMES), since FIRST,
+        classic TabMarkShape::Line, TabMarkShape::Line; floating TabMarkShape::Pill, TabMarkShape::Pill;
+    /// The line is as wide as the folder with its picture and counter, or as its name.
+    folder_tabs_mark_width: MarkWidth = "folder_tabs.mark.width", Kind::Choice(MarkWidth::NAMES), since FIRST,
+        classic MarkWidth::Tab, MarkWidth::Tab; floating MarkWidth::Tab, MarkWidth::Tab;
+    /// Height of the line.
+    folder_tabs_mark_height: f32 = "folder_tabs.mark.height", length(1., 6.), since FIRST,
+        classic 2., 2.; floating 2., 2.;
+    /// Ends of the line; round makes them half circles.
+    folder_tabs_mark_corner: Corner = "folder_tabs.mark.corner", corner(0., 3.), since FIRST,
+        classic Corner::Pixels(0.), Corner::Pixels(0.); floating Corner::Pixels(0.), Corner::Pixels(0.);
+
+    /// Height of the unread counter on a folder, in the column and in the strip, and its least width.
+    folder_counter_height: f32 = "folder_counter.height", length(12., 24.), since FIRST,
+        classic 16., 16.; floating 16., 16.;
+    /// Space left and right of the number in that counter.
+    folder_counter_side_padding: f32 = "folder_counter.side_padding", length(0., 10.), since FIRST,
+        classic 4., 4.; floating 4., 4.;
+    /// Size of the number.
+    folder_counter_size: f32 = "folder_counter.text.size", length(8., 16.), since FIRST,
+        classic 10., 10.; floating 10., 10.;
+    /// Weight of the number.
+    folder_counter_weight: f32 = "folder_counter.text.weight", Kind::Weight, since FIRST,
+        classic 600., 600.; floating 600., 600.;
+
     /// Height of the message field's bar while the message has one line, without the line above it.
     composer_height: f32 = "composer.height", length(32., 80.), since FIRST,
         classic 56., 40.; floating 56., 40.;
     /// Space between the message field and the buttons beside it.
     composer_gap: f32 = "composer.gap", length(0., 24.), since FIRST,
         classic 8., 4.; floating 8., 4.;
-    /// Height of a channel's bar with Mute in place of the message field, with the line above it. The bar with Join follows `composer.height`.
+    /// Space left and right in the message field's bar.
+    composer_side_padding: f32 = "composer.side_padding", length(0., 40.), since FIRST,
+        classic 12., 12.; floating 12., 12.;
+    /// Width of each button beside the message field.
+    composer_button_width: f32 = "composer.button.width", length(24., 56.), since FIRST,
+        classic 32., 32.; floating 32., 32.;
+    /// The square in such a button that lights under the pointer and takes the click; for Send it is the size of the circle.
+    composer_button_press: f32 = "composer.button.press_area", length(24., 56.), since FIRST,
+        classic 32., 32.; floating 32., 32.;
+    /// Corners of that square; auto is the theme's, round makes it a circle. Send and the microphone are always round.
+    composer_button_corner: Corner = "composer.button.corner", corner(0., 28.), since FIRST,
+        classic Corner::Auto, Corner::Auto; floating Corner::Auto, Corner::Auto;
+    /// The emoji button stands before the message field, or after it beside Send.
+    composer_emoji_place: EmojiPlace = "composer.emoji.place", Kind::Choice(EmojiPlace::NAMES), since FIRST,
+        classic EmojiPlace::First, EmojiPlace::First; floating EmojiPlace::First, EmojiPlace::First;
+    /// The Aa button with the text formats. Without it they are in the field's own menu under Formatting and on the keyboard.
+    composer_format_button: Shown = "composer.format.button", Kind::Choice(Shown::NAMES), since FIRST,
+        classic Shown::Shown, Shown::Shown; floating Shown::Shown, Shown::Shown;
+    /// Send as a picture on a filled circle, or as the picture alone in the accent.
+    composer_send_shape: SendShape = "composer.send.shape", Kind::Choice(SendShape::NAMES), since FIRST,
+        classic SendShape::Circle, SendShape::Circle; floating SendShape::Circle, SendShape::Circle;
+    /// Height of the bar over the message field for a reply, an edit or a forward; auto fits its text. With a height the options of a forward are in a menu on that bar. In Compact it is auto unless the file has a value for Compact.
+    composer_bar_height: Option<f32> = "composer_bar.height", line_height(46., 80.), since FIRST,
+        classic None, None; floating None, None; standard_only true;
+    /// Height of a channel's bar with Mute in place of the message field, with the line above it. The bar with Join has the same height.
     channel_bar_height: f32 = "channel_bar.height", length(32., 80.), since FIRST,
         classic 52., 36.; floating 52., 36.;
+
+    /// Height of the bar with Start, Join, Unblock or Restart in place of the message field, with the line above it; auto is the button with 12 around it. In Compact it is auto unless the file has a value for Compact.
+    bottom_bar_height: Option<f32> = "bottom_bar.height", line_height(36., 80.), since FIRST,
+        classic None, None; floating None, None; standard_only true;
+    /// The bars with Join, Start, Unblock and the like hold a button, or are one from edge to edge.
+    bottom_bar_action: BottomAction = "bottom_bar.action", Kind::Choice(BottomAction::NAMES), since FIRST,
+        classic BottomAction::Button, BottomAction::Button; floating BottomAction::Button, BottomAction::Button;
 
     /// Space under each message.
     message_gap: f32 = "message.gap", length(0., 24.), since FIRST,
@@ -447,15 +647,16 @@ tokens! {
 
 /// The line under the pinned bar.
 const PINNED_LINE: f32 = 1.;
-/// Two lines of text at the font's own line height: a title at 14 and a
-/// smaller line at 12, each 1.618 (the golden ratio) times its size, whole
-/// pixels as laid out.
-const NATURAL_TEXT: f32 = 42.;
 /// Each side of a frequent contact's photo (tdesktop `topPeers.photoLeft`).
 const FREQUENT_CONTACT_SIDE: f32 = 10.;
 /// Above a frequent contact's photo and the name under it (tdesktop
 /// `topPeers.height`, 78, less its photo, 46).
 const FREQUENT_CONTACT_NAME: f32 = 32.;
+
+/// One line of text at the font's own line height, whole pixels as laid out.
+pub(super) fn natural_line(size: f32) -> f32 {
+    (size * NATURAL_LINE).round()
+}
 
 impl ControlSize {
     /// Edge of a kit icon button of this size (`size_8`, `size_6`).
@@ -484,10 +685,16 @@ impl Shape {
 
     /// The least height of the pinned bar: what it holds and its line.
     pub(super) fn pinned_bar_content(&self) -> f32 {
-        let text = self
-            .pinned_bar_line_height
-            .map_or(NATURAL_TEXT, |line| 2. * line);
-        text.max(self.pinned_bar_stripe) + PINNED_LINE
+        let text = self.pinned_bar_line_height.map_or_else(
+            || {
+                natural_line(self.pinned_bar_label_size)
+                    + natural_line(self.pinned_bar_preview_size)
+            },
+            |line| 2. * line,
+        );
+        text.max(self.pinned_bar_stripe)
+            .max(self.pinned_bar_button_press)
+            + PINNED_LINE
     }
 
     /// Above and below `content` in a bar `height` high. The base's own
@@ -522,7 +729,7 @@ impl Shape {
     /// Above and below what the message field's bar holds.
     pub fn composer_padding(&self) -> (f32, f32) {
         let base = self.base().composer_height;
-        self.around(self.composer_height, base, self.composer_button().press)
+        self.around(self.composer_height, base, self.composer_content())
     }
 
     /// A frequent contact's tile width: the photo with its side margins.

@@ -527,3 +527,13 @@ one element drawn beside the bubble's surface and not clipped by it. Quill draws
 a bubble's tail there.
 
 Re-apply when re-vendoring.
+
+## Tabs with sizes of their own
+
+Changed by the Quill project in 2026 (`src/tab/tab.rs`, `src/tab/tab_bar.rs`):
+`TabBar::metrics` gives the tabs a height, a text size and a weight in place of the
+variant's, and `TabBar::underline_style` gives the underline a height, a corner, and
+the width of the label instead of the whole tab. Without them a bar is drawn as
+before. A tab's bounds are now measured after its content, so the label's are known.
+
+Re-apply when re-vendoring.

@@ -487,6 +487,8 @@ impl QuillApp {
         let bar = |action: AnyElement, right: Option<Button>| {
             let side = || div().w(px(CHANNEL_BAR_SIDE)).h_full().flex().items_center();
             div()
+                .id("channel-bar")
+                .test_support()
                 .h(px(m.channel_bar_height))
                 .map(|this| self.bar_frame(this, BarLine::Over, cx))
                 .flex()
@@ -526,16 +528,15 @@ impl QuillApp {
                 });
                 Some(
                     bar(
-                        Button::new("channel-join")
-                            .label(tr(keys::PROFILE_JOIN_CHANNEL))
-                            .primary()
-                            .rounded(crate::ui::chrome::bars::action_rounding(&self.shape()))
-                            .w_full()
-                            .max_w(px(360.))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.join_channel(open, cx);
-                            }))
-                            .into_any_element(),
+                        crate::ui::chrome::bars::bottom_action(
+                            Button::new("channel-join").label(tr(keys::PROFILE_JOIN_CHANNEL)),
+                            &m,
+                            cx.theme(),
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.join_channel(open, cx);
+                        }))
+                        .into_any_element(),
                         add_to_news,
                     )
                     .into_any_element(),
@@ -557,15 +558,15 @@ impl QuillApp {
                         }))
                 });
                 if hidden_from_chats {
-                    let add_to_chats = Button::new("channel-add-to-chats")
-                        .label(tr(keys::Q_NEWSFEED_ADD_TO_CHATS))
-                        .primary()
-                        .rounded(crate::ui::chrome::bars::action_rounding(&self.shape()))
-                        .w_full()
-                        .max_w(px(360.))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.toggle_channel_hidden_from_chats(open, false, cx);
-                        }));
+                    let add_to_chats = crate::ui::chrome::bars::bottom_action(
+                        Button::new("channel-add-to-chats")
+                            .label(tr(keys::Q_NEWSFEED_ADD_TO_CHATS)),
+                        &m,
+                        cx.theme(),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.toggle_channel_hidden_from_chats(open, false, cx);
+                    }));
                     return Some(bar(add_to_chats.into_any_element(), discuss).into_any_element());
                 }
                 let mute = Button::new("channel-mute-toggle")

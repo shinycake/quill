@@ -5,6 +5,7 @@
 
 use super::super::pressable::PressableDiv;
 use super::*;
+use quill::style::BarButton;
 
 /// What the header's identity block shows.
 pub(super) struct HeaderIdentity {
@@ -46,12 +47,13 @@ impl QuillApp {
         // A chat with no status line gains one while the connection is
         // lost. The block keeps the title's height and the two lines
         // centre on it, so the header and all under it stay put.
+        let sizes = self.shape().header_sizes();
         let adds_line = connection.is_some() && status_line.is_none();
         let status = match (connection, status_line) {
-            (Some(lost), _) => Some(connection_status_line(lost, adds_line, cx)),
-            (None, line) => {
-                line.map(|line| conversation_status_line(line, status_accent, status_indicator, cx))
-            }
+            (Some(lost), _) => Some(connection_status_line(lost, adds_line, sizes.status, cx)),
+            (None, line) => line.map(|line| {
+                conversation_status_line(line, status_accent, status_indicator, sizes.status, cx)
+            }),
         };
         let title_row = div()
             .flex()
@@ -63,8 +65,8 @@ impl QuillApp {
             })
             .child(
                 div()
-                    .text_sm()
-                    .font_semibold()
+                    .text_size(px(sizes.name.size))
+                    .font_weight(FontWeight(sizes.name.weight))
                     .truncate()
                     .child(super::super::bidi_line::name_line(title)),
             )
@@ -93,7 +95,7 @@ impl QuillApp {
                     .flex_col()
                     .min_w_0()
                     .when(adds_line, |this| this.my(px(-ADDED_LINE / 2.)))
-                    .when_some(self.shape().header_line_height, |identity, line| {
+                    .when_some(sizes.line_height, |identity, line| {
                         identity.line_height(px(line))
                     })
                     .child(title_row)
@@ -143,21 +145,22 @@ impl QuillApp {
             voice_ok && thread_header.is_none() && self.chat_call_button_visible(chat_id);
         let view_in_chat = thread_header.is_some_and(|(_, _, comments)| *comments);
         let chat_search_open = self.chat_search_is_open();
+        let sizes = self.shape().header_sizes();
         div()
             .flex()
             .flex_none()
             .items_center()
-            .gap_1()
+            .gap(px(sizes.gap))
             .when(view_in_chat, |this| {
                 this.child(thread_view_in_chat_button(cx))
             })
             .when(thread_header.is_some(), |this| {
-                this.child(thread_info_button(cx))
+                this.child(thread_info_button(sizes.button, cx))
             })
             .when_some(call_user, |this, user_id| {
-                this.child(chat_call_button(user_id, cx))
+                this.child(chat_call_button(user_id, sizes.button, cx))
             })
-            .child(chat_find_button(chat_search_open, cx))
+            .child(chat_find_button(chat_search_open, sizes.button, cx))
             .when(voice_ok, |this| {
                 this.child(self.chat_voice_chat_button(chat_id, call, cx))
             })
@@ -167,7 +170,7 @@ impl QuillApp {
                 let open = self
                     .session()
                     .is_some_and(|s| s.users_state.open_info_panel == Some(target));
-                this.child(chat_info_toggle(target, open, cx))
+                this.child(chat_info_toggle(target, open, sizes.button, cx))
             })
             .children(self.header_menu(cx))
             .into_any_element()
@@ -184,6 +187,7 @@ const ADDED_LINE: f32 = 16.;
 fn connection_status_line(
     lost: quill::state::ConnectionIndicator,
     added: bool,
+    text: f32,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     div()
@@ -195,7 +199,7 @@ fn connection_status_line(
         .flex()
         .items_center()
         .gap_1()
-        .text_xs()
+        .text_size(px(text))
         .text_color(cx.theme().muted_foreground)
         .child(
             gpui_kit::component::spinner::Spinner::new()
@@ -220,13 +224,14 @@ fn conversation_status_line(
     line: String,
     accent: bool,
     indicator: Option<quill::state::ActivityIndicator>,
+    text: f32,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     div()
         .id("conversation-status")
         .flex()
         .items_center()
-        .text_xs()
+        .text_size(px(text))
         .text_color(if accent {
             cx.theme().primary
         } else {
@@ -251,8 +256,8 @@ fn conversation_status_line(
 /// The thread's info card. In the header, as the root post's bar is only
 /// there while the post is off screen.
 #[inline(never)]
-fn thread_info_button(cx: &mut Context<QuillApp>) -> AnyElement {
-    Button::new("thread-info-toggle")
+fn thread_info_button(sizes: BarButton, cx: &mut Context<QuillApp>) -> AnyElement {
+    let button = Button::new("thread-info-toggle")
         .icon(IconName::Info)
         .ghost()
         .tooltip(tr(keys::Q_OPS_THREAD_INFO))
@@ -260,8 +265,8 @@ fn thread_info_button(cx: &mut Context<QuillApp>) -> AnyElement {
         .on_click(cx.listener(|this, _, _, cx| {
             this.chat_ui.info_card.toggle_thread();
             cx.notify();
-        }))
-        .into_any_element()
+        }));
+    bar_button(button, sizes).into_any_element()
 }
 
 #[inline(never)]
@@ -278,21 +283,21 @@ fn thread_view_in_chat_button(cx: &mut Context<QuillApp>) -> AnyElement {
 }
 
 #[inline(never)]
-fn chat_call_button(user_id: i64, cx: &mut Context<QuillApp>) -> AnyElement {
-    Button::new("chat-call")
+fn chat_call_button(user_id: i64, sizes: BarButton, cx: &mut Context<QuillApp>) -> AnyElement {
+    let button = Button::new("chat-call")
         .icon(IconName::Phone)
         .ghost()
         .tooltip(tr(keys::Q_CHAT_CALL))
         .accessibility_label(tr(keys::Q_CHAT_CALL))
         .on_click(cx.listener(move |this, _, _, cx| {
             this.start_call_for_user(user_id, false, cx);
-        }))
-        .into_any_element()
+        }));
+    bar_button(button, sizes).into_any_element()
 }
 
 #[inline(never)]
-fn chat_find_button(open: bool, cx: &mut Context<QuillApp>) -> AnyElement {
-    Button::new("chat-find")
+fn chat_find_button(open: bool, sizes: BarButton, cx: &mut Context<QuillApp>) -> AnyElement {
+    let button = Button::new("chat-find")
         .icon(if open { IconName::X } else { IconName::Search })
         .ghost()
         .tooltip(if open {
@@ -307,13 +312,18 @@ fn chat_find_button(open: bool, cx: &mut Context<QuillApp>) -> AnyElement {
             } else {
                 this.open_chat_search_ui(window, cx);
             }
-        }))
-        .into_any_element()
+        }));
+    bar_button(button, sizes).into_any_element()
 }
 
 #[inline(never)]
-fn chat_info_toggle(target: InfoPanelTarget, open: bool, cx: &mut Context<QuillApp>) -> AnyElement {
-    Button::new("chat-info-toggle")
+fn chat_info_toggle(
+    target: InfoPanelTarget,
+    open: bool,
+    sizes: BarButton,
+    cx: &mut Context<QuillApp>,
+) -> AnyElement {
+    let button = Button::new("chat-info-toggle")
         .icon(IconName::PanelRight)
         .ghost()
         .selected(open)
@@ -329,6 +339,6 @@ fn chat_info_toggle(target: InfoPanelTarget, open: bool, cx: &mut Context<QuillA
             } else {
                 this.open_info_panel_target(target, window, cx);
             }
-        }))
-        .into_any_element()
+        }));
+    bar_button(button, sizes).into_any_element()
 }

@@ -142,6 +142,7 @@ impl QuillApp {
                 (!edit.scheduled).then_some(edit.message_id),
                 cx,
             )),
+            self.shape().composer_bar_height,
             cx,
         )
     }
@@ -844,6 +845,7 @@ impl QuillApp {
                 (self.open_chat_id() == Some(reply.chat_id)).then_some(reply.message_id),
                 cx,
             )),
+            self.shape().composer_bar_height,
             cx,
         )
     }

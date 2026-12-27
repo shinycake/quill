@@ -8,6 +8,22 @@ use super::*;
 use quill::lang::{keys, tr};
 
 impl QuillApp {
+    /// The button of the emoji, sticker and GIF panel.
+    pub(in crate::ui) fn composer_emoji_button(&self, cx: &mut Context<Self>) -> Button {
+        Button::new("composer-emoji")
+            .icon(IconName::FaceSlightlySmiling)
+            .ghost()
+            .tooltip(if self.sticker_panel_open() {
+                tr(keys::Q_CHAT_CLOSE_STICKERS)
+            } else {
+                tr(keys::Q_CHAT_STICKERS)
+            })
+            .accessibility_label(tr(keys::Q_CHAT_STICKERS))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.toggle_media_panel(super::media_panel::PanelTab::Emoji, cx);
+            }))
+    }
+
     pub(in crate::ui) fn composer_field(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         // Red wavy underlines under the misspelled words.
         self.sync_spellcheck_decorations(cx);

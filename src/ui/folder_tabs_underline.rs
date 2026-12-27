@@ -239,7 +239,7 @@ impl UnderlineTrack {
     }
 
     /// Build the overlay element that draws the underline in `Sidebar`'s `AnimationLayer`.
-    pub(super) fn painter(&self, color: Hsla, mark: quill::style::TabMark) -> impl IntoElement {
+    pub(super) fn painter(&self, color: Hsla, mark: quill::style::TabSizes) -> impl IntoElement {
         let track_fps = self.clone();
         let track_paint = self.clone();
         super::anim_layer::driven_painter(
@@ -259,14 +259,14 @@ impl UnderlineTrack {
                 let bar = Bounds::new(
                     point(
                         strip_bounds.origin.x + px(left),
-                        strip_bounds.bottom() - px(mark.height),
+                        strip_bounds.bottom() - px(mark.mark_height),
                     ),
-                    size(px(width), px(mark.height)),
+                    size(px(width), px(mark.mark_height)),
                 );
                 let mut state = track_paint.state.get();
                 state.drawn = Some(bar);
                 track_paint.state.set(state);
-                window.paint_quad(fill(bar, color));
+                window.paint_quad(fill(bar, color).corner_radii(px(mark.mark_radius())));
             },
         )
         .absolute()

@@ -571,15 +571,18 @@ impl QuillApp {
             ScheduleKind::Schedule => tr(keys::SCHEDULED_MESSAGES),
         };
         Some(
-            Button::new("composer-scheduled")
-                .icon(gpui_kit::assets::IconName::CalendarClock)
-                .ghost()
-                .tooltip(title)
-                .accessibility_label(title)
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.open_scheduled_dialog(cx);
-                }))
-                .into_any_element(),
+            crate::ui::chrome::bars::field_button(
+                Button::new("composer-scheduled"),
+                self.shape().composer_button(),
+            )
+            .icon(gpui_kit::assets::IconName::CalendarClock)
+            .ghost()
+            .tooltip(title)
+            .accessibility_label(title)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.open_scheduled_dialog(cx);
+            }))
+            .into_any_element(),
         )
     }
 

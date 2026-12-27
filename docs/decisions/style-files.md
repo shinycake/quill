@@ -266,11 +266,70 @@ its text stands beside the icon.
 **Reload.** The history of each window and the open list of pinned messages measure
 their rows again around the row at the top.
 
+## Bars, folders and the message field (step 5)
+
+**One home.** The sizes are in `src/style/bars.rs`, made from the table: `HeaderSizes`,
+`PinnedSizes`, `RailSizes`, `TabSizes`, `CounterSizes` and `BarButton`.
+
+**A height or `auto`.** The header, the bar over the message field, the bottom bar, a folder
+in the strip and one in the column had no height of their own: they fit what is in them.
+`auto` is that. There is no second value for "constant or not". In Compact `auto` is
+the lower one, so a number counts there only when the file names it for Compact
+(`standard_only` in the table).
+
+**What a height counts.** As `pinned_bar.height` did: with the bar's line for the bars
+above a chat, `channel_bar.height` and `bottom_bar.height`; without it for
+`composer.height`. More lines of a message grow the bar.
+
+**A button has a width and a press area.** The press area is the square that lights and
+takes the click; the width is the room it takes. The space between them is part of no
+button. Both are at least 24.
+
+**The message field's own row** takes `composer.side_padding`. The rows over it (chips,
+notices, a recording) keep 12, and so does the text when no button stands before it, as
+in an edit.
+
+**The emoji button's place** is its place in the row, so Tab and screen readers follow.
+Its panel stands at the same end. Where the window has no room for the panel it starts
+at the left edge, as before.
+
+**Without the Aa button** every format is on the keyboard or in the field's menu under
+Formatting. One was in neither: a code block within a single line, since the shortcut
+makes one only of several lines. The field's menu has "Code block" while the button is
+hidden, and three backticks work as always. With the button shown the menu is as it was.
+
+**A forward with a height** is one line like a reply. Its two checkboxes and "Change
+recipient" do not fit in that and are in a menu on the bar.
+
+**`folder_rail.mark: tile`** is a tint of the accent behind the whole entry, with the name
+in the theme's text color, as the accent on its own tint is too faint for text. High
+contrast adds a line around it. It does not glide, as the bar does.
+
+**`folder_tabs.mark`** is the one place that says whether the open folder is a pill. The
+line under a label needs the label's place, which the kit's tabs now report.
+
+**`folder_counter.*`** is for the column and the strip, which draw the same counter; the ring
+is the column's alone, where the counter stands on a picture.
+
+**`bottom_bar.action: bar`** makes Join, Start, Unblock, Restart and Add to Chats fill their
+bar. Mute did already.
+
+**Bars that do not follow.** The bars between the header and the history (report or add
+a contact, join requests, a group call, translate, the player) hold several controls
+each, or a color of their own, and have no value yet. The search bar of a chat and the
+strip of a topic neither. The buttons over a selection fill the header's height and keep
+their size.
+
+**Faults that stay in the built-in styles.** The bot's Menu button stands 4 lower than
+the buttons beside it until a file gives those another size. The emoji panel is cut in
+windows narrower than itself. The attach menu opens over its own button, since it has no
+room under it.
+
 ## Left out
 
 - A setting, import and a picker (step 6). Until then names may change.
-- Values for the message field, the header, dialogs and tooltips, bubble shadows and
-  the way menus open (steps 5, 7 and 8).
+- Values for dialogs and tooltips, bubble shadows and the way menus open (steps 7
+  and 8).
 - Icons and fonts inside style files. A font will be named, not shipped; the note
   "font not installed" is ready for it.
 - A file watcher on Windows and macOS.

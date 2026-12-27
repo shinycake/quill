@@ -8,6 +8,7 @@ use super::history::{album_history_row, history_skeleton, session_history_row};
 use super::history_state::ReportedVisible;
 use super::synthetic::BubbleLook;
 use super::*;
+use crate::ui::chrome::bars::{bar_button, header_height};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
 use gpui_kit::component::input::Textarea;
@@ -290,11 +291,12 @@ impl QuillApp {
         let can_call = private_user.is_some_and(|user_id| {
             session.is_some_and(|s| Self::can_start_secret_chat_with(s, user_id))
         });
+        let sizes = self.shape().header_sizes();
         let header = div()
             .id("conversation-header")
             .debug_selector(|| "conversation-header".into())
-            .px(px(self.shape().header_side_padding))
-            .py(px(self.shape().header_vertical_padding))
+            .px(px(sizes.side))
+            .map(|this| header_height(this, &sizes))
             .map(|this| self.header_frame(this, cx))
             .flex()
             .items_center()
@@ -308,20 +310,25 @@ impl QuillApp {
                     .items_center()
                     .gap_1()
                     .min_w_0()
-                    .children(self.sidebar_toggle_button(cx))
+                    .children(
+                        self.sidebar_toggle_button(cx)
+                            .map(|button| bar_button(button, sizes.button)),
+                    )
                     .when(thread_header.is_some(), |this| {
-                        this.child(self.thread_back_button(cx))
+                        this.child(bar_button(self.thread_back_button(cx), sizes.button))
                     })
                     .when(saved_header.is_some(), |this| {
-                        this.child(self.saved_back_button(cx))
+                        this.child(bar_button(self.saved_back_button(cx), sizes.button))
                     })
                     .when(thread_header.is_none() && saved_header.is_none(), |this| {
                         this.children(
                             self.direct_messages_back_button(cx)
-                                .map(IntoElement::into_any_element)
+                                .map(|button| bar_button(button, sizes.button).into_any_element())
                                 .or_else(|| self.newsfeed_return_button(cx))
                                 .or_else(|| {
-                                    self.chat_back_button(cx).map(IntoElement::into_any_element)
+                                    self.chat_back_button(cx).map(|button| {
+                                        bar_button(button, sizes.button).into_any_element()
+                                    })
                                 }),
                         )
                     })

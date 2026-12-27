@@ -270,7 +270,7 @@ impl QuillApp {
         );
 
         let m = self.shape();
-        let header = div()
+        let header = crate::ui::chrome::bars::header_height(div(), &m.header_sizes())
             .id("newsfeed-header")
             .flex()
             .items_center()
@@ -278,7 +278,6 @@ impl QuillApp {
             .flex_none()
             .gap(px(m.chat_row_gap))
             .px(px(m.header_side_padding))
-            .py(px(m.header_vertical_padding))
             .bg(theme.sidebar)
             .child(left)
             .child(

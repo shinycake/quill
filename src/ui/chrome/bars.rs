@@ -8,11 +8,13 @@
 use super::frames::pill;
 use super::radius::card_in;
 use crate::ui::app::QuillApp;
+use gpui_kit::component::StyledExt as _;
+use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants as _};
 use gpui_kit::component::theme::{ActiveTheme, Theme};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use quill::layout_style::Look;
-use quill::style::{ControlSize, Shape};
+use quill::style::{BarButton, BottomAction, ControlSize, Corner, EmojiPlace, HeaderSizes, Shape};
 
 /// Where Classic draws a bar's hairline: under it (a bar over the history)
 /// or over it (a bar under the history).
@@ -35,6 +37,147 @@ const PINNED_CARD_FOOT: f32 = 4.;
 /// The space above and below what a bar holds.
 pub(in crate::ui) fn bar_padding<E: Styled>(this: E, (above, below): (f32, f32)) -> E {
     this.pt(px(above)).pb(px(below))
+}
+
+/// The height of a bar above the chat: the style's, or its text and buttons
+/// with the header's space around them.
+pub(in crate::ui) fn header_height<E: Styled>(this: E, sizes: &HeaderSizes) -> E {
+    match sizes.height {
+        Some(height) => this.h(px(height)),
+        None => this.py(px(sizes.vertical)),
+    }
+}
+
+/// A button with a picture, as wide in its bar and with the press area the
+/// style gives it.
+pub(in crate::ui) fn bar_button(button: Button, sizes: BarButton) -> Button {
+    let button = button
+        .w(px(sizes.press))
+        .h(px(sizes.press))
+        .mx(px(sizes.beside()));
+    match sizes.corner {
+        Corner::Auto => button,
+        Corner::Round => button.rounded(ButtonRounded::Size(px(PILL))),
+        Corner::Pixels(corner) => button.rounded(ButtonRounded::Size(px(corner))),
+    }
+}
+
+/// The message field's own height with one line, which its bar's content had
+/// before a style made the buttons higher.
+const FIELD: f32 = 32.;
+
+/// A square button in the message field's row: level with a field higher than
+/// it.
+pub(in crate::ui) fn field_button(button: Button, sizes: BarButton) -> Button {
+    bar_button(button, sizes).my(px(beside_line(sizes)))
+}
+
+/// Above and below a button that is lower than the field's one line.
+pub(in crate::ui) fn beside_line(sizes: BarButton) -> f32 {
+    ((FIELD - sizes.press) / 2.).max(0.)
+}
+
+/// Something in the message field's row that is not one of its square
+/// buttons (the bot's menu, a sender's picture): level with buttons higher
+/// than the field.
+pub(in crate::ui) fn beside_field(this: AnyElement, shape: &Shape) -> AnyElement {
+    let button = shape.composer_button();
+    if button.press <= FIELD {
+        return this;
+    }
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .h(px(button.press))
+        .px(px((button.width - FIELD) / 2.))
+        .child(this)
+        .into_any_element()
+}
+
+/// The rows of the message field's bar all have 12 left and right; the row
+/// with the field has the style's. Where no button `leads`, the field's text
+/// is the first thing in it and keeps the 12.
+pub(in crate::ui) fn field_row<E: Styled>(this: E, leads: bool, shape: &Shape) -> E {
+    let side = shape.composer_side_padding;
+    let this = this.mx(px(side - BESIDE_COMPOSER_ROWS));
+    match leads {
+        true => this,
+        false => this.pl(px((BESIDE_COMPOSER_ROWS - side).max(0.))),
+    }
+}
+
+/// The composer block's `px_3`.
+const BESIDE_COMPOSER_ROWS: f32 = 12.;
+
+/// Where a panel over the message field stands: at the end its button is at.
+/// With no room for it there it starts at the bar's left edge.
+pub(in crate::ui) fn over_emoji_button(panel: AnyElement, shape: &Shape) -> Div {
+    let seat = div().absolute().left(px(8.)).bottom(relative(1.)).pb_1();
+    match shape.composer_emoji_place {
+        EmojiPlace::First => seat.child(panel),
+        EmojiPlace::Last => seat
+            .right(px(8.))
+            .flex()
+            .child(div().flex_1().min_w_0())
+            .child(div().flex_none().child(panel)),
+    }
+}
+
+/// The one action of the bar in the message field's place (Join, Start,
+/// Unblock): a button in the bar, or the bar itself.
+pub(in crate::ui) fn bottom_action(button: Button, shape: &Shape, theme: &Theme) -> Button {
+    match shape.bottom_bar_action {
+        BottomAction::Button => button
+            .primary()
+            .rounded(action_rounding(shape))
+            .w_full()
+            .max_w(px(360.)),
+        BottomAction::Bar => button
+            .ghost()
+            .size_full()
+            .rounded(match shape.at.look {
+                Look::Lines => ButtonRounded::None,
+                Look::Cards => action_rounding(shape),
+            })
+            .text_color(theme.primary)
+            .font_semibold(),
+    }
+}
+
+/// The bar around the button: 12 on every side, or the style's height. A
+/// sentence over the button makes it higher.
+pub(in crate::ui) fn bottom_box<E: Styled>(this: E, shape: &Shape) -> E {
+    match (shape.bottom_bar_action, shape.bottom_bar_height) {
+        (BottomAction::Button, None) => this.p_3(),
+        (BottomAction::Button, Some(height)) => {
+            // The button of 32 with the line over the bar.
+            let around = ((height - 33.) / 2.).max(0.);
+            this.px_3().py(px(around)).min_h(px(height))
+        }
+        (BottomAction::Bar, _) => this,
+    }
+}
+
+/// The button in that bar; as the bar itself it has the bar's whole height,
+/// which is the channel's bar's where the style names none.
+pub(in crate::ui) fn bottom_button(button: Button, shape: &Shape, cx: &App) -> AnyElement {
+    let button = bottom_action(button, shape, cx.theme());
+    match shape.bottom_bar_action {
+        BottomAction::Button => button.into_any_element(),
+        BottomAction::Bar => {
+            let height = shape.bottom_bar_height.unwrap_or(shape.channel_bar_height);
+            let line = match shape.at.look {
+                Look::Lines => 1.,
+                Look::Cards => 0.,
+            };
+            div()
+                .w_full()
+                .h(px(height - line))
+                .child(button)
+                .into_any_element()
+        }
+    }
 }
 
 /// The search field in the newsfeed's compact bar, a kit input.
@@ -237,8 +380,7 @@ impl QuillApp {
 /// The corners of the one wide button that takes the composer's place
 /// (Join Channel, Start, Unblock): the kit's, or a pill in the composer's
 /// card, as Web K's Join and Unmute fill its pill-shaped input.
-pub(in crate::ui) fn action_rounding(shape: &Shape) -> gpui_kit::component::button::ButtonRounded {
-    use gpui_kit::component::button::ButtonRounded;
+pub(in crate::ui) fn action_rounding(shape: &Shape) -> ButtonRounded {
     match shape.at.look {
         Look::Lines => ButtonRounded::Medium,
         Look::Cards => ButtonRounded::Size(px(PILL)),

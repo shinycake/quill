@@ -139,14 +139,7 @@ impl Shape {
             &["controls.size"],
             "the title bar holds its buttons",
         );
-        let pinned = self.pinned_bar_content();
-        changes.grow(
-            "pinned_bar.height",
-            &mut self.pinned_bar_height,
-            pinned,
-            &["pinned_bar.text.line_height", "pinned_bar.stripe"],
-            "the pinned bar holds two lines of text and its stripe",
-        );
+        self.apply_bar_rules(changes);
     }
 
     fn apply_message_rules(&mut self, changes: &mut Changes<'_>) {
