@@ -308,8 +308,8 @@ fn paddings_gaps_and_menus_follow_the_file(cx: &mut TestAppContext) {
         let menu =
             vcx.update(|window, _| window.try_find("popup-menu").map(|found| found.bounds()));
         let menu = menu.expect("the attach menu");
-        // It starts at the button, moved up as far as the window needs.
-        close(menu.bottom(), 752.);
+        // It opens upwards and ends just above the button.
+        assert!(menu.bottom() <= attach.top() && menu.bottom() > attach.top() - px(12.));
         assert!(menu.left() <= attach.right() && menu.right() >= attach.left());
         vcx.simulate_keystrokes("escape");
         frames(vcx);
