@@ -4,7 +4,7 @@
 //! Sizes are pixels at the kit's fixed 16px rem; the interface scale zooms
 //! whole windows after them.
 
-use super::value::{Kind, choices, device_pixels, limits};
+use super::value::{Corner, Kind, choices, device_pixels, limits};
 use crate::layout_style::LayoutStyle;
 
 choices! {
@@ -13,6 +13,36 @@ choices! {
     pub enum ControlSize {
         Medium = "medium",
         Small = "small",
+    }
+}
+
+choices! {
+    /// The fill of the open chat's row.
+    pub enum OpenFill {
+        /// The accent over the list, thin enough for the list's own text.
+        Tint = "tint",
+        /// The accent itself, with the text the theme has for it.
+        Solid = "solid",
+    }
+}
+
+choices! {
+    /// Where the lines of text stand in a list row.
+    pub enum RowLines {
+        /// Together in the middle of the row.
+        Centred = "centred",
+        /// Each at its own distance from the top of the row.
+        Fixed = "fixed",
+    }
+}
+
+choices! {
+    /// The fill of a search field.
+    pub enum FieldFill {
+        /// The theme's field, with a line around it.
+        Outlined = "outlined",
+        /// A neutral fill; the line comes with the focus.
+        Filled = "filled",
     }
 }
 
@@ -106,6 +136,10 @@ const fn line_height(least: f32, most: f32) -> Kind {
     Kind::LineHeight(limits(least, most))
 }
 
+const fn corner(least: f32, most: f32) -> Kind {
+    Kind::Corner(limits(least, most))
+}
+
 /// The Quill version style files came with.
 const FIRST: &str = "2026.1227";
 
@@ -161,6 +195,60 @@ tokens! {
     /// Height of one line of a row's text; auto is the font's own.
     chat_row_line_height: Option<f32> = "chat_row.text.line_height", line_height(16., 32.), since FIRST,
         classic None, Some(18.); floating None, Some(18.);
+    /// Corners of the rows in the chat list, in Contacts, in search results and in Saved Messages; auto is the theme's in Classic and follows the card in Floating.
+    chat_row_corner: Corner = "chat_row.corner", corner(0., 36.), since FIRST,
+        classic Corner::Auto, Corner::Auto; floating Corner::Auto, Corner::Auto;
+    /// The open chat's row: a tint of the accent, or the accent itself. On glass cards the open row is glass.
+    chat_row_open_fill: OpenFill = "chat_row.open.fill", Kind::Choice(OpenFill::NAMES), since FIRST,
+        classic OpenFill::Tint, OpenFill::Tint; floating OpenFill::Solid, OpenFill::Solid;
+    /// Where a row's lines of text stand: together in its middle, or each at its own place from the top.
+    chat_row_lines: RowLines = "chat_row.lines", Kind::Choice(RowLines::NAMES), since FIRST,
+        classic RowLines::Centred, RowLines::Centred; floating RowLines::Centred, RowLines::Centred;
+    /// From the top of the row to the top of the name's line, when the lines are fixed.
+    chat_row_name_top: f32 = "chat_row.name.top", length(0., 60.), since FIRST,
+        classic 10., 2.; floating 14., 2.;
+    /// From the top of the row to the top of the second line, when the lines are fixed. A third line stands `chat_row.extra_line` under it.
+    chat_row_preview_top: f32 = "chat_row.preview.top", length(12., 100.), since FIRST,
+        classic 34., 21.; floating 38., 21.;
+    /// Size of the name.
+    chat_row_name_size: f32 = "chat_row.name.text.size", length(10., 18.), since FIRST,
+        classic 14., 14.; floating 14., 14.;
+    /// Weight of the name; 400 is regular, 600 semibold, 700 bold.
+    chat_row_name_weight: f32 = "chat_row.name.text.weight", Kind::Weight, since FIRST,
+        classic 600., 600.; floating 600., 600.;
+    /// Size of the lines under the name: message, draft, typing, topics.
+    chat_row_preview_size: f32 = "chat_row.preview.text.size", length(10., 18.), since FIRST,
+        classic 12., 12.; floating 12., 12.;
+    /// Weight of the lines under the name.
+    chat_row_preview_weight: f32 = "chat_row.preview.text.weight", Kind::Weight, since FIRST,
+        classic 400., 400.; floating 400., 400.;
+    /// Size of the time.
+    chat_row_time_size: f32 = "chat_row.time.text.size", length(10., 16.), since FIRST,
+        classic 12., 12.; floating 12., 12.;
+    /// Weight of the time.
+    chat_row_time_weight: f32 = "chat_row.time.text.weight", Kind::Weight, since FIRST,
+        classic 400., 400.; floating 400., 400.;
+    /// Height of the unread counter, and its least width. The dot of a chat marked as unread is 0.6 of it.
+    chat_row_counter_height: f32 = "chat_row.counter.height", length(14., 28.), since FIRST,
+        classic 20., 20.; floating 20., 20.;
+    /// Space left and right of the number in the counter.
+    chat_row_counter_side_padding: f32 = "chat_row.counter.side_padding", length(0., 12.), since FIRST,
+        classic 6., 6.; floating 6., 6.;
+    /// Size of the number in the counter.
+    chat_row_counter_size: f32 = "chat_row.counter.text.size", length(8., 16.), since FIRST,
+        classic 12., 12.; floating 12., 12.;
+    /// Weight of the number in the counter.
+    chat_row_counter_weight: f32 = "chat_row.counter.text.weight", Kind::Weight, since FIRST,
+        classic 600., 600.; floating 600., 600.;
+    /// The green dot of someone who is online, without the ring around it.
+    chat_row_online_size: f32 = "chat_row.online.size", length(5., 20.), since FIRST,
+        classic 9., 9.; floating 9., 9.;
+    /// The mark of a running voice chat on the picture, without the ring around it.
+    chat_row_call_size: f32 = "chat_row.call.size", length(10., 20.), since FIRST,
+        classic 14., 14.; floating 14., 14.;
+    /// The @ of an unread mention beside the counter.
+    chat_row_mention_size: f32 = "chat_row.mention.size", length(10., 24.), since FIRST,
+        classic 16., 16.; floating 16., 16.;
     /// The picture of the Archived chats row and of a community shown as one chat.
     archive_row_photo: f32 = "archive_row.photo", length(24., 72.), since FIRST,
         classic 46., 32.; floating 46., 32.;
@@ -212,6 +300,12 @@ tokens! {
     /// Height of the search field over the chat list.
     search_height: f32 = "search.height", length(24., 56.), since FIRST,
         classic 40., 24.; floating 44., 24.;
+    /// Corners of the search fields over the chat list, in a chat, in Settings, and over forwards, emoji and stickers; auto is the theme's, round makes the ends half circles. The field in Contacts keeps the theme's.
+    search_corner: Corner = "search.corner", corner(0., 36.), since FIRST,
+        classic Corner::Auto, Corner::Auto; floating Corner::Round, Corner::Round;
+    /// The look of the same search fields: a line around it, or a neutral fill without a line until it has the focus. High contrast keeps the line.
+    search_fill: FieldFill = "search.fill", Kind::Choice(FieldFill::NAMES), since FIRST,
+        classic FieldFill::Outlined, FieldFill::Outlined; floating FieldFill::Outlined, FieldFill::Outlined;
     /// The picture of a search result.
     search_result_photo: f32 = "search_result.photo", length(24., 64.), since FIRST,
         classic 40., 32.; floating 40., 32.;
@@ -272,7 +366,7 @@ impl ControlSize {
 
 impl Shape {
     /// The base's own values for the same situation.
-    fn base(&self) -> &'static Self {
+    pub(super) fn base(&self) -> &'static Self {
         super::built_in(self.at.look, self.at.density)
     }
 

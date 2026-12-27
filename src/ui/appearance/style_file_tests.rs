@@ -17,17 +17,17 @@ use quill::style::FILE_LIMIT;
 use std::path::PathBuf;
 
 /// A file of this test's own, gone with it.
-struct Named(PathBuf);
+pub(super) struct Named(PathBuf);
 
 impl Named {
-    fn new(test: &str) -> Self {
+    pub(super) fn new(test: &str) -> Self {
         let dir = quill::scratch::process_dir(&format!("quill-style-{test}"));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("dir");
         Self(dir.join("mine.quill-style"))
     }
 
-    fn write(&self, body: &str) {
+    pub(super) fn write(&self, body: &str) {
         self.write_bytes(format!("format: 1;\n{body}").as_bytes());
     }
 
@@ -44,14 +44,22 @@ impl Drop for Named {
     }
 }
 
-fn open(cx: &mut TestAppContext, height: f32) -> (Entity<QuillApp>, VisualTestContext) {
+pub(super) fn open(cx: &mut TestAppContext, height: f32) -> (Entity<QuillApp>, VisualTestContext) {
+    open_demo(cx, "ready-pin", height)
+}
+
+pub(super) fn open_demo(
+    cx: &mut TestAppContext,
+    demo: &str,
+    height: f32,
+) -> (Entity<QuillApp>, VisualTestContext) {
     quill::settings::use_isolated_app_root(quill::scratch::process_dir("quill-style-ui"));
     cx.update(gpui_kit::init);
     cx.update(bind_keys);
     crate::ui::interface_zoom::set_initial_zoom(1.);
     let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
     let slot_in = slot.clone();
-    let demo = ScreenshotDemo::named("ready-pin");
+    let demo = ScreenshotDemo::named(demo);
     let handle = cx.open_window(size(px(1100.), px(height)), move |window, cx| {
         let view = cx.new(|cx| QuillApp::new_with_demo(window, cx, None, Some(demo)));
         *slot_in.borrow_mut() = Some(view.clone());
@@ -64,28 +72,31 @@ fn open(cx: &mut TestAppContext, height: f32) -> (Entity<QuillApp>, VisualTestCo
     (app, vcx)
 }
 
-fn frames(vcx: &mut VisualTestContext) {
+pub(super) fn frames(vcx: &mut VisualTestContext) {
     vcx.run_until_parked();
     for _ in 0..3 {
         vcx.update(|window, cx| window.render_frame(cx));
     }
 }
 
-fn follow(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, file: &Named) {
+pub(super) fn follow(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, file: &Named) {
     let path = file.0.clone();
     app.update(vcx, |app, cx| app.follow_style_file(path, cx));
     frames(vcx);
 }
 
 /// Another app in front, then Quill again.
-fn come_back(vcx: &mut VisualTestContext) {
+pub(super) fn come_back(vcx: &mut VisualTestContext) {
     vcx.deactivate_window();
     frames(vcx);
     vcx.update(|window, _| window.activate_window());
     frames(vcx);
 }
 
-fn bounds(vcx: &mut VisualTestContext, id: impl Into<gpui_kit::ElementId>) -> Bounds<Pixels> {
+pub(super) fn bounds(
+    vcx: &mut VisualTestContext,
+    id: impl Into<gpui_kit::ElementId>,
+) -> Bounds<Pixels> {
     let id = id.into();
     vcx.update(|window, _| {
         let target = window.find(id.clone());
@@ -94,7 +105,7 @@ fn bounds(vcx: &mut VisualTestContext, id: impl Into<gpui_kit::ElementId>) -> Bo
     })
 }
 
-fn chat_row(chat: i64) -> (&'static str, u64) {
+pub(super) fn chat_row(chat: i64) -> (&'static str, u64) {
     ("chat-row", chat as u64)
 }
 
@@ -104,7 +115,7 @@ fn row_height(vcx: &mut VisualTestContext) -> f32 {
 
 /// The height the list declared for the row, which the virtual list, the
 /// pin drag and the keyboard reckon with.
-fn declared(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> f32 {
+pub(super) fn declared(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> f32 {
     app.read_with(vcx, |app, _| {
         app.chat_list
             .items

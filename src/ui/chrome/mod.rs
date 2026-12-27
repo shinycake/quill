@@ -23,6 +23,7 @@ use quill::layout_style::{
     BackdropKind, Chrome, Contrast, LayoutStyle, Look, Power, Readings, contrast_ratio, look_for,
     resolve,
 };
+use quill::style::Corner;
 
 /// WCAG 2.1 relative luminance of a colour.
 pub(in crate::ui) fn luminance(color: Hsla) -> f32 {
@@ -88,11 +89,6 @@ impl QuillApp {
             Look::Cards if !cx.reduce_motion() => COMPOSER_GLIDE_MS,
             Look::Lines | Look::Cards => 0,
         }
-    }
-
-    /// How the open chat's row is drawn in this window.
-    pub(in crate::ui) fn selected_row(&self) -> quill::layout_style::SelectedRow {
-        self.look().selected_row()
     }
 
     /// The look of the window whose state is in place.
@@ -219,10 +215,15 @@ impl QuillApp {
 
     /// A list row's corners, concentric with the card the list sits in
     /// (inset by the column's padding and the card's edge). Classic's list
-    /// has no rounded card, so its rows keep the theme radius.
+    /// has no rounded card, so its rows keep the theme radius. A style file
+    /// may set them.
     pub(in crate::ui) fn list_row_corners(&self, cx: &App) -> Pixels {
         let theme = cx.theme();
         let chrome = self.chrome();
+        match self.shape().chat_row_corner {
+            Corner::Auto => {}
+            corner => return list_parts::corner(corner, theme),
+        }
         match chrome.shape.at.look {
             Look::Lines => theme.radius,
             Look::Cards => gpui_kit::component::popover_shape::concentric_radius(
@@ -233,6 +234,15 @@ impl QuillApp {
                         None => frames::edge_width(&chrome, theme),
                     },
             ),
+        }
+    }
+
+    /// The corners of what is laid over a row or lifts it: the drop outline
+    /// and the row being dragged.
+    pub(in crate::ui) fn row_overlay_corners(&self, cx: &App) -> Pixels {
+        match self.shape().chat_row_corner {
+            Corner::Auto => px(6.),
+            corner => list_parts::corner(corner, cx.theme()),
         }
     }
 

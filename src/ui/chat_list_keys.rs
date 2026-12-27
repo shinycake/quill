@@ -853,7 +853,7 @@ impl QuillApp {
         E: IntoElement + Styled + StatefulInteractiveElement,
     {
         let highlighted = self.chat_list.keys.list_highlighted(key);
-        let open = open.then(|| self.selected_row());
+        let open = open.then(|| self.shape().chat_row_open_fill);
         let row = row
             .when(highlighted, |row| row.bg(nav_fill(open, cx.theme())))
             .hover_listener_mode(HoverListenerMode::InputModalityIndependent)
@@ -943,7 +943,7 @@ impl QuillApp {
 
 /// The selected row's fill: the hover fill of a row, or of the open chat's
 /// row (tdesktop paints the keyboard selection as the pointer's).
-fn nav_fill(open: Option<quill::layout_style::SelectedRow>, theme: &Theme) -> Hsla {
+fn nav_fill(open: Option<quill::style::OpenFill>, theme: &Theme) -> Hsla {
     if let Some(selected) = open {
         super::chat_row::open_row_hover_fill(selected, theme)
     } else {

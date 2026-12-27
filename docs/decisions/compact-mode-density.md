@@ -43,7 +43,7 @@ The search panel reads the same table, so Compact covers it too:
   Compact, as tall as the Small tabs above it.
 - Results (chats, messages, apps, channels, media) share one row:
   `search_photo`, `search_inset_y`, and the chat rows' `row_inset`,
-  `row_gap` and line height (`row_text_lines`). A compact result is as tall
+  `row_gap` and line height (`text_column`). A compact result is as tall
   as a compact chat row (`row_base`). `search_gap` spaces a section's rows;
   `sidebar_gap` spaces the sections. The headings' "Clear" and "Show more"
   and the community chips take the control size.

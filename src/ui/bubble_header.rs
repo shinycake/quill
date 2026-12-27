@@ -72,6 +72,8 @@ pub(super) fn reply_header_strip(
             &std::collections::HashMap::new(),
             &std::collections::HashMap::new(),
             None,
+            super::chatlist_style::QUOTE_TEXT,
+            accent().into(),
             body,
         )
     });

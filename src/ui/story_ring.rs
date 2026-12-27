@@ -31,6 +31,17 @@ fn read_fill(muted: Hsla) -> Background {
     muted.opacity(0.55).into()
 }
 
+/// The fill of a story's arc. `on_fill` is the one colour marks take on a
+/// solid row, where the accent cannot be seen; read arcs stay fainter there
+/// too, and thinner.
+fn arc_fill(unread: bool, muted: Hsla, on_fill: Option<Hsla>) -> Background {
+    match (unread, on_fill) {
+        (true, Some(color)) => color.into(),
+        (true, None) => unread_fill(),
+        (false, _) => read_fill(muted),
+    }
+}
+
 fn arc_points(center: Point<Pixels>, radius: f32, arc: &RingArc) -> Vec<Point<Pixels>> {
     let steps = ((arc.sweep / 4.).ceil() as usize).max(2);
     (0..=steps)
@@ -50,18 +61,22 @@ const CUTOUT_PAD: f32 = 1.5;
 
 /// `inner(size)` builds the avatar at the shrunken size; the ring is
 /// painted over a `size` box so rows keep their layout. `muted` is the
-/// read-arc colour (theme muted foreground).
+/// read-arc colour (theme muted foreground); `on_fill` the colour of marks
+/// on a solid row.
 pub(super) fn with_story_ring(
     inner: impl FnOnce(f32) -> AnyElement,
     ring: StoryRing,
     size: f32,
     muted: Hsla,
+    on_fill: Option<Hsla>,
 ) -> AnyElement {
-    with_story_ring_sized(inner, ring, size, UNREAD_WIDTH, READ_WIDTH, None, muted)
+    let (unread, read) = (UNREAD_WIDTH, READ_WIDTH);
+    with_story_ring_sized(inner, ring, size, unread, read, None, muted, on_fill)
 }
 
 /// Like [`with_story_ring`], with explicit arc stroke widths and an optional
 /// circular background cutout behind overlapping mini story thumbs.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn with_story_ring_sized(
     inner: impl FnOnce(f32) -> AnyElement,
     ring: StoryRing,
@@ -70,6 +85,7 @@ pub(super) fn with_story_ring_sized(
     read_width: f32,
     cutout_bg: Option<Hsla>,
     muted: Hsla,
+    on_fill: Option<Hsla>,
 ) -> AnyElement {
     let avatar = StoryRing::avatar_size_with(size, unread_width);
     let segments = arcs(ring);
@@ -109,14 +125,7 @@ pub(super) fn with_story_ring_sized(
                         let mut path = PathBuilder::stroke(px(width));
                         path.add_polygon(&arc_points(center, radius, arc), arc.sweep >= 360.);
                         if let Ok(path) = path.build() {
-                            window.paint_path(
-                                path,
-                                if arc.unread {
-                                    unread_fill()
-                                } else {
-                                    read_fill(muted)
-                                },
-                            );
+                            window.paint_path(path, arc_fill(arc.unread, muted, on_fill));
                         }
                     }
                 },
@@ -179,4 +188,23 @@ pub(super) fn with_upload_ring(
             .size(px(size + 2. * PAD)),
         )
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{arc_fill, unread_fill};
+    use gpui_kit::{Hsla, white};
+
+    /// On a solid row unread arcs take the row's text colour, and read ones
+    /// are still another colour.
+    #[test]
+    fn rings_on_a_solid_row_are_not_the_accent() {
+        let text: Hsla = white();
+        let muted = text.opacity(0.9);
+        let unread = arc_fill(true, muted, Some(text));
+        assert_eq!(unread.as_solid(), Some(text));
+        let read = arc_fill(false, muted, Some(text));
+        assert!(read.as_solid().is_some_and(|read| read.a < 0.6));
+        assert_eq!(arc_fill(true, muted, None), unread_fill());
+    }
 }

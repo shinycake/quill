@@ -166,6 +166,7 @@ impl QuillApp {
                                 .h(px(36.))
                                 .center_line(true),
                                 &self.shape(),
+                                cx.theme(),
                             ),
                         ),
                     )
@@ -633,6 +634,7 @@ impl QuillApp {
             .child(
                 div()
                     .id("sidebar-search-field")
+                    .test_support()
                     .key_context(crate::ui::chat_list_keys::CHAT_SEARCH_CONTEXT)
                     .flex_1()
                     .on_click(cx.listener(|this, _, window, cx| {
@@ -648,6 +650,7 @@ impl QuillApp {
                             .center_line(true)
                             .focus_shown(motion.focus),
                         &self.shape(),
+                        cx.theme(),
                     )),
             )
             .children(story_stack.map(|stack| div().ml_2().child(stack)))

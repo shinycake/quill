@@ -7,7 +7,7 @@
 
 use super::app::{ChatListFilter, QuillApp};
 use super::chat_list_keys::ListRow;
-use super::chat_row::row_text_lines;
+use super::chat_row::{RowTextStyle, row_body, row_lines};
 use super::context_menu_keys::context_menu_item;
 use super::pressable::PressableDiv;
 use super::*;
@@ -22,6 +22,7 @@ use gpui_kit::*;
 use quill::chat_row_a11y::format_archive_row_label;
 use quill::chatlist_archive::{ArchiveRowSummary, COLLAPSED_BAR_HEIGHT};
 use quill::lang::{keys, tr};
+use quill::style::{RowText, Shape};
 
 /// `lng_archived_name`.
 fn title() -> &'static str {
@@ -29,21 +30,20 @@ fn title() -> &'static str {
 }
 
 /// Muted unread counter (`PaintUnreadBadge` with `muted = true`).
-fn muted_badge(text: String, cx: &App) -> AnyElement {
+fn muted_badge(text: String, m: &Shape, cx: &App) -> AnyElement {
     div()
         .id("archive-unread")
         .flex_none()
-        .h(px(20.))
-        .min_w(px(20.))
-        .px(px(6.))
+        .h(px(m.chat_row_counter_height))
+        .min_w(px(m.chat_row_counter_height))
+        .px(px(m.chat_row_counter_side_padding))
         .rounded_full()
         .flex()
         .items_center()
         .justify_center()
         .bg(cx.theme().muted_foreground.opacity(0.55))
         .text_color(text_on_fill())
-        .text_xs()
-        .font_semibold()
+        .row_text(m.counter_text())
         .child(text)
         .into_any_element()
 }
@@ -69,7 +69,7 @@ fn archive_avatar(size: f32) -> AnyElement {
 /// `ComposeFolderListEntryText`: newest archived chats' names, those with
 /// unread messages in semibold and the full text colour, the rest muted,
 /// then "and N more chats".
-fn names_line(summary: &ArchiveRowSummary, cx: &App) -> AnyElement {
+fn names_line(summary: &ArchiveRowSummary, text_style: RowText, cx: &App) -> AnyElement {
     let muted = cx.theme().muted_foreground;
     let strong = cx.theme().foreground;
     // One text run so an overlong list ends in an ellipsis; unread names
@@ -92,7 +92,7 @@ fn names_line(summary: &ArchiveRowSummary, cx: &App) -> AnyElement {
         .min_w_0()
         .flex_1()
         .truncate()
-        .text_xs()
+        .row_text(text_style)
         .text_color(muted)
         .child(super::bidi_line::one_line(text, highlights, Vec::new()))
         .into_any_element()
@@ -144,6 +144,7 @@ impl QuillApp {
             .unwrap_or_default();
         let badge = summary.badge();
         let m = self.shape();
+        let sizes = m.chat_sizes();
         div()
             .id("archive-row")
             .a11y_tag(quill::agent::ui_driver::redact::ARCHIVE)
@@ -172,32 +173,27 @@ impl QuillApp {
                 }),
             )
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(m.chat_row_gap))
+                row_body(&m, &sizes, height)
                     .child(archive_avatar(m.archive_row_photo))
-                    .child(
-                        row_text_lines(&m)
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .font_semibold()
-                                    .min_w_0()
-                                    .truncate()
-                                    .child(title()),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(names_line(&summary, cx))
-                                    .when_some(badge, |this, text| {
-                                        this.child(muted_badge(text, cx))
-                                    }),
-                            ),
-                    ),
+                    .child(row_lines(
+                        &m,
+                        &sizes,
+                        [
+                            div()
+                                .row_text(sizes.name)
+                                .min_w_0()
+                                .truncate()
+                                .child(title()),
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(names_line(&summary, sizes.preview, cx))
+                                .when_some(badge, |this, text| {
+                                    this.child(muted_badge(text, &m, cx))
+                                }),
+                        ],
+                    )),
             )
             .map(|row| self.chat_list_nav_row(row, ListRow::Archive, false, pos_in_set, cx))
             .into_any_element()
@@ -212,13 +208,14 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let summary = self.session().and_then(|s| s.archive_row_summary());
+        let m = self.shape();
         let unread_chats = summary.as_ref().map_or(0, |s| s.unread_chats);
         let badge = summary.and_then(|s| s.badge());
         div()
             .id("archive-bar")
             .a11y_tag(quill::agent::ui_driver::redact::ARCHIVE)
             .w_full()
-            .px_3()
+            .px(px(m.archive_bar_side_padding()))
             .h(px(COLLAPSED_BAR_HEIGHT))
             .flex()
             .items_center()
@@ -237,8 +234,8 @@ impl QuillApp {
                     cx.notify();
                 }),
             )
-            .child(div().text_sm().font_semibold().child(title()))
-            .when_some(badge, |this, text| this.child(muted_badge(text, cx)))
+            .child(div().row_text(m.chat_sizes().name).child(title()))
+            .when_some(badge, |this, text| this.child(muted_badge(text, &m, cx)))
             .map(|row| self.chat_list_nav_row(row, ListRow::Archive, false, pos_in_set, cx))
             .into_any_element()
     }

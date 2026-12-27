@@ -23,7 +23,6 @@ SRC = ROOT / "src"
 NAMES = [
     "LayoutStyle",
     "Look",
-    "SelectedRow",
     "MenuEnter",
     "PageSwitch",
     "Elevation",
@@ -57,7 +56,6 @@ ALLOW = [
     "src/ui/chrome/",
     "src/ui/shell_layout/",
     "src/ui/app_slice/",
-    "src/ui/chat_row/row_ink.rs",
     "src/ui/appearance/",
     "src/ui/chat_list/folder_slide.rs",
 ]

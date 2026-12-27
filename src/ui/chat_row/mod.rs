@@ -19,6 +19,7 @@ use quill::lang::{keys, tr};
 use quill::local_path::sandboxed_display_path;
 use quill::peer_badge::TitleBadge;
 use quill::state::{ChatSummary, RowStatusIcon, Session, SidebarLine};
+use quill::style::RowLines;
 use quill::telegram::envelope::{
     ChatKind, EphemeralMessageContent, MessageContent, effective_content,
 };
@@ -294,21 +295,6 @@ pub(super) fn chat_row_height(
     ))
 }
 
-/// A list row's text column, title over preview, at the density's line
-/// height and gap (the row heights fit them). Chat, archive and community
-/// rows share it.
-pub(super) fn row_text_lines(m: &quill::style::Shape) -> Div {
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(m.chat_row_text_gap))
-        .when_some(m.chat_row_line_height, |lines, line| {
-            lines.line_height(px(line))
-        })
-        .min_w_0()
-        .flex_1()
-}
-
 pub(super) fn session_chat_row(
     input: ChatRowInput<'_>,
     cx: &mut Context<QuillApp>,
@@ -354,7 +340,7 @@ pub(super) fn session_chat_row(
         Some(_) => RowInk::on_glass(selected, rest_fill, muted_fg, cx.theme()),
         None => RowInk::of(
             selected,
-            row_style.selected,
+            row_style.shape.chat_row_open_fill,
             rest_fill,
             muted_fg,
             cx.theme(),
@@ -428,6 +414,7 @@ pub(super) fn session_chat_row(
     // Slice CL3: with mentions and a single unread message the main
     // counter hides — the @ badge carries it (TGX `setCounter`:
     // `hasMentions && unreadCount == 1 ? 0 : unreadCount`).
+    let m = &row_style.shape;
     // kit Phase 4: the unread indicator is a kit `Badge` overlaying the
     // avatar — `(count, is_dot)`.
     let has_mentions = chat.unread_mention_count > 0;
@@ -455,6 +442,7 @@ pub(super) fn session_chat_row(
         has_reactions,
         has_mentions,
         fx.badge,
+        m,
         cx,
     )
     .into_any_element();
@@ -466,8 +454,14 @@ pub(super) fn session_chat_row(
     // kit Phase 3: tag chips via the shared helper — the row height
     // (declared to the `VirtualList`) is derived from the same list.
     let tags = chat_row_tags(chat, folders, show_tags, viewing_folder);
-    let m = &row_style.shape;
-    let avatar_size = m.chat_row_photo;
+    let sizes = m.chat_sizes();
+    let avatar_size = sizes.photo;
+    let on_fill = ink.badges.on_fill();
+    let thumb = sizes.preview_line().min(18.);
+    let body_height = match tags.is_empty() {
+        true => height,
+        false => height - px(m.chat_row_tags),
+    };
     div()
         .id(("chat-row", id.0 as u64))
         .a11y_tag(quill::agent::ui_driver::redact::chat_tag(id.0))
@@ -561,15 +555,12 @@ pub(super) fn session_chat_row(
             }),
         )
         .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(m.chat_row_gap))
+            row_body(m, &sizes, body_height)
                 // Parity slice: circular chat photo or colored initials for
                 // every chat-list row / chat type.
                 // Slice CL3: the select-mode check circle precedes the
                 // avatar while multi-select is active.
-                .when(selecting, |this| this.child(select_check(id, checked)))
+                .when(selecting, |this| this.child(select_check(id, checked, ink.badges)))
                 .child(with_presence_dot_scaled(
                     with_call_badge(
                     match story_ring {
@@ -588,6 +579,7 @@ pub(super) fn session_chat_row(
                             ring,
                             avatar_size,
                             muted_fg,
+                            on_fill,
                         ),
                         None if saved => saved_messages_avatar(avatar_size),
                         None => UserpicFrame::over(
@@ -597,16 +589,18 @@ pub(super) fn session_chat_row(
                         ),
                     },
                     quill::peer_badge::shows_call_badge(chat.video_chat.as_ref()),
+                    m,
+                    ink.ring,
                     cx,
                     ),
                     fx.online,
-                    13.,
+                    sizes.online,
                     ink.ring,
                     cx,
                 ))
                 .child(
-                    row_text_lines(m)
-                        .child(
+                    row_lines(m, &sizes, [
+                        Some(
                             div()
                                 .flex()
                                 .items_center()
@@ -618,13 +612,15 @@ pub(super) fn session_chat_row(
                                         .gap_1()
                                         .min_w_0()
                                         .flex_1()
+                                        // Marks never run into the time.
+                                        .overflow_hidden()
                                         // Phase B1: lock for secret chats (E2E).
                                         .when(
                                             matches!(chat.kind, ChatKind::Secret { .. }),
                                             |this| {
                                                 this.child(row_glyph(
                                                     IconName::Lock,
-                                                    success().into(),
+                                                    on_fill.unwrap_or(success().into()),
                                                 ))
                                             },
                                         )
@@ -636,12 +632,13 @@ pub(super) fn session_chat_row(
                                         })
                                         .child(
                                             div()
-                                                .text_sm()
-                                                .font_semibold()
+                                                .id(("row-name", id.0 as u64))
+                                                .test_support()
+                                                .row_text(sizes.name)
                                                 .min_w_0()
                                                 .truncate()
                                                 .child(
-                                                    super::emoji_sprites::one_line(&title, px(14.))
+                                                    super::emoji_sprites::one_line(&title, px(sizes.name.size))
                                                         .unwrap_or_else(|| {
                                                             super::bidi_line::one_line_plain(title)
                                                                 .into_any_element()
@@ -652,6 +649,7 @@ pub(super) fn session_chat_row(
                                             this.child(title_badge_element(
                                                 badge,
                                                 badge_emoji,
+                                                on_fill,
                                                 cx,
                                             ))
                                         })
@@ -662,43 +660,46 @@ pub(super) fn session_chat_row(
                                             ))
                                         })
                                         .when(chat.is_forum_chat(), |this| {
-                                            this.child(forum_badge(id, cx))
+                                            this.child(forum_badge(id, sizes.time, on_fill, cx))
                                         }),
                                 )
                                 .when_some(stamp, |this, (status, stamp)| {
                                     this.child(
                                         div()
+                                            .id(("row-time", id.0 as u64))
+                                            .test_support()
                                             .flex()
                                             .flex_none()
                                             .items_center()
                                             .gap_0p5()
-                                            .text_xs()
+                                            .row_text(sizes.time)
                                             .text_color(muted_fg)
                                             .when(status != RowStatusIcon::None, |this| {
-                                                this.child(row_status_mark(status, cx))
+                                                this.child(row_status_mark(status, ink.badges, cx))
                                             })
                                             .child(stamp),
                                     )
                                 }),
-                        )
-                        .when_some(forum.as_ref(), |this, forum| {
-                            this.child(topic_titles::forum_topics_line(
+                        ),
+                        forum.as_ref().map(|forum| {
+                            topic_titles::forum_topics_line(
                                 id,
                                 forum,
+                                sizes.preview,
+                                ink.title,
                                 selected,
                                 selecting,
                                 muted_fg,
                                 forum_badges,
                                 cx,
-                            ))
-                        })
-                        .when(forum.is_none() && row_style.preview_lines >= 3, |this| {
+                            )
+                        }),
+                        (forum.is_none() && row_style.preview_lines >= 3).then(|| {
                             // Slice chatlist-list-style: the third line
                             // names the sender ("You" / author signature /
                             // chat title).
-                            this.child(
                                 div()
-                                    .text_xs()
+                                    .text_size(px(sizes.preview.size))
                                     .font_semibold()
                                     .truncate()
                                     .text_color(muted_fg)
@@ -706,10 +707,9 @@ pub(super) fn session_chat_row(
                                         String::new()
                                     } else {
                                         chat.last_preview_sender().to_string()
-                                    }),
-                            )
-                        })
-                        .child(
+                                    })
+                        }),
+                        Some(
                             div()
                                 .flex()
                                 .items_center()
@@ -724,7 +724,12 @@ pub(super) fn session_chat_row(
                                         .when_some(
                                             draft.filter(|_| activity.is_none()),
                                             |this, reply| {
-                                                this.child(draft_prefix(reply, preview.is_empty()))
+                                                this.child(draft_prefix(
+                                                    reply,
+                                                    preview.is_empty(),
+                                                    sizes.preview,
+                                                    on_fill,
+                                                ))
                                             },
                                         )
                                         .when_some(
@@ -736,7 +741,7 @@ pub(super) fn session_chat_row(
                                                 this.child(
                                                     div()
                                                         .flex_none()
-                                                        .text_xs()
+                                                        .row_text(sizes.preview)
                                                         .text_color(ink.sender)
                                                         // Drawn on its own, so a Hebrew name keeps its colon
                                                         // on the reading side (isolated, as tdesktop's WrapRtl).
@@ -754,10 +759,10 @@ pub(super) fn session_chat_row(
                                                         super::image_budget::SizedSource::Mini(
                                                             mini,
                                                         ),
-                                                        px(18.),
+                                                        px(thumb),
                                                     ))
                                                     .id(("preview-thumb", id.0 as u64))
-                                                    .size(px(18.))
+                                                    .size(px(thumb))
                                                     .aspect_square()
                                                     .flex_none()
                                                     .mr_1()
@@ -774,7 +779,7 @@ pub(super) fn session_chat_row(
                                                 .flex_1()
                                                 .flex()
                                                 .items_center()
-                                                .text_xs()
+                                                .row_text(sizes.preview)
                                                 .text_color(ink.activity)
                                                 .child(
                                                     super::activity_indicator::activity_indicator(
@@ -789,8 +794,11 @@ pub(super) fn session_chat_row(
                                                 ))
                                                 .into_any_element(),
                                             None => div()
+                                                .id(("row-preview", id.0 as u64))
+                                                .test_support()
                                                 .min_w_0()
                                                 .flex_1()
+                                                .row_text(sizes.preview)
                                                 .child(
                                                     super::chatlist_style::chat_list_preview_line_layered(
                                                         icon,
@@ -805,6 +813,8 @@ pub(super) fn session_chat_row(
                                                                     .map(|sender| format!("{sender}: "))
                                                             })
                                                             .flatten(),
+                                                        sizes.preview.size,
+                                                        on_fill.unwrap_or(accent().into()),
                                                         muted_fg,
                                                     ),
                                                 )
@@ -825,13 +835,18 @@ pub(super) fn session_chat_row(
                                 })
                                 .children(plain_badges),
                         ),
+                    ].into_iter().flatten()),
                 ),
         )
         .when(!tags.is_empty(), |this| {
             // kit Phase 3: the tag strip has a fixed height so tagged rows
             // stay exactly `chat_row_height` tall; extra chips clip.
             this.child(
-                div().pt_1().child(
+                div().pt_1().map(|strip| match m.chat_row_lines {
+                    RowLines::Centred => strip,
+                    // All of its height, so nothing above it moves.
+                    RowLines::Fixed => strip.flex_none().h(px(m.chat_row_tags)),
+                }).child(
                     div()
                         .flex()
                         .flex_row()
@@ -841,7 +856,7 @@ pub(super) fn session_chat_row(
                         .overflow_hidden()
                         .children(
                             tags.into_iter()
-                                .map(|tag| super::folder_extras::tag_chip(tag.text, tag.color_id)),
+                                .map(|tag| row_badges::row_tag(tag, ink.badges)),
                         ),
                 ),
             )
@@ -953,7 +968,10 @@ pub(in crate::ui) const CHAT_ROW_AVATAR: f32 = 46.;
 
 mod folder_tag_context;
 mod row_input;
+mod row_marks_demo;
+mod row_text;
 pub(in crate::ui) use row_input::ChatRowInput;
+pub(in crate::ui) use row_text::{RowTextStyle, row_body, row_lines, text_column};
 mod pin_lift;
 pub(in crate::ui) use folder_tag_context::FolderTagContext;
 mod promoted_demo;

@@ -170,23 +170,6 @@ pub enum Look {
     Cards,
 }
 
-/// How the open chat's row in the list is drawn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SelectedRow {
-    Tint,
-    Solid,
-}
-
-impl Look {
-    /// Lines tint the open chat's row; cards fill it with the accent.
-    pub fn selected_row(self) -> SelectedRow {
-        match self {
-            Look::Lines => SelectedRow::Tint,
-            Look::Cards => SelectedRow::Solid,
-        }
-    }
-}
-
 /// The easing of slides.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Curve {

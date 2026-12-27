@@ -237,6 +237,7 @@ impl QuillApp {
                     .h(px(36.))
                     .center_line(true),
                 &self.shape(),
+                cx.theme(),
             ))
             .child(
                 div()

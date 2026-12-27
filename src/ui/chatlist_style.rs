@@ -49,6 +49,9 @@ fn text_part(segment: String, style: &RunStyle) -> Div {
     }
     el
 }
+/// Size of a quote's line outside the chat list.
+pub(crate) const QUOTE_TEXT: f32 = 12.;
+
 /// The chat-row preview line — optional media icon plus the preview
 /// text, plain or formatted via `styled_runs`. Single line: the
 /// container truncates, so runs never wrap. Spoilers render hidden
@@ -70,12 +73,15 @@ pub(crate) fn chat_list_preview_line(
         emoji,
         &std::collections::HashMap::new(),
         None,
+        QUOTE_TEXT,
+        accent().into(),
         muted,
     )
 }
 
 /// [`chat_list_preview_line`] whose decoded animated emoji (`layered`)
 /// are painted by the chat list's animation layer (`anim_layer`).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn chat_list_preview_line_layered(
     icon: Option<&str>,
     preview: &str,
@@ -87,6 +93,10 @@ pub(crate) fn chat_list_preview_line_layered(
     // `Ui::Text::String`, so a Latin name makes the paragraph left-to-right); the caller
     // draws the prefix itself for every other preview.
     prefix: Option<String>,
+    // Size of the text; emoji are a little larger.
+    size: f32,
+    // The sender's colour in `prefix`.
+    sender: Hsla,
     // Text colour (the selected row passes a higher-contrast one).
     muted: Hsla,
 ) -> AnyElement {
@@ -110,7 +120,7 @@ pub(crate) fn chat_list_preview_line_layered(
                 highlights.push((
                     0..prefix.len(),
                     HighlightStyle {
-                        color: Some(accent().into()),
+                        color: Some(sender),
                         ..Default::default()
                     },
                 ));
@@ -119,7 +129,7 @@ pub(crate) fn chat_list_preview_line_layered(
             None => text,
         };
         return div()
-            .text_xs()
+            .text_size(px(size))
             .truncate()
             .text_color(muted)
             .child(super::bidi_line::one_line(text, highlights, Vec::new()))
@@ -142,7 +152,7 @@ pub(crate) fn chat_list_preview_line_layered(
                 highlights.push((
                     0..prefix.len(),
                     HighlightStyle {
-                        color: Some(accent().into()),
+                        color: Some(sender),
                         ..Default::default()
                     },
                 ));
@@ -187,7 +197,7 @@ pub(crate) fn chat_list_preview_line_layered(
                 }
             }
             return div()
-                .text_xs()
+                .text_size(px(size))
                 .truncate()
                 .text_color(muted)
                 .child(super::bidi_line::one_line(text, highlights, mono))
@@ -203,6 +213,7 @@ pub(crate) fn chat_list_preview_line_layered(
     if let Some(glyph) = icon {
         items.push(Item::Text(format!("{glyph} "), RunStyle::default()));
     }
+    let emoji_side = px(size + 2.);
     let key = line_key(&preview);
     for (index, run) in shown_runs(&preview, entities).into_iter().enumerate() {
         if run.text.is_empty() {
@@ -210,7 +221,9 @@ pub(crate) fn chat_list_preview_line_layered(
         }
         if let Some(clip) = run.custom_emoji_id.and_then(|id| layered.get(&id)) {
             let frames = super::anim_layer::frames(clip.clone());
-            items.push(Item::picture(div().child(frames.size(px(14.)).flex_none())));
+            items.push(Item::picture(
+                div().child(frames.size(emoji_side).flex_none()),
+            ));
             continue;
         }
         if let Some(source) = run.custom_emoji_id.and_then(|id| emoji.get(&id)) {
@@ -218,7 +231,7 @@ pub(crate) fn chat_list_preview_line_layered(
                 div().child(
                     img(source.clone())
                         .id(SharedString::from(format!("preview-emoji-{key}-{index}")))
-                        .size(px(14.))
+                        .size(emoji_side)
                         .aspect_square()
                         .object_fit(ObjectFit::Contain),
                 ),
@@ -237,7 +250,7 @@ pub(crate) fn chat_list_preview_line_layered(
                         Some(image) => Item::picture(
                             div().child(
                                 img(ImageSource::Render(image))
-                                    .size(px(14.))
+                                    .size(emoji_side)
                                     .object_fit(ObjectFit::Contain),
                             ),
                         ),
@@ -274,7 +287,7 @@ pub(crate) fn chat_list_preview_line_layered(
         };
         match item {
             Item::Prefix(prefix) => {
-                parts.push((false, div().text_color(accent()).child(shown(prefix))));
+                parts.push((false, div().text_color(sender).child(shown(prefix))));
             }
             Item::Picture(picture) => {
                 if let Some(picture) = picture.take() {
@@ -293,7 +306,7 @@ pub(crate) fn chat_list_preview_line_layered(
         parts.iter().rposition(|(is_text, _)| *is_text)
     };
     let mut line = div()
-        .text_xs()
+        .text_size(px(size))
         .overflow_hidden()
         .whitespace_nowrap()
         .text_color(muted)

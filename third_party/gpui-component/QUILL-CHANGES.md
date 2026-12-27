@@ -510,3 +510,12 @@ Changed by the Quill project in 2026 (`src/tab/tab_bar.rs`):
   scrolling on right-clicks (covered by `src/ui/folder_tabs_tests.rs`).
 
 Re-apply when re-vendoring.
+
+## The focus line starts from the field's own line
+
+Changed by the Quill project in 2026 (`src/input/input.rs`): with `focus_shown`
+the line of a field turns into the focus colour from the `border_color` the
+caller gave it, not always from the theme's `input`. A field without a line at
+rest then has none when the focus begins to show either.
+
+Re-apply when re-vendoring.

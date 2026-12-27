@@ -1,30 +1,46 @@
 //! The rules between a style's values. They correct in one direction: the
 //! container grows, text and pictures are never cut or shrunk.
 
-use super::Shape;
 use super::resolve::Changes;
+use super::rows::LEAST_LINE;
+use super::{RowLines, Shape};
 
-/// One line of a row's title and of the smaller text under it at the font's
-/// own line height, 1.618 (the golden ratio) times 14 and 12.
-const NATURAL_TITLE: f32 = 22.7;
-const NATURAL_LINE: f32 = 19.5;
-/// The unread count beside the last line of a row.
-const BADGE: f32 = 20.;
 /// The strip of folder tags with the space over it. The limits hold it; it can
 /// only fall short by rounding.
 const TAGS: f32 = 24.;
 
-impl Shape {
-    /// Text lines of a list row: the title and one line under it, which has
-    /// the unread count beside it.
-    fn row_text(&self) -> f32 {
-        let (title, line) = match self.chat_row_line_height {
-            Some(line) => (line, line),
-            None => (NATURAL_TITLE, NATURAL_LINE),
-        };
-        title + self.chat_row_text_gap + line.max(BADGE)
-    }
+const TEXT_SIZES: &[&str] = &[
+    "chat_row.name.text.size",
+    "chat_row.preview.text.size",
+    "chat_row.time.text.size",
+];
+/// What the room for two lines of a row's text is made of.
+const TEXT_PARTS: &[&str] = &[
+    "chat_row.text.line_height",
+    "chat_row.text.gap",
+    "chat_row.name.text.size",
+    "chat_row.preview.text.size",
+    "chat_row.time.text.size",
+    "chat_row.counter.height",
+    "chat_row.mention.size",
+    "chat_row.preview.top",
+    "chat_row.name.top",
+    "chat_row.lines",
+];
+/// The same with a third line.
+const EXTRA_LINE_PARTS: &[&str] = &[
+    "chat_row.height",
+    "chat_row.text.line_height",
+    "chat_row.text.gap",
+    "chat_row.name.text.size",
+    "chat_row.preview.text.size",
+    "chat_row.time.text.size",
+    "chat_row.counter.height",
+    "chat_row.mention.size",
+    "chat_row.lines",
+];
 
+impl Shape {
     pub(super) fn apply_rules(&mut self, changes: &mut Changes<'_>) {
         // Rows that go with the chat rows follow a smaller photo unless the
         // file says otherwise.
@@ -32,7 +48,38 @@ impl Shape {
             self.archive_row_photo = self.archive_row_photo.min(self.chat_row_photo);
         }
 
-        let text = self.row_text();
+        // Text is never cut: a line is at least as high as 16 is for 14, and
+        // the counter as its number.
+        let least_line = self.chat_sizes().least_line();
+        if let Some(line) = &mut self.chat_row_line_height {
+            changes.grow(
+                "chat_row.text.line_height",
+                line,
+                least_line,
+                TEXT_SIZES,
+                "a line holds its text",
+            );
+        }
+        changes.grow(
+            "chat_row.counter.height",
+            &mut self.chat_row_counter_height,
+            self.chat_row_counter_size * LEAST_LINE,
+            &["chat_row.counter.text.size"],
+            "the counter holds its number",
+        );
+
+        let sizes = self.chat_sizes();
+        if self.chat_row_lines == RowLines::Fixed {
+            let under_name = self.least_second_top(&sizes);
+            changes.grow(
+                "chat_row.preview.top",
+                &mut self.chat_row_preview_top,
+                under_name,
+                TEXT_PARTS,
+                "the second line stands under the name",
+            );
+        }
+        let text = self.text_room(&sizes);
         let photo = self.chat_row_photo.max(self.archive_row_photo);
         changes.grow(
             "chat_row.height",
@@ -41,22 +88,19 @@ impl Shape {
             &["chat_row.photo", "archive_row.photo"],
             "a row holds its picture",
         );
-        let text_parts = &["chat_row.text.line_height", "chat_row.text.gap"];
         changes.grow(
             "chat_row.height",
             &mut self.chat_row_height,
             text,
-            text_parts,
+            TEXT_PARTS,
             "a row holds two lines of text",
         );
-        // Three lines and two gaps in the row with a third line.
-        let line = self.chat_row_line_height.unwrap_or(NATURAL_LINE);
-        let three = text + self.chat_row_text_gap + line;
+        let third = self.extra_line_room(&sizes);
         changes.grow(
             "chat_row.extra_line",
             &mut self.chat_row_extra_line,
-            three - self.chat_row_height,
-            &["chat_row.height", text_parts[0], text_parts[1]],
+            third,
+            EXTRA_LINE_PARTS,
             "a row holds its third line of text",
         );
         changes.grow(
@@ -77,7 +121,7 @@ impl Shape {
             "topic_row.height",
             &mut self.topic_row_height,
             text,
-            text_parts,
+            TEXT_PARTS,
             "a row holds two lines of text",
         );
 

@@ -2,18 +2,39 @@
 //! chat list's, the in-chat search's and Settings') and
 //! the folder tabs' indicator (docs/decisions/floating-layout.md).
 
-use gpui_kit::Styled;
+use crate::ui::chat_theme::high_contrast;
 use gpui_kit::component::tab::TabBar;
 use gpui_kit::component::theme::Theme;
+use gpui_kit::{Hsla, Pixels, Styled, px};
 use quill::layout_style::Look;
-use quill::style::Shape;
+use quill::style::{Corner, FieldFill, Shape};
 
-/// The search field: Classic's field, or a pill.
-pub(in crate::ui) fn search_field<E: Styled>(this: E, shape: &Shape) -> E {
-    match shape.at.look {
-        Look::Lines => this,
-        Look::Cards => this.rounded_full(),
+/// A corner of a style in this theme; `Auto` is the theme's own.
+pub(in crate::ui) fn corner(corner: Corner, theme: &Theme) -> Pixels {
+    match corner {
+        Corner::Auto => theme.radius,
+        // GPUI holds a corner to half the height.
+        Corner::Round => px(9999.),
+        Corner::Pixels(corner) => px(corner),
     }
+}
+
+/// A search field with the style's corners and fill. The kit draws the line
+/// of a focused field over both.
+pub(in crate::ui) fn search_field<E: Styled>(this: E, shape: &Shape, theme: &Theme) -> E {
+    let this = this.rounded(corner(shape.search_corner, theme));
+    match shape.search_fill {
+        FieldFill::Outlined => this,
+        // Neutral on whatever is under it, a card's glass included.
+        FieldFill::Filled if high_contrast() => this.bg(filled_field(theme)),
+        FieldFill::Filled => this
+            .bg(filled_field(theme))
+            .border_color(filled_field(theme).opacity(0.)),
+    }
+}
+
+fn filled_field(theme: &Theme) -> Hsla {
+    theme.foreground.opacity(0.06)
 }
 
 /// The folder tabs' indicator: Classic's underline, or a pill that slides
