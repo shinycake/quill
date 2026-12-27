@@ -5,11 +5,11 @@
 
 use super::file::{Entry, StyleFile};
 use super::notes::{Note, NoteKind};
-use super::value::{Kind, Taken, Value};
+use super::value::{Kind, SAME, Taken, Value, whole_pixels_up};
 use super::{PerSituation, Situation};
 use crate::density::Density;
 use crate::layout_style::LayoutStyle;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// The most references followed from one token.
 const STEPS: usize = 8;
@@ -45,6 +45,9 @@ pub struct Token<T: 'static> {
     pub since: &'static str,
     /// Set for a value that only one base draws.
     pub only: Option<LayoutStyle>,
+    /// Tokens with the same word here are added up to one length, so they are
+    /// rounded together or not at all.
+    pub sum: Option<&'static str>,
     pub read: fn(&T) -> Value,
     /// Leaves the field alone when the value is of another kind, which the
     /// resolver never hands over.
@@ -130,17 +133,23 @@ impl<'a> Written<'a> {
 
 /// Notes in line order, each once however many situations it came up in.
 #[derive(Default)]
-struct Notes(Vec<Note>);
+struct Notes {
+    listed: Vec<Note>,
+    seen: HashSet<Note>,
+}
 
 impl Notes {
     fn add(&mut self, line: Option<u32>, name: &str, kind: NoteKind) {
-        let note = Note {
+        self.push(Note {
             line,
             name: name.to_string(),
             kind,
-        };
-        if !self.0.contains(&note) {
-            self.0.push(note);
+        });
+    }
+
+    fn push(&mut self, note: Note) {
+        if self.seen.insert(note.clone()) {
+            self.listed.push(note);
         }
     }
 }
@@ -360,7 +369,10 @@ fn outside(kind: Kind, used: &Value) -> NoteKind {
 /// The finished values of `file` for every situation, and what its author
 /// should know.
 pub(super) fn resolve<T: Table>(file: &StyleFile) -> (PerSituation<T>, Vec<Note>) {
-    let mut notes = Notes(file.notes.clone());
+    let mut notes = Notes::default();
+    for note in &file.notes {
+        notes.push(note.clone());
+    }
     let resolver = Resolver::<T>::new(file, &mut notes);
     let shapes = PerSituation::new(|at| {
         let mut shape = T::built_in(at);
@@ -385,10 +397,11 @@ pub(super) fn resolve<T: Table>(file: &StyleFile) -> (PerSituation<T>, Vec<Note>
         shape.settle(&mut Changes {
             line: &line,
             changed: &mut |line, name, kind| notes.add(Some(line), name, kind),
+            scale: None,
         });
         shape
     });
-    let mut notes = notes.0;
+    let mut notes = notes.listed;
     notes.sort_by_key(|note| note.line);
     (shapes, notes)
 }
@@ -403,25 +416,44 @@ pub(super) fn in_whole_pixels<T: Table>(shape: &T, at: Situation, scale: f32) ->
         return None;
     }
     let mut out = shape.clone();
-    for token in T::TOKENS {
-        let value = (token.read)(shape);
-        if value != (token.read)(&base) {
-            (token.write)(&mut out, token.kind.whole_pixels(value, scale));
-        }
+    // Twice: the rules may raise a value that was still the base's, and then
+    // the ones added to it have to be whole too.
+    for _ in 0..2 {
+        round_what_differs(&mut out, &base, scale);
+        settle_silently(&mut out, Some(scale));
     }
     out.at_scale(scale);
-    // Two parts that each rounded up may need one more pixel around them.
-    settle_silently(&mut out);
     Some(out)
 }
 
-/// The rules between values with nobody to tell.
-pub(super) fn settle_silently<T: Table>(shape: &mut T) {
+/// Round every length that differs from the base's, and the ones it is added
+/// to. Rounding a whole number again leaves it as it is.
+fn round_what_differs<T: Table>(shape: &mut T, base: &T, scale: f32) {
+    let differs = |token: &Token<T>| (token.read)(shape) != (token.read)(base);
+    let sums: Vec<&str> = T::TOKENS
+        .iter()
+        .filter(|token| differs(token))
+        .filter_map(|token| token.sum)
+        .collect();
+    let rounded: Vec<(&Token<T>, Value)> = T::TOKENS
+        .iter()
+        .filter(|token| differs(token) || token.sum.is_some_and(|sum| sums.contains(&sum)))
+        .map(|token| (token, token.kind.whole_pixels((token.read)(shape), scale)))
+        .collect();
+    for (token, value) in rounded {
+        (token.write)(shape, value);
+    }
+}
+
+/// The rules between values with nobody to tell. With a `scale`, what they
+/// raise becomes whole device pixels.
+pub(super) fn settle_silently<T: Table>(shape: &mut T, scale: Option<f32>) {
     shape.settle(&mut Changes {
         // Everything counts as written: what follows another value was
         // settled when the file was loaded.
         line: &|_| Some(0),
         changed: &mut |_, _, _| {},
+        scale,
     });
 }
 
@@ -430,6 +462,8 @@ pub struct Changes<'a> {
     /// The line a token was written on, if the file has it.
     line: &'a dyn Fn(&str) -> Option<u32>,
     changed: &'a mut dyn FnMut(u32, &str, NoteKind),
+    /// Set while the values are made for a window drawn at this scale.
+    scale: Option<f32>,
 }
 
 impl Changes<'_> {
@@ -447,9 +481,12 @@ impl Changes<'_> {
         for_these: &[&str],
         why: &'static str,
     ) {
-        if *value >= room {
+        if *value + SAME >= room {
             return;
         }
+        let room = self
+            .scale
+            .map_or(room, |scale| whole_pixels_up(room, scale));
         *value = room;
         let line = std::iter::once(&name)
             .chain(for_these)

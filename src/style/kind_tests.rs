@@ -226,7 +226,7 @@ fn lengths_inside_other_kinds_are_whole_device_pixels_too() {
     // 3.75, 16.25 and 22.5 device pixels; a ratio is no length.
     assert_eq!(got.padding.top * 1.25, 4.);
     assert_eq!(got.body.size * 1.25, 16.);
-    assert_eq!(got.body.line_height.map(|line| line * 1.25), Some(23.));
+    assert_eq!(got.body.line_height.map(|line| line * 1.25), Some(22.));
     assert_eq!(got.faded, 0.3);
     assert_eq!(got.row, 64.);
 }

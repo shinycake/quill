@@ -11,7 +11,7 @@ use crate::name_value::{PairError, Rules, Uncommented};
 
 /// The largest file read, in bytes.
 pub const FILE_LIMIT: usize = 256 * 1024;
-/// The most entries read.
+/// The most entries read, those of the head included.
 pub const ENTRY_LIMIT: usize = 4000;
 /// The longest name of an entry.
 pub const NAME_LIMIT: usize = 64;
@@ -249,7 +249,29 @@ fn short(name: &str) -> String {
 
 /// Whether a value ran on into the next entry because its `;` is missing.
 fn ran_on(value: &str) -> bool {
-    !value.starts_with('"') && value.contains(':')
+    match value.strip_prefix('"') {
+        None => value.contains(':'),
+        // Quoted text ends on its own line.
+        Some(quoted) => match after_quote(quoted) {
+            Some(rest) => rest.contains(':'),
+            None => true,
+        },
+    }
+}
+
+/// What follows the closing quote; `quoted` begins after the first one.
+fn after_quote(quoted: &str) -> Option<&str> {
+    let mut chars = quoted.chars();
+    loop {
+        match chars.next()? {
+            '"' => return Some(chars.as_str()),
+            '\\' => {
+                chars.next()?;
+            }
+            '\n' => return None,
+            _ => {}
+        }
+    }
 }
 
 impl StyleFile {
@@ -292,9 +314,10 @@ impl StyleFile {
             entries: Vec::new(),
             notes: Vec::new(),
         };
-        for pair in pairs {
+        // The head counts too: each line of it can leave a note.
+        for (read, pair) in (1..).zip(pairs) {
             let (line, name, value) = pair?;
-            if file.entries.len() >= ENTRY_LIMIT {
+            if read >= ENTRY_LIMIT {
                 return Err(Refused::TooManyEntries);
             }
             file.take(line, name, Raw::read(value));

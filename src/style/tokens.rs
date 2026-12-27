@@ -5,7 +5,7 @@
 //! whole windows after them.
 
 use super::resolve::Table;
-use super::value::{Kind, choices, limits};
+use super::value::{Kind, choices, device_pixels, limits};
 use crate::layout_style::LayoutStyle;
 
 choices! {
@@ -24,8 +24,8 @@ choices! {
 /// kind with its limits, the Quill version that first had it, and
 /// `standard | compact` for Classic and for Floating. Classic's are also
 /// what a Floating window draws while it is too narrow for cards. Then,
-/// where wanted, `only` for a value one base alone draws and `was` for names
-/// it had before.
+/// where wanted, `only` for a value one base alone draws, `sum` for values
+/// that are added up to one length, and `was` for names it had before.
 macro_rules! tokens {
     (
         $(#[$meta:meta])*
@@ -36,7 +36,7 @@ macro_rules! tokens {
             $(#[doc = $help:literal])+
             $field:ident: $ty:ty = $name:literal, $kind:expr, since $since:expr,
                 classic $c:expr, $cc:expr; floating $f:expr, $fc:expr;
-                $(only $only:expr;)? $(was $was:expr;)?
+                $(only $only:expr;)? $(sum $sum:literal;)? $(was $was:expr;)?
         )+
     ) => {
         $(#[$meta])*
@@ -59,6 +59,7 @@ macro_rules! tokens {
                     help: &[$($help,)+],
                     since: $since,
                     only: { let _only: Option<$crate::layout_style::LayoutStyle> = None; $(let _only = Some($only);)? _only },
+                    sum: { let _sum: Option<&'static str> = None; $(let _sum = Some($sum);)? _sum },
                     read: |shape| $crate::style::value::Field::value(&shape.$field),
                     write: |shape, value| {
                         if let Some(value) = $crate::style::value::Field::from_value(value) {
@@ -139,13 +140,13 @@ tokens! {
         classic 12., 8.; floating 12., 8.;
     /// Height of a chat's row with two lines of text.
     chat_row_height: f32 = "chat_row.height", length(32., 120.), since FIRST,
-        classic 64., 40.; floating 72., 40.;
+        classic 64., 40.; floating 72., 40.; sum "chat row";
     /// What each line of text past the second adds to the row.
     chat_row_extra_line: f32 = "chat_row.extra_line", length(12., 40.), since FIRST,
-        classic 16., 20.; floating 16., 20.;
+        classic 16., 20.; floating 16., 20.; sum "chat row";
     /// What the strip of folder tags adds to the row.
     chat_row_tags: f32 = "chat_row.tags", length(24., 48.), since FIRST,
-        classic 24., 24.; floating 24., 24.;
+        classic 24., 24.; floating 24., 24.; sum "chat row";
     /// The chat's picture in its row.
     chat_row_photo: f32 = "chat_row.photo", length(24., 72.), since FIRST,
         classic 46., 32.; floating 54., 32.;
@@ -182,7 +183,7 @@ tokens! {
     header_line_height: Option<f32> = "header.text.line_height", line_height(16., 32.), since FIRST,
         classic None, Some(18.); floating None, Some(18.);
 
-    /// Height of the pinned message bar, with the line under it.
+    /// Height of the pinned message bar, with the line under it. In Floating it has no line and 4 more under the text.
     pinned_bar_height: f32 = "pinned_bar.height", length(33., 80.), since FIRST,
         classic 55., 37.; floating 55., 37.;
     /// Height of the stripe that shows which pinned message is on.
@@ -192,13 +193,13 @@ tokens! {
     pinned_bar_line_height: Option<f32> = "pinned_bar.text.line_height", line_height(16., 32.), since FIRST,
         classic None, Some(16.); floating None, Some(16.);
 
-    /// Height of the message field's bar while the message has one line.
+    /// Height of the message field's bar while the message has one line, without the line above it.
     composer_height: f32 = "composer.height", length(32., 80.), since FIRST,
         classic 56., 40.; floating 56., 40.;
     /// Space between the message field and the buttons beside it.
     composer_gap: f32 = "composer.gap", length(0., 24.), since FIRST,
         classic 8., 4.; floating 8., 4.;
-    /// Height of the bar a channel shows in place of the message field.
+    /// Height of a channel's bar with Mute in place of the message field, with the line above it. The bar with Join follows `composer.height`.
     channel_bar_height: f32 = "channel_bar.height", length(32., 80.), since FIRST,
         classic 52., 36.; floating 52., 36.;
 
@@ -271,6 +272,11 @@ impl ControlSize {
 }
 
 impl Shape {
+    /// The base's own values for the same situation.
+    fn base(&self) -> &'static Self {
+        super::built_in(self.at.look, self.at.density)
+    }
+
     /// The least height of the pinned bar: what it holds and its line.
     pub(super) fn pinned_bar_content(&self) -> f32 {
         let text = self
@@ -283,25 +289,25 @@ impl Shape {
     /// height splits evenly; one a file gives in whole device pixels stays
     /// that high, with an odd pixel under the content.
     fn around(&self, height: f32, base: f32, content: f32) -> (f32, f32) {
-        let room = (height - content).max(0.);
         let Some(scale) = self.scale.filter(|_| height != base) else {
+            let room = (height - content).max(0.);
             return (room / 2., room / 2.);
         };
-        let room = (room * scale).round();
+        let room = (device_pixels(height, scale) - device_pixels(content, scale)).max(0.);
         let above = (room / 2.).floor();
         (above / scale, (room - above) / scale)
     }
 
     /// Above and below the pinned bar's text.
     pub fn pinned_bar_padding(&self) -> (f32, f32) {
-        let base = Self::built_in(self.at).pinned_bar_height;
+        let base = self.base().pinned_bar_height;
         self.around(self.pinned_bar_height, base, self.pinned_bar_content())
     }
 
     /// The pinned bar's height for the frame before it was ever laid out.
     /// The built-in Standard bar always guessed 7 short.
     pub fn pinned_bar_first_guess(&self) -> f32 {
-        let base = Self::built_in(self.at);
+        let base = self.base();
         match base.pinned_bar_line_height {
             None if self.pinned_bar_height == base.pinned_bar_height => self.pinned_bar_height - 7.,
             _ => self.pinned_bar_height,
@@ -310,7 +316,7 @@ impl Shape {
 
     /// Above and below what the message field's bar holds.
     pub fn composer_padding(&self) -> (f32, f32) {
-        let base = Self::built_in(self.at).composer_height;
+        let base = self.base().composer_height;
         self.around(self.composer_height, base, COMPOSER_CONTENT)
     }
 
@@ -318,7 +324,7 @@ impl Shape {
     /// The built-in ones are squeezed there down to their content; a height
     /// from a file is what is drawn.
     pub fn topic_row_holds(&self) -> bool {
-        self.topic_row_height != Self::built_in(self.at).topic_row_height
+        self.topic_row_height != self.base().topic_row_height
     }
 
     /// The least height of the message field: a field shorter than the

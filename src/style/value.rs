@@ -248,14 +248,30 @@ impl Kind {
     }
 }
 
-/// `length` in whole device pixels of a window drawn at `scale`, back in
-/// interface pixels. Halves round up, and something never becomes nothing.
+/// `length` counted in whole device pixels of a window drawn at `scale`. GPUI's
+/// rule, so a length means the same wherever it is rounded: halves go down.
+pub(super) fn device_pixels(length: f32, scale: f32) -> f32 {
+    (length * scale - 0.5).ceil().max(0.)
+}
+
+/// `length` in whole device pixels, back in interface pixels. Something never
+/// becomes nothing.
 fn whole_pixels(length: f32, scale: f32) -> f32 {
     if length <= 0. {
         return length;
     }
-    (length * scale).round().max(1.) / scale
+    device_pixels(length, scale).max(1.) / scale
 }
+
+/// The least whole number of device pixels that holds `length`, in interface
+/// pixels.
+pub(super) fn whole_pixels_up(length: f32, scale: f32) -> f32 {
+    (length * scale - SAME).ceil() / scale
+}
+
+/// Lengths closer than this are the same: a whole number of device pixels
+/// divided by the scale and multiplied again is not always exactly itself.
+pub(super) const SAME: f32 = 1e-3;
 
 impl Value {
     /// The value as a file writes it.

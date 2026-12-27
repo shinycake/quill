@@ -318,10 +318,13 @@ fn a_file_that_is_no_style_is_refused() {
     assert_eq!(refused(b"format: 0;"), Refused::NoFormat);
     let large = vec![b' '; FILE_LIMIT + 1];
     assert_eq!(refused(&large), Refused::TooLarge);
-    let many = format!("{HEAD}{}", "a.b: 1;\n".repeat(4001));
-    assert_eq!(refused(many.as_bytes()), Refused::TooManyEntries);
-    let most = format!("{HEAD}{}", "a.b: 1;\n".repeat(4000));
-    assert!(Style::parse(most.as_bytes()).is_ok());
+    // Every line counts, the head's too.
+    for line in ["a.b: 1;\n", "base: tiny;\n", "name: Mine;\n"] {
+        let many = format!("{HEAD}{}", line.repeat(4000));
+        assert_eq!(refused(many.as_bytes()), Refused::TooManyEntries, "{line}");
+        let most = format!("{HEAD}{}", line.repeat(3999));
+        assert!(Style::parse(most.as_bytes()).is_ok(), "{line}");
+    }
 }
 
 #[test]
@@ -345,6 +348,17 @@ fn a_syntax_error_is_refused_with_its_line() {
     assert_eq!(line("search.height: 30;\n\n/* never closed"), 4);
     assert_eq!(line("name: \"open;\n"), 2);
     assert_eq!(line("}"), 2);
+    // A quoted value without its `;` does not take the next line with it.
+    assert_eq!(line("\nname: \"x\"\nbase: floating;"), 3);
+    assert_eq!(line("name: \"x\\\"y\" base: floating;"), 2);
+    assert_eq!(line("name: \"x;\nbase: floating;"), 2);
+}
+
+#[test]
+fn quoted_text_may_hold_what_ends_a_value() {
+    let loaded = parse("author: \"a: b; c\"; name: \"Mine\" ;");
+    assert_eq!(loaded.notes, []);
+    assert_eq!(loaded.style.name(), Some("Mine"));
 }
 
 #[test]
@@ -491,7 +505,7 @@ fn the_archive_picture_follows_a_smaller_chat_picture() {
 fn the_rules_leave_the_built_in_styles_alone() {
     for at in Situation::ALL {
         let mut shape = Shape::built_in(at);
-        resolve::settle_silently(&mut shape);
+        resolve::settle_silently(&mut shape, None);
         assert_eq!(shape, Shape::built_in(at));
     }
 }
@@ -548,8 +562,8 @@ fn a_files_lengths_are_whole_device_pixels_and_the_bases_are_not_touched() {
     let at = Situation::of(Look::Lines, Density::Standard);
     let shape = loaded.style.shape_at_scale(at, 1.25);
     let device = |length: f32| length * 1.25;
-    // 77.5 and 43.75 device pixels.
-    assert_eq!(device(shape.chat_row_height), 78.);
+    // 77.5 and 43.75 device pixels; GPUI takes a half down, and so does this.
+    assert_eq!(device(shape.chat_row_height), 77.);
     assert_eq!(device(shape.search_height), 44.);
     assert_eq!(shape.sidebar_gap, 0., "nothing stays nothing");
     assert_eq!(device(shape.message_gap), 1., "something never vanishes");
@@ -566,8 +580,8 @@ fn a_bar_is_exactly_as_high_as_its_file_says() {
     let at = Situation::of(Look::Lines, Density::Standard);
     let shape = loaded.style.shape_at_scale(at, 1.25);
     let (above, below) = shape.composer_padding();
-    // 46 is 57.5, so 58 device pixels around 40 of content.
-    assert_eq!((above * 1.25, below * 1.25), (9., 9.));
+    // 46 is 57.5, so 57 device pixels around 40 of content.
+    assert_eq!((above * 1.25, below * 1.25), (8., 9.));
     let shape = loaded.style.shape_at_scale(at, 1.);
     assert_eq!(shape.composer_padding(), (7., 7.));
     assert_eq!(shape.pinned_bar_padding(), (3., 3.));
@@ -577,6 +591,93 @@ fn a_bar_is_exactly_as_high_as_its_file_says() {
 fn only_a_changed_topic_row_holds_its_height() {
     assert!(!standard("chat_row.height: 70;").topic_row_holds());
     assert!(standard("topic_row.height: 70;").topic_row_holds());
+}
+
+/// Rows, bars and what is added up from them are whole at every scale, and
+/// still hold what is in them.
+#[test]
+fn what_a_file_changes_adds_up_in_whole_device_pixels() {
+    let files = [
+        "chat_row.height: 62;",
+        "chat_row.photo: 40; chat_row.height: 44;",
+        // The rules alone move the row, and only once the photo is rounded up.
+        "chat_row.photo: 64;",
+        "chat_row.photo: 63.7; chat_row.gap: 9;",
+        "chat_row.extra_line: 21;",
+        "chat_row.tags: 27;",
+        "chat_row.text.gap: 5; chat_row.text.line_height: 21.3;",
+        "topic_row.photo: 65; topic_row.height: 33;",
+        "title_bar.height: 25; pinned_bar.height: 33;",
+        "pinned_bar.text.line_height: 23.4; chat_row.height: 45.1;",
+        "chat_row.height: 32; chat_row.photo: 24; chat_row.text.gap: 0; chat_row.text.line_height: 16;",
+        "base: floating; chat_row.height: 62; search.height: 35;",
+        "base: floating; chat_row.photo: 71.9;",
+    ];
+    let scales = [0.75, 0.8, 0.85, 0.9, 1., 1.1, 1.25, 1.5, 1.75, 2.];
+    let rows_of = |shape: &Shape| {
+        [(2, false), (3, false), (2, true), (3, true)]
+            .map(|(lines, tags)| crate::chatlist_style::chat_row_height_px(tags, lines, shape))
+    };
+    for file in files {
+        let loaded = parse(file);
+        for at in Situation::ALL {
+            let base = Shape::built_in(at);
+            for scale in scales {
+                let shape = loaded.style.shape_at_scale(at, scale);
+                let whole = |length: f32, what: &str| {
+                    let device = length * scale;
+                    assert!(
+                        (device - device.round()).abs() < 1e-3,
+                        "{file} {at:?} at {scale}: {what} is {device}"
+                    );
+                };
+                // Untouched rows stay as they are, whole or not.
+                if rows_of(&shape) != rows_of(&base) {
+                    for row in rows_of(&shape) {
+                        whole(row, "a row");
+                    }
+                }
+                for (what, height, own) in [
+                    ("topic row", shape.topic_row_height, base.topic_row_height),
+                    ("title bar", shape.title_bar_height, base.title_bar_height),
+                    (
+                        "pinned bar",
+                        shape.pinned_bar_height,
+                        base.pinned_bar_height,
+                    ),
+                ] {
+                    if height != own {
+                        whole(height, what);
+                    }
+                }
+                // Another pass of the rules finds nothing to raise.
+                let mut again = Shape::clone(&shape);
+                resolve::settle_silently(&mut again, None);
+                assert_eq!(again, *shape, "{file} {at:?} at {scale}");
+            }
+        }
+    }
+}
+
+/// Many rows added up stay where the list draws them: it rounds each one.
+#[test]
+fn a_hundred_rows_do_not_drift() {
+    let loaded = parse("chat_row.photo: 40; chat_row.height: 44;");
+    let at = Situation::of(Look::Lines, Density::Standard);
+    let shape = loaded.style.shape_at_scale(at, 2.);
+    // The text needs 44.7, so 90 device pixels hold it.
+    assert_eq!(shape.chat_row_height * 2., 90.);
+    let drawn = 100. * value::device_pixels(shape.chat_row_height, 2.);
+    assert_eq!(100. * shape.chat_row_height * 2., drawn);
+}
+
+#[test]
+fn only_values_next_to_the_bases_hold_in_a_narrow_floating_window() {
+    for (height, narrow) in [(71., 71.), (72., 64.), (73., 73.)] {
+        let loaded = parse(&format!("base: floating; chat_row.height: {height};"));
+        let at = Situation::of(Look::Lines, Density::Standard);
+        assert_eq!(loaded.style.shape(at).chat_row_height, narrow);
+    }
 }
 
 #[test]

@@ -4,7 +4,7 @@
 /// The most notes shown for one file; the rest are counted.
 const SHOWN: usize = 50;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum NoteKind {
     /// Perhaps from a newer Quill: ignored, the file keeps it.
     UnknownName,
@@ -42,7 +42,7 @@ pub enum NoteKind {
 }
 
 /// One thing about a file, with the line it is about.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Note {
     pub line: Option<u32>,
     pub name: String,

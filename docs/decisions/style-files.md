@@ -82,24 +82,34 @@ all fit, down to their picture and text. Classic and Floating keep that; a
 height from a file is held (`Shape::topic_row_holds`).
 
 **Whole device pixels.** GPUI already rounds each written length to device pixels
-when it lays out, with halves going down, and so does the virtual list. What it
-cannot round is arithmetic of ours: the list's scroll and drag add up row heights
-from the unrounded number, and at 125 % a row of 62 is 77.5 pixels. So
-`Style::shape_at_scale` rounds once (halves up, never to zero), and everything
-reads the rounded number. The result is kept per window, because two monitors
-can differ and the interface scale counts. Only values that differ from the
-base's are rounded: Classic and Floating stay as they are at every scale. The
-title bar's height is one kit value for all windows, so GPUI alone rounds it.
+when it lays out, and so does the virtual list. What it cannot round is arithmetic
+of ours: the list's scroll and drag add up row heights from the unrounded number.
+So `Style::shape_at_scale` rounds once, and everything reads the rounded number.
+The result is kept per window, because two monitors can differ and the interface
+scale counts.
+
+- *The rule is GPUI's:* halves go down. At 125 % a row of 62 is 77.5 device pixels
+  and drawn 77 high, wherever it is rounded. Unlike GPUI's, ours never makes
+  something nothing.
+- *Only values that differ from the base's are rounded.* Classic and Floating stay
+  as they are at every scale.
+- *Values that are added up are rounded together* (`sum` in the table). A row with
+  three lines and folder tags is three values; if a file changes one, all three are
+  whole.
+- *What the rules raise is whole too*, to the next pixel up, so the content fits.
+
+The title bar's height is one kit value for all windows, so GPUI alone rounds it.
 
 **Loading.** `QUILL_STYLE_FILE` names the file. It is read off the interface
 thread: once early, so the first frame usually has it, and again whenever a main
 or chat window comes to the front (`wake::STYLE_FILE`). Nothing waits for it.
 The reader is the task in `StyleFileWatch::Watching`; unchanged bytes are not
-read twice into a style. A new style goes through `set_appearance`, which lays
-the lists out again where they are. A refused file changes nothing: the last good
+read twice into a style. A new style takes the same step as `set_appearance`,
+which lays the lists out again where they are, but it saves nothing: a style file is
+no setting, and a damaged settings file must not be replaced with defaults. A refused file changes nothing: the last good
 style stays, or the layout chosen in Settings when there was none.
 
-**Strangers' files.** At most 256 KB, 4,000 entries, 64 characters for a name, 8
+**Strangers' files.** At most 256 KB, 4,000 entries with the head, 64 characters for a name, 8
 reference steps. No expressions, imports, addresses or paths. Only a regular file
 is opened. Names are cleaned like theme names before they are shown.
 

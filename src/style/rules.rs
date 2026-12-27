@@ -10,6 +10,9 @@ const NATURAL_TITLE: f32 = 22.7;
 const NATURAL_LINE: f32 = 19.5;
 /// The unread count beside the last line of a row.
 const BADGE: f32 = 20.;
+/// The strip of folder tags with the space over it. The limits hold it; it can
+/// only fall short by rounding.
+const TAGS: f32 = 24.;
 
 impl Shape {
     /// Text lines of a list row: the title and one line under it, which has
@@ -55,6 +58,13 @@ impl Shape {
             three - self.chat_row_height,
             &["chat_row.height", text_parts[0], text_parts[1]],
             "a row holds its third line of text",
+        );
+        changes.grow(
+            "chat_row.tags",
+            &mut self.chat_row_tags,
+            TAGS,
+            &[],
+            "the strip holds its tags",
         );
         changes.grow(
             "topic_row.height",

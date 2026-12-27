@@ -92,13 +92,16 @@ If you report a problem, first try without the file.
   uses the smaller of your value and the base's Compact value, so it never makes
   anything larger.
 - A value that is the same as the base's changes nothing. The base's own values
-  for Compact mode and for narrow Floating windows stay with it.
+  for Compact mode and for narrow Floating windows stay with it. For example, rows
+  in Floating are 72 high, and 64 in a narrow window. `chat_row.height: 72;` leaves
+  it so, while 71 or 73 count in a narrow window too.
 - Outside its limits, the nearest allowed value is used.
 - If something does not fit, what is around it grows: a row grows with its
   picture and its text, a bar with what it holds.
 - Lengths are pixels at an interface scale of 100 %. On your screen they become
-  whole pixels, never less than one unless you wrote 0.
-- A file has at most 256 KB and 4,000 values.
+  whole pixels, halves down, and never less than one unless you wrote 0.
+- A file has at most 256 KB and 4,000 values, `format`, `name`, `author` and
+  `base` included.
 
 In a Floating window 600 wide or less, Quill draws one column without cards. The
 `card.` values do nothing there.
@@ -128,12 +131,12 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `header.side_padding` | A number, 0 to 40 | 16, compact 12 | 16, compact 12 | Space left and right in the bar above a chat. |
 | `header.vertical_padding` | A number, 0 to 24 | 8, compact 4 | 8, compact 4 | Space above and below the title and buttons in that bar. |
 | `header.text.line_height` | A number, 16 to 32, or auto | auto, compact 18 | auto, compact 18 | Height of one line of the title and status; auto is the font's own. |
-| `pinned_bar.height` | A number, 33 to 80 | 55, compact 37 | 55, compact 37 | Height of the pinned message bar, with the line under it. |
+| `pinned_bar.height` | A number, 33 to 80 | 55, compact 37 | 55, compact 37 | Height of the pinned message bar, with the line under it. In Floating it has no line and 4 more under the text. |
 | `pinned_bar.stripe` | A number, 16 to 64 | 34, compact 32 | 34, compact 32 | Height of the stripe that shows which pinned message is on. |
 | `pinned_bar.text.line_height` | A number, 16 to 32, or auto | auto, compact 16 | auto, compact 16 | Height of one line of text in the pinned bar; auto is the font's own. |
-| `composer.height` | A number, 32 to 80 | 56, compact 40 | 56, compact 40 | Height of the message field's bar while the message has one line. |
+| `composer.height` | A number, 32 to 80 | 56, compact 40 | 56, compact 40 | Height of the message field's bar while the message has one line, without the line above it. |
 | `composer.gap` | A number, 0 to 24 | 8, compact 4 | 8, compact 4 | Space between the message field and the buttons beside it. |
-| `channel_bar.height` | A number, 32 to 80 | 52, compact 36 | 52, compact 36 | Height of the bar a channel shows in place of the message field. |
+| `channel_bar.height` | A number, 32 to 80 | 52, compact 36 | 52, compact 36 | Height of a channel's bar with Mute in place of the message field, with the line above it. The bar with Join follows `composer.height`. |
 | `message.gap` | A number, 0 to 24 | 4, compact 0 | 4, compact 0 | Space under each message. |
 | `message.run_gap` | A number, 0 to 40 | 8, compact 4 | 8, compact 4 | Extra space above the first message of another sender. |
 | `search.height` | A number, 24 to 56 | 40, compact 24 | 44, compact 24 | Height of the search field over the chat list. |
