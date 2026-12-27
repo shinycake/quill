@@ -356,7 +356,8 @@ impl QuillApp {
             return;
         }
         let app = cx.weak_entity();
-        // window-scope: the step visits every window itself.
+        // screen-scope: sizes are the app's, for whichever account is on screen;
+        // the step visits every window itself.
         cx.defer(move |cx| {
             let _ = app.update(cx, |app, cx| app.appearance_layout_changed(cx));
         });
