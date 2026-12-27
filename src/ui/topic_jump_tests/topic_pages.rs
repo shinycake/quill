@@ -146,3 +146,43 @@ fn a_topic_opened_out_of_view_is_scrolled_into_view(cx: &mut TestAppContext) {
     wheel(&mut forum, 100_000.);
     assert_eq!(offset(&mut forum), 0.);
 }
+
+#[gpui_kit::test]
+fn another_group_starts_at_the_top(cx: &mut TestAppContext) {
+    let mut forum = forum_of_80(cx);
+    wheel(&mut forum, -600.);
+    assert!(offset(&mut forum) < 0.);
+    let other = ChatId(-1_000_099);
+    forum.take(json!({"@type": "updateNewChat", "chat": {"id": other.0, "title": "Other",
+        "type": {"@type": "chatTypeBasicGroup", "basic_group_id": 99}, "unread_count": 0}}));
+    forum.update(|app, window, cx| app.select_listed_chat(other, window, cx));
+    forum.serve();
+    forum.open_forum();
+    forum.serve();
+    assert_eq!(offset(&mut forum), 0.);
+}
+
+#[gpui_kit::test]
+fn the_drop_chooser_asks_for_the_pages_it_has_room_for(cx: &mut TestAppContext) {
+    let mut forum = Forum::served_by(cx, true, Some(TOPICS));
+    forum.open_forum();
+    answer_last(&mut forum, page_of(100, 2), 40, 101);
+    let before = asks(&mut forum).len();
+    forum.update(|app, window, cx| {
+        app.open_drop_topic(
+            FORUM,
+            crate::ui::chat_list::drop_topic::DropPayload::Files {
+                paths: vec!["a.txt".into()],
+                kind: quill::drop_modes::DragState::Files,
+            },
+            window,
+            cx,
+        )
+    });
+    forum.serve();
+    // The column's own ask is already out: the chooser sends no second one.
+    assert_eq!(asks(&mut forum).len(), before);
+    answer_last(&mut forum, page_of(102, 2), 40, 103);
+    forum.serve();
+    assert_eq!(asks(&mut forum).len(), before + 1);
+}
