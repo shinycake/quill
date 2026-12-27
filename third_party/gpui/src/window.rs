@@ -1114,6 +1114,10 @@ pub(crate) struct Frame {
     pub(crate) cursor_styles: Vec<CursorStyleRequest>,
     pub(crate) painted_images: Vec<RenderImageParams>,
     #[cfg(any(test, feature = "test-support"))]
+    pub(crate) image_places: Vec<(crate::ImageId, Bounds<Pixels>)>,
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) emoji_places: Vec<Point<Pixels>>,
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) debug_bounds: FxHashMap<String, Bounds<Pixels>>,
     #[cfg(any(test, feature = "test-support"))]
     debug_bounds_records: Vec<(String, Bounds<Pixels>)>,
@@ -1177,6 +1181,10 @@ impl Frame {
             tooltip_requests: Vec::new(),
             cursor_styles: Vec::new(),
             painted_images: Vec::new(),
+            #[cfg(any(test, feature = "test-support"))]
+            image_places: Vec::new(),
+            #[cfg(any(test, feature = "test-support"))]
+            emoji_places: Vec::new(),
 
             #[cfg(any(test, feature = "test-support"))]
             debug_bounds: FxHashMap::default(),
@@ -1195,6 +1203,10 @@ impl Frame {
     pub(crate) fn clear(&mut self) {
         self.scene.clear();
         self.painted_images.clear();
+        #[cfg(any(test, feature = "test-support"))]
+        self.image_places.clear();
+        #[cfg(any(test, feature = "test-support"))]
+        self.emoji_places.clear();
         self.clear_all_but_scene();
     }
 
@@ -1616,6 +1628,8 @@ pub struct Window {
     pub(crate) removed: bool,
     /// Quill: see [`Window::keep_when_closed`].
     pub(crate) keep_when_closed: bool,
+    /// Quill: see [`Window::without_text_pictures`].
+    pub(crate) plain_text_depth: u32,
     pub(crate) platform_window: Box<dyn PlatformWindow>,
     pub(crate) display_id: Option<DisplayId>,
     pub(crate) display_observers: SingleSubscriberSet<AnyObserver>,
@@ -2918,6 +2932,7 @@ impl Window {
             glass: Default::default(),
             rem_size: px(16.),
             rem_size_override_stack: SmallVec::new(),
+            plain_text_depth: 0,
             viewport_size: content_size,
             layout_engine: Some(TaffyLayoutEngine::new()),
             root: None,
@@ -4177,6 +4192,28 @@ impl Window {
         let result = f(self);
         self.element_id_stack.pop();
         result
+    }
+
+    /// Quill: paint the text drawn by `f` as the fonts have it, without
+    /// [`crate::TextPictures`].
+    pub fn without_text_pictures<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+        self.plain_text_depth = self.plain_text_depth.saturating_add(1);
+        let result = f(self);
+        self.plain_text_depth = self.plain_text_depth.saturating_sub(1);
+        result
+    }
+
+    /// Quill: where the last drawn frame painted each image, for tests.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn painted_images_at(&self) -> Vec<(crate::ImageId, Bounds<Pixels>)> {
+        self.rendered_frame.image_places.clone()
+    }
+
+    /// Quill: the baseline origins of the colour emoji glyphs the last drawn
+    /// frame painted, for tests.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn painted_emoji_at(&self) -> Vec<Point<Pixels>> {
+        self.rendered_frame.emoji_places.clone()
     }
 
     /// Executes the provided function with the specified rem size.
@@ -6286,6 +6323,8 @@ impl Window {
         font_size: Pixels,
     ) -> Result<()> {
         self.invalidator.debug_assert_paint();
+        #[cfg(any(test, feature = "test-support"))]
+        self.next_frame.emoji_places.push(origin);
 
         let scale_factor = self.scale_factor();
         let glyph_origin = origin.scale(scale_factor);
@@ -6498,6 +6537,8 @@ impl Window {
         };
 
         self.next_frame.painted_images.push(params);
+        #[cfg(any(test, feature = "test-support"))]
+        self.next_frame.image_places.push((data.id, image_bounds));
         self.image_atlas_cache
             .record_painted(&data, frame_index, tile.texture_id, frame_bytes);
 
