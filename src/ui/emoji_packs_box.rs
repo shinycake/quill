@@ -53,7 +53,8 @@ impl QuillApp {
                     .map_or_else(|| tr(keys::Q_MEDIA_EMOJI_PACK).to_string(), str::to_string);
                 list = list.child(
                     Button::new(("emoji-pack", set_id as u64))
-                        .label(title)
+                        .accessibility_label(title.clone())
+                        .child(div().w_full().truncate().child(title))
                         .ghost()
                         .w_full()
                         .on_click(cx.listener(move |this, _, _, cx| {
