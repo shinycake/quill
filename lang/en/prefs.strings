@@ -720,7 +720,7 @@
 "qll_prefs_run" = "Run";
 "qll_prefs_s" = "{title} ({max}s)";
 "qll_prefs_save_media" = "Save media";
-"qll_prefs_scales_the_whole_interface_applied" = "Scales the whole interface, applied right away.";
+"qll_prefs_scales_the_whole_interface_applied" = "Scales the whole interface, applied right away. 100% already follows the display scale of your system.";
 "qll_prefs_schedule" = "Schedule";
 "qll_prefs_scheduled_messages" = "Scheduled messages";
 "qll_prefs_screenshot_demo_qr_sign_in" = "screenshot demo — QR sign-in with the passkey link (injected auth, no live Telegram)";
