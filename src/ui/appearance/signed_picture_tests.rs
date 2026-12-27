@@ -200,7 +200,7 @@ fn a_widget_s_time_goes_under_a_right_to_left_caption(cx: &mut TestAppContext) {
         to_the_end(&app, vcx);
         let shares_a_line = |vcx: &mut VisualTestContext, id: u64| {
             vcx.update(|window, _| {
-                let mut row = window.within(("row", id));
+                let row = window.within(("row", id));
                 row.try_find("time-place").is_some()
             })
         };
