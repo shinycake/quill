@@ -109,6 +109,9 @@ pub(super) struct SendOnce {
     /// is stored. A send that waits keeps it: by the time it goes, the
     /// size of an edited photo may not be read yet.
     pub(super) offered_hd: bool,
+    /// "Send when online" from the Send button's menu. The tray's
+    /// scheduling is not written, so a refused Send leaves it as it was.
+    pub(super) when_online: bool,
 }
 
 impl PendingSend {

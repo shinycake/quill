@@ -267,8 +267,11 @@ impl QuillApp {
         if !self.can_send_when_online() {
             return;
         }
-        self.update_pending_send(|send| send.scheduling = ComposerScheduling::SendWhenOnline);
-        self.submit_from_send_button(SendOnce::default(), window, cx);
+        let once = SendOnce {
+            when_online: true,
+            ..SendOnce::default()
+        };
+        self.submit_from_send_button(once, window, cx);
     }
 
     /// Opens the picker above the composer at the target's current time

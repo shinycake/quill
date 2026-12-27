@@ -69,6 +69,11 @@ impl QuillApp {
                 // An agent driving the window never sends from here: the
                 // message goes through the agent write path.
                 if quill::agent::ui_driver::guard::injecting() {
+                    // The agent path sends at once: it can't wait.
+                    if once.when_online {
+                        quill::agent::ui_driver::guard::refuse_if_injecting("schedule a message");
+                        return;
+                    }
                     self.agent_route_send(text, cx);
                     return;
                 }
@@ -213,7 +218,8 @@ impl QuillApp {
                     let mut snaps = Vec::new();
                     // A repeating message is sent alone (tdesktop limits the
                     // batch to one item with a repeat period).
-                    let repeating = self.pending_send().scheduling.repeat_period() != 0;
+                    let repeating =
+                        self.composer_send_options(once).scheduling.repeat_period() != 0;
                     if attachments.len() >= 2 && grouped && !repeating {
                         // One message per run of one album type, in tray
                         // order (tdesktop `GroupRanges`); paid media is one
@@ -494,7 +500,7 @@ impl QuillApp {
         if !premium {
             let parsed = blocks.into_iter().map(std::sync::Arc::new).collect();
             match quill::rich::RichDraft::from_parsed(parsed) {
-                Some(rich) => self.refuse_rich_send(&rich, window, cx),
+                Some(rich) => self.refuse_rich_send(&rich, once, window, cx),
                 None => {
                     self.set_note(StatusNote::info(tr(
                         keys::Q_CHAT_RICH_MESSAGES_REQUIRE_TELEGRAM_PREMIUM,

@@ -1,6 +1,7 @@
-//! Sending the poll box's poll: at once from "Create", or silently,
-//! scheduled or when the person is online from the menu beside it (tdesktop
-//! `CreatePollBox` with `SendMenu`).
+//! Sending the poll box's poll: at once from "Create", or silently or
+//! scheduled from the menu beside it (tdesktop `CreatePollBox` with
+//! `SendMenu`). "Send when online" has no place here: in private chats a
+//! poll goes only to oneself or a bot (`chat_takes_polls`).
 #![deny(clippy::indexing_slicing)]
 
 use super::{PollClose, PollDraft};
@@ -21,7 +22,6 @@ use quill::schedule::ScheduleKind;
 enum PollSendChoice {
     Silent,
     Schedule,
-    WhenOnline,
 }
 
 impl QuillApp {
@@ -163,9 +163,6 @@ impl QuillApp {
         }
         if self.open_chat_takes_scheduled() {
             choices.push(PollSendChoice::Schedule);
-            if self.can_send_when_online() {
-                choices.push(PollSendChoice::WhenOnline);
-            }
         }
         choices
     }
@@ -176,9 +173,6 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(chat_id) = self.open_chat_id() else {
-            return;
-        };
         match choice {
             PollSendChoice::Silent => {
                 let options = SendOptions {
@@ -193,13 +187,6 @@ impl QuillApp {
                 if self.poll_to_send(cx).is_some() {
                     self.open_schedule_picker(ScheduleTarget::Poll, window, cx);
                 }
-            }
-            PollSendChoice::WhenOnline => {
-                let options = SendOptions {
-                    scheduling: ComposerScheduling::SendWhenOnline,
-                    ..self.send_options_to(chat_id)
-                };
-                self.submit_poll_dialog_with(Some(options), window, cx);
             }
         }
     }
@@ -223,7 +210,6 @@ impl QuillApp {
                         let label = match choice {
                             PollSendChoice::Silent => tr(keys::SEND_SILENT_MESSAGE),
                             PollSendChoice::Schedule => kind.menu_label(false),
-                            PollSendChoice::WhenOnline => tr(keys::SCHEDULED_SEND_UNTIL_ONLINE),
                         };
                         let owner = owner.clone();
                         menu =

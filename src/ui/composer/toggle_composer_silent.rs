@@ -45,7 +45,11 @@ impl QuillApp {
         let send = self.pending_send();
         SendOptions {
             disable_notification: self.composer_effective_silent() || once.silent,
-            scheduling: send.scheduling,
+            scheduling: if once.when_online {
+                ComposerScheduling::SendWhenOnline
+            } else {
+                send.scheduling
+            },
             link_preview_disabled: send.preview.disabled,
             link_preview_above_text: send.preview.above_text,
             link_preview_media: send.preview.media,

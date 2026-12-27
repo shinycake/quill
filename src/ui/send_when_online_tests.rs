@@ -3,13 +3,22 @@
 #![cfg(test)]
 #![cfg(feature = "demo-capture")]
 
+use super::composer_sends::SendOnce;
+use super::photo_editor::PhotoEditor;
+use super::rich_draft::tests::RICH;
 use super::task_rig_tests::*;
+use gpui_kit::test::TestWindowExt;
 use gpui_kit::{TestAppContext, point, px};
+use quill::agent::ui_driver::guard;
+use quill::composer::ComposerScheduling;
 use quill::ids::ChatId;
 use quill::lang::{keys, tr};
 use serde_json::{Value, json};
 
 const ALICE: ChatId = ChatId(81);
+const OFFLINE: i32 = 1_790_000_000;
+/// A time the person chose before.
+const CHOSEN: i64 = 1_900_000_000;
 
 /// A private chat with Alice, whose status is `status`.
 fn rig(cx: &mut TestAppContext, status: Value) -> Live {
@@ -104,4 +113,141 @@ fn the_menu_entry_is_absent_in_groups_and_with_bots(cx: &mut TestAppContext) {
         rig.app
             .update(&mut rig.vcx, |app, cx| app.close_send_menu(cx));
     }
+}
+
+fn offline(cx: &mut TestAppContext) -> Live {
+    rig(
+        cx,
+        json!({"@type": "userStatusOffline", "was_online": OFFLINE}),
+    )
+}
+
+/// The menu entry, on a tray that is refused: a file over every size limit.
+fn refused_when_online(rig: &mut Live) {
+    let dir = quill::scratch::unique_dir("quill-when-online");
+    std::fs::create_dir_all(&dir).expect("a temp dir");
+    let huge = dir.join("huge.bin");
+    std::fs::File::create(&huge)
+        .and_then(|file| file.set_len(5 << 30))
+        .expect("a sparse file");
+    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+        app.attach_dropped_files(std::slice::from_ref(&huge), cx);
+        app.send_when_online(window, cx);
+        assert_eq!(app.pending_attachments().len(), 1, "refused");
+        app.clear_attachment(cx);
+    });
+    frames(&mut rig.vcx);
+    assert!(rig.sent("sendMessage").is_empty(), "nothing went");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn ordinary_send(rig: &mut Live) -> Value {
+    typed(&rig.app.clone(), &mut rig.vcx, "see you");
+    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+        app.submit_from_send_button(SendOnce::default(), window, cx)
+    });
+    frames(&mut rig.vcx);
+    rig.sent("sendMessage").pop().expect("it went")
+}
+
+#[gpui_kit::test]
+fn a_refused_send_when_online_leaves_the_next_send_to_go_at_once(cx: &mut TestAppContext) {
+    let mut rig = offline(cx);
+    rig.open(ALICE);
+    refused_when_online(&mut rig);
+    let sent = ordinary_send(&mut rig);
+    assert_eq!(sent["options"]["scheduling_state"], Value::Null, "{sent}");
+}
+
+#[gpui_kit::test]
+fn a_chosen_time_survives_a_refused_send_when_online(cx: &mut TestAppContext) {
+    let mut rig = offline(cx);
+    rig.open(ALICE);
+    rig.app.update(&mut rig.vcx, |app, _| {
+        app.update_pending_send(|send| send.scheduling = ComposerScheduling::at(CHOSEN));
+    });
+    refused_when_online(&mut rig);
+    let sent = ordinary_send(&mut rig);
+    assert_eq!(
+        sent["options"]["scheduling_state"]["send_date"], CHOSEN,
+        "{sent}"
+    );
+}
+
+#[gpui_kit::test]
+fn a_send_held_for_a_photo_edit_still_goes_when_online(cx: &mut TestAppContext) {
+    let mut rig = offline(cx);
+    rig.open(ALICE);
+    let dir = quill::scratch::unique_dir("quill-when-online-held");
+    std::fs::create_dir_all(&dir).expect("a temp dir");
+    let photo = dir.join("edit.png");
+    image::RgbImage::from_pixel(40, 30, image::Rgb([9, 9, 9]))
+        .save(&photo)
+        .expect("a picture");
+    let photo = std::fs::canonicalize(photo).expect("there");
+    rig.app.update(&mut rig.vcx, |app, cx| {
+        app.attach_dropped_files(std::slice::from_ref(&photo), cx);
+        app.open_photo_editor_on(&photo, cx);
+    });
+    frames(&mut rig.vcx);
+    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+        app.photo_editor_mut(PhotoEditor::rotate, cx);
+        app.save_photo_editor(window, cx);
+        app.send_when_online(window, cx);
+        assert_eq!(app.pending_attachments().len(), 1, "held");
+    });
+    frames(&mut rig.vcx);
+    let sent = rig.sent("sendMessage").pop().expect("it went");
+    assert_eq!(
+        sent["options"]["scheduling_state"]["@type"], "messageSchedulingStateSendWhenOnline",
+        "{sent}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Without Premium a rich draft goes as plain text once the box is agreed to.
+#[gpui_kit::test]
+fn a_send_agreed_to_without_formatting_still_goes_when_online(cx: &mut TestAppContext) {
+    let mut rig = offline(cx);
+    rig.open(ALICE);
+    let draft: Value = serde_json::from_str(RICH).expect("json");
+    rig.take(
+        json!({"@type": "updateChatDraftMessage", "chat_id": ALICE.0,
+        "draft_message": draft, "positions": []}),
+    );
+    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+        app.send_when_online(window, cx);
+    });
+    frames(&mut rig.vcx);
+    assert!(rig.sent("sendMessage").is_empty(), "the box asks first");
+    rig.vcx
+        .update(|window, cx| window.click("rich-choice-plain", cx));
+    frames(&mut rig.vcx);
+    let sent = rig.sent("sendMessage").pop().expect("it went");
+    assert_eq!(
+        sent["options"]["scheduling_state"]["@type"], "messageSchedulingStateSendWhenOnline",
+        "{sent}"
+    );
+}
+
+/// The agent driver's send goes at once or not at all, so it is refused.
+#[gpui_kit::test]
+fn an_agents_send_when_online_sends_nothing(cx: &mut TestAppContext) {
+    let mut rig = offline(cx);
+    rig.open(ALICE);
+    typed(&rig.app.clone(), &mut rig.vcx, "see you");
+    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+        // While the command is open its reply takes the refusals.
+        let _command = guard::OpenCommand::begin("test", "ui_click");
+        let _ = guard::take_refusals();
+        guard::with_injecting(true, || app.send_when_online(window, cx));
+        let refused = guard::take_refusals();
+        assert!(
+            refused.iter().any(|why| why.contains("schedule a message")),
+            "{refused:?}"
+        );
+    });
+    frames(&mut rig.vcx);
+    assert!(rig.sent("sendMessage").is_empty());
+    assert_eq!(field(&rig.app.clone(), &mut rig.vcx), "see you");
 }
