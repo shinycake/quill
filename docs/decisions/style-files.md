@@ -106,7 +106,7 @@ or chat window comes to the front (`wake::STYLE_FILE`). Nothing waits for it.
 The reader is the task in `StyleFileWatch::Watching`; unchanged bytes are not
 read twice into a style. A new style takes the same step as `set_appearance`,
 which lays the lists out again where they are, but it saves nothing: a style
-file is no setting, and a damaged settings file must not be replaced with
+file's values are no setting, and a damaged settings file must not be replaced with
 defaults. A refused file changes nothing: the last good style stays, or the
 layout chosen in Settings when there was none.
 
@@ -339,9 +339,69 @@ the buttons beside it until a file gives those another size. The emoji panel is 
 windows narrower than itself. The attach menu opens over its own button, since it has no
 room under it.
 
+## The setting (step 6)
+
+**What is stored.** `style_name` in `appearance_prefs.json`, the name of a file in
+`styles/` next to `themes/`. `layout` is set to the layout the style names, and follows
+when an edit changes that. So whoever does not know or cannot use the style shows its
+base: an older Quill, which ignores a field it does not know, and this one when the file is
+gone. An older Quill that saves its settings drops the field; the file stays.
+
+**The picker** shows one choice: Classic, Floating or a style. A chosen style has "Based
+on Floating" under its name; neither of the two layouts is marked beside it. The
+onboarding card keeps its two tiles.
+
+**The store** is the themes' (`named_files.rs`): names, "name 2", the list. The same file
+again therefore becomes a second style, as a theme does. Styles add what a file from a
+stranger needs and themes do not have today:
+
+- The name comes from the file's head, or else from the file's own name. It never becomes a
+  path: names Windows keeps for devices get "Style" in front, and names are at most 56
+  characters and 120 bytes, so that a number and the ending still fit.
+- Only a regular file is read, by itself: a link or a pipe is refused, also one that takes
+  the file's place meanwhile.
+- The copy is written beside its place and renamed, so it is whole or not there. It is the
+  file byte for byte, with its comments and with names this Quill does not know.
+
+**Editing is done on Quill's copy.** "Show the file" opens the folder; what is saved there
+shows when a Quill window comes to the front, by the same reader as before. That is one
+step on every system and needs no second import. The alternatives were worse: an export and
+an import under the same name need a question ("replace?"), and following the imported file
+where it was, as themes do, breaks when it lay in a download folder that is emptied, and on
+Linux in a sandbox. A new style is therefore a file in the folder too, not one saved
+elsewhere that then has to be imported.
+
+**Removing asks first**, unlike for themes, because the copy may hold work that is nowhere
+else.
+
+**One place decides which file counts** (`StyleSource::of`): started with Classic, none;
+else the one `QUILL_STYLE_FILE` names; else the stored one. Every change of a setting goes
+through it, and the reader is replaced when its answer changes. The folder is read when
+Settings first shows it, and again with every window that comes to the front.
+
+**Before the first frame.** A stored style is read as early as a named one: on a thread, while
+the window is being made. Nothing waits for it.
+
+**Starting with Classic** changes nothing that is stored. Three ways:
+
+- `--start-classic`. A second start with it reaches a Quill that is already running, which
+  matters most: with a style that hides half of the window, quitting first is hard, too.
+- Shift held at the start, on macOS (`CGEventSourceFlagsState`, which needs no permission),
+  Windows (`GetAsyncKeyState`) and X11 (`QueryPointer`). It counts only when a style is in
+  use and not for a start in the tray, so a Shift held by chance changes nothing for anyone
+  else.
+- Wayland tells a program about keys only while its window has the focus, so a held key
+  cannot be read there. The app icon's menu has "Start with Classic" instead, on every Linux
+  desktop that shows such menus.
+
+**The sentences** about a file were English text in the loader. They are in the language
+files now (`style/words.rs`); the log stays in English.
+
+**The preview** draws the style's rows, corners, bars and spacing. Classic's and
+Floating's previews are as they were.
+
 ## Left out
 
-- A setting, import and a picker (step 6). Until then names may change.
 - Values for dialogs and tooltips, bubble shadows and the way menus open (steps 7
   and 8).
 - Icons and fonts inside style files. A font will be named, not shipped; the note

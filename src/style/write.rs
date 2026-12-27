@@ -2,6 +2,7 @@
 //! of values for people who write styles.
 
 use super::resolve::{Qualifier, Table};
+use super::words::Words;
 use super::{PerSituation, Situation};
 use crate::density::Density;
 use crate::layout_style::LayoutStyle;
@@ -25,7 +26,10 @@ pub(super) fn file<T: Table>(base: LayoutStyle, name: &str, shapes: &PerSituatio
         for line in token.help {
             out.push_str(&format!("//{line}\n"));
         }
-        out.push_str(&format!("// {}\n", capital(&token.kind.wants())));
+        out.push_str(&format!(
+            "// {}\n",
+            capital(&token.kind.wants(Words::English))
+        ));
         let (value, tight) = ((token.read)(plain), (token.read)(compact));
         out.push_str(&format!("{}: {};\n", token.name, value.written()));
         if tight != value {
@@ -66,7 +70,7 @@ pub(super) fn value_list<T: Table>() -> String {
         out.push_str(&format!(
             "| `{}` | {} | {} | {} | {} |\n",
             token.name,
-            capital(&token.kind.wants()),
+            capital(&token.kind.wants(Words::English)),
             both(LayoutStyle::Classic),
             both(LayoutStyle::Floating),
             token.help.concat().trim()

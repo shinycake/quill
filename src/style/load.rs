@@ -8,8 +8,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// The variable that names a style file to draw with. There is no setting
-/// yet, so the format is experimental.
+/// The variable that names a style file to draw with, over the one chosen in
+/// Settings.
 pub const FILE_VARIABLE: &str = "QUILL_STYLE_FILE";
 
 /// The file named by [`FILE_VARIABLE`]. Read once: it never changes after
@@ -24,15 +24,50 @@ pub fn named_file() -> Option<PathBuf> {
     .clone()
 }
 
+/// Why the system did not give the file.
+fn unreadable(error: std::io::Error) -> Refused {
+    match error.kind() {
+        std::io::ErrorKind::NotFound => Refused::Gone,
+        _ => Refused::Unreadable(error.to_string()),
+    }
+}
+
 /// The bytes of the file at `path`, or why it is not read. Blocks: call it
 /// off the interface thread. Never more than the limit is read, whatever
 /// the file says its size is, and a pipe or a device is not opened.
 pub fn read(path: &Path) -> Result<Vec<u8>, Refused> {
-    let unreadable = |error: std::io::Error| Refused::Unreadable(error.to_string());
     if !std::fs::metadata(path).map_err(unreadable)?.is_file() {
         return Err(Refused::NotAFile);
     }
-    let file = std::fs::File::open(path).map_err(unreadable)?;
+    read_open(std::fs::File::open(path).map_err(unreadable)?)
+}
+
+/// [`read`] for a file a person chose or Quill keeps: the file itself, never
+/// what a link points to, also when a link takes its place meanwhile.
+pub fn read_itself(path: &Path) -> Result<Vec<u8>, Refused> {
+    let kind = std::fs::symlink_metadata(path).map_err(unreadable)?;
+    if kind.is_symlink() {
+        return Err(Refused::Link);
+    }
+    if !kind.is_file() {
+        return Err(Refused::NotAFile);
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // Without waiting, should it have become a pipe.
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    let file = options.open(path).map_err(unreadable)?;
+    if !file.metadata().map_err(unreadable)?.is_file() {
+        return Err(Refused::NotAFile);
+    }
+    read_open(file)
+}
+
+fn read_open(file: std::fs::File) -> Result<Vec<u8>, Refused> {
     let mut bytes = Vec::new();
     file.take(FILE_LIMIT as u64 + 1)
         .read_to_end(&mut bytes)

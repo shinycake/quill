@@ -165,6 +165,7 @@ pub mod moderation;
 pub mod moderation_exceptions;
 pub mod mute_menu;
 pub mod name_value;
+pub mod named_files;
 pub mod native_crash;
 pub mod net_watch;
 pub mod network_usage;

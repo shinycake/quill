@@ -449,6 +449,15 @@ crate::ui::screenshot_demo::register_demos![
     ),
     crate::ui::screenshot_demo::DemoSpec::chat_list("ready-settings-appearance")
         .setup(|app, _, cx| app.demo_settings(Page::Appearance, cx)),
+    // Styles from files, landed on Layout (`appearance/style_rows.rs`).
+    crate::ui::screenshot_demo::DemoSpec::chat_list("ready-settings-styles").setup(|app, _, cx| {
+        crate::ui::appearance::demo_styles(app, cx);
+        app.demo_settings(Page::Appearance, cx);
+        app.settings.arrival = Some(Arrival::new(
+            "appearance.layout",
+            cx.background_executor().now(),
+        ));
+    }),
     // App icon with a custom picture chosen, landed on its row.
     crate::ui::screenshot_demo::DemoSpec::chat_list("ready-settings-app-icon-custom").setup(
         |app, _, cx| {

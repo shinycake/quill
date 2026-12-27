@@ -6,6 +6,7 @@ use super::resolve::Changes;
 use super::rows::LEAST_LINE;
 use super::rows::NATURAL_LINE;
 use super::{BubbleTail, Corner, RowLines, Shape};
+use crate::lang::{Key, keys};
 
 /// The strip of folder tags with the space over it. The limits hold it; it can
 /// only fall short by rounding.
@@ -61,7 +62,7 @@ impl Shape {
                 line,
                 least_line,
                 TEXT_SIZES,
-                "a line holds its text",
+                keys::Q_STYLE_WHY_LINE,
             );
         }
         changes.grow(
@@ -69,7 +70,7 @@ impl Shape {
             &mut self.chat_row_counter_height,
             self.chat_row_counter_size * LEAST_LINE,
             &["chat_row.counter.text.size"],
-            "the counter holds its number",
+            keys::Q_STYLE_WHY_COUNTER,
         );
 
         let sizes = self.chat_sizes();
@@ -80,7 +81,7 @@ impl Shape {
                 &mut self.chat_row_preview_top,
                 under_name,
                 TEXT_PARTS,
-                "the second line stands under the name",
+                keys::Q_STYLE_WHY_SECOND_LINE,
             );
         }
         let text = self.text_room(&sizes);
@@ -90,14 +91,14 @@ impl Shape {
             &mut self.chat_row_height,
             photo,
             &["chat_row.photo", "archive_row.photo"],
-            "a row holds its picture",
+            keys::Q_STYLE_WHY_PICTURE,
         );
         changes.grow(
             "chat_row.height",
             &mut self.chat_row_height,
             text,
             TEXT_PARTS,
-            "a row holds two lines of text",
+            keys::Q_STYLE_WHY_TWO_LINES,
         );
         let third = self.extra_line_room(&sizes);
         changes.grow(
@@ -105,28 +106,28 @@ impl Shape {
             &mut self.chat_row_extra_line,
             third,
             EXTRA_LINE_PARTS,
-            "a row holds its third line of text",
+            keys::Q_STYLE_WHY_THIRD_LINE,
         );
         changes.grow(
             "chat_row.tags",
             &mut self.chat_row_tags,
             TAGS,
             &[],
-            "the strip holds its tags",
+            keys::Q_STYLE_WHY_TAGS,
         );
         changes.grow(
             "topic_row.height",
             &mut self.topic_row_height,
             self.topic_row_photo,
             &["topic_row.photo"],
-            "a row holds its picture",
+            keys::Q_STYLE_WHY_PICTURE,
         );
         changes.grow(
             "topic_row.height",
             &mut self.topic_row_height,
             text,
             TEXT_PARTS,
-            "a row holds two lines of text",
+            keys::Q_STYLE_WHY_TWO_LINES,
         );
 
         self.apply_message_rules(changes);
@@ -137,7 +138,7 @@ impl Shape {
             &mut self.title_bar_height,
             self.controls.icon_button(),
             &["controls.size"],
-            "the title bar holds its buttons",
+            keys::Q_STYLE_WHY_TITLE_BAR,
         );
         self.apply_bar_rules(changes);
     }
@@ -151,7 +152,7 @@ impl Shape {
                 &mut line,
                 least,
                 &["message.text.size", "message.time.text.size"],
-                "a line holds the text and the time",
+                keys::Q_STYLE_WHY_LINE_AND_TIME,
             );
             self.message_line_height = Some(line);
         }
@@ -159,7 +160,7 @@ impl Shape {
             (self.bubble_corner, "bubble.corner"),
             (self.bubble_small_corner, "bubble.small_corner"),
         ] {
-            const WHY: &str = "the text stays inside the bubble's corners";
+            const WHY: Key = keys::Q_STYLE_WHY_CORNERS;
             // Text at `IN_CORNER` of a corner is inside its curve. A `round`
             // one grows with the padding above the text, so that padding is
             // solved for.
@@ -193,7 +194,7 @@ impl Shape {
                 &mut self.message_side_margin,
                 self.bubble_tail_width + BEFORE_TAIL,
                 &["bubble.tail.width", "bubble.tail"],
-                "the margin holds the tail",
+                keys::Q_STYLE_WHY_TAIL,
             );
         }
         changes.grow(
@@ -201,7 +202,7 @@ impl Shape {
             &mut self.reply_padding.left,
             self.reply_line_width + 2.,
             &["reply.line.width"],
-            "the text stands beside the line",
+            keys::Q_STYLE_WHY_BESIDE_LINE,
         );
     }
 
@@ -212,7 +213,7 @@ impl Shape {
                 height,
                 self.menu_row_text_size * NATURAL_LINE + 2. * IN_HIGH_ROW,
                 &["menu.row.text.size"],
-                "a row holds its text",
+                keys::Q_STYLE_WHY_MENU_TEXT,
             );
         }
         changes.grow(
@@ -220,7 +221,7 @@ impl Shape {
             &mut self.menu_row_icon_left,
             self.menu_side_padding,
             &["menu.side_padding"],
-            "the icon is in the row",
+            keys::Q_STYLE_WHY_MENU_ICON,
         );
         let text = self.menu_row_icon_left + MENU_ICON + 4.;
         changes.grow(
@@ -228,7 +229,7 @@ impl Shape {
             &mut self.menu_row_text_left,
             text,
             &["menu.row.icon.left", "menu.side_padding"],
-            "the text stands beside the icon",
+            keys::Q_STYLE_WHY_BESIDE_ICON,
         );
     }
 }

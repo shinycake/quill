@@ -192,6 +192,9 @@ pub fn handle_forwarded_launch_with_token(args: &[String], activation_token: Opt
         crate::wake::CHROME.poke();
         return;
     }
+    if crate::style::start::option_given(args) {
+        crate::style::start::ask_running();
+    }
     let mut accepted = false;
     for arg in args {
         accepted |= push_external_link(arg).is_link();

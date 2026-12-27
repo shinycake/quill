@@ -65,10 +65,14 @@ impl QuillApp {
     /// The layout in force: the `QUILL_DEMO_LAYOUT` override when set, else
     /// the Appearance choice. The Settings card and the onboarding card
     /// show this one, so a demo run with the override shows it selected.
-    /// A style file brings its own base and wins over both.
+    /// A style file brings its own base and wins over both. Started with
+    /// Classic, nothing else counts.
     pub(in crate::ui) fn layout_choice(&self) -> LayoutStyle {
         if let Some(style) = &self.appearance.style {
             return style.base();
+        }
+        if self.appearance.start_with == quill::style::start::StartWith::Classic {
+            return LayoutStyle::Classic;
         }
         quill::layout_style::choice(self.appearance.layout, LayoutStyle::demo_override())
     }

@@ -4,10 +4,11 @@
 //! result as fields.
 
 use super::file::{Entry, StyleFile};
-use super::notes::{Note, NoteKind};
+use super::notes::{Note, NoteKind, Wants};
 use super::value::{Kind, SAME, Taken, Value, whole_pixels_up};
 use super::{PerSituation, Situation};
 use crate::density::Density;
+use crate::lang::Key;
 use crate::layout_style::LayoutStyle;
 use std::collections::{HashMap, HashSet};
 
@@ -264,7 +265,7 @@ impl<'a, T: Table> Resolver<'a, T> {
                         Some(entry.line),
                         first.name,
                         NoteKind::WrongKind {
-                            wants: token.kind.wants(),
+                            wants: Wants::Kind(token.kind),
                         },
                     );
                 }
@@ -299,7 +300,7 @@ impl<'a, T: Table> Resolver<'a, T> {
                 line,
                 first.name,
                 NoteKind::WrongKind {
-                    wants: first.kind.wants(),
+                    wants: Wants::Kind(first.kind),
                 },
             );
             return Some(self.base_value(first, at));
@@ -340,7 +341,7 @@ impl<'a, T: Table> Resolver<'a, T> {
                     Some(entry.line),
                     &entry.name,
                     NoteKind::WrongKind {
-                        wants: token.kind.wants(),
+                        wants: Wants::Kind(token.kind),
                     },
                 );
                 return base;
@@ -369,7 +370,7 @@ impl<'a, T: Table> Resolver<'a, T> {
 fn outside(kind: Kind, used: &Value) -> NoteKind {
     NoteKind::OutsideLimits {
         used: used.written(),
-        wants: kind.wants(),
+        wants: Wants::Kind(kind),
     }
 }
 
@@ -486,7 +487,7 @@ impl Changes<'_> {
         value: &mut f32,
         room: f32,
         for_these: &[&str],
-        why: &'static str,
+        why: Key,
     ) {
         if *value + SAME >= room {
             return;

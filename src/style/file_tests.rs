@@ -841,7 +841,7 @@ fn only_a_plain_file_of_a_fair_size_is_read() {
     let dir = crate::scratch::process_dir("quill-style-read");
     std::fs::create_dir_all(&dir).expect("dir");
     let path = dir.join("mine.quill-style");
-    assert!(matches!(read(&path), Err(Refused::Unreadable(_))));
+    assert!(matches!(read(&path), Err(Refused::Gone)));
     assert_eq!(read(&dir), Err(Refused::NotAFile));
     std::fs::write(&path, vec![b' '; FILE_LIMIT + 1]).expect("write");
     assert_eq!(read(&path), Err(Refused::TooLarge));
