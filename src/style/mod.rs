@@ -23,7 +23,7 @@ mod tokens;
 mod value;
 mod write;
 
-pub use bubble::{BubbleSizes, MenuSizes, ReplySizes, TailSize};
+pub use bubble::{BubbleSizes, LARGEST_SETTING, MenuSizes, ReplySizes, TailSize};
 pub use file::{FILE_LIMIT, Refused, StyleFile};
 pub use load::{FILE_VARIABLE, load, named_file, read, report};
 pub use notes::{Note, NoteKind};

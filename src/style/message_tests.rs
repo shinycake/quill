@@ -151,11 +151,91 @@ fn the_base_s_own_numbers_change_nothing() {
 #[test]
 fn the_time_under_a_picture_keeps_clear_of_a_file_s_corners() {
     let sizes = |body: &str| standard(body).bubble_sizes(14.);
-    assert_eq!(sizes("").time_place_under_picture(), (0., 0.));
+    assert_eq!(sizes("").time_place_under_picture(false), (0., 0.));
     for body in ["bubble.corner: 30;", "bubble.side_padding: 11;"] {
         let sizes = sizes(body);
-        assert_eq!(sizes.time_place_under_picture(), sizes.time_place());
+        assert_eq!(
+            sizes.time_place_under_picture(false),
+            sizes.time_place(false)
+        );
     }
+}
+
+/// What the bases draw differently from what a file asks for changes only
+/// with the values it hangs on.
+#[test]
+fn the_bases_faults_go_with_the_values_they_hang_on() {
+    let sizes = |body: &str| standard(body).bubble_sizes(14.);
+    for body in ["message.text.size: 13;", "message.time.text.size: 13;"] {
+        assert_eq!(sizes(body).time_room(46., || 200.), 208., "{body}");
+        assert!(sizes(body).time_room(46., || 10.) >= 46., "{body}");
+        assert_eq!(sizes(body).beside_time_on_picture(32.), 32.);
+    }
+    for body in [
+        "bubble.side_padding: 20;",
+        "menu.corner: 3;",
+        "bubble.corner: 9;",
+    ] {
+        assert_eq!(sizes(body).time_room(46., || 200.), 46., "{body}");
+        assert_eq!(sizes(body).beside_time_on_picture(32.), 24.);
+    }
+    for body in [
+        "bubble.corner: 9;",
+        "bubble.small_corner: 9;",
+        "bubble.small_corner.where: where_joined;",
+        "bubble.tail: last_in_run;",
+    ] {
+        assert!(sizes(body).gradient_follows_corners(), "{body}");
+    }
+    assert!(!sizes("message.time.text.size: 13;").gradient_follows_corners());
+}
+
+/// Without a bubble there is no padding for the time to stand in.
+#[test]
+fn without_a_bubble_the_time_keeps_the_base_s_place() {
+    for base in BASES {
+        let sizes = standard(&format!(
+            "base: {base}; bubble.vertical_padding: 20; bubble.side_padding: 24;"
+        ))
+        .bubble_sizes(14.);
+        assert_eq!(sizes.time_place(false), (23., 18.));
+        assert_eq!(sizes.time_place(true), (12., 7.));
+        assert_eq!(sizes.time_place_under_picture(true), (0., 0.));
+    }
+}
+
+/// The layout of pictures counts 22 beside a caption.
+#[test]
+fn a_caption_s_paddings_are_counted_as_drawn() {
+    for side in 4_u8..=24 {
+        let sizes = standard(&format!("bubble.side_padding: {side};")).bubble_sizes(14.);
+        let counted = 22. + sizes.beyond_caption_chrome() as f32;
+        assert!(counted >= 2. * sizes.beside_picture(), "{side}");
+    }
+}
+
+/// `round` grows with the padding and with the text size setting.
+#[test]
+fn text_stays_inside_round_corners_at_every_text_size() {
+    for base in BASES {
+        for which in ["bubble.corner", "bubble.small_corner"] {
+            for line in ["18", "40"] {
+                let shape = standard(&format!(
+                    "base: {base}; {which}: round; bubble.side_padding: 4;
+                    bubble.vertical_padding: 3; message.text.line_height: {line};"
+                ));
+                for setting in [12., 14., 20.] {
+                    let sizes = shape.bubble_sizes(setting);
+                    let corner = sizes.corner_in(0.).max(sizes.small_corner_in(0.));
+                    let inside = corner * (1. - std::f32::consts::FRAC_1_SQRT_2) - 0.1;
+                    assert!(sizes.side >= inside && sizes.vertical >= inside, "{line}");
+                }
+            }
+        }
+    }
+    // Where there is room the file's paddings stay.
+    let sizes = standard("bubble.corner: round;").bubble_sizes(14.);
+    assert_eq!((sizes.side, sizes.vertical), (13., 9.));
 }
 
 /// Compact never takes more room than the file's standard, keeps its

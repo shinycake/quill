@@ -222,7 +222,7 @@ impl QuillApp {
         super::history::bubble_width::caption_width(
             cx,
             &message.content,
-            look.font,
+            &look,
             Some(super::history::bubble_width::time_room(
                 cx,
                 &super::message_text::FooterMeta::of(

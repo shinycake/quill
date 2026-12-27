@@ -166,23 +166,33 @@ impl Shape {
             (self.bubble_corner, "bubble.corner"),
             (self.bubble_small_corner, "bubble.small_corner"),
         ] {
-            let Corner::Pixels(corner) = corner else {
-                continue;
+            const WHY: &str = "the text stays inside the bubble's corners";
+            // Text at `IN_CORNER` of a corner is inside its curve. A `round`
+            // one grows with the padding above the text, so that padding is
+            // solved for.
+            let above = match corner {
+                Corner::Auto => continue,
+                Corner::Pixels(corner) => corner * IN_CORNER,
+                Corner::Round => self.round_corner(0.) * IN_CORNER / (1. - IN_CORNER),
             };
-            // Text at this distance is inside the curve of its corner.
-            let room = corner * IN_CORNER;
-            for (name, padding) in [
-                ("bubble.side_padding", &mut self.bubble_side_padding),
-                ("bubble.vertical_padding", &mut self.bubble_vertical_padding),
-            ] {
-                changes.grow(
-                    name,
-                    padding,
-                    room,
-                    &[from],
-                    "the text stays inside the bubble's corners",
-                );
-            }
+            changes.grow(
+                "bubble.vertical_padding",
+                &mut self.bubble_vertical_padding,
+                above,
+                &[from],
+                WHY,
+            );
+            let beside = match corner {
+                Corner::Round => self.round_corner(self.bubble_vertical_padding) * IN_CORNER,
+                _ => above,
+            };
+            changes.grow(
+                "bubble.side_padding",
+                &mut self.bubble_side_padding,
+                beside,
+                &[from],
+                WHY,
+            );
         }
         if self.bubble_tail == BubbleTail::LastInRun {
             changes.grow(

@@ -203,7 +203,7 @@ pub(in crate::ui) fn session_history_row(
     let caption_w = bubble_width::caption_width(
         cx,
         &message.content,
-        look.font,
+        &look,
         bubble_width::caption_ends_bubble(tail).then_some(info_width),
     );
     // A spoiler stays covered until clicked; once revealed, it renders as
@@ -827,7 +827,7 @@ pub(in crate::ui) fn session_history_row(
             )
         })
         .flatten()
-        .map(|width| media_content_width(width, info_width, media_max))
+        .map(|width| media_content_width(width, info_width, media_max, &look.sizes))
         // A widget is as wide as its card.
         .or_else(|| widget_width(content, room, header_free).filter(|_| extra_media_present));
     let max_width = bubble_width::message_width_limit(cx, content, &look);

@@ -61,43 +61,58 @@ impl FooterMeta {
         }
     }
 
-    /// The widths of the whole time line at the size `width` measures in:
-    /// what it takes when drawn ([`message_footer_meta`]), and what a time
-    /// line with the same parts usually takes at 12.
-    pub(in crate::ui) fn widths(&self, outgoing: bool, width: impl Fn(&str) -> f32) -> (f32, f32) {
-        use quill::clock_style::ClockStyle;
+    /// What the whole time line takes when drawn ([`message_footer_meta`]), at
+    /// the size `width` measures in.
+    pub(in crate::ui) fn drawn_width(&self, outgoing: bool, width: impl Fn(&str) -> f32) -> f32 {
         let time = quill::state::message_time_hhmm(self.date).unwrap_or_default();
-        let mut measured = width(&time);
+        let mut all = width(&time);
+        if outgoing {
+            all += TIME_MARK_GAP + TIME_MARK;
+        }
+        if let Some(label) = self.label() {
+            all += width(label) + META_GAP;
+        }
+        if self.pinned {
+            all += META_ICON + META_GAP;
+        }
+        if let Some(views) = self.views {
+            let count = super::super::statistics::format_view_count(views);
+            all += META_ICON + 2. + width(&count) + META_GAP;
+        }
+        all + self.effect_width()
+    }
+
+    /// The room the built-in styles leave for a time line with these parts,
+    /// whatever they measure.
+    pub(in crate::ui) fn usual_width(&self, outgoing: bool) -> f32 {
+        use quill::clock_style::ClockStyle;
         // The 12-hour clock's " AM" widens the time.
-        let mut usual = match ClockStyle::current() {
+        let mut all = match ClockStyle::current() {
             ClockStyle::Hour24 => 46.,
             ClockStyle::Hour12 => 66.,
         };
         if outgoing {
-            measured += TIME_MARK_GAP + TIME_MARK;
-            usual += 16.;
+            all += 16.;
         }
-        if let Some(label) = self.label() {
-            measured += width(label) + META_GAP;
-            usual += 44.;
+        if self.label().is_some() {
+            all += 44.;
         }
         if self.pinned {
-            measured += META_ICON + META_GAP;
-            usual += 20.;
+            all += 20.;
         }
-        if let Some(views) = self.views {
-            let count = super::super::statistics::format_view_count(views);
-            measured += META_ICON + 2. + width(&count) + META_GAP;
-            usual += 48.;
+        if self.views.is_some() {
+            all += 48.;
         }
-        if self.effect.is_some() {
-            // The cell and the footer's gap after it (tdesktop
-            // `countEffectMaxWidth`).
-            let cell = crate::ui::message_effect_badge::CELL + META_GAP;
-            measured += cell;
-            usual += cell;
+        all + self.effect_width()
+    }
+
+    /// The effect's cell and the footer's gap after it (tdesktop
+    /// `countEffectMaxWidth`).
+    fn effect_width(&self) -> f32 {
+        match self.effect {
+            Some(_) => crate::ui::message_effect_badge::CELL + META_GAP,
+            None => 0.,
         }
-        (measured, usual)
     }
 
     /// "edited" or "imported" before the time.
@@ -233,6 +248,13 @@ mod tests {
             let room = cx
                 .update(|cx| crate::ui::history::bubble_width::time_room(cx, &meta, true, &sizes));
             assert!(width <= room, "{style:?}: {width:?} over {room:?}");
+            // The bases leave what they always did, also where more is drawn.
+            let usual = if style == ClockStyle::Hour24 {
+                62.
+            } else {
+                82.
+            };
+            assert_eq!(room, px(usual));
         }
     }
 }

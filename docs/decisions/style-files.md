@@ -191,14 +191,15 @@ under 12. The time and the text of a reply do not scale, as before. The line hei
 a number for that size and is drawn as a factor, so headings and lines of large emoji
 keep their proportion.
 
-**The room for the time is measured** from the time's real width at its real size, with
-the icons beside it. It is never less than the old guess, which is why Classic and
-Floating break their lines where they did.
+**The room for the time is measured** once a file changes the size of the text or of the
+time: from the time's real width, with the icons beside it, and never less than the old
+number. Without such a value the old number is used exactly.
 
 **Corners.** `bubble.small_corner.where` is `always_below` in both bases: the lower
 corner on the sender's side is small in every bubble. `where_joined` makes it small only
-between two bubbles. Pictures that fill a bubble, albums and the gradient of a theme
-take the bubble's corners from one function (`BubbleLook::corners`).
+between two bubbles. Pictures that fill a bubble and albums take the bubble's corners
+from one function (`BubbleLook::corners`), and so does a theme's gradient once a file
+changes a corner or the tail.
 
 **The tail** stands outside the bubble, so it takes no part in the layout: rows are as
 high as before and nothing in it can be clicked. The corner over it is square, and it
@@ -218,8 +219,25 @@ fill; under a gradient, the slice at its height.
   when the tail does not fit between the two.
 
 **Whether a bubble is the last of its run** is asked of the next row when a row is
-drawn, not kept: a new message would otherwise have to rebuild the one before it. A
-service line or a date between two messages ends the run.
+drawn, not kept: a new message would otherwise have to rebuild the one before it
+(`Joins`). A date ends a run, and so does every line without a bubble, for the bubbles
+on both sides: service lines, community notices and invitations to a call
+(`service_row::has_no_bubble`). With `always_below` the upper corner under such a line
+stays small, as it was.
+
+**Faults that stay in the built-in styles.** Without a style file nothing may look
+different, repairs included. These stay until a file changes a value they hang on:
+
+- The room for the time is a fixed number, so a long "edited" or "imported", a long
+  view count or a wide font can meet the text. It goes with `message.text.size` and
+  `message.time.text.size`.
+- A small picture leaves 24 beside its time, though the time's pill takes 32. It goes
+  with the same two values.
+- A theme's gradient has its small corners on the right, also where the wide layout
+  hangs the bubble on the left. It goes with the corners and the tail.
+
+**Without bubbles** ("Message bubbles" off) no padding applies, and the time keeps the
+base's place whatever a file writes.
 
 **Beside a picture.** Captions, reactions and buttons under a picture that fills its
 bubble stand 8 from its side in the bases, not 13. They keep that until a file changes
@@ -232,14 +250,17 @@ corner would cut into it.
 **Menus.** The message menu shares its surface and rows with the menus of chats,
 folders, stories, the archive, communities, playlists, top people and links, and with
 all their submenus. They follow the same values; a second path would have been a copy.
-The emoji and mention lists over the message field and the reaction strip only follow
-`menu.corner`. The kit's own popovers, drop-downs, dialogs and tooltips stay.
+The emoji and mention lists over the message field only follow `menu.corner`. The
+reaction strip over the message menu and the column of reactions beside a bubble have
+corners of their own and follow none. The kit's own popovers, drop-downs, dialogs and tooltips stay.
 
 **`menu.row.icon.left` and `menu.row.text.left` count from the menu's edge**, not from
 the row's, so they stay where they are when the rows get a side padding.
 
 **What the rules hold.** A line is at least 1.2 times its text and its time; paddings
-keep the text inside a round corner's curve; a menu's row is as high as its text, and
+keep the text inside the curve of a corner written as a number or `round`, for `round`
+at the largest text size setting. `auto` is the theme's corner, which the rules do not
+know. A menu's row is as high as its text, and
 its text stands beside the icon.
 
 **Reload.** The history of each window and the open list of pinned messages measure

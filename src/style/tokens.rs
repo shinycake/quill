@@ -352,7 +352,7 @@ tokens! {
     /// From the bubble's edge to its text, above and below.
     bubble_vertical_padding: f32 = "bubble.vertical_padding", length(3., 20.), since FIRST,
         classic 9., 9.; floating 9., 9.;
-    /// Corners of a bubble; auto is the theme's, round is half the height of a bubble with one line.
+    /// Corners of a bubble; auto is the theme's, round is half the height of a bubble with one line. The paddings grow so that text stays inside a number or round, but not for auto.
     bubble_corner: Corner = "bubble.corner", corner(0., 30.), since FIRST,
         classic Corner::Auto, Corner::Auto; floating Corner::Auto, Corner::Auto;
     /// The small corners, on the side the bubble hangs on.

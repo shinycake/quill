@@ -779,8 +779,8 @@ impl QuillApp {
         let outgoing = super::chat_palette::row_is_outgoing(row);
         let can_preview = window.can_preview_files();
         let element = super::chat_palette::with_palette(palette, outgoing, || {
-            let joined_below = HistoryRow::joined_below(&self.history.rows, ix);
-            self.render_history_row_body(row, joined_below, corner, can_preview, cx)
+            let joins = crate::ui::history_row::Joins::of(&self.history.rows, ix);
+            self.render_history_row_body(row, joins, corner, can_preview, cx)
         });
         let element = match first_id {
             Some(id) => hover.area(id, element),

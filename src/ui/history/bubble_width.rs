@@ -194,30 +194,36 @@ pub(in crate::ui) fn caption_parts(content: &MessageContent) -> (&str, &[TextEnt
 /// line, bold and italic runs in their own faces and custom emoji at
 /// their placeholder's width, plus, on the last line, the room the inline
 /// time takes (`skipBlockWidth`) when `footer_reserve` is given, which the
-/// caller does only when the caption ends the bubble. 0 without a caption.
+/// caller does only when the caption ends the bubble. With it goes what the
+/// style's paddings take beyond the layout's own. 0 without a caption.
 pub(in crate::ui) fn caption_width(
     cx: &App,
     content: &MessageContent,
-    font: Pixels,
+    look: &BubbleLook,
     footer_reserve: Option<Pixels>,
 ) -> i32 {
     let (caption, entities) = caption_parts(content);
     let extra = footer_reserve.map_or(0, |reserve| f32::from(reserve).ceil() as i32);
-    super::text_measure::styled_longest_line(cx, caption, entities, font, extra)
+    match super::text_measure::styled_longest_line(cx, caption, entities, look.font, extra) {
+        0 => 0,
+        width => width + look.sizes.beyond_caption_chrome(),
+    }
 }
 
-/// The room a bubble's text leaves on its last line for its time: the
-/// width `meta` takes when drawn, with a gap before it.
+/// The room a bubble's text leaves on its last line for its time
+/// ([`BubbleSizes::time_room`]).
 pub(in crate::ui) fn time_room(
     cx: &App,
     meta: &crate::ui::message_text::FooterMeta,
     outgoing: bool,
     sizes: &BubbleSizes,
 ) -> Pixels {
-    let (measured, usual) = meta.widths(outgoing, |text| {
-        super::text_measure::one_line_width(cx, text, px(sizes.time))
-    });
-    px(sizes.time_room(measured, usual))
+    let measured = || {
+        meta.drawn_width(outgoing, |text| {
+            super::text_measure::one_line_width(cx, text, px(sizes.time))
+        })
+    };
+    px(sizes.time_room(meta.usual_width(outgoing), measured))
 }
 
 /// What follows a caption in its bubble, for [`caption_ends_bubble`].

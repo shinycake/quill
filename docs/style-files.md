@@ -273,7 +273,7 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `message.time.text.size` | A number, 10 to 16 | 12 | 12 | Size of the time in a bubble and of what stands beside it. |
 | `bubble.side_padding` | A number, 4 to 24 | 13 | 13 | From the bubble's edge to its text, left and right. |
 | `bubble.vertical_padding` | A number, 3 to 20 | 9 | 9 | From the bubble's edge to its text, above and below. |
-| `bubble.corner` | A number, 0 to 30, or auto or round | auto | auto | Corners of a bubble; auto is the theme's, round is half the height of a bubble with one line. |
+| `bubble.corner` | A number, 0 to 30, or auto or round | auto | auto | Corners of a bubble; auto is the theme's, round is half the height of a bubble with one line. The paddings grow so that text stays inside a number or round, but not for auto. |
 | `bubble.small_corner` | A number, 0 to 30, or auto or round | 5 | 5 | The small corners, on the side the bubble hangs on. |
 | `bubble.small_corner.where` | One of: always_below, where_joined | always_below | always_below | Which corners are small: the lower one always and the upper one where a bubble joins the one above, or both only where bubbles join. |
 | `bubble.tail` | One of: none, last_in_run | none | none | A tail outside the last bubble of a run, at the sender's side. Pictures and stickers without a bubble have none. |

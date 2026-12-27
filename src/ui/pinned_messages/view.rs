@@ -494,11 +494,12 @@ impl QuillApp {
         else {
             return div().into_any_element();
         };
-        let joined_below = self
+        let joins = self
             .chat_ui
             .pinned_view
             .as_ref()
-            .is_some_and(|view| HistoryRow::joined_below(&view.rows, ix));
+            .map(|view| crate::ui::history_row::Joins::of(&view.rows, ix))
+            .unwrap_or_default();
         let first_id = row.first_id();
         let pending = row.first_message().is_some_and(|message| message.pending());
         let hover = &self.history.row_hover;
@@ -507,7 +508,7 @@ impl QuillApp {
         let outgoing = super::super::chat_palette::row_is_outgoing(row);
         let can_preview = window.can_preview_files();
         let bubble = super::super::chat_palette::with_palette(palette, outgoing, || {
-            self.render_history_row_body(row, joined_below, corner, can_preview, cx)
+            self.render_history_row_body(row, joins, corner, can_preview, cx)
         });
         let bubble = match first_id {
             Some(id) => hover.area(id, bubble),

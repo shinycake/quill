@@ -55,10 +55,11 @@ pub(in crate::ui) fn media_content_width(
     media: Pixels,
     footer_min: Pixels,
     width_max: i32,
+    sizes: &quill::style::BubbleSizes,
 ) -> Pixels {
     use quill::bubble_layout::PHOTO_BUBBLE_MIN_WIDTH;
     let pill = if footer_min > px(0.) {
-        footer_min + px(crate::ui::synthetic::MEDIA_PILL_CHROME)
+        footer_min + px(sizes.beside_time_on_picture(crate::ui::synthetic::MEDIA_PILL_CHROME))
     } else {
         px(0.)
     };
@@ -410,6 +411,7 @@ mod tests {
 
     #[test]
     fn a_narrow_bubble_scales_the_picture_down_keeping_its_shape() {
+        let sizes = quill::style::BubbleSizes::built_in();
         // 1200x800 fills 430 wide in a wide history...
         assert_eq!(
             media_frame_for(MediaFrameKind::Photo, 1200, 800, 0, WIDE),
@@ -430,8 +432,8 @@ mod tests {
             px(250.)
         );
         // The bubble's floor and the time pill give way to the room too.
-        assert_eq!(media_content_width(px(150.), px(0.), 180), px(180.));
-        assert_eq!(media_content_width(px(250.), px(0.), 250), px(250.));
+        assert_eq!(media_content_width(px(150.), px(0.), 180, &sizes), px(180.));
+        assert_eq!(media_content_width(px(250.), px(0.), 250, &sizes), px(250.));
     }
 
     #[test]
@@ -468,12 +470,19 @@ mod tests {
 
     #[test]
     fn media_decides_the_bubble_width() {
+        let sizes = quill::style::BubbleSizes::built_in();
         // A wide photo is never widened by its caption or footer.
-        assert_eq!(media_content_width(px(360.), px(120.), WIDE), px(360.));
+        assert_eq!(
+            media_content_width(px(360.), px(120.), WIDE, &sizes),
+            px(360.)
+        );
         // Tiny media keeps `historyPhotoBubbleMinWidth` and room for the
         // time pill with its margins (`minWidthForMedia`).
-        assert_eq!(media_content_width(px(40.), px(0.), WIDE), px(200.));
-        assert_eq!(media_content_width(px(100.), px(200.), WIDE), px(232.));
+        assert_eq!(media_content_width(px(40.), px(0.), WIDE, &sizes), px(200.));
+        assert_eq!(
+            media_content_width(px(100.), px(200.), WIDE, &sizes),
+            px(224.)
+        );
     }
 
     #[test]

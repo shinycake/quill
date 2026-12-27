@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::chat_theme::{accent_strong, bg_bubble_incoming};
 use crate::ui::menu_states::MessageMenuState;
+use gpui_kit::component::ActiveTheme;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Bounds, Entity, Hsla, Pixels, Quad, TestAppContext, VisualTestContext, point, px};
 use quill::density::Density;
@@ -37,8 +38,16 @@ fn say(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: u64, ours: bool,
     } else {
         ""
     };
+    let content = format!(
+        r#"{{"@type":"messageText","text":{{"@type":"formattedText","text":"{text}","entities":[]}}}}{reply}"#
+    );
+    send(app, vcx, id, ours, &content);
+}
+
+/// A message with this content, given as TDLib writes it.
+fn send(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: u64, ours: bool, content: &str) {
     let json = format!(
-        r#"{{"@type":"updateNewMessage","message":{{"id":{id},"chat_id":11,"is_outgoing":{ours},"date":1790700000,"content":{{"@type":"messageText","text":{{"@type":"formattedText","text":"{text}","entities":[]}}}}{reply}}}}}"#
+        r#"{{"@type":"updateNewMessage","message":{{"id":{id},"chat_id":11,"is_outgoing":{ours},"date":1790700000,"content":{content}}}}}"#
     );
     app.update(vcx, |app, cx| {
         apply(app, &json);
@@ -450,4 +459,163 @@ fn the_wide_layout_puts_every_tail_on_the_left(cx: &mut TestAppContext) {
     assert_eq!(corners(vcx, OURS[2]), [6., 16., 16., 0.]);
     let at = tail(vcx, OURS[2]).expect("a tail");
     close(at.right(), bubble(vcx, OURS[2]).0.left().into());
+}
+
+/// Without bubbles no padding applies: the time stays on its line, where the
+/// base has it.
+#[gpui_kit::test]
+fn without_bubbles_a_file_s_paddings_leave_the_time_alone(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-message-plain");
+    let file = Named::new("message-plain");
+    let (app, mut vcx) = open(cx, 900.);
+    let vcx = &mut vcx;
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |appearance| appearance.bubbles = false);
+    });
+    for base in ["classic", "floating"] {
+        let place = |vcx: &mut VisualTestContext, id: u64| {
+            let (row, time) = (bounds(vcx, ("row", id)), part(vcx, id, "time-place"));
+            (row.size, time.origin - row.origin)
+        };
+        file.write(&format!("base: {base};"));
+        follow(&app, vcx, &file);
+        let was = [THEIRS[0], OURS[0]].map(|id| place(vcx, id));
+        file.write(&format!(
+            "base: {base}; bubble.vertical_padding: 20; bubble.side_padding: 24;"
+        ));
+        follow(&app, vcx, &file);
+        let now = [THEIRS[0], OURS[0]].map(|id| place(vcx, id));
+        assert_eq!(now, was, "{base}");
+    }
+}
+
+/// A line without a bubble ends the run on both sides. In the bases the
+/// bubble under it keeps its small upper corner.
+#[gpui_kit::test]
+fn a_line_without_a_bubble_ends_a_run_on_both_sides(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-message-service");
+    let file = Named::new("message-service");
+    let (app, mut vcx) = open(cx, 900.);
+    let vcx = &mut vcx;
+    for (nth, line) in [
+        r#"{"@type":"messageScreenshotTaken"}"#,
+        r#"{"@type":"messageChatAddedToCommunity","community_id":5}"#,
+        r#"{"@type":"messageChatRemovedFromCommunity"}"#,
+        r#"{"@type":"messageGroupCall","unique_id":"7","is_active":false,"was_missed":true,"is_video":false,"duration":0,"other_participant_ids":[]}"#,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let above = 1100 + 10 * nth as u64;
+        say(&app, vcx, above, false, "Above the line");
+        send(&app, vcx, above + 1, false, line);
+        say(&app, vcx, above + 2, false, "Under the line");
+        app.update(vcx, |app, cx| {
+            app.history
+                .scroller
+                .update(cx, |state, cx| state.scroll_to_end(cx));
+        });
+        file.write(
+            "bubble.corner: 16; bubble.small_corner: 6; bubble.small_corner.where: where_joined;
+            bubble.tail: last_in_run;",
+        );
+        follow(&app, vcx, &file);
+        assert!(tail(vcx, above).is_some(), "{line}");
+        assert_eq!(corners(vcx, above + 2), [16., 16., 16., 0.], "{line}");
+        file.write("bubble.corner: 16;");
+        follow(&app, vcx, &file);
+        assert_eq!(corners(vcx, above + 2), [5., 16., 16., 5.], "{line}");
+    }
+}
+
+/// A picture is as wide as its caption is drawn, up to the widest bubble.
+#[gpui_kit::test]
+fn a_caption_that_fits_does_not_wrap_at_any_side_padding(cx: &mut TestAppContext) {
+    use crate::ui::message_media::{MediaFrameKind, media_frame_for};
+    use quill::telegram::envelope::PhotoContent;
+    let _prefs = own_appearance_prefs("quill-style-prefs-message-caption");
+    let file = Named::new("message-caption");
+    let (app, mut vcx) = open(cx, 700.);
+    let vcx = &mut vcx;
+    let content = quill::telegram::envelope::MessageContent::Photo(PhotoContent {
+        caption: "A caption wider than its small picture".into(),
+        caption_entities: Vec::new(),
+        show_caption_above_media: false,
+        sizes: Vec::new(),
+        is_secret: false,
+        has_spoiler: false,
+        has_stickers: false,
+        minithumbnail: None,
+    });
+    let mut bases = None;
+    for side in [0, 11, 13, 18, 24] {
+        file.write(&match side {
+            0 => String::new(),
+            side => format!("bubble.side_padding: {side};"),
+        });
+        follow(&app, vcx, &file);
+        let (counted, text, beside) = app.update(vcx, |app, cx| {
+            let look = app.bubble_look(cx);
+            let width =
+                |look| crate::ui::history::bubble_width::caption_width(cx, &content, look, None);
+            let base = crate::ui::synthetic::BubbleLook {
+                sizes: quill::style::BubbleSizes::built_in(),
+                ..look
+            };
+            (width(&look), width(&base), look.sizes.beside_picture())
+        });
+        assert!(text > 100);
+        let (frame, _) = media_frame_for(MediaFrameKind::Photo, 100, 100, counted, 430);
+        assert!(f32::from(frame) - 2. * beside >= text as f32, "{side}");
+        let frame = f32::from(frame);
+        match side {
+            0 => bases = Some(frame),
+            side if side <= 12 => assert_eq!(Some(frame), bases),
+            _ => {}
+        }
+    }
+}
+
+/// In the wide layout the bases have the gradient's small corners on the
+/// right, and a file that names a corner has them where the bubble's are.
+#[gpui_kit::test]
+fn the_gradient_keeps_the_bases_corners_in_the_wide_layout(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-message-gradient");
+    let file = Named::new("message-gradient");
+    let (app, mut vcx) = open(cx, 700.);
+    let vcx = &mut vcx;
+    let radii = |vcx: &mut VisualTestContext| {
+        app.update(vcx, |app, cx| {
+            let look = crate::ui::synthetic::BubbleLook {
+                joined_above: true,
+                ..app.bubble_look(cx)
+            };
+            let of = |c: gpui_kit::Corners<Pixels>| {
+                [c.top_left, c.top_right, c.bottom_right, c.bottom_left].map(f32::from)
+            };
+            // The bubble hangs on the left.
+            (
+                of(look.corners(false, cx)),
+                of(look.gradient_corners(false, cx)),
+            )
+        })
+    };
+    let big = vcx.update(|_, cx| f32::from(cx.theme().radius_2xl()));
+    for base in ["classic", "floating"] {
+        file.write(&format!("base: {base}; message.time.text.size: 13;"));
+        follow(&app, vcx, &file);
+        let (bubble, gradient) = radii(vcx);
+        assert_eq!(bubble, [5., big, big, 5.]);
+        assert_eq!(gradient, [big, 5., 5., big], "{base}");
+        file.write(&format!("base: {base}; bubble.corner: 12;"));
+        follow(&app, vcx, &file);
+        let (bubble, gradient) = radii(vcx);
+        assert_eq!(gradient, bubble);
+    }
+}
+
+#[test]
+fn the_rules_know_the_largest_text_size() {
+    let largest = f32::from(quill::settings::FONT_SIZE_MAX);
+    assert_eq!(quill::style::LARGEST_SETTING, largest);
 }

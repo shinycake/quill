@@ -22,8 +22,7 @@ impl QuillApp {
     pub(in crate::ui) fn render_history_row_body(
         &self,
         row: &HistoryRow,
-        // The row under it continues its run (`HistoryRow::joined_below`).
-        joined_below: bool,
+        joins: crate::ui::history_row::Joins,
         corner: crate::ui::history::CornerActions,
         can_preview: bool,
         cx: &mut Context<Self>,
@@ -38,8 +37,14 @@ impl QuillApp {
         let downloading = session.map_or(&no_ids, |s| &s.media.downloads);
         // Settings → Appearance: font size + bubble/plain style.
         let look = BubbleLook {
-            joined_below,
+            joined_below: joins.below,
             ..self.bubble_look(cx)
+        };
+        // Where the lower corner is always small, the upper one keeps the rule
+        // it had there: `base`.
+        let joined_above = |base: bool| match look.sizes.small_corners {
+            SmallCorners::AlwaysBelow => base,
+            SmallCorners::WhereJoined => joins.above,
         };
         match row {
             HistoryRow::Album {
@@ -48,13 +53,8 @@ impl QuillApp {
                 chrome,
                 ..
             } => {
-                // Where the lower corner is always small, an album's upper one
-                // never was.
                 let look = BubbleLook {
-                    joined_above: match look.sizes.small_corners {
-                        SmallCorners::AlwaysBelow => false,
-                        SmallCorners::WhereJoined => row.joins_above(),
-                    },
+                    joined_above: joined_above(false),
                     ..look
                 };
                 for message in messages {
@@ -257,7 +257,7 @@ impl QuillApp {
                     // Settings → Appearance: font size + bubble/plain style;
                     // grouping from the neighbouring rows.
                     BubbleLook {
-                        joined_above: inputs.joined_above,
+                        joined_above: joined_above(inputs.joined_above),
                         ..look
                     },
                     corner,

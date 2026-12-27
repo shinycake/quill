@@ -332,7 +332,12 @@ pub(super) fn album_history_row(
     chrome.footer = message_footer_meta(&footer_meta);
     chrome.media_led = header.is_none();
     chrome.bubbleless = bubbleless;
-    chrome.media_width = Some(media_content_width(px(box_w as f32), px(0.), media_max));
+    chrome.media_width = Some(media_content_width(
+        px(box_w as f32),
+        px(0.),
+        media_max,
+        &look.sizes,
+    ));
     chrome.footer_overlay =
         !has_caption && chip_row.is_none() && reply_bar.is_none() && header.is_none();
     // Bubble-less, the time stays on the picture with reactions under it;

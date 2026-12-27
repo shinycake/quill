@@ -12,6 +12,10 @@ const BEFORE_TIME: f32 = 8.;
 
 /// Beside a caption under a picture in the built-in styles.
 const BESIDE_PICTURE: f32 = 8.;
+/// Beside the time on a picture in the built-in styles.
+const BESIDE_TIME_ON_PICTURE: f32 = 24.;
+/// The largest "Message text size".
+pub const LARGEST_SETTING: f32 = 20.;
 /// The setting "Message text size" at which a style's text has its own size.
 const PLAIN_SETTING: f32 = 14.;
 /// Text of messages is never smaller.
@@ -68,6 +72,22 @@ pub struct BubbleSizes {
     beside_picture: Option<f32>,
     /// The file changes a padding or the corner of the bubble.
     own_box: bool,
+    /// The file changes the bubble's corners or its tail.
+    own_corners: bool,
+    /// The file changes the size of the text or of the time.
+    own_time: bool,
+    /// Where the base has the time ([`Self::time_place`]).
+    base_time_place: (f32, f32),
+}
+
+/// The time in a bubble with these paddings, inside its line.
+fn time_place(side: f32, vertical: f32) -> (f32, f32) {
+    (side - BORDER, vertical - 2. * BORDER)
+}
+
+/// Half the height of a bubble with one line of text: its `round` corner.
+fn half_a_bubble(line: f32, vertical: f32) -> f32 {
+    line / 2. + vertical
 }
 
 impl Shape {
@@ -116,7 +136,23 @@ impl Shape {
             own_box: self.bubble_side_padding != base.bubble_side_padding
                 || self.bubble_vertical_padding != base.bubble_vertical_padding
                 || self.bubble_corner != base.bubble_corner,
+            own_corners: self.bubble_corner != base.bubble_corner
+                || self.bubble_small_corner != base.bubble_small_corner
+                || self.bubble_small_corners != base.bubble_small_corners
+                || self.bubble_tail != base.bubble_tail,
+            own_time: self.message_time_size != base.message_time_size
+                || self.message_text_size != base.message_text_size,
+            base_time_place: time_place(base.bubble_side_padding, base.bubble_vertical_padding),
         }
+    }
+
+    /// The largest corner `round` gives at any text size setting, with this
+    /// padding above and below the text.
+    pub(super) fn round_corner(&self, vertical: f32) -> f32 {
+        half_a_bubble(
+            self.message_line() * LARGEST_SETTING / PLAIN_SETTING,
+            vertical,
+        )
     }
 
     /// The least height of a line that holds the messages' text and the time
@@ -152,7 +188,7 @@ impl BubbleSizes {
         match corner {
             Corner::Auto => theme,
             Corner::Pixels(corner) => corner,
-            Corner::Round => (self.font * self.line).round() / 2. + self.vertical,
+            Corner::Round => half_a_bubble((self.font * self.line).round(), self.vertical),
         }
     }
 
@@ -190,26 +226,60 @@ impl BubbleSizes {
     }
 
     /// Where the time stands, from the inside of the bubble's line: the
-    /// text's right edge, a little under the text's last line.
-    pub fn time_place(&self) -> (f32, f32) {
-        (self.side - BORDER, self.vertical - 2. * BORDER)
+    /// text's right edge, a little under the text's last line. A row without
+    /// a bubble (`plain`) has no paddings of its own and keeps the base's place.
+    pub fn time_place(&self, plain: bool) -> (f32, f32) {
+        if plain {
+            self.base_time_place
+        } else {
+            time_place(self.side, self.vertical)
+        }
     }
 
     /// The same for a time on a line of its own under pictures that fill the
     /// bubble. The bases have it at the bubble's edge.
-    pub fn time_place_under_picture(&self) -> (f32, f32) {
-        if self.own_box {
-            self.time_place()
+    pub fn time_place_under_picture(&self, plain: bool) -> (f32, f32) {
+        if self.own_box && !plain {
+            self.time_place(plain)
         } else {
             (0., 0.)
         }
     }
 
-    /// The room the text leaves on its last line for a time `measured` wide.
-    /// `usual` is what such a time takes at 12: every bubble leaves at least
-    /// that, so those of one run do not differ by a digit's width.
-    pub fn time_room(&self, measured: f32, usual: f32) -> f32 {
-        (measured + BEFORE_TIME).max(usual * self.time / 12.)
+    /// The room the text leaves on its last line for its time. `usual` is what
+    /// such a time takes at 12. The bases always leave that, though a long
+    /// "edited" or a wide font needs more; with a file's own text or time size
+    /// it is what `measured` finds, and never less than the usual.
+    pub fn time_room(&self, usual: f32, measured: impl FnOnce() -> f32) -> f32 {
+        if self.own_time {
+            (measured() + BEFORE_TIME).max(usual * self.time / 12.)
+        } else {
+            usual
+        }
+    }
+
+    /// What a picture's width leaves beside the time on it, whose pill takes
+    /// `drawn`. The bases leave less than that.
+    pub fn beside_time_on_picture(&self, drawn: f32) -> f32 {
+        if self.own_time {
+            drawn
+        } else {
+            BESIDE_TIME_ON_PICTURE
+        }
+    }
+
+    /// Whether the gradient of a theme takes the bubble's own corners. The
+    /// bases always have its small corners on the right, also where the wide
+    /// layout hangs the bubble on the left.
+    pub fn gradient_follows_corners(&self) -> bool {
+        self.own_corners
+    }
+
+    /// What a caption beside its paddings needs beyond the room of 22 the
+    /// layout of pictures counts for them (`bubble_layout::CAPTION_CHROME`).
+    pub fn beyond_caption_chrome(&self) -> i32 {
+        let drawn = (2. * self.beside_picture()).ceil() as i32;
+        (drawn - crate::bubble_layout::CAPTION_CHROME).max(0)
     }
 
     /// A corner of the bubble as a picture filling it has it.
