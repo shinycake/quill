@@ -61,9 +61,9 @@ pub(super) fn mark_files_sent(edit: &ComposerEdit) {
     }
 }
 
-fn read_file(path: &Path, kind: EditMediaKind) -> Read {
+fn read_file(path: &Path, kind: EditMediaKind, hd: bool) -> Read {
     if kind != EditMediaKind::Video {
-        return read_picture(path);
+        return read_picture(path, hd);
     }
     let frame = crate::ui::send_card::read_preview(path).frame;
     Read::Video(
@@ -73,7 +73,7 @@ fn read_file(path: &Path, kind: EditMediaKind) -> Read {
     )
 }
 
-fn read_picture(path: &Path) -> Read {
+fn read_picture(path: &Path, hd: bool) -> Read {
     let converted = match check_photo(path) {
         MediaCheck::AsIs => None,
         MediaCheck::Jpeg(jpeg) => Some(jpeg),
@@ -86,8 +86,9 @@ fn read_picture(path: &Path) -> Read {
         }
     };
     let source = converted.as_ref().map_or(path, TempFile::path);
-    // Edits send at the default quality, as a send does with "High Quality" off.
-    let Ok(scaled) = quill::composer::scaled_photo_for_send(source, false) else {
+    // The stored "HD" choice holds for a replacement too (tdesktop
+    // `EditCaptionBox` starts from `sendLargePhotos`).
+    let Ok(scaled) = quill::composer::scaled_photo_for_send(source, hd) else {
         return Read::Unreadable;
     };
     match converted {
@@ -148,9 +149,10 @@ impl QuillApp {
         else {
             return;
         };
+        let hd = self.chat_prefs.send_large_photos;
         let worker = cx.background_executor().spawn({
             let path = path.clone();
-            async move { read_file(&path, kind) }
+            async move { read_file(&path, kind, hd) }
         });
         let token = RenderToken::new();
         let task = self.spawn_scoped(cx, {
@@ -286,9 +288,10 @@ impl QuillApp {
         kind: EditMediaKind,
         cx: &mut Context<Self>,
     ) {
+        let hd = self.chat_prefs.send_large_photos;
         let worker = cx
             .background_executor()
-            .spawn(async move { read_file(&path, kind) });
+            .spawn(async move { read_file(&path, kind, hd) });
         let token = RenderToken::new();
         let name = token.clone();
         let asked = account.clone();

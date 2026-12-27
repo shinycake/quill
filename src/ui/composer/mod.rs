@@ -98,7 +98,16 @@ impl QuillApp {
                 // A photo's edit is still rendering: the Send waits for it,
                 // so the unedited file never goes out.
                 if self.tray_renders_an_edit() {
-                    self.update_pending_send(|send| send.hold_send(text, once));
+                    // It goes later, with the quality the box shows now.
+                    let hd = self.tray_hd_photos();
+                    let once = crate::ui::composer_sends::SendOnce {
+                        offered_hd: once.offered_hd || self.hd_on_offer(),
+                        ..once
+                    };
+                    self.update_pending_send(|send| {
+                        send.hd_photos = Some(hd);
+                        send.hold_send(text, once)
+                    });
                     self.set_note(StatusNote::silent(tr(keys::Q_OPS_PREPARING_THE_FILES)));
                     cx.notify();
                     return;
@@ -352,6 +361,7 @@ impl QuillApp {
                     let Some(slot) = self.send_slot() else {
                         return;
                     };
+                    self.keep_send_quality(once, cx);
                     let mut origin = super::send_prep::SendOrigin::new(
                         slot,
                         chat_id,

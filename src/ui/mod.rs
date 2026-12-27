@@ -110,6 +110,7 @@ mod frame_profile;
 mod frame_state;
 mod glyph_sweep;
 mod group_call_state;
+mod hd_choice_tests;
 mod hdr_image;
 mod history_a11y;
 mod history_state;
