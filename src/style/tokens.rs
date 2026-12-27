@@ -4,7 +4,6 @@
 //! Sizes are pixels at the kit's fixed 16px rem; the interface scale zooms
 //! whole windows after them.
 
-use super::resolve::Table;
 use super::value::{Kind, choices, device_pixels, limits};
 use crate::layout_style::LayoutStyle;
 
