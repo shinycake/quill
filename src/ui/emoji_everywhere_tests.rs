@@ -28,14 +28,14 @@ fn fixture() -> (PathBuf, Arc<SpritePack>) {
     let dir = quill::scratch::process_dir("quill-emoji-everywhere")
         .join(format!("{:?}", std::thread::current().id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let config = r#"{"version":1,"cell":16,"columns":2,"rows":1,"sheets":1,"index":{"😀":[0,0],"👍🏽":[0,1]}}"#;
-    let mut sheet = image::RgbaImage::new(32, 16);
+    let config = r#"{"version":1,"cell":16,"columns":4,"rows":1,"sheets":1,"index":{"😀":[0,0],"👍🏽":[0,1],"⭐":[0,2],"👨‍👩‍👧":[0,3]}}"#;
+    let mut sheet = image::RgbaImage::new(64, 16);
     for (x, _, pixel) in sheet.enumerate_pixels_mut() {
-        *pixel = image::Rgba([255, if x < 16 { 0 } else { 255 }, 0, 255]);
+        *pixel = image::Rgba([255, (x / 16 * 60) as u8, 0, 255]);
     }
     let mut bytes = Vec::new();
     image::codecs::webp::WebPEncoder::new_lossless(&mut bytes)
-        .encode(&sheet, 32, 16, image::ExtendedColorType::Rgba8)
+        .encode(&sheet, 64, 16, image::ExtendedColorType::Rgba8)
         .unwrap();
     std::fs::write(dir.join("emoji_0.webp"), bytes).unwrap();
     (dir, Arc::new(SpritePack::parse(config.as_bytes()).unwrap()))
@@ -436,4 +436,42 @@ fn a_line_of_many_emoji_places_each(cx: &mut TestAppContext) {
     for pair in lefts.windows(2) {
         assert!((pair[1] - pair[0] - step).abs() < px(0.5), "{lefts:?}");
     }
+}
+
+fn reveal(app: &Entity<QuillApp>, cx: &mut gpui_kit::App) {
+    app.update(cx, |app, cx| {
+        app.message_ui.revealed.reveal_spoiler((11, 9001, 0, false));
+        cx.notify();
+    });
+}
+
+#[gpui_kit::test]
+fn a_covered_spoiler_paints_no_system_emoji(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx, "ready-chats");
+    let vcx = &mut vcx;
+    rename_chat(&app, vcx, "Zed");
+    spoiler(&app, vcx);
+    vcx.update(|window, _| assert_eq!(window.painted_emoji_at().len(), 0));
+    vcx.update(|_, cx| reveal(&app, cx));
+    frames(vcx);
+    vcx.update(|window, _| assert_eq!(window.painted_emoji_at().len(), 1));
+}
+
+#[gpui_kit::test]
+fn a_covered_spoiler_shows_nothing_while_the_sheet_loads(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx, "ready-chats");
+    let vcx = &mut vcx;
+    rename_chat(&app, vcx, "Zed");
+    spoiler(&app, vcx);
+    // Nothing is parked from here on, so the sheet never lands.
+    vcx.update(|window, cx| {
+        let (dir, pack) = fixture();
+        emoji_sprites::install(Some((EmojiSetId::Noto, dir, pack)), cx);
+        window.refresh();
+        window.render_frame(cx);
+        assert_eq!(window.painted_emoji_at().len(), 0);
+        reveal(&app, cx);
+        window.render_frame(cx);
+        assert_eq!(window.painted_emoji_at().len(), 1);
+    });
 }

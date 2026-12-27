@@ -1116,6 +1116,8 @@ pub(crate) struct Frame {
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) image_places: Vec<(crate::ImageId, Bounds<Pixels>)>,
     #[cfg(any(test, feature = "test-support"))]
+    pub(crate) emoji_places: Vec<Point<Pixels>>,
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) debug_bounds: FxHashMap<String, Bounds<Pixels>>,
     #[cfg(any(test, feature = "test-support"))]
     debug_bounds_records: Vec<(String, Bounds<Pixels>)>,
@@ -1181,6 +1183,8 @@ impl Frame {
             painted_images: Vec::new(),
             #[cfg(any(test, feature = "test-support"))]
             image_places: Vec::new(),
+            #[cfg(any(test, feature = "test-support"))]
+            emoji_places: Vec::new(),
 
             #[cfg(any(test, feature = "test-support"))]
             debug_bounds: FxHashMap::default(),
@@ -1201,6 +1205,8 @@ impl Frame {
         self.painted_images.clear();
         #[cfg(any(test, feature = "test-support"))]
         self.image_places.clear();
+        #[cfg(any(test, feature = "test-support"))]
+        self.emoji_places.clear();
         self.clear_all_but_scene();
     }
 
@@ -4203,6 +4209,13 @@ impl Window {
         self.rendered_frame.image_places.clone()
     }
 
+    /// Quill: the baseline origins of the colour emoji glyphs the last drawn
+    /// frame painted, for tests.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn painted_emoji_at(&self) -> Vec<Point<Pixels>> {
+        self.rendered_frame.emoji_places.clone()
+    }
+
     /// Executes the provided function with the specified rem size.
     ///
     /// This method must only be called as part of element drawing.
@@ -6310,6 +6323,8 @@ impl Window {
         font_size: Pixels,
     ) -> Result<()> {
         self.invalidator.debug_assert_paint();
+        #[cfg(any(test, feature = "test-support"))]
+        self.next_frame.emoji_places.push(origin);
 
         let scale_factor = self.scale_factor();
         let glyph_origin = origin.scale(scale_factor);

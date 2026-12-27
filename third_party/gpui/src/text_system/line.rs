@@ -792,12 +792,17 @@ fn paint_line(
                         continue;
                     }
                     if glyph.is_emoji {
-                        window.paint_emoji(
-                            glyph_origin + baseline_offset + vertical_offset,
-                            run.font_id,
-                            glyph.id,
-                            layout.font_size,
-                        )?;
+                        // QUILL: a colour glyph takes no text colour, so in
+                        // fully transparent text (a covered spoiler) it is
+                        // not painted at all.
+                        if color.a > 0. {
+                            window.paint_emoji(
+                                glyph_origin + baseline_offset + vertical_offset,
+                                run.font_id,
+                                glyph.id,
+                                layout.font_size,
+                            )?;
+                        }
                     } else {
                         window.paint_glyph(
                             glyph_origin + baseline_offset + vertical_offset,
@@ -1105,12 +1110,15 @@ fn paint_unordered_line(
             continue;
         }
         if glyph.is_emoji {
-            window.paint_emoji(
-                glyph_origin + baseline_offset + vertical_offset,
-                run.font_id,
-                glyph.id,
-                layout.font_size,
-            )?;
+            // QUILL: as in `paint_line`, nothing in fully transparent text.
+            if color.a > 0. {
+                window.paint_emoji(
+                    glyph_origin + baseline_offset + vertical_offset,
+                    run.font_id,
+                    glyph.id,
+                    layout.font_size,
+                )?;
+            }
         } else {
             window.paint_glyph(
                 glyph_origin + baseline_offset + vertical_offset,
