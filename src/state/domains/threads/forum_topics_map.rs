@@ -191,9 +191,10 @@ impl ForumTopicsMap {
             .map(|list| &list.topics)
     }
 
-    /// The first page was asked for (answered, in flight or failed).
+    /// The first page was asked for (answered, in flight or failed) and
+    /// no change has outdated it since.
     pub fn asked(&self, chat_id: i64) -> bool {
-        self.lists.get(&chat_id).is_some_and(|list| !list.is_idle())
+        !self.wants_fetch(chat_id)
     }
 
     /// The request for `chat_id`'s topics failed.

@@ -173,6 +173,7 @@ mod sweep_r2_03;
 mod sweep_r2_07;
 mod sweep_r2_13;
 mod sweep_r2_15;
+mod topic_paging;
 mod sweep_r3_01;
 mod sweep_r3_03;
 mod sweep_r4_02;
