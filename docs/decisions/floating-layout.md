@@ -457,8 +457,8 @@ docked slide was measured.
   (`check-window-scope.py`). The list's items are built on every render,
   so a window that crosses 600 px gets the other heights on its next
   frame; its scroll offset stays in pixels.
-- **The open row** (`chat_row/row_ink.rs`). `RowInk::of(open,
-  SelectedRow, ..)` holds every colour a row draws: fill, the open row's
+- **The open row** (`chat_row/row_ink.rs`). `RowInk::of(open, OpenFill,
+  ..)` (`chat_row.open.fill` of the style, `SelectedRow` before style files) holds every colour a row draws: fill, the open row's
   hover and pressed fills, title, secondary text, the sender's name, the
   typing line, the online dot's ring and the counters' ink. `Tint`
   returns the expressions the row used before (a test compares them).

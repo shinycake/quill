@@ -78,7 +78,7 @@ impl QuillApp {
                     ),
                     _ => None,
                 };
-                super::super::chat_row::title_badge_element(badge, emoji, cx)
+                super::super::chat_row::title_badge_element(badge, emoji, None, cx)
             }));
         div()
             .id("conversation-identity")

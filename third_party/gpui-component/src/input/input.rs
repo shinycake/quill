@@ -1025,7 +1025,8 @@ impl RenderOnce for Input {
                 |this| match self.focus_shown {
                     None => this.when(focused, |this| this.focus_ring_style(window, cx)),
                     Some(degree) => this.when(degree > 0., |this| {
-                        crate::styled::focus_style_at(this, cx.theme().input, degree, window, cx)
+                        let rest = self.style.border_color.unwrap_or(cx.theme().input);
+                        crate::styled::focus_style_at(this, rest, degree, window, cx)
                     }),
                 },
             )

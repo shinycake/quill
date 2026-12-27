@@ -31,6 +31,55 @@ composer.height@compact: 38;
 topic_row.height: chat_row.height;
 ```
 
+## A chat list
+
+This one has flat rows from edge to edge, the open chat in the accent color, and
+each line of text at its own place. It works the same with `base: floating;`.
+
+```text
+format: 1;
+name: "Flat list";
+base: classic;
+
+// Rows from edge to edge, with square corners
+chat_list.side_padding: 0;
+chat_row.corner: 0;
+chat_row.height: 62;
+chat_row.photo: 46;
+chat_row.side_padding: 10;
+chat_row.gap: 12;
+chat_row.open.fill: solid;
+
+// Each line of text at its own distance from the top
+chat_row.lines: fixed;
+chat_row.name.top: 10;
+chat_row.preview.top: 34;
+chat_row.extra_line: 22;
+
+chat_row.name.text.size: 13;
+chat_row.name.text.weight: 600;
+chat_row.preview.text.size: 13;
+chat_row.preview.text.weight: 400;
+chat_row.time.text.size: 13;
+
+chat_row.counter.height: 19;
+chat_row.counter.text.size: 12;
+chat_row.counter.text.weight: 700;
+chat_row.counter.side_padding: 5;
+chat_row.online.size: 10;
+chat_row.call.size: 16;
+chat_row.mention.size: 18;
+
+// Half the height or more is fully round
+search.height: 35;
+search.corner: 18;
+search.fill: filled;
+```
+
+The corner of the search field is a number here and not `round`, because `round`
+is what Floating has already, and a value the base has changes nothing: a narrow
+Floating window would keep Classic's corner (see below).
+
 ## Start Quill with it
 
 Close Quill first, also in the tray. Then:
@@ -97,7 +146,10 @@ If you report a problem, first try without the file.
   it so, while 71 or 73 count in a narrow window too.
 - Outside its limits, the nearest allowed value is used.
 - If something does not fit, what is around it grows: a row grows with its
-  picture and its text, a bar with what it holds.
+  picture and its text, a bar with what it holds. A line of text with a fixed place
+  moves down when the line over it needs the room, and the row grows with it.
+- Contacts, search results and the chats in Saved Messages have some sizes of their
+  own. Where a file changes a `chat_row.` value, they take the new one too.
 - Lengths are pixels at an interface scale of 100 %. On your screen they become
   whole pixels, halves down, and never less than one unless you wrote 0.
 - A file has at most 256 KB and 4,000 values, `format`, `name`, `author` and
@@ -125,6 +177,24 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `chat_row.gap` | A number, 4 to 20 | 12, compact 8 | 12, compact 8 | Space between the picture and the text. |
 | `chat_row.text.gap` | A number, 0 to 12 | 2, compact 0 | 2, compact 0 | Space between the title and the line under it. |
 | `chat_row.text.line_height` | A number, 16 to 32, or auto | auto, compact 18 | auto, compact 18 | Height of one line of a row's text; auto is the font's own. |
+| `chat_row.corner` | A number, 0 to 36, or auto or round | auto | auto | Corners of the rows in the chat list, in Contacts, in search results and in Saved Messages; auto is the theme's in Classic and follows the card in Floating. |
+| `chat_row.open.fill` | One of: tint, solid | tint | solid | The open chat's row: a tint of the accent, or the accent itself. On glass cards the open row is glass. |
+| `chat_row.lines` | One of: centred, fixed | centred | centred | Where a row's lines of text stand: together in its middle, or each at its own place from the top. |
+| `chat_row.name.top` | A number, 0 to 60 | 10, compact 2 | 14, compact 2 | From the top of the row to the top of the name's line, when the lines are fixed. |
+| `chat_row.preview.top` | A number, 12 to 100 | 34, compact 21 | 38, compact 21 | From the top of the row to the top of the second line, when the lines are fixed. A third line stands `chat_row.extra_line` under it. |
+| `chat_row.name.text.size` | A number, 10 to 18 | 14 | 14 | Size of the name. |
+| `chat_row.name.text.weight` | A font weight, 100 to 900 | 600 | 600 | Weight of the name; 400 is regular, 600 semibold, 700 bold. |
+| `chat_row.preview.text.size` | A number, 10 to 18 | 12 | 12 | Size of the lines under the name: message, draft, typing, topics. |
+| `chat_row.preview.text.weight` | A font weight, 100 to 900 | 400 | 400 | Weight of the lines under the name. |
+| `chat_row.time.text.size` | A number, 10 to 16 | 12 | 12 | Size of the time. |
+| `chat_row.time.text.weight` | A font weight, 100 to 900 | 400 | 400 | Weight of the time. |
+| `chat_row.counter.height` | A number, 14 to 28 | 20 | 20 | Height of the unread counter, and its least width. The dot of a chat marked as unread is 0.6 of it. |
+| `chat_row.counter.side_padding` | A number, 0 to 12 | 6 | 6 | Space left and right of the number in the counter. |
+| `chat_row.counter.text.size` | A number, 8 to 16 | 12 | 12 | Size of the number in the counter. |
+| `chat_row.counter.text.weight` | A font weight, 100 to 900 | 600 | 600 | Weight of the number in the counter. |
+| `chat_row.online.size` | A number, 5 to 20 | 9 | 9 | The green dot of someone who is online, without the ring around it. |
+| `chat_row.call.size` | A number, 10 to 20 | 14 | 14 | The mark of a running voice chat on the picture, without the ring around it. |
+| `chat_row.mention.size` | A number, 10 to 24 | 16 | 16 | The @ of an unread mention beside the counter. |
 | `archive_row.photo` | A number, 24 to 72 | 46, compact 32 | 46, compact 32 | The picture of the Archived chats row and of a community shown as one chat. |
 | `topic_row.height` | A number, 32 to 120 | 64, compact 40 | 64, compact 40 | Height of a topic's row in a forum's list of topics. |
 | `topic_row.photo` | A number, 24 to 72 | 46, compact 32 | 46, compact 32 | The topic's icon in its row. |
@@ -140,6 +210,8 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `message.gap` | A number, 0 to 24 | 4, compact 0 | 4, compact 0 | Space under each message. |
 | `message.run_gap` | A number, 0 to 40 | 8, compact 4 | 8, compact 4 | Extra space above the first message of another sender. |
 | `search.height` | A number, 24 to 56 | 40, compact 24 | 44, compact 24 | Height of the search field over the chat list. |
+| `search.corner` | A number, 0 to 36, or auto or round | auto | round | Corners of the search fields over the chat list, in a chat, in Settings, and over forwards, emoji and stickers; auto is the theme's, round makes the ends half circles. The field in Contacts keeps the theme's. |
+| `search.fill` | One of: outlined, filled | outlined | outlined | The look of the same search fields: a line around it, or a neutral fill without a line until it has the focus. High contrast keeps the line. |
 | `search_result.photo` | A number, 24 to 64 | 40, compact 32 | 40, compact 32 | The picture of a search result. |
 | `search_result.vertical_padding` | A number, 0 to 16 | 6, compact 2 | 6, compact 2 | Space above and below in a search result. |
 | `search_result.gap` | A number, 0 to 16 | 4, compact 0 | 4, compact 0 | Space between search results. |

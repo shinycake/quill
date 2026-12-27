@@ -136,3 +136,8 @@ impl QuillApp {
 #[cfg(feature = "demo-capture")]
 #[path = "style_file_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "style_file_list_tests.rs"]
+mod list_tests;

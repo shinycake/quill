@@ -83,11 +83,12 @@ impl Qualifier {
 
     /// The value in this case when a file gives only the plain one.
     /// `base` is the base's value in this case, `plain_base` outside it.
-    fn when_only_plain(self, plain: Value, base: &Value, plain_base: &Value) -> Value {
+    fn when_only_plain(self, kind: Kind, plain: Value, base: &Value, plain_base: &Value) -> Value {
         match self {
             // Compact never makes anything larger. A kind without a size
             // follows the base where the base itself changes.
-            Self::Compact => plain.smaller(base).unwrap_or_else(|| {
+            // A weight or a corner is no size either.
+            Self::Compact => kind.smaller(&plain, base).unwrap_or_else(|| {
                 if base == plain_base {
                     plain
                 } else {
@@ -354,7 +355,7 @@ impl<'a, T: Table> Resolver<'a, T> {
             .iter()
             .filter(|qualifier| qualifier.holds(at))
             .fold(value, |value, qualifier| {
-                qualifier.when_only_plain(value, &base, &plain_base)
+                qualifier.when_only_plain(token.kind, value, &base, &plain_base)
             })
     }
 }
@@ -492,7 +493,7 @@ impl Changes<'_> {
             .chain(for_these)
             .find_map(|name| (self.line)(name));
         if let Some(line) = line {
-            let used = Value::Number(room).written();
+            let used = Value::Number((room * 100.).round() / 100.).written();
             (self.changed)(line, name, NoteKind::Adjusted { used, why });
         }
     }

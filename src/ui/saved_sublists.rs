@@ -7,6 +7,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::{QuillApp, pane_placeholder};
+use super::chat_row::{RowTextStyle, row_body, row_lines};
 use super::chat_row::{chat_avatar, saved_messages_avatar};
 use super::pressable::PressableDiv;
 use super::shell::{DialogKind, QuillShell};
@@ -444,10 +445,12 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let id = topic.id;
+        let m = self.shape();
+        let sizes = m.saved_sizes();
         let pinned = topic.is_pinned;
         let avatar = match topic.kind {
-            SavedTopicKind::MyNotes => saved_messages_avatar(46.),
-            _ => chat_avatar(&title, photo.as_deref(), 46.).into_any_element(),
+            SavedTopicKind::MyNotes => saved_messages_avatar(sizes.photo),
+            _ => chat_avatar(&title, photo.as_deref(), sizes.photo).into_any_element(),
         };
         let stamp = (topic.last_message_date > 0).then(|| {
             quill::local_time::chat_list_stamp(
@@ -466,11 +469,10 @@ impl QuillApp {
         div()
             .id(("saved-sublist", id as u64))
             .w_full()
-            .px_2()
-            .h(px(64.))
+            .px(px(sizes.side_padding))
+            .h(px(sizes.height))
             .flex()
             .items_center()
-            .gap_3()
             .rounded(self.list_row_corners(cx))
             .bg(cx.theme().sidebar)
             .pressable(cx.theme())
@@ -478,45 +480,46 @@ impl QuillApp {
             .aria_label(format!("{row_title}, {preview}"))
             .tab_index(0)
             .on_click(cx.listener(move |this, _, _, cx| this.open_saved_sublist_ui(id, cx)))
-            .child(avatar)
             .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .gap_0p5()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .text_sm()
-                                    .font_semibold()
-                                    .truncate()
-                                    .child(super::bidi_line::name_line(title)),
-                            )
-                            .when(pinned, |this| {
-                                this.child(Icon::new(IconName::Pin).size(px(14.)).text_color(muted))
-                            })
-                            .when_some(stamp, |this, stamp| {
-                                this.child(div().text_xs().text_color(muted).child(stamp))
-                            }),
-                    )
-                    .child(
-                        div()
-                            .text_sm()
-                            .text_color(muted)
-                            .min_w_0()
-                            .truncate()
-                            .child(super::bidi_line::one_line_plain(
-                                super::search_ui::one_line_preview(&preview),
-                            )),
-                    ),
+                row_body(&m, &sizes, px(sizes.height))
+                    .w_full()
+                    .child(avatar)
+                    .child(row_lines(
+                        &m,
+                        &sizes,
+                        [
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .row_text(sizes.name)
+                                        .truncate()
+                                        .child(super::bidi_line::name_line(title)),
+                                )
+                                .when(pinned, |this| {
+                                    this.child(
+                                        Icon::new(IconName::Pin).size(px(14.)).text_color(muted),
+                                    )
+                                })
+                                .when_some(stamp, |this, stamp| {
+                                    this.child(
+                                        div().row_text(sizes.time).text_color(muted).child(stamp),
+                                    )
+                                }),
+                            div()
+                                .row_text(sizes.preview)
+                                .text_color(muted)
+                                .min_w_0()
+                                .truncate()
+                                .child(super::bidi_line::one_line_plain(
+                                    super::search_ui::one_line_preview(&preview),
+                                )),
+                        ],
+                    )),
             )
             .context_menu(move |menu, _, _| {
                 let pin_owner = owner.clone();

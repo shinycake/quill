@@ -823,12 +823,21 @@ fn the_page_for_authors_is_current() {
     } else {
         assert!(page == current, "docs/style-files.md is out of date");
     }
-    // Its example works as printed.
-    let (_, example) = page.split_once("```text\n").expect("an example");
-    let (example, _) = example.split_once("```").expect("its end");
-    let loaded = Style::parse(example.as_bytes()).expect("the example is used");
-    assert_eq!(loaded.notes, []);
-    assert!(loaded.style != *Style::built_in(LayoutStyle::Classic));
+    // Its examples work as printed, on either base.
+    let examples: Vec<&str> = page
+        .split("```text\n")
+        .filter_map(|block| block.split("```").next())
+        .filter(|block| block.starts_with("format: 1;"))
+        .collect();
+    assert_eq!(examples.len(), 2);
+    for example in examples {
+        for base in [LayoutStyle::Classic, LayoutStyle::Floating] {
+            let example = example.replace("base: classic;", &format!("base: {};", base.word()));
+            let loaded = Style::parse(example.as_bytes()).expect("the example is used");
+            assert_eq!(loaded.notes, [], "{base:?}");
+            assert!(loaded.style != *Style::built_in(base));
+        }
+    }
 }
 
 // On disk.

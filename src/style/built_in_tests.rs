@@ -44,6 +44,8 @@ struct Before {
     gutter: f32,
     bar_gap: f32,
     radius: f32,
+    open_row: OpenFill,
+    search_corner: Corner,
 }
 
 const CLASSIC_STANDARD: Before = Before {
@@ -84,6 +86,8 @@ const CLASSIC_STANDARD: Before = Before {
     gutter: 0.,
     bar_gap: 0.,
     radius: 0.,
+    open_row: OpenFill::Tint,
+    search_corner: Corner::Auto,
 };
 
 const CLASSIC_COMPACT: Before = Before {
@@ -124,6 +128,8 @@ const CLASSIC_COMPACT: Before = Before {
     gutter: 0.,
     bar_gap: 0.,
     radius: 0.,
+    open_row: OpenFill::Tint,
+    search_corner: Corner::Auto,
 };
 
 const FLOATING_STANDARD: Before = Before {
@@ -134,6 +140,8 @@ const FLOATING_STANDARD: Before = Before {
     gutter: 16.,
     bar_gap: 8.,
     radius: 4.,
+    open_row: OpenFill::Solid,
+    search_corner: Corner::Round,
     ..CLASSIC_STANDARD
 };
 
@@ -142,6 +150,8 @@ const FLOATING_COMPACT: Before = Before {
     gutter: 16.,
     bar_gap: 8.,
     radius: 4.,
+    open_row: OpenFill::Solid,
+    search_corner: Corner::Round,
     ..CLASSIC_COMPACT
 };
 
@@ -173,6 +183,24 @@ fn classic_and_floating_keep_every_value_they_had() {
             chat_row_gap,
             chat_row_text_gap,
             chat_row_line_height,
+            chat_row_corner,
+            chat_row_open_fill,
+            chat_row_lines,
+            chat_row_name_top: _,
+            chat_row_preview_top: _,
+            chat_row_name_size,
+            chat_row_name_weight,
+            chat_row_preview_size,
+            chat_row_preview_weight,
+            chat_row_time_size,
+            chat_row_time_weight,
+            chat_row_counter_height,
+            chat_row_counter_side_padding,
+            chat_row_counter_size,
+            chat_row_counter_weight,
+            chat_row_online_size,
+            chat_row_call_size,
+            chat_row_mention_size,
             archive_row_photo,
             topic_row_height,
             topic_row_photo,
@@ -188,6 +216,8 @@ fn classic_and_floating_keep_every_value_they_had() {
             message_gap,
             message_run_gap,
             search_height,
+            search_corner,
+            search_fill,
             search_result_photo,
             search_result_vertical_padding,
             search_result_gap,
@@ -213,6 +243,26 @@ fn classic_and_floating_keep_every_value_they_had() {
         assert_eq!(chat_row_gap, was.row_gap);
         assert_eq!(chat_row_text_gap, was.row_lines_gap);
         assert_eq!(chat_row_line_height, was.line_height);
+        // What the row's renderer had written into it, the same everywhere.
+        assert_eq!(chat_row_corner, Corner::Auto);
+        assert_eq!(chat_row_open_fill, was.open_row);
+        assert_eq!(chat_row_lines, RowLines::Centred);
+        assert_eq!((chat_row_name_size, chat_row_name_weight), (14., 600.));
+        assert_eq!(
+            (chat_row_preview_size, chat_row_preview_weight),
+            (12., 400.)
+        );
+        assert_eq!((chat_row_time_size, chat_row_time_weight), (12., 400.));
+        assert_eq!(chat_row_counter_height, 20.);
+        assert_eq!(chat_row_counter_side_padding, 6.);
+        assert_eq!(
+            (chat_row_counter_size, chat_row_counter_weight),
+            (12., 600.)
+        );
+        assert_eq!((chat_row_online_size, chat_row_call_size), (9., 14.));
+        assert_eq!(chat_row_mention_size, 16.);
+        assert_eq!(search_corner, was.search_corner);
+        assert_eq!(search_fill, FieldFill::Outlined);
         assert_eq!(archive_row_photo, was.own_scale_avatar);
         assert_eq!(topic_row_height, was.own_scale_row);
         assert_eq!(topic_row_photo, was.own_scale_avatar);
@@ -248,6 +298,29 @@ fn classic_and_floating_keep_every_value_they_had() {
             (was.composer_inset_y, was.composer_inset_y)
         );
         assert_eq!(shape.composer_field_min_height(), was.composer_field_min_h);
+    }
+}
+
+/// The rows whose sizes were written into their own renderers.
+#[test]
+fn contacts_saved_chats_and_results_keep_their_sizes() {
+    for at in Situation::ALL {
+        let m = Shape::built_in(at);
+        let row = m.contact_sizes();
+        assert_eq!((row.height, row.photo, row.online), (56., 42., 12.));
+        assert_eq!((row.side_padding, row.gap), (8., 12.));
+        assert_eq!((row.name.size, row.name.weight), (16., 500.));
+        assert_eq!((row.preview.size, row.preview.weight), (14., 400.));
+        let row = m.saved_sizes();
+        assert_eq!((row.height, row.photo), (64., 46.));
+        assert_eq!((row.side_padding, row.gap), (8., 12.));
+        assert_eq!((row.name.size, row.name.weight), (14., 600.));
+        assert_eq!((row.preview.size, row.time.size), (14., 12.));
+        let row = m.result_sizes();
+        assert_eq!((row.name.size, row.name.weight), (14., 500.));
+        assert_eq!((row.preview.size, row.time.size), (12., 12.));
+        assert_eq!((m.unread_dot(), m.call_mark()), (12., 18.));
+        assert_eq!(m.chat_sizes().online, 13.);
     }
 }
 

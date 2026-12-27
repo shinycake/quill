@@ -7,12 +7,13 @@
 
 use super::*;
 use crate::ui::chat_list_keys::ListRow;
-use crate::ui::chat_row::row_text_lines;
+use crate::ui::chat_row::{RowTextStyle, row_body, row_lines};
 use crate::ui::pressable::PressableDiv;
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use quill::lang::trn_with;
 use quill::local_path::sandboxed_display_path;
+use quill::style::{RowText, Shape};
 
 /// Strip to the left of the userpic the cards peek into (`kPeek`).
 const PEEK: f32 = 0.3;
@@ -267,7 +268,7 @@ impl QuillApp {
 /// `ComposeFolderListEntryText`: the joined chats' names, unread ones in
 /// semibold and the full text color, then "and N more chats" for the
 /// chats outside the list.
-fn names_line(summary: &CommunityRowSummary, cx: &App) -> AnyElement {
+fn names_line(summary: &CommunityRowSummary, text_style: RowText, cx: &App) -> AnyElement {
     let muted = cx.theme().muted_foreground;
     let strong = cx.theme().foreground;
     let list = summary.joined_names();
@@ -303,20 +304,20 @@ fn names_line(summary: &CommunityRowSummary, cx: &App) -> AnyElement {
         .min_w_0()
         .flex_1()
         .truncate()
-        .text_xs()
+        .row_text(text_style)
         .text_color(muted)
         .child(crate::ui::bidi_line::one_line(text, highlights, Vec::new()))
         .into_any_element()
 }
 
 /// The unread-chats counter, grey when every unread chat is muted.
-fn unread_badge(text: String, muted: bool, cx: &App) -> AnyElement {
+fn unread_badge(text: String, muted: bool, m: &Shape, cx: &App) -> AnyElement {
     div()
         .id("community-unread")
         .flex_none()
-        .h(px(20.))
-        .min_w(px(20.))
-        .px(px(6.))
+        .h(px(m.chat_row_counter_height))
+        .min_w(px(m.chat_row_counter_height))
+        .px(px(m.chat_row_counter_side_padding))
         .rounded_full()
         .flex()
         .items_center()
@@ -329,24 +330,23 @@ fn unread_badge(text: String, muted: bool, cx: &App) -> AnyElement {
             }
         })
         .text_color(crate::ui::chat_theme::text_on_fill())
-        .text_xs()
-        .font_semibold()
+        .row_text(m.counter_text())
         .child(text)
         .into_any_element()
 }
 
-fn mention_badge() -> AnyElement {
+/// The @ of an unread mention, as large as the counter beside it.
+fn mention_badge(m: &Shape) -> AnyElement {
     div()
         .flex_none()
-        .size(px(20.))
+        .size(px(m.chat_row_counter_height))
         .rounded_full()
         .flex()
         .items_center()
         .justify_center()
         .bg(crate::ui::chat_theme::accent())
         .text_color(crate::ui::chat_theme::text_on_fill())
-        .text_xs()
-        .font_semibold()
+        .row_text(m.counter_text())
         .child("@")
         .into_any_element()
 }
@@ -371,6 +371,7 @@ impl QuillApp {
             return div().into_any_element();
         };
         let m = self.shape();
+        let sizes = m.chat_sizes();
         let avatar_size = m.archive_row_photo;
         let badge = summary.badge();
         let mentioned = summary.mentioned;
@@ -409,10 +410,7 @@ impl QuillApp {
                 }),
             )
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(m.chat_row_gap))
+                row_body(&m, &sizes, height)
                     .child(
                         div()
                             .ml(px(-avatar_size * PEEK))
@@ -423,47 +421,45 @@ impl QuillApp {
                                 cx,
                             )),
                     )
-                    .child(
-                        row_text_lines(&m)
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .text_sm()
-                                            .font_semibold()
-                                            .min_w_0()
-                                            .truncate()
-                                            .child(summary.name.clone()),
-                                    )
-                                    .when_some(
-                                        quill::local_time::list_stamp(summary.date),
-                                        |line, stamp| {
-                                            line.child(
-                                                div()
-                                                    .flex_none()
-                                                    .text_xs()
-                                                    .text_color(cx.theme().muted_foreground)
-                                                    .child(stamp),
-                                            )
-                                        },
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_1()
-                                    .child(names_line(&summary, cx))
-                                    .when(mentioned, |line| line.child(mention_badge()))
-                                    .when_some(badge, |line, text| {
-                                        line.child(unread_badge(text, summary.badge_muted, cx))
-                                    }),
-                            ),
-                    ),
+                    .child(row_lines(
+                        &m,
+                        &sizes,
+                        [
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .row_text(sizes.name)
+                                        .min_w_0()
+                                        .truncate()
+                                        .child(summary.name.clone()),
+                                )
+                                .when_some(
+                                    quill::local_time::list_stamp(summary.date),
+                                    |line, stamp| {
+                                        line.child(
+                                            div()
+                                                .flex_none()
+                                                .row_text(sizes.time)
+                                                .text_color(cx.theme().muted_foreground)
+                                                .child(stamp),
+                                        )
+                                    },
+                                ),
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .child(names_line(&summary, sizes.preview, cx))
+                                .when(mentioned, |line| line.child(mention_badge(&m)))
+                                .when_some(badge, |line, text| {
+                                    line.child(unread_badge(text, summary.badge_muted, &m, cx))
+                                }),
+                        ],
+                    )),
             )
             .map(|row| {
                 self.chat_list_nav_row(row, ListRow::Community(community_id), false, pos_in_set, cx)

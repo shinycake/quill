@@ -244,7 +244,10 @@ impl QuillApp {
                 let row = self.chat_swipe_wrap(row, id, swipe_label, height, cx);
                 let row = self.drop_row_wrap(row, id, cx);
                 match pin_drag {
-                    Some((dy, lift)) => super::pin_lift::pin_drag_row(row, dy, lift, height, cx),
+                    Some((dy, lift)) => {
+                        let corners = self.row_overlay_corners(cx);
+                        super::pin_lift::pin_drag_row(row, dy, lift, height, corners, cx)
+                    }
                     None => row,
                 }
             }

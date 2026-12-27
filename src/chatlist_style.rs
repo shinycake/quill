@@ -44,8 +44,6 @@ pub struct ChatListRowStyle {
     pub rich_preview: bool,
     /// The sizes the row draws with.
     pub shape: Arc<Shape>,
-    /// How the open chat's row is drawn.
-    pub selected: crate::layout_style::SelectedRow,
 }
 
 impl ChatListRowStyle {
@@ -59,7 +57,6 @@ impl ChatListRowStyle {
             preview_lines: clamp_preview_lines(preview_lines),
             media_icons,
             rich_preview,
-            selected: shape.at.look.selected_row(),
             shape,
         }
     }

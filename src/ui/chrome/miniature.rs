@@ -8,8 +8,8 @@ use super::frames;
 use gpui_kit::component::theme::Theme;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use quill::layout_style::{Chrome, Edge, Elevation, Look, SelectedRow};
-use quill::style::Shape;
+use quill::layout_style::{Chrome, Edge, Elevation, Look};
+use quill::style::{OpenFill, Shape};
 use std::sync::Arc;
 
 /// The real window the preview stands for, in interface pixels.
@@ -34,13 +34,13 @@ pub(in crate::ui) fn miniature(shape: &Arc<Shape>, size: Size<Pixels>, theme: &T
     let pane = theme.background;
 
     let row = |selected: bool| {
-        let fill = match (selected, shape.at.look.selected_row()) {
+        let fill = match (selected, shape.chat_row_open_fill) {
             (false, _) => None,
-            (true, SelectedRow::Tint) => Some(theme.primary.opacity(0.16)),
-            (true, SelectedRow::Solid) => Some(theme.primary),
+            (true, OpenFill::Tint) => Some(theme.primary.opacity(0.16)),
+            (true, OpenFill::Solid) => Some(theme.primary),
         };
-        let ink = match (selected, shape.at.look.selected_row()) {
-            (true, SelectedRow::Solid) => theme.primary_foreground,
+        let ink = match (selected, shape.chat_row_open_fill) {
+            (true, OpenFill::Solid) => theme.primary_foreground,
             _ => theme.muted_foreground,
         };
         div()

@@ -250,6 +250,7 @@ impl QuillApp {
                             .text_color(cx.theme().muted_foreground),
                     ),
                 &self.shape(),
+                cx.theme(),
             )
             .into_any_element(),
         )

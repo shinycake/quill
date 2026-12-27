@@ -9,7 +9,8 @@
 use super::*;
 use crate::ui::chat_row::row_badges::row_badges;
 use crate::ui::chat_row::{
-    draft_prefix, row_glyph, row_text_lines, selected_secondary_fg, tinted_open_row_hover_fill,
+    RowTextStyle, draft_prefix, row_body, row_glyph, row_lines, selected_secondary_fg,
+    tinted_open_row_hover_fill,
 };
 use crate::ui::chatlist_style::chat_list_preview_line_layered;
 use crate::ui::pressable::PressableDiv;
@@ -32,6 +33,7 @@ impl QuillApp {
         let badge = session.map_or(TopicBadge::None, |s| s.topic_badge(chat_id, topic));
         let has_mentions = topic.unread_mention_count > 0;
         let has_reactions = topic.unread_reaction_count > 0;
+        let sizes = m.chat_sizes();
         let muted_fg = if selected {
             selected_secondary_fg(cx.theme().foreground)
         } else {
@@ -70,6 +72,7 @@ impl QuillApp {
             has_reactions,
             has_mentions,
             1.,
+            &m,
             cx,
         );
         let label = if draft_reply.is_some() {
@@ -115,121 +118,121 @@ impl QuillApp {
             .context_menu(menu)
             .occlude(true)
             .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(m.chat_row_gap))
+                row_body(&m, &sizes, px(m.topic_row_height))
                     .child(super::super::subsection_tabs::topic_icon_or_emoji(
                         topic,
                         m.topic_row_photo,
                         icon,
                         cx,
                     ))
-                    .child(
-                        row_text_lines(&m)
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .gap_1()
-                                            .min_w_0()
-                                            .flex_1()
-                                            .when(topic.is_closed, |this| {
-                                                this.child(row_glyph(IconName::Lock, muted_fg))
-                                            })
-                                            .child(
-                                                div()
-                                                    .id(("forum-topic-name", topic_id as u64))
-                                                    .test_support()
-                                                    .text_sm()
-                                                    .font_semibold()
-                                                    .min_w_0()
-                                                    .truncate()
-                                                    .child(
-                                                        crate::ui::emoji_sprites::one_line(
-                                                            &name,
-                                                            px(14.),
-                                                        )
-                                                        .unwrap_or_else(|| {
-                                                            crate::ui::bidi_line::one_line_plain(
-                                                                name,
-                                                            )
-                                                            .into_any_element()
-                                                        }),
-                                                    ),
-                                            )
-                                            .when(muted, |this| {
-                                                this.child(row_glyph(IconName::BellOff, muted_fg))
-                                            }),
-                                    )
-                                    .when_some(stamp, |this, stamp| {
-                                        this.child(
+                    .child(row_lines(
+                        &m,
+                        &sizes,
+                        [
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap_1()
+                                        .min_w_0()
+                                        .flex_1()
+                                        .when(topic.is_closed, |this| {
+                                            this.child(row_glyph(IconName::Lock, muted_fg))
+                                        })
+                                        .child(
                                             div()
-                                                .id(("forum-topic-stamp", topic_id as u64))
+                                                .id(("forum-topic-name", topic_id as u64))
                                                 .test_support()
-                                                .flex_none()
-                                                .text_xs()
-                                                .text_color(muted_fg)
-                                                .child(stamp),
-                                        )
-                                    }),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(
-                                        div()
-                                            .id(("forum-topic-preview", topic_id as u64))
-                                            .test_support()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .flex()
-                                            .items_center()
-                                            .when_some(draft_reply, |this, reply| {
-                                                this.child(draft_prefix(reply, preview.is_empty()))
-                                            })
-                                            .when_some(
-                                                sender.clone().filter(|_| !combine_prefix),
-                                                |this, sender| {
-                                                    this.child(
-                                                        div()
-                                                            .flex_none()
-                                                            .text_xs()
-                                                            .text_color(if selected {
-                                                                muted_fg
-                                                            } else {
-                                                                accent().into()
-                                                            })
-                                                            .child(format!("{sender}: ")),
+                                                .row_text(sizes.name)
+                                                .min_w_0()
+                                                .truncate()
+                                                .child(
+                                                    crate::ui::emoji_sprites::one_line(
+                                                        &name,
+                                                        px(sizes.name.size),
                                                     )
-                                                },
-                                            )
-                                            .child(
-                                                div().min_w_0().flex_1().child(
-                                                    chat_list_preview_line_layered(
-                                                        style.and_then(|s| s.icon),
-                                                        &preview,
-                                                        style.map_or(&[], |s| &s.entities),
-                                                        &emoji.still,
-                                                        &emoji.layered,
-                                                        sender
-                                                            .filter(|_| combine_prefix)
-                                                            .map(|sender| format!("{sender}: ")),
-                                                        muted_fg,
-                                                    ),
+                                                    .unwrap_or_else(|| {
+                                                        crate::ui::bidi_line::one_line_plain(name)
+                                                            .into_any_element()
+                                                    }),
+                                                ),
+                                        )
+                                        .when(muted, |this| {
+                                            this.child(row_glyph(IconName::BellOff, muted_fg))
+                                        }),
+                                )
+                                .when_some(stamp, |this, stamp| {
+                                    this.child(
+                                        div()
+                                            .id(("forum-topic-stamp", topic_id as u64))
+                                            .test_support()
+                                            .flex_none()
+                                            .row_text(sizes.time)
+                                            .text_color(muted_fg)
+                                            .child(stamp),
+                                    )
+                                }),
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    div()
+                                        .id(("forum-topic-preview", topic_id as u64))
+                                        .test_support()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .flex()
+                                        .items_center()
+                                        .when_some(draft_reply, |this, reply| {
+                                            this.child(draft_prefix(
+                                                reply,
+                                                preview.is_empty(),
+                                                sizes.preview,
+                                                None,
+                                            ))
+                                        })
+                                        .when_some(
+                                            sender.clone().filter(|_| !combine_prefix),
+                                            |this, sender| {
+                                                this.child(
+                                                    div()
+                                                        .flex_none()
+                                                        .row_text(sizes.preview)
+                                                        .text_color(if selected {
+                                                            muted_fg
+                                                        } else {
+                                                            accent().into()
+                                                        })
+                                                        .child(format!("{sender}: ")),
+                                                )
+                                            },
+                                        )
+                                        .child(
+                                            div().min_w_0().flex_1().row_text(sizes.preview).child(
+                                                chat_list_preview_line_layered(
+                                                    style.and_then(|s| s.icon),
+                                                    &preview,
+                                                    style.map_or(&[], |s| &s.entities),
+                                                    &emoji.still,
+                                                    &emoji.layered,
+                                                    sender
+                                                        .filter(|_| combine_prefix)
+                                                        .map(|sender| format!("{sender}: ")),
+                                                    sizes.preview.size,
+                                                    accent().into(),
+                                                    muted_fg,
                                                 ),
                                             ),
-                                    )
-                                    .child(badges),
-                            ),
-                    ),
+                                        ),
+                                )
+                                .child(badges),
+                        ],
+                    )),
             )
             .into_any_element()
     }

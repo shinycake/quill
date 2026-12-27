@@ -25,12 +25,25 @@ pub struct TextStyle {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FontName(pub Arc<str>);
 
+/// How round something is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Corner {
+    /// The layout's own: the theme's corner, or the one that fits the card
+    /// around it.
+    Auto,
+    /// Half a circle at each end, whatever the height.
+    Round,
+    Pixels(f32),
+}
+
 /// A value of any kind, as it travels between a file and a field.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     Number(f32),
-    /// `auto`: the font's own line height.
+    /// `auto`: the font's own line height, the layout's own corner.
     Auto,
+    /// `round`: a corner of half the height.
+    Round,
     Paddings(Paddings),
     Text(TextStyle),
     Font(FontName),
@@ -58,6 +71,8 @@ impl Limits {
 const WEIGHTS: Limits = limits(100., 900.);
 /// `auto` in a file.
 const AUTO: &str = "auto";
+/// `round` in a file.
+const ROUND: &str = "round";
 /// The longest font name taken.
 const FONT_NAME: usize = 64;
 
@@ -67,6 +82,8 @@ pub enum Kind {
     Length(Limits),
     /// Pixels, or `auto` for the font's own.
     LineHeight(Limits),
+    /// Pixels, `auto` for the layout's own, or `round`.
+    Corner(Limits),
     /// A plain factor.
     Ratio(Limits),
     /// Milliseconds.
@@ -106,11 +123,16 @@ impl Kind {
     pub fn take(self, raw: &Raw, base: &Value) -> Taken {
         let value = match (self, raw) {
             (
-                Self::Length(_) | Self::LineHeight(_) | Self::Ratio(_) | Self::Time(_),
+                Self::Length(_)
+                | Self::LineHeight(_)
+                | Self::Corner(_)
+                | Self::Ratio(_)
+                | Self::Time(_),
                 Raw::Number(number),
             )
             | (Self::Weight, Raw::Number(number)) => Value::Number(*number),
-            (Self::LineHeight(_), Raw::Word(word)) if word == AUTO => Value::Auto,
+            (Self::LineHeight(_) | Self::Corner(_), Raw::Word(word)) if word == AUTO => Value::Auto,
+            (Self::Corner(_), Raw::Word(word)) if word == ROUND => Value::Round,
             (Self::Paddings(_), Raw::Number(all)) => Value::Paddings(Paddings {
                 top: *all,
                 right: *all,
@@ -162,12 +184,14 @@ impl Kind {
             (
                 Self::Length(limits)
                 | Self::LineHeight(limits)
+                | Self::Corner(limits)
                 | Self::Ratio(limits)
                 | Self::Time(limits),
                 Value::Number(number),
             ) => Value::Number(limits.hold(*number)),
             (Self::Weight, Value::Number(number)) => Value::Number(WEIGHTS.hold(*number)),
-            (Self::LineHeight(_), Value::Auto) => Value::Auto,
+            (Self::LineHeight(_) | Self::Corner(_), Value::Auto) => Value::Auto,
+            (Self::Corner(_), Value::Round) => Value::Round,
             (Self::Paddings(limits), Value::Paddings(sides)) => Value::Paddings(Paddings {
                 top: limits.hold(sides.top),
                 right: limits.hold(sides.right),
@@ -193,6 +217,7 @@ impl Kind {
         match self {
             Self::Length(limits) => format!("a number, {}", range(limits)),
             Self::LineHeight(limits) => format!("a number, {}, or {AUTO}", range(limits)),
+            Self::Corner(limits) => format!("a number, {}, or {AUTO} or {ROUND}", range(limits)),
             Self::Ratio(limits) => format!("a factor, {}", range(limits)),
             Self::Time(limits) => format!("milliseconds, {}", range(limits)),
             Self::Weight => format!("a font weight, {}", range(WEIGHTS)),
@@ -218,9 +243,19 @@ impl Kind {
         match self {
             Self::Length(limits)
             | Self::LineHeight(limits)
+            | Self::Corner(limits)
             | Self::Ratio(limits)
             | Self::Time(limits) => Some(Value::Number(end(limits))),
             _ => None,
+        }
+    }
+
+    /// The smaller of two values, part by part; `None` for kinds that say
+    /// nothing about size.
+    pub fn smaller(self, value: &Value, other: &Value) -> Option<Value> {
+        match self {
+            Self::Weight | Self::Corner(_) => None,
+            _ => value.smaller(other),
         }
     }
 
@@ -229,7 +264,7 @@ impl Kind {
     pub fn whole_pixels(self, value: Value, scale: f32) -> Value {
         let whole = |length: f32| whole_pixels(length, scale);
         match (self, value) {
-            (Self::Length(_) | Self::LineHeight(_), Value::Number(length)) => {
+            (Self::Length(_) | Self::LineHeight(_) | Self::Corner(_), Value::Number(length)) => {
                 Value::Number(whole(length))
             }
             (_, Value::Paddings(sides)) => Value::Paddings(Paddings {
@@ -279,6 +314,7 @@ impl Value {
         match self {
             Self::Number(number) => number.to_string(),
             Self::Auto => AUTO.to_string(),
+            Self::Round => ROUND.to_string(),
             Self::Paddings(sides) => format!(
                 "{} {} {} {}",
                 sides.top, sides.right, sides.bottom, sides.left
@@ -297,7 +333,7 @@ impl Value {
     /// The smaller of two values of one kind, part by part. `None` for
     /// kinds that have no size. `auto` counts as larger than any number: a
     /// line height is written where the font's own takes too much room.
-    pub fn smaller(&self, other: &Self) -> Option<Self> {
+    fn smaller(&self, other: &Self) -> Option<Self> {
         let line = |a: Option<f32>, b: Option<f32>| match (a, b) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
@@ -356,6 +392,25 @@ impl Field for Option<f32> {
     }
 }
 
+impl Field for Corner {
+    fn value(&self) -> Value {
+        match self {
+            Self::Auto => Value::Auto,
+            Self::Round => Value::Round,
+            Self::Pixels(length) => Value::Number(*length),
+        }
+    }
+
+    fn from_value(value: Value) -> Option<Self> {
+        match value {
+            Value::Auto => Some(Self::Auto),
+            Value::Round => Some(Self::Round),
+            Value::Number(length) => Some(Self::Pixels(length)),
+            _ => None,
+        }
+    }
+}
+
 macro_rules! plain_fields {
     ($($ty:ident => $variant:ident;)+) => {$(
         impl Field for $ty {
@@ -382,10 +437,10 @@ plain_fields! {
 /// Declare a named choice: an enum whose names in a file stand beside its
 /// variants.
 macro_rules! choices {
-    ($(#[$meta:meta])* pub enum $name:ident { $($variant:ident = $word:literal,)+ }) => {
+    ($(#[$meta:meta])* pub enum $name:ident { $($(#[$about:meta])* $variant:ident = $word:literal,)+ }) => {
         $(#[$meta])*
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-        pub enum $name { $($variant,)+ }
+        pub enum $name { $($(#[$about])* $variant,)+ }
 
         impl $name {
             pub const NAMES: &'static [&'static str] = &[$($word,)+];

@@ -105,9 +105,10 @@ thread: once early, so the first frame usually has it, and again whenever a main
 or chat window comes to the front (`wake::STYLE_FILE`). Nothing waits for it.
 The reader is the task in `StyleFileWatch::Watching`; unchanged bytes are not
 read twice into a style. A new style takes the same step as `set_appearance`,
-which lays the lists out again where they are, but it saves nothing: a style file is
-no setting, and a damaged settings file must not be replaced with defaults. A refused file changes nothing: the last good
-style stays, or the layout chosen in Settings when there was none.
+which lays the lists out again where they are, but it saves nothing: a style
+file is no setting, and a damaged settings file must not be replaced with
+defaults. A refused file changes nothing: the last good style stays, or the
+layout chosen in Settings when there was none.
 
 **Strangers' files.** At most 256 KB, 4,000 entries with the head, 64 characters for a name, 8
 reference steps. No expressions, imports, addresses or paths. Only a regular file
@@ -118,11 +119,61 @@ data folder. A Windows release build has no console of its own, but attaches to
 the one it is started from. The always-on `platform.log` was no place for them:
 it keeps one line per source line and minute, so a second save would be silent.
 
+## The chat list (step 3)
+
+**Names.** `part.element.property`, with one word for each property wherever it
+comes back: `corner`, `fill`, and `text.` before `size`, `weight` and
+`line_height`. `open` is a state of the row (`chat_row.open.fill`). Messages, menus
+and the message field take the same words.
+
+**Size and weight are two values, not one text style.** A row already had
+`chat_row.text.line_height` for all of its lines. With a line height in each text
+style there would be two answers.
+
+**`corner` is a kind of its own:** pixels, `auto` or `round`. Classic's rows take the
+theme's corner and Floating's one that fits the card, so no number can stand for
+"as before". `card.corner` stays a factor of the theme's.
+
+**One source of truth.** `SelectedRow` and `Look::selected_row` are gone; the open
+row's fill is `chat_row.open.fill`, also for the keyboard selection, the video
+userpics and the layout picker. The search field's pill is `search.corner`, for all
+the fields one function decided it for: the chat list's, the in-chat search's,
+Settings', and those over forwards, emoji and stickers.
+
+**Fixed lines.** The place is the top of the line's box, not of its letters. Each line
+is placed absolutely in a box one line high, and what is taller (a counter, a label)
+is centred on it, so nothing beside the text can move it. A third line stands
+`chat_row.extra_line` lower. When a line needs more room, `rules.rs` moves the next
+one down and then grows the row, with a note.
+
+**What needs room.** The old constants for a title of 14, a line of 12 and a counter of
+20 are now worked out from the values (`src/style/rows.rs`). The same numbers come
+out for the built-in styles. A written line height is at least 8/7 of the text in
+it, which is what 16 for 14 was already allowed to be.
+
+**Compact** keeps a file's weights, corners and choices. They have no "smaller".
+
+**Rows of other sizes.** Contacts and the chats inside Saved Messages are drawn in
+sizes of their own, and results have lighter names. They keep those until a file
+changes the chat rows' value from its base's, and then take it
+(`Shape::contact_sizes`, `saved_sizes`, `result_sizes`). Values of their own would
+have been about twenty more names for what should look alike.
+
+**Marks on the solid row.** Checks, the clock, the failed mark, the verified, Premium
+and scam marks, the lock, the draft's lead, the heart and the folder tags had their
+own colours on the accent; a blue check on blue could not be seen. They take the row's one text colour
+there (`BadgeInk::on_fill`). This also changes built-in Floating, where the same row
+was drawn; a style file on Floating cannot be told from it. On glass the open row is
+glass, whatever `chat_row.open.fill` says, and marks keep their colours.
+
+**A filled search field** has the foreground at 6 % and no line until it has the
+focus. High contrast keeps the line: a fill that faint is no edge there.
+
 ## Left out
 
 - A setting, import and a picker (step 6). Until then names may change.
-- Values for messages, menus, dialogs and text sizes, and named choices for
-  shapes (steps 3 to 8).
+- Values for messages, menus and dialogs, and named choices for their
+  shapes (steps 4 to 8).
 - Icons and fonts inside style files. A font will be named, not shipped; the note
   "font not installed" is ready for it.
 - A file watcher on Windows and macOS.

@@ -3,16 +3,24 @@
 use super::*;
 use crate::ui::status_emoji::{StatusGlyph, status_element};
 use quill::lang::{keys, tr};
+use quill::style::{RowText, Shape};
 
 /// The active-video-chat badge on a group or channel avatar, bottom-right
-/// and ringed in the sidebar color like the online dot (tdesktop paints a
+/// and ringed in the row's fill like the online dot (tdesktop paints a
 /// speaking indicator there, `dialogs_row.cpp` `paintCornerBadge`).
-pub(in crate::ui) fn with_call_badge(avatar: AnyElement, active: bool, cx: &App) -> AnyElement {
+pub(in crate::ui) fn with_call_badge(
+    avatar: AnyElement,
+    active: bool,
+    m: &Shape,
+    // The ring between mark and photo: the row's fill.
+    ring: Hsla,
+    cx: &App,
+) -> AnyElement {
     if !active {
         return avatar;
     }
-    const BADGE: f32 = 18.;
-    const RING: f32 = 2.;
+    let badge = m.call_mark();
+    let inner = m.chat_row_call_size;
     div()
         .relative()
         .flex_none()
@@ -22,15 +30,15 @@ pub(in crate::ui) fn with_call_badge(avatar: AnyElement, active: bool, cx: &App)
                 .absolute()
                 .right(px(-1.))
                 .bottom(px(-1.))
-                .size(px(BADGE))
+                .size(px(badge))
                 .flex()
                 .items_center()
                 .justify_center()
                 .rounded_full()
-                .bg(cx.theme().sidebar)
+                .bg(ring)
                 .child(
                     div()
-                        .size(px(BADGE - 2. * RING))
+                        .size(px(inner))
                         .flex()
                         .items_center()
                         .justify_center()
@@ -38,7 +46,7 @@ pub(in crate::ui) fn with_call_badge(avatar: AnyElement, active: bool, cx: &App)
                         .bg(cx.theme().success)
                         .child(
                             Icon::new(IconName::Mic)
-                                .size(px(BADGE - 2. * RING - 3.))
+                                .size(px(inner - 3.))
                                 .text_color(gpui_kit::white()),
                         ),
                 ),
@@ -60,11 +68,18 @@ pub(super) fn row_stamp(chat: &ChatSummary) -> Option<(RowStatusIcon, String)> {
 
 /// The mark beside the date: a clock while sending, a red "!" when the
 /// send failed, one check when delivered, two when read.
-pub(super) fn row_status_mark(status: RowStatusIcon, cx: &App) -> AnyElement {
+pub(super) fn row_status_mark(status: RowStatusIcon, ink: BadgeInk, cx: &App) -> AnyElement {
+    let on_fill = ink.on_fill();
+    let check = on_fill.unwrap_or(accent().into());
+    let (alarm, bang) = match ink {
+        BadgeInk::Own => (cx.theme().danger, text_on_fill().into()),
+        BadgeInk::OnFill { fill, text } => (text, fill),
+    };
     match status {
         RowStatusIcon::None => div().into_any_element(),
         RowStatusIcon::Sending => {
-            row_glyph(IconName::Clock, cx.theme().muted_foreground).into_any_element()
+            let tone = on_fill.unwrap_or(cx.theme().muted_foreground);
+            row_glyph(IconName::Clock, tone).into_any_element()
         }
         RowStatusIcon::Failed => div()
             .id("row-send-failed")
@@ -74,29 +89,34 @@ pub(super) fn row_status_mark(status: RowStatusIcon, cx: &App) -> AnyElement {
             .flex()
             .items_center()
             .justify_center()
-            .bg(cx.theme().danger)
-            .text_color(text_on_fill())
+            .bg(alarm)
+            .text_color(bang)
             .text_size(px(10.))
             .line_height(px(14.))
             .font_bold()
             .child("!")
             .into_any_element(),
-        RowStatusIcon::Sent => row_glyph(IconName::Check, accent().into()).into_any_element(),
-        RowStatusIcon::Read => row_glyph(IconName::CheckCheck, accent().into()).into_any_element(),
+        RowStatusIcon::Sent => row_glyph(IconName::Check, check).into_any_element(),
+        RowStatusIcon::Read => row_glyph(IconName::CheckCheck, check).into_any_element(),
     }
 }
 
 /// The red "Draft:" lead of a draft preview, with Telegram Desktop's
 /// reply mark before it when the draft replies to a message
 /// (`dialogsDraftFg`).
-pub(in crate::ui) fn draft_prefix(reply: bool, bare: bool) -> impl IntoElement {
-    let tone = Hsla::from(danger());
+pub(in crate::ui) fn draft_prefix(
+    reply: bool,
+    bare: bool,
+    text: RowText,
+    on_fill: Option<Hsla>,
+) -> impl IntoElement {
+    let tone = on_fill.unwrap_or(danger().into());
     div()
         .flex_none()
         .flex()
         .items_center()
         .gap_0p5()
-        .text_xs()
+        .row_text(text)
         .text_color(tone)
         .when(reply, |this| {
             this.child(
@@ -118,10 +138,12 @@ pub(in crate::ui) fn draft_prefix(reply: bool, bare: bool) -> impl IntoElement {
 pub(in crate::ui) fn title_badge_element(
     badge: TitleBadge,
     emoji: Option<StatusGlyph>,
+    // The one colour on a solid row; the mark's own elsewhere.
+    on_fill: Option<Hsla>,
     cx: &App,
 ) -> AnyElement {
     if let Some(label) = badge.label() {
-        let tone = cx.theme().danger;
+        let tone = on_fill.unwrap_or(cx.theme().danger);
         // `dialogsScamFont` 9px semibold, 2px padding, 2px radius.
         return div()
             .flex_none()
@@ -140,7 +162,7 @@ pub(in crate::ui) fn title_badge_element(
         (TitleBadge::Verified, _) => Icon::new(IconName::BadgeCheck)
             .size(px(14.))
             .flex_none()
-            .text_color(Hsla::from(accent_strong()))
+            .text_color(on_fill.unwrap_or(accent_strong().into()))
             .into_any_element(),
         (TitleBadge::EmojiStatus(_), Some(emoji)) => status_element(emoji, 14.),
         // A status that has not downloaded yet shows the star.
@@ -148,7 +170,7 @@ pub(in crate::ui) fn title_badge_element(
             .flex_none()
             .text_size(px(13.))
             .line_height(px(14.))
-            .text_color(Hsla::from(accent_strong()))
+            .text_color(on_fill.unwrap_or(accent_strong().into()))
             .child("\u{2605}")
             .into_any_element(),
         (TitleBadge::Scam | TitleBadge::Fake, _) => div().into_any_element(),
@@ -165,6 +187,7 @@ pub(super) fn unread_pill(
     ink: BadgeInk,
     // 0..1 scale-in progress (1 = settled); see `quill::row_fx`.
     scale: f32,
+    m: &Shape,
     cx: &App,
 ) -> AnyElement {
     let (bg, fg) = match (ink, muted) {
@@ -189,41 +212,55 @@ pub(super) fn unread_pill(
         .id(id)
         .test_support()
         .flex_none()
-        .h(px(20.))
-        .min_w(px(20.))
-        .when(dot, |this| this.w(px(12.)).h(px(12.)).min_w(px(12.)))
+        .h(px(m.chat_row_counter_height))
+        .min_w(px(m.chat_row_counter_height))
+        .when(dot, |this| {
+            let edge = px(m.unread_dot());
+            this.w(edge).h(edge).min_w(edge)
+        })
         .when(animating, |this| {
-            let edge = if dot { 12. } else { 20. } * k;
+            let full = match dot {
+                true => m.unread_dot(),
+                false => m.chat_row_counter_height,
+            };
+            let edge = full * k;
             this.h(px(edge))
                 .min_w(px(edge))
                 .when(dot, |this| this.w(px(edge)))
                 .opacity(scale)
-                .text_size(px(12. * k))
         })
-        .px(if dot { px(0.) } else { px(6.) })
+        .px(px(if dot {
+            0.
+        } else {
+            m.chat_row_counter_side_padding
+        }))
         .rounded_full()
         .flex()
         .items_center()
         .justify_center()
         .bg(bg)
         .text_color(fg)
-        .text_xs()
-        .font_semibold()
+        .row_text(m.counter_text())
         .when(!dot, |this| this.child(label))
         .into_any_element()
 }
 
 /// Phase 5.1: forum indicator for forum supergroups in the chat list.
-pub(super) fn forum_badge(chat_id: ChatId, cx: &App) -> impl IntoElement {
+pub(super) fn forum_badge(
+    chat_id: ChatId,
+    text: RowText,
+    on_fill: Option<Hsla>,
+    cx: &App,
+) -> impl IntoElement {
     div()
         .id(("forum-badge", chat_id.0 as u64))
         .flex_none()
         .px_1()
         .rounded_sm()
         .border_1()
-        .border_color(cx.theme().border)
-        .text_color(cx.theme().muted_foreground)
-        .text_xs()
+        .border_color(on_fill.unwrap_or(cx.theme().border))
+        .text_color(on_fill.unwrap_or(cx.theme().muted_foreground))
+        .text_size(px(text.size))
         .child(tr(keys::Q_CHATLIST_TOPICS))
 }
 
@@ -245,28 +282,27 @@ pub(in crate::ui) fn unread_badge(anchor: AnyElement, count: i32, dot: bool) -> 
 
 /// Slice CL3 / kit Phase 4: the @ mention badge (TGX `TGChat.mentionCounter`
 /// — shown when `unread_mention_count > 0`) as a kit `Badge` (Icon variant)
-/// on a 16px anchor — the badge exactly fills its anchor by construction.
-pub(super) fn mention_badge(ink: BadgeInk) -> impl IntoElement {
+/// of its own size.
+pub(super) fn mention_badge(ink: BadgeInk, size: f32) -> impl IntoElement {
     // Telegram Desktop: a bare "@" in the accent color, no badge.
-    Icon::new(IconName::AtSign)
-        .size(px(16.))
-        .text_color(match ink {
-            BadgeInk::Own => Hsla::from(accent_strong()),
-            BadgeInk::OnFill { text, .. } => text,
-        })
-        .into_any_element()
+    div().id("row-mention").test_support().flex_none().child(
+        Icon::new(IconName::AtSign)
+            .size(px(size))
+            .text_color(ink.on_fill().unwrap_or(accent_strong().into())),
+    )
 }
 
 /// The unread-reaction mark: Telegram Desktop draws a bare filled heart,
 /// red, or grey when the chat is muted (`dialogsUnreadReaction`).
-pub(super) fn reaction_badge(muted: bool) -> impl IntoElement {
+pub(super) fn reaction_badge(muted: bool, ink: BadgeInk) -> impl IntoElement {
     div()
         .text_base()
         .line_height(px(16.))
-        .text_color(if muted {
-            bg_badge_muted()
-        } else {
-            danger_bright()
+        .text_color(match (ink.on_fill(), muted) {
+            (Some(text), true) => text.opacity(0.7),
+            (Some(text), false) => text,
+            (None, true) => bg_badge_muted().into(),
+            (None, false) => danger_bright().into(),
         })
         .child("\u{2665}")
         .into_any_element()
