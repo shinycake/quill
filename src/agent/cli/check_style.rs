@@ -4,7 +4,7 @@
 //! settings, no running Quill.
 
 use super::{Exit, Failure, Global, Output};
-use crate::style::{Loaded, Refused, load, shown_file_name};
+use crate::style::{Loaded, Refused, Style, read_itself, shown_file_name, shown_words};
 use serde_json::json;
 use std::path::Path;
 
@@ -20,7 +20,9 @@ pub(super) fn run(global: &Global, args: &[String]) -> Result<Output, Failure> {
         )));
     }
     let path = Path::new(file);
-    answer(global, path, load(path))
+    // As "Import a style" reads it: the file itself, never what a link points to.
+    let loaded = read_itself(path).and_then(|bytes| Style::parse(&bytes));
+    answer(global, path, loaded)
 }
 
 fn answer(
@@ -34,9 +36,11 @@ fn answer(
     })?;
     // Only a running Quill knows the fonts of the computer; its own it has.
     let font = loaded.style.font();
-    let font = Some(font).filter(|font| {
-        !font.is_empty() && !font.eq_ignore_ascii_case(crate::font_choice::OPEN_SANS)
-    });
+    let font = Some(font)
+        .filter(|font| {
+            !font.is_empty() && !font.eq_ignore_ascii_case(crate::font_choice::OPEN_SANS)
+        })
+        .map(shown_words);
     if global.json {
         let notes: Vec<_> = loaded
             .notes
@@ -68,7 +72,7 @@ fn answer(
 
 #[cfg(test)]
 mod tests {
-    use super::{Exit, Global, Output, run};
+    use super::{Exit, Global, Output, Refused, run};
     use std::path::PathBuf;
 
     fn folder() -> PathBuf {
@@ -78,6 +82,10 @@ mod tests {
     }
 
     fn check(name: &str, body: Option<&str>, json: bool) -> Result<Output, super::Failure> {
+        check_bytes(name, body.map(str::as_bytes), json)
+    }
+
+    fn check_bytes(name: &str, body: Option<&[u8]>, json: bool) -> Result<Output, super::Failure> {
         let path = folder().join(name);
         if let Some(body) = body {
             std::fs::write(&path, body).expect("written");
@@ -112,6 +120,17 @@ mod tests {
         );
     }
 
+    /// A font's name is a stranger's words: no mark turns the sentence around.
+    #[test]
+    fn the_name_of_a_font_is_cleaned() {
+        let body = "format: 1; font.family: \"Curly\u{202e}srettel\u{200b}\";";
+        for json in [false, true] {
+            let said = text(check("marks.quill-style", Some(body), json));
+            assert!(said.contains("Curlysrettel"), "{said}");
+            assert!(!said.contains(['\u{202e}', '\u{200b}']), "{said}");
+        }
+    }
+
     /// The same sentences as in Settings, each with its line.
     #[test]
     fn notes_come_with_their_lines() {
@@ -131,6 +150,47 @@ mod tests {
         assert_eq!(json["usable"], true);
         assert_eq!(json["notes"][0]["line"], 2);
         assert_eq!(json["notes"][1]["line"], 3);
+    }
+
+    #[test]
+    fn a_file_too_large_and_one_that_is_no_text_fail() {
+        let large = vec![b' '; crate::style::FILE_LIMIT + 1];
+        let picture = [b"format: 1;\n".as_slice(), &[0xff, 0xfe, 0x00, 0x89]].concat();
+        for (name, body, why) in [
+            ("large.quill-style", large, Refused::TooLarge),
+            ("picture.quill-style", picture, Refused::NotText),
+        ] {
+            let failure = check_bytes(name, Some(&body), false).err().expect(name);
+            assert_eq!(failure.exit, Exit::LocalFile, "{name}");
+            assert_eq!(failure.message, format!("{name} is not used: {why}"));
+        }
+    }
+
+    /// "Import a style" refuses a link, so the command does too.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_refused_as_import_refuses_it() {
+        let (real, link) = (
+            folder().join("real.quill-style"),
+            folder().join("link.quill-style"),
+        );
+        std::fs::write(&real, "format: 1;").expect("written");
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(&real, &link).expect("a link");
+        let failure = check("link.quill-style", None, false)
+            .err()
+            .expect("refused");
+        assert_eq!(failure.exit, Exit::LocalFile);
+        let why = Refused::Link;
+        assert_eq!(
+            failure.message,
+            format!("link.quill-style is not used: {why}")
+        );
+        let imported = crate::style::store::import(&folder().join("styles"), &link);
+        assert!(matches!(
+            imported,
+            Err(crate::style::store::ImportError::Refused(Refused::Link))
+        ));
     }
 
     #[test]

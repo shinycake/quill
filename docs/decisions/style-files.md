@@ -575,7 +575,8 @@ points to the generated list of values and has none of its own, so it cannot fal
 test loads its examples and looks up each value it names.
 
 An agent must not open the person's Quill to check a file. `quill agent check-style` reads one
-with the app's own reader (`style::load`) and prints the notes. It is under `quill agent`
+as "Import a style" does (`style::read_itself`), so a link is refused there too, and prints the
+notes. It is under `quill agent`
 because that is the command line Quill has, with its exit codes and, on Windows, its console
 program; it needs neither Agent access nor a running Quill. It cannot know which fonts the
 computer has, and says so.

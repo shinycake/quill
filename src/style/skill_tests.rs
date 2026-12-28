@@ -14,7 +14,12 @@ fn skill() -> String {
 fn it_is_an_agent_skill_that_points_at_the_guide() {
     let skill = skill();
     assert!(skill.starts_with("---\nname: quill-style\ndescription: "));
-    assert!(skill.contains("docs/style-files.md#every-value"));
+    // The guide of the person's version, never the newest one.
+    assert!(skill.contains("/quill/blob/v<version>/docs/style-files.md"));
+    assert!(!skill.contains("/blob/main/"));
+    assert!(skill.contains(&crate::settings_account::version_line("2026.")));
+    assert!(skill.contains("is not a value this Quill knows"));
+    assert!(!skill.contains("--version"));
     assert!(skill.contains("quill agent check-style"));
     assert!(skill.contains(start::CLASSIC_OPTION));
     let guide = concat!(env!("CARGO_MANIFEST_DIR"), "/docs/style-files.md");

@@ -149,6 +149,14 @@ fn ink(path: &str) -> [f32; 4] {
     let resolvers = resvg::usvg::Resolvers::default();
     let tree = resvg::usvg::Tree::from_data(&bytes, &options, &resolvers).expect(path);
     assert_eq!((tree.size().width(), tree.size().height()), (24., 24.));
+    let whole = tree.root().abs_stroke_bounding_box().expect(path);
+    let cut = [
+        -whole.left(),
+        -whole.top(),
+        whole.right() - 24.,
+        whole.bottom() - 24.,
+    ];
+    assert!(cut.iter().all(|cut| *cut < 0.01), "{path} is cut: {cut:?}");
     let mut picture = tiny_skia::Pixmap::new(SIDE as u32, SIDE as u32).expect("a picture");
     let scale = tiny_skia::Transform::from_scale(SIDE as f32 / 24., SIDE as f32 / 24.);
     resvg::render(&tree, scale, &mut picture.as_mut());
