@@ -466,8 +466,8 @@ fn dark_glass_menus_keep_dark_surface_with_default_tuning() {
 /// The kit's two themes and every built-in one.
 fn themes() -> Vec<(String, ThemeColor)> {
     let mut all = vec![
-        ("light".to_string(), ThemeColor::light().as_ref().clone()),
-        ("dark".to_string(), ThemeColor::dark().as_ref().clone()),
+        ("light".to_string(), *ThemeColor::light()),
+        ("dark".to_string(), *ThemeColor::dark()),
     ];
     for theme in BuiltinTheme::ALL {
         let mut colors = ThemeColor::default();
