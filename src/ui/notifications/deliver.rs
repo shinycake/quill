@@ -88,16 +88,16 @@ impl QuillApp {
         dnd: bool,
         cx: &mut Context<Self>,
     ) {
-        #[cfg(test)]
-        attention_asks::note();
         let plan = quill::notify_focus::plan_alert(quill::notify_focus::AlertInput {
             flash_enabled: true,
             sound_wanted: false,
             dnd,
         });
-        if !plan.flash {
+        if !plan.flash || !self.os_alert_rule().flash {
             return;
         }
+        #[cfg(test)]
+        attention_asks::note();
         match window {
             Some(window) => window.request_attention(),
             None => {

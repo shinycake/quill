@@ -37,6 +37,7 @@ use quill::notify::custom::{
     NotifyPlatform, NotifyQueue, Rect, ScreenCorner, WAIT_LONG_HIDE_MS, WIDTH,
 };
 use quill::notify::{NotificationAction, OsNotification};
+use quill::notify_focus::{WindowsAlertRule, windows_alert_rule};
 use std::path::PathBuf;
 use std::time::Duration;
 pub(in crate::ui) use view::NotifyView;
@@ -69,6 +70,9 @@ pub(crate) struct NotifyWindows {
     pub(super) main_display: Option<DisplayId>,
     /// The OS idle clock (`quill::passcode::os_idle_ms`); a test swaps it.
     pub(super) idle_ms: fn() -> Option<u64>,
+    /// What Windows reports about full screen and Focus
+    /// (`quill::notify_focus::windows_notification_state`); a test swaps it.
+    pub(super) os_state: fn() -> Option<i32>,
 }
 
 impl NotifyWindows {
@@ -85,6 +89,7 @@ impl NotifyWindows {
             platform: NotifyPlatform::Other,
             main_display: None,
             idle_ms: quill::passcode::os_idle_ms,
+            os_state: quill::notify_focus::windows_notification_state,
         }
     }
 
@@ -152,6 +157,14 @@ impl QuillApp {
     pub(in crate::ui) fn native_notify_support(&self) -> custom::NativeSupport {
         let platform = self.delivery.windows.platform;
         custom::native_support(platform, native_service(platform), force_custom())
+    }
+
+    /// What the system's state allows right now, asked each time.
+    pub(in crate::ui) fn os_alert_rule(&self) -> WindowsAlertRule {
+        windows_alert_rule(
+            (self.delivery.windows.os_state)(),
+            quill::notify_prefs::current().skip_in_focus,
+        )
     }
 
     /// Whether notifications go to Quill's own windows right now.
@@ -277,6 +290,11 @@ impl QuillApp {
         // With no display to show them on, they wait for one to be
         // connected (`custom_notify_displays_changed`; tdesktop keeps its
         // queue for `screenAdded`).
+        // What waited for room does not open over a full-screen app either;
+        // its chat stays unread.
+        if !self.os_alert_rule().popup {
+            self.delivery.windows.queue.clear();
+        }
         if let Some((display_id, area)) = self.notify_display(cx) {
             for (key, pending) in self.delivery.windows.queue.take(free) {
                 self.open_notification(&key, &pending, display_id, area, cx);
@@ -329,13 +347,20 @@ impl QuillApp {
         let corner = quill::notify_prefs::current().corner;
         let popup = self.open_popup(id, content, MIN_HEIGHT, 0.0, corner, display_id, area, cx);
         let now = Instant::now();
+        let hold = if self.os_alert_rule().wait_for_input {
+            Hold::WaitingForInput { hide_at: None }
+        } else {
+            Hold::Lingering {
+                hide_at: now + Duration::from_millis(WAIT_LONG_HIDE_MS),
+            }
+        };
         self.delivery.windows.shown.push(Shown {
             id,
             key: key.clone(),
             popup,
             stage: Stage::Live,
             started: now,
-            hold: Hold::WaitingForInput { hide_at: None },
+            hold,
         });
     }
 
@@ -477,7 +502,7 @@ impl QuillApp {
         }
         let wanted = custom::hide_all_wanted(heights.len(), windows.queue.len());
         if wanted {
-            if windows.hide_all.is_none() {
+            if windows.hide_all.is_none() && self.os_alert_rule().popup {
                 let corner = quill::notify_prefs::current().corner;
                 if let Some((display_id, area)) = self.notify_display(cx) {
                     self.delivery.windows.next_id += 1;

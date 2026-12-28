@@ -337,12 +337,10 @@ impl QuillApp {
             };
         }
         if self.custom_notifications_active() {
-            // Quill's own windows (`notify_windows`); Windows' "Respect
-            // system Focus mode" skips them while Focus is on.
-            let skip = cfg!(windows)
-                && quill::notify_prefs::current().skip_in_focus
-                && quill::notify_focus::dnd_active();
-            if !skip {
+            // Quill's own windows (`notify_windows`). Windows does not hold
+            // them back itself: none opens over a full-screen app, nor in
+            // Focus when "Respect system Focus mode" is on.
+            if self.os_alert_rule().popup {
                 self.show_custom_notification(
                     &account,
                     notification,

@@ -215,9 +215,59 @@ pub fn gnome_banners_off(output: &str) -> bool {
 
 /// `QUERY_USER_NOTIFICATION_STATE` values that silence alerts: no user at the
 /// machine (1), presentation mode (4) and quiet time / Focus Assist (6).
-/// Full-screen apps (2, 3) only hide banners, which Windows handles itself.
+/// Full-screen apps (2, 3) do not silence the sound. Windows keeps its own
+/// banners off them, but not the windows Quill draws or its taskbar flash:
+/// [`windows_alert_rule`] does that.
 pub fn windows_state_is_dnd(state: i32) -> bool {
     matches!(state, 1 | 4 | 6)
+}
+
+/// `QUNS_ACCEPTS_NOTIFICATIONS`: nothing stands in the way.
+const ACCEPTS_NOTIFICATIONS: i32 = 5;
+
+/// What the state Windows reports allows of Quill's own popups and the
+/// taskbar flash.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WindowsAlertRule {
+    /// A popup may open.
+    pub popup: bool,
+    /// The taskbar icon may flash.
+    pub flash: bool,
+    /// A popup stays until the user touches the computer.
+    pub wait_for_input: bool,
+}
+
+/// tdesktop's `SkipToastForCustom`, `SkipFlashBounceForCustom` and
+/// `WaitForInputForCustom` (`notifications_manager_win.cpp`). A window opening
+/// over a Direct3D full-screen app (3) throws the user out of it, so none
+/// opens there or in presentation mode (4), whatever the setting says.
+/// `skip_in_focus` adds the other Do Not Disturb states. In a "busy" state (2,
+/// full screen but not exclusive) popups fade without waiting for input.
+/// `None` is a system that reports no state: everything is allowed.
+pub fn windows_alert_rule(state: Option<i32>, skip_in_focus: bool) -> WindowsAlertRule {
+    let state = state.unwrap_or(ACCEPTS_NOTIFICATIONS);
+    let takes_the_screen = matches!(state, 3 | 4);
+    WindowsAlertRule {
+        popup: !takes_the_screen && !(skip_in_focus && windows_state_is_dnd(state)),
+        flash: !takes_the_screen && !windows_state_is_dnd(state),
+        wait_for_input: state != 2,
+    }
+}
+
+/// The state Windows reports now; `None` elsewhere. Read in place: it is a
+/// quick in-process call, which tdesktop also makes on its main thread, and
+/// an older answer would open a popup over a game that just started.
+pub fn windows_notification_state() -> Option<i32> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::Shell::SHQueryUserNotificationState;
+        let mut state: i32 = 0;
+        // SAFETY: `state` is a valid, writable out parameter for the call.
+        let hr = unsafe { SHQueryUserNotificationState(&mut state) };
+        (hr >= 0).then_some(state)
+    }
+    #[cfg(not(windows))]
+    None
 }
 
 #[cfg(target_os = "macos")]
@@ -256,11 +306,7 @@ fn query_os_dnd() -> bool {
 
 #[cfg(windows)]
 fn query_os_dnd() -> bool {
-    use windows_sys::Win32::UI::Shell::SHQueryUserNotificationState;
-    let mut state: i32 = 0;
-    // SAFETY: `state` is a valid, writable out parameter for the call.
-    let hr = unsafe { SHQueryUserNotificationState(&mut state) };
-    hr >= 0 && windows_state_is_dnd(state)
+    windows_notification_state().is_some_and(windows_state_is_dnd)
 }
 
 #[cfg(target_os = "linux")]
@@ -370,6 +416,33 @@ mod tests {
     fn macos_query_runs_in_process() {
         // Returns without spawning anything; the value depends on the host.
         let _ = query_os_dnd();
+    }
+
+    #[test]
+    fn what_each_windows_state_allows() {
+        // (state, popup, popup with "respect Focus", flash, waits for input)
+        for (state, popup, respecting, flash, waits) in [
+            (1, true, false, false, true),
+            (2, true, true, true, false),
+            (3, false, false, false, true),
+            (4, false, false, false, true),
+            (5, true, true, true, true),
+            (6, true, false, false, true),
+            (7, true, true, true, true),
+        ] {
+            let rule = windows_alert_rule(Some(state), false);
+            assert_eq!(
+                (rule.popup, rule.flash, rule.wait_for_input),
+                (popup, flash, waits),
+                "state {state}"
+            );
+            let rule = windows_alert_rule(Some(state), true);
+            assert_eq!(rule.popup, respecting, "state {state}, respecting Focus");
+        }
+        assert_eq!(
+            windows_alert_rule(None, true),
+            windows_alert_rule(Some(5), true)
+        );
     }
 
     #[test]

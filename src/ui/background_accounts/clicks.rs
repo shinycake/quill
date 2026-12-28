@@ -17,7 +17,7 @@ const PENDING_OPEN_FOR: Duration = Duration::from_secs(30);
 
 impl QuillApp {
     /// Show what one background poll queued for `account`.
-    pub(super) fn deliver_background(
+    pub(in crate::ui) fn deliver_background(
         &mut self,
         account: &AccountKey,
         drain: NotifyDrain,
