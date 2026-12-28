@@ -398,7 +398,7 @@ pub(super) fn inline_paragraph(
     })
     .spoilers(spoilers)
     .inline_emoji(inline_emoji)
-    .link_underline(link_flags, accent_info().into())
+    .link_underline(link_flags, super::selection_ink::link().color)
     .on_secondary_press(move |ix, position, _, cx| {
         if let Some(InlineAction::Link(link)) = press_actions.get(ix) {
             let link = link.clone();

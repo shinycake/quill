@@ -528,18 +528,52 @@ impl BidiParagraph {
 
     /// Paints the paragraph with its top-left at `origin`, `width` wide.
     pub fn paint(&self, origin: Point<Pixels>, width: Pixels, window: &mut Window, cx: &mut App) {
-        for (ix, row) in self.rows.iter().enumerate() {
+        self.paint_background(origin, width, window, cx);
+        self.paint_foreground(origin, width, window, cx);
+    }
+
+    /// Paints the run backgrounds of [`Self::paint`] without the glyphs, so that a highlight
+    /// can go between the two. Follow it with [`Self::paint_foreground`].
+    pub fn paint_background(
+        &self,
+        origin: Point<Pixels>,
+        width: Pixels,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        for (at, align, row) in self.placed_rows(origin) {
+            row.line
+                .paint_background(at, self.line_height, align, Some(width), window, cx);
+        }
+    }
+
+    /// Paints the glyphs and decorations of [`Self::paint`] without the run backgrounds.
+    pub fn paint_foreground(
+        &self,
+        origin: Point<Pixels>,
+        width: Pixels,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        for (at, align, row) in self.placed_rows(origin) {
+            row.line
+                .paint(at, self.line_height, align, Some(width), window, cx);
+        }
+    }
+
+    fn placed_rows(
+        &self,
+        origin: Point<Pixels>,
+    ) -> impl Iterator<Item = (Point<Pixels>, TextAlign, &Row)> {
+        self.rows.iter().enumerate().map(move |(ix, row)| {
             let at = origin + point(px(0.), self.line_height * ix as f32);
             let align = if row.rtl {
                 TextAlign::Right
             } else {
                 TextAlign::Left
             };
-            row.line
-                .paint_background(at, self.line_height, align, Some(width), window, cx);
-            row.line
-                .paint(at, self.line_height, align, Some(width), window, cx);
-        }
+            (at, align, row)
+        })
     }
 
     /// Selection geometry for text laid out by this paragraph, at window position `origin`

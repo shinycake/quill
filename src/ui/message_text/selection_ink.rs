@@ -7,7 +7,7 @@
 //! darkens or lightens a gradient and a tinted quote along with the fill.
 #![deny(clippy::indexing_slicing)]
 
-use crate::ui::chat_theme::{accent, bg_canvas, text_bright};
+use crate::ui::chat_theme::{accent, accent_info, bg_canvas, fill_muted, text_bright};
 use gpui_kit::{Hsla, Rgba};
 use quill::theme_colorize::contrast;
 use std::cell::Cell;
@@ -23,6 +23,12 @@ pub(super) const STANDOUT: f64 = 1.5;
 /// color, fall short of it (4.4).
 pub(super) const READABLE: f64 = 4.35;
 
+/// WCAG AA for a link's text, on the bubble and on the selection.
+const LINK_READABLE: f64 = 4.5;
+
+/// How far a code chip is from its bubble: faint, and still seen.
+const CHIP_STANDOUT: f64 = 1.15;
+
 /// The most colors a bubble's gradient has.
 const FILLS: usize = 4;
 
@@ -33,6 +39,9 @@ struct Surface {
     fills: [Rgba; FILLS],
     count: usize,
     text: Hsla,
+    /// An outgoing bubble or something in one: links and code chips take
+    /// their ink from the surface there.
+    outgoing: bool,
 }
 
 impl Surface {
@@ -55,12 +64,13 @@ impl Drop for OnSurface {
 }
 
 /// What is built until the result is dropped is in a bubble of `fills`.
-pub(super) fn in_bubble(fills: &[Rgba], text: Hsla) -> OnSurface {
+pub(super) fn in_bubble(fills: &[Rgba], text: Hsla, outgoing: bool) -> OnSurface {
     let under: Rgba = bg_canvas();
     let mut surface = Surface {
         fills: [under; FILLS],
         count: fills.len().clamp(1, FILLS),
         text,
+        outgoing,
     };
     for (slot, fill) in surface.fills.iter_mut().zip(fills) {
         *slot = over(under, *fill);
@@ -84,12 +94,84 @@ pub(super) fn on_fill(fill: Hsla, text: Hsla) -> OnSurface {
         fills: [under; FILLS],
         count: 1,
         text,
+        outgoing: false,
     });
     for slot in &mut surface.fills {
         *slot = over(*slot, Rgba::from(fill));
     }
     surface.text = text;
     OnSurface(SURFACE.with(|now| now.replace(Some(surface))))
+}
+
+/// A link's color, and whether only an underline tells it from the text.
+#[derive(Clone, Copy)]
+pub(super) struct LinkInk {
+    pub(super) color: Hsla,
+    pub(super) underline: bool,
+}
+
+/// The ink of a link built now. In an outgoing bubble the usual color can be
+/// the bubble's own: there it is kept only where it reads at WCAG AA on the
+/// fill and on the selection, else the link takes the text's color (or black
+/// or white) and an underline, as Telegram Desktop underlines its links.
+pub(super) fn link() -> LinkInk {
+    let usual = LinkInk {
+        color: accent_info().into(),
+        underline: false,
+    };
+    let Some(surface) = SURFACE.with(Cell::get).filter(|surface| surface.outgoing) else {
+        return usual;
+    };
+    let selected = Rgba::from(selection());
+    // The worst the ink reads anywhere it can stand.
+    let worst = |ink: Rgba| {
+        surface
+            .fills()
+            .iter()
+            .flat_map(|fill| [*fill, over(*fill, selected)])
+            .map(|under| ratio(over(under, ink), under))
+            .fold(f64::MAX, f64::min)
+    };
+    if worst(usual.color.into()) >= LINK_READABLE {
+        return usual;
+    }
+    let inks = [surface.text, gpui_kit::white(), gpui_kit::black()].map(Rgba::from);
+    let ink = inks
+        .into_iter()
+        .find(|ink| worst(*ink) >= LINK_READABLE)
+        .or_else(|| {
+            inks.into_iter()
+                .max_by(|a, b| worst(*a).total_cmp(&worst(*b)))
+        });
+    LinkInk {
+        color: ink.map_or(surface.text, Hsla::from),
+        underline: true,
+    }
+}
+
+/// The fill behind inline code built now, where it has one. Received messages
+/// keep theirs; in an outgoing bubble it is a little black or white over the
+/// bubble, away from the text where that shows, which leaves the text on it
+/// as readable and the selection over it in sight.
+pub(super) fn code_chip() -> Hsla {
+    let Some(surface) = SURFACE.with(Cell::get).filter(|surface| surface.outgoing) else {
+        return fill_muted().into();
+    };
+    let text = Rgba::from(surface.text);
+    let shows = |chip: Rgba| {
+        surface.fills().iter().all(|fill| {
+            let chipped = over(*fill, chip);
+            ratio(chipped, *fill) >= CHIP_STANDOUT
+                && ratio(text, chipped) >= READABLE.min(ratio(text, *fill))
+        })
+    };
+    let away = away_is_white(surface.fills(), text);
+    [away, !away]
+        .into_iter()
+        .flat_map(|white| (5..=20).map(move |step| shade(white, step as f32 * 0.02)))
+        .find(|chip| shows(*chip))
+        .unwrap_or_else(|| shade(away, 0.2))
+        .into()
 }
 
 /// The selection color for text built now; the usual tint outside a bubble.
@@ -123,19 +205,28 @@ pub(super) fn ratio(a: Rgba, b: Rgba) -> f64 {
     contrast(hex(a), hex(b))
 }
 
+/// Black or white at `alpha`.
+fn shade(white: bool, alpha: f32) -> Rgba {
+    let level = if white { 1. } else { 0. };
+    Rgba {
+        r: level,
+        g: level,
+        b: level,
+        a: alpha,
+    }
+}
+
+/// Whether away from `text`, seen from the first fill, is towards white.
+fn away_is_white(fills: &[Rgba], text: Rgba) -> bool {
+    fills
+        .first()
+        .is_some_and(|fill| ratio(text, shade(true, 1.)) < ratio(*fill, shade(true, 1.)))
+}
+
 /// The first of `preferred`, black or white away from the text, and the other
 /// one, that stands out from every fill while the text on it stays readable:
 /// [`READABLE`], or as readable as on the bare fill where that is already less.
 fn highlight(fills: &[Rgba], text: Rgba, preferred: Rgba) -> Rgba {
-    let shade = |white: bool, alpha: f32| {
-        let level = if white { 1. } else { 0. };
-        Rgba {
-            r: level,
-            g: level,
-            b: level,
-            a: alpha,
-        }
-    };
     let standout = |color: Rgba| {
         fills
             .iter()
@@ -148,9 +239,7 @@ fn highlight(fills: &[Rgba], text: Rgba, preferred: Rgba) -> Rgba {
             .all(|fill| ratio(text, over(*fill, color)) >= READABLE.min(ratio(text, *fill)))
     };
     // Away from the text first: the text only gets easier to read.
-    let away = fills
-        .first()
-        .is_some_and(|fill| ratio(text, shade(true, 1.)) < ratio(*fill, shade(true, 1.)));
+    let away = away_is_white(fills, text);
     let shades = [away, !away]
         .into_iter()
         .flat_map(|white| (3..=19).map(move |step| shade(white, step as f32 * 0.05)));

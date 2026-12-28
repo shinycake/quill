@@ -562,11 +562,14 @@ fn paint_text_run(
     } else if style.code {
         // On the bubble itself where the style says so; its space stays.
         let fill = bubble_ink::under_code().is_none();
-        el = el.when(fill, |el| el.bg(fill_muted())).rounded_sm().px_1();
+        el = el
+            .when(fill, |el| el.bg(selection_ink::code_chip()))
+            .rounded_sm()
+            .px_1();
     }
     if let Some(link) = run.link.clone() {
         el = el
-            .text_color(accent_info())
+            .text_color(selection_ink::link().color)
             .underline()
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| {

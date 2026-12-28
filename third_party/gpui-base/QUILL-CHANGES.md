@@ -517,3 +517,9 @@ over lists whose rows and buttons reach the edge, and the track took every
 press in its strip and jumped the list. `Scrollbar::thumb_press_only(true)`
 lets a press beside the thumb through to what is under it, and sets the arrow
 cursor over a shown thumb only. Off by default: other bars behave as before.
+
+## Backgrounds apart from glyphs in a bidi paragraph
+
+`src/input/bidi_paragraph.rs`: `BidiParagraph::paint_background` and
+`paint_foreground`, which `paint` calls in turn. Message text paints its
+selection between them, so a code chip's fill does not cover it.

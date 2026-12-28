@@ -1,8 +1,11 @@
 //! Selected text shows on every bubble, and reads.
+use super::super::paragraph::paragraph_text;
 use super::{READABLE, STANDOUT, SURFACE, drawn, over, ratio, selection};
 use crate::ui::app::QuillApp;
 use crate::ui::bubble_theme::OutgoingFill;
-use crate::ui::chat_theme::{accent, bg_canvas, bg_code, text_bright, text_primary};
+use crate::ui::chat_theme::{
+    accent, accent_info, bg_canvas, bg_code, fill_muted, text_bright, text_primary,
+};
 use crate::ui::message_text::bubble_ink;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
@@ -11,6 +14,8 @@ use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Hsla, Rgba, TestAppContext, VisualTestContext, px, size};
 use quill::app_theme::{BuiltinTheme, ThemeId};
 use quill::settings::{AutoNight, ThemeChoice};
+use quill::style::CodeFill;
+use quill::text::{TextEntity, TextEntityKind, styled_runs};
 
 fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     let root = quill::scratch::process_dir("quill-selection-ink");
@@ -71,6 +76,125 @@ fn check_bubble(what: &str) {
     assert_shows(selection(), &format!("{what}, tinted card"));
 }
 
+/// In an outgoing bubble a link reads on the bubble and on the selection
+/// over it, and a code chip can be told from the bubble, its text read, and a
+/// selection across it seen. Received messages keep their link color and chip.
+fn check_links_and_chips(what: &str, outgoing: bool) {
+    let link = super::link();
+    let chip = super::code_chip();
+    if !outgoing {
+        assert_eq!(link.color, Hsla::from(accent_info()), "{what}");
+        assert!(!link.underline, "{what}");
+        assert_eq!(chip, Hsla::from(fill_muted()), "{what}");
+        return;
+    }
+    let surface = SURFACE.with(std::cell::Cell::get).expect("in a bubble");
+    let text = Rgba::from(surface.text);
+    for fill in surface.fills() {
+        let lit = over(*fill, Rgba::from(selection()));
+        let ink = over(*fill, Rgba::from(link.color));
+        for (under, state) in [(*fill, "unselected"), (lit, "selected")] {
+            let read = ratio(ink, under);
+            assert!(
+                read >= 4.5,
+                "{what}: a {state} link reads {read:.2} on {fill:?}"
+            );
+        }
+        let chipped = over(*fill, Rgba::from(chip));
+        let distinct = ratio(chipped, *fill);
+        assert!(
+            distinct >= 1.12,
+            "{what}: the chip stands out {distinct:.2}"
+        );
+        let read = ratio(text, chipped);
+        let floor = READABLE.min(ratio(text, *fill));
+        assert!(read >= floor, "{what}: text on the chip reads {read:.2}");
+        let across = ratio(over(chipped, Rgba::from(selection())), chipped);
+        assert!(
+            across >= 1.3,
+            "{what}: selection across the chip {across:.2}"
+        );
+    }
+    // A link in a quote or a card keeps the usual color where that reads.
+    for (name, fill, text) in [
+        ("card", bg_canvas(), text_primary()),
+        ("quote", bg_canvas(), text_bright()),
+    ] {
+        let _on = super::on_fill(fill.into(), text.into());
+        let usual = over(fill, accent_info());
+        let lit = over(fill, Rgba::from(selection()));
+        if ratio(usual, fill).min(ratio(usual, lit)) >= 4.5 {
+            assert_eq!(
+                super::link().color,
+                Hsla::from(accent_info()),
+                "{what}, {name}"
+            );
+        }
+    }
+}
+
+/// Link text and inline code in an outgoing message carry the bubble's ink:
+/// in both the dark theme and the light one, and no chip where the style
+/// draws code on the bubble.
+#[gpui_kit::test]
+fn a_messages_link_and_code_take_the_bubbles_ink(cx: &mut TestAppContext) {
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    let text = "see https://a.example and code";
+    let entities = [
+        TextEntity {
+            utf8_start: 4,
+            utf8_end: 21,
+            kind: TextEntityKind::Url,
+        },
+        TextEntity {
+            utf8_start: 26,
+            utf8_end: 30,
+            kind: TextEntityKind::Code,
+        },
+    ];
+    let runs = styled_runs(text, &entities);
+    for theme in [ThemeChoice::Light, ThemeChoice::Dark] {
+        app.update_in(vcx, |app, _, cx| {
+            app.appearance.theme = theme;
+            app.appearance.auto_night = AutoNight::Off;
+            app.preferences.appearance_applied = None;
+            app.apply_appearance(cx);
+            let look = app.bubble_look(cx);
+            for filled in [true, false] {
+                let mut look = look;
+                if !filled {
+                    look.sizes.code_fill = CodeFill::None;
+                }
+                let _bubble = bubble_ink::enter(&look, true, cx);
+                let shaped = paragraph_text(
+                    &runs,
+                    0,
+                    (11, 1),
+                    false,
+                    &Default::default(),
+                    &Default::default(),
+                    &Default::default(),
+                );
+                let style_of = |word: &str| {
+                    shaped
+                        .highlights
+                        .iter()
+                        .find(|(range, _)| shaped.text.get(range.clone()) == Some(word))
+                        .map(|(_, style)| *style)
+                };
+                let link = style_of("https://a.example").expect("the link's style");
+                let outgoing = look.outgoing_fill();
+                let ink = over(outgoing, Rgba::from(link.color.expect("a color")));
+                assert!(ratio(ink, outgoing) >= 4.5, "{theme:?}");
+                assert!(link.underline.is_some(), "{theme:?}");
+                let chip = style_of("code").and_then(|style| style.background_color);
+                assert_eq!(chip, filled.then(super::code_chip), "{theme:?}");
+            }
+        });
+    }
+}
+
 /// Every built-in theme with each of its accents, and high contrast: both
 /// directions. Received messages of the themes as they come keep the usual
 /// tint.
@@ -125,6 +249,7 @@ fn selected_text_shows_on_every_theme_accent_and_direction(cx: &mut TestAppConte
                 crate::ui::chat_palette::with_palette(palette, outgoing, || {
                     let _bubble = bubble_ink::enter(&look, outgoing, cx);
                     check_bubble(&format!("{what} outgoing {outgoing}"));
+                    check_links_and_chips(&format!("{what} outgoing {outgoing}"), outgoing);
                     if !outgoing && chosen.is_none() && !high_contrast {
                         let usual = Rgba {
                             a: 0.35,

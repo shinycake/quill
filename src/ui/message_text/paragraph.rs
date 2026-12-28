@@ -156,7 +156,7 @@ pub(super) fn paragraph_text(
             if style.code {
                 highlight.background_color = super::bubble_ink::under_code()
                     .is_none()
-                    .then(|| fill_muted().into());
+                    .then(super::selection_ink::code_chip);
                 mono.push((range.clone(), MONO_FONT.into()));
             }
             // tdesktop hides spoiler text under drifting specks of its color;
@@ -179,7 +179,14 @@ pub(super) fn paragraph_text(
                     action: InlineAction::RevealSpoiler(key),
                 });
             } else if let Some(link) = &run.link {
-                highlight.color = Some(accent_info().into());
+                let ink = super::selection_ink::link();
+                highlight.color = Some(ink.color);
+                if ink.underline {
+                    highlight.underline = Some(UnderlineStyle {
+                        thickness: px(1.),
+                        ..Default::default()
+                    });
+                }
                 targets.push(ClickTarget {
                     range: range.clone(),
                     action: InlineAction::Link(link.clone()),

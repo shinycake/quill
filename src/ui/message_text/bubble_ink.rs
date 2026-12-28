@@ -160,7 +160,7 @@ pub(in crate::ui) fn enter(look: &BubbleLook, outgoing: bool, cx: &App) -> InBub
     };
     InBubble {
         was: AROUND.with(|now| now.replace(around)),
-        _surface: selection_ink::in_bubble(&stops, bubble.text),
+        _surface: selection_ink::in_bubble(&stops, bubble.text, outgoing && !look.plain),
     }
 }
 
