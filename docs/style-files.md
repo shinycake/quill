@@ -474,7 +474,12 @@ If you report a problem, first try with Classic or Floating.
   the same as that one. This works over at most 8 names and not in a circle.
 - `@compact` after a name gives the value for Compact mode. Without it, Compact
   uses the smaller of your value and the base's Compact value, so it never makes
-  anything larger.
+  anything larger. Where the table shows one value for both, that one is the
+  base's Compact value too: with `dropdown.row.height: 32;` Compact stays at 26.
+  Where it is `auto`, as for `menu.row.height`, Compact takes your number, unless
+  the line in the table says it is auto in Compact. Corners and weights are not
+  sizes: Compact takes yours, unless the table shows a Compact value of their
+  own.
 - A value that is the same as the base's changes nothing. The base's own values
   for Compact mode and for narrow Floating windows stay with it. For example, rows
   in Floating are 72 high, and 64 in a narrow window. `chat_row.height: 72;` leaves
@@ -643,7 +648,7 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `button.side_padding` | A number, 4 to 20 | 10 | 10 | Space left and right of that text. At the foot of a narrow dialog it is less. |
 | `button.text.size` | A number, 10 to 16 | 14 | 14 | Size of that text. |
 | `button.text.weight` | A font weight, 100 to 900 | 400 | 400 | Weight of the text of buttons; 400 is regular, 600 semibold. |
-| `field.corner` | A number, 0 to 24, or auto or round | auto | auto | Corners of fields with one line; auto is the theme's, round is half the height. The search field and the message field have their own. |
+| `field.corner` | A number, 0 to 24, or auto or round | auto | auto | Corners of fields with one line; auto is the theme's, round is half the height. Search fields have their own, `search.corner`; no value changes the message field's. |
 | `field.height` | A number, 24 to 48 | 32 | 32 | Height of these fields. |
 | `field.side_padding` | A number, 4 to 24 | 10 | 10 | Space left and right of the text in them. |
 | `switch.width` | A number, 28 to 52 | 36 | 36 | Width of a switch. |

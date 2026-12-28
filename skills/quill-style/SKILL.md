@@ -45,7 +45,8 @@ new style at once**. It looks like Classic. To go back, they click the tile they
    changed by values.
 3. **Write only the values that matter.** What you leave out stays as it is in the base, and
    20 good lines are better than 150. Group them with comments.
-4. **Check the file** (below) until it has no notes that you did not intend.
+4. **Check the file** (below) until it has no notes that you did not intend. A check without
+   notes says that names and values are accepted, not that a line changes something one can see.
 5. **Give it to the person.** They open **Settings > Appearance**, go to **Layout** and press
    **Import a style**. It is used at once.
 6. **Read the notes** Quill shows under the chosen style, and ask what looks wrong. To change
@@ -88,9 +89,13 @@ It cannot say whether a font is on the person's computer; Settings can.
 - The file begins with `format: 1;`. Each value ends with `;`. Texts stand in quotes. Comments
   are `// …` and `/* … */`.
 - **Compact mode** is the person's own setting. For it, Quill takes the smaller of your value
-  and the base's Compact value, so it never gets larger by accident. To set it, add
-  `@compact`: `chat_row.height@compact: 48;`. If they want a dense look whether or not Compact
-  is on, make the plain values small.
+  and the base's Compact value (the one shown, where the table has no other), so
+  `dropdown.row.height: 32;` stays 26 there. A number where the base has `auto`, such as
+  `menu.row.height`, counts in Compact too, unless the table says it is auto there; so does a
+  corner or a weight without a Compact value of its own. To set Compact, add `@compact`:
+  `chat_row.height@compact: 48;`. If they want a dense look whether or not Compact is on, make
+  the plain values small. A `bubble.corner` that is a number or `round` also makes the paddings
+  in the bubble grow, in Compact too.
 - **Outside a limit** Quill uses the nearest allowed value and leaves a note. Things also grow
   to fit what is in them: a row is never lower than its picture.
 - **Values that belong together:**
@@ -116,6 +121,8 @@ It cannot say whether a font is on the person's computer; Settings can.
   shows other colors, and offer a style for the shape alone.
 - **Icons, pictures or fonts of its own.** `icon.set` chooses between two sets that Quill has.
   `font.family` names a font that is installed, or "Open Sans", which Quill brings along.
+- **Give the message field corners of its own,** size the pictures beside messages, or change
+  the shape of profile pictures, which are always round.
 - **Move or remove parts,** beyond the few choices in the list. If something is not there, tell
   the person; do not invent a value.
 
