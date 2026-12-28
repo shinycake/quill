@@ -20,6 +20,7 @@ mod composer_placeholder;
 mod composer_targets;
 mod connection_indicator;
 mod deep_link_flow;
+mod deleted_accounts;
 mod direct_member_status;
 mod direct_messages;
 mod downloads;

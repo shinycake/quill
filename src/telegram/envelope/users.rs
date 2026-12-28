@@ -199,7 +199,14 @@ impl ParsedUser {
     /// Two-letter avatar fallback ("Ada Lovelace" → "AL").
     pub fn initials(&self) -> String {
         let mut out = String::new();
-        for part in [&self.first_name, &self.last_name] {
+        // A deleted account's stored name is one translated phrase: a letter
+        // per word, as its chat's picture has.
+        let parts: Vec<&str> = if self.is_deleted {
+            self.first_name.split_whitespace().collect()
+        } else {
+            vec![&self.first_name, &self.last_name]
+        };
+        for part in parts {
             if let Some(ch) = part.chars().next() {
                 out.push(ch);
                 if out.chars().count() == 2 {

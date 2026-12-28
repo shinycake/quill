@@ -24,6 +24,7 @@ impl Session {
                     self.forget_user_photos(user_id.0);
                 }
                 self.users.insert(user_id.0, user);
+                self.name_deleted_account(user_id.0);
                 if is_bot {
                     self.bots.bot_user_ids.insert(user_id.0);
                 } else {

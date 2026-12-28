@@ -2,21 +2,60 @@
 use super::*;
 
 impl Session {
-    /// The title a chat shows. The Replies bot's chat has a fixed server
-    /// title ("Replies"); tdesktop shows it in the interface language
-    /// (`lng_replies_messages`).
-    pub(crate) fn localized_chat_title(&self, chat_id: ChatId, title: String) -> String {
+    /// The title a chat shows. Two follow the interface language: the
+    /// Replies bot's chat, with its fixed server title (tdesktop
+    /// `lng_replies_messages`), and a chat with a deleted account, whose own
+    /// title is empty (`lng_deleted`).
+    pub(crate) fn localized_chat_title(
+        &self,
+        chat_id: ChatId,
+        kind: Option<&ChatKind>,
+        title: String,
+    ) -> String {
         if self.users_state.replies_bot_chat_id == Some(chat_id.0) {
             crate::lang::tr(crate::lang::keys::REPLIES_MESSAGES).to_string()
+        } else if kind
+            .and_then(peer_user)
+            .and_then(|id| self.users.get(&id))
+            .is_some_and(|user| user.is_deleted)
+        {
+            crate::lang::tr(crate::lang::keys::DELETED).to_string()
         } else {
             title
         }
     }
 
-    /// Words the stored titles that follow the interface language again:
-    /// after `replies_bot_chat_id` arrives (the chat may have loaded
+    /// Names a deleted account and its chats, as tdesktop does when the user
+    /// arrives. TDLib sends it no name, so the stored one is all that every
+    /// place naming a person reads. Any other account is left alone, one that
+    /// is not loaded included.
+    pub(crate) fn name_deleted_account(&mut self, user_id: i64) {
+        let Some(user) = self.users.get_mut(&user_id).filter(|user| user.is_deleted) else {
+            return;
+        };
+        let name = crate::lang::tr(crate::lang::keys::DELETED);
+        user.first_name = name.to_string();
+        user.last_name.clear();
+        for chat in self.chats.values_mut() {
+            if peer_user(&chat.kind) == Some(user_id) {
+                chat.title = name.to_string();
+            }
+        }
+    }
+
+    /// Words the stored names and titles that follow the interface language
+    /// again: after `replies_bot_chat_id` arrives (the chat may have loaded
     /// first) and after a language pack is installed.
     pub fn localize_titles(&mut self) {
+        let deleted: Vec<i64> = self
+            .users
+            .values()
+            .filter(|user| user.is_deleted)
+            .map(|user| user.id)
+            .collect();
+        for user_id in deleted {
+            self.name_deleted_account(user_id);
+        }
         let Some(id) = self.users_state.replies_bot_chat_id else {
             return;
         };
@@ -197,7 +236,7 @@ impl Session {
         let saving = self.settings.chat_saves.is_saving(&chat_id);
         let keeps_draft =
             self.keeps_local_draft(chat_id, crate::composer::DraftTopic::Chat, draft.as_ref());
-        let title = self.localized_chat_title(chat_id, title);
+        let title = self.localized_chat_title(chat_id, Some(&kind), title);
         let chat = self
             .chats
             .entry(chat_id.0)
@@ -773,5 +812,13 @@ impl Session {
                 _ => {}
             }
         }
+    }
+}
+
+/// The account a private or secret chat is with.
+fn peer_user(kind: &ChatKind) -> Option<i64> {
+    match kind {
+        ChatKind::Private { user_id } | ChatKind::Secret { user_id, .. } => Some(user_id.0),
+        _ => None,
     }
 }
