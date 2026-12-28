@@ -8,6 +8,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::chrome::list_parts;
 use crate::ui::chrome::menu_shape::menu_shape_in;
 use crate::ui::glass::{GlassRole, GlassSurface as _};
+use crate::ui::pressable::{PRESSED, ripple};
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::popover_shape::concentric_radius;
@@ -141,11 +142,16 @@ pub(crate) trait RowHighlight: InteractiveElement + Styled + Sized {
     }
 
     /// The pointer lights the row: a glass highlight while glass effects
-    /// are on, `fill` otherwise.
-    fn hover_highlight(self, fill: Hsla, cx: &App) -> Self {
+    /// are on, `fill` otherwise. A press shows what the style has for it.
+    fn hover_highlight(self, fill: Hsla, cx: &App) -> Self
+    where
+        Self: StatefulInteractiveElement,
+    {
+        let theme = cx.theme();
+        let this = ripple(self, theme, theme.foreground.opacity(PRESSED));
         match crate::ui::glass::lens(GlassRole::Highlight, cx) {
-            Some(lens) => self.hover(move |style| style.backdrop_glass(Some(lens))),
-            None => self.hover(move |style| style.bg(fill)),
+            Some(lens) => this.hover(move |style| style.backdrop_glass(Some(lens))),
+            None => this.hover(move |style| style.bg(fill)),
         }
     }
 }

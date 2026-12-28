@@ -64,7 +64,12 @@ pub(super) fn live_tile(
         Some(live) => {
             let visual = std::rc::Rc::new(visual);
             let rebuild = visual.clone();
+            let clip = live.clone();
             crate::ui::anim_layer::tile(visual(inline), 0, move || live.frame().map(|f| rebuild(f)))
+                .covers_when(move || {
+                    clip.frame()
+                        .is_some_and(|frame| frame.player.current_picture().is_some())
+                })
                 .into_any_element()
         }
         None => visual(inline),

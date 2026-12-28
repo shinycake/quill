@@ -200,6 +200,9 @@ impl ButtonVariant {
     }
 }
 
+/// QUILL: how much of the text's color a ripple has.
+const RIPPLE: f32 = 0.18;
+
 /// A Button element.
 #[derive(IntoElement)]
 pub struct Button {
@@ -837,6 +840,15 @@ impl RenderOnce for Button {
                         }
                     })
                 },
+            )
+            // QUILL: a wave in the text's color in place of the pressed fill.
+            .when_some(
+                cx.theme()
+                    .shape
+                    .press
+                    .ripple(style.hovered(outline, cx).fg.opacity(RIPPLE))
+                    .filter(|_| interactive && !selected),
+                |this, ripple| this.press_ripple(ripple),
             )
             .hover(|this| {
                 // Always register the hover style: GPUI only refreshes the cached

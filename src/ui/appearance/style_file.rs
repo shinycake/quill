@@ -208,12 +208,19 @@ impl QuillApp {
 
     /// Draw with what was read, and keep what there is to say about it.
     fn take_style(&mut self, loaded: Result<Loaded, Refused>, cx: &mut Context<Self>) {
+        let loaded = loaded.map(|mut loaded| {
+            let font = loaded.style.font();
+            if !font.is_empty() && !crate::ui::appearance_power::has_font(font, cx) {
+                loaded.font_is_missing();
+            }
+            loaded
+        });
         let StyleFile::Following { source, said, .. } = &mut self.preferences.styles.file else {
             return;
         };
         let stored = matches!(source, StyleSource::Stored { .. });
         let style = match loaded {
-            Ok(Loaded { style, notes }) => {
+            Ok(Loaded { style, notes, .. }) => {
                 *said = Said::Notes(notes);
                 Some(style)
             }
@@ -241,6 +248,18 @@ impl QuillApp {
                     appearance.layout = base;
                 }
             });
+        }
+    }
+
+    /// What there is to say about the file that is followed.
+    #[cfg(test)]
+    pub(super) fn style_notes_for_tests(&self) -> Vec<quill::style::Note> {
+        match &self.preferences.styles.file {
+            StyleFile::Following {
+                said: Said::Notes(notes),
+                ..
+            } => notes.clone(),
+            _ => Vec::new(),
         }
     }
 
@@ -288,6 +307,10 @@ mod signed_picture_tests;
 #[cfg(feature = "demo-capture")]
 #[path = "style_file_controls_tests.rs"]
 mod controls_tests;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "style_file_motion_tests.rs"]
+mod motion_tests;
 
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]

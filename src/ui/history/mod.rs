@@ -281,12 +281,12 @@ pub(super) fn album_history_row(
             let frame = (px(box_w as f32), px(box_h as f32));
             around_picture::reactions_fit(count, frame, taken)
         });
-    let copies = ChipCopies::default();
+    let copies = chips_on.then(ChipCopies::default);
     let chip_row = owner.and_then(|owner| {
         message_reactions_row(
             owner,
-            if chips_on {
-                ChipPlace::OnPicture(&copies)
+            if let Some(copies) = &copies {
+                ChipPlace::OnPicture(copies)
             } else if bubbleless {
                 ChipPlace::Outside
             } else {
@@ -396,8 +396,8 @@ pub(super) fn album_history_row(
     } else {
         message_footer_meta(&footer_meta)
     };
-    let mosaic = match chips_on_mosaic {
-        Some(chips) => around_picture::with_reactions_on(
+    let mosaic = match chips_on_mosaic.zip(copies) {
+        Some((chips, copies)) => around_picture::with_reactions_on(
             mosaic.into_any_element(),
             chips,
             copies,

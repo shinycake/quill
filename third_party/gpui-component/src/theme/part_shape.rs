@@ -4,10 +4,13 @@
 //! normal size ([`Size::Medium`]); the smaller and larger ones keep theirs.
 //! See QUILL-CHANGES.md.
 
-use gpui::{Div, FontWeight, Hsla, Pixels, Styled, div, px};
+use std::time::Duration;
+
+use gpui::{Div, FontWeight, Hsla, Pixels, PressRipple, Styled, div, px};
 
 use super::Theme;
 use crate::Size;
+use crate::popover_shape::MenuEnter;
 
 /// What [`Theme::shape`] holds.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -24,6 +27,31 @@ pub struct PartShape {
     pub tooltip: TooltipShape,
     pub scrollbar: ScrollbarShape,
     pub menu: DropdownShape,
+    pub press: PressShape,
+    /// How long short movements take, against the usual; `None` is 1. The
+    /// app scales `Theme::motion` by it, the kit what stands beside that.
+    pub motion_length: Option<f32>,
+}
+
+/// What a press on a button or a row shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PressShape {
+    /// The part's own pressed colors.
+    #[default]
+    Fill,
+    /// A wave from the pointer (`gpui::PressRipple`), which stops growing
+    /// after `grow` and fades in `fade`.
+    Ripple { grow: Duration, fade: Duration },
+}
+
+impl PressShape {
+    /// The wave in `color`, where a press shows one.
+    pub fn ripple(self, color: Hsla) -> Option<PressRipple> {
+        match self {
+            Self::Fill => None,
+            Self::Ripple { grow, fade } => Some(PressRipple { color, grow, fade }),
+        }
+    }
 }
 
 /// The line around a picture in an `Avatar`.
@@ -115,9 +143,16 @@ pub struct DropdownShape {
     pub row_height: Option<Pixels>,
     pub row_corner: Option<Pixels>,
     pub text_size: Option<Pixels>,
+    /// How a list of choices opens; `None` is the window's own
+    /// ([`popover_shape`](crate::popover_shape::popover_shape)).
+    pub enter: Option<MenuEnter>,
 }
 
 impl PartShape {
+    pub fn motion_length(&self) -> f32 {
+        self.motion_length.unwrap_or(1.)
+    }
+
     /// Width of the line around a picture in an `Avatar`.
     pub fn avatar_line(&self) -> Pixels {
         match self.avatar {

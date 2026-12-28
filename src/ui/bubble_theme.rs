@@ -14,7 +14,7 @@
 use super::chat_theme::accent_strong;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use quill::style::TailSize;
+use quill::style::{BubbleShadow, TailSize};
 use quill::telegram::envelope::ThemeSettings;
 use quill::wallpaper_raster::vertical_color_at;
 use std::cell::Cell;
@@ -215,9 +215,28 @@ pub(crate) enum TailFill {
     Slice(OutgoingFill),
 }
 
+/// The soft line below a bubble: moved down and kept in at the sides, so that
+/// nothing shows beside or above it.
+pub(crate) fn shadow(shadow: BubbleShadow) -> Vec<BoxShadow> {
+    let reach = px(shadow.size / 2.);
+    vec![BoxShadow {
+        color: black().opacity(shadow.strength),
+        offset: point(px(0.), reach),
+        blur_radius: reach,
+        spread_radius: px(0.),
+        inset: false,
+    }]
+}
+
 /// A bubble's tail, outside its lower corner on the side it hangs on. It has
 /// no hitbox and takes no room: the row stays as high as its bubble.
-pub(crate) fn tail(row: u64, size: TailSize, right: bool, fill: TailFill) -> impl IntoElement {
+pub(crate) fn tail(
+    row: u64,
+    size: TailSize,
+    right: bool,
+    fill: TailFill,
+    shadow: Option<BubbleShadow>,
+) -> impl IntoElement {
     let (width, height) = (px(size.width), px(size.height));
     let drawn = canvas(
         |_, _, _| {},
@@ -228,13 +247,21 @@ pub(crate) fn tail(row: u64, size: TailSize, right: bool, fill: TailFill) -> imp
             let bottom = window.pixel_snap(bounds.bottom());
             let top = bottom - height;
             let tip = if right { edge + width } else { edge - width };
-            let bend = |x: f32, y: f32| point(edge + (tip - edge) * x, top + height * y);
-            let mut path = PathBuilder::fill();
-            path.move_to(point(edge, top));
-            path.curve_to(bend(1., 1.), bend(0.15, 0.75));
-            path.line_to(point(edge, bottom));
-            path.close();
-            let Ok(path) = path.build() else {
+            let shape = |down: Pixels| {
+                let at = |x: f32, y: f32| point(edge + (tip - edge) * x, top + down + height * y);
+                let mut path = PathBuilder::fill();
+                path.move_to(at(0., 0.));
+                path.curve_to(at(1., 1.), at(0.15, 0.75));
+                path.line_to(at(0., 1.));
+                path.close();
+                path.build().ok()
+            };
+            if let Some(shadow) = shadow
+                && let Some(path) = shape(px(shadow.size / 2.))
+            {
+                window.paint_path(path, black().opacity(shadow.strength));
+            }
+            let Some(path) = shape(px(0.)) else {
                 return;
             };
             let fill: Background = match fill {

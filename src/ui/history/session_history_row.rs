@@ -173,11 +173,11 @@ pub(in crate::ui) fn session_history_row(
     let bubbleless = parts.bubbleless(message, look.plain, now_ms);
     // Media with nothing under it shows its time on the picture.
     let time_on_picture = parts.time_on_picture(message, look.plain, now_ms);
-    let copies = super::ChipCopies::default();
+    let copies = (parts.reactions == ReactionPlace::OnPicture).then(super::ChipCopies::default);
     let chip_row = message_reactions_row(
         message,
-        if parts.reactions == ReactionPlace::OnPicture {
-            ChipPlace::OnPicture(&copies)
+        if let Some(copies) = &copies {
+            ChipPlace::OnPicture(copies)
         } else if bubbleless || time_beside {
             ChipPlace::Outside
         } else {
@@ -717,8 +717,8 @@ pub(in crate::ui) fn session_history_row(
     let extra_media = extra_media.map(|media| {
         crate::ui::forward_drag_source::media_block(session, message, media, media_led)
     });
-    let extra_media = extra_media.map(|media| match chips_on_picture {
-        Some(chips) => super::around_picture::with_reactions_on(
+    let extra_media = extra_media.map(|media| match chips_on_picture.zip(copies) {
+        Some((chips, copies)) => super::around_picture::with_reactions_on(
             media,
             chips,
             copies,

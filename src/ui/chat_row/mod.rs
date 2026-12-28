@@ -3,7 +3,7 @@
 
 use super::app::{PaneMode, QuillApp};
 use super::message_text::kit_avatar_element;
-use super::pressable::PressableDiv;
+use super::pressable::{PRESSED, PressableDiv, ripple};
 use super::userpic_videos::UserpicFrame;
 use super::*;
 use gpui_kit::assets::IconName;
@@ -437,6 +437,11 @@ pub(super) fn session_chat_row(
         .when_some(ink.open_hover, |this, (hover, pressed)| {
             this.hover(move |s| s.bg(hover))
                 .active(move |s| s.bg(pressed))
+                .map(|this| ripple(this, cx.theme(), pressed))
+        })
+        // A click opens the chat, and its row keeps the wave to the end.
+        .when(selected && ink.open_hover.is_none(), |this| {
+            ripple(this, cx.theme(), cx.theme().foreground.opacity(PRESSED))
         })
         .bg(ink.fill)
         .when_some(ink.title, |this, title| this.text_color(title))

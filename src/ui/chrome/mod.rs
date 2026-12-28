@@ -90,7 +90,10 @@ impl QuillApp {
     /// height (Web K's W12): 0, at once, in Classic and with reduced motion.
     pub(in crate::ui) fn composer_glide_ms(&self, cx: &App) -> u16 {
         match self.look() {
-            Look::Cards if !cx.reduce_motion() => COMPOSER_GLIDE_MS,
+            Look::Cards if !cx.reduce_motion() => {
+                let usual = std::time::Duration::from_millis(COMPOSER_GLIDE_MS.into());
+                u16::try_from(crate::ui::motion::short(usual).as_millis()).unwrap_or(u16::MAX)
+            }
             Look::Lines | Look::Cards => 0,
         }
     }

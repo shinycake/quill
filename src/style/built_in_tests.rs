@@ -294,7 +294,15 @@ fn classic_and_floating_keep_every_value_they_had() {
             card_margin,
             card_gap,
             card_corner,
-            // The values from here on have their lines in `controls_tests`.
+            // The values from here on have their lines in `motion_tests` and
+            // `controls_tests`.
+            bubble_shadow: _,
+            bubble_shadow_size: _,
+            bubble_shadow_strength: _,
+            menu_opening: _,
+            font_family: _,
+            press_effect: _,
+            motion_length: _,
             sidebar_bottom_padding: _,
             avatar_line: _,
             chat_row_name_emoji: _,

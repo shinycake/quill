@@ -30,7 +30,7 @@ mod words;
 mod write;
 
 pub use bars::{BarButton, CounterSizes, HeaderSizes, PinnedSizes, RailSizes, TabSizes};
-pub use bubble::{BubbleSizes, LARGEST_SETTING, MenuSizes, ReplySizes, TailSize};
+pub use bubble::{BubbleShadow, BubbleSizes, LARGEST_SETTING, MenuSizes, ReplySizes, TailSize};
 pub use choices::*;
 pub use controls::ControlSizes;
 pub use file::{FILE_LIMIT, Refused, StyleFile};
@@ -39,7 +39,7 @@ pub use notes::{NOTES_SHOWN, Note, NoteKind};
 pub use resolve::{Qualifier, Table};
 pub use rows::{RowSizes, RowText};
 pub use tokens::Shape;
-pub use value::{Corner, Paddings};
+pub use value::{Corner, FontName, Paddings};
 
 use crate::density::Density;
 use crate::layout_style::{LayoutStyle, Look};
@@ -134,7 +134,25 @@ impl Eq for Style {}
 pub struct Loaded {
     pub style: Arc<Style>,
     pub notes: Vec<Note>,
+    /// The line that names a font.
+    font_line: Option<u32>,
 }
+
+impl Loaded {
+    /// The font the style names is not on this computer: say so.
+    pub fn font_is_missing(&mut self) {
+        let font = self.style.font().to_string();
+        self.notes.push(Note {
+            line: self.font_line,
+            name: FONT.to_string(),
+            kind: NoteKind::FontNotInstalled { font },
+        });
+        self.notes.sort_by_key(|note| note.line);
+    }
+}
+
+/// The value that names a font.
+const FONT: &str = "font.family";
 
 static CLASSIC: LazyLock<Arc<Style>> = LazyLock::new(|| Style::built(LayoutStyle::Classic));
 static FLOATING: LazyLock<Arc<Style>> = LazyLock::new(|| Style::built(LayoutStyle::Floating));
@@ -158,6 +176,11 @@ impl Style {
     /// style, with notes, or the file is refused.
     pub fn parse(bytes: &[u8]) -> Result<Loaded, Refused> {
         let file = StyleFile::parse(bytes)?;
+        let font_line = file
+            .entries
+            .iter()
+            .rfind(|entry| entry.name == FONT)
+            .map(|entry| entry.line);
         let (shapes, notes) = resolve::resolve::<Shape>(&file);
         let style = Self {
             number: next_number(),
@@ -168,6 +191,7 @@ impl Style {
         Ok(Loaded {
             style: Arc::new(style),
             notes,
+            font_line,
         })
     }
 
@@ -187,6 +211,11 @@ impl Style {
 
     pub fn number(&self) -> u64 {
         self.number
+    }
+
+    /// The font it names; empty where it leaves Quill's.
+    pub fn font(&self) -> &str {
+        &self.at_full_width(Density::Standard).font_family.0
     }
 
     /// The name its author gave it.
@@ -262,6 +291,9 @@ mod message_tests;
 #[cfg(test)]
 #[path = "controls_tests.rs"]
 mod controls_tests;
+#[cfg(test)]
+#[path = "motion_tests.rs"]
+mod motion_tests;
 
 #[cfg(test)]
 #[path = "kind_tests.rs"]

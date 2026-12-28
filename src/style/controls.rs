@@ -5,7 +5,7 @@
 
 use super::resolve::Changes;
 use super::rows::NATURAL_LINE;
-use super::{Corner, DialogButtons, Shape, Shown};
+use super::{Corner, DialogButtons, MenuOpening, PressEffect, Shape, Shown};
 use crate::lang::keys;
 
 /// How far a corner's curve cuts into the box, for each pixel of it.
@@ -50,6 +50,10 @@ pub struct ControlSizes {
     pub dropdown_row_height: Option<f32>,
     pub dropdown_row_corner: Option<f32>,
     pub dropdown_text_size: Option<f32>,
+    pub ripples: bool,
+    pub menu_opening: Option<MenuOpening>,
+    /// How long short movements take, against the usual.
+    pub motion_length: Option<f32>,
 }
 
 impl Shape {
@@ -95,6 +99,9 @@ impl Shape {
             dropdown_row_height: own(self.dropdown_row_height, base.dropdown_row_height),
             dropdown_row_corner: self.dropdown_row_corner,
             dropdown_text_size: own(self.dropdown_row_text_size, base.dropdown_row_text_size),
+            ripples: self.press_effect == PressEffect::Ripple,
+            menu_opening: (self.menu_opening != base.menu_opening).then_some(self.menu_opening),
+            motion_length: own(self.motion_length, base.motion_length),
         }
     }
 

@@ -142,3 +142,88 @@ fn a_reaction_on_a_playing_clip_is_clicked(cx: &mut TestAppContext) {
     assert_ne!(chosen(vcx), 1, "it reacted");
     app.read_with(vcx, |app, _| assert!(!app.viewer.state.is_open()));
 }
+
+/// How many fills there are where `chip` stands: the row's own, and its copy.
+fn fills(vcx: &mut VisualTestContext, chip: Bounds<Pixels>) -> Vec<gpui_kit::Background> {
+    vcx.update(|window, _| {
+        let at = chip.scale(window.scale_factor());
+        let near =
+            |a: gpui_kit::ScaledPixels, b: gpui_kit::ScaledPixels| (a - b).as_f32().abs() < 1.5;
+        let mut quads: Vec<_> = window
+            .painted_quads()
+            .into_iter()
+            .filter(|quad| {
+                near(quad.bounds.origin.x, at.origin.x)
+                    && near(quad.bounds.origin.y, at.origin.y)
+                    && near(quad.bounds.size.width, at.size.width)
+                    && !quad.background.is_transparent()
+            })
+            .collect();
+        quads.sort_by_key(|quad| quad.order);
+        quads.iter().map(|quad| quad.background).collect()
+    })
+}
+
+/// Until the clip has a picture nothing is over the row's own reactions, and
+/// a copy on top of them would only make them darker.
+#[gpui_kit::test]
+fn a_copy_waits_for_the_first_picture(cx: &mut TestAppContext) {
+    let _prefs = crate::ui::appearance::own_appearance_prefs("quill-style-prefs-first-picture");
+    let scripts: Vec<_> = (0..12).map(|_| ready_script()).collect();
+    for script in &scripts {
+        script.borrow_mut().picture = false;
+        queue_backend(script);
+    }
+    let file = Named::new("first-picture");
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    react(&app, vcx);
+    vcx.update(|window, _| window.activate_window());
+    file.write("base: classic; message.media.reactions: on_picture;");
+    follow(&app, vcx, &file);
+    settle(vcx);
+    let chip = named(vcx, "reaction-chip-204-0").expect("a reaction");
+    assert_eq!(fills(vcx, chip).len(), 1, "the row's own alone");
+    for script in &scripts {
+        script.borrow_mut().picture = true;
+    }
+    settle(vcx);
+    settle(vcx);
+    let chip = named(vcx, "reaction-chip-204-0").expect("a reaction");
+    assert_eq!(fills(vcx, chip).len(), 2, "and its copy over the clip");
+}
+
+/// The copy shows a press as a reaction elsewhere does.
+#[gpui_kit::test]
+fn a_reaction_held_down_on_a_playing_clip_shows_it(cx: &mut TestAppContext) {
+    let _prefs = crate::ui::appearance::own_appearance_prefs("quill-style-prefs-held-on-clip");
+    for _ in 0..12 {
+        queue_backend(&ready_script());
+    }
+    let file = Named::new("held-on-clip");
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    react(&app, vcx);
+    vcx.update(|window, _| window.activate_window());
+    file.write("base: classic; message.media.reactions: on_picture;");
+    follow(&app, vcx, &file);
+    settle(vcx);
+    let chip = named(vcx, "reaction-chip-204-0").expect("a reaction");
+    let at = chip.center();
+    vcx.simulate_mouse_move(at, None, Modifiers::default());
+    settle(vcx);
+    let hovered = fills(vcx, chip);
+    vcx.simulate_mouse_down(at, gpui_kit::MouseButton::Left, Modifiers::default());
+    settle(vcx);
+    let held = fills(vcx, chip);
+    assert_eq!((hovered.len(), held.len()), (2, 2));
+    assert_ne!(held.last(), hovered.last(), "it shows the press");
+    assert_eq!(held.last(), held.first(), "as the row's own does");
+    vcx.simulate_mouse_up(
+        gpui_kit::point(px(900.), px(20.)),
+        gpui_kit::MouseButton::Left,
+        Modifiers::default(),
+    );
+    settle(vcx);
+    assert_ne!(fills(vcx, chip).last(), held.last(), "until it is let go");
+}

@@ -12,7 +12,7 @@
 use super::reaction_chip_art::{ChipArt, ChipDraw, GLYPH_BOX};
 use super::reaction_chip_row::chip_box;
 use super::reaction_userpics::userpics;
-use crate::ui::pressable::{focus_ring, hover_fill};
+use crate::ui::pressable::{PRESSED, focus_ring, hover_fill};
 use crate::ui::saved_sublists::{TagChipMenu, tag_chip_menu};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -31,11 +31,22 @@ struct Touch {
     keyboard: bool,
 }
 
+/// The fills of a chip under the pointer and held down, and its wave where the
+/// style has presses show one.
+#[derive(Clone, Copy)]
+struct Fills {
+    over: Hsla,
+    held: Hsla,
+    ripple: Option<PressRipple>,
+}
+
 /// What the row's chip tells its copy, each time the row is drawn.
 #[derive(Clone, Default)]
 pub(super) struct Told {
     place: Rc<Cell<Option<Bounds<Pixels>>>>,
     touch: Rc<Cell<Touch>>,
+    /// The press on it, which outlasts the frame the row was built in.
+    press: Rc<Cell<Option<PressHandle>>>,
 }
 
 /// The colors of a chip.
@@ -63,8 +74,7 @@ struct ChipCopy {
     told: Told,
     name: String,
     colors: ChipColors,
-    /// The fill under the pointer.
-    over: Hsla,
+    fills: Fills,
     ring: Hsla,
     tail: ChipTail,
     glyph: GlyphCopy,
@@ -93,7 +103,15 @@ impl ChipCopies {
             told: told.clone(),
             name,
             colors,
-            over: hover_fill(cx.theme()),
+            fills: Fills {
+                over: hover_fill(cx.theme()),
+                held: cx.theme().foreground.opacity(PRESSED),
+                ripple: cx
+                    .theme()
+                    .shape
+                    .press
+                    .ripple(cx.theme().foreground.opacity(PRESSED)),
+            },
             ring: focus_ring(cx.theme()).color,
             tail,
             glyph,
@@ -135,17 +153,24 @@ impl ChipCopy {
             ChipTail::Count(_) => (false, false),
             ChipTail::Photos(..) => (false, true),
         };
-        let (colors, over, ring) = (self.colors, self.over, self.ring);
-        let touch = self.told.touch.clone();
+        let (colors, fills, ring) = (self.colors, self.fills, self.ring);
+        let (touch, press) = (self.told.touch.clone(), self.told.press.clone());
         let name = format!("{}-copy", self.name);
         let selector = name.clone();
         // Read as it is painted: the row's chip was, just before.
         let under = canvas(
             |_, _, _| {},
-            move |bounds, _, window, _| {
+            move |bounds, _, window, cx| {
                 let on = touch.get();
                 let round = bounds.size.height / 2.;
-                let fill = if on.pointer { over } else { colors.fill };
+                let ripple = fills.ripple.filter(|_| !cx.reduce_motion());
+                let press = press.take().inspect(|held| press.set(Some(held.clone())));
+                let held = press.as_ref().is_some_and(PressHandle::is_down);
+                let fill = match (on.pointer, held && ripple.is_none()) {
+                    (_, true) => fills.held,
+                    (true, false) => fills.over,
+                    (false, false) => colors.fill,
+                };
                 window.paint_quad(quad(
                     bounds,
                     round,
@@ -154,6 +179,10 @@ impl ChipCopy {
                     colors.line,
                     BorderStyle::Solid,
                 ));
+                // The row's chip asks for the frames; this one only follows.
+                if let Some((press, ripple)) = press.zip(ripple) {
+                    press.paint_wave(&ripple, bounds, Corners::all(round), window, cx);
+                }
                 if on.keyboard {
                     window.paint_quad(quad(
                         bounds,
@@ -255,11 +284,16 @@ impl ChipOnPicture {
 impl RenderOnce for ChipOnPicture {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let focus: Entity<FocusHandle> =
-            window.use_keyed_state(self.key, cx, |_, cx: &mut Context<FocusHandle>| {
+            window.use_keyed_state(self.key.clone(), cx, |_, cx: &mut Context<FocusHandle>| {
                 cx.focus_handle().tab_stop(true)
             });
         let focus = focus.read(cx).clone();
+        let press_key = SharedString::from(format!("{}-press", self.key));
+        let press: Entity<PressHandle> =
+            window.use_keyed_state(press_key, cx, |_, _| PressHandle::default());
+        let press = press.read(cx).clone();
         let (pressed, told) = (focus.clone(), self.told);
+        told.press.set(Some(press.clone()));
         let place = told.place;
         let tell = canvas(
             move |bounds, window, _| {
@@ -282,6 +316,7 @@ impl RenderOnce for ChipOnPicture {
         let chip = self
             .chip
             .track_focus(&focus)
+            .track_press(&press)
             .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                 window.focus(&pressed, cx);
                 window.prevent_default();

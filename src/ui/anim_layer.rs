@@ -120,6 +120,9 @@ pub(super) type DrivenPaintFn = Rc<dyn Fn(Bounds<Pixels>, &mut Window, &App)>;
 /// Builds the element the layer draws, afresh each frame, told whether
 /// the pointer is on the item.
 pub(super) type BuildFn = Rc<dyn Fn(bool) -> Option<AnyElement>>;
+/// Whether what a tile draws covers what the row painted there: a clip that
+/// has no picture yet does not.
+pub(super) type CoversFn = Rc<dyn Fn() -> bool>;
 
 /// What a layered item draws.
 #[derive(Clone)]
@@ -134,7 +137,11 @@ pub(super) enum Content {
     /// A live tile (an inline video and the badges over it), rebuilt from
     /// the player's current frame; the row draws the same tile from the
     /// frame it rendered with, underneath.
-    Tile { build: BuildFn, fps: u32 },
+    Tile {
+        build: BuildFn,
+        fps: u32,
+        covers: CoversFn,
+    },
     /// A copy of something the row paints over layered content (the time
     /// pill on a video), redrawn above it. Static.
     Mirror { build: BuildFn, row: RowCopy },
@@ -156,6 +163,16 @@ impl Content {
             Content::Paint { .. } | Content::Tile { .. } => true,
             Content::DrivenPaint { fps, .. } => fps() > 0,
             Content::Mirror { .. } => false,
+        }
+    }
+
+    /// Whether it covers what the row painted under it, `built` for one that
+    /// had its element made.
+    fn covers(&self, built: bool) -> bool {
+        match self {
+            Content::Tile { covers, .. } => built && covers(),
+            Content::Mirror { .. } => false,
+            _ => true,
         }
     }
 
@@ -551,12 +568,25 @@ impl Layer {
             .map(|occluders| occluders.clone())
             .unwrap_or_default();
         let painter_opacity = window.element_opacity();
+        // What of the row is under something by now.
+        let mut covered_row: Vec<Bounds<Pixels>> = Vec::new();
         for (ix, _, item_opacity) in order {
             let Some(item) = items.get(ix) else {
                 continue;
             };
-            if item.visible().is_none() {
+            let Some(visible) = item.visible() else {
                 continue;
+            };
+            // The row paints such a one itself: a copy over it would darken
+            // it, so it waits until something is between the two.
+            if matches!(item.content.mirrors(), Some(RowCopy::Kept { .. }))
+                && !covered_row.iter().any(|under| under.intersects(&visible))
+            {
+                continue;
+            }
+            let built_here = built.get(ix).is_some_and(Option::is_some);
+            if item.content.covers(built_here) {
+                covered_row.push(visible);
             }
             let opacity = (painter_opacity > 0.).then(|| item_opacity / painter_opacity);
             // An effect goes around what floats over the list.
@@ -685,6 +715,7 @@ pub(super) fn hover_tile(
         Content::Tile {
             build: Rc::new(build),
             fps,
+            covers: Rc::new(|| true),
         },
         Some(child.into_any_element()),
     );
@@ -702,6 +733,14 @@ impl Layered {
             hover: false,
             reach: Reach::Row,
         }
+    }
+
+    /// A tile that covers the row only while `covers` says so.
+    pub(super) fn covers_when(mut self, when: impl Fn() -> bool + 'static) -> Self {
+        if let Content::Tile { covers, .. } = &mut self.content {
+            *covers = Rc::new(when);
+        }
+        self
     }
 }
 
@@ -968,6 +1007,7 @@ mod tests {
         Content::Tile {
             build: Rc::new(|_| None),
             fps: 30,
+            covers: Rc::new(|| true),
         }
     }
 

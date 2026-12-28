@@ -97,7 +97,7 @@ fn without_a_file_each_is_what_quill_drew_before() {
         .filter(|token| token.since == super::tokens::CONTROLS);
     assert_eq!(
         new.count(),
-        BEFORE.len(),
+        BEFORE.len() + super::motion_tests::BEFORE.len(),
         "each new value has its line above"
     );
 }

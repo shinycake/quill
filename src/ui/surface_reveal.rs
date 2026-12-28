@@ -22,7 +22,7 @@
 
 use super::motion::{
     BAR_ENTER_DURATION, BAR_EXIT_DURATION, Glide, ease_out_circ, ease_out_cubic, elapsed_since,
-    progress, ui_motion_enabled,
+    progress, short, ui_motion_enabled,
 };
 use gpui_kit::*;
 use quill::clock::Instant;
@@ -165,10 +165,9 @@ impl<T: Clone + PartialEq> Presence<T> {
             }
         }
         let value = self.last.clone()?;
-        let swap = self
-            .swap
-            .as_ref()
-            .map_or(1., |swap| progress(elapsed_since(swap.since, now), SWAP));
+        let swap = self.swap.as_ref().map_or(1., |swap| {
+            progress(elapsed_since(swap.since, now), short(SWAP))
+        });
         if swap >= 1. {
             self.swap = None;
         }
@@ -187,7 +186,7 @@ impl<T: Clone + PartialEq> Presence<T> {
             || self
                 .swap
                 .as_ref()
-                .is_some_and(|swap| elapsed_since(swap.since, now) < SWAP)
+                .is_some_and(|swap| elapsed_since(swap.since, now) < short(SWAP))
     }
 
     /// Inspects the currently retained value without mutating state.

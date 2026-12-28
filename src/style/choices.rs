@@ -225,3 +225,33 @@ choices! {
         Text = "text",
     }
 }
+
+choices! {
+    /// What a press shows.
+    pub enum PressEffect {
+        /// Another fill while it is held.
+        Fill = "fill",
+        /// A wave from the pointer.
+        Ripple = "ripple",
+    }
+}
+
+choices! {
+    /// What is under a message bubble.
+    pub enum BubbleShade {
+        None = "none",
+        /// A soft line below it.
+        Soft = "soft",
+    }
+}
+
+choices! {
+    /// How a menu opens.
+    pub enum MenuOpening {
+        /// Fading in as it rises a little.
+        Rise = "rise",
+        /// Growing out of the corner it opens at.
+        Pop = "pop",
+        AtOnce = "at_once",
+    }
+}

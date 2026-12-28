@@ -7,7 +7,7 @@ use gpui_kit::component::message_scroller::{MessageScroller, MessageScrollerStat
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use quill::lang::{keys, tr};
-use quill::style::{SmallCorners, TailSize};
+use quill::style::{BubbleShadow, SmallCorners, TailSize};
 use std::time::Duration;
 #[derive(Clone)]
 pub enum SyntheticKind {
@@ -247,6 +247,14 @@ impl BubbleLook {
         self.sizes
             .tail
             .filter(|_| !self.plain && !self.joined_below)
+    }
+
+    /// The soft line below this bubble (`bubble.shadow`). High contrast has
+    /// outlines and no shades.
+    pub(crate) fn shadow(&self) -> Option<BubbleShadow> {
+        self.sizes
+            .shadow
+            .filter(|_| !self.plain && !super::chat_theme::high_contrast())
     }
 
     /// Pre-login synthetic placeholder: today's fixed look.
@@ -530,6 +538,7 @@ fn message_bubble_with_quote(
     // the gradient laid over the message area.
     let corners = look.corners(right, cx);
     let tail = look.tail().filter(|_| !bubbleless);
+    let shadow = look.shadow().filter(|_| !bubbleless);
     let gradient_fill = look
         .out_fill
         .filter(|fill| row.outgoing && !look.plain && !bubbleless && fill.is_gradient());
@@ -561,6 +570,9 @@ fn message_bubble_with_quote(
         })
         .when(bubbleless, |this| {
             this.bg(gpui_kit::transparent_black()).border_0()
+        })
+        .when_some(shadow, |this, shadow| {
+            this.shadow(super::bubble_theme::shadow(shadow))
         })
         .text_color(if look.plain {
             look.text
@@ -703,7 +715,7 @@ fn message_bubble_with_quote(
             (None, true) => TailFill::Plain(look.outgoing_fill().into()),
             (None, false) => TailFill::Plain(bg_bubble_incoming().into()),
         };
-        bubble = bubble.outside(super::bubble_theme::tail(row.id, tail, right, fill));
+        bubble = bubble.outside(super::bubble_theme::tail(row.id, tail, right, fill, shadow));
     }
     // Hover-revealed actions anchored just outside the bubble's side edge
     // (right of incoming, left of outgoing), so they never cover its text

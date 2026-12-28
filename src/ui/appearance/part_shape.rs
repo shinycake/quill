@@ -4,12 +4,28 @@
 
 use crate::ui::chat_theme::accent;
 use crate::ui::message_text::bubble_ink::readable_on;
+use gpui_kit::component::popover_shape::MenuEnter;
 use gpui_kit::component::theme::{
     AvatarLine, ButtonShape, CheckShape, DialogShape, DropdownShape, FieldShape, FooterButtons,
-    PartShape, ScrollbarShape, SliderShape, SwitchShape, Theme, TooltipShape,
+    MotionTokens, PartShape, PressShape, ScrollbarShape, SliderShape, SwitchShape, Theme,
+    TooltipShape,
 };
 use gpui_kit::{App, FontWeight, Pixels, px};
-use quill::style::{ControlSizes, Corner};
+use quill::style::{ControlSizes, Corner, MenuOpening};
+use std::time::Duration;
+
+/// How long a ripple takes to fill a part, and to fade.
+const RIPPLE_GROWS: Duration = Duration::from_millis(250);
+const RIPPLE_FADES: Duration = Duration::from_millis(200);
+
+/// How a menu opens, in the kit's words.
+pub(in crate::ui) fn menu_enter(opening: MenuOpening) -> MenuEnter {
+    match opening {
+        MenuOpening::Rise => MenuEnter::FadeSlide,
+        MenuOpening::Pop => MenuEnter::Pop,
+        MenuOpening::AtOnce => MenuEnter::AtOnce,
+    }
+}
 
 /// `sizes` as the kit takes them. High contrast keeps the fill of a dialog's
 /// buttons.
@@ -80,7 +96,16 @@ fn part_shape(sizes: &ControlSizes, high_contrast: bool, theme: &Theme) -> PartS
             row_height: length(sizes.dropdown_row_height),
             row_corner: length(sizes.dropdown_row_corner),
             text_size: length(sizes.dropdown_text_size),
+            enter: sizes.menu_opening.map(menu_enter),
         },
+        press: match sizes.ripples {
+            true => PressShape::Ripple {
+                grow: RIPPLE_GROWS.mul_f32(sizes.motion_length.unwrap_or(1.)),
+                fade: RIPPLE_FADES.mul_f32(sizes.motion_length.unwrap_or(1.)),
+            },
+            false => PressShape::Fill,
+        },
+        motion_length: sizes.motion_length,
     }
 }
 
@@ -92,6 +117,12 @@ pub(super) fn apply(sizes: &ControlSizes, high_contrast: bool, cx: &mut App) {
     let shape = part_shape(sizes, high_contrast, theme);
     if theme.shape != shape {
         // The scrollbar reads a copy, which `update` makes again.
-        Theme::update(cx, |theme| theme.shape = shape);
+        Theme::update(cx, |theme| {
+            if theme.shape.motion_length != shape.motion_length {
+                theme.motion = MotionTokens::default().scaled(shape.motion_length());
+            }
+            theme.shape = shape;
+        });
     }
+    crate::ui::motion::set_length(shape.motion_length());
 }

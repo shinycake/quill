@@ -3,8 +3,8 @@
 
 use super::value::device_pixels;
 use super::{
-    AlbumEdge, BubbleTail, CodeFill, Corner, MetaColor, Paddings, PreviewFill, ReactionPlace,
-    RowText, Shape, Shown, SmallCorners, TimePlace,
+    AlbumEdge, BubbleShade, BubbleTail, CodeFill, Corner, MetaColor, Paddings, PreviewFill,
+    ReactionPlace, RowText, Shape, Shown, SmallCorners, TimePlace,
 };
 use crate::density::Density;
 
@@ -47,6 +47,15 @@ pub struct ReplySizes {
     pub text: f32,
 }
 
+/// The soft line below a bubble.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BubbleShadow {
+    /// How far it reaches below.
+    pub size: f32,
+    /// 0 to 1.
+    pub strength: f32,
+}
+
 /// A bubble's sizes, finished for one style and one text size setting.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BubbleSizes {
@@ -79,6 +88,7 @@ pub struct BubbleSizes {
     pub album_edge: AlbumEdge,
     pub code_fill: CodeFill,
     pub preview_fill: PreviewFill,
+    pub shadow: Option<BubbleShadow>,
     /// Set where the file changes the padding beside the text.
     beside_picture: Option<f32>,
     /// The file changes a padding or the corner of the bubble.
@@ -147,6 +157,13 @@ impl Shape {
             album_edge: self.message_album_edge,
             code_fill: self.message_code_fill,
             preview_fill: self.message_preview_fill,
+            shadow: match self.bubble_shadow {
+                BubbleShade::None => None,
+                BubbleShade::Soft => Some(BubbleShadow {
+                    size: self.bubble_shadow_size,
+                    strength: self.bubble_shadow_strength,
+                }),
+            },
             beside_picture: (self.bubble_side_padding != base.bubble_side_padding)
                 .then_some(self.bubble_side_padding - BORDER),
             own_box: self.bubble_side_padding != base.bubble_side_padding

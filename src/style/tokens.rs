@@ -6,7 +6,7 @@
 
 use super::choices::*;
 use super::rows::NATURAL_LINE;
-use super::value::{Corner, Kind, Paddings, device_pixels, limits};
+use super::value::{Corner, FontName, Kind, Paddings, device_pixels, limits};
 use crate::layout_style::LayoutStyle;
 
 /// Declare a table of tokens: the struct drawing code reads, and beside
@@ -115,7 +115,7 @@ const REPLY_PADDING: Paddings = Paddings {
 
 /// The Quill version style files came with.
 const FIRST: &str = "2026.1227";
-/// The controls, dialogs and what came with them. A release has its number only
+/// The controls, dialogs, motion and what came with them. A release has its number only
 /// once it is built (its day and the count of commits), so what is not in one
 /// yet names the last release without it, which stays true.
 pub(super) const CONTROLS: &str = "after 2026.1227.7562";
@@ -511,6 +511,16 @@ tokens! {
     reply_text_size: f32 = "reply.text.size", length(10., 18.), since FIRST,
         classic 14., 14.; floating 14., 14.;
 
+    /// Under a message bubble: nothing, or a soft line below it. High contrast has none.
+    bubble_shadow: BubbleShade = "bubble.shadow", Kind::Choice(BubbleShade::NAMES), since CONTROLS,
+        classic BubbleShade::None, BubbleShade::None; floating BubbleShade::None, BubbleShade::None;
+    /// How far that line reaches below the bubble.
+    bubble_shadow_size: f32 = "bubble.shadow.size", length(1., 6.), since CONTROLS,
+        classic 2., 2.; floating 2., 2.;
+    /// How dark it is: 0.05 can hardly be seen, 0.5 is strong.
+    bubble_shadow_strength: f32 = "bubble.shadow.strength", Kind::Ratio(limits(0.05, 0.5)), since CONTROLS,
+        classic 0.2, 0.2; floating 0.2, 0.2;
+
     /// Corners of the menus of messages, chats and links; auto is the theme's, round is the largest corner a file can write.
     menu_corner: Corner = "menu.corner", corner(0., 24.), since FIRST,
         classic Corner::Auto, Corner::Auto; floating Corner::Pixels(16.), Corner::Pixels(16.);
@@ -538,9 +548,22 @@ tokens! {
     /// Space above and below a dividing line.
     menu_divider_gap: f32 = "menu.divider.gap", length(0., 16.), since FIRST,
         classic 4., 4.; floating 4., 4.;
+    /// How the menus of messages, chats and links open, and the lists of choices: rising a little, growing out of their corner, or at once.
+    menu_opening: MenuOpening = "menu.opening", Kind::Choice(MenuOpening::NAMES), since CONTROLS,
+        classic MenuOpening::Rise, MenuOpening::Rise; floating MenuOpening::Pop, MenuOpening::Pop;
     /// A line under Open in new window in a chat's menu.
     menu_new_window_line: Shown = "menu.new_window.line", Kind::Choice(Shown::NAMES), since CONTROLS,
         classic Shown::Hidden, Shown::Hidden; floating Shown::Hidden, Shown::Hidden;
+
+    /// The font of the whole interface, by its name in quotes: one that is installed, or "Open Sans", which Quill brings along. "" is Quill's usual one. A font chosen in Settings wins.
+    font_family: FontName = "font.family", Kind::Font, since CONTROLS,
+        classic FontName::default(), FontName::default(); floating FontName::default(), FontName::default();
+    /// What a press on a button, a chat or a row of a menu shows: a fill, or a wave that starts at the pointer.
+    press_effect: PressEffect = "press.effect", Kind::Choice(PressEffect::NAMES), since CONTROLS,
+        classic PressEffect::Fill, PressEffect::Fill; floating PressEffect::Fill, PressEffect::Fill;
+    /// How long short movements take, against the usual: 0.5 is half as long, 2 twice. Menus, bars, buttons that come and go, new messages.
+    motion_length: f32 = "motion.length", Kind::Ratio(limits(0.5, 2.)), since CONTROLS,
+        classic 1., 1.; floating 1., 1.;
 
     /// Corners of buttons; auto is the theme's, round is half the height. Buttons in the bars around a chat have their own.
     button_corner: Corner = "button.corner", corner(0., 24.), since CONTROLS,

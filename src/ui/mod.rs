@@ -139,6 +139,7 @@ mod newsfeed_state;
 mod notify_delivery_state;
 mod notify_state;
 mod on_screen;
+mod open_sans;
 mod owned_image;
 mod page_cross;
 mod paragraph_cache;
