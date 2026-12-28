@@ -60,7 +60,8 @@ impl SelectItem for FontChoice {
     }
 }
 
-/// Installed font families and the one Quill brings, from the kit's list (enumerated once per run).
+/// Installed font families and the one Quill brings; the kit lists them once
+/// per run.
 fn installed_fonts(cx: &App) -> &'static [String] {
     static FONTS: OnceLock<Vec<String>> = OnceLock::new();
     FONTS.get_or_init(|| {

@@ -368,9 +368,10 @@ fn a_menu_opens_as_the_style_says_and_leaves_nothing(cx: &mut TestAppContext) {
             }
         }
     }
-    vcx.update(|_, cx| cx.set_reduce_motion(true));
     file.write("base: floating; menu.opening: pop; motion.length: 2;");
     follow(&app, vcx, &file);
+    // Applying a style asks the system again, so after it.
+    vcx.update(|_, cx| cx.set_reduce_motion(true));
     rest(vcx);
     let before = pictures(vcx);
     chat_menu(&app, vcx, true);

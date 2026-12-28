@@ -530,6 +530,10 @@ website's demo has none.
 page, and go to the text system when something is first drawn in them: the interface, or their
 own line in the font list. If Open Sans is installed, that one is used.
 
+**Its letters** are Latin, Greek, Cyrillic and Hebrew. Arabic and the Asian scripts come from
+the system's fonts, chosen by the text system as for any font, and are measured as they are
+drawn.
+
 **Which font counts:** the person's, then the style's, then the system's. A name that is not
 there is skipped, and one from a style leaves a note.
 
