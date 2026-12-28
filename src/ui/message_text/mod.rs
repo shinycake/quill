@@ -622,13 +622,16 @@ fn pre_block(
             StyledText::new(code.clone())
         }
     };
+    // Code with a fill of its own is selected on that fill.
+    let _on_code = on_bubble
+        .is_none()
+        .then(|| selection_ink::on_fill(background.into(), text_bright().into()));
     // The code takes part in the text selection like any paragraph.
     let body = super::selectable_text::SelectableRichText::new(
         format!("{id}-text"),
         code.clone().into(),
         styled,
     )
-    .selection_color(accent().opacity(0.35).into())
     .message(msg_key)
     .document_order(order)
     .copy_breaks(breaks);
@@ -829,6 +832,7 @@ pub(in crate::ui) use footer::{DeliveryView, FooterMeta, message_footer, message
 mod link_preview_tile;
 mod measure;
 pub(in crate::ui) mod revealed;
+pub(in crate::ui) mod selection_ink;
 pub(in crate::ui) use measure::{RichTextSource, measure_rich_text};
 mod of;
 mod paragraph;

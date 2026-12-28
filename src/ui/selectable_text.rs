@@ -163,7 +163,7 @@ impl SelectableRichText {
             on_hover: None,
             underline_on_hover: Vec::new(),
             underline_color: gpui_kit::hsla(0., 0., 0., 0.),
-            selection_color: gpui_kit::hsla(0.58, 0.8, 0.6, 0.35),
+            selection_color: super::message_text::selection_ink::selection(),
             document_order: 0,
             message: None,
             spoilers: Vec::new(),
@@ -710,6 +710,11 @@ impl Element for SelectableRichText {
                 selected.emoji.insert((order, at), fallback);
             }
         });
+        #[cfg(test)]
+        super::message_text::selection_ink::drawn::note(
+            format!("{:?}", self.id),
+            self.selection_color,
+        );
         for range in projection.ranges().iter().flatten() {
             for quad in layout.range_rects(range.clone()) {
                 window.paint_quad(fill(quad, self.selection_color));

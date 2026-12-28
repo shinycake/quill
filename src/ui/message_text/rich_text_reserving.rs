@@ -374,7 +374,6 @@ pub(super) fn inline_paragraph(
     .bidi(bidi_source.0, bidi_source.1)
     .when(fill, |this| this.fill_width())
     .source_map(source)
-    .selection_color(accent().opacity(0.35).into())
     .message(msg_key)
     // Messages read top to bottom by id; paragraphs within one in order.
     .document_order(order)
@@ -623,6 +622,7 @@ pub(in crate::ui) fn link_preview_card(
     };
     let small = font * (12.0 / 14.0);
     let ink = CardInk::of(super::bubble_ink::under_preview());
+    let _on_card = super::selection_ink::on_fill(ink.fill, ink.text);
     let thumb = preview.photo.as_ref().map(|photo| {
         let frame = preview_frame(preview, photo, font, small, room, cx);
         preview_thumb(row_id, photo, frame, files, downloading, media_roots)

@@ -4,6 +4,7 @@
 //! Each is made darker or lighter until it can be read on the bubble.
 #![deny(clippy::indexing_slicing)]
 
+use super::selection_ink::{self, OnSurface};
 use crate::ui::chat_theme::{accent, bg_bubble_incoming, success};
 use crate::ui::synthetic::BubbleLook;
 use gpui_kit::{App, Hsla, Rgba};
@@ -130,27 +131,37 @@ thread_local! {
 }
 
 /// Puts back what was around before, however the row's builder ends.
-pub(in crate::ui) struct InBubble(Around);
+pub(in crate::ui) struct InBubble {
+    was: Around,
+    _surface: OnSurface,
+}
 
 impl Drop for InBubble {
     fn drop(&mut self) {
-        AROUND.with(|around| around.set(self.0));
+        AROUND.with(|around| around.set(self.was));
     }
 }
 
-/// What is built until the result is dropped is in this bubble. `None` where
-/// the style leaves code and previews their own fills.
-pub(in crate::ui) fn enter(look: &BubbleLook, outgoing: bool, cx: &App) -> Option<InBubble> {
+/// What is built until the result is dropped is in this bubble: its fill
+/// for the selection (`selection_ink`), and for what the style draws on it.
+pub(in crate::ui) fn enter(look: &BubbleLook, outgoing: bool, cx: &App) -> InBubble {
     let (code, preview) = (look.sizes.code_fill, look.sizes.preview_fill);
-    if (code, preview) == (CodeFill::Filled, PreviewFill::Own) {
-        return None;
-    }
     let bubble = Bubble::of(look, outgoing, cx);
+    let gradient = look
+        .out_fill
+        .filter(|fill| outgoing && !look.plain && fill.is_gradient());
+    let stops: Vec<Rgba> = gradient.map_or_else(
+        || vec![bubble.fill],
+        |fill| fill.colors().iter().map(|c| gpui_kit::rgb(*c)).collect(),
+    );
     let around = Around {
         code: (code == CodeFill::None).then_some(bubble),
         preview: (preview == PreviewFill::Bubble).then_some(bubble),
     };
-    Some(InBubble(AROUND.with(|now| now.replace(around))))
+    InBubble {
+        was: AROUND.with(|now| now.replace(around)),
+        _surface: selection_ink::in_bubble(&stops, bubble.text),
+    }
 }
 
 /// The bubble code is drawn on without a fill of its own.

@@ -1,0 +1,191 @@
+//! The color behind selected message text, from what the text stands on.
+//! An outgoing bubble is the accent itself, so the accent over it is no
+//! highlight at all.
+//!
+//! One rule for every bubble, card and code block: the usual accent tint
+//! where it can be seen and read, else a translucent black or white, which
+//! darkens or lightens a gradient and a tinted quote along with the fill.
+#![deny(clippy::indexing_slicing)]
+
+use crate::ui::chat_theme::{accent, bg_canvas};
+use gpui_kit::{Hsla, Rgba};
+use quill::theme_colorize::contrast;
+use std::cell::Cell;
+
+/// How far the highlight must be from the fill, as a WCAG contrast ratio.
+/// The received messages of the default themes, which read well, are at 1.54
+/// and above, so they keep their color; a highlight under this is hard to
+/// find (the dark theme's outgoing one was 1.2, the light theme's 1.0).
+pub(super) const STANDOUT: f64 = 1.5;
+
+/// How readable the text on the highlight stays: WCAG AA's 4.5 less the
+/// little by which the Night theme's received messages, which keep their
+/// color, fall short of it (4.4).
+pub(super) const READABLE: f64 = 4.35;
+
+/// The most colors a bubble's gradient has.
+const FILLS: usize = 4;
+
+/// What selectable text stands on: the fill (several colors for a gradient)
+/// and the text's own color.
+#[derive(Clone, Copy)]
+struct Surface {
+    fills: [Rgba; FILLS],
+    count: usize,
+    text: Hsla,
+}
+
+impl Surface {
+    fn fills(&self) -> &[Rgba] {
+        self.fills.get(..self.count).unwrap_or(&self.fills)
+    }
+}
+
+thread_local! {
+    static SURFACE: Cell<Option<Surface>> = const { Cell::new(None) };
+}
+
+/// Puts the surface that was there back.
+pub(in crate::ui) struct OnSurface(Option<Surface>);
+
+impl Drop for OnSurface {
+    fn drop(&mut self) {
+        SURFACE.with(|surface| surface.set(self.0));
+    }
+}
+
+/// What is built until the result is dropped is in a bubble of `fills`.
+pub(super) fn in_bubble(fills: &[Rgba], text: Hsla) -> OnSurface {
+    let under: Rgba = bg_canvas();
+    let mut surface = Surface {
+        fills: [under; FILLS],
+        count: fills.len().clamp(1, FILLS),
+        text,
+    };
+    for (slot, fill) in surface.fills.iter_mut().zip(fills) {
+        *slot = over(under, *fill);
+    }
+    OnSurface(SURFACE.with(|now| now.replace(Some(surface))))
+}
+
+/// What is built until the result is dropped is on `fill`, itself over the
+/// surface around it (a card, a code block).
+pub(super) fn on_fill(fill: Hsla, text: Hsla) -> OnSurface {
+    let around = SURFACE.with(Cell::get);
+    let under = bg_canvas();
+    let mut surface = around.unwrap_or(Surface {
+        fills: [under; FILLS],
+        count: 1,
+        text,
+    });
+    for slot in &mut surface.fills {
+        *slot = over(*slot, Rgba::from(fill));
+    }
+    surface.text = text;
+    OnSurface(SURFACE.with(|now| now.replace(Some(surface))))
+}
+
+/// The selection color for text built now; the usual tint outside a bubble.
+pub(in crate::ui) fn selection() -> Hsla {
+    let preferred = Rgba {
+        a: 0.35,
+        ..accent()
+    };
+    SURFACE.with(Cell::get).map_or_else(
+        || preferred.into(),
+        |surface| highlight(surface.fills(), Rgba::from(surface.text), preferred).into(),
+    )
+}
+
+/// `color`, with its alpha, painted over an opaque `fill`.
+pub(super) fn over(fill: Rgba, color: Rgba) -> Rgba {
+    let mix = |from: f32, to: f32| from + (to - from) * color.a;
+    Rgba {
+        r: mix(fill.r, color.r),
+        g: mix(fill.g, color.g),
+        b: mix(fill.b, color.b),
+        a: 1.,
+    }
+}
+
+pub(super) fn ratio(a: Rgba, b: Rgba) -> f64 {
+    let hex = |color: Rgba| {
+        let channel = |value: f32| (value.clamp(0., 1.) * 255.).round() as u32;
+        (channel(color.r) << 16) | (channel(color.g) << 8) | channel(color.b)
+    };
+    contrast(hex(a), hex(b))
+}
+
+/// The first of `preferred`, black or white away from the text, and the other
+/// one, that stands out from every fill while the text on it stays readable:
+/// [`READABLE`], or as readable as on the bare fill where that is already less.
+fn highlight(fills: &[Rgba], text: Rgba, preferred: Rgba) -> Rgba {
+    let shade = |white: bool, alpha: f32| {
+        let level = if white { 1. } else { 0. };
+        Rgba {
+            r: level,
+            g: level,
+            b: level,
+            a: alpha,
+        }
+    };
+    let standout = |color: Rgba| {
+        fills
+            .iter()
+            .map(|fill| ratio(over(*fill, color), *fill))
+            .fold(f64::MAX, f64::min)
+    };
+    let readable = |color: Rgba| {
+        fills
+            .iter()
+            .all(|fill| ratio(text, over(*fill, color)) >= READABLE.min(ratio(text, *fill)))
+    };
+    // Away from the text first: the text only gets easier to read.
+    let away = fills
+        .first()
+        .is_some_and(|fill| ratio(text, shade(true, 1.)) < ratio(*fill, shade(true, 1.)));
+    let shades = [away, !away]
+        .into_iter()
+        .flat_map(|white| (3..=19).map(move |step| shade(white, step as f32 * 0.05)));
+    let mut best = (preferred, 0.);
+    for color in std::iter::once(preferred).chain(shades) {
+        if !readable(color) {
+            continue;
+        }
+        let seen = standout(color);
+        if seen >= STANDOUT {
+            return color;
+        }
+        if seen > best.1 {
+            best = (color, seen);
+        }
+    }
+    best.0
+}
+
+/// Tests: what each selectable text drawn on this thread would be selected
+/// in.
+#[cfg(test)]
+pub(in crate::ui) mod drawn {
+    use gpui_kit::Hsla;
+    use std::cell::Cell;
+
+    thread_local! {
+        static DRAWN: Cell<Vec<(String, Hsla)>> = const { Cell::new(Vec::new()) };
+    }
+
+    pub(in crate::ui) fn note(id: String, color: Hsla) {
+        let mut drawn = DRAWN.take();
+        drawn.push((id, color));
+        DRAWN.set(drawn);
+    }
+
+    pub(in crate::ui) fn take() -> Vec<(String, Hsla)> {
+        DRAWN.take()
+    }
+}
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "selection_ink_tests.rs"]
+mod tests;

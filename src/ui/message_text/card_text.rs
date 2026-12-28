@@ -53,6 +53,7 @@ pub(super) fn card_text(
             text: text.into(),
             budget,
             reveal: crate::ui::text_reveal::current(),
+            selection: super::selection_ink::selection(),
             shaper: None,
             drawn: None,
         })
@@ -66,6 +67,8 @@ struct CardText {
     text: SharedString,
     budget: LineBudget,
     reveal: Option<crate::ui::text_reveal::RevealPaint>,
+    /// Of the card, taken while it was built.
+    selection: Hsla,
     /// Set by `request_layout`.
     shaper: Option<Shaper>,
     drawn: Option<AnyElement>,
@@ -426,7 +429,7 @@ impl Element for CardText {
         let selectable =
             SelectableRichText::new(self.id.clone(), visible.clone(), StyledText::new(visible))
                 .bidi(Vec::new(), Vec::new())
-                .selection_color(accent().opacity(0.35).into())
+                .selection_color(self.selection)
                 .message(self.msg_key)
                 .document_order(self.order)
                 .beside_message_text()
