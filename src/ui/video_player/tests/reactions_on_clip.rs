@@ -143,7 +143,8 @@ fn a_reaction_on_a_playing_clip_is_clicked(cx: &mut TestAppContext) {
     app.read_with(vcx, |app, _| assert!(!app.viewer.state.is_open()));
 }
 
-/// How many fills there are where `chip` stands: the row's own, and its copy.
+/// The fills where `chip` stands, from the bottom up: the row's own, and its
+/// copy. Each is in the scene in several pieces.
 fn fills(vcx: &mut VisualTestContext, chip: Bounds<Pixels>) -> Vec<gpui_kit::Background> {
     vcx.update(|window, _| {
         let at = chip.scale(window.scale_factor());
@@ -183,14 +184,19 @@ fn a_copy_waits_for_the_first_picture(cx: &mut TestAppContext) {
     follow(&app, vcx, &file);
     settle(vcx);
     let chip = named(vcx, "reaction-chip-204-0").expect("a reaction");
-    assert_eq!(fills(vcx, chip).len(), 1, "the row's own alone");
+    let own = fills(vcx, chip).len();
+    assert!(own > 0, "the row's own");
     for script in &scripts {
         script.borrow_mut().picture = true;
     }
     settle(vcx);
     settle(vcx);
     let chip = named(vcx, "reaction-chip-204-0").expect("a reaction");
-    assert_eq!(fills(vcx, chip).len(), 2, "and its copy over the clip");
+    assert_eq!(
+        fills(vcx, chip).len(),
+        2 * own,
+        "and its copy over the clip"
+    );
 }
 
 /// The copy shows a press as a reaction elsewhere does.
@@ -216,7 +222,7 @@ fn a_reaction_held_down_on_a_playing_clip_shows_it(cx: &mut TestAppContext) {
     vcx.simulate_mouse_down(at, gpui_kit::MouseButton::Left, Modifiers::default());
     settle(vcx);
     let held = fills(vcx, chip);
-    assert_eq!((hovered.len(), held.len()), (2, 2));
+    assert_eq!(hovered.len(), held.len());
     assert_ne!(held.last(), hovered.last(), "it shows the press");
     assert_eq!(held.last(), held.first(), "as the row's own does");
     vcx.simulate_mouse_up(

@@ -32,10 +32,11 @@ fn draw(vcx: &mut VisualTestContext) {
 /// Time passes, and the window draws what it asked for.
 fn pass(vcx: &mut VisualTestContext, ms: u64) {
     vcx.executor().advance_clock(Duration::from_millis(ms));
+    asked(vcx);
     draw(vcx);
 }
 
-/// The frames asked for since the last one.
+/// The frames asked for since the last one, delivered.
 fn asked(vcx: &mut VisualTestContext) -> usize {
     vcx.update(|window, cx| window.simulate_next_frame(cx))
 }
@@ -47,9 +48,10 @@ fn rest(vcx: &mut VisualTestContext) {
     draw(vcx);
 }
 
-/// The circles around `at`, and what each is cut to.
+/// The circles around `at`, and what each is cut to. One circle can be in the
+/// scene in several pieces.
 fn waves(vcx: &mut VisualTestContext, at: Point<Pixels>) -> Vec<(Pixels, Bounds<Pixels>)> {
-    vcx.update(|window, _| {
+    let mut pieces: Vec<(Pixels, Bounds<Pixels>)> = vcx.update(|window, _| {
         let scale = window.scale_factor();
         let near = |a: f32, b: Pixels| (a / scale - f32::from(b)).abs() < 1.;
         window
@@ -78,7 +80,15 @@ fn waves(vcx: &mut VisualTestContext, at: Point<Pixels>) -> Vec<(Pixels, Bounds<
                 (px(quad.bounds.size.width.as_f32() / scale / 2.), cut)
             })
             .collect()
-    })
+    });
+    pieces.dedup_by(|next, kept| {
+        let same = next.0 == kept.0;
+        if same {
+            kept.1 = kept.1.union(&next.1);
+        }
+        same
+    });
+    pieces
 }
 
 fn down(vcx: &mut VisualTestContext, at: Point<Pixels>) {
@@ -468,6 +478,11 @@ fn a_style_names_the_font_and_a_choice_wins(cx: &mut TestAppContext) {
         }
         file.write(&format!("base: {base};\nfont.family: \"No Such Letters\";"));
         follow(&app, vcx, &file);
+        let drawn = app.read_with(vcx, |app, _| {
+            let style = app.appearance.style.as_ref();
+            style.map(|style| style.font().to_string())
+        });
+        assert_eq!(drawn.as_deref(), Some("No Such Letters"), "{base}");
         assert_eq!(font(vcx), usual, "{base}");
         let notes = app.read_with(vcx, |app, _| app.style_notes_for_tests());
         assert_eq!(notes.len(), 1, "{notes:?}");

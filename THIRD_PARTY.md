@@ -86,7 +86,8 @@ the exact commits and a written offer in `LGPL-SOURCES.txt`
 | Built-in US keyboard map `third_party/gpui-platform-linux/src/linux/wayland/default_keymap.xkb` (compiled in, Linux) | xkeyboard-config's MIT/X11-style notices (`licenses/xkeyboard-config-COPYING.txt`, the 2.41 `COPYING`) | Compiled by libxkbcommon from xkeyboard-config 2.41 (https://gitlab.freedesktop.org/xkeyboard-config/xkeyboard-config). Used on Wayland only when the compositor sends no usable keymap and the system has none. |
 | App and tray icons (`assets/icons/`) | Quill project | Quill's own design, a "Q" with a quill feather (`docs/decisions/codex-app-icon.md`). It is not the Telegram logo. |
 | Call tones | Quill project | Synthesized in code (`src/ui/call_tones.rs`); no audio files and none of Telegram's GPL sounds. |
-| Fonts | The flag font above, on Windows | Everything else uses the operating system's fonts. |
+| Open Sans 3.003, seven files in `assets/fonts/open-sans/` (compiled in; not in the website's demo) | SIL Open Font License 1.1 (`assets/fonts/open-sans/OFL.txt`, shipped as `licenses/open-sans-OFL-1.1.txt`) | Copyright 2020 The Open Sans Project Authors. Unmodified: `fonts/ttf/` of https://github.com/googlefonts/opensans at commit `6cbc400d4855abee59d85c4ed871d510399bce7b` (Light, Regular, Italic, SemiBold, Bold, BoldItalic, ExtraBold). The license reserves no font name, and the files allow embedding (`fsType` 0). Open Sans is a trademark of Google. Used only when a person or a style file chooses it. |
+| Other fonts | The flag font above, on Windows | Everything else uses the operating system's fonts. |
 
 ## Source not used
 

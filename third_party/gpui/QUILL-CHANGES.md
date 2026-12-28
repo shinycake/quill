@@ -1161,3 +1161,17 @@ A picture is never wider than the room of the glyphs it replaces. Also in
 fully transparent text colour (it takes no colour, so a covered spoiler showed
 it). With `test-support`, `Window::painted_emoji_at` lists the emoji glyphs a
 frame painted.
+
+## A ripple in place of the active style
+
+`src/elements/press.rs` (new): `StatefulInteractiveElement::press_ripple` has an element
+show a wave that starts at the pointer, is cut to the element's corners, and fades once the
+element is let go. From the keyboard it starts in the middle. The wave is one stage
+(`Wave`) in the element's state; the element asks for the next frame only while it moves,
+so a wave that is done, or one waiting under a held button, costs no frame. With reduced
+motion there is none and the active style is drawn as ever. `track_press` shares the press
+with another element that draws the same thing a second time.
+
+`src/elements/div.rs`: the two builders, `Interactivity::press_of`, `paint_ripple` and
+`paint_press_listeners`, and one more condition where the active style is applied. An
+element with neither builder takes the same path as before.

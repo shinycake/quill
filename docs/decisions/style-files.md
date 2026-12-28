@@ -485,9 +485,55 @@ opened. A screen reader hears the caption the row shows.
 - *The emoji panel* is no wider than its chat and has fewer cells in a row there.
 - *The attach menu* opens over its button and not on it.
 
+## Press, shadow and motion (step 8)
+
+**The ripple is part of the vendored GPUI** (`elements/press.rs`), because only the element
+itself knows all it needs: where the press is, its corners, a click from the keyboard,
+reduced motion. An element drawn on top by Quill would have to be told each of them at more
+than 60 places. A place asks for a ripple through the theme (`PartShape::press`), so without a
+style nothing is asked for and nothing is drawn.
+
+**It costs frames only while it moves.** A press is one stage: still, held, leaving. Held and
+fully grown it waits without a frame; when it has faded the stage is still again. The click is
+not touched: it comes at the release, as before, and the wave goes on beside it. The row
+of a chat keeps the wave after the click that opens it.
+
+**What turns it off** is `App::reduce_motion`, which already holds the system's setting,
+"Interface animations" in Battery and Animations, and the battery saver. The pressed fill is
+then drawn as in the built-in styles, so a press always shows.
+
+**The shadow of a bubble** lies below it and not around it: a line that reaches `size` down.
+It is drawn outside the bubble's box, so nothing is measured differently. The tail has its own.
+High contrast has none.
+
+**Openings are the ones Quill had**: Classic's rise, Floating's growing out of the corner,
+and none. A glass menu does not grow, since its lens would not scale; it rises instead, as
+before. `motion.length` is a factor and not a time, because the movements have different
+times that belong together. It counts for menus, bars and buttons that come and go, new
+messages, selection, and the kit's own movements. Pages that change (chats, folders), the
+highlight after a jump and effects such as stickers keep their time.
+
+## Open Sans (step 9)
+
+**License.** Version 3.003 carries the SIL Open Font License 1.1 in the license field of each
+file, and in the project's `OFL.txt`. It may be shipped inside a program of any license as
+long as the copyright and the license go with it, and it must not be sold by itself. It
+reserves no name. `THIRD_PARTY.md` has source, version and license; the text is in
+`licenses/`.
+
+**Which files.** The weights a style can ask for that the project publishes (300, 400, 600,
+700, 800), and the two slants a message can have. There is no file for 500; the nearest one is
+drawn. Together they are 1.05 MB in the program and about 0.4 to 0.6 MB in a download. The
+website's demo has none.
+
+**Not before it is used.** The files are part of the program, which the system reads page by
+page, and go to the text system when something is first drawn in them: the interface, or their
+own line in the font list. If Open Sans is installed, that one is used.
+
+**Which font counts:** the person's, then the style's, then the system's. A name that is not
+there is skipped, and one from a style leaves a note.
+
 ## Left out
 
-- Bubble shadows, the press effect and the way menus open (step 8).
-- Icons and fonts inside style files. A font will be named, not shipped; the note
-  "font not installed" is ready for it.
+- Icons, and fonts inside style files. A font is named; Quill has one of its own to name.
 - A file watcher on Windows and macOS.

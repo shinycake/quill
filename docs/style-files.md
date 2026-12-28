@@ -350,6 +350,40 @@ An album in the chat list shows what Quill has of it: all of it when it came whi
 Quill was running or when you have opened the chat, and the last picture alone
 otherwise. Quill asks Telegram for nothing more.
 
+## Font, presses, shadows and movement
+
+```text
+format: 1;
+name: "Lively";
+base: classic;
+
+font.family: "Open Sans";
+press.effect: ripple;
+bubble.shadow: soft;
+bubble.shadow.size: 2;
+bubble.shadow.strength: 0.2;
+menu.opening: pop;
+motion.length: 0.8;
+```
+
+**The font** is for the whole of Quill. Its name stands in quotes. It can be any font on
+your computer, and Open Sans, which Quill brings along. A font you choose yourself, in
+Settings > Appearance, wins over the one in the style. If someone else opens your style and
+does not have the font, Quill uses its usual one and says so in Settings. Letters a font
+does not have, such as Hebrew, Arabic or Chinese ones in Open Sans, come from another font of
+your computer. A style file cannot contain a font.
+
+**A ripple** is a wave that starts where you press and fills the button or the row. It is
+there for buttons, chats, rows of menus and most other things you can press.
+
+**A shadow** under messages is a soft line below each bubble. Messages without a bubble,
+such as stickers, have none.
+
+**Movement.** `menu.opening` says how a menu appears, and `motion.length` how long the
+short movements take that Quill has anyway: 0.5 is half as long as usual, 2 twice as long. If
+your computer asks for less motion, or you turned interface animations off in Settings >
+Battery and Animations, there is no ripple and nothing slides, whatever the style says.
+
 ## Another way: name the file at the start
 
 You can also tell Quill at the start which file to use, wherever the file is. This is

@@ -558,5 +558,10 @@ changes nothing. Read by:
 - `src/menu/popup_menu.rs`: corner, padding and rows of a menu. A separator reaches to the
   menu's edges whatever its padding, and a submenu lines up with its row.
 - `src/avatar/avatar.rs`: the line around a picture may be left out.
+- `src/button/button.rs`, `src/menu/menu_item.rs`: with `PressShape::Ripple` a press shows a
+  wave (`gpui::PressRipple`) in place of the pressed fill.
+- `src/popover.rs`, `src/popover_shape.rs`: how a list of choices opens
+  (`MenuEnter::AtOnce` is new) and, with `src/theme/motion.rs` (`MotionTokens::scaled`),
+  how long the kit's movements take.
 
 Re-apply when re-vendoring.
