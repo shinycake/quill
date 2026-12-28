@@ -43,6 +43,7 @@ impl QuillApp {
             width,
             rail: self.folder_rail_width(),
             list_width: f32::from(self.frame.sidebar_width),
+            strip: self.list_strip(),
             forum_width: f32::from(self.frame.forum_width),
             chat_open: session.is_some_and(|s| s.open_chat_id().is_some())
                 || self.newsfeed.is_open(),
@@ -155,6 +156,7 @@ impl QuillApp {
         self.frame.main_width = window.viewport_size().width;
         self.note_window_width(window, cx);
         self.keep_shared_media_search_field(window, cx);
+        self.settle_list_column(cx);
         let layout = self.shell_layout();
         self.settle_sidebar(&layout, window, cx);
         self.settle_panels(&layout, cx);

@@ -846,6 +846,7 @@ pub(in crate::ui) mod drop_topic;
 mod folder_slide;
 mod forward_drop_tests;
 mod media_drag_tests;
+pub(in crate::ui) mod pictures;
 mod pin_drag_tests;
 pub(in crate::ui) use drop_on_row::DropOnRow;
 pub(in crate::ui) use drop_topic::DropTopic;

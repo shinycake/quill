@@ -87,6 +87,9 @@ pub(crate) struct FrameUi {
     pub(super) motion: super::motion::MotionState,
     /// Chat list column width (drag its right edge; double-click resets).
     pub(super) sidebar_width: Pixels,
+    /// Whether the chat list is the column of pictures, and the glide
+    /// between the two widths.
+    pub(super) list_column: super::chat_list::pictures::ListColumn,
     /// Forum topic column width, dragged and reset like the chat list's.
     pub(super) forum_width: Pixels,
     /// Whether the chat list column is hidden, and its slide and peek.
@@ -181,6 +184,7 @@ impl FrameUi {
             layers_drawn: Default::default(),
             motion: Default::default(),
             sidebar_width: px(quill::settings::DEFAULT_SIDEBAR_WIDTH),
+            list_column: super::chat_list::pictures::ListColumn::new(Default::default()),
             forum_width: px(quill::settings::DEFAULT_FORUM_WIDTH),
             sidebar: super::sidebar_reveal::SidebarReveal::new(
                 stored.is_some_and(|state| state.sidebar_hidden),
@@ -203,6 +207,7 @@ impl FrameUi {
 
     /// The column widths as the window was left, else the defaults.
     pub(super) fn restore_columns(&mut self, stored: Option<quill::settings::WindowState>) {
+        self.list_column = super::chat_list::pictures::ListColumn::restored(stored);
         self.sidebar_width = px(
             stored.map_or(quill::settings::DEFAULT_SIDEBAR_WIDTH, |state| {
                 state.sidebar_width

@@ -348,6 +348,8 @@ impl QuillApp {
             sidebar_width: f32::from(self.frame.sidebar_width),
             forum_width: f32::from(self.frame.forum_width),
             sidebar_hidden: self.frame.sidebar.hidden(),
+            sidebar_narrow: self.frame.list_column.form()
+                == super::chat_list::pictures::ListForm::Pictures,
         }
     }
 }

@@ -587,7 +587,7 @@ tokens! {
     button_text_weight: f32 = "button.text.weight", Kind::Weight, since CONTROLS,
         classic 400., 400.; floating 400., 400.;
 
-    /// Corners of fields with one line; auto is the theme's, round is half the height. Search fields have their own, `search.corner`; no value changes the message field's.
+    /// Corners of fields with one line; auto is the theme's, round is half the height. Search fields have their own, `search.corner`; no value is the message field's own, though in Floating the card it stands in follows `card.corner`.
     field_corner: Corner = "field.corner", corner(0., 24.), since CONTROLS,
         classic Corner::Auto, Corner::Auto; floating Corner::Auto, Corner::Auto;
     /// Height of these fields.

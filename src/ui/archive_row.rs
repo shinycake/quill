@@ -6,6 +6,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::{ChatListFilter, QuillApp};
+use super::chat_list::pictures::{ListForm, named, picture_cell};
 use super::chat_list_keys::ListRow;
 use super::chat_row::{RowTextStyle, row_body, row_lines};
 use super::context_menu_keys::context_menu_item;
@@ -146,6 +147,7 @@ impl QuillApp {
         let badge = summary.badge();
         let m = self.shape();
         let sizes = m.chat_sizes();
+        let form = self.chat_list.folder_tags.form;
         div()
             .id("archive-row")
             .a11y_tag(quill::agent::ui_driver::redact::ARCHIVE)
@@ -173,30 +175,42 @@ impl QuillApp {
                     cx.notify();
                 }),
             )
-            .child(
-                row_body(&m, &sizes, height)
-                    .child(archive_avatar(m.archive_row_photo))
-                    .child(row_lines(
-                        &m,
-                        &sizes,
-                        [
-                            div()
-                                .row_text(sizes.name)
-                                .min_w_0()
-                                .truncate()
-                                .line_room(sizes.name.size, sizes.line)
-                                .child(title()),
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .child(names_line(&summary, sizes.preview, cx))
-                                .when_some(badge, |this, text| {
-                                    this.child(muted_badge(text, &m, cx))
-                                }),
-                        ],
-                    )),
-            )
+            .when(form == ListForm::Pictures, |row| {
+                let marks = badge.clone().map(|text| muted_badge(text, &m, cx));
+                let fill = cx.theme().sidebar;
+                named(row, title().into()).child(picture_cell(
+                    archive_avatar(m.archive_row_photo),
+                    marks,
+                    None,
+                    fill,
+                ))
+            })
+            .when(form == ListForm::Full, |this| {
+                this.child(
+                    row_body(&m, &sizes, height)
+                        .child(archive_avatar(m.archive_row_photo))
+                        .child(row_lines(
+                            &m,
+                            &sizes,
+                            [
+                                div()
+                                    .row_text(sizes.name)
+                                    .min_w_0()
+                                    .truncate()
+                                    .line_room(sizes.name.size, sizes.line)
+                                    .child(title()),
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(names_line(&summary, sizes.preview, cx))
+                                    .when_some(badge, |this, text| {
+                                        this.child(muted_badge(text, &m, cx))
+                                    }),
+                            ],
+                        )),
+                )
+            })
             .map(|row| self.chat_list_nav_row(row, ListRow::Archive, false, pos_in_set, cx))
             .into_any_element()
     }
@@ -213,6 +227,7 @@ impl QuillApp {
         let m = self.shape();
         let unread_chats = summary.as_ref().map_or(0, |s| s.unread_chats);
         let badge = summary.and_then(|s| s.badge());
+        let pictures = self.chat_list.folder_tags.form == ListForm::Pictures;
         div()
             .id("archive-bar")
             .a11y_tag(quill::agent::ui_driver::redact::ARCHIVE)
@@ -236,8 +251,19 @@ impl QuillApp {
                     cx.notify();
                 }),
             )
-            .child(div().row_text(m.chat_sizes().name).child(title()))
-            .when_some(badge, |this, text| this.child(muted_badge(text, &m, cx)))
+            .map(|bar| {
+                if !pictures {
+                    return bar
+                        .child(div().row_text(m.chat_sizes().name).child(title()))
+                        .when_some(badge, |this, text| this.child(muted_badge(text, &m, cx)));
+                }
+                // The slim bar: the archive's mark and its counter.
+                named(bar, title().into())
+                    .justify_center()
+                    .gap_1()
+                    .child(Icon::new(IconName::Archive).size(px(14.)))
+                    .when_some(badge, |this, text| this.child(muted_badge(text, &m, cx)))
+            })
             .map(|row| self.chat_list_nav_row(row, ListRow::Archive, false, pos_in_set, cx))
             .into_any_element()
     }

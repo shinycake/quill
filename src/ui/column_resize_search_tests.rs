@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext, Window};
 use quill::diagnostics::DiagnosticSink;
 use quill::folder_icons::FolderTabsView;
+use quill::ids::ChatId;
 use quill::settings::{MIN_FORUM_WIDTH, MIN_SIDEBAR_WIDTH};
 use quill::state::RequestPurpose;
 use std::sync::Arc;
@@ -127,15 +128,26 @@ fn both_ways(
         (|w| w.1, MIN_FORUM_WIDTH)
     };
     let was = read(widths(app, vcx));
-    for (by, want) in [
-        (-30., was - 30.),
-        (30., was),
-        (-900., smallest),
-        (40., smallest + 40.),
-    ] {
+    let lower = (was - 30.).max(smallest);
+    for (by, want) in [(-30., lower), (30., lower + 30.), (-900., smallest)] {
         drag(vcx, selector, by);
         assert_eq!(read(widths(app, vcx)), want, "{case}: {selector} by {by}");
     }
+    // Out again from wherever the edge stands: past the smallest width the
+    // chat list may be the narrow column of pictures by now.
+    let by = match selector {
+        "sidebar-resize-hit" => {
+            let shown = app.read_with(vcx, |app, _| f32::from(app.list_width()));
+            smallest + 40. - shown
+        }
+        _ => 40.,
+    };
+    drag(vcx, selector, by);
+    assert_eq!(
+        read(widths(app, vcx)),
+        smallest + 40.,
+        "{case}: {selector} out again"
+    );
 }
 
 /// Every look and folder position with `search` on screen.
@@ -198,4 +210,37 @@ fn the_edges_drag_during_a_search_in_a_chat(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_edges_drag_beside_the_chats_result_list(cx: &mut TestAppContext) {
     every_look(cx, Search::InChatList);
+}
+
+/// The reporter's screen (issue 1743): Classic, folders at the side, a
+/// forum's topics beside the list, the search just opened and empty over
+/// frequent contacts and recent chats, the list at its smallest and at 300.
+#[gpui_kit::test]
+fn the_edges_drag_over_frequent_contacts_and_recents(cx: &mut TestAppContext) {
+    let _prefs = crate::ui::appearance::own_appearance_prefs("quill-resize-search-suggestions");
+    for start_width in [MIN_SIDEBAR_WIDTH, 300.] {
+        let case = format!("list at {start_width}");
+        let (app, mut vcx) = open(cx, 1400.);
+        let vcx = &mut vcx;
+        app.update(vcx, |app, cx| {
+            app.set_appearance(cx, |a| a.folder_tabs_view = FolderTabsView::Left);
+            app.frame.sidebar_width = gpui_kit::px(start_width);
+        });
+        frames(vcx);
+        app.update_in(vcx, |app, window, cx| {
+            app.open_search_ui(window, cx);
+            let session = app.demo_session.as_mut().expect("demo");
+            let global = &mut session.search.search;
+            global.top_chats = quill::state::fetch::Fetch::Ready(vec![ChatId(11), ChatId(12)]);
+            global.chat_ids = vec![ChatId(11), ChatId(12)];
+            global.surface = quill::state::SearchSurface::Recents;
+            cx.notify();
+        });
+        frames(vcx);
+        app.read_with(vcx, |app, _| assert!(app.search_is_open(), "{case}"));
+        for selector in ["sidebar-resize-hit", "forum-resize-hit"] {
+            both_ways(&app, vcx, selector, &case);
+        }
+        app.read_with(vcx, |app, _| assert!(app.search_is_open(), "{case}"));
+    }
 }

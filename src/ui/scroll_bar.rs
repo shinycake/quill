@@ -44,25 +44,70 @@ pub(in crate::ui) fn scroll_bar<H: ScrollbarHandle + Clone>(scroll: &H) -> Div {
     boxed(scroll, key(Location::caller(), None))
 }
 
+#[derive(Clone)]
+struct KeptClear<H: ScrollbarHandle + Clone> {
+    scroll: H,
+    top: Pixels,
+    right: Pixels,
+    /// What the thumb was taken with, while it is held.
+    held: Rc<Cell<Option<Grab>>>,
+}
+
 /// A bar kept off what something else draws over its list: the bar begins
 /// under a cover at the top that scrolls away with the content, and ends
-/// before one along the right edge. The scroll itself is `scroll`'s.
-#[derive(Clone)]
-pub(in crate::ui) struct KeptClear<H: ScrollbarHandle + Clone> {
-    pub(in crate::ui) scroll: H,
+/// before one along the right edge. The scroll itself is `scroll`'s. A
+/// child to put beside the list, as [`scroll_bar`] is.
+#[track_caller]
+pub(in crate::ui) fn kept_bar<H: ScrollbarHandle + Clone>(
+    scroll: &H,
+    top: Pixels,
+    right: Pixels,
+) -> KeptBar<H> {
+    KeptBar {
+        scroll: scroll.clone(),
+        top,
+        right,
+        at: Location::caller(),
+    }
+}
+
+/// See [`kept_bar`].
+#[derive(IntoElement)]
+pub(in crate::ui) struct KeptBar<H: ScrollbarHandle + Clone> {
+    scroll: H,
     /// How much of the top of the content the cover lies over.
-    pub(in crate::ui) top: Pixels,
+    top: Pixels,
     /// The width of the cover along the right edge.
-    pub(in crate::ui) right: Pixels,
-    /// What the thumb was taken with, while it is held.
-    pub(in crate::ui) held: Rc<Cell<Option<Grab>>>,
+    right: Pixels,
+    at: &'static Location<'static>,
+}
+
+impl<H: ScrollbarHandle + Clone> RenderOnce for KeptBar<H> {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let id = key(self.at, None);
+        // Kept as long as the bar is drawn: a bar that goes with its thumb
+        // held never hears the release, and the grab goes with it.
+        let held = window
+            .use_keyed_state(id.clone(), cx, |_, _| Rc::new(Cell::new(None)))
+            .read(cx)
+            .clone();
+        boxed(
+            &KeptClear {
+                scroll: self.scroll,
+                top: self.top,
+                right: self.right,
+                held,
+            },
+            id,
+        )
+    }
 }
 
 /// The cover as the thumb was taken. The track and the range stay these
 /// until it is let go, or the thumb would slip from under the pointer as
 /// the cover scrolls away.
 #[derive(Clone, Copy, Debug)]
-pub(in crate::ui) struct Grab {
+struct Grab {
     /// How much of the track the cover lay over.
     covered: Pixels,
     /// The cover's height in the content.

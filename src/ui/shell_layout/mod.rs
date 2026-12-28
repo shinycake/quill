@@ -52,6 +52,9 @@ pub(crate) struct ShellInput {
     pub(crate) rail: f32,
     /// The chat list width the user dragged to.
     pub(crate) list_width: f32,
+    /// The pictures' column, when the list is it or is on its way there
+    /// or back. One column and the drawer keep the full list.
+    pub(crate) strip: Option<ListStrip>,
     /// The forum topic column width the user dragged to.
     pub(crate) forum_width: f32,
     pub(crate) chat_open: bool,
@@ -70,6 +73,21 @@ pub(crate) struct ShellInput {
     pub(crate) panels_shown: f32,
     /// How the columns sit (`Shape`'s look and numbers).
     pub(crate) columns: Columns,
+}
+
+/// The chat list as a column of pictures: `width` wide at `open` 0, and
+/// the dragged width at 1.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ListStrip {
+    pub(crate) width: f32,
+    pub(crate) open: f32,
+}
+
+impl ListStrip {
+    /// The column between its two widths, `full` being the list's.
+    fn over(strip: Option<Self>, full: f32) -> f32 {
+        strip.map_or(full, |s| s.width + (full - s.width) * s.open.clamp(0., 1.))
+    }
 }
 
 /// How the columns sit: divided by lines (Classic), or as cards with room
@@ -339,14 +357,18 @@ pub(crate) fn shell_layout(input: ShellInput) -> ShellLayout {
     let gutter = input.columns.gutter();
     let docked = input.docked.clamp(0., 1.);
     let (list, forum) = match input.forum {
-        ForumColumn::Hidden => (Some(list_width(input, None)), ForumPane::Hidden),
+        ForumColumn::Hidden => (
+            Some(ListStrip::over(input.strip, list_width(input, None))),
+            ForumPane::Hidden,
+        ),
         ForumColumn::Beside => {
             // The chat list yields first; the topics only once it is at
             // its narrowest.
-            let narrowest = (gutter + MIN_SIDEBAR_WIDTH + input.rail) * docked;
+            let list_min = ListStrip::over(input.strip, MIN_SIDEBAR_WIDTH);
+            let narrowest = (gutter + list_min + input.rail) * docked;
             let width = input.forum_width_beside(narrowest);
             (
-                Some(list_width(input, Some(width))),
+                Some(ListStrip::over(input.strip, list_width(input, Some(width)))),
                 ForumPane::Column {
                     chats_button: false,
                     width,

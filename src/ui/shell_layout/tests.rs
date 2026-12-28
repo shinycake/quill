@@ -6,6 +6,7 @@ fn input(width: f32) -> ShellInput {
         width,
         rail: 0.,
         list_width: 300.,
+        strip: None,
         forum_width: DEFAULT_FORUM_WIDTH,
         chat_open: true,
         forum: ForumColumn::Hidden,
@@ -53,6 +54,7 @@ fn panel_shrinks_before_it_replaces_the_chat() {
 fn list_never_squeezes_the_chat_below_its_minimum() {
     let layout = shell_layout(ShellInput {
         list_width: 560.,
+        strip: None,
         ..input(800.)
     });
     assert_eq!(layout.list, Some(800. - CHAT_MIN_WIDTH));

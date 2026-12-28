@@ -140,6 +140,7 @@ mod tests {
             sidebar_width: 300.,
             forum_width: 280.,
             sidebar_hidden: false,
+            sidebar_narrow: false,
         }
     }
 

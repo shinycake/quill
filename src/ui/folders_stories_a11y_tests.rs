@@ -1676,6 +1676,54 @@ fn the_chat_lists_scrollbar_keeps_off_the_stories(cx: &mut TestAppContext) {
     );
 }
 
+/// A thumb held while its bar goes off screen never hears the release: the
+/// next bar starts afresh, not with the cover the old one was taken with.
+#[gpui_kit::test]
+fn an_abandoned_drag_leaves_the_next_bar_off_the_stories(cx: &mut TestAppContext) {
+    use crate::ui::scroll_bar::tests::{show_bars, thumb};
+    let _prefs = own_appearance_prefs("quill-bar-abandoned-drag");
+    let (app, mut vcx) = open_demo(cx, 1100., 800.);
+    let vcx = &mut vcx;
+    show_bars(vcx);
+    let posters: Vec<(i64, i32, i32, bool, bool)> = (0..12)
+        .map(|i| (301 + i as i64, 0, 1, false, false))
+        .collect();
+    seed_stories(&app, vcx, &posters);
+    // Taken with the stories folded away: nothing covers the track.
+    let list = vcx.debug_bounds("chat-list-rows").expect("the rows");
+    let bar = thumb(vcx, list).expect("a long list has a bar");
+    let grab = gpui_kit::point(
+        px(bar.origin.x + bar.size.width / 2.),
+        px(bar.origin.y + bar.size.height / 2.),
+    );
+    vcx.simulate_mouse_move(grab, None, Modifiers::default());
+    frames(vcx);
+    vcx.simulate_mouse_down(grab, MouseButton::Left, Modifiers::default());
+    // The window turns into one column with the chat: no list, and so no
+    // bar to hear the release.
+    vcx.simulate_resize(size(px(500.), px(800.)));
+    frames(vcx);
+    assert!(vcx.debug_bounds("chat-list-rows").is_none(), "no list");
+    vcx.simulate_mouse_up(grab, MouseButton::Left, Modifiers::default());
+    vcx.simulate_resize(size(px(1100.), px(800.)));
+    frames(vcx);
+    app.update_in(vcx, |app, window, cx| {
+        app.expand_story_strip_keyboard(window, cx);
+        app.composer.update(cx, |input, cx| input.focus(window, cx));
+        app.notify_sidebar(cx);
+    });
+    frames(vcx);
+    let tray = app.read_with(vcx, |app, _| app.stories.strip.tray_bounds.get());
+    let list = vcx.debug_bounds("chat-list-rows").expect("the rows");
+    let bar = thumb(vcx, list).expect("the bar again");
+    assert!(
+        bar.origin.y >= f32::from(tray.bottom()) - 0.5,
+        "the thumb at {} lies over the stories, which end at {:?}",
+        bar.origin.y,
+        tray.bottom()
+    );
+}
+
 #[gpui_kit::test]
 fn story_tray_scroll_culls_on_frame0_and_hands_focus_to_chat_rows(cx: &mut TestAppContext) {
     let _prefs = own_appearance_prefs("quill-m4-story-scroll-collapse");

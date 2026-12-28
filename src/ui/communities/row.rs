@@ -6,6 +6,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::*;
+use crate::ui::chat_list::pictures::{ListForm, named, picture_cell};
 use crate::ui::chat_list_keys::ListRow;
 use crate::ui::chat_row::{RowTextStyle, row_body, row_lines};
 use crate::ui::line_room::LineRoom;
@@ -386,6 +387,7 @@ impl QuillApp {
             &joined_names,
             date_audio.as_deref(),
         );
+        let form = self.chat_list.folder_tags.form;
         div()
             .id(("community-row", community_id as u64))
             .w_full()
@@ -411,59 +413,69 @@ impl QuillApp {
                     cx.notify();
                 }),
             )
-            .child(
-                row_body(&m, &sizes, height)
-                    .child(
-                        div()
-                            .ml(px(-avatar_size * PEEK))
-                            .child(self.community_userpic_on(
-                                community_id,
-                                avatar_size,
-                                cx.theme().sidebar,
-                                cx,
-                            )),
-                    )
-                    .child(row_lines(
-                        &m,
-                        &sizes,
-                        [
+            .when(form == ListForm::Pictures, |row| {
+                let marks = badge
+                    .clone()
+                    .map(|text| unread_badge(text, summary.badge_muted, &m, cx));
+                let fill = cx.theme().sidebar;
+                let face = self.community_userpic_centered(community_id, avatar_size, cx);
+                named(row, summary.name.clone().into()).child(picture_cell(face, marks, None, fill))
+            })
+            .when(form == ListForm::Full, |this| {
+                this.child(
+                    row_body(&m, &sizes, height)
+                        .child(
                             div()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .row_text(sizes.name)
-                                        .min_w_0()
-                                        .truncate()
-                                        .line_room(sizes.name.size, sizes.line)
-                                        .child(summary.name.clone()),
-                                )
-                                .when_some(
-                                    quill::local_time::list_stamp(summary.date),
-                                    |line, stamp| {
-                                        line.child(
-                                            div()
-                                                .flex_none()
-                                                .row_text(sizes.time)
-                                                .text_color(cx.theme().muted_foreground)
-                                                .child(stamp),
-                                        )
-                                    },
-                                ),
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_1()
-                                .child(names_line(&summary, sizes.preview, cx))
-                                .when(mentioned, |line| line.child(mention_badge(&m)))
-                                .when_some(badge, |line, text| {
-                                    line.child(unread_badge(text, summary.badge_muted, &m, cx))
-                                }),
-                        ],
-                    )),
-            )
+                                .ml(px(-avatar_size * PEEK))
+                                .child(self.community_userpic_on(
+                                    community_id,
+                                    avatar_size,
+                                    cx.theme().sidebar,
+                                    cx,
+                                )),
+                        )
+                        .child(row_lines(
+                            &m,
+                            &sizes,
+                            [
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .row_text(sizes.name)
+                                            .min_w_0()
+                                            .truncate()
+                                            .line_room(sizes.name.size, sizes.line)
+                                            .child(summary.name.clone()),
+                                    )
+                                    .when_some(
+                                        quill::local_time::list_stamp(summary.date),
+                                        |line, stamp| {
+                                            line.child(
+                                                div()
+                                                    .flex_none()
+                                                    .row_text(sizes.time)
+                                                    .text_color(cx.theme().muted_foreground)
+                                                    .child(stamp),
+                                            )
+                                        },
+                                    ),
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .child(names_line(&summary, sizes.preview, cx))
+                                    .when(mentioned, |line| line.child(mention_badge(&m)))
+                                    .when_some(badge, |line, text| {
+                                        line.child(unread_badge(text, summary.badge_muted, &m, cx))
+                                    }),
+                            ],
+                        )),
+                )
+            })
             .map(|row| {
                 self.chat_list_nav_row(row, ListRow::Community(community_id), false, pos_in_set, cx)
             })

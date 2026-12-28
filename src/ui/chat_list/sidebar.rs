@@ -9,10 +9,12 @@
 //! (docs/decisions/main-thread-stack.md).
 
 use super::*;
+use crate::ui::chat_list::pictures::ListForm;
 use crate::ui::chat_list_state::SidebarTab;
+use crate::ui::chat_row::picture_skeleton_row;
 use crate::ui::empty_state::EmptyState;
 use crate::ui::scroll_bar::ScrollBarred as _;
-use crate::ui::scroll_bar::{KeptClear, scroll_bar};
+use crate::ui::scroll_bar::kept_bar;
 use crate::ui::section_swipe_ui::SwipeSurface;
 use gpui_kit::assets::IconName;
 use quill::community_row::{GroupedEntry, ListedChat, group_main_list};
@@ -44,7 +46,10 @@ impl QuillApp {
             PaneMode::Ready => self.sidebar_ready(list, focus_visible, window, cx),
         };
         let list = if mode == PaneMode::Ready {
-            list.children(self.agent_connected_strip(cx))
+            list.children(match self.list_is_pictures() {
+                true => self.agent_connected_mark(cx),
+                false => self.agent_connected_strip(cx),
+            })
         } else {
             list
         };
@@ -114,9 +119,13 @@ impl QuillApp {
             .flex()
             .flex_col()
             .gap(px(m.sidebar_gap))
-            .child(self.sidebar_header(mode, cx))
+            .child(if self.list_is_pictures() {
+                self.pictures_header(cx)
+            } else {
+                self.sidebar_header(mode, cx)
+            })
             .when_some(
-                (self.chat_list.tab == SidebarTab::Chats)
+                (self.chat_list.tab == SidebarTab::Chats && !self.list_is_pictures())
                     .then(|| chat_list_caption(mode, self.session()))
                     .flatten(),
                 |this, caption| {
@@ -176,6 +185,11 @@ impl QuillApp {
         }
         // Searching spans every chat: the folder tabs fold away.
         let motion = self.search_field_frame(window, cx);
+        // The narrow list is the rows alone under its header.
+        if self.list_is_pictures() {
+            self.refresh_story_tiles();
+            return self.sidebar_chats(list, focus_visible, window, cx);
+        }
         if motion.open < 1. {
             let strip = div()
                 .flex()
@@ -279,7 +293,10 @@ impl QuillApp {
                 // kit Phase 9: skeleton rows while the first chat batch is
                 // still loading.
                 for i in 0..4 {
-                    body = body.child(chat_list_skeleton_row(i, &m));
+                    body = body.child(match folder_tags.form {
+                        ListForm::Full => chat_list_skeleton_row(i, &m).into_any_element(),
+                        ListForm::Pictures => picture_skeleton_row(i, &m),
+                    });
                 }
             } else if !(filter == ChatListFilter::Unread && !archived.is_empty()) {
                 empty_state = Some(self.chat_list_empty(filter, folder, cx));
@@ -290,7 +307,11 @@ impl QuillApp {
         // elements. `open`, photos, pin-drag and multi-select state resolve
         // per visible row in `chat_list_item_element`. Rebuilt every
         // render; the list below only reads it.
+        let pictures = folder_tags.form == ListForm::Pictures;
         let row_height = |chat: &ChatSummary| {
+            if pictures {
+                return chat_row_height(false, self.appearance.preview_lines, &m);
+            }
             chat_row_height(
                 chat_row_has_tags(chat, &folder_tags.names, folder_tags.show, folder),
                 self.session().map_or(self.appearance.preview_lines, |s| {
@@ -310,7 +331,7 @@ impl QuillApp {
         // tdesktop's stories strip: collapsed at rest, pulled open at the
         // top of the list, then the first row (it scrolls away with the
         // list and collapses).
-        if self.stories.strip.pull.expanded() {
+        if self.stories.strip.pull.expanded() && !pictures {
             items.push(ChatListItem::StoryStrip);
         }
         match quill::chatlist_archive::row_mode(
@@ -469,7 +490,8 @@ impl QuillApp {
             .relative()
             .child(self.section_swipe_listener(SwipeSurface::ChatList, cx))
             .child(rows)
-            .when_some(empty_overlay, |body, state| {
+            // No text in the narrow list: the reason stays for screen readers.
+            .when_some(empty_overlay.filter(|_| !pictures), |body, state| {
                 body.child(
                     div()
                         .absolute()
@@ -568,12 +590,17 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let content_height = sizes.iter().fold(px(0.), |acc, s| acc + s.height);
-        let story_tray_overlay = self.story_tray_overlay(content_height, window, cx);
+        let pictures = self.chat_list.folder_tags.form == ListForm::Pictures;
+        let story_tray_overlay = (!pictures)
+            .then(|| self.story_tray_overlay(content_height, window, cx))
+            .flatten();
         let stories_height = match story_tray_overlay {
             Some(_) => px(quill::stories_strip::FULL_HEIGHT),
             None => px(0.),
         };
-        let pull_gap = self.story_pull_gap(window, cx);
+        let pull_gap = (!pictures)
+            .then(|| self.story_pull_gap(window, cx))
+            .flatten();
         self.players.userpic_videos.begin_render(
             super::userpic_videos::Surface::ChatList,
             self.slices.current(),
@@ -658,12 +685,7 @@ impl QuillApp {
                 .children(pull_gap)
                 // Under the stories at the top of the list, which lie over
                 // its first row and take their own presses.
-                .child(scroll_bar(&KeptClear {
-                    scroll: self.chat_list.scroll.clone(),
-                    top: stories_height,
-                    right: px(0.),
-                    held: self.chat_list.bar_held.clone(),
-                })),
+                .child(kept_bar(&self.chat_list.scroll, stories_height, px(0.))),
         );
         let reordering = self.chat_list.pin.held().is_some();
         div()

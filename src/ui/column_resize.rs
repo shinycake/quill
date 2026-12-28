@@ -2,6 +2,7 @@
 //! double-click to reset. The widths are kept with the window state.
 
 use super::app::QuillApp;
+use super::chat_list::pictures::{ListForm, PICTURES_BELOW};
 use super::shell_layout::{ForumPane, max_forum_width};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::prelude::FluentBuilder;
@@ -52,9 +53,7 @@ impl QuillApp {
                 .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                     if event.click_count() == 2 {
                         match edge {
-                            ColumnEdge::ChatList => {
-                                this.set_sidebar_width(px(DEFAULT_SIDEBAR_WIDTH), window, cx)
-                            }
+                            ColumnEdge::ChatList => this.reset_sidebar_width(window, cx),
                             ColumnEdge::Topics => {
                                 this.set_forum_width(px(DEFAULT_FORUM_WIDTH), window, cx)
                             }
@@ -76,7 +75,7 @@ impl QuillApp {
         match edge {
             ColumnEdge::ChatList => {
                 let before = rail + self.shell_layout().gutter();
-                self.set_sidebar_width(x - px(before), window, cx);
+                self.drag_sidebar_edge(x - px(before), window, cx);
             }
             ColumnEdge::Topics => {
                 let layout = self.shell_layout();
@@ -84,6 +83,26 @@ impl QuillApp {
                 self.set_forum_width(x - px(before), window, cx);
             }
         }
+    }
+
+    /// The chat list's edge dragged to `width`: below half the smallest
+    /// width the list is the pictures' column, above it the list again.
+    fn drag_sidebar_edge(&mut self, width: Pixels, window: &mut Window, cx: &mut Context<Self>) {
+        // Search and the like hold the column at a full width meanwhile
+        // (`list_can_be_pictures`): the choice is taken all the same, and
+        // shows when they are done (tdesktop `chatsForceDisplayWide`).
+        if width < px(PICTURES_BELOW) {
+            self.set_list_form(ListForm::Pictures, window, cx);
+            return;
+        }
+        self.set_list_form(ListForm::Full, window, cx);
+        self.set_sidebar_width(width, window, cx);
+    }
+
+    /// A double click on the edge: the list at its default width.
+    fn reset_sidebar_width(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_list_form(ListForm::Full, window, cx);
+        self.set_sidebar_width(px(DEFAULT_SIDEBAR_WIDTH), window, cx);
     }
 
     pub(super) fn set_sidebar_width(
@@ -117,7 +136,8 @@ impl QuillApp {
         if width != self.frame.forum_width {
             // A list shown narrower than it was dragged to keeps that
             // width, or it would take the room the topics give up.
-            if let Some(list) = layout.list.filter(|_| layout.docked > 0.) {
+            let strip = self.shell_input().strip.is_some();
+            if let Some(list) = layout.list.filter(|_| layout.docked > 0. && !strip) {
                 self.frame.sidebar_width = px(list);
             }
             self.frame.forum_width = width;
@@ -137,7 +157,7 @@ impl QuillApp {
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 #[path = "column_resize_tests.rs"]
-mod tests;
+pub(in crate::ui) mod tests;
 
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]

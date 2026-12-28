@@ -113,6 +113,9 @@ fn dress(
 
 #[gpui_kit::test]
 fn a_long_page_has_a_scrollbar_that_drags(cx: &mut TestAppContext) {
+    // The Advanced page has the Agent access row only while the process's
+    // one switch is off: hold it, or the page changes height mid-test.
+    let _switch = quill::locks::lock_or_recover(&crate::ui::agent_state::TEST_LOCK);
     let _prefs = own_appearance_prefs("quill-settings-bar-long");
     for layout in [LayoutStyle::Classic, LayoutStyle::Floating] {
         for (width, density) in [(1400., Density::Standard), (380., Density::Compact)] {

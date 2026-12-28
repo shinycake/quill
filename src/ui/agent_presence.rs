@@ -47,6 +47,39 @@ fn tooltip_text(agents: &[Connected]) -> String {
 impl QuillApp {
     /// The strip above the update button, or nothing when no agent is
     /// connected.
+    /// The strip in the narrow chat list: who is connected in the tooltip,
+    /// a click turns agent access off.
+    pub(in crate::ui) fn agent_connected_mark(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let agents = visible_connected();
+        if agents.is_empty() {
+            return None;
+        }
+        let tip = format!(
+            "{} {}",
+            tooltip_text(&agents),
+            tr(keys::Q_AGENT_REVOKE_HINT)
+        );
+        Some(
+            div()
+                .flex()
+                .flex_none()
+                .justify_center()
+                .debug_selector(|| "agent-connected".to_string())
+                .child(
+                    Button::new("agent-revoke")
+                        .icon(IconName::Bot)
+                        .ghost()
+                        .tooltip(tip.clone())
+                        .accessibility_label(tip)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.turn_agent_access_off(cx);
+                            cx.notify();
+                        })),
+                )
+                .into_any_element(),
+        )
+    }
+
     pub(in crate::ui) fn agent_connected_strip(
         &self,
         cx: &mut Context<Self>,

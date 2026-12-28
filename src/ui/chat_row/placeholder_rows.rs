@@ -37,6 +37,18 @@ pub(in crate::ui) fn chat_list_skeleton_row(
         )
 }
 
+/// [`chat_list_skeleton_row`] in the narrow list: the picture alone.
+pub(in crate::ui) fn picture_skeleton_row(index: usize, m: &quill::style::Shape) -> AnyElement {
+    div()
+        .id(("chat-list-skeleton", index))
+        .flex()
+        .items_center()
+        .justify_center()
+        .h(px(m.chat_row_height))
+        .child(Skeleton::new().size(px(m.chat_row_photo)).rounded_full())
+        .into_any_element()
+}
+
 pub(in crate::ui) fn static_chat_row(
     title: &'static str,
     preview: &'static str,

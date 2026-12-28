@@ -1,6 +1,7 @@
 //! Methods moved out of `chat_row.rs` to keep files under 1000 lines.
 
 use super::*;
+use crate::ui::chat_list::pictures::ListForm;
 use crate::ui::chat_list_keys::ListRow;
 use std::rc::Rc;
 
@@ -12,18 +13,25 @@ pub(in crate::ui) struct FolderTagContext {
     pub(in crate::ui) names: Vec<(i32, String, i32)>,
     /// Tags are on (`are_folder_tags_enabled`).
     pub(in crate::ui) show: bool,
+    /// Whether the rows are pictures only, decided with the item list too.
+    pub(in crate::ui) form: ListForm,
 }
 
 impl QuillApp {
     /// The folder chip names plus whether tags are on.
     pub(in crate::ui) fn folder_tag_context(&self) -> Rc<FolderTagContext> {
-        Rc::new(
-            self.session()
-                .map_or_else(Default::default, |s| FolderTagContext {
-                    names: quill::folder_limits::tag_names(&s.chat_list.chat_folders),
-                    show: s.chat_list.are_folder_tags_enabled,
-                }),
-        )
+        let form = match self.list_is_pictures() {
+            true => ListForm::Pictures,
+            false => ListForm::Full,
+        };
+        let context = self
+            .session()
+            .map_or_else(Default::default, |s| FolderTagContext {
+                names: quill::folder_limits::tag_names(&s.chat_list.chat_folders),
+                show: s.chat_list.are_folder_tags_enabled,
+                form,
+            });
+        Rc::new(FolderTagContext { form, ..context })
     }
 
     /// kit Phase 3: resolve one virtualized chat-list item to its element.
@@ -246,6 +254,7 @@ impl QuillApp {
                         }),
                         muted_fg,
                         rest_fill: self.row_fill_under_menu(chat.id, cx),
+                        form: folder_tags.form,
                     },
                     cx,
                 );
