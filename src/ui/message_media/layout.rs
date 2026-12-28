@@ -138,7 +138,7 @@ pub(in crate::ui) fn single_media_frame(
             width_max,
         ),
         // A picture sent as a file is framed like the photo it shows.
-        MessageContent::Document(doc) if quill::media_viewer::shows_as_photo(doc) => {
+        MessageContent::Document(doc) if super::file_look::framed_as_photo(doc) => {
             let (width, height) = doc
                 .thumbnail
                 .as_ref()
@@ -166,7 +166,7 @@ pub(in crate::ui) fn leads_with_media(content: &quill::telegram::envelope::Messa
         | MessageContent::Video(_)
         | MessageContent::Animation(_)
         | MessageContent::Widget(_) => true,
-        MessageContent::Document(doc) => quill::media_viewer::shows_as_photo(doc),
+        MessageContent::Document(doc) => super::file_look::framed_as_photo(doc),
         _ => false,
     }
 }

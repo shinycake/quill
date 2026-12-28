@@ -304,3 +304,62 @@ fn a_forward_shows_who_it_is_from(cx: &mut TestAppContext) {
     let (_, sender) = line(vcx);
     assert!(sender, "Saved Messages names who it is from");
 }
+
+/// File rows: a picture sent as a file as a row, smaller details, the file's
+/// size under a voice message, and a name that keeps its height.
+#[gpui_kit::test]
+fn file_rows_take_the_style_s_values(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-files");
+    let style = Named::new("files");
+    let (app, mut vcx) = open(cx, 1100.);
+    let vcx = &mut vcx;
+    let (picture, long, note) = (5500, 5501, 5502);
+    let thumb = format!(
+        r#"{{"@type":"thumbnail","format":{{"@type":"thumbnailFormatJpeg"}},"width":320,"height":240,"file":{}}}"#,
+        file(9501)
+    );
+    let sent = format!(
+        r#"{{"@type":"messageDocument","document":{{"@type":"document","file_name":"holiday.png","mime_type":"image/png","thumbnail":{thumb},"document":{}}},{}}}"#,
+        file(9500),
+        caption("")
+    );
+    send(&app, vcx, picture, false, &sent);
+    let name = "An exceedingly long name of a report that cannot fit its row.zip";
+    send(&app, vcx, long, false, &document(9502, name, ""));
+    send(&app, vcx, note, false, &voice(9503));
+    let width =
+        |vcx: &mut VisualTestContext, name: String| named(vcx, name).expect("drawn").size.width;
+    for base in BASES {
+        style.write(&format!("base: {base};"));
+        follow(&app, vcx, &style);
+        to_the_end(&app, vcx);
+        assert!(
+            named(vcx, format!("picture-file-{picture}")).is_some(),
+            "{base}"
+        );
+        let details = width(vcx, format!("doc-meta-{long}"));
+        let meta = width(vcx, format!("voice-meta-{note}"));
+        let tall = height(vcx, long);
+        style.write(&format!(
+            "base: {base}; message.file.picture: row; message.file.details: hidden;
+            message.file.name.shorten: middle; message.audio.file_size: shown;"
+        ));
+        follow(&app, vcx, &style);
+        to_the_end(&app, vcx);
+        assert!(
+            named(vcx, format!("picture-file-{picture}")).is_none(),
+            "{base}"
+        );
+        assert!(height(vcx, picture) < 130., "{base}: a row, not a photo");
+        assert!(width(vcx, format!("doc-meta-{long}")) < details, "{base}");
+        assert!(width(vcx, format!("voice-meta-{note}")) > meta, "{base}");
+        assert_eq!(height(vcx, long), tall, "{base}: one line still");
+        style.write(&format!(
+            "base: {base}; message.file.name.text.size: 10; message.file.gap: 4;
+            message.file.top_padding: 0;"
+        ));
+        follow(&app, vcx, &style);
+        to_the_end(&app, vcx);
+        assert!(height(vcx, long) < tall, "{base}: {tall}");
+    }
+}

@@ -296,7 +296,7 @@ pub(in crate::ui) fn session_history_row(
                 cx,
             ))
         }
-        MessageContent::Document(doc) if quill::media_viewer::shows_as_photo(doc) => {
+        MessageContent::Document(doc) if crate::ui::message_media::file_look::framed_as_photo(doc) => {
             let gif = gif_play.filter(|_| animation_playing);
             let picture = picture_file_attachment(
                 message.id.0 as u64,

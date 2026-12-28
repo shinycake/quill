@@ -214,6 +214,7 @@ impl QuillApp {
             u64::from(accent)
         };
         // Before the early return: a style can change code alone.
+        super::message_media::file_look::apply(self.style().at_full_width(self.appearance.density));
         super::message_text::code_look::apply(
             self.style().at_full_width(self.appearance.density),
             cx,

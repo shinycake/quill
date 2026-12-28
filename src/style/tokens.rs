@@ -533,6 +533,30 @@ tokens! {
     bubble_tail_height: f32 = "bubble.tail.height", length(4., 20.), since FIRST,
         classic 10., 10.; floating 10., 10.;
 
+    /// A picture sent as a file: framed like a photo, or a file's row with a small picture.
+    file_picture: FilePicture = "message.file.picture", Kind::Choice(FilePicture::NAMES), since MESSAGES,
+        classic FilePicture::Photo, FilePicture::Photo; floating FilePicture::Photo, FilePicture::Photo;
+    /// Size of a file's name and a song's title; auto is Quill's own.
+    file_name_size: Option<f32> = "message.file.name.text.size", line_height(10., 18.), since MESSAGES,
+        classic None, None; floating None, None;
+    /// Where a file name too long for its row is shortened.
+    file_name_shorten: Shorten = "message.file.name.shorten", Kind::Choice(Shorten::NAMES), since MESSAGES,
+        classic Shorten::End, Shorten::End; floating Shorten::End, Shorten::End;
+    /// Size of the line under it: size, length or progress; auto is Quill's own.
+    file_status_size: Option<f32> = "message.file.status.text.size", line_height(10., 16.), since MESSAGES,
+        classic None, None; floating None, None;
+    /// Space between the circle or picture of a file, music or voice message and its text; auto is Quill's own.
+    file_gap: Option<f32> = "message.file.gap", line_height(4., 20.), since MESSAGES,
+        classic None, None; floating None, None;
+    /// Space above such a row in its bubble; auto is Quill's own.
+    file_top_padding: Option<f32> = "message.file.top_padding", line_height(0., 12.), since MESSAGES,
+        classic None, None; floating None, None;
+    /// The file's type and "Show in folder" under its name. Without them both are in the message's menu and the viewer.
+    file_details: Shown = "message.file.details", Kind::Choice(Shown::NAMES), since MESSAGES,
+        classic Shown::Shown, Shown::Shown; floating Shown::Shown, Shown::Shown;
+    /// The file size under a song or a voice message, beside its length.
+    audio_file_size: Shown = "message.audio.file_size", Kind::Choice(Shown::NAMES), since MESSAGES,
+        classic Shown::Hidden, Shown::Hidden; floating Shown::Hidden, Shown::Hidden;
     /// "Forwarded from" and the name: muted with the name in its own color, or both in the accent.
     forward_color: ForwardColor = "message.forward.color", Kind::Choice(ForwardColor::NAMES), since MESSAGES,
         classic ForwardColor::Name, ForwardColor::Name; floating ForwardColor::Name, ForwardColor::Name;

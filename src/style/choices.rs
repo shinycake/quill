@@ -215,6 +215,25 @@ choices! {
 }
 
 choices! {
+    /// How a picture sent as a file stands in the chat.
+    pub enum FilePicture {
+        /// As the photo it is.
+        Photo = "photo",
+        /// A file's row with a small picture.
+        Row = "row",
+    }
+}
+
+choices! {
+    /// Where a file name too long for its row loses its letters.
+    pub enum Shorten {
+        End = "end",
+        /// In the middle, so the extension stays.
+        Middle = "middle",
+    }
+}
+
+choices! {
     /// The color of "Forwarded from" and the name.
     pub enum ForwardColor {
         /// The label is muted and the name has its own color.

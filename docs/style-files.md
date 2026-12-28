@@ -631,6 +631,14 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `bubble.tail` | One of: none, last_in_run | none | none | A tail outside the last bubble of a run, at the sender's side. Pictures and stickers without a bubble have none. |
 | `bubble.tail.width` | A number, 2 to 16 | 6 | 6 | How far the tail reaches out of the bubble. |
 | `bubble.tail.height` | A number, 4 to 20 | 10 | 10 | Height of the tail. |
+| `message.file.picture` | One of: photo, row | photo | photo | A picture sent as a file: framed like a photo, or a file's row with a small picture. |
+| `message.file.name.text.size` | A number, 10 to 18, or auto | auto | auto | Size of a file's name and a song's title; auto is Quill's own. |
+| `message.file.name.shorten` | One of: end, middle | end | end | Where a file name too long for its row is shortened. |
+| `message.file.status.text.size` | A number, 10 to 16, or auto | auto | auto | Size of the line under it: size, length or progress; auto is Quill's own. |
+| `message.file.gap` | A number, 4 to 20, or auto | auto | auto | Space between the circle or picture of a file, music or voice message and its text; auto is Quill's own. |
+| `message.file.top_padding` | A number, 0 to 12, or auto | auto | auto | Space above such a row in its bubble; auto is Quill's own. |
+| `message.file.details` | One of: shown, hidden | shown | shown | The file's type and "Show in folder" under its name. Without them both are in the message's menu and the viewer. |
+| `message.audio.file_size` | One of: shown, hidden | hidden | hidden | The file size under a song or a voice message, beside its length. |
 | `message.forward.color` | One of: name, accent | name | name | "Forwarded from" and the name: muted with the name in its own color, or both in the accent. |
 | `message.forward.text.size` | A number, 10 to 18, or auto | auto | auto | Size of that line's text; auto is Quill's own. |
 | `message.forward.photo` | One of: shown, hidden | hidden | hidden | A small picture of who it is from before the name. |

@@ -2,6 +2,7 @@
 //! transcription.
 
 use super::document::disc_colors;
+use super::file_look;
 use super::scrubber::waveform_canvas;
 use super::*;
 use crate::ui::history::time_corner::{CornerRoom, spacer};
@@ -468,7 +469,7 @@ pub(in crate::ui) fn voice_note_row(
     // Phase 4.6: the active row shows elapsed / total (tdesktop-style).
     let total = format_voice_duration(note.duration);
     // The widest the status line gets ("played / total").
-    let widest_status = format!("{total} / {total}");
+    let widest_status = with_file_size(format!("{total} / {total}"), file_id, files);
     let meta = if let Some(upload) = upload {
         upload_status(upload.view)
     } else if downloading_now && !seek.is_playing {
@@ -480,7 +481,7 @@ pub(in crate::ui) fn voice_note_row(
             format_voice_duration(seek.label_secs() as i32)
         )
     } else {
-        total
+        with_file_size(total, file_id, files)
     };
     let unheard = !outgoing && !note.is_listened && !active;
     let (icon, label, ring) = if seek.is_playing {
@@ -511,7 +512,7 @@ pub(in crate::ui) fn voice_note_row(
     let status_width = crate::ui::history::bubble_width::longest_line_width(
         cx,
         &widest_status,
-        px(12.),
+        px(file_look::look().status_size.unwrap_or(12.)),
         FontWeight::NORMAL,
         0,
     );
@@ -536,18 +537,14 @@ pub(in crate::ui) fn voice_note_row(
             ..room
         }
     });
-    div()
+    file_look::topped(div())
         .id(("voice-note", row_key))
-        .mt_1()
         .flex()
         .flex_col()
         .gap_1()
         .w(width)
         .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_3()
+            file_look::gapped(div().flex().items_center(), 12.)
                 .child(match upload {
                     Some(upload) => {
                         let (bg, fg) = disc_colors(outgoing, cx);
@@ -599,7 +596,7 @@ pub(in crate::ui) fn voice_note_row(
                                 .flex_wrap()
                                 .items_center()
                                 .gap_1()
-                                .text_xs()
+                                .map(file_look::status_size)
                                 .child(
                                     div()
                                         .debug_selector(move || format!("voice-meta-{row_key}"))
@@ -697,9 +694,13 @@ pub(in crate::ui) fn audio_row(
     } else if downloading_now && !seek.is_playing {
         tr(keys::Q_AV_DOWNLOADING_4).to_string()
     } else if audio.performer.is_empty() {
-        duration_label
+        with_file_size(duration_label, file_id, files)
     } else {
-        format!("{} · {duration_label}", audio.performer)
+        with_file_size(
+            format!("{} · {duration_label}", audio.performer),
+            file_id,
+            files,
+        )
     };
     let (icon, label, ring) = if seek.is_playing {
         (
@@ -776,35 +777,44 @@ pub(in crate::ui) fn audio_row(
     };
     // `msgFileMinWidth` to `msgMaxWidth`; the title widens the row between.
     let (min_width, max_width) = crate::ui::history::bubble_width::file_row_bounds(room);
-    div()
+    file_look::topped(div())
         .id(("audio", row_key))
-        .mt_1()
         .flex()
         .flex_col()
         .gap_1()
         .min_w(min_width)
         .max_w(max_width)
         .child(
-            div().flex().items_center().gap_3().child(disc).child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap_0p5()
-                    .child(div().text_sm().font_medium().truncate().child(title))
-                    .child(match corner.filter(|_| !active) {
-                        Some(room) => div()
-                            .flex()
-                            .flex_wrap()
-                            .items_center()
-                            .text_xs()
-                            .child(div().min_w_0().opacity(0.7).truncate().child(meta))
-                            .child(div().flex_1())
-                            .child(spacer(room)),
-                        None => div().text_xs().opacity(0.7).truncate().child(meta),
-                    }),
-            ),
+            file_look::gapped(div().flex().items_center(), 12.)
+                .child(disc)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap_0p5()
+                        .child(
+                            file_look::name_size(div())
+                                .font_medium()
+                                .truncate()
+                                .child(title),
+                        )
+                        .child(match corner.filter(|_| !active) {
+                            Some(room) => div()
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .map(file_look::status_size)
+                                .child(div().min_w_0().opacity(0.7).truncate().child(meta))
+                                .child(div().flex_1())
+                                .child(spacer(room)),
+                            None => file_look::status_size(div())
+                                .opacity(0.7)
+                                .truncate()
+                                .child(meta),
+                        }),
+                ),
         )
         .when_some(seek.slider.as_ref(), |this, slider| {
             this.child(
@@ -839,5 +849,23 @@ fn time_corner_line(controls: AnyElement, corner: Option<CornerRoom>) -> AnyElem
             .child(controls)
             .child(div().flex_1().flex().justify_end().child(spacer(room)))
             .into_any_element(),
+    }
+}
+
+/// `status` with the file's size after it, where the style shows it
+/// (`message.audio.file_size`).
+fn with_file_size(status: String, file_id: FileId, files: &quill::state::FileMap) -> String {
+    let size = file_look::look()
+        .audio_size
+        .then(|| {
+            files
+                .get(&file_id.0)
+                .map(|file| format_bytes(file.display_size()))
+        })
+        .flatten()
+        .filter(|size| !size.is_empty());
+    match size {
+        Some(size) => format!("{status}, {size}"),
+        None => status,
     }
 }

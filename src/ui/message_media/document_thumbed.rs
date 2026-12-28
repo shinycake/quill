@@ -6,6 +6,7 @@
 //! the viewer), downloads it first, or cancels the download.
 
 use super::document::DocOrigin;
+use super::file_look;
 use super::*;
 use crate::ui::history::time_corner::{CornerRoom, spacer};
 use crate::ui::image_budget::{Fit, sized_media};
@@ -182,12 +183,10 @@ pub(in crate::ui) fn thumbed_document_chip(
         .on_click(cx.listener(move |this, _, _, cx| open(this, cx)));
     let link_color = super::bubble_accent(outgoing, cx);
     let (min_width, max_width) = crate::ui::history::bubble_width::file_row_bounds(room);
-    div()
+    file_look::topped(file_look::gapped(div(), THUMB_SKIP))
         .id(("doc-chip", row_id))
-        .mt_1()
         .flex()
         .items_center()
-        .gap(px(THUMB_SKIP))
         .min_w(min_width)
         .max_w(max_width)
         .child(picture_box)
@@ -205,16 +204,15 @@ pub(in crate::ui) fn thumbed_document_chip(
                 .justify_center()
                 .gap_0p5()
                 .child(
-                    div()
-                        .id(("doc-chip-name", row_id))
-                        .cursor_pointer()
-                        .text_sm()
-                        .font_semibold()
-                        .truncate()
-                        .child(name)
-                        .on_click(cx.listener(move |this, _, _, cx| open(this, cx))),
+                    file_look::named(
+                        file_look::name_size(div().id(("doc-chip-name", row_id))),
+                        name.clone(),
+                    )
+                    .cursor_pointer()
+                    .font_semibold()
+                    .on_click(cx.listener(move |this, _, _, cx| open(this, cx))),
                 )
-                .child(div().text_xs().opacity(0.7).child(status))
+                .child(file_look::status_size(div()).opacity(0.7).child(status))
                 .child(
                     div()
                         .flex()
