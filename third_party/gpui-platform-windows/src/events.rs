@@ -2211,8 +2211,8 @@ mod alt_code_tests {
     #[test]
     fn alt_and_a_number_pad_digit_is_left_to_windows() {
         let alt = modifiers(true, false, false, false);
-        for vkey in VK_NUMPAD0.0..=VK_NUMPAD9.0 {
-            assert!(is_alt_code_digit(VIRTUAL_KEY(vkey), alt), "{vkey}");
+        for code in VK_NUMPAD0.0..=VK_NUMPAD9.0 {
+            assert!(is_alt_code_digit(VIRTUAL_KEY(code), alt), "{code}");
         }
     }
 
