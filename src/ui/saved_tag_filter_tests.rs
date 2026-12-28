@@ -20,7 +20,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 use std::time::Duration;
 
-/// The demo chat, which `tag_the_demo_chat` makes Saved Messages.
+/// The demo chat, made Saved Messages by `open`.
 const CHAT: ChatId = ChatId(11);
 /// The messages added here: 9701 to 9760, the even ones tagged 👍 ("work").
 const FIRST: i64 = 9_701;
@@ -83,10 +83,21 @@ fn open(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     frames(&mut vcx);
-    app.update(&mut vcx, |app, cx| {
-        crate::ui::demos::reaction_chips::tag_the_demo_chat(app);
-        cx.notify();
-    });
+    // The demo chat becomes Saved Messages, with one named tag.
+    apply(
+        &app,
+        &mut vcx,
+        serde_json::json!({"@type": "updateOption", "name": "my_id",
+            "value": {"@type": "optionValueInteger", "value": CHAT.0.to_string()}}),
+    );
+    apply(
+        &app,
+        &mut vcx,
+        serde_json::json!({"@type": "updateSavedMessagesTags", "saved_messages_topic_id": 0,
+            "tags": {"@type": "savedMessagesTags", "tags": [{"@type": "savedMessagesTag",
+                "tag": {"@type": "reactionTypeEmoji", "emoji": "👍"},
+                "label": "work", "count": 30}]}}),
+    );
     apply(
         &app,
         &mut vcx,

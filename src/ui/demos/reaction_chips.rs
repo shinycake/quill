@@ -205,7 +205,7 @@ fn demo_add(session: &mut Session, add: &str) {
 }
 
 /// The demo chat as Saved Messages with tags, one of them without stickers.
-pub(in crate::ui) fn tag_the_demo_chat(app: &mut QuillApp) {
+fn tag_the_demo_chat(app: &mut QuillApp) {
     let Some(session) = app.demo_session.as_mut() else {
         return;
     };
