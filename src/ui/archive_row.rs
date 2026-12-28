@@ -6,7 +6,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::{ChatListFilter, QuillApp};
-use super::chat_list::pictures::{ListForm, named, picture_cell};
+use super::chat_list::pictures::{ListForm, PictureMarks, named, picture_cell};
 use super::chat_list_keys::ListRow;
 use super::chat_row::{RowTextStyle, row_body, row_lines};
 use super::context_menu_keys::context_menu_item;
@@ -176,14 +176,15 @@ impl QuillApp {
                 }),
             )
             .when(form == ListForm::Pictures, |row| {
-                let marks = badge.clone().map(|text| muted_badge(text, &m, cx));
-                let fill = cx.theme().sidebar;
+                let marks = PictureMarks {
+                    counter: badge.clone().map(|text| muted_badge(text, &m, cx)),
+                    ..Default::default()
+                };
                 named(row, title().into()).child(picture_cell(
                     archive_avatar(m.archive_row_photo),
                     marks,
-                    None,
-                    None,
-                    fill,
+                    cx.theme().sidebar,
+                    m.archive_row_photo,
                 ))
             })
             .when(form == ListForm::Full, |this| {

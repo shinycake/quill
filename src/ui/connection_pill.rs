@@ -129,11 +129,14 @@ impl QuillApp {
                 max_width: (width - INSET - BADGE_CLEAR).min(MAX_WIDTH),
             })
         };
-        let list_takes_room = !layout.one_column && layout.list_column(rail) > 0.;
+        // The narrow list has no room for it, as a hidden one has none.
+        let narrow = self.list_is_pictures();
+        let list_takes_room = !layout.one_column && layout.list_column(rail) > 0. && !narrow;
         if !list_takes_room {
-            // A hidden list leaves the topics at the lower left.
+            // A hidden list leaves the topics at the lower left, and a
+            // narrow one right beside itself.
             if let (false, ForumPane::Column { width, .. }) = (layout.one_column, layout.forum) {
-                return column(0., width);
+                return column(if narrow { layout.list_column(rail) } else { 0. }, width);
             }
             if layout.chat {
                 let open = self.session().and_then(|s| s.open_chat_id()).is_some();

@@ -18,6 +18,7 @@ pub(super) enum NavigationAction {
     MyGroups,
     MyChannels,
     Contacts,
+    Calls,
     NightMode,
     Downloads,
     Group,
@@ -185,6 +186,7 @@ impl QuillApp {
             NavigationAction::MyGroups => self.open_my_chats(false, cx),
             NavigationAction::MyChannels => self.open_my_chats(true, cx),
             NavigationAction::Contacts => self.open_contacts_tab(cx),
+            NavigationAction::Calls => self.open_calls_tab(cx),
             NavigationAction::NightMode => {
                 let dark = self.night_mode_on();
                 let (theme, auto_night) = quill::main_menu::night_mode_toggle(dark);

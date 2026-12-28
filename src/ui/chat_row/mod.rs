@@ -551,33 +551,35 @@ pub(super) fn session_chat_row(
         )
         .when_some(name_tip, named)
         .map(|this| match form {
-            ListForm::Pictures => {
-                let marks = |unread, reactions, mentions| {
-                    row_badges::row_badges(
-                        ("unread-pill", id.0 as u64).into(),
-                        false,
-                        ink.badges,
-                        muted_fg,
-                        badge_muted,
-                        unread,
-                        reactions,
-                        mentions,
-                        fx.badge,
-                        m,
-                        cx,
-                    )
-                    .into_any_element()
-                };
-                let counter = unread_indicator.map(|_| marks(unread_indicator, false, false));
-                let called = (has_mentions || has_reactions)
-                    .then(|| marks(None, has_reactions, has_mentions));
-                this.child(
-                    picture_cell(face, counter, called, pinned.then_some(muted_fg), ink.ring)
-                        .when(selecting, |cell| {
-                            cell.child(select_check(id, checked, ink.badges))
-                        }),
-                )
-            }
+            ListForm::Pictures => this.child(picture_cell(
+                face,
+                row_badges::picture_marks(
+                    row_badges::PictureCounts {
+                        id: ("unread-pill", id.0 as u64).into(),
+                        unread: unread_indicator,
+                        muted: badge_muted,
+                        reactions: has_reactions,
+                        mentions: has_mentions,
+                        pin: pinned.then_some(muted_fg),
+                        // What the online dot or the call mark takes of
+                        // the bottom.
+                        taken: match quill::peer_badge::shows_call_badge(chat.video_chat.as_ref())
+                        {
+                            true => m.call_mark(),
+                            false if fx.online > 0. => sizes.online,
+                            false => 0.,
+                        },
+                        scale: fx.badge,
+                    },
+                    ink.badges,
+                    avatar_size,
+                    m,
+                    cx,
+                ),
+                // The row's own fill, over the list's where it lets through.
+                cx.theme().sidebar.blend(ink.fill),
+                avatar_size,
+            )),
             ListForm::Full => this
         .child(
             row_body(m, &sizes, body_height)

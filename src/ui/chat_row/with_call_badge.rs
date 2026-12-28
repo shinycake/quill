@@ -296,7 +296,7 @@ pub(super) fn mention_badge(ink: BadgeInk, size: f32) -> impl IntoElement {
 
 /// The unread-reaction mark: Telegram Desktop draws a bare filled heart,
 /// red, or grey when the chat is muted (`dialogsUnreadReaction`).
-pub(super) fn reaction_badge(muted: bool, ink: BadgeInk) -> impl IntoElement {
+pub(super) fn reaction_badge(muted: bool, ink: BadgeInk) -> Div {
     div()
         .text_base()
         .line_height(px(16.))
@@ -307,6 +307,13 @@ pub(super) fn reaction_badge(muted: bool, ink: BadgeInk) -> impl IntoElement {
             (None, false) => danger_bright().into(),
         })
         .child("\u{2665}")
+}
+
+/// [`reaction_badge`] at a size of its own, as the narrow list scales it.
+pub(super) fn reaction_mark(muted: bool, ink: BadgeInk, size: f32) -> AnyElement {
+    reaction_badge(muted, ink)
+        .text_size(px(size))
+        .line_height(px(size))
         .into_any_element()
 }
 

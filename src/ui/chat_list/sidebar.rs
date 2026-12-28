@@ -17,6 +17,7 @@ use crate::ui::scroll_bar::ScrollBarred as _;
 use crate::ui::scroll_bar::kept_bar;
 use crate::ui::section_swipe_ui::SwipeSurface;
 use gpui_kit::assets::IconName;
+use gpui_kit::component::tooltip::Tooltip;
 use quill::community_row::{GroupedEntry, ListedChat, group_main_list};
 use quill::lang::{keys, tr};
 
@@ -151,7 +152,9 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        if (self.chat_list.tab != SidebarTab::Chats || self.newsfeed.is_open())
+        if (self.chat_list.tab != SidebarTab::Chats
+            || self.newsfeed.is_open()
+            || self.list_is_pictures())
             && (self.stories.strip.focus_story_tray.is_focused(window)
                 || self.stories.strip.story_compact_focus.is_focused(window))
         {
@@ -446,6 +449,7 @@ impl QuillApp {
             .iter()
             .map(ChatListItem::height)
             .fold(px(0.), |acc, h| acc + h);
+        self.keep_top_over_form(folder_tags.form);
         self.restore_chat_list_top(&items);
         self.chat_list.begin_row_pass();
         self.chat_list.items = items;
@@ -463,6 +467,9 @@ impl QuillApp {
             Some(state) => (None, Some(state)),
             None => (None, None),
         };
+        let empty_mark = empty_description
+            .clone()
+            .filter(|_| pictures && total_selectable_rows == 0);
         let rows = self.chat_list_rows(
             sizes,
             focus_visible,
@@ -479,7 +486,10 @@ impl QuillApp {
             .relative()
             .child(self.section_swipe_listener(SwipeSurface::ChatList, cx))
             .child(rows)
-            // No text in the narrow list: the reason stays for screen readers.
+            // No text in the narrow list: a mark, with the reason on it.
+            .when_some(empty_mark, |body, reason| {
+                body.child(empty_mark_under(items_height, reason, cx))
+            })
             .when_some(empty_overlay.filter(|_| !pictures), |body, state| {
                 body.child(
                     div()
@@ -896,6 +906,27 @@ impl QuillApp {
             )
         })
     }
+}
+
+/// Why the narrow list has no rows, as a mark under what it has.
+fn empty_mark_under(top: Pixels, reason: SharedString, cx: &App) -> impl IntoElement {
+    let tip = reason.clone();
+    div()
+        .absolute()
+        .top(top + px(12.))
+        .left_0()
+        .right_0()
+        .flex()
+        .justify_center()
+        .child(
+            div()
+                .id("chat-list-empty-mark")
+                .debug_selector(|| "chat-list-empty-mark".into())
+                .role(gpui_kit::Role::Image)
+                .aria_label(reason)
+                .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                .child(Icon::new(IconName::Inbox).text_color(cx.theme().muted_foreground)),
+        )
 }
 
 /// The two fixed rows of the synthetic (no account) column.

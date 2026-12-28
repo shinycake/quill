@@ -6,7 +6,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::*;
-use crate::ui::chat_list::pictures::{ListForm, named, picture_cell};
+use crate::ui::chat_list::pictures::{ListForm, PictureMarks, named, picture_cell};
 use crate::ui::chat_list_keys::ListRow;
 use crate::ui::chat_row::{RowTextStyle, row_body, row_lines};
 use crate::ui::line_room::LineRoom;
@@ -414,13 +414,25 @@ impl QuillApp {
                 }),
             )
             .when(form == ListForm::Pictures, |row| {
-                let marks = badge
-                    .clone()
-                    .map(|text| unread_badge(text, summary.badge_muted, &m, cx));
+                let marks = PictureMarks {
+                    counter: badge
+                        .clone()
+                        .map(|text| unread_badge(text, summary.badge_muted, &m, cx)),
+                    low: mentioned.then(|| mention_badge(&m)).into_iter().collect(),
+                    pin: None,
+                };
                 let fill = cx.theme().sidebar;
-                let face = self.community_userpic_centered(community_id, avatar_size, cx);
-                named(row, summary.name.clone().into())
-                    .child(picture_cell(face, marks, None, None, fill))
+                // The strip on the right as wide as the cards' peek, so the
+                // picture is the middle one.
+                let face = div()
+                    .pr(px(avatar_size * PEEK))
+                    .child(self.community_userpic_on(community_id, avatar_size, fill, cx));
+                named(row, summary.name.clone().into()).child(picture_cell(
+                    face,
+                    marks,
+                    fill,
+                    avatar_size,
+                ))
             })
             .when(form == ListForm::Full, |this| {
                 this.child(

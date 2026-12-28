@@ -193,44 +193,81 @@ fn cell() -> Div {
         .justify_center()
 }
 
-/// A picture with its marks: the counter over its top right corner, the
-/// mention and reaction marks over its bottom left (the online dot and the
-/// call mark have the bottom right) and, for a pinned chat, a pin over its
-/// top left. `ring` is the row's fill, which keeps a mark readable on any
-/// photo.
+/// The marks of one picture. Each gets its own round spot in the row's
+/// fill, so it reads on any photo.
+#[derive(Default)]
+pub(in crate::ui) struct PictureMarks {
+    /// The unread counter, over the top right corner.
+    pub(in crate::ui) counter: Option<AnyElement>,
+    /// The mention and then the reaction, over the bottom left; the online
+    /// dot and the call mark have the bottom right.
+    pub(in crate::ui) low: Vec<AnyElement>,
+    /// A pinned chat's pin, over the top left, in this colour.
+    pub(in crate::ui) pin: Option<Hsla>,
+}
+
+/// How large the marks of a picture `photo` wide are, against their size on
+/// the usual one: smaller on a smaller picture, as far as they stay
+/// readable.
+pub(in crate::ui) fn mark_scale(photo: f32) -> f32 {
+    (photo / crate::ui::chat_row::CHAT_ROW_AVATAR).clamp(0.72, 1.)
+}
+
+/// How far the spots at the bottom left reach past the picture.
+const LOW_OVERHANG: f32 = 6.;
+
+/// Whether two spots `spot` wide fit under a picture `photo` wide beside
+/// what has its bottom right corner, `taken` wide.
+pub(in crate::ui) fn two_spots_fit(photo: f32, spot: f32, taken: f32) -> bool {
+    2. * spot + 1. <= photo + LOW_OVERHANG * mark_scale(photo) - taken
+}
+
+/// A picture with its `marks`, `fill` being the row's.
 pub(in crate::ui) fn picture_cell(
     face: impl IntoElement,
-    counter: Option<AnyElement>,
-    called: Option<AnyElement>,
-    pin: Option<Hsla>,
-    ring: Hsla,
+    marks: PictureMarks,
+    fill: Hsla,
+    photo: f32,
 ) -> Div {
-    let chip = move || div().rounded_full().bg(ring).p(px(1.));
+    let k = mark_scale(photo);
+    let chip = move || div().rounded_full().bg(fill).p(px(1.));
     cell().child(
         div()
             .relative()
             .flex_none()
             .child(face)
-            .when_some(counter, |this, counter| {
-                this.child(chip().absolute().top(px(-3.)).right(px(-6.)).child(counter))
-            })
-            .when_some(called, |this, called| {
+            .when_some(marks.counter, |this, counter| {
                 this.child(
                     chip()
                         .absolute()
-                        .bottom(px(-3.))
-                        .left(px(-6.))
-                        .child(called),
+                        .top(px(-3. * k))
+                        .right(px(-6. * k))
+                        .child(counter),
                 )
             })
-            .when_some(pin, |this, color| {
+            .when(!marks.low.is_empty(), |this| {
+                this.child(
+                    div()
+                        .absolute()
+                        .bottom(px(-3. * k))
+                        .left(px(-LOW_OVERHANG * k))
+                        .flex()
+                        .gap(px(1.))
+                        .children(
+                            marks.low.into_iter().map(|mark| {
+                                chip().flex().items_center().justify_center().child(mark)
+                            }),
+                        ),
+                )
+            })
+            .when_some(marks.pin, |this, color| {
                 this.child(
                     chip()
                         .absolute()
-                        .top(px(-3.))
-                        .left(px(-4.))
+                        .top(px(-3. * k))
+                        .left(px(-4. * k))
                         .debug_selector(|| "row-pin-mark".into())
-                        .child(crate::ui::chat_row::row_glyph(IconName::Pin, color)),
+                        .child(Icon::new(IconName::Pin).size(px(14. * k)).text_color(color)),
                 )
             }),
     )

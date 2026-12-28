@@ -2,7 +2,7 @@
 //! double-click to reset. The widths are kept with the window state.
 
 use super::app::QuillApp;
-use super::chat_list::pictures::{ListForm, PICTURES_BELOW};
+use super::chat_list::pictures::{ListForm, PICTURES_BELOW, pictures_width};
 use super::shell_layout::{ForumPane, max_forum_width};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::prelude::FluentBuilder;
@@ -91,7 +91,8 @@ impl QuillApp {
         // Search and the like hold the column at a full width meanwhile
         // (`list_can_be_pictures`): the choice is taken all the same, and
         // shows when they are done (tdesktop `chatsForceDisplayWide`).
-        if width < px(PICTURES_BELOW) {
+        // Never under the column's own width, which a style file can widen.
+        if width < px(PICTURES_BELOW.max(pictures_width(&self.shape()))) {
             self.set_list_form(ListForm::Pictures, window, cx);
             return;
         }

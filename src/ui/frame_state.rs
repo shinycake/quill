@@ -161,6 +161,16 @@ impl FrameUi {
 
     pub(super) fn new(cx: &mut Context<QuillApp>) -> Self {
         let stored = quill::settings::load_window_state();
+        // Tests share one state file, and the chat list another left narrow
+        // (or at its smallest) would change every row and header of this
+        // one: each starts with the default list, and one that wants the
+        // saved list restores it.
+        #[cfg(test)]
+        let stored = stored.map(|state| quill::settings::WindowState {
+            sidebar_width: quill::settings::DEFAULT_SIDEBAR_WIDTH,
+            sidebar_narrow: false,
+            ..state
+        });
         let mut frame = Self {
             animation_demand: Default::default(),
             animation_targets: Default::default(),
