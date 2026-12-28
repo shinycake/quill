@@ -8,6 +8,7 @@ use super::dialogs::GroupConfirmAction;
 use super::inline_players::Panel;
 use super::inline_video::InlineTile;
 use super::pressable::PressableDiv;
+use crate::ui::scroll_bar::ScrollBarred as _;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
@@ -596,7 +597,7 @@ impl QuillApp {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
-            .track_scroll(&self.pickers.gif_scroll)
+            .scrollbar_for(&self.pickers.gif_scroll)
             .on_scroll(cx.listener(|this, _, _, _| this.load_more_gifs_if_needed()))
             .child(grid)
             .into_any_element()

@@ -8,6 +8,7 @@ use super::super::app::QuillApp;
 use super::super::chat_row::chat_avatar;
 use super::super::chat_theme::accent_strong;
 use super::super::newsfeed_state::NewsfeedTab;
+use crate::ui::scroll_bar::ScrollBarred as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
 use gpui_kit::component::input::Input;
@@ -109,7 +110,7 @@ impl QuillApp {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .track_scroll(&self.newsfeed.sidebar_scroll)
+                    .scrollbar_for(&self.newsfeed.sidebar_scroll)
                     .flex()
                     .flex_col()
                     .gap(section_gap)

@@ -21,6 +21,7 @@ pub(in crate::ui) mod tests;
 use super::app::QuillApp;
 use crate::ui::composer_sends::SendOnce;
 use crate::ui::message_text::rich_block_element;
+use crate::ui::scroll_bar::ScrollBarred as _;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
@@ -179,7 +180,7 @@ impl QuillApp {
             .py_1()
             .max_h(px(PREVIEW_MAX_HEIGHT))
             .overflow_y_scroll()
-            .track_scroll(&self.composer_ui.rich_draft.preview_scroll);
+            .scrollbar_for(&self.composer_ui.rich_draft.preview_scroll);
         for (index, block) in blocks.iter().enumerate() {
             if let Some(child) = rich_block_element(
                 &std::cell::Cell::new(0),

@@ -8,6 +8,7 @@ use super::admin_state::{EventLogAutoload, EventLogPage, EventLogPoll, EventLogS
 use super::app::QuillApp;
 use super::dialogs::group_admin_settings::GroupSettingsView;
 use super::event_log_rows::{LogEntry, render_entry};
+use crate::ui::scroll_bar::scroll_bar;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
@@ -616,7 +617,8 @@ impl QuillApp {
                 .flex_1()
                 .min_h_0()
                 .w_full()
-                .child(rows_list),
+                .child(rows_list)
+                .child(scroll_bar(self.admin.event_log_rows.list())),
         );
         area.into_any_element()
     }

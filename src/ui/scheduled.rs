@@ -16,6 +16,7 @@ use super::shell::DialogKind;
 use super::shell::QuillShell;
 use super::wall_clock::WallClock;
 use crate::ui::message_media::upload_status;
+use crate::ui::scroll_bar::ScrollBarred as _;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::component::button::*;
 use gpui_kit::component::calendar::Matcher;
@@ -846,7 +847,8 @@ impl QuillApp {
             .flex_col()
             .gap_1()
             .max_h(px(360.))
-            .overflow_y_scroll();
+            .overflow_y_scroll()
+            .with_scrollbar();
         if messages.is_empty() {
             list = list.child(
                 div()

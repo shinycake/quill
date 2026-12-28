@@ -3,6 +3,7 @@
 use super::*;
 use crate::ui::chrome::bars::BarLine;
 use crate::ui::recording_leave::MoveTo;
+use crate::ui::scroll_bar::ScrollBarred as _;
 use crate::ui::status_note::StatusNote;
 use quill::lang::{keys, tr, tr_with};
 
@@ -965,6 +966,6 @@ impl QuillApp {
                     .font_semibold()
                     .child(tr(keys::Q_CHAT_SEARCH_MESSAGES_FROM_2)),
             )
-            .child(list.max_h(px(240.)).overflow_y_scroll())
+            .child(list.max_h(px(240.)).overflow_y_scroll().with_scrollbar())
     }
 }

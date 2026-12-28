@@ -5,6 +5,7 @@
 
 use super::app::QuillApp;
 use super::shell::DialogKind;
+use crate::ui::scroll_bar::ScrollBarred as _;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::component::button::*;
 use gpui_kit::component::*;
@@ -46,7 +47,8 @@ impl QuillApp {
             .flex_col()
             .gap_1()
             .max_h(px(160.))
-            .overflow_y_scroll();
+            .overflow_y_scroll()
+            .with_scrollbar();
         let rows = self.g1_contact_rows(query, cx);
         for row in rows.iter().take(50) {
             list = list.child(self.g1_contact_checkbox(

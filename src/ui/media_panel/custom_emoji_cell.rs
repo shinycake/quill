@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::ui::glass::{GlassRole, GlassSurface as _};
+use crate::ui::scroll_bar::scroll_bar;
 use crate::ui::status_note::StatusNote;
 use crate::ui::sticker_player::{Part, panel_sticker_head};
 use quill::lang::{keys, tr, tr_with};
@@ -617,6 +618,7 @@ impl QuillApp {
                 } else {
                     list.into_any_element()
                 })
+                .children((!empty).then(|| scroll_bar(&self.pickers.media_panel.list)))
                 .child(footer)
                 .into_any_element()
         };

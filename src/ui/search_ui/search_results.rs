@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::ui::chat_list_keys::SearchRow;
+use crate::ui::scroll_bar::ScrollBarred as _;
 use quill::lang::{keys, tr, tr_with};
 
 impl QuillApp {
@@ -199,7 +200,7 @@ impl QuillApp {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
-            .track_scroll(&self.search_ui.results_scroll)
+            .scrollbar_for(&self.search_ui.results_scroll)
             .on_scroll(cx.listener(|this, _, _, cx| {
                 if this
                     .session()

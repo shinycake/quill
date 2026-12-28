@@ -59,7 +59,7 @@ impl QuillApp {
             .min_h_0()
             .min_w_0()
             .overflow_y_scroll()
-            .track_scroll(&scroll.handle)
+            .scrollbar_for(&scroll.handle)
             .on_scroll(move |_, _, _| follow.set(Follow::Left))
             .px_3()
             .pt_2()

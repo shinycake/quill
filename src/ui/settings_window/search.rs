@@ -5,6 +5,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::{QuillApp, rows};
+use crate::ui::scroll_bar::ScrollBarred as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -344,7 +345,9 @@ impl QuillApp {
         let area = div()
             .id("settings-search-results")
             .debug_selector(|| "settings-search-results".into())
-            .size_full()
+            .flex_1()
+            .min_w_0()
+            .h_full()
             .overflow_y_scroll()
             .child(
                 div()
@@ -366,12 +369,7 @@ impl QuillApp {
                     })
                     .when(!rows.is_empty(), |this| this.child(rows::group(None, rows))),
             );
-        super::scroll_area::Scrolled {
-            id: "settings-search-scroll",
-            frame: div().flex_1().min_w_0().min_h_0().h_full(),
-            area,
-        }
-        .into_any_element()
+        area.with_scrollbar().into_any_element()
     }
 
     /// One result: the title with its matched letters bold, the path to it

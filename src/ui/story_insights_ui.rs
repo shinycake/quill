@@ -13,6 +13,7 @@ use super::scroll_load::{load_due, loading_row, scrolled_near_end, watch_scroll}
 use super::statistics::format_stat_count;
 use super::statistics_graph::stat_graph_block;
 use crate::ui::chrome::bars::BarLine;
+use crate::ui::scroll_bar::ScrollBarred as _;
 use crate::ui::status_note::StatusNote;
 use crate::ui::stories_state::{PanelKind, ViewerPanel};
 use gpui_kit::component::button::*;
@@ -205,7 +206,7 @@ impl QuillApp {
             .w(px(360.))
             .max_h(px(420.))
             .overflow_y_scroll()
-            .track_scroll(&self.stories.stats_scroll)
+            .scrollbar_for(&self.stories.stats_scroll)
             .on_scroll(watch_scroll(cx, Self::story_forwards_more))
             .p_2()
             .rounded_md()
@@ -544,7 +545,7 @@ impl QuillApp {
             .gap_1()
             .max_h(px(260.))
             .overflow_y_scroll()
-            .track_scroll(&self.stories.found_scroll)
+            .scrollbar_for(&self.stories.found_scroll)
             .on_scroll(watch_scroll(cx, Self::found_stories_more));
         for (index, (chat_id, story_id)) in search.stories.iter().enumerate() {
             let name = self.chat_title_or_id(*chat_id);

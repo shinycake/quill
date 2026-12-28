@@ -4,24 +4,16 @@
 use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::screenshot_demo::ScreenshotDemo;
+use crate::ui::scroll_bar::tests::{bounds, drag_scrolls, frames, show_bars, thumb};
 use crate::ui::shell::QuillShell;
-use gpui_kit::component::scroll::ScrollbarMode;
-use gpui_kit::component::{Root, Theme, WindowExt as _};
+use gpui_kit::component::{Root, WindowExt as _};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    AppContext as _, Bounds, Entity, Modifiers, MouseButton, Pixels, TestAppContext,
-    VisualTestContext, point, px, size,
+    AppContext as _, Entity, Modifiers, TestAppContext, VisualTestContext, point, px, size,
 };
 use quill::density::Density;
 use quill::layout_style::LayoutStyle;
 use quill::settings_catalog::Page;
-
-pub(super) fn frames(vcx: &mut VisualTestContext) {
-    for _ in 0..3 {
-        vcx.run_until_parked();
-        vcx.update(|window, cx| window.render_frame(cx));
-    }
-}
 
 fn open(cx: &mut TestAppContext, width: f32, height: f32) -> (Entity<QuillApp>, VisualTestContext) {
     let root = quill::scratch::process_dir("quill-settings-window");
@@ -44,83 +36,12 @@ fn open(cx: &mut TestAppContext, width: f32, height: f32) -> (Entity<QuillApp>, 
     (app, vcx)
 }
 
-/// The bar always shown, so what is painted does not depend on time.
-pub(super) fn show_bars(vcx: &mut VisualTestContext) {
-    vcx.update(|_, cx| Theme::set_scrollbar_mode(ScrollbarMode::Always, cx));
-    frames(vcx);
-}
-
 fn show_page(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, page: Page) {
     app.update(vcx, |app, cx| {
         app.demo_settings(page, cx);
         app.show_settings_page(page, cx);
     });
     frames(vcx);
-}
-
-pub(super) fn bounds(vcx: &mut VisualTestContext, name: &'static str) -> Bounds<Pixels> {
-    vcx.debug_bounds(name).expect(name)
-}
-
-/// The scrollbar's thumb over `area`: the tallest narrow thing painted in
-/// the strip at its right edge.
-pub(super) fn thumb(vcx: &mut VisualTestContext, area: Bounds<Pixels>) -> Option<Bounds<f32>> {
-    vcx.update(|window, _| {
-        let scale = window.scale_factor();
-        let (left, right) = (f32::from(area.right()) - 24., f32::from(area.right()) + 0.5);
-        let (top, bottom) = (f32::from(area.top()) - 0.5, f32::from(area.bottom()) + 0.5);
-        window
-            .painted_quads()
-            .iter()
-            .filter(|quad| quad.background.as_solid().is_some_and(|c| c.a > 0.))
-            .map(|quad| Bounds {
-                origin: point(
-                    quad.bounds.origin.x.0 / scale,
-                    quad.bounds.origin.y.0 / scale,
-                ),
-                size: size(
-                    quad.bounds.size.width.0 / scale,
-                    quad.bounds.size.height.0 / scale,
-                ),
-            })
-            .filter(|b| {
-                (2. ..=14.).contains(&b.size.width)
-                    && b.size.height >= 20.
-                    && b.origin.x >= left
-                    && b.origin.x + b.size.width <= right
-                    && b.origin.y >= top
-                    && b.origin.y + b.size.height <= bottom
-            })
-            .max_by(|a, b| a.size.height.total_cmp(&b.size.height))
-    })
-}
-
-/// Take the thumb over `name` and pull it down; it must follow.
-pub(super) fn drag_scrolls(vcx: &mut VisualTestContext, name: &'static str, case: &str) {
-    let area = bounds(vcx, name);
-    let before = thumb(vcx, area).unwrap_or_else(|| panic!("{case}: no scrollbar"));
-    let at = point(
-        px(before.origin.x + before.size.width / 2.),
-        px(before.origin.y + before.size.height / 2.),
-    );
-    let to = point(at.x, at.y + px(40.));
-    vcx.simulate_mouse_move(at, None, Modifiers::default());
-    frames(vcx);
-    vcx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
-    vcx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
-    frames(vcx);
-    vcx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
-    vcx.simulate_mouse_move(area.center(), None, Modifiers::default());
-    frames(vcx);
-    let after = thumb(vcx, area).unwrap_or_else(|| panic!("{case}: the bar went"));
-    assert!(
-        // A page that only just runs over leaves the thumb little room.
-        after.origin.y > before.origin.y + 4.,
-        "{case}: dragged from {} to {}",
-        before.origin.y,
-        after.origin.y
-    );
-    assert_eq!(bounds(vcx, name), area, "{case}: the area stays put");
 }
 
 fn offset(app: &Entity<QuillApp>, vcx: &VisualTestContext, page: Page) -> f32 {

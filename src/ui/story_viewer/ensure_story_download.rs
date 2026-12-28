@@ -1,6 +1,7 @@
 //! Methods moved out of `story_viewer.rs` to keep files under 1000 lines.
 
 use super::*;
+use crate::ui::scroll_bar::ScrollBarred as _;
 use crate::ui::stories_state::PanelKind;
 use quill::lang::{keys, tr, tr_with};
 
@@ -357,7 +358,7 @@ impl QuillApp {
             .max_w(px(360.))
             .max_h(px(260.))
             .overflow_y_scroll()
-            .track_scroll(&self.stories.viewers_scroll)
+            .scrollbar_for(&self.stories.viewers_scroll)
             .on_scroll(cx.listener(|this, _, _, cx| this.story_viewers_scrolled(cx)))
             .p_2()
             .rounded_md()

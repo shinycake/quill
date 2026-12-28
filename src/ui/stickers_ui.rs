@@ -4,6 +4,7 @@ use super::app::QuillApp;
 use super::pressable::PressableDiv;
 use super::sticker_player::{HeadId, Part, panel_sticker_head};
 use super::*;
+use crate::ui::scroll_bar::ScrollBarred as _;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::component::button::*;
 use gpui_kit::component::input::Textarea;
@@ -551,7 +552,8 @@ impl QuillApp {
             .flex_wrap()
             .gap_1()
             .max_h(px(96.))
-            .overflow_y_scroll();
+            .overflow_y_scroll()
+            .with_scrollbar();
         let mut tabs = div().flex().flex_wrap().items_center().gap_1();
         for (tab, label) in [
             (StickerTab::Installed, tr(keys::Q_MEDIA_INSTALLED)),
@@ -742,6 +744,7 @@ impl QuillApp {
             .id("sticker-picker")
             .max_h(px(420.))
             .overflow_y_scroll()
+            .with_scrollbar()
             .flex()
             .flex_col()
             .gap_2()
@@ -813,6 +816,7 @@ impl QuillApp {
                     .id("sticker-scroll")
                     .max_h(px(240.))
                     .overflow_y_scroll()
+                    .with_scrollbar()
                     .child(grid),
             )
     }

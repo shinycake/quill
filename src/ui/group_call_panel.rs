@@ -19,6 +19,7 @@ use super::format_helpers::format_starts_in;
 use super::group_call_members_view::{GroupCallMembers, ROW_HEIGHT, RowsPlace};
 use super::nested_click::SwallowPress;
 use super::pressable::PressableDiv;
+use crate::ui::scroll_bar::ScrollBarred as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::tooltip::Tooltip;
@@ -261,7 +262,7 @@ impl QuillApp {
             .min_h_0()
             .mx(px(16.))
             .overflow_y_scroll()
-            .track_scroll(&self.group_call.panel_scroll)
+            .scrollbar_for(&self.group_call.panel_scroll)
             .flex()
             .flex_col()
             .gap(px(8.))

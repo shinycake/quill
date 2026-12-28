@@ -9,6 +9,7 @@ use super::super::app::QuillApp;
 use super::super::pressable::PressableDiv;
 use super::super::shell::{DialogKind, QuillShell};
 use super::map::{MAP_COLLAPSED, MAP_HEIGHT};
+use crate::ui::scroll_bar::ScrollBarred as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
 use gpui_kit::component::dialog::Dialog;
@@ -362,7 +363,7 @@ impl QuillApp {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
-            .track_scroll(&self.location_ui.list_scroll)
+            .scrollbar_for(&self.location_ui.list_scroll)
             .on_scroll(cx.listener(|_, _, _, cx| cx.notify()));
         if !searching {
             list = list

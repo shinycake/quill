@@ -5,6 +5,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
+use crate::ui::scroll_bar::ScrollBarred as _;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
@@ -205,7 +206,7 @@ impl QuillApp {
             .id("contacts-scroll")
             .size_full()
             .overflow_y_scroll()
-            .track_scroll(&self.chat_list.global.contacts_scroll)
+            .scrollbar_for(&self.chat_list.global.contacts_scroll)
             .on_scroll(cx.listener(|this, _, _, cx| this.notify_sidebar(cx)))
             .child(self.contacts_list(items, cx));
         scroll = scroll.pr(px(if index::index_shown(&stops) {

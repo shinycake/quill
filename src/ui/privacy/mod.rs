@@ -9,6 +9,7 @@
 use super::app::QuillApp;
 use super::dialogs::GroupConfirmAction;
 use super::dismiss_layer::DismissLayer;
+use crate::ui::scroll_bar::ScrollBarred as _;
 use crate::ui::scroll_load::{load_due, loading_row, scrolled_near_end, watch};
 use crate::ui::status_note::StatusNote;
 use crate::ui::user_error::user_error_for;
@@ -151,9 +152,13 @@ impl QuillApp {
         .content(
             div()
                 .id(format!("privacy-dialog-{id}"))
+                .debug_selector(|| "privacy-dialog-body".into())
                 .test_support()
                 .flex()
                 .flex_col()
+                .gap_2()
+                .px_4()
+                .py_3()
                 .rounded_lg()
                 .bg(cx.theme().sidebar)
                 .border_1()
@@ -161,39 +166,26 @@ impl QuillApp {
                 .w(px(520.))
                 .max_w(relative(0.9))
                 .max_h(relative(0.85))
-                // Inside the card, so the bar is at its right edge.
-                .child(crate::ui::settings_window::scroll_area::Scrolled {
-                    id: "privacy-dialog-scroll",
-                    frame: div().flex().flex_col().min_h_0(),
-                    area: div()
-                        .id("privacy-dialog-body")
-                        .debug_selector(|| "privacy-dialog-body".into())
+                .overflow_y_scroll()
+                .child(
+                    div()
                         .flex()
-                        .flex_col()
-                        .gap_2()
-                        .px_4()
-                        .py_3()
-                        .min_h_0()
-                        .overflow_y_scroll()
+                        .items_center()
+                        .justify_between()
+                        .child(div().font_semibold().child(title))
                         .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .justify_between()
-                                .child(div().font_semibold().child(title))
-                                .child(
-                                    Button::new(format!("privacy-close-{id}"))
-                                        .icon(gpui_kit::assets::IconName::X)
-                                        .tooltip(tr(keys::CLOSE))
-                                        .accessibility_label(tr(keys::CLOSE))
-                                        .ghost()
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.close_privacy_top(cx);
-                                        })),
-                                ),
-                        )
-                        .child(body),
-                }),
+                            Button::new(format!("privacy-close-{id}"))
+                                .icon(gpui_kit::assets::IconName::X)
+                                .tooltip(tr(keys::CLOSE))
+                                .accessibility_label(tr(keys::CLOSE))
+                                .ghost()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.close_privacy_top(cx);
+                                })),
+                        ),
+                )
+                .child(body)
+                .with_scrollbar(),
         )
         .into_any_element()
     }
@@ -393,7 +385,7 @@ impl QuillApp {
                     .id("privacy-blocked-rows")
                     .max_h(px(BLOCKED_ROWS_HEIGHT))
                     .overflow_y_scroll()
-                    .track_scroll(&self.privacy.blocked_scroll)
+                    .scrollbar_for(&self.privacy.blocked_scroll)
                     .child(watch(rows, cx, Self::blocked_more)),
             );
         }

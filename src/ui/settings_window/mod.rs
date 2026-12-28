@@ -22,7 +22,6 @@ mod notifications;
 mod pages;
 mod privacy;
 pub(in crate::ui) mod rows;
-pub(in crate::ui) mod scroll_area;
 mod search;
 mod sidebar;
 mod view_scroll;
@@ -37,6 +36,7 @@ pub(in crate::ui) use views::VIEW_LAYER;
 
 use super::actions::{CancelSearch, OpenChatSearch, OpenSearch};
 use super::app::QuillApp;
+use crate::ui::scroll_bar::ScrollBarred as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
 use gpui_kit::component::*;
@@ -402,13 +402,9 @@ impl QuillApp {
                     )
                     .child(body),
             );
-        // Named for the page, so one page's bar never fades out on the next.
-        let outer = div()
-            .id(SharedString::from(format!("settings-scroll-{}", page.id())))
-            .size_full();
-        crate::ui::chrome::frames::page_card(frame, &chrome, cx.theme(), glass.as_ref()).child(
-            scroll_area::with_scrollbar(outer, area, self.settings_scroll(page)),
-        )
+        let scroll = self.settings_scroll(page);
+        crate::ui::chrome::frames::page_card(frame, &chrome, cx.theme(), glass.as_ref())
+            .child(area.scrollbar_for(scroll))
     }
 }
 

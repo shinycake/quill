@@ -11,6 +11,8 @@
 use super::*;
 use crate::ui::chat_list_state::SidebarTab;
 use crate::ui::empty_state::EmptyState;
+use crate::ui::scroll_bar::ScrollBarred as _;
+use crate::ui::scroll_bar::scroll_bar;
 use crate::ui::section_swipe_ui::SwipeSurface;
 use gpui_kit::assets::IconName;
 use quill::community_row::{GroupedEntry, ListedChat, group_main_list};
@@ -70,12 +72,18 @@ impl QuillApp {
                 cx,
             )
         };
-        root.track_focus(&self.focus_sidebar)
+        let root = root
+            .track_focus(&self.focus_sidebar)
             .when(self.search_is_open(), |this| {
                 this.key_context(crate::ui::chat_list_keys::CHAT_LIST_CONTEXT)
             })
-            .map(|this| self.chat_list_key_handlers(this, cx))
-            .into_any_element()
+            .map(|this| self.chat_list_key_handlers(this, cx));
+        // Signing in, the whole column scrolls.
+        if mode == PaneMode::Ready {
+            root.into_any_element()
+        } else {
+            root.with_scrollbar().into_any_element()
+        }
     }
 
     /// The column itself: its frame, the header and the list caption.
@@ -150,7 +158,7 @@ impl QuillApp {
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
-                .track_scroll(&self.call_boxes.history_scroll)
+                .scrollbar_for(&self.call_boxes.history_scroll)
                 .on_scroll(crate::ui::scroll_load::watch_scroll(
                     cx,
                     Self::calls_history_more,
@@ -643,7 +651,8 @@ impl QuillApp {
                 .w_full()
                 .children(story_tray_overlay)
                 .child(chat_rows)
-                .children(pull_gap),
+                .children(pull_gap)
+                .child(scroll_bar(&self.chat_list.scroll)),
         );
         let reordering = self.chat_list.pin.held().is_some();
         div()

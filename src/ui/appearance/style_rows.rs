@@ -6,6 +6,7 @@ use super::layout_row::{LayoutChoice, LayoutTile, OPTIONS, PREVIEW, layout_name}
 use super::style_file::{Said, StyleFile, StyleSource};
 use super::style_store::{Listed, StyleWork};
 use super::*;
+use crate::ui::scroll_bar::ScrollBarred as _;
 use gpui_kit::component::h_flex;
 use gpui_kit::component::tag::Tag;
 use quill::density::Density;
@@ -373,6 +374,7 @@ fn notes_box(notes: &[Note], cx: &App) -> Option<AnyElement> {
                     .aria_label(title)
                     .max_h(NOTES_HEIGHT)
                     .overflow_y_scroll()
+                    .with_scrollbar()
                     .p_2()
                     .rounded(cx.theme().radius)
                     .border_1()

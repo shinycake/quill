@@ -3,6 +3,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
+use crate::ui::scroll_bar::ScrollBarred as _;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::StyledExt;
 use gpui_kit::*;
@@ -76,6 +77,7 @@ impl QuillApp {
                 // Centered while it fits; a card taller than the room
                 // scrolls from its top instead of being cut at both ends.
                 .overflow_y_scroll()
+                .with_scrollbar()
                 .p_6()
                 .child(
                     div()

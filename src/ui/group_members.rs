@@ -6,6 +6,7 @@ use super::pressable::{PressableDiv as _, action_row};
 use super::shell::DialogKind;
 use super::shell::QuillShell;
 use super::*;
+use crate::ui::scroll_bar::ScrollBarred as _;
 use crate::ui::scroll_load::scrolled_near_end;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::assets::IconName;
@@ -335,7 +336,7 @@ impl QuillApp {
                 .gap_1()
                 .max_h(px(240.))
                 .overflow_y_scroll()
-                .track_scroll(&dialog_state.scroll)
+                .scrollbar_for(&dialog_state.scroll)
                 .on_scroll(cx.listener(|this, _, _, _| this.member_dialog_load_more()));
             match fetch {
                 None

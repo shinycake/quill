@@ -11,6 +11,7 @@ use super::danger;
 use super::dialogs::GroupSettingsView;
 use super::pressable::{PressableDiv, action_row};
 use super::shell::{DialogKind, QuillShell};
+use crate::ui::scroll_bar::ScrollBarred as _;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
@@ -541,6 +542,7 @@ impl QuillApp {
             .gap_1()
             .max_h(px(160.))
             .overflow_y_scroll()
+            .with_scrollbar()
             .role(Role::List)
             .aria_label(tr(keys::Q_MISC_CHOICES))
             .child(

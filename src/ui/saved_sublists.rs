@@ -13,6 +13,7 @@ use super::pressable::PressableDiv;
 use super::shell::{DialogKind, QuillShell};
 use crate::ui::chrome::bars::BarLine;
 use crate::ui::line_room::LineRoom;
+use crate::ui::scroll_bar::ScrollBarred as _;
 use crate::ui::scroll_load::{load_due, loading_row, scrolled_near_end, watch_scroll};
 use crate::ui::status_note::StatusNote;
 use gpui_kit::assets::IconName;
@@ -383,7 +384,7 @@ impl QuillApp {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
-            .track_scroll(&self.dialogs.saved_scroll)
+            .scrollbar_for(&self.dialogs.saved_scroll)
             .p_2()
             .gap_0p5()
             .role(Role::List)
