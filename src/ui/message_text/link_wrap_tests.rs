@@ -2,7 +2,7 @@
 //! kept for the time at the end of the bubble.
 use super::{keep_footer_room, paragraph_text};
 use gpui_kit::{SharedString, TestAppContext, TextStyle, VisualTestContext, px};
-use quill::text::{TextEntity, TextEntityKind, styled_runs};
+use quill::text::{TextEntity, styled_runs};
 use std::collections::HashMap;
 
 const FONT: f32 = 14.;

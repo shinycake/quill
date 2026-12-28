@@ -280,10 +280,11 @@ mod tests {
             .filter_map(|run| {
                 let start = at;
                 at += run.len;
-                (run.font.family == SharedString::from(MONO_FONT)).then_some(start..at)
+                (run.font.family == MONO_FONT).then_some(start..at)
             })
             .collect();
-        assert_eq!(mono, [5..9]);
+        assert_eq!(mono.len(), 1);
+        assert_eq!(mono.first(), Some(&(5..9)));
         assert_eq!(at, paragraph.text.len());
     }
 }
