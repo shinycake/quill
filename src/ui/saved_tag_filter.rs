@@ -39,10 +39,11 @@ pub(in crate::ui) enum TagPlace {
 
 /// The filtered view and all messages cross: the old one fades out over the
 /// new one fading in, both still, so a message in both reads as unmoved.
+pub(super) const CROSS_TIME: Duration = Duration::from_millis(200);
 const TAG_CROSS: CrossLook = CrossLook {
     name: "saved-filter",
     hold: "saved-filter-hold",
-    duration: Duration::from_millis(200),
+    duration: CROSS_TIME,
     old_scale: 1.0,
     leaving: |t, _, _| SnapshotDraw::IDENTITY.faded(1. - t),
     arriving: |t, _, _| SnapshotDraw::IDENTITY.faded(t),
@@ -141,6 +142,20 @@ impl QuillApp {
             self.history.scroll_memory.forget(key);
         }
         placed
+    }
+
+    /// The bar's chip for the tag filtering now, coming to its selected
+    /// look as the views cross; as it is with motion off.
+    pub(super) fn selected_tag_chip(&self, chip: Div, ix: usize, cx: &App) -> AnyElement {
+        if interface_animations_off() || cx.reduce_motion() {
+            return chip.into_any_element();
+        }
+        chip.with_animation(
+            ("saved-tag-selected", ix),
+            Animation::new(CROSS_TIME).with_easing(super::motion::ease_out_cubic),
+            |chip, t| chip.opacity(0.3 + 0.7 * t),
+        )
+        .into_any_element()
     }
 
     /// `pane`, crossing from what it showed when Saved Messages' view

@@ -695,7 +695,7 @@ impl QuillApp {
                 None => button.icon(IconName::Tag).label(name),
             },
         };
-        div()
+        let chip = div()
             .id(("saved-tag-chip", ix))
             .flex_none()
             .child(button.on_click(cx.listener(move |this, _, _, cx| {
@@ -735,7 +735,12 @@ impl QuillApp {
                 )
             })
             .occlude(true)
-            .into_any_element()
+            .into_any_element();
+        if selected {
+            self.selected_tag_chip(div().flex_none().child(chip), ix, cx)
+        } else {
+            chip
+        }
     }
 
     // ---- tag name dialog -------------------------------------------------
