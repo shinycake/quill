@@ -12,7 +12,7 @@ use super::*;
 use crate::ui::chat_list_state::SidebarTab;
 use crate::ui::empty_state::EmptyState;
 use crate::ui::scroll_bar::ScrollBarred as _;
-use crate::ui::scroll_bar::scroll_bar;
+use crate::ui::scroll_bar::{KeptClear, scroll_bar};
 use crate::ui::section_swipe_ui::SwipeSurface;
 use gpui_kit::assets::IconName;
 use quill::community_row::{GroupedEntry, ListedChat, group_main_list};
@@ -569,6 +569,10 @@ impl QuillApp {
     ) -> AnyElement {
         let content_height = sizes.iter().fold(px(0.), |acc, s| acc + s.height);
         let story_tray_overlay = self.story_tray_overlay(content_height, window, cx);
+        let stories_height = match story_tray_overlay {
+            Some(_) => px(quill::stories_strip::FULL_HEIGHT),
+            None => px(0.),
+        };
         let pull_gap = self.story_pull_gap(window, cx);
         self.players.userpic_videos.begin_render(
             super::userpic_videos::Surface::ChatList,
@@ -652,7 +656,14 @@ impl QuillApp {
                 .children(story_tray_overlay)
                 .child(chat_rows)
                 .children(pull_gap)
-                .child(scroll_bar(&self.chat_list.scroll)),
+                // Under the stories at the top of the list, which lie over
+                // its first row and take their own presses.
+                .child(scroll_bar(&KeptClear {
+                    scroll: self.chat_list.scroll.clone(),
+                    top: stories_height,
+                    right: px(0.),
+                    held: self.chat_list.bar_held.clone(),
+                })),
         );
         let reordering = self.chat_list.pin.held().is_some();
         div()

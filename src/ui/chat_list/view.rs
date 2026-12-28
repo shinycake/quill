@@ -59,6 +59,7 @@ impl ChatListUi {
     /// in them are forgotten.
     pub(in crate::ui) fn leave_rows(&mut self) {
         self.pin.end_drag();
+        self.bar_held.set(None);
         self.items.clear();
         self.keep_top = None;
     }

@@ -11,7 +11,9 @@
 use gpui_kit::base::{VirtualList, VirtualListScrollHandle};
 use gpui_kit::component::scroll::{Scrollbar, ScrollbarHandle};
 use gpui_kit::*;
+use std::cell::Cell;
 use std::panic::Location;
+use std::rc::Rc;
 use std::sync::Arc;
 
 /// The key of what a call site keeps: the place in the source, and under
@@ -40,6 +42,102 @@ fn boxed<H: ScrollbarHandle + Clone>(scroll: &H, id: ElementId) -> Div {
 #[track_caller]
 pub(in crate::ui) fn scroll_bar<H: ScrollbarHandle + Clone>(scroll: &H) -> Div {
     boxed(scroll, key(Location::caller(), None))
+}
+
+/// A bar kept off what something else draws over its list: the bar begins
+/// under a cover at the top that scrolls away with the content, and ends
+/// before one along the right edge. The scroll itself is `scroll`'s.
+#[derive(Clone)]
+pub(in crate::ui) struct KeptClear<H: ScrollbarHandle + Clone> {
+    pub(in crate::ui) scroll: H,
+    /// How much of the top of the content the cover lies over.
+    pub(in crate::ui) top: Pixels,
+    /// The width of the cover along the right edge.
+    pub(in crate::ui) right: Pixels,
+    /// What the thumb was taken with, while it is held.
+    pub(in crate::ui) held: Rc<Cell<Option<Grab>>>,
+}
+
+/// The cover as the thumb was taken. The track and the range stay these
+/// until it is let go, or the thumb would slip from under the pointer as
+/// the cover scrolls away.
+#[derive(Clone, Copy, Debug)]
+pub(in crate::ui) struct Grab {
+    /// How much of the track the cover lay over.
+    covered: Pixels,
+    /// The cover's height in the content.
+    top: Pixels,
+}
+
+impl<H: ScrollbarHandle + Clone> KeptClear<H> {
+    fn covered(&self) -> Pixels {
+        let covered = match self.held.get() {
+            Some(grab) => grab.covered,
+            None => (self.top + self.scroll.offset().y).clamp(px(0.), self.top.max(px(0.))),
+        };
+        covered.min(self.scroll.viewport_bounds().size.height)
+    }
+
+    /// The cover's height that left the content since the thumb was taken
+    /// (the stories fold once they are scrolled past). The content had
+    /// that much more, and the list moved up by it to keep its rows still.
+    fn gone(&self) -> Pixels {
+        match self.held.get() {
+            Some(grab) if self.top <= px(0.) => grab.top,
+            _ => px(0.),
+        }
+    }
+}
+
+impl<H: ScrollbarHandle + Clone> ScrollbarHandle for KeptClear<H> {
+    fn viewport_bounds(&self) -> Bounds<Pixels> {
+        let covered = self.covered();
+        let mut bounds = self.scroll.viewport_bounds();
+        bounds.origin.y += covered;
+        bounds.size.height -= covered;
+        bounds.size.width = (bounds.size.width - self.right).max(px(0.));
+        bounds
+    }
+
+    fn offset(&self) -> Point<Pixels> {
+        let mut offset = self.scroll.offset();
+        offset.y -= self.gone();
+        offset
+    }
+
+    fn set_offset(&self, mut offset: Point<Pixels>) {
+        offset.y = (offset.y + self.gone()).min(px(0.));
+        self.scroll.set_offset(offset);
+    }
+
+    fn content_size(&self) -> Size<Pixels> {
+        // Less the covered height, as the viewport is: the range is the same.
+        let mut size = self.scroll.content_size();
+        size.height += self.gone() - self.covered();
+        size
+    }
+
+    fn start_drag(&self) {
+        self.held.set(None);
+        self.held.set(Some(Grab {
+            covered: self.covered(),
+            top: self.top,
+        }));
+        self.scroll.start_drag();
+    }
+
+    fn end_drag(&self) {
+        self.held.set(None);
+        self.scroll.end_drag();
+    }
+
+    fn wheel_glider(&self) -> Option<WheelGlider> {
+        self.scroll.wheel_glider()
+    }
+
+    fn set_glide_offset(&self, offset: Point<Pixels>) {
+        self.scroll.set_glide_offset(offset);
+    }
 }
 
 pub(in crate::ui) trait ScrollBarred:

@@ -360,6 +360,9 @@ pub(crate) struct ChatListUi {
     /// kit Phase 3: chat-list virtualization — scroll handle owned by the
     /// app so scroll position survives re-renders (scroll restoration).
     pub(super) scroll: VirtualListScrollHandle,
+    /// What the scrollbar keeps clear of while its thumb is held
+    /// (`scroll_bar::KeptClear`).
+    pub(super) bar_held: std::rc::Rc<std::cell::Cell<Option<super::scroll_bar::Grab>>>,
     /// kit Phase 3: chat-list virtualization — the flat item list the
     /// `VirtualList` renders (main rows + archive section).
     pub(super) items: Vec<ChatListItem>,
@@ -441,6 +444,7 @@ impl ChatListUi {
         Self {
             // kit Phase 3: chat list + message history virtualization.
             scroll: VirtualListScrollHandle::new(),
+            bar_held: Default::default(),
             items: Vec::new(),
             folder_tags: Default::default(),
             swipe: Default::default(),
