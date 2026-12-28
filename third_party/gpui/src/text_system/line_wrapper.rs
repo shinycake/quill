@@ -549,20 +549,22 @@ impl LineWrapper {
     }
 }
 
-/// The links in `text`, in order: each unbroken stretch of ASCII that holds
-/// `://` or starts with a domain name (`example.com/path`). Words joined by a
-/// slash are not links.
+/// The links in `text`, in order: each unbroken stretch of [`in_link`]
+/// characters that holds `://` or starts with a domain name
+/// (`example.com/path`, `пример.рф`). Words joined by a slash are not links.
 fn link_spans(text: &str) -> Vec<Range<usize>> {
     let mut links = Vec::new();
     if !text.contains(['.', '/']) {
         return links;
     }
     let mut at = 0;
-    for piece in text.split_inclusive(|c: char| !c.is_ascii_graphic()) {
-        let word = piece.trim_end_matches(|c: char| !c.is_ascii_graphic());
+    for piece in text.split_inclusive(|c: char| !in_link(c)) {
+        let word = piece.trim_end_matches(|c: char| !in_link(c));
         let host = word.split(['/', '?', '#']).next().unwrap_or_default();
         let domain = host.rsplit_once('.').is_some_and(|(name, ending)| {
-            !name.is_empty() && ending.len() >= 2 && ending.bytes().all(|b| b.is_ascii_alphabetic())
+            !name.is_empty()
+                && ending.chars().count() >= 2
+                && ending.chars().all(char::is_alphabetic)
         });
         if domain || word.contains("://") {
             links.push(at..at + word.len());
@@ -570,6 +572,21 @@ fn link_spans(text: &str) -> Vec<Range<usize>> {
         at += piece.len();
     }
     links
+}
+
+/// Whether a link can run on through `c`: anything but a space, and but the
+/// Chinese and Japanese characters and punctuation that stand against a link
+/// with no space, and break between themselves.
+fn in_link(c: char) -> bool {
+    !(c.is_whitespace()
+        || c.is_control()
+        || matches!(c,
+            '\u{200B}'
+            | '\u{2E80}'..='\u{9FFF}'
+            | '\u{F900}'..='\u{FAFF}'
+            | '\u{FE30}'..='\u{FE4F}'
+            | '\u{FF00}'..='\u{FFEF}'
+            | '\u{20000}'..='\u{3FFFF}'))
 }
 
 fn trim_truncation_end(text: &str) -> &str {

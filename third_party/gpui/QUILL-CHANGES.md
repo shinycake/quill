@@ -1196,7 +1196,8 @@ and bidi lines call the same function.
 ## No line break inside a link
 
 `src/text_system/line_wrapper.rs`: `LineWrapper::break_indices` offers no
-break inside a stretch of ASCII that holds `://` or starts with a domain name.
+break inside an unbroken stretch that holds `://` or starts with a domain name,
+in any script; Chinese and Japanese characters end it.
 Upstream breaks after `https://`, and the room Quill keeps for a message's
 time is glued to the word before it, so a link that fitted was cut in two.
 A link longer than a line breaks where the line ends.

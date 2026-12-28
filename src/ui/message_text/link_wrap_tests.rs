@@ -77,6 +77,9 @@ fn a_link_that_fits_on_a_line_is_never_broken(cx: &mut TestAppContext) {
         "https://mail.example/inbox/unread?from=quill-team",
         "mail.example/inbox",
         "www.mail-box.example",
+        "https://ru.wikipedia.org/wiki/Москва",
+        "https://пример.рф/путь",
+        "пример.рф/путь-к-файлу",
     ] {
         for before in ["", "see ", "the whole link fits on a line: "] {
             let text = format!("{before}{link}");
@@ -110,4 +113,24 @@ fn a_slash_between_words_still_breaks(cx: &mut TestAppContext) {
     let cx = cx.add_empty_window();
     let width = width_of(cx, "aaa incoming/").ceil();
     assert_eq!(wraps(cx, "aaa incoming/outgoing", None, width), [13]);
+}
+
+/// Chinese and Japanese are written without spaces: text standing against a
+/// link still breaks between its characters.
+#[gpui_kit::test]
+fn text_without_spaces_beside_a_link_still_breaks(cx: &mut TestAppContext) {
+    let cx = cx.add_empty_window();
+    let link = "https://mail.example/";
+    for words in ["看看看看", "こんにちは"] {
+        let after = format!("{link}{words}");
+        let two: String = words.chars().take(2).collect();
+        let width = width_of(cx, &format!("{link}{two}")).ceil();
+        let cuts = wraps(cx, &after, None, width);
+        assert_eq!(cuts.first(), Some(&(link.len() + two.len())), "{after}");
+
+        let before = format!("{words}{link}");
+        let width = width_of(cx, &two).ceil();
+        let cuts = wraps(cx, &before, None, width);
+        assert_eq!(cuts.first(), Some(&two.len()), "{before}");
+    }
 }
