@@ -308,18 +308,7 @@ impl QuillApp {
         // per visible row in `chat_list_item_element`. Rebuilt every
         // render; the list below only reads it.
         let pictures = folder_tags.form == ListForm::Pictures;
-        let row_height = |chat: &ChatSummary| {
-            if pictures {
-                return chat_row_height(false, self.appearance.preview_lines, &m);
-            }
-            chat_row_height(
-                chat_row_has_tags(chat, &folder_tags.names, folder_tags.show, folder),
-                self.session().map_or(self.appearance.preview_lines, |s| {
-                    s.chat_row_lines(chat.id, self.appearance.preview_lines)
-                }),
-                &m,
-            )
-        };
+        let row_height = |chat: &ChatSummary| self.listed_row_height(chat, &folder_tags);
         let default_height = chat_row_height(false, self.appearance.preview_lines, &m);
         let mut items: Vec<ChatListItem> = Vec::with_capacity(chats.len() + 2);
         // tdesktop: "Archived chats" is a pinned-top entry of the

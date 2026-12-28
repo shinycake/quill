@@ -230,3 +230,70 @@ fn the_width_glides_and_reduced_motion_does_not(cx: &mut TestAppContext) {
     let end = shown(&app, vcx);
     assert!(start > half && half > end, "{start} {half} {end}");
 }
+
+/// Pin reordering reckons with the rows as drawn: in the column of pictures
+/// there are no tag strips, though the chats have tags.
+#[gpui_kit::test]
+fn a_pinned_picture_is_dragged_by_its_own_height(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-pictures-pin");
+    let (app, mut vcx) = narrowed(cx, 1400.);
+    let vcx = &mut vcx;
+    vcx.update(|window, _| window.activate_window());
+    app.update(vcx, |app, cx| {
+        let session = app.demo_session.as_mut().expect("demo");
+        let folder = r#"{"@type":"updateChatFolders","chat_folders":[{"@type":"chatFolderInfo","id":1,"name":{"@type":"chatFolderName","text":{"@type":"formattedText","text":"Work","entities":[]},"animate_custom_emoji":true},"icon":{"@type":"chatFolderIcon","name":"Custom"},"color_id":1,"is_shareable":false,"has_my_invite_links":false}],"main_chat_list_position":0,"are_tags_enabled":true}"#;
+        let envelope = quill::telegram::envelope::parse_envelope(folder).expect("folders");
+        session.apply(quill::telegram::client::OwnedEnvelope {
+            seq: session.last_seq + 1,
+            client_id: None,
+            envelope,
+        });
+        let mut ids: Vec<i64> = session
+            .chats
+            .values()
+            .filter(|chat| chat.in_main_list())
+            .map(|chat| chat.id.0)
+            .collect();
+        ids.sort_unstable();
+        ids.truncate(2);
+        for (order, id) in ids.iter().enumerate() {
+            if let Some(chat) = session.chats.get_mut(id) {
+                chat.folder_positions.insert(1, Default::default());
+                let position = chat.main.get_or_insert_with(Default::default);
+                position.is_pinned = true;
+                position.order = i64::MAX - order as i64;
+            }
+        }
+        cx.notify();
+    });
+    app.update(vcx, |app, cx| app.notify_chat_list(cx));
+    frames(vcx);
+    let pinned = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
+        app.read_with(vcx, |app, _| {
+            app.session().map(|s| s.pinned_chat_ids(false))
+        })
+        .expect("a session")
+    };
+    let was = pinned(&app, vcx);
+    let row = |vcx: &mut VisualTestContext, id: i64| {
+        vcx.update(|window, _| {
+            gpui_kit::test::TestWindowExt::find(window, ("chat-row", id as u64)).bounds()
+        })
+    };
+    let [first, second] = [was[0], was[1]].map(|id| row(vcx, id));
+    // Past half a row, short of half a row with a tag strip.
+    let from = second.center();
+    let to = gpui_kit::point(from.x, from.y - first.size.height * 0.6);
+    vcx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+    vcx.simulate_mouse_move(
+        gpui_kit::point(from.x, from.y - px(12.)),
+        MouseButton::Left,
+        Modifiers::default(),
+    );
+    frames(vcx);
+    vcx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+    frames(vcx);
+    vcx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+    frames(vcx);
+    assert_eq!(pinned(&app, vcx), [was[1], was[0]]);
+}
