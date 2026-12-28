@@ -616,6 +616,12 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `message.media.edge` | One of: padded, to_edge | padded | padded | Pictures and videos in a bubble that has a reply or a forward over them: inside its paddings, or to its edges. It also sets `message.album.edge` unless the file sets that. |
 | `message.album.edge` | One of: padded, to_edge | padded | padded | An album under a reply or a forward: inside the bubble's paddings, or from edge to edge. |
 | `message.code.fill` | One of: filled, none | filled | filled | Code in a message, on a fill of its own or on the bubble. |
+| `message.code.color` | One of: text, accent, soft_accent | text | text | Color of inline code. Where it could not be read on a bubble it is made darker or lighter. |
+| `message.code.font` | The name of an installed font in quotes | "" | "" | The font of code in messages, by its name in quotes, one that is installed. "" or a font that is not there is Quill's usual one. |
+| `message.code_block.color` | One of: text, accent, soft_accent | text | text | Color of the text of a code block that its language does not color. |
+| `message.code_block.fill` | One of: filled, none | filled | filled | What is behind a code block; as `message.code.fill` unless the file sets it. |
+| `message.code_block.line` | One of: shown, hidden | hidden | hidden | A line in the accent color at the left of a code block. |
+| `message.code_block.header` | One of: language, always | language | language | The line over a code block: the language where it has one, or always one, with the language or "Copy". A click on it copies. |
 | `message.link_preview.fill` | One of: own, bubble | own | own | What is behind a link's preview: one color for all, or a tint of the bubble. |
 | `bubble.side_padding` | A number, 4 to 24 | 13 | 13 | From the bubble's edge to its text, left and right. |
 | `bubble.vertical_padding` | A number, 3 to 20 | 9 | 9 | From the bubble's edge to its text, above and below. |

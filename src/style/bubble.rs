@@ -3,8 +3,8 @@
 
 use super::value::device_pixels;
 use super::{
-    AlbumEdge, BubbleShade, BubbleTail, CodeFill, Corner, MetaColor, Paddings, PreviewFill,
-    ReactionPlace, RowText, Shape, Shown, SmallCorners, TimePlace, TimeStand,
+    AlbumEdge, BubbleShade, BubbleTail, CodeColor, CodeFill, Corner, MetaColor, Paddings,
+    PreviewFill, ReactionPlace, RowText, Shape, Shown, SmallCorners, TimePlace, TimeStand,
 };
 use crate::density::Density;
 
@@ -91,6 +91,11 @@ pub struct BubbleSizes {
     pub media_edge: AlbumEdge,
     pub album_edge: AlbumEdge,
     pub code_fill: CodeFill,
+    pub code_color: CodeColor,
+    pub code_block_fill: CodeFill,
+    pub code_block_color: CodeColor,
+    /// A line at a code block's left.
+    pub code_block_line: Shown,
     pub preview_fill: PreviewFill,
     pub shadow: Option<BubbleShadow>,
     /// Set where the file changes the padding beside the text.
@@ -163,6 +168,10 @@ impl Shape {
             media_edge: self.message_media_edge,
             album_edge: self.message_album_edge,
             code_fill: self.message_code_fill,
+            code_color: self.message_code_color,
+            code_block_fill: self.message_code_block_fill,
+            code_block_color: self.message_code_block_color,
+            code_block_line: self.message_code_block_line,
             preview_fill: self.message_preview_fill,
             shadow: match self.bubble_shadow {
                 BubbleShade::None => None,

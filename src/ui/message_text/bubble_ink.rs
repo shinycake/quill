@@ -1,13 +1,13 @@
 //! The colors a style chooses among the theme's for what stands in a bubble:
 //! the time and its checks (`message.time.color`), code
-//! (`message.code.fill`) and a link's preview (`message.link_preview.fill`).
+//! (`message.code.color`, `message.code.fill`) and a link's preview (`message.link_preview.fill`).
 //! Each is made darker or lighter until it can be read on the bubble.
 #![deny(clippy::indexing_slicing)]
 
 use crate::ui::chat_theme::{accent, bg_bubble_incoming, success};
 use crate::ui::synthetic::BubbleLook;
 use gpui_kit::{App, Hsla, Rgba};
-use quill::style::{CodeFill, MetaColor, PreviewFill};
+use quill::style::{CodeColor, CodeFill, MetaColor, PreviewFill, Shown};
 use quill::theme_colorize::{WCAG_AA, contrast};
 use std::cell::Cell;
 
@@ -69,6 +69,25 @@ impl Bubble {
             MetaColor::Accent => Some(self.readable(accent())),
             MetaColor::Green => Some(self.readable(success())),
             MetaColor::Muted => Some(self.muted()),
+        }
+    }
+
+    /// `color` of code as it is on this bubble; `None` is the text's own.
+    fn code(&self, color: CodeColor) -> Option<Hsla> {
+        let accent = accent();
+        match color {
+            CodeColor::Text => None,
+            CodeColor::Accent => Some(self.readable(accent)),
+            CodeColor::SoftAccent => {
+                let text = Rgba::from(self.text);
+                let half = |a: f32, b: f32| (a + b) / 2.;
+                Some(self.readable(Rgba {
+                    r: half(accent.r, text.r),
+                    g: half(accent.g, text.g),
+                    b: half(accent.b, text.b),
+                    a: 1.,
+                }))
+            }
         }
     }
 
@@ -151,15 +170,28 @@ fn hex(color: Rgba) -> u32 {
 }
 
 /// The bubble around the text built now, where the style draws some of it on
-/// the bubble itself.
+/// the bubble itself or in its own colors.
 #[derive(Clone, Copy, Default)]
 struct Around {
     code: Option<Bubble>,
+    code_color: Option<Hsla>,
+    block: Option<Bubble>,
+    block_color: Option<Hsla>,
+    block_line: Option<Hsla>,
     preview: Option<Bubble>,
 }
 
 thread_local! {
-    static AROUND: Cell<Around> = const { Cell::new(Around { code: None, preview: None }) };
+    static AROUND: Cell<Around> = const {
+        Cell::new(Around {
+            code: None,
+            code_color: None,
+            block: None,
+            block_color: None,
+            block_line: None,
+            preview: None,
+        })
+    };
 }
 
 /// Puts back what was around before, however the row's builder ends.
@@ -172,23 +204,53 @@ impl Drop for InBubble {
 }
 
 /// What is built until the result is dropped is in this bubble. `None` where
-/// the style leaves code and previews their own fills.
+/// the style leaves code and previews as they are.
 pub(in crate::ui) fn enter(look: &BubbleLook, outgoing: bool, cx: &App) -> Option<InBubble> {
-    let (code, preview) = (look.sizes.code_fill, look.sizes.preview_fill);
-    if (code, preview) == (CodeFill::Filled, PreviewFill::Own) {
+    let sizes = &look.sizes;
+    let plain = sizes.code_fill == CodeFill::Filled
+        && sizes.code_block_fill == CodeFill::Filled
+        && sizes.code_color == CodeColor::Text
+        && sizes.code_block_color == CodeColor::Text
+        && sizes.code_block_line == Shown::Hidden
+        && sizes.preview_fill == PreviewFill::Own;
+    if plain {
         return None;
     }
     let bubble = Bubble::of(look, outgoing, cx);
     let around = Around {
-        code: (code == CodeFill::None).then_some(bubble),
-        preview: (preview == PreviewFill::Bubble).then_some(bubble),
+        code: (sizes.code_fill == CodeFill::None).then_some(bubble),
+        code_color: bubble.code(sizes.code_color),
+        block: (sizes.code_block_fill == CodeFill::None).then_some(bubble),
+        block_color: bubble.code(sizes.code_block_color),
+        block_line: (sizes.code_block_line == Shown::Shown).then(|| bubble.readable(accent())),
+        preview: (sizes.preview_fill == PreviewFill::Bubble).then_some(bubble),
     };
     Some(InBubble(AROUND.with(|now| now.replace(around))))
 }
 
-/// The bubble code is drawn on without a fill of its own.
+/// The bubble inline code is drawn on without a fill of its own.
 pub(super) fn under_code() -> Option<Bubble> {
     AROUND.with(Cell::get).code
+}
+
+/// The color of inline code, where the style gives it one.
+pub(super) fn code_color() -> Option<Hsla> {
+    AROUND.with(Cell::get).code_color
+}
+
+/// The bubble a code block is drawn on without a fill of its own.
+pub(super) fn under_block() -> Option<Bubble> {
+    AROUND.with(Cell::get).block
+}
+
+/// The color of a code block's plain text, where the style gives it one.
+pub(super) fn block_color() -> Option<Hsla> {
+    AROUND.with(Cell::get).block_color
+}
+
+/// The color of the line at a code block's left, where it has one.
+pub(super) fn block_line() -> Option<Hsla> {
+    AROUND.with(Cell::get).block_line
 }
 
 /// The bubble a link's preview takes its colors from.

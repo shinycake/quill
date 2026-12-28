@@ -1,11 +1,12 @@
-//! `message.time.place: in_corner`, measured in the drawn window: bubbles are
-//! lower, and the time covers nothing, wide and narrow, on both bases.
+//! What the message values of a style file change, measured in the drawn
+//! window: the time in the corner, pictures to the edges and code.
 
 use super::message_tests::{open, send, set};
 use super::tests::{Named, bounds, follow, frames};
 use super::time_and_gradient_tests::to_the_end;
 use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
+use crate::ui::message_text::code_look;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Bounds, Entity, Pixels, TestAppContext, VisualTestContext, px, size};
 use quill::density::Density;
@@ -219,5 +220,39 @@ fn a_photo_under_a_reply_goes_to_the_edges(cx: &mut TestAppContext) {
         let (in_bubble, strip_inset) = gap(vcx);
         assert!(in_bubble.abs() < px(1.5), "{base}: {in_bubble:?}");
         assert!(strip_inset > px(4.), "{base}: {strip_inset:?}");
+    }
+}
+
+/// Code takes a font that is installed, keeps the usual one otherwise, and a
+/// block's header makes its row higher as measured.
+#[gpui_kit::test]
+fn code_has_its_own_font_line_and_header(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-code");
+    let style = Named::new("code");
+    let (app, mut vcx) = open(cx, 900.);
+    let vcx = &mut vcx;
+    let id = 5300;
+    let text = r#"{"@type":"messageText","text":{"@type":"formattedText","text":"run it\nlet x = 1;","entities":[{"@type":"textEntity","offset":0,"length":3,"type":{"@type":"textEntityTypeCode"}},{"@type":"textEntity","offset":7,"length":10,"type":{"@type":"textEntityTypePre"}}]}}"#;
+    send(&app, vcx, id, false, text);
+    for base in BASES {
+        style.write(&format!("base: {base};"));
+        follow(&app, vcx, &style);
+        to_the_end(&app, vcx);
+        let usual = height(vcx, id);
+        let plain = code_look::font();
+        assert_eq!(code_look::line_width(), 0.);
+        style.write(&format!(
+            "base: {base}; message.code.font: \"No Such Font\"; message.code_block.line: shown;
+            message.code_block.header: always; message.code.color: soft_accent;"
+        ));
+        follow(&app, vcx, &style);
+        to_the_end(&app, vcx);
+        assert_eq!(code_look::font(), plain, "{base}: a missing font");
+        assert_eq!(code_look::line_width(), 3.);
+        assert!(code_look::header_always());
+        let with_header = height(vcx, id);
+        assert!(with_header > usual + 5., "{base}: {usual} {with_header}");
+        frames(vcx);
+        assert_eq!(height(vcx, id), with_header, "{base}");
     }
 }

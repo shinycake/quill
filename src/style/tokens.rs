@@ -486,6 +486,24 @@ tokens! {
     /// Code in a message, on a fill of its own or on the bubble.
     message_code_fill: CodeFill = "message.code.fill", Kind::Choice(CodeFill::NAMES), since CONTROLS,
         classic CodeFill::Filled, CodeFill::Filled; floating CodeFill::Filled, CodeFill::Filled;
+    /// Color of inline code. Where it could not be read on a bubble it is made darker or lighter.
+    message_code_color: CodeColor = "message.code.color", Kind::Choice(CodeColor::NAMES), since MESSAGES,
+        classic CodeColor::Text, CodeColor::Text; floating CodeColor::Text, CodeColor::Text;
+    /// The font of code in messages, by its name in quotes, one that is installed. "" or a font that is not there is Quill's usual one.
+    message_code_font: FontName = "message.code.font", Kind::Font, since MESSAGES,
+        classic FontName::default(), FontName::default(); floating FontName::default(), FontName::default();
+    /// Color of the text of a code block that its language does not color.
+    message_code_block_color: CodeColor = "message.code_block.color", Kind::Choice(CodeColor::NAMES), since MESSAGES,
+        classic CodeColor::Text, CodeColor::Text; floating CodeColor::Text, CodeColor::Text;
+    /// What is behind a code block; as `message.code.fill` unless the file sets it.
+    message_code_block_fill: CodeFill = "message.code_block.fill", Kind::Choice(CodeFill::NAMES), since MESSAGES,
+        classic CodeFill::Filled, CodeFill::Filled; floating CodeFill::Filled, CodeFill::Filled;
+    /// A line in the accent color at the left of a code block.
+    message_code_block_line: Shown = "message.code_block.line", Kind::Choice(Shown::NAMES), since MESSAGES,
+        classic Shown::Hidden, Shown::Hidden; floating Shown::Hidden, Shown::Hidden;
+    /// The line over a code block: the language where it has one, or always one, with the language or "Copy". A click on it copies.
+    message_code_block_header: CodeHeader = "message.code_block.header", Kind::Choice(CodeHeader::NAMES), since MESSAGES,
+        classic CodeHeader::Language, CodeHeader::Language; floating CodeHeader::Language, CodeHeader::Language;
     /// What is behind a link's preview: one color for all, or a tint of the bubble.
     message_preview_fill: PreviewFill = "message.link_preview.fill", Kind::Choice(PreviewFill::NAMES), since CONTROLS,
         classic PreviewFill::Own, PreviewFill::Own; floating PreviewFill::Own, PreviewFill::Own;

@@ -555,7 +555,7 @@ fn paint_text_run(
         el = el.line_through();
     }
     if style.code || style.pre {
-        el = el.font_family(MONO_FONT);
+        el = el.font_family(code_look::font());
     }
     if style.pre {
         return pre_block(order, breaks, run, msg_key, is_caption, index, font, cx);
@@ -563,6 +563,7 @@ fn paint_text_run(
         // On the bubble itself where the style says so; its space stays.
         let fill = bubble_ink::under_code().is_none();
         el = el.when(fill, |el| el.bg(fill_muted())).rounded_sm().px_1();
+        el = el.when_some(bubble_ink::code_color(), |el, color| el.text_color(color));
     }
     if let Some(link) = run.link.clone() {
         el = el
@@ -606,7 +607,12 @@ fn pre_block(
         .clone()
         .filter(|language| !language.trim().is_empty());
     // Highlighted by language off the main thread; plain until ready.
-    let on_bubble = bubble_ink::under_code();
+    let on_bubble = bubble_ink::under_block();
+    let line = bubble_ink::block_line().filter(|_| code_look::line_width() > 0.);
+    let block_color = bubble_ink::block_color();
+    // With a line over every block the word for it is "Copy".
+    let language =
+        language.or_else(|| code_look::header_always().then(|| tr(keys::Q_MISC_COPY).to_string()));
     let background = on_bubble.map_or_else(bg_code, |bubble| bubble.fill);
     let styled = match super::code_highlight::lookup(
         run.style.language.as_deref().unwrap_or_default(),
@@ -646,7 +652,11 @@ fn pre_block(
         .px_2()
         .py_1()
         .my_1()
-        .font_family(MONO_FONT)
+        .font_family(code_look::font())
+        .when_some(block_color, |this, color| this.text_color(color))
+        .when_some(line, |this, color| {
+            this.border_l(px(code_look::LINE_WIDTH)).border_color(color)
+        })
         .when_some(language, |this, language| {
             // tdesktop copies the block on a click on this line.
             let text = copy_text.clone();
@@ -824,6 +834,7 @@ enum InlineAction {
 }
 
 pub(in crate::ui) mod bubble_ink;
+pub(in crate::ui) mod code_look;
 mod footer;
 pub(in crate::ui) use footer::{DeliveryView, FooterMeta, message_footer, message_footer_meta};
 mod link_preview_tile;

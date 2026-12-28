@@ -17,6 +17,12 @@ const BEFORE: &[(&str, &str)] = &[
     ("message.time.color.incoming", "quiet"),
     ("message.time.place", "own_line"),
     ("message.media.edge", "padded"),
+    ("message.code.color", "text"),
+    ("message.code.font", "\"\""),
+    ("message.code_block.color", "text"),
+    ("message.code_block.fill", "filled"),
+    ("message.code_block.line", "hidden"),
+    ("message.code_block.header", "language"),
 ];
 
 fn load(body: &str) -> Loaded {
@@ -129,6 +135,23 @@ fn the_time_s_color_is_each_bubble_s_own() {
             );
         }
     }
+}
+
+/// Inline code and blocks have their own values; `message.code.fill` still
+/// sets both.
+#[test]
+fn code_s_fill_carries_blocks_that_have_none_of_their_own() {
+    let fills = |body: &str| {
+        let sizes = shape(body, Density::Standard).bubble_sizes(14.);
+        (sizes.code_fill, sizes.code_block_fill)
+    };
+    let (filled, none) = (CodeFill::Filled, CodeFill::None);
+    assert_eq!(fills("message.code.fill: none;"), (none, none));
+    assert_eq!(
+        fills("message.code.fill: none; message.code_block.fill: filled;"),
+        (none, filled)
+    );
+    assert_eq!(fills("message.code_block.fill: none;"), (filled, none));
 }
 
 /// `message.media.edge` carries albums with it, which keep their own value.

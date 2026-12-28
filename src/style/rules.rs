@@ -151,6 +151,9 @@ impl Shape {
     }
 
     fn apply_message_rules(&mut self, changes: &mut Changes<'_>) {
+        if !changes.is_written("message.code_block.fill") {
+            self.message_code_block_fill = self.message_code_fill;
+        }
         if !changes.is_written("message.album.edge") {
             self.message_album_edge = self.message_media_edge;
         }

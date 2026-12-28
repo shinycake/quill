@@ -154,10 +154,11 @@ pub(super) fn paragraph_text(
                 });
             }
             if style.code {
+                highlight.color = super::bubble_ink::code_color();
                 highlight.background_color = super::bubble_ink::under_code()
                     .is_none()
                     .then(|| fill_muted().into());
-                mono.push((range.clone(), MONO_FONT.into()));
+                mono.push((range.clone(), super::code_look::font()));
             }
             // tdesktop hides spoiler text under drifting specks of its color;
             // a revealed run's specks fade out over the text.

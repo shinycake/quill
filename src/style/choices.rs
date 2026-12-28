@@ -215,6 +215,28 @@ choices! {
 }
 
 choices! {
+    /// The color of code in a message.
+    pub enum CodeColor {
+        /// As the text around it.
+        Text = "text",
+        /// The theme's accent.
+        Accent = "accent",
+        /// The accent mixed with the text: a muted blue with a blue accent.
+        SoftAccent = "soft_accent",
+    }
+}
+
+choices! {
+    /// What stands over a block of code.
+    pub enum CodeHeader {
+        /// The language, where the block names one.
+        Language = "language",
+        /// A line with the language, or with "Copy".
+        Always = "always",
+    }
+}
+
+choices! {
     /// The color behind a link's preview.
     pub enum PreviewFill {
         /// One color for all bubbles.
