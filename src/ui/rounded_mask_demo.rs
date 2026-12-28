@@ -292,6 +292,7 @@ impl MaskDemo {
             droplet: None,
             blob: None,
             detail: LensDetail::Copied,
+            legible: None,
         };
         div()
             .child(at(0.0, 0.0, CARD_W, 50.0).bg(pal.warm))

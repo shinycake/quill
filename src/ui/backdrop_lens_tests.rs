@@ -41,6 +41,7 @@ fn style() -> LensStyle {
         droplet: None,
         blob: None,
         detail: LensDetail::Copied,
+        legible: None,
     }
 }
 

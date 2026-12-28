@@ -7,11 +7,13 @@
 //! the backdrop in, the kit's rim light and top sheen, and a fine line on
 //! dark glass. The constants below are the dials' references; the
 //! person's tuning dials (`quill::glass_tuning`) scale them, each by its
-//! share of its reference. The contrast test beside it holds the limits
-//! for the default dials
+//! share of its reference. Over a backdrop its text would be hard to read
+//! on, glass thickens by itself (`legible.rs`). The contrast test beside
+//! it holds the limits
 //! (docs/decisions/glass-effects.md, "Recipes" and "Tuning").
 #![deny(clippy::indexing_slicing)]
 
+use super::legible;
 use gpui_kit::component::theme::ThemeColor;
 use gpui_kit::{
     Hsla, LENS_DESIGN_HEIGHT, LensBend, LensBorder, LensDetail, LensMaterial, LensStyle, LensTune,
@@ -147,8 +149,19 @@ fn frost_of(role: GlassRole, dark: bool, (light, dark_share): (f32, f32), t: &Gl
 /// into muddy gray where primary and muted labels lose contrast (#1652).
 const LIGHT_OVERLAY_FROST_FLOOR: f32 = 0.83;
 
-/// The look of `role` in a theme, with the person's dials.
+/// The look of `role` in a theme, with the person's dials, thickening where
+/// its secondary text would be hard to read. Media glass keeps the whole
+/// floor instead, so it reads over anything as it is.
 pub(crate) fn recipe(role: GlassRole, colors: &ThemeColor, t: &GlassTuning) -> LensStyle {
+    let style = resting(role, colors, t);
+    LensStyle {
+        legible: (!is_media(role)).then(|| legible::for_text(colors.muted_foreground, style.color)),
+        ..style
+    }
+}
+
+/// The look of `role` before it thickens for its text.
+fn resting(role: GlassRole, colors: &ThemeColor, t: &GlassTuning) -> LensStyle {
     let dark = is_dark(colors);
     let frost = frost_of(role, dark, (MIDDLE_LIGHT, MIDDLE_DARK), t);
     let bend = |amount: f32| amount * t.scale(GlassDial::Bend);
@@ -225,6 +238,7 @@ pub(crate) fn recipe(role: GlassRole, colors: &ThemeColor, t: &GlassTuning) -> L
         droplet: None,
         blob: None,
         detail: LensDetail::Copied,
+        legible: None,
     };
     // A clear dome sized by the button's height, bending the backdrop at
     // its rim.
@@ -257,6 +271,7 @@ pub(crate) fn recipe(role: GlassRole, colors: &ThemeColor, t: &GlassTuning) -> L
         droplet: None,
         blob: None,
         detail: LensDetail::Copied,
+        legible: None,
     };
     match role {
         // Menus and panels hold rows of small labels over whatever is

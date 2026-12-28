@@ -130,6 +130,17 @@ use it.
   halfway off as a droplet (labels inked), and two loupes over the same
   bubble: one copying the frame, one drawing it again three times finer.
 
+## What adaptive glass adds (2026-12-28)
+
+`LensStyle::legible` (`LensLegible::{AtLeast, AtMost}`) says how light or
+dark clear glass has to settle for its labels to read. All three shaders
+average the backdrop around the point (`lens_around`, four taps of the
+coarsest atlas level) and add the least frost that gets there
+(`lens_legible_frost`; `LensStyle::frost_over` is the same on the CPU, for
+tests). Two floats in `BackdropLens` carry it (336 bytes). Why and where it
+is used: glass-effects.md, "Glass that thickens by itself". Drawn on
+lavapipe only so far; Metal and DirectX are the same lines, not yet run.
+
 ## Decisions
 
 - `Primitive::Lens` holds a `Box<BackdropLens>`. The lens is about 240

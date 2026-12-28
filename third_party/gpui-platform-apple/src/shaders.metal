@@ -14,7 +14,7 @@ constant uint SIMPLE_PRIMITIVE_FLAG = 1u << 31;
 // QUILL-LAYOUT MonochromeSprite size=144 mask=56
 // QUILL-LAYOUT PolychromeSprite size=128 mask=64
 // QUILL-LAYOUT PathPaint size=144 mask=16
-// QUILL-LAYOUT BackdropLens size=328 mask=24
+// QUILL-LAYOUT BackdropLens size=336 mask=24
 
 float4 hsla_to_rgba(Hsla hsla);
 float3 srgb_to_linear(float3 color);
@@ -1759,6 +1759,47 @@ float3 lens_bent(LensShape s, LensSlot slot, texture2d<float> atlas,
   return float3(r, g, b);
 }
 
+// QUILL (adaptive glass): what is behind the glass around `p`, averaged over
+// some 32 device pixels: four taps half a texel around the point smooth the
+// coarsest level's grid. The frost is picked from this, not from the pixel
+// itself, so detail behind the glass keeps its contrast and the glass has
+// one thickness across it.
+float3 lens_around(LensShape s, LensSlot slot, texture2d<float> atlas,
+                   float2 atlas_size, float2 p) {
+  float lod = float(LENS_LEVELS - 1);
+  float r = 0.5 * exp2(lod) / s.unit_dev;
+  return (lens_back(s, slot, atlas, atlas_size, p + float2(r, r), lod) +
+          lens_back(s, slot, atlas, atlas_size, p + float2(-r, r), lod) +
+          lens_back(s, slot, atlas, atlas_size, p + float2(r, -r), lod) +
+          lens_back(s, slot, atlas, atlas_size, p + float2(-r, -r), lod)) *
+         0.25;
+}
+
+// QUILL (adaptive glass): the sRGB grey as bright as `c` (WCAG luminance).
+float lens_lightness(float3 c) {
+  float y = dot(srgb_to_linear(clamp(c, 0.0, 1.0)),
+                float3(0.2126, 0.7152, 0.0722));
+  return linear_to_srgb(float3(y)).x;
+}
+
+// QUILL (adaptive glass): `frost`, or the least more of it that settles the
+// glass over `seen` on the legible side of the lens's level
+// (`LensStyle::frost_over` is the CPU's copy). Continuous in `seen` and with
+// no memory: a backdrop that moves never makes the glass jump.
+float lens_legible_frost(BackdropLens lens, float3 seen, float3 tint,
+                         float frost) {
+  float room = max(
+      lens.legible_side * (lens_lightness(tint) - lens.legible_level), 0.0);
+  float f = frost;
+  for (int i = 0; i < 3; i++) {
+    float settled = lens_lightness(mix(seen, tint, f));
+    float short_by =
+        min(lens.legible_side * (settled - lens.legible_level), 0.0);
+    f += (1.0 - f) * short_by / min(short_by - room, -1e-5);
+  }
+  return f;
+}
+
 float2 lens_radial_bend(LensShape s, BackdropLens lens, float2 q,
                         float amount) {
   float d = lens_sdf(s, q);
@@ -1846,11 +1887,13 @@ fragment float4 lens_fragment(LensFragmentInput input [[stage_in]],
   // rounding of `mix(bent, frost, 1.0)`).
   bool frosted_through = frost_sigma > 0.0 && lens.blur_mix == 1.0;
   float3 glass = float3(0.0);
+  float2 look = local;
   if (!clear) {
     glass = mix(surface.rgb, color.rgb, 1.0 - edge * lens.edge_clear);
   } else if (lens.bend == 1) {
     float amount = lens.radial_amount / max(lens.unit, 1e-3);
     float2 bend = lens_radial_bend(s, lens, local, amount);
+    look = local + bend;
     if (!frosted_through) {
       glass = lens_bent(s, slot, atlas, atlas_size, local, bend, 0.0,
                         max(s.blur_shift, 0.0));
@@ -1879,6 +1922,7 @@ fragment float4 lens_fragment(LensFragmentInput input [[stage_in]],
     float2 at = local / mag;
     float k = lens.refract * pow(bend_edge, lens.tune_bend_curve);
     float2 bend = -bend_dir * k;
+    look = at + bend;
     float split = lens.dispersion * 0.35;
     // QUILL (glass stage 5): the blur is measured where it shows, so a
     // magnified middle reads its backdrop that much finer (a re-rendered
@@ -1908,14 +1952,24 @@ fragment float4 lens_fragment(LensFragmentInput input [[stage_in]],
   float top = (1.0 - lens_step(-0.05, 0.75, ny)) * (1.0 - nx * 0.12) *
                   top_refl * 0.6 +
               top_base;
-  glass *= float3(lens_dim(1.0 - top), lens_dim(1.0 - top),
-                  lens_dim(1.0 - 0.72 * top));
+  float3 sheen = float3(lens_dim(1.0 - top), lens_dim(1.0 - top),
+                        lens_dim(1.0 - 0.72 * top));
+  glass *= sheen;
 
   // Frosted resting state. QUILL (glass effects): `edge_clear` thins the
   // frost across the rim band (`LensTune::rim_frost`), so the rim shows
   // the bent backdrop while the middle keeps its tint.
   if (clear) {
-    glass = mix(glass, color.rgb, lens.frost * (1.0 - edge * lens.edge_clear));
+    float frost = lens.frost * (1.0 - edge * lens.edge_clear);
+    // QUILL (adaptive glass): thicker where its labels could not be read.
+    if (lens.legible_side != 0.0) {
+      float3 seen = lens_saturate(
+                        lens_around(s, slot, atlas, atlas_size, look),
+                        lens.tune_saturation) *
+                    sheen;
+      frost = lens_legible_frost(lens, seen, color.rgb, frost);
+    }
+    glass = mix(glass, color.rgb, frost);
   }
 
   // Inner shading: just inside the rim, a wide band on the left, a deep ring.
