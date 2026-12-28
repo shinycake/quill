@@ -146,18 +146,7 @@ pub(super) fn text_runs(text: &str, style: &TextStyle, source: &BidiSource) -> V
     if ix < text.len() {
         runs.push(style.to_run(text.len() - ix));
     }
-    let mut offset = 0;
-    for run in &mut runs {
-        let end = offset + run.len;
-        if let Some((_, family)) = source
-            .font_families
-            .iter()
-            .find(|(range, _)| offset >= range.start && end <= range.end)
-        {
-            run.font.family = family.clone();
-        }
-        offset = end;
-    }
+    StyledText::apply_font_family_overrides(&mut runs, &source.font_families);
     runs
 }
 
@@ -1225,3 +1214,7 @@ mod tests {
         assert_eq!(quote.text, source);
     }
 }
+
+#[cfg(test)]
+#[path = "selectable_text_font_tests.rs"]
+mod font_tests;

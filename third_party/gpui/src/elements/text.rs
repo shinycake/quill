@@ -479,25 +479,41 @@ impl StyledText {
         self
     }
 
-    fn apply_font_family_overrides(
-        runs: &mut [TextRun],
+    /// Gives the bytes in each range of `overrides` its font family, cutting a
+    /// run where a range starts or ends inside it. Text with no style of its
+    /// own shares a run with its neighbors, and is in its family all the same.
+    ///
+    /// The overrides must be sorted by range start and non-overlapping.
+    pub fn apply_font_family_overrides(
+        runs: &mut Vec<TextRun>,
         overrides: &[(Range<usize>, SharedString)],
     ) {
-        let mut byte_offset = 0;
-        let mut override_idx = 0;
-        for run in runs.iter_mut() {
-            let run_end = byte_offset + run.len;
-            while override_idx < overrides.len() && overrides[override_idx].0.end <= byte_offset {
-                override_idx += 1;
-            }
-            if override_idx < overrides.len() {
-                let (ref range, ref family) = overrides[override_idx];
-                if byte_offset >= range.start && run_end <= range.end {
-                    run.font.family = family.clone();
-                }
-            }
-            byte_offset = run_end;
+        if overrides.is_empty() {
+            return;
         }
+        let mut cut = Vec::with_capacity(runs.len() + 2 * overrides.len());
+        let mut overrides = overrides.iter().peekable();
+        let mut at = 0;
+        for run in runs.drain(..) {
+            let end = at + run.len;
+            while at < end {
+                while overrides.next_if(|(range, _)| range.end <= at).is_some() {}
+                let (to, family) = match overrides.peek() {
+                    Some((range, family)) if range.start <= at => (range.end, Some(family)),
+                    Some((range, _)) => (range.start, None),
+                    None => (end, None),
+                };
+                let to = to.min(end);
+                let mut piece = run.clone();
+                piece.len = to - at;
+                if let Some(family) = family {
+                    piece.font.family = family.clone();
+                }
+                cut.push(piece);
+                at = to;
+            }
+        }
+        *runs = cut;
     }
 
     /// Set the text runs for this piece of text.

@@ -1184,3 +1184,11 @@ focused handle was released. Upstream blurs the window then, which a
 focus-lost listener cannot tell from a blur on purpose. Quill's keyboard
 home moves the keyboard after the first and leaves the second (issue 1765,
 `src/ui/keyboard_home.rs`; tests `src/ui/account_focus_tests.rs`).
+
+## A font family on part of a run
+
+`src/elements/text.rs`: `StyledText::apply_font_family_overrides` cuts a run
+where a range starts or ends inside it, and is public. Upstream changes only
+runs that lie wholly inside a range, so inline code with no highlight of its
+own (`message.code.fill: none`) stayed in the text font. Quill's measurement
+and bidi lines call the same function.
