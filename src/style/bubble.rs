@@ -80,7 +80,9 @@ pub struct BubbleSizes {
     /// Above and below the bubble in its row.
     pub row_padding: f32,
     pub reply: ReplySizes,
-    pub time_color: MetaColor,
+    /// The time's color in an outgoing and in an incoming bubble.
+    pub outgoing_time_color: MetaColor,
+    pub incoming_time_color: MetaColor,
     pub checks_color: MetaColor,
     /// The time of a picture without a bubble.
     pub media_time: TimePlace,
@@ -150,7 +152,8 @@ impl Shape {
                 padding: self.reply_padding,
                 text: self.reply_text_size,
             },
-            time_color: self.message_time_color,
+            outgoing_time_color: self.message_time_outgoing_color,
+            incoming_time_color: self.message_time_incoming_color,
             checks_color: self.message_checks_color,
             media_time: self.message_media_time,
             media_reactions: self.message_media_reactions,

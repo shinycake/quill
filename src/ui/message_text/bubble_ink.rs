@@ -20,7 +20,11 @@ pub(in crate::ui) struct MetaInk {
 
 impl MetaInk {
     pub(in crate::ui) fn of(look: &BubbleLook, outgoing: bool, cx: &App) -> Self {
-        let (time, checks) = (look.sizes.time_color, look.sizes.checks_color);
+        let time = match outgoing {
+            true => look.sizes.outgoing_time_color,
+            false => look.sizes.incoming_time_color,
+        };
+        let checks = look.sizes.checks_color;
         if (time, checks) == (MetaColor::Quiet, MetaColor::Quiet) {
             return Self::default();
         }
@@ -64,7 +68,32 @@ impl Bubble {
             MetaColor::Text => Some(self.text),
             MetaColor::Accent => Some(self.readable(accent())),
             MetaColor::Green => Some(self.readable(success())),
+            MetaColor::Muted => Some(self.muted()),
         }
+    }
+
+    /// The fill with enough of the text's color in it: a soft tint of the
+    /// bubble, such as a light blue on a blue one and grey on a plain one.
+    /// The time is a side note, so it takes the contrast of large text
+    /// ([`WCAG_LARGE`]); high contrast has the text itself.
+    fn muted(&self) -> Hsla {
+        if crate::ui::chat_theme::high_contrast() {
+            return self.text;
+        }
+        let (fill, text) = (self.fill, Rgba::from(self.text));
+        (MUTED_FROM..=STEPS)
+            .map(|step| {
+                let share = step as f32 / STEPS as f32;
+                let mix = |from: f32, to: f32| from + (to - from) * share;
+                Rgba {
+                    r: mix(fill.r, text.r),
+                    g: mix(fill.g, text.g),
+                    b: mix(fill.b, text.b),
+                    a: 1.,
+                }
+            })
+            .find(|mixed| contrast(hex(*mixed), hex(fill)) >= WCAG_LARGE)
+            .map_or(self.text, Hsla::from)
     }
 
     /// `color` as it can be read on the bubble.
@@ -108,6 +137,10 @@ pub(in crate::ui) fn readable_on(color: Rgba, fill: Rgba, text: Hsla) -> Hsla {
 }
 
 const STEPS: u32 = 20;
+/// The least share of the text in a muted time, in steps.
+const MUTED_FROM: u32 = 11;
+/// WCAG's contrast for large text and for what is not text to be read.
+pub(super) const WCAG_LARGE: f32 = 3.;
 const TINT: f32 = 0.08;
 /// The same under the pointer.
 const LIT_TINT: f32 = 0.14;

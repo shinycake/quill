@@ -158,6 +158,8 @@ choices! {
         Accent = "accent",
         /// The theme's green.
         Green = "green",
+        /// The bubble's text mixed into the bubble: a soft tint of it.
+        Muted = "muted",
     }
 }
 

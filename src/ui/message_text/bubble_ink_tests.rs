@@ -56,3 +56,25 @@ fn every_color_can_be_read_on_every_bubble(cx: &mut TestAppContext) {
     }
     set_high_contrast(false);
 }
+
+/// `muted` is a tint of the bubble: between its fill and its text, readable
+/// as a side note, and the text itself in high contrast.
+#[gpui_kit::test]
+fn muted_is_a_readable_tint_of_the_bubble(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    for mode in [ThemeMode::Light, ThemeMode::Dark] {
+        cx.update(|cx| set_theme_mode(mode, None, cx));
+        for bubble in bubbles() {
+            let ink = Rgba::from(bubble.meta(MetaColor::Muted).expect("a color"));
+            let read = contrast(hex(ink), hex(bubble.fill));
+            let full = contrast(hex(bubble.text.into()), hex(bubble.fill));
+            assert!(read >= super::WCAG_LARGE.min(full), "{mode:?}: {read}");
+            assert!(read < full, "{mode:?}: {read} is not muted beside {full}");
+        }
+    }
+    set_high_contrast(true);
+    for bubble in bubbles() {
+        assert_eq!(bubble.meta(MetaColor::Muted), Some(bubble.text));
+    }
+    set_high_contrast(false);
+}

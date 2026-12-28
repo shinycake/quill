@@ -122,6 +122,8 @@ pub(super) const CONTROLS: &str = "2026.1228.7571";
 /// commits), so what is not in one yet names the last release without it, which
 /// stays true.
 pub(super) const MOTION: &str = "after 2026.1228.7571";
+/// What makes messages, files and media look as they do elsewhere.
+pub(super) const MESSAGES: &str = "after 2026.1228.7576";
 
 tokens! {
     /// The finished values of a style for one [`Situation`](super::Situation):
@@ -454,8 +456,14 @@ tokens! {
     /// Size of the time in a bubble and of what stands beside it.
     message_time_size: f32 = "message.time.text.size", length(10., 16.), since FIRST,
         classic 12., 12.; floating 12., 12.;
-    /// Color of the time in a bubble and of what stands beside it. Where a color of the theme could not be read on a bubble it is made darker or lighter.
+    /// Color of the time in a bubble and of what stands beside it. Where a color of the theme could not be read on a bubble it is made darker or lighter. `muted` is a soft tint of the bubble, such as a light blue on a blue one and grey on a light one.
     message_time_color: MetaColor = "message.time.color", Kind::Choice(MetaColor::NAMES), since CONTROLS,
+        classic MetaColor::Quiet, MetaColor::Quiet; floating MetaColor::Quiet, MetaColor::Quiet;
+    /// The same in outgoing bubbles alone; as `message.time.color` unless the file sets it.
+    message_time_outgoing_color: MetaColor = "message.time.color.outgoing", Kind::Choice(MetaColor::NAMES), since MESSAGES,
+        classic MetaColor::Quiet, MetaColor::Quiet; floating MetaColor::Quiet, MetaColor::Quiet;
+    /// The same in incoming bubbles alone; as `message.time.color` unless the file sets it.
+    message_time_incoming_color: MetaColor = "message.time.color.incoming", Kind::Choice(MetaColor::NAMES), since MESSAGES,
         classic MetaColor::Quiet, MetaColor::Quiet; floating MetaColor::Quiet, MetaColor::Quiet;
     /// Color of the checks that say a message was sent and read; quiet is the time's own.
     message_checks_color: MetaColor = "message.checks.color", Kind::Choice(MetaColor::NAMES), since CONTROLS,
