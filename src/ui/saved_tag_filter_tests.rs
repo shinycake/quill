@@ -136,6 +136,15 @@ fn mode(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<SavedMode
     app.read_with(vcx, |app, _| app.saved_mode())
 }
 
+/// Where `id`'s row starts on the screen.
+fn row_on_screen(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i64) -> f32 {
+    app.update(vcx, |_, _| {
+        let at = ChatMessage::new(CHAT, MessageId(id));
+        let row = crate::ui::vanish::painted_now(at).expect("painted").0;
+        f32::from(row.top())
+    })
+}
+
 /// How far below the view's top `id`'s row starts.
 fn row_top(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i64) -> Option<f32> {
     app.update(vcx, |app, _| {
@@ -223,7 +232,10 @@ fn the_clicked_message_stays_where_it_was_both_ways(cx: &mut TestAppContext) {
     scroll_back(&mut vcx);
     let (id, chip) = chip(&app, &mut vcx);
     let before = row_top(&app, &mut vcx, id).expect("on screen");
+    let screen = row_on_screen(&app, &mut vcx, id);
     click(&mut vcx, chip);
+    let now = row_on_screen(&app, &mut vcx, id);
+    assert!((now - screen).abs() <= 1., "on screen: {screen} to {now}");
     let filtered = row_top(&app, &mut vcx, id).expect("still on screen");
     assert!((filtered - before).abs() <= 1., "{before} to {filtered}");
     assert_eq!(

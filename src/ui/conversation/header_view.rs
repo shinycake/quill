@@ -52,10 +52,11 @@ impl QuillApp {
             connection,
         } = identity;
         // A chat with no status line gains one while the connection is
-        // lost. The block keeps the title's height and the two lines
-        // centre on it, so the header and all under it stay put.
+        // lost, and Saved Messages one while a tag filters it. The block
+        // keeps the title's height and the two lines centre on it, so the
+        // header and all under it stay put.
         let sizes = self.shape().header_sizes();
-        let adds_line = connection.is_some() && status_line.is_none();
+        let adds_line = status_tail.is_some() || (connection.is_some() && status_line.is_none());
         let status = match (connection, status_line) {
             (Some(lost), _) => Some(connection_status_line(lost, adds_line, sizes.status, cx)),
             (None, line) => line.map(|line| {

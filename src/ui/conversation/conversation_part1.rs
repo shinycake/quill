@@ -36,8 +36,7 @@ impl QuillApp {
                 // One instant for the rows work and the dust of this frame,
                 // in panes that build no rows too.
                 self.pin_vanish_now();
-                let history = self.history_pane(mode, forum_on_screen, cx);
-                let history = self.saved_filter_stage(history, window, cx);
+                let history = self.history_pane(mode, forum_on_screen, window, cx);
                 let dust = self.vanish_overlay(cx);
                 let (calls, strips) = match frame {
                     ConversationFrame::Stacked => (self.call_rows(window, cx), self.strip_rows(cx)),
@@ -83,6 +82,7 @@ impl QuillApp {
         &mut self,
         mode: PaneMode,
         forum_on_screen: bool,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         match mode {
@@ -102,7 +102,9 @@ impl QuillApp {
                 cx,
             )
             .into_any_element(),
-            PaneMode::Ready => self.session_history(forum_on_screen, cx).into_any_element(),
+            PaneMode::Ready => self
+                .session_history(forum_on_screen, window, cx)
+                .into_any_element(),
         }
     }
 
@@ -519,6 +521,7 @@ impl QuillApp {
     pub(in crate::ui) fn session_history(
         &mut self,
         forum_on_screen: bool,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         super::video_player::warm_decoder(cx);
@@ -532,7 +535,7 @@ impl QuillApp {
             }
             ConversationFrame::Floating(_) => (None, Vec::new()),
         };
-        let body = self.history_body(tabs_left, forum_on_screen, cx);
+        let body = self.history_body(tabs_left, forum_on_screen, window, cx);
         div()
             .id("conversation-history")
             .flex()
@@ -552,6 +555,7 @@ impl QuillApp {
         &mut self,
         tabs_left: Option<AnyElement>,
         forum_on_screen: bool,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if let Some(chat_id) = self.open_pinned_view_chat() {
@@ -670,7 +674,8 @@ impl QuillApp {
                     .saved_history()
                     .is_some_and(|(_, history)| history.older == quill::state::OlderEnd::Failed)
                     .then_some(super::older_retry::OlderRetryFor::Saved);
-                super::older_retry::with_older_retry(list, failed, cx)
+                let list = super::older_retry::with_older_retry(list, failed, cx);
+                self.saved_filter_stage(list, window, cx)
             } else if thread_pending {
                 pane(self.thread_status_pane(cx))
             } else if let Some(thread) = thread_open {
@@ -804,7 +809,8 @@ impl QuillApp {
                 );
                 self.history.rows_key = Some(key);
                 let list = super::older_retry::with_older_retry(list, older, cx);
-                super::older_retry::with_newer_retry(list, newer, cx)
+                let list = super::older_retry::with_newer_retry(list, newer, cx);
+                self.saved_filter_stage(list, window, cx)
             },
         )
     }
