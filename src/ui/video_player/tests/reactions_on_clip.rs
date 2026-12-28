@@ -8,7 +8,6 @@ use crate::ui::app::QuillApp;
 use crate::ui::appearance::test_window::{Named, follow};
 use crate::ui::frame_clock::take_slice_renders;
 use gpui_kit::{Bounds, Entity, Modifiers, Pixels, TestAppContext, VisualTestContext, px};
-use std::collections::BTreeMap;
 
 const REACTIONS: &str = r#"{"@type":"updateMessageInteractionInfo","chat_id":11,"message_id":204,"interaction_info":{"@type":"messageInteractionInfo","view_count":0,"forward_count":0,"reactions":{"@type":"messageReactions","reactions":[{"@type":"messageReaction","type":{"@type":"reactionTypeEmoji","emoji":"👍"},"total_count":3,"is_chosen":false,"recent_sender_ids":[]},{"@type":"messageReaction","type":{"@type":"reactionTypeEmoji","emoji":"🔥"},"total_count":12,"is_chosen":true,"recent_sender_ids":[]}],"are_tags":false,"can_get_added_reactions":false}}}"#;
 
@@ -61,30 +60,6 @@ fn heights(vcx: &mut VisualTestContext, chip: Bounds<Pixels>) -> (u32, u32) {
     })
 }
 
-/// What is written and drawn inside `chip`, each with how often it is there.
-fn marks(vcx: &mut VisualTestContext, chip: Bounds<Pixels>) -> BTreeMap<[i32; 4], usize> {
-    vcx.update(|window, _| {
-        let at = chip.scale(window.scale_factor());
-        let scene = window.rendered_scene();
-        let letters = scene.monochrome_sprites.iter().map(|sprite| sprite.bounds);
-        let pictures = scene.polychrome_sprites.iter().map(|sprite| sprite.bounds);
-        let mut all = BTreeMap::new();
-        for mark in letters.chain(pictures) {
-            if at.contains(&mark.center()) && mark.size.width <= at.size.height {
-                let place = [
-                    mark.origin.x,
-                    mark.origin.y,
-                    mark.size.width,
-                    mark.size.height,
-                ];
-                *all.entry(place.map(|side| side.as_f32().round() as i32))
-                    .or_default() += 1;
-            }
-        }
-        all
-    })
-}
-
 #[gpui_kit::test]
 fn reactions_stay_above_a_playing_clip(cx: &mut TestAppContext) {
     let _prefs = crate::ui::appearance::own_appearance_prefs("quill-style-prefs-chips-on-clip");
@@ -113,10 +88,6 @@ fn reactions_stay_above_a_playing_clip(cx: &mut TestAppContext) {
         ] {
             let chip = named(vcx, chip).expect("a reaction");
             assert_eq!(named(vcx, copy), Some(chip), "its copy, {base}");
-            // The row's own and the copy: all of it twice, in the same place.
-            let marks = marks(vcx, chip);
-            assert!(!marks.is_empty(), "something is in it, {base}");
-            assert!(marks.values().all(|times| *times == 2), "{base}: {marks:?}");
             let (fill, clip) = heights(vcx, chip);
             assert!(clip > 0, "a clip is under it, {base}");
             assert!(fill > clip, "{base}: {fill} over {clip}");

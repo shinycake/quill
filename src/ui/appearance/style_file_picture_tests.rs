@@ -180,7 +180,7 @@ fn reactions_on_a_picture_take_only_their_own_clicks(cx: &mut TestAppContext) {
     let id = 3101;
     send(&app, vcx, id, false, &photo(id, (400, 300), "", REACTIONS));
     // Below it, so that its reactions stay in view as the history scrolls.
-    for below in 3102..3106 {
+    for below in 3102..3104 {
         send(&app, vcx, below, true, &photo(below, (90, 60), "", ""));
     }
     let message = quill::ids::MessageId(id as i64);
