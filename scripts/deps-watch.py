@@ -55,7 +55,7 @@ HELD_MAJORS = {
     "windows": ("0.101", "gpui_platform_windows, tao, wry and webview2-com all link `windows` 0.62, so Quill alone on 0.101 adds another copy"),
     "windows-sys": ("0.101", "moves with `windows` (same release train); `mio`, `tokio`, `socket2`, `muda` and `tray-icon` still link 0.61, so moving Quill alone would not drop that copy"),
     "windows-future": ("0.101", "pairs with `windows` 0.101 (Quill's `windows` 0.62 returns `windows-future` 0.3 operations)"),
-    "zbus": ("6", "`ksni`, `accesskit_unix` and GPUI (through `ashpd` 0.13) are still on zbus 5; Quill's `ashpd` 0.14 brings zbus 6 alongside"),
+    "zbus": ("6", "`accesskit_unix` (with `atspi`) and GPUI (through `ashpd` 0.13) are still on zbus 5, so moving Quill alone would not drop that copy; `ksni` 0.4 and Quill's `ashpd` 0.14 are on zbus 6"),
 }
 # Gap between crates.io requests (their crawler policy asks for at most 1/s).
 CRATES_DELAY = 1.0

@@ -13,7 +13,7 @@ under `licenses/`.
 
 ## Overview
 
-- MIT License: 663
+- MIT License: 662
 - Apache License 2.0: 42
 - Unicode License v3: 27
 - ISC License: 22
@@ -9115,10 +9115,9 @@ SOFTWARE.
 ### MIT License
 
 Used by:
-- [quill 0.1.0](https://github.com/shinycake/quill)
-- [zbus 5.19.0](https://github.com/z-galaxy/zbus/)
+- [zbus 5.19.1](https://github.com/z-galaxy/zbus/)
 - [zbus 6.9.0](https://github.com/z-galaxy/zbus/)
-- [zbus_macros 5.19.0](https://github.com/z-galaxy/zbus/)
+- [zbus_macros 5.19.1](https://github.com/z-galaxy/zbus/)
 - [zbus_macros 6.9.0](https://github.com/z-galaxy/zbus/)
 - [zbus_names 4.3.5](https://github.com/z-galaxy/zbus/)
 - [zbus_utils 6.2.0](https://github.com/z-galaxy/zbus/)
@@ -11012,7 +11011,7 @@ SOFTWARE.
 
 Used by:
 - [muda 0.22.3](https://github.com/tauri-apps/muda)
-- [tray-icon 0.28.0](https://github.com/tauri-apps/tray-icon)
+- [tray-icon 0.29.0](https://github.com/tauri-apps/tray-icon)
 
 ````text
 MIT License
@@ -14316,7 +14315,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 ### The Unlicense
 
 Used by:
-- [ksni 0.3.9](https://github.com/iovxw/ksni)
+- [ksni 0.4.0](https://github.com/iovxw/ksni)
 
 ````text
 This is free and unencumbered software released into the public domain.

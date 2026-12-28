@@ -238,14 +238,16 @@ tar = { version = "0.4", default-features = false }
 # loop, neither of which a GPUI process has; Linux and FreeBSD use ksni (pure-Rust
 # StatusNotifierItem over D-Bus, same zbus/async-io stack as GPUI) instead.
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
-tray-icon = { version = "0.28", optional = true, default-features = false }
+tray-icon = { version = "0.29", optional = true, default-features = false }
 
 # The Linux and FreeBSD desktop stack: tray (ksni), D-Bus services, portals and
 # the wgpu GPUI renderer — the same backend gpui_platform_linux ships for both.
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
-ksni = { version = "0.3.8", optional = true, default-features = false, features = ["async-io", "ayatana"] }
-# MPRIS (org.mpris.MediaPlayer2) on the session bus; same zbus GPUI and ksni already link.
-zbus = { version = "5", optional = true }
+ksni = { version = "0.4", optional = true, default-features = false, features = ["zruntime", "ayatana"] }
+# MPRIS (org.mpris.MediaPlayer2) and the other D-Bus services; the zbus 5 GPUI
+# links (ksni and Quill's ashpd are on zbus 6). 5.19.1 is the first 5.x that
+# ignores unknown header fields and flags (RUSTSEC-2026-0724).
+zbus = { version = "5.19.1", optional = true }
 # Passkeys from a phone: the BlueZ scan (src/webauthn/hybrid/ble_linux.rs)
 # waits on D-Bus signals with a timeout. Both already in the lockfile via zbus.
 async-io = { version = "2", optional = true }
@@ -422,9 +424,3 @@ opus-decoder = { path = "third_party/opus-decoder" }
 # Linux idle wakeups (sweep bundle B13, N49): blocking 1.7.0, whose idle pool
 # threads woke every 500 ms forever instead of exiting.
 blocking = { path = "third_party/blocking" }
-# RUSTSEC-2026-0724: zbus 5.19.0, reading messages whose header has fields or
-# flags that it does not know instead of closing the connection. No 5.x release
-# has the fix. This goes away when ksni, accesskit_unix, atspi, ashpd 0.13 and
-# Quill itself are on zbus 6, or when a fixed 5.x exists
-# (third_party/zbus/QUILL-CHANGES.md).
-zbus = { path = "third_party/zbus" }
