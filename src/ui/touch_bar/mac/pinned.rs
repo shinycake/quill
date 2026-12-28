@@ -393,10 +393,12 @@ impl PinnedPanel {
         if let Ok(mut entries) = self.ivars().entries.try_borrow_mut() {
             let pins: Vec<Pin> = entries.iter().map(|entry| entry.pin.clone()).collect();
             ids = model::reordered_ids(&pins, index, target);
-            if target != index && index < entries.len() && target < entries.len() {
+            if target != index
+                && target < entries.len()
+                && let Some(moved) = entries.try_remove(index)
+            {
                 // The dragged picture lands from where the touch left it.
                 let landed = (x - start_x) - (target as f64 - index as f64) * pitch;
-                let moved = entries.remove(index);
                 entries.insert(target, moved);
                 dropped = Some(entries.iter().map(|entry| entry.pin.key()).collect());
                 for (i, entry) in entries.iter_mut().enumerate() {

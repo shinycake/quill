@@ -461,10 +461,10 @@ impl Session {
         let StickerSetViewStage::Ready { stickers, .. } = &mut view.stage else {
             return None;
         };
-        if from >= stickers.len() || to >= stickers.len() {
+        if to >= stickers.len() {
             return None;
         }
-        let moved = stickers.remove(from);
+        let moved = stickers.try_remove(from)?;
         stickers.insert(to, moved);
         Some(to)
     }

@@ -231,11 +231,9 @@ mod linux {
                 }
                 continue;
             }
-            let end = raw_name
-                .iter()
-                .position(|&b| b == 0)
-                .unwrap_or(raw_name.len());
-            let name = raw_name.get(..end).unwrap_or_default();
+            let name = raw_name
+                .split_once(|b| *b == 0)
+                .map_or(raw_name, |(name, _)| name);
             let matches = |t: &Target| t.wd == wd && t.file_name.as_bytes() == name;
             if matches(primary) || symlink_target.is_some_and(matches) {
                 seen = seen.max(Seen::Changed);

@@ -521,8 +521,7 @@ impl Render for CallPanel {
                     )
                     .into_any_element(),
                 ];
-                if !row.is_empty() {
-                    let first = row.remove(0);
+                if let Some(first) = row.try_remove(0) {
                     row.insert(
                         0,
                         corner(first, "call-video-devices", DeviceMenuTarget::Camera, cx),

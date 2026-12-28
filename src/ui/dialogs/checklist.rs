@@ -39,34 +39,6 @@ impl DialogSend {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::DialogSend;
-    use quill::ids::RequestId;
-    use quill::state::{Answer, RequestAcks};
-
-    #[test]
-    fn a_refusal_returns_the_dialog_to_editing_and_only_its_own_answer_counts() {
-        let mut acks = RequestAcks::default();
-        acks.expect(RequestId(7));
-        acks.expect(RequestId(8));
-        let mut send = DialogSend::Sending {
-            request: RequestId(7),
-        };
-        // Another request's answer is not this dialog's.
-        acks.settle(RequestId(8), Answer::Done);
-        assert_eq!(send.settle(&mut acks), None);
-        assert_eq!(send.request(), Some(RequestId(7)));
-        acks.settle(RequestId(7), Answer::Failed("SLOWMODE_WAIT_5".into()));
-        assert_eq!(
-            send.settle(&mut acks),
-            Some(Answer::Failed("SLOWMODE_WAIT_5".into()))
-        );
-        assert_eq!(send, DialogSend::Editing, "the box can be sent again");
-        assert_eq!(send.settle(&mut acks), None);
-    }
-}
-
 /// What operation the checklist dialog is performing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ChecklistMode {
@@ -268,5 +240,33 @@ impl ChecklistDialog {
             others_can_add_tasks: self.others.add_tasks,
             others_can_mark_tasks: self.others.mark_tasks,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DialogSend;
+    use quill::ids::RequestId;
+    use quill::state::{Answer, RequestAcks};
+
+    #[test]
+    fn a_refusal_returns_the_dialog_to_editing_and_only_its_own_answer_counts() {
+        let mut acks = RequestAcks::default();
+        acks.expect(RequestId(7));
+        acks.expect(RequestId(8));
+        let mut send = DialogSend::Sending {
+            request: RequestId(7),
+        };
+        // Another request's answer is not this dialog's.
+        acks.settle(RequestId(8), Answer::Done);
+        assert_eq!(send.settle(&mut acks), None);
+        assert_eq!(send.request(), Some(RequestId(7)));
+        acks.settle(RequestId(7), Answer::Failed("SLOWMODE_WAIT_5".into()));
+        assert_eq!(
+            send.settle(&mut acks),
+            Some(Answer::Failed("SLOWMODE_WAIT_5".into()))
+        );
+        assert_eq!(send, DialogSend::Editing, "the box can be sent again");
+        assert_eq!(send.settle(&mut acks), None);
     }
 }

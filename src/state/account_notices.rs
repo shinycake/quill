@@ -504,10 +504,9 @@ impl Session {
         else {
             return;
         };
-        if at >= items.len() {
+        let Some(item) = items.try_remove(at) else {
             return;
-        }
-        let item = items.remove(at);
+        };
         match error {
             Some(error) => {
                 failed.get_or_insert(error);

@@ -680,13 +680,14 @@ impl QuillApp {
         let Some(dialog) = self.chat_ui.poll_dialog.as_mut() else {
             return;
         };
-        if dialog.options.len() <= POLL_OPTIONS_MIN || index >= dialog.options.len() {
+        if dialog.options.len() <= POLL_OPTIONS_MIN {
             return;
         }
         // The field, media (with its menu, link field and read), and the
         // correct-answer mark go with the row.
-        dialog.options.remove(index);
-        cx.notify();
+        if dialog.options.try_remove(index).is_some() {
+            cx.notify();
+        }
     }
 
     /// Phase 4.2: the body of the poll creation box (`poll_box.rs`).

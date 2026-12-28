@@ -2,7 +2,7 @@
 name = "quill-wasm-demo"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.100"
+rust-version = "1.101"
 license = "MIT"
 description = "Interactive browser WASM demo of Quill's real GPUI UI over an offline demo session"
 repository = "https://github.com/shinycake/quill"

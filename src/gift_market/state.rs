@@ -417,11 +417,7 @@ impl CraftSession {
 
     /// Removes a slot other than the primary gift.
     pub fn remove(&mut self, index: usize) -> bool {
-        if index == 0 || index >= self.slots.len() {
-            return false;
-        }
-        self.slots.remove(index);
-        true
+        index != 0 && self.slots.try_remove(index).is_some()
     }
 
     /// A craft is out and unanswered.

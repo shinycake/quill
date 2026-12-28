@@ -53,10 +53,9 @@ impl PhotoEditor {
     /// Remove the selected item; the Set mode's picked image stays.
     fn delete_selected(&mut self) {
         if let Some(index) = self.selected.take()
-            && index < self.placed.len()
             && !self.is_base(index)
+            && self.placed.try_remove(index).is_some()
         {
-            self.placed.remove(index);
             // The items after it moved up: a drag of any of them names
             // the wrong item now.
             if self.gesture.item().is_some() {

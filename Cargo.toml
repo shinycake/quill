@@ -28,7 +28,7 @@ indexing_slicing = "deny"
 name = "quill"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.100"
+rust-version = "1.101"
 license = "MIT"
 description = "Quill, an independent, unofficial Telegram desktop client built on GPUI and TDLib"
 repository = "https://github.com/shinycake/quill"
@@ -339,6 +339,8 @@ path = "src/cli_shim.rs"
 lto = "thin"
 codegen-units = 1
 strip = "debuginfo"
+# No build machine paths (home folder, Cargo registry) in what users download.
+trim-paths = "object"
 
 # Local iteration: keep only line tables in the top crate and strip debuginfo
 # from external dependencies entirely (workspace path deps like

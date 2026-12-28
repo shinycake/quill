@@ -114,11 +114,10 @@ impl Session {
     /// that are out of range or equal, as in tdesktop.
     pub fn local_move_profile_audio(&mut self, from: usize, to: usize) -> Option<(i32, i32)> {
         let data = self.my_playlist_mut()?.list.data_mut()?;
-        let len = data.tracks.len();
-        if from >= len || to >= len || from == to {
+        if to >= data.tracks.len() || from == to {
             return None;
         }
-        let track = data.tracks.remove(from);
+        let track = data.tracks.try_remove(from)?;
         let file_id = track.file_id.0;
         data.tracks.insert(to, track);
         let after = to
