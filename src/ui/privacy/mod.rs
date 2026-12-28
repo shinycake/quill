@@ -154,9 +154,6 @@ impl QuillApp {
                 .test_support()
                 .flex()
                 .flex_col()
-                .gap_2()
-                .px_4()
-                .py_3()
                 .rounded_lg()
                 .bg(cx.theme().sidebar)
                 .border_1()
@@ -164,25 +161,39 @@ impl QuillApp {
                 .w(px(520.))
                 .max_w(relative(0.9))
                 .max_h(relative(0.85))
-                .overflow_y_scroll()
-                .child(
-                    div()
+                // Inside the card, so the bar is at its right edge.
+                .child(crate::ui::settings_window::scroll_area::Scrolled {
+                    id: "privacy-dialog-scroll",
+                    frame: div().flex().flex_col().min_h_0(),
+                    area: div()
+                        .id("privacy-dialog-body")
+                        .debug_selector(|| "privacy-dialog-body".into())
                         .flex()
-                        .items_center()
-                        .justify_between()
-                        .child(div().font_semibold().child(title))
+                        .flex_col()
+                        .gap_2()
+                        .px_4()
+                        .py_3()
+                        .min_h_0()
+                        .overflow_y_scroll()
                         .child(
-                            Button::new(format!("privacy-close-{id}"))
-                                .icon(gpui_kit::assets::IconName::X)
-                                .tooltip(tr(keys::CLOSE))
-                                .accessibility_label(tr(keys::CLOSE))
-                                .ghost()
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.close_privacy_top(cx);
-                                })),
-                        ),
-                )
-                .child(body),
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .child(div().font_semibold().child(title))
+                                .child(
+                                    Button::new(format!("privacy-close-{id}"))
+                                        .icon(gpui_kit::assets::IconName::X)
+                                        .tooltip(tr(keys::CLOSE))
+                                        .accessibility_label(tr(keys::CLOSE))
+                                        .ghost()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.close_privacy_top(cx);
+                                        })),
+                                ),
+                        )
+                        .child(body),
+                }),
         )
         .into_any_element()
     }

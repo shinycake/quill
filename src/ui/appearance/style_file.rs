@@ -266,7 +266,7 @@ impl QuillApp {
     /// Follow the file at `path` as if the variable named it, from a new
     /// read on.
     #[cfg(test)]
-    pub(super) fn follow_named_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+    pub(in crate::ui) fn follow_named_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         self.preferences.styles.named = Some(path);
         self.preferences.styles.file = StyleFile::None;
         self.sync_style_file(cx);

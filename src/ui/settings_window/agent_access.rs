@@ -300,9 +300,12 @@ impl QuillApp {
                             })),
                     ),
             )
-            .child(
-                div()
+            .child(super::scroll_area::Scrolled {
+                id: "agent-setup-prompt-scroll",
+                frame: div(),
+                area: div()
                     .id("agent-setup-prompt")
+                    .debug_selector(|| "agent-setup-prompt".into())
                     .max_h(rems(9.))
                     .overflow_y_scroll()
                     .px_2()
@@ -312,7 +315,7 @@ impl QuillApp {
                     .font_family(MONO_FONT)
                     .text_xs()
                     .child(prompt),
-            )
+            })
             .into_any_element()
     }
 

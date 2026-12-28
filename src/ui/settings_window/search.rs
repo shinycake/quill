@@ -341,12 +341,10 @@ impl QuillApp {
                     .collect(),
             ),
         };
-        div()
+        let area = div()
             .id("settings-search-results")
             .debug_selector(|| "settings-search-results".into())
-            .flex_1()
-            .min_w_0()
-            .h_full()
+            .size_full()
             .overflow_y_scroll()
             .child(
                 div()
@@ -367,8 +365,13 @@ impl QuillApp {
                         )
                     })
                     .when(!rows.is_empty(), |this| this.child(rows::group(None, rows))),
-            )
-            .into_any_element()
+            );
+        super::scroll_area::Scrolled {
+            id: "settings-search-scroll",
+            frame: div().flex_1().min_w_0().min_h_0().h_full(),
+            area,
+        }
+        .into_any_element()
     }
 
     /// One result: the title with its matched letters bold, the path to it

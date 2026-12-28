@@ -22,6 +22,7 @@ mod notifications;
 mod pages;
 mod privacy;
 pub(in crate::ui) mod rows;
+pub(in crate::ui) mod scroll_area;
 mod search;
 mod sidebar;
 mod view_scroll;
@@ -364,45 +365,49 @@ impl QuillApp {
         let chrome = self.chrome();
         let glass = self.card_glass(cx);
         let frame = div().flex_1().min_w_0().h_full();
+        let area = div()
+            .id(SharedString::from(format!("settings-page-{}", page.id())))
+            .debug_selector(move || format!("settings-page-{}", page.id()))
+            .size_full()
+            .overflow_y_scroll()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_6()
+                    .w_full()
+                    .max_w(px(PAGE_WIDTH))
+                    .mx_auto()
+                    .px_6()
+                    .py_6()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .when(back, |this| {
+                                this.child(
+                                    Button::new("settings-page-back")
+                                        .icon(IconName::ArrowLeft)
+                                        .ghost()
+                                        .accessibility_label(quill::lang::tr(
+                                            quill::lang::keys::Q_CHAT_BACK,
+                                        ))
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.settings_back(narrow, cx);
+                                        })),
+                                )
+                            })
+                            .child(div().text_xl().font_semibold().child(title)),
+                    )
+                    .child(body),
+            );
+        // Named for the page, so one page's bar never fades out on the next.
+        let outer = div()
+            .id(SharedString::from(format!("settings-scroll-{}", page.id())))
+            .size_full();
         crate::ui::chrome::frames::page_card(frame, &chrome, cx.theme(), glass.as_ref()).child(
-            div()
-                .id(SharedString::from(format!("settings-page-{}", page.id())))
-                .debug_selector(move || format!("settings-page-{}", page.id()))
-                .track_scroll(self.settings_scroll(page))
-                .size_full()
-                .overflow_y_scroll()
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap_6()
-                        .w_full()
-                        .max_w(px(PAGE_WIDTH))
-                        .mx_auto()
-                        .px_6()
-                        .py_6()
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .when(back, |this| {
-                                    this.child(
-                                        Button::new("settings-page-back")
-                                            .icon(IconName::ArrowLeft)
-                                            .ghost()
-                                            .accessibility_label(quill::lang::tr(
-                                                quill::lang::keys::Q_CHAT_BACK,
-                                            ))
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.settings_back(narrow, cx);
-                                            })),
-                                    )
-                                })
-                                .child(div().text_xl().font_semibold().child(title)),
-                        )
-                        .child(body),
-                ),
+            scroll_area::with_scrollbar(outer, area, self.settings_scroll(page)),
         )
     }
 }
@@ -586,3 +591,8 @@ mod close_tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 mod newsfeed_link_tests;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "scrollbar_tests.rs"]
+mod scrollbar_tests;
