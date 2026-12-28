@@ -52,6 +52,7 @@ src/ui/passcode/lock_gate.rs::intercept_keys_unlocked | refuses | the app's key 
 
 # Not the lock's.
 src/ui/chat_window/view.rs::open_chat_window | - | a chat window draws the lock screen itself (`render_locked`, with its own `LockField`), as tdesktop locks every window
+src/ui/keybindings/mod.rs::bind_keys | - | the account chord's handler does nothing: it only keeps the key from being typed (issue 1765)
 src/ui/startup_failure/device_loss.rs::reopen_main_window | - | the main window, which draws the lock screen
 src/main.rs::open_main_window_async | - | the main window, which draws the lock screen
 src/main.rs::run_screenshot_demo | - | screenshot demo only

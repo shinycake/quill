@@ -1175,3 +1175,12 @@ with another element that draws the same thing a second time.
 `src/elements/div.rs`: the two builders, `Interactivity::press_of`, `paint_ripple` and
 `paint_press_listeners`, and one more condition where the active style is applied. An
 element with neither builder takes the same path as before.
+
+## A released focus is told apart from a blur
+
+`Window::focus_was_released` (`src/window.rs`; `release_dropped_focus_handles`
+in `src/app.rs` marks the windows it blurs): nothing has the focus because the
+focused handle was released. Upstream blurs the window then, which a
+focus-lost listener cannot tell from a blur on purpose. Quill's keyboard
+home moves the keyboard after the first and leaves the second (issue 1765,
+`src/ui/keyboard_home.rs`; tests `src/ui/account_focus_tests.rs`).

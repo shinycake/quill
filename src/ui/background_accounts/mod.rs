@@ -873,3 +873,20 @@ mod deleting_tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 mod disk_tests;
+
+/// A running account put straight into the background, for window tests
+/// outside this module.
+#[cfg(test)]
+pub(super) mod test_support {
+    use super::{AccountUnread, BackgroundClient, ClientStage, QuillApp};
+    use quill::connect::LiveConnect;
+
+    pub(in crate::ui) fn background(app: &mut QuillApp, live: LiveConnect) {
+        let key = live.driver.session.account.clone();
+        app.background.clients_mut().push(BackgroundClient {
+            key,
+            stage: ClientStage::Ready(live),
+            unread: AccountUnread::default(),
+        });
+    }
+}

@@ -1738,6 +1738,8 @@ pub struct Window {
     pub(crate) refreshing: bool,
     pub(crate) activation_observers: SingleSubscriberSet<AnyObserver>,
     pub(crate) focus: Option<FocusId>,
+    /// Quill: see [`Window::focus_was_released`].
+    pub(crate) focus_released: bool,
     focus_enabled: bool,
     /// Incremented every time focus moves. Used to invalidate a
     /// pending keyboard activation state when focus changes.
@@ -2998,6 +3000,7 @@ impl Window {
             refreshing: false,
             activation_observers: SingleSubscriberSet::new(),
             focus: None,
+            focus_released: false,
             focus_enabled: true,
             focus_generation: 0,
             pending_input: None,
@@ -3375,6 +3378,7 @@ impl Window {
 
         self.end_composition_before_focusing_native_view(handle.id, cx);
         self.focus = Some(handle.id);
+        self.focus_released = false;
         self.sync_native_view_focus();
         self.focus_generation = self.focus_generation.wrapping_add(1);
         self.clear_pending_keystrokes(cx);
@@ -3382,9 +3386,21 @@ impl Window {
         self.refresh();
     }
 
+    /// Quill: nothing has the focus because the focused handle was
+    /// released, not because anyone blurred the window or moved the focus.
+    /// A focus-lost listener tells the two apart with this. Both orders
+    /// count: already blurred for it, or still naming the released handle
+    /// (a frame drawn before the release is flushed).
+    pub fn focus_was_released(&self, cx: &App) -> bool {
+        self.focus.map_or(self.focus_released, |id| {
+            FocusHandle::for_id(id, &cx.focus_handles).is_none()
+        })
+    }
+
     /// Remove focus from all elements within this context's window.
     pub fn blur(&mut self, cx: &mut App) {
         self.clear_pending_keystrokes(cx);
+        self.focus_released = false;
 
         if !self.focus_enabled {
             return;
