@@ -56,7 +56,7 @@ pub(in crate::ui) type FilterPage = (ChatId, i64, u32);
 impl QuillApp {
     /// The tag the view in place filters by.
     pub(super) fn filtered_tag(&self) -> Option<&ReactionType> {
-        let search = self.session()?.threads.saved.tag_search.as_ref()?;
+        let search = self.session()?.threads.saved.tag_view.search()?;
         Some(&search.tag)
     }
 
@@ -110,13 +110,31 @@ impl QuillApp {
     }
 
     /// The rows of the view `key` are in for the first time: put the noted
-    /// message back where it was. `true` when that placed the view.
-    pub(super) fn place_tag_view(&mut self, key: ScrollKey, cx: &mut Context<Self>) -> bool {
+    /// message back where it was, unless a jump (`jumped`) places them.
+    /// `true` when this placed the view.
+    pub(super) fn place_tag_view(
+        &mut self,
+        key: ScrollKey,
+        jumped: bool,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let filtered = self.saved_view_scope().is_some();
-        // A send closed the filter: the new message is at the bottom.
-        let sent = (!filtered)
-            .then(|| self.session_mut()?.threads.saved.sent_from_filter.take())
-            .flatten();
+        // A send closed the filter: the new message is at the bottom. The
+        // note is this window's view's, and Saved Messages' alone.
+        let sent = self.session_mut().and_then(|session| {
+            let chat = session.open_chat_id()?;
+            if !session.is_saved_messages(chat) {
+                return None;
+            }
+            session.threads.saved.tag_view.take_sent()
+        });
+        if jumped {
+            // Where the filter was opened is no place to go back to.
+            if !filtered {
+                self.chat_ui.tag_place = TagPlace::Plain;
+            }
+            return false;
+        }
         if sent.is_some() {
             self.chat_ui.tag_place = TagPlace::Plain;
             self.history.scroll_memory.forget(key);
@@ -171,7 +189,7 @@ impl QuillApp {
             if !session.is_saved_messages(chat) {
                 return None;
             }
-            let search = session.threads.saved.tag_search.as_ref();
+            let search = session.threads.saved.tag_view.search();
             let left = search.map_or(0, |search| search.untagged);
             Some((chat, self.saved_view_scope().unwrap_or(0), left))
         });
@@ -193,9 +211,9 @@ impl QuillApp {
 
     /// The header's second line under a tag filter: how many messages, then
     /// the tag's picture and its name if it has one.
-    pub(super) fn saved_tag_status(&self, cx: &App) -> Option<(String, AnyElement)> {
+    pub(super) fn saved_tag_status(&self) -> Option<(String, AnyElement)> {
         let session = self.session()?;
-        let search = session.threads.saved.tag_search.as_ref()?;
+        let search = session.threads.saved.tag_view.search()?;
         let waiting = search.history.messages.is_empty() && !search.history.loaded_complete();
         let line = if waiting {
             tr(keys::Q_PEOPLE_MESSAGES_TAGGED).to_owned()
@@ -232,7 +250,6 @@ impl QuillApp {
                     .size_0()
                     .overflow_hidden(),
             );
-        let _ = cx;
         Some((line, tail.into_any_element()))
     }
 }

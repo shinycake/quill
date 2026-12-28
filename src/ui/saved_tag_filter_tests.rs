@@ -262,9 +262,7 @@ fn the_clicked_message_stays_where_it_was_both_ways(cx: &mut TestAppContext) {
 fn the_header_says_what_is_shown(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     let status = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.update(vcx, |app, cx| {
-            app.saved_tag_status(cx).map(|(line, _)| line)
-        })
+        app.update(vcx, |app, _| app.saved_tag_status().map(|(line, _)| line))
     };
     let (_, chip) = chip(&app, &mut vcx);
     click(&mut vcx, chip);
@@ -498,3 +496,6 @@ fn a_chat_windows_filter_keeps_its_composer(cx: &mut TestAppContext) {
     });
     assert_eq!((filtered, available), (Some(SavedMode::Tag), true));
 }
+
+#[path = "saved_tag_views_tests.rs"]
+mod views;

@@ -734,3 +734,78 @@ fn the_fades_keep_inside_the_columns_rounded_ends(cx: &mut TestAppContext) {
     // Both fades are cut to the shape inside the 1px rim.
     assert_eq!(fades, [34., 34.]);
 }
+
+/// The history moving under a pointer at the button lets its row go.
+#[gpui_kit::test]
+fn a_row_scrolled_from_under_the_button_is_let_go(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    seed(&app, &mut vcx);
+    let at = show_button(&app, &mut vcx).center();
+    move_to(&mut vcx, at);
+    assert!(shows(&mut vcx, "message-reply-9603"));
+    app.update(&mut vcx, |app, cx| {
+        let session = app.demo_session.as_mut().expect("demo session");
+        for id in 9_701..9_704 {
+            let json = serde_json::json!({"@type": "updateNewMessage", "message": {
+                "id": id, "chat_id": CHAT.0, "is_outgoing": false, "date": 1_760_000_100,
+                "sender_id": {"@type": "messageSenderUser", "user_id": CHAT.0},
+                "content": {"@type": "messageText", "text": {"@type": "formattedText",
+                    "text": "pushes the rows up\n\n\n\n", "entities": []}}}});
+            let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> =
+                app.demo_ui.sink.clone();
+            let update =
+                quill::telegram::client::copy_and_parse(&json.to_string(), &app.demo_ui.seq, &sink);
+            session.apply(update.expect("parses"));
+        }
+        cx.notify();
+    });
+    settle(&app, &mut vcx);
+    settle(&app, &mut vcx);
+    assert!(!shows(&mut vcx, "message-reply-9603"));
+}
+
+/// The chat's allowed reactions, as an update says them.
+fn allow(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, emoji: &[&str]) {
+    app.update(vcx, |app, cx| {
+        let session = app.demo_session.as_mut().expect("demo session");
+        session.stickers.default_reaction = Some(ReactionChoice::Emoji("👍".into()));
+        let reactions: Vec<_> = emoji
+            .iter()
+            .map(|emoji| serde_json::json!({"@type": "reactionTypeEmoji", "emoji": emoji}))
+            .collect();
+        let json = serde_json::json!({"@type": "updateChatAvailableReactions", "chat_id": CHAT.0,
+            "available_reactions": {"@type": "chatAvailableReactionsSome",
+                "reactions": reactions, "max_reaction_count": 11}});
+        let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
+        let update =
+            quill::telegram::client::copy_and_parse(&json.to_string(), &app.demo_ui.seq, &sink);
+        session.apply(update.expect("parses"));
+        cx.notify();
+    });
+    settle(app, vcx);
+}
+
+#[gpui_kit::test]
+fn a_chat_with_no_reactions_shows_no_button(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    allow(&app, &mut vcx, &[]);
+    let at = on_message(&mut vcx);
+    move_to(&mut vcx, at);
+    assert!(button(&mut vcx).is_none());
+}
+
+/// Before the options answer, the button gives only what the chat allows.
+#[gpui_kit::test]
+fn the_stand_in_reaction_is_one_the_chat_allows(cx: &mut TestAppContext) {
+    for (allowed, given) in [(&["🔥", "👎"], "🔥"), (&["🔥", "👍"], "👍")] {
+        let (app, mut vcx) = open(cx);
+        vcx.update(|window, _| window.activate_window());
+        allow(&app, &mut vcx, allowed);
+        let at = on_message(&mut vcx);
+        move_to(&mut vcx, at);
+        let at = button(&mut vcx).expect("the button").center();
+        vcx.simulate_click(at, Modifiers::default());
+        frames(&mut vcx);
+        assert!(chosen(&app, &vcx, given), "{allowed:?}");
+    }
+}

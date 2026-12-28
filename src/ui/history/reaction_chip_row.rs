@@ -244,7 +244,7 @@ fn reaction_chip_row(
         // A tag says what a click and a right-click do; Telegram Premium
         // alone filters by it.
         let tag_hint = (are_tags && session.is_some_and(|s| s.my_is_premium())).then(|| {
-            let filtering = session.and_then(|s| s.threads.saved.tag_search.as_ref());
+            let filtering = session.and_then(|s| s.threads.saved.tag_view.search());
             match filtering.is_some_and(|search| search.tag == chip.reaction_type) {
                 true => tr(keys::Q_PEOPLE_TAG_SHOW_ALL_HINT),
                 false => tr(keys::Q_PEOPLE_TAG_SHOW_HINT),
@@ -275,7 +275,21 @@ fn reaction_chip_row(
             ))
             .when_some(hover_text.filter(|text| !text.is_empty()), |this, text| {
                 this.tooltip(move |window, cx| {
-                    gpui_kit::component::tooltip::Tooltip::new(text.clone()).build(window, cx)
+                    // Not over the menu a right-click on the chip opened.
+                    let menu = window
+                        .context_stack()
+                        .iter()
+                        .any(|context| context.contains("PopupMenu"));
+                    if menu {
+                        return cx.new(|_| gpui_kit::Empty).into();
+                    }
+                    let text = text.clone();
+                    gpui_kit::component::tooltip::Tooltip::element(move |_, _| {
+                        div()
+                            .debug_selector(|| "tag-hint".into())
+                            .child(text.clone())
+                    })
+                    .build(window, cx)
                 })
             })
             .when_some(list_type, |this, reaction| {
@@ -384,7 +398,11 @@ fn reaction_chip_row(
             let premium = session
                 .and_then(|s| s.my_user_id.and_then(|id| s.user(id)))
                 .is_some_and(|user| user.is_premium);
-            super::super::saved_sublists::TagChipMenu {
+            let filtering = session
+                .and_then(|s| s.threads.saved.tag_view.search())
+                .is_some_and(|search| search.tag == tag_type);
+            super::super::saved_tag_menu::TagChipMenu {
+                filtering,
                 owner: cx.entity().downgrade(),
                 tag: tag_type,
                 choice: quill::state::ReactionChoice::from_type(&chip.reaction_type),
@@ -443,7 +461,7 @@ fn reaction_chip_row(
                 menu,
             )
             .into_any_element(),
-            (None, Some(menu)) => super::super::saved_sublists::tag_chip_menu(chip_el, menu),
+            (None, Some(menu)) => super::super::saved_tag_menu::tag_chip_menu(chip_el, menu),
             (None, None) => chip_el.into_any_element(),
         });
     }

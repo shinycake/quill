@@ -83,6 +83,20 @@ pub(super) struct Glyph {
     font: Option<SharedString>,
 }
 
+/// The glyph of an emoji the font has one picture for. A joined emoji it
+/// has none for shapes as its parts, and one of them alone would be another
+/// reaction.
+fn lone_emoji(runs: &[ShapedRun]) -> Option<Shaped> {
+    let mut glyphs = runs
+        .iter()
+        .flat_map(|run| run.glyphs.iter().map(move |glyph| (run.font_id, glyph)));
+    let (font, glyph) = glyphs.next()?;
+    (glyphs.next().is_none() && glyph.is_emoji).then_some(Shaped {
+        font,
+        glyph: glyph.id,
+    })
+}
+
 /// An emoji as the font shaped it.
 #[derive(Clone, Copy)]
 pub(super) struct Shaped {
@@ -92,7 +106,7 @@ pub(super) struct Shaped {
 
 impl Element for Glyph {
     type RequestLayoutState = ();
-    type PrepaintState = Option<(Shaped, ShapedLine)>;
+    type PrepaintState = (Option<Shaped>, ShapedLine);
 
     fn id(&self) -> Option<ElementId> {
         None
@@ -139,13 +153,7 @@ impl Element for Glyph {
         let line = window
             .text_system()
             .shape_line(self.emoji.clone(), self.size, &[run], None);
-        let run = line.runs.first()?;
-        let glyph = run.glyphs.first()?;
-        let shaped = Shaped {
-            font: run.font_id,
-            glyph: glyph.id,
-        };
-        Some((shaped, line))
+        (lone_emoji(&line.runs), line)
     }
 
     fn paint(
@@ -154,15 +162,13 @@ impl Element for Glyph {
         _: Option<&InspectorElementId>,
         bounds: Bounds<Pixels>,
         _: &mut (),
-        shaped: &mut Self::PrepaintState,
+        (shaped, line): &mut Self::PrepaintState,
         window: &mut Window,
         cx: &mut App,
     ) {
-        let Some((shaped, line)) = shaped else {
-            return;
-        };
-        match ink(*shaped, self.size, window) {
-            Some(ink) => {
+        let inked = shaped.and_then(|shaped| Some((shaped, ink(shaped, self.size, window)?)));
+        match inked {
+            Some((shaped, ink)) => {
                 let origin = bounds.center() - ink.center();
                 let _ = window.paint_emoji(origin, shaped.font, shaped.glyph, self.size);
             }
@@ -207,7 +213,36 @@ fn ink(shaped: Shaped, size: Pixels, window: &Window) -> Option<Bounds<Pixels>> 
 
 #[cfg(test)]
 mod tests {
-    use super::off_center;
+    use super::{lone_emoji, off_center};
+    use gpui_kit::{FontId, GlyphId, Pixels, Point, ShapedGlyph, ShapedRun};
+
+    fn run(emoji: &[bool]) -> ShapedRun {
+        let glyphs = emoji
+            .iter()
+            .enumerate()
+            .map(|(index, is_emoji)| ShapedGlyph {
+                id: GlyphId(7),
+                position: Point::<Pixels>::default(),
+                index,
+                is_emoji: *is_emoji,
+            })
+            .collect();
+        ShapedRun {
+            font_id: FontId(1),
+            glyphs: gpui_kit::ShapedGlyphs::from_vec(glyphs),
+        }
+    }
+
+    #[test]
+    fn only_a_single_emoji_glyph_is_centred_by_its_picture() {
+        assert!(lone_emoji(&[run(&[true])]).is_some());
+        // A joined emoji with no picture of its own: its parts.
+        assert!(lone_emoji(&[run(&[true, true])]).is_none());
+        assert!(lone_emoji(&[run(&[true]), run(&[true])]).is_none());
+        // A text glyph.
+        assert!(lone_emoji(&[run(&[false])]).is_none());
+        assert!(lone_emoji(&[]).is_none());
+    }
 
     /// An 8x8 image with one opaque block.
     fn image(x: usize, y: usize, side: usize, alpha: u8) -> Vec<u8> {

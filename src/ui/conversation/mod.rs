@@ -207,7 +207,7 @@ impl QuillApp {
         } else {
             None
         };
-        let mut tag_status = (!typing).then(|| self.saved_tag_status(cx)).flatten();
+        let mut tag_status = (!typing).then(|| self.saved_tag_status()).flatten();
         let (status_line, status_accent): (Option<String>, bool) = if typing {
             (
                 Some(activity_line.map_or_else(|| tr(keys::Q_CHAT_TYPING).to_string(), |l| l.text)),

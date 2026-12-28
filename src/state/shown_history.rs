@@ -10,7 +10,7 @@ impl Session {
     pub fn history_view_id(&self, chat_id: ChatId) -> HistoryViewId {
         let open = self.open_chat_id() == Some(chat_id);
         let saved = (open && self.is_saved_messages(chat_id)).then_some(&self.threads.saved);
-        let search = saved.and_then(|saved| saved.tag_search.as_ref());
+        let search = saved.and_then(|saved| saved.tag_view.search());
         HistoryViewId {
             topic: open.then(|| self.open_forum_topic()).flatten(),
             thread: self.thread_for_chat(chat_id).map(|thread| thread.thread_id),
@@ -65,7 +65,7 @@ impl Session {
             .map(|thread| &thread.history.messages);
         let saved = chat.is_some_and(|chat| self.is_saved_messages(chat));
         let sublist = self.threads.saved.sublist.as_ref();
-        let tags = self.threads.saved.tag_search.as_ref();
+        let tags = self.threads.saved.tag_view.search();
         let saved_rows = sublist
             .map(|view| &view.history.messages)
             .into_iter()

@@ -99,7 +99,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         self.end_landing();
-        if jump.is_none() && self.place_tag_view(key, cx) {
+        if self.place_tag_view(key, jump.is_some(), cx) {
             return;
         }
         let highlight_id = jump.map(|(_, id)| id);

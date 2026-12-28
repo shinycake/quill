@@ -554,8 +554,6 @@ impl QuillApp {
         self.panel_still(item)
     }
 
-    /// The glyph of a reaction: the emoji, or the custom emoji's image
-    /// (its fallback emoji until the file lands).
     /// [`Self::reaction_glyph`] with its visible pixels in the middle of the
     /// element. A custom emoji's art fills its own box and stays as it is.
     pub(super) fn centered_glyph(&self, choice: &ReactionChoice, size: f32) -> AnyElement {
@@ -576,6 +574,8 @@ impl QuillApp {
         super::ink_center::centered_glyph(shown.into(), px(size), font).into_any_element()
     }
 
+    /// The glyph of a reaction: the emoji, or the custom emoji's image
+    /// (its fallback emoji until the file lands).
     pub(super) fn reaction_glyph(&self, choice: &ReactionChoice, size: f32) -> AnyElement {
         match choice {
             ReactionChoice::Emoji(emoji) => {

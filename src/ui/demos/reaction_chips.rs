@@ -216,14 +216,29 @@ fn tag_the_demo_chat(app: &mut QuillApp) {
         )
     };
     let tags = [tag("👍", "work"), tag("✍", "notes"), tag("🤔", "later")].join(",");
+    // Tags on messages, as Premium accounts have them: two of each, so a
+    // filter by one has something to show.
+    let tagged = [("👍", 0), ("✍", 1), ("👍", 2), ("🤔", 3)].map(|(emoji, at)| {
+        let id = CHIPS_MESSAGE + at;
+        format!(
+            r#"{{"@type":"updateMessageInteractionInfo","chat_id":{CHAT},"message_id":{id},"interaction_info":{{"@type":"messageInteractionInfo","view_count":0,"forward_count":0,"reactions":{{"@type":"messageReactions","are_tags":true,"can_get_added_reactions":false,"paid_reactors":[],"reactions":[{{"@type":"messageReaction","type":{{"@type":"reactionTypeEmoji","emoji":"{emoji}"}},"total_count":1,"is_chosen":true,"recent_sender_ids":[]}}]}}}}}}"#
+        )
+    });
     for json in [
         format!(
             r#"{{"@type":"updateOption","name":"my_id","value":{{"@type":"optionValueInteger","value":"{CHAT}"}}}}"#
         ),
+        r#"{"@type":"updateOption","name":"is_premium","value":{"@type":"optionValueBoolean","value":true}}"#.to_string(),
+        format!(
+            r#"{{"@type":"updateUser","user":{{"id":{CHAT},"first_name":"Ada","is_premium":true,"type":{{"@type":"userTypeRegular"}}}}}}"#
+        ),
         format!(
             r#"{{"@type":"updateSavedMessagesTags","saved_messages_topic_id":0,"tags":{{"@type":"savedMessagesTags","tags":[{tags}]}}}}"#
         ),
-    ] {
+    ]
+    .into_iter()
+    .chain(tagged)
+    {
         if let Some(owned) = copy_and_parse(&json, &app.demo_ui.seq, &sink) {
             session.apply(owned);
         }

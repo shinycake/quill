@@ -69,7 +69,7 @@ fn a_click_on_a_tag_searches_it_and_keeps_it(cx: &mut TestAppContext) {
     frames(vcx);
     app.read_with(vcx, |app, _| {
         let session = app.session().expect("demo");
-        let searched = session.threads.saved.tag_search.as_ref().map(|s| &s.tag);
+        let searched = session.threads.saved.tag_view.search().map(|s| &s.tag);
         assert_eq!(
             searched,
             Some(&quill::telegram::envelope::ReactionType::emoji("🎉"))
@@ -105,7 +105,7 @@ fn without_premium_a_click_on_a_tag_offers_it_and_keeps_the_tag(cx: &mut TestApp
     app.read_with(vcx, |app, _| {
         let session = app.session().expect("demo");
         assert!(session.payments.hub.premium_box.is_some(), "offered");
-        assert!(session.threads.saved.tag_search.is_none());
+        assert!(session.threads.saved.tag_view.search().is_none());
         let message = session
             .loaded_message(quill::ids::ChatId(31), quill::ids::MessageId(210))
             .expect("loaded");

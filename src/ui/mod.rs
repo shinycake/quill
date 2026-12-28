@@ -606,6 +606,7 @@ mod rounded_mask_demo;
 mod saved_sublists;
 mod saved_sublists_moves;
 mod saved_tag_filter;
+mod saved_tag_menu;
 mod schedule_repeat;
 mod scheduled;
 mod scheduled_box;

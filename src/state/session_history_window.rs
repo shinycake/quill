@@ -154,6 +154,14 @@ impl Session {
     /// `None` when the loaded window doesn't reach the latest messages: its
     /// newest own message might not be the last one.
     pub fn last_editable_message(&self, chat_id: ChatId) -> Option<crate::composer::ComposerEdit> {
+        // Under a Saved Messages tag filter: only what the filter shows.
+        let filtered =
+            self.threads.saved.tag_view.search().filter(|_| {
+                self.is_saved_messages(chat_id) && self.open_chat_id() == Some(chat_id)
+            });
+        if let Some(search) = filtered {
+            return newest_editable(chat_id, &search.history.messages);
+        }
         if self.history_has_newer(chat_id) {
             return None;
         }
@@ -169,29 +177,7 @@ impl Session {
             )
             .filter(|_| last.is_outgoing);
         }
-        history
-            .messages
-            .values()
-            .rev()
-            // `HistoryItem::canBeEdited`: forwarded and via-bot messages
-            // are skipped, the scan goes on to older ones.
-            .filter(|message| {
-                message.is_outgoing
-                    && !message.pending()
-                    && !message.failed()
-                    && message.forward_info.is_none()
-                    && message.extras.via_bot_user_id == 0
-            })
-            .find_map(|message| {
-                crate::composer::ComposerEdit::from_own_content(
-                    chat_id,
-                    message.id,
-                    message.is_outgoing,
-                    message.pending(),
-                    &message.content,
-                )
-                .map(|edit| edit.in_album(message.media_album_id != 0))
-            })
+        newest_editable(chat_id, &history.messages)
     }
 
     /// Replace `chat_id`'s loaded window with an empty one. In-flight pages
@@ -517,4 +503,33 @@ impl Session {
         }
         false
     }
+}
+
+/// The newest of `messages` that is the user's own to edit.
+fn newest_editable(
+    chat_id: ChatId,
+    messages: &HistoryMessages,
+) -> Option<crate::composer::ComposerEdit> {
+    messages
+        .values()
+        .rev()
+        // `HistoryItem::canBeEdited`: forwarded and via-bot messages are
+        // skipped, the scan goes on to older ones.
+        .filter(|message| {
+            message.is_outgoing
+                && !message.pending()
+                && !message.failed()
+                && message.forward_info.is_none()
+                && message.extras.via_bot_user_id == 0
+        })
+        .find_map(|message| {
+            crate::composer::ComposerEdit::from_own_content(
+                chat_id,
+                message.id,
+                message.is_outgoing,
+                message.pending(),
+                &message.content,
+            )
+            .map(|edit| edit.in_album(message.media_album_id != 0))
+        })
 }

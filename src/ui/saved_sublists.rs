@@ -10,6 +10,7 @@ use super::app::{QuillApp, pane_placeholder};
 use super::chat_row::{RowTextStyle, row_body, row_lines};
 use super::chat_row::{chat_avatar, saved_messages_avatar};
 use super::pressable::PressableDiv;
+use super::saved_tag_menu::tag_filter_item;
 use super::shell::{DialogKind, QuillShell};
 use crate::ui::chrome::bars::BarLine;
 use crate::ui::line_room::LineRoom;
@@ -51,70 +52,6 @@ pub(super) struct SavedTagDialog {
     pub(super) input: Entity<TextareaState>,
 }
 
-/// What a tag chip on a message needs for its menu.
-pub(super) struct TagChipMenu {
-    pub(super) owner: WeakEntity<QuillApp>,
-    pub(super) tag: ReactionType,
-    pub(super) choice: Option<quill::state::ReactionChoice>,
-    pub(super) chat_id: ChatId,
-    pub(super) message_id: quill::ids::MessageId,
-    pub(super) named: bool,
-    pub(super) premium: bool,
-}
-
-/// Telegram Desktop's `ShowTagMenu`: right-click a tag on a message for
-/// Filter by Tag, Add or Edit Name, and Remove Tag.
-pub(super) fn tag_chip_menu(chip: Stateful<Div>, menu: TagChipMenu) -> AnyElement {
-    chip.context_menu(move |popup, _, _| {
-        let filter_owner = menu.owner.clone();
-        let name_owner = menu.owner.clone();
-        let remove_owner = menu.owner.clone();
-        let filter_tag = menu.tag.clone();
-        let name_tag = menu.tag.clone();
-        let choice = menu.choice.clone();
-        let (chat_id, message_id) = (menu.chat_id, menu.message_id);
-        popup
-            .item(
-                PopupMenuItem::new(tr(keys::Q_PEOPLE_FILTER_BY_TAG))
-                    .icon(IconName::Tag)
-                    .on_click(move |_, _, cx| {
-                        let _ = filter_owner.update(cx, |this, cx| {
-                            this.filter_saved_tag_from(filter_tag.clone(), Some(message_id), cx);
-                        });
-                    }),
-            )
-            .item(
-                PopupMenuItem::new(if menu.named {
-                    tr(keys::Q_PEOPLE_EDIT_NAME)
-                } else {
-                    tr(keys::Q_PEOPLE_ADD_NAME)
-                })
-                .icon(IconName::Pencil)
-                .disabled(!menu.premium)
-                .on_click(move |_, window, cx| {
-                    let _ = name_owner.update(cx, |this, cx| {
-                        this.open_saved_tag_name(name_tag.clone(), window, cx);
-                    });
-                }),
-            )
-            .item(
-                PopupMenuItem::new(tr(keys::Q_PEOPLE_REMOVE_TAG))
-                    .icon(IconName::TagX)
-                    .disabled(choice.is_none())
-                    .on_click(move |_, _, cx| {
-                        let Some(choice) = choice.clone() else {
-                            return;
-                        };
-                        let _ = remove_owner.update(cx, |this, cx| {
-                            this.toggle_reaction(chat_id, message_id, choice, cx);
-                        });
-                    }),
-            )
-    })
-    .occlude(true)
-    .into_any_element()
-}
-
 /// The label a tag chip shows: the emoji, or a tag glyph for custom emoji.
 fn tag_glyph(tag: &ReactionType) -> Option<String> {
     tag.emoji_text().map(str::to_owned)
@@ -129,7 +66,7 @@ impl QuillApp {
         if !session.is_saved_messages(chat_id) {
             return None;
         }
-        if session.threads.saved.tag_search.is_some() {
+        if session.threads.saved.tag_view.search().is_some() {
             Some(SavedMode::Tag)
         } else if session.threads.saved.sublist.is_some() {
             Some(SavedMode::Sublist)
@@ -174,8 +111,8 @@ impl QuillApp {
                 .as_ref()
                 .map(|sublist| (sublist.topic_id, &sublist.history)),
             SavedMode::Tag => saved
-                .tag_search
-                .as_ref()
+                .tag_view
+                .search()
                 .map(|search| (search.topic_id, &search.history)),
         }
     }
@@ -220,7 +157,7 @@ impl QuillApp {
                 ("sublist", saved.sublist.as_ref()?.topic_id).hash(&mut hasher);
             }
             SavedMode::Tag => {
-                let search = saved.tag_search.as_ref()?;
+                let search = saved.tag_view.search()?;
                 ("tag", search.topic_id, format!("{:?}", search.tag)).hash(&mut hasher);
             }
         }
@@ -324,6 +261,8 @@ impl QuillApp {
         if !live.driver.session.is_saved_messages(chat_id) {
             return;
         }
+        // A failed page shows Retry instead.
+        let _ = live.driver.refill_saved_tag_filter();
         let session = &live.driver.session;
         // A failed first page or tags request waits for the connection.
         if session.threads.saved.waiting_to_retry() {
@@ -589,8 +528,8 @@ impl QuillApp {
         let active = session
             .threads
             .saved
-            .tag_search
-            .as_ref()
+            .tag_view
+            .search()
             .map(|s| s.tag.clone());
         let premium = session
             .my_user_id
@@ -710,29 +649,21 @@ impl QuillApp {
                 let edit_owner = owner.clone();
                 let filter_tag = filter_tag.clone();
                 let edit_tag = edit_tag.clone();
-                menu.item(
-                    PopupMenuItem::new(tr(keys::Q_PEOPLE_FILTER_BY_TAG))
-                        .icon(IconName::Tag)
-                        .on_click(move |_, _, cx| {
-                            let _ = filter_owner.update(cx, |this, cx| {
-                                this.filter_saved_tag_from(filter_tag.clone(), None, cx);
+                menu.item(tag_filter_item(filter_owner, filter_tag, None, selected))
+                    .item(
+                        PopupMenuItem::new(if named {
+                            tr(keys::Q_PEOPLE_EDIT_NAME)
+                        } else {
+                            tr(keys::Q_PEOPLE_ADD_NAME)
+                        })
+                        .icon(IconName::Pencil)
+                        .disabled(!premium)
+                        .on_click(move |_, window, cx| {
+                            let _ = edit_owner.update(cx, |this, cx| {
+                                this.open_saved_tag_name(edit_tag.clone(), window, cx);
                             });
                         }),
-                )
-                .item(
-                    PopupMenuItem::new(if named {
-                        tr(keys::Q_PEOPLE_EDIT_NAME)
-                    } else {
-                        tr(keys::Q_PEOPLE_ADD_NAME)
-                    })
-                    .icon(IconName::Pencil)
-                    .disabled(!premium)
-                    .on_click(move |_, window, cx| {
-                        let _ = edit_owner.update(cx, |this, cx| {
-                            this.open_saved_tag_name(edit_tag.clone(), window, cx);
-                        });
-                    }),
-                )
+                    )
             })
             .occlude(true)
             .into_any_element();
