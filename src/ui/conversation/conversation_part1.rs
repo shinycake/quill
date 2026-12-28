@@ -37,6 +37,7 @@ impl QuillApp {
                 // in panes that build no rows too.
                 self.pin_vanish_now();
                 let history = self.history_pane(mode, forum_on_screen, cx);
+                let history = self.saved_filter_stage(history, window, cx);
                 let dust = self.vanish_overlay(cx);
                 let (calls, strips) = match frame {
                     ConversationFrame::Stacked => (self.call_rows(window, cx), self.strip_rows(cx)),
@@ -185,7 +186,7 @@ impl QuillApp {
                 });
                 if is_channel || self.saved_readonly() || self.bottom_action().is_some() {
                     // The join/leave footer replaces the plain note for
-                    // channels; Saved sublists and tag filters need none.
+                    // channels; Saved sublists need none.
                     None
                 } else if let Some(reason) = self.composer_restriction() {
                     Some(reason)

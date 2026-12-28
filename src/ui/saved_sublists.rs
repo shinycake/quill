@@ -79,7 +79,7 @@ pub(super) fn tag_chip_menu(chip: Stateful<Div>, menu: TagChipMenu) -> AnyElemen
                     .icon(IconName::Tag)
                     .on_click(move |_, _, cx| {
                         let _ = filter_owner.update(cx, |this, cx| {
-                            this.filter_saved_tag_ui(Some(filter_tag.clone()), cx);
+                            this.filter_saved_tag_from(filter_tag.clone(), Some(message_id), cx);
                         });
                     }),
             )
@@ -158,27 +158,8 @@ impl QuillApp {
                     );
                 Some((title, count_line(view.history.messages.len() as i32)))
             }
-            SavedMode::Tag => {
-                let search = session.threads.saved.tag_search.as_ref()?;
-                let label = tag_name(
-                    &session.saved_tag_choices(),
-                    session.threads.saved.tag_list(),
-                    &search.tag,
-                );
-                Some((
-                    tr(keys::SAVED_MESSAGES).to_owned(),
-                    tr_with(
-                        keys::Q_PEOPLE_TAG_3,
-                        &[
-                            ("label", &label.to_string()),
-                            (
-                                "total_count",
-                                &(count_line(search.history.total_count)).to_string(),
-                            ),
-                        ],
-                    ),
-                ))
-            }
+            // Its line is built with the tag's picture (`saved_tag_status`).
+            SavedMode::Tag => Some((tr(keys::SAVED_MESSAGES).to_owned(), String::new())),
         }
     }
 
@@ -247,9 +228,17 @@ impl QuillApp {
         Some(-positive.saturating_add(1))
     }
 
-    /// Sublist and tag views are read-only: the composer goes away.
+    /// The sublist list and a sublist are read-only, filtered by a tag or
+    /// not: the composer goes away. A tag filter over all of Saved
+    /// Messages keeps it, as a send goes to Saved Messages either way.
     pub(super) fn saved_readonly(&self) -> bool {
-        self.saved_mode().is_some()
+        match self.saved_mode() {
+            None => false,
+            Some(SavedMode::Sublists | SavedMode::Sublist) => true,
+            Some(SavedMode::Tag) => self
+                .session()
+                .is_some_and(|s| s.threads.saved.sublist.is_some()),
+        }
     }
 
     /// Back from a tag filter, then from a sublist.
@@ -310,6 +299,7 @@ impl QuillApp {
                         .as_ref()
                         .map_or(0, |v| v.topic_id);
                     session.begin_saved_tag_search(topic, tag);
+                    session.fill_tag_search_from_history();
                 }
             }
             (None, None) => {
@@ -638,6 +628,12 @@ impl QuillApp {
         Some(
             div()
                 .id("saved-tags-bar")
+                // As with a tag on a message, the composer keeps the keyboard.
+                .capture_any_mouse_down(|press, window, _| {
+                    if press.button == MouseButton::Left {
+                        window.prevent_default();
+                    }
+                })
                 .flex()
                 .flex_none()
                 .items_center()
@@ -667,6 +663,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let selected = active == Some(&entry.tag);
+        let choice = quill::state::ReactionChoice::from_type(&entry.tag);
         let glyph = tag_glyph(&entry.tag);
         let name = if entry.label.is_empty() {
             entry.count.to_string()
@@ -681,17 +678,29 @@ impl QuillApp {
         let mut button = Button::new(("saved-tag", ix))
             .ghost()
             .selected(selected)
-            .accessibility_label(tr_with(keys::Q_PEOPLE_TAG, &[("name", &name.to_string())]));
+            .accessibility_label(format!(
+                "{}. {}",
+                tr_with(keys::Q_PEOPLE_TAG, &[("name", &name.to_string())]),
+                if selected {
+                    tr(keys::Q_PEOPLE_TAG_SHOW_ALL)
+                } else {
+                    tr(keys::Q_PEOPLE_TAG_SHOW)
+                }
+            ));
         button = match glyph {
             Some(glyph) => button.child(self.saved_tag_picture(&glyph, cx)).child(name),
-            None => button.icon(IconName::Tag).label(name),
+            // A custom emoji's own picture.
+            None => match choice {
+                Some(choice) => button.child(self.reaction_glyph(&choice, 16.)).child(name),
+                None => button.icon(IconName::Tag).label(name),
+            },
         };
         div()
             .id(("saved-tag-chip", ix))
             .flex_none()
             .child(button.on_click(cx.listener(move |this, _, _, cx| {
                 if premium {
-                    this.filter_saved_tag_ui(Some(tag.clone()), cx);
+                    this.click_saved_tag(tag.clone(), None, cx);
                 } else {
                     this.show_saved_tags_preview(cx);
                 }
@@ -706,7 +715,7 @@ impl QuillApp {
                         .icon(IconName::Tag)
                         .on_click(move |_, _, cx| {
                             let _ = filter_owner.update(cx, |this, cx| {
-                                this.filter_saved_tag_ui(Some(filter_tag.clone()), cx);
+                                this.filter_saved_tag_from(filter_tag.clone(), None, cx);
                             });
                         }),
                 )
@@ -901,21 +910,6 @@ fn count_line(count: i32) -> String {
     trn(keys::FORUM_MESSAGES, count)
 }
 
-/// The tag's name for the header: its label, else the emoji.
-fn tag_name(choices: &[SavedMessagesTag], all: &[SavedMessagesTag], tag: &ReactionType) -> String {
-    let label = choices
-        .iter()
-        .chain(all.iter())
-        .find(|entry| entry.tag == *tag && !entry.label.is_empty())
-        .map(|entry| entry.label.clone());
-    match (tag_glyph(tag), label) {
-        (Some(glyph), Some(label)) => format!("{glyph} {label}"),
-        (Some(glyph), None) => glyph,
-        (None, Some(label)) => label,
-        (None, None) => "tag".to_owned(),
-    }
-}
-
 crate::ui::shell::register_dialogs! {
     SavedTagName => DialogSpec::new(
         5300,
@@ -939,7 +933,7 @@ pub(super) fn restart_saved_topics<S: quill::connect::JsonSender>(
 
 #[cfg(test)]
 mod tests {
-    use super::{count_line, restart_saved_topics, tag_name};
+    use super::{count_line, restart_saved_topics};
     use crate::ui::shell::{DialogKind, QuillShell};
     use quill::telegram::envelope::{ReactionType, SavedMessagesTag};
 
@@ -985,25 +979,6 @@ mod tests {
         assert_eq!(count_line(1), "1 message");
         assert_eq!(count_line(0), "0 messages");
         assert_eq!(count_line(12), "12 messages");
-    }
-
-    #[test]
-    fn tag_names_prefer_the_label() {
-        let heart = ReactionType::emoji("\u{2764}");
-        let named = SavedMessagesTag {
-            tag: heart.clone(),
-            label: "Love".into(),
-            count: 2,
-        };
-        assert_eq!(
-            tag_name(&[], std::slice::from_ref(&named), &heart),
-            "\u{2764} Love"
-        );
-        assert_eq!(tag_name(&[], &[], &heart), "\u{2764}");
-        assert_eq!(
-            tag_name(&[], &[], &ReactionType::CustomEmoji { custom_emoji_id: 5 }),
-            "tag"
-        );
     }
 
     #[test]

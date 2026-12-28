@@ -18,6 +18,8 @@ pub(super) struct HeaderIdentity {
     /// The chat whose emoji status the badges draw.
     pub(super) status_owner: i64,
     pub(super) status_line: Option<String>,
+    /// What follows the line: a tag's picture and name.
+    pub(super) status_tail: Option<AnyElement>,
     pub(super) status_accent: bool,
     pub(super) status_indicator: Option<quill::state::ActivityIndicator>,
     /// The info panel a click on the block opens.
@@ -43,6 +45,7 @@ impl QuillApp {
             badges,
             status_owner,
             status_line,
+            status_tail,
             status_accent,
             status_indicator,
             info_target,
@@ -56,7 +59,14 @@ impl QuillApp {
         let status = match (connection, status_line) {
             (Some(lost), _) => Some(connection_status_line(lost, adds_line, sizes.status, cx)),
             (None, line) => line.map(|line| {
-                conversation_status_line(line, status_accent, status_indicator, sizes.status, cx)
+                conversation_status_line(
+                    line,
+                    status_tail,
+                    status_accent,
+                    status_indicator,
+                    sizes.status,
+                    cx,
+                )
             }),
         };
         let title_row = div()
@@ -266,6 +276,7 @@ fn connection_status_line(
 #[inline(never)]
 fn conversation_status_line(
     line: String,
+    tail: Option<AnyElement>,
     accent: bool,
     indicator: Option<quill::state::ActivityIndicator>,
     text: f32,
@@ -294,6 +305,7 @@ fn conversation_status_line(
                 .truncate()
                 .child(super::super::bidi_line::one_line_plain(line)),
         )
+        .when_some(tail, |this, tail| this.gap_1().child(tail))
         .into_any_element()
 }
 

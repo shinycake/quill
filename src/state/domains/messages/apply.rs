@@ -454,6 +454,7 @@ impl Session {
                     .and_then(|info| info.reply_info.as_ref());
                 self.in_every_view(|session| {
                     session.sync_thread_reply_info(chat_id, message_id, reply_info);
+                    session.drop_untagged(chat_id, message_id);
                 });
             }
             MessagesPayload::UpdateMessageIsPinned {

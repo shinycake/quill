@@ -174,6 +174,7 @@ fn each_saved_view_has_its_own_history_key(cx: &mut TestAppContext) {
         for emoji in ["\u{1F44D}", "\u{2764}"] {
             if let Some(session) = app.demo_session.as_mut() {
                 session.threads.saved.tag_search = Some(SavedTagSearch {
+                    untagged: 0,
                     topic_id: 6,
                     tag: ReactionType::Emoji {
                         emoji: emoji.to_string(),

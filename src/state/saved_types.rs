@@ -20,11 +20,17 @@ pub struct SavedTagSearch {
     pub topic_id: i64,
     pub tag: ReactionType,
     pub history: TopicHistory,
+    /// Messages that lost the tag while the filter showed them, so a view
+    /// can tell that one left.
+    pub untagged: u32,
 }
 
 /// Everything the Saved Messages sublist / tag UI needs.
 #[derive(Debug, Default)]
 pub struct SavedMessagesState {
+    /// The tag filter closed because this message was sent from it: the
+    /// view shows the latest, not where the filter was opened.
+    pub sent_from_filter: Option<crate::ids::MessageId>,
     /// Sublists by id (`savedMessagesTopic.id`).
     pub topics: BTreeMap<i64, SavedMessagesTopic>,
     /// `updateSavedMessagesTopicCount`: approximate total.

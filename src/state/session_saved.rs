@@ -190,8 +190,83 @@ impl Session {
             topic_id,
             tag,
             history: TopicHistory::default(),
+            untagged: 0,
         });
+        self.threads.saved.sent_from_filter = None;
         self.view_generation.bump();
+    }
+
+    /// A demo has no server to search: the tag filter takes the loaded
+    /// messages of the open chat that carry its tag.
+    pub fn fill_tag_search_from_history(&mut self) {
+        let Some(chat) = self.open_chat_id() else {
+            return;
+        };
+        let Some(search) = self.threads.saved.tag_search.as_mut() else {
+            return;
+        };
+        let Some(history) = self.histories.get(&chat.0) else {
+            return;
+        };
+        for (id, message) in history.messages.iter() {
+            let tagged = message
+                .reaction_chips()
+                .iter()
+                .any(|chip| chip.reaction_type == search.tag);
+            if tagged {
+                search.history.messages.insert(*id, message.clone());
+                search.history.total_count += 1;
+            }
+        }
+        search.history.older = OlderEnd::Complete;
+        self.view_generation.bump();
+    }
+
+    /// A message this client is sending landed in Saved Messages while the
+    /// view in place filtered it by a tag: the filter closes, as the new
+    /// message carries no tag and would not show in it. Inside a sublist
+    /// the view takes no message and stays.
+    pub(crate) fn leave_tag_filter_for_sent(&mut self, chat_id: ChatId, sent: MessageId) {
+        let filtered = self.open_chat_id() == Some(chat_id)
+            && self.is_saved_messages(chat_id)
+            && self.threads.saved.sublist.is_none()
+            && self.threads.saved.tag_search.is_some();
+        if filtered {
+            self.clear_saved_tag_search();
+            self.threads.saved.sent_from_filter = Some(sent);
+        }
+    }
+
+    /// `message_id`'s reactions changed: without the tag the filter is for,
+    /// it leaves the filtered rows, and the filter closes with its last one.
+    pub(crate) fn drop_untagged(&mut self, chat_id: ChatId, message_id: MessageId) {
+        if !self.is_saved_messages(chat_id) {
+            return;
+        }
+        let Some(search) = self.threads.saved.tag_search.as_mut() else {
+            return;
+        };
+        let untagged = search
+            .history
+            .messages
+            .get(&message_id.0)
+            .is_some_and(|message| {
+                !message
+                    .reaction_chips()
+                    .iter()
+                    .any(|chip| chip.reaction_type == search.tag)
+            });
+        if !untagged {
+            return;
+        }
+        search.history.messages.remove(&message_id.0);
+        search.history.total_count = (search.history.total_count - 1).max(0);
+        search.untagged += 1;
+        if search.history.messages.is_empty() {
+            self.clear_saved_tag_search();
+        } else {
+            self.view_generation.bump();
+        }
     }
 
     /// The tag filter shown, when `pending` is the page it waits for (the

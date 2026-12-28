@@ -505,6 +505,7 @@ impl Session {
                 limit,
             ));
         });
+        self.in_every_view(|session| session.drop_untagged(chat_id, message_id));
     }
 
     /// [`Self::set_own_reaction`] for the request `extra`, undone if TDLib

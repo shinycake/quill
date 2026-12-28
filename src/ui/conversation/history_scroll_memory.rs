@@ -98,6 +98,10 @@ impl QuillApp {
         jump: Option<(u64, MessageId)>,
         cx: &mut Context<Self>,
     ) {
+        self.end_landing();
+        if jump.is_none() && self.place_tag_view(key, cx) {
+            return;
+        }
         let highlight_id = jump.map(|(_, id)| id);
         let rows = &self.screen.history.rows;
         let row_of = |id: MessageId| rows.iter().position(|row| row.contains(id));

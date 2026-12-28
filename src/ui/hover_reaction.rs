@@ -585,11 +585,6 @@ impl QuillApp {
         cx.notify();
     }
 
-    /// Start fading out an open column, or drop the button.
-    pub(super) fn hover_reaction_hide(&mut self, cx: &mut Context<Self>) {
-        self.hover_reaction_leave(None, cx);
-    }
-
     /// Drop the button now.
     pub(super) fn hover_reaction_drop(&mut self, cx: &mut Context<Self>) {
         match std::mem::take(&mut self.chat_ui.hover_reaction) {

@@ -605,6 +605,7 @@ mod round_speed;
 mod rounded_mask_demo;
 mod saved_sublists;
 mod saved_sublists_moves;
+mod saved_tag_filter;
 mod schedule_repeat;
 mod scheduled;
 mod scheduled_box;
