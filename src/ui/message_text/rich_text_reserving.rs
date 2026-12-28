@@ -351,18 +351,7 @@ pub(super) fn inline_paragraph(
     let rtl = quill::text::is_rtl_text(&text);
     let fill = (is_caption || fill_all) && quill::text::has_rtl_text(&text);
     if let Some(reserve) = reserve {
-        // Em spaces track the font size, so `reserve / font` of them span
-        // the footer's width at any text size.
-        let count = (reserve / font).ceil().max(1.) as usize;
-        let range = text.len()..text.len() + count * '\u{2003}'.len_utf8();
-        text.extend(std::iter::repeat_n('\u{2003}', count));
-        highlights.push((
-            range,
-            HighlightStyle {
-                color: Some(gpui_kit::transparent_black()),
-                ..Default::default()
-            },
-        ));
+        super::paragraph::keep_footer_room(&mut text, &mut highlights, reserve, font);
     }
     let full: SharedString = text.clone().into();
     let bidi_source = (highlights.clone(), mono.clone());

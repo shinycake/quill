@@ -513,10 +513,20 @@ impl LineWrapper {
         (text, Cow::Borrowed(runs))
     }
 
-    /// The byte offsets in `text` at which a line break is allowed.
+    /// The byte offsets in `text` at which a line break is allowed. None is
+    /// inside a link ([`link_spans`]): a link that fits on a line stays whole,
+    /// and a longer one breaks where the line ends.
     pub(crate) fn break_indices(text: &str) -> impl Iterator<Item = usize> {
+        let links = link_spans(text);
         icu_segmenter::LineSegmenter::new_for_non_complex_scripts(Default::default())
             .segment_str(text)
+            .filter(move |&ix| {
+                let before = links.partition_point(|link| link.start < ix);
+                before
+                    .checked_sub(1)
+                    .and_then(|last| links.get(last))
+                    .is_none_or(|link| ix >= link.end)
+            })
     }
 
     /// The width of one character on its own, cached for this font and size.
@@ -537,6 +547,29 @@ impl LineWrapper {
             .map(|character| self.width_for_char(character))
             .sum()
     }
+}
+
+/// The links in `text`, in order: each unbroken stretch of ASCII that holds
+/// `://` or starts with a domain name (`example.com/path`). Words joined by a
+/// slash are not links.
+fn link_spans(text: &str) -> Vec<Range<usize>> {
+    let mut links = Vec::new();
+    if !text.contains(['.', '/']) {
+        return links;
+    }
+    let mut at = 0;
+    for piece in text.split_inclusive(|c: char| !c.is_ascii_graphic()) {
+        let word = piece.trim_end_matches(|c: char| !c.is_ascii_graphic());
+        let host = word.split(['/', '?', '#']).next().unwrap_or_default();
+        let domain = host.rsplit_once('.').is_some_and(|(name, ending)| {
+            !name.is_empty() && ending.len() >= 2 && ending.bytes().all(|b| b.is_ascii_alphabetic())
+        });
+        if domain || word.contains("://") {
+            links.push(at..at + word.len());
+        }
+        at += piece.len();
+    }
+    links
 }
 
 fn trim_truncation_end(text: &str) -> &str {

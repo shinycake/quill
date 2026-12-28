@@ -206,7 +206,33 @@ pub(super) fn paragraph_text(
     }
 }
 
+/// Ends `text` with `reserve` of invisible room for the time.
+pub(super) fn keep_footer_room(
+    text: &mut String,
+    highlights: &mut Vec<(std::ops::Range<usize>, HighlightStyle)>,
+    reserve: Pixels,
+    font: Pixels,
+) {
+    // Em spaces track the font size, so `reserve / font` of them span the
+    // footer's width at any text size.
+    let count = (reserve / font).ceil().max(1.) as usize;
+    let range = text.len()..text.len() + count * '\u{2003}'.len_utf8();
+    text.extend(std::iter::repeat_n('\u{2003}', count));
+    highlights.push((
+        range,
+        HighlightStyle {
+            color: Some(gpui_kit::transparent_black()),
+            ..Default::default()
+        },
+    ));
+}
+
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 #[path = "paragraph_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "link_wrap_tests.rs"]
+mod link_wrap_tests;
