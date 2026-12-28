@@ -9,7 +9,7 @@ use crate::ui::navigation::NavigationAction;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use gpui_kit::component::Root;
-use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
     AppContext as _, Bounds, Entity, ExternalPaths, FileDropEvent, Modifiers, MouseButton, Pixels,
     PlatformInput, TestAppContext, VisualTestContext, px, size,
@@ -550,6 +550,15 @@ fn the_agent_mark_asks_before_it_revokes(cx: &mut TestAppContext) {
     vcx.simulate_click(mark.center(), Modifiers::default());
     frames(vcx);
     assert!(quill::agent::access::enabled(), "a press cuts nobody off");
+    let revoke = vcx.update(|window, _| {
+        window
+            .find_by_label(quill::lang::tr(quill::lang::keys::Q_AGENT_REVOKE))
+            .bounds()
+    });
+    vcx.simulate_click(revoke.center(), Modifiers::default());
+    frames(vcx);
+    assert!(!quill::agent::access::enabled(), "Revoke turns it off");
+    assert!(vcx.debug_bounds("agent-connected").is_none());
     drop(agent);
     quill::agent::access::set_enabled(false);
 }
