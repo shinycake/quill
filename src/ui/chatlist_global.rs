@@ -204,6 +204,7 @@ impl QuillApp {
             ));
         let mut scroll = div()
             .id("contacts-scroll")
+            .debug_selector(|| "contacts-scroll".into())
             .size_full()
             .overflow_y_scroll()
             .track_scroll(&self.chat_list.global.contacts_scroll)

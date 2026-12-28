@@ -597,3 +597,44 @@ fn a_shown_bar_takes_presses_on_its_thumb_only(cx: &mut TestAppContext) {
     assert_eq!(offset, px(0.), "the list did not jump");
     drag_scrolls(&mut vcx, "area", "the thumb");
 }
+
+/// The Contacts letters lie along the list's right edge and take their own
+/// presses: the bar stands left of them.
+#[gpui_kit::test]
+fn the_contacts_letters_keep_their_edge(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-bar-contacts");
+    let (app, mut vcx) = open(cx, "ready-chat-row-marks");
+    let vcx = &mut vcx;
+    vcx.simulate_resize(size(px(1100.), px(360.)));
+    app.update(vcx, |app, cx| {
+        if let Some(session) = app.demo_session.as_mut() {
+            let ids: Vec<i64> = (9001..9015).collect();
+            for (n, (id, letter)) in ids.iter().zip('A'..).enumerate() {
+                let json = format!(
+                    r#"{{"@type":"updateUser","user":{{"@type":"user","id":{id},"first_name":"{letter}ddie","last_name":"","phone_number":"","status":{{"@type":"userStatusRecently"}},"is_contact":true,"type":{{"@type":"userTypeRegular"}}}}}}"#
+                );
+                let envelope = quill::telegram::envelope::parse_envelope(&json).expect("a user");
+                session.apply(quill::telegram::client::OwnedEnvelope {
+                    seq: 80_000 + n as u64,
+                    client_id: None,
+                    envelope,
+                });
+            }
+            session.users_state.contacts = quill::state::fetch::Fetch::Ready(ids);
+        }
+        app.chat_list.global.contacts_sort = quill::contacts_index::SortMode::Alphabet;
+        app.chat_list.tab = crate::ui::chat_list_state::SidebarTab::Contacts;
+        cx.notify();
+    });
+    show_bars(vcx);
+    assert!(
+        vcx.debug_bounds("contacts-index").is_some(),
+        "letters shown"
+    );
+    let list = bounds(vcx, "contacts-scroll");
+    let mut left_of = list;
+    left_of.size.width -= px(quill::contacts_index::BAR_WIDTH);
+    let bar = thumb(vcx, left_of).expect("a bar left of the letters");
+    let edge = f32::from(left_of.right()) + 0.5;
+    assert!(bar.origin.x + bar.size.width <= edge, "{bar:?} past {edge}");
+}
