@@ -176,7 +176,7 @@ fn scroll_back(vcx: &mut VisualTestContext) {
     let view = vcx
         .debug_bounds("conversation-composer-row")
         .expect("the pane");
-    vcx.simulate_event(gpui_kit::ScrollWheelEvent {
+    vcx.simulate_event(gpui_kit::ScrollEvent {
         position: gpui_kit::point(view.center().x, px(300.)),
         delta: gpui_kit::ScrollDelta::Pixels(gpui_kit::point(px(0.), px(1500.))),
         ..Default::default()

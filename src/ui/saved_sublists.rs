@@ -940,7 +940,6 @@ pub(super) fn restart_saved_topics<S: quill::connect::JsonSender>(
 mod tests {
     use super::{count_line, restart_saved_topics};
     use crate::ui::shell::{DialogKind, QuillShell};
-    use quill::telegram::envelope::{ReactionType, SavedMessagesTag};
 
     /// Sweep r4-10 round 4: a restarted list asks again at the length it
     /// was last allowed at.

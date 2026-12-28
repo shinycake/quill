@@ -24,7 +24,7 @@ fn image_off_center(image: &RenderImage) -> Option<(f32, f32)> {
 /// [`image_off_center`] over four bytes a pixel, the alpha last.
 fn off_center(bytes: &[u8], width: usize, height: usize) -> Option<(f32, f32)> {
     let (mut left, mut top, mut right, mut bottom) = (width, height, 0, 0);
-    for (ix, pixel) in bytes.chunks_exact(4).enumerate() {
+    for (ix, pixel) in bytes.as_chunks::<4>().0.iter().enumerate() {
         if pixel.get(3).is_some_and(|alpha| *alpha > SEEN) {
             let (x, y) = (ix % width, ix / width);
             left = left.min(x);
@@ -212,7 +212,7 @@ mod tests {
     /// An 8x8 image with one opaque block.
     fn image(x: usize, y: usize, side: usize, alpha: u8) -> Vec<u8> {
         let mut bytes = vec![0; 8 * 8 * 4];
-        for (ix, pixel) in bytes.chunks_exact_mut(4).enumerate() {
+        for (ix, pixel) in bytes.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let (px, py) = (ix % 8, ix / 8);
             if (x..x + side).contains(&px)
                 && (y..y + side).contains(&py)
