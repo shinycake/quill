@@ -7,10 +7,8 @@
 
 use gpui_kit::component::theme::installed_font_names;
 use gpui_kit::{App, Global};
+pub(in crate::ui) use quill::font_choice::OPEN_SANS as NAME;
 use std::borrow::Cow;
-
-/// Its name in the font setting and in a style file.
-pub(in crate::ui) const NAME: &str = "Open Sans";
 
 /// The weights a style can ask for, and the two slants a message can have.
 /// The website's demo has none of them: they would make its download larger.
