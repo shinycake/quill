@@ -6,6 +6,7 @@ use super::message_text::kit_avatar_element;
 use super::pressable::{PRESSED, PressableDiv, ripple};
 use super::userpic_videos::UserpicFrame;
 use super::*;
+use crate::ui::line_room::LineRoom;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::badge::Badge;
 use gpui_kit::component::*;
@@ -566,6 +567,7 @@ pub(super) fn session_chat_row(
                                         .flex_1()
                                         // Marks never run into the time.
                                         .overflow_hidden()
+                                        .line_room(sizes.name.size, sizes.line)
                                         // Phase B1: lock for secret chats (E2E).
                                         .when(
                                             matches!(chat.kind, ChatKind::Secret { .. }),
@@ -589,6 +591,7 @@ pub(super) fn session_chat_row(
                                                 .row_text(sizes.name)
                                                 .min_w_0()
                                                 .truncate()
+                                                .line_room(sizes.name.size, sizes.line)
                                                 .child(
                                                     super::emoji_sprites::one_line(&title, px(sizes.name.size))
                                                         .unwrap_or_else(|| {

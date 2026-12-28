@@ -13,6 +13,7 @@ use super::pressable::PressableDiv;
 use super::*;
 use crate::ui::chat_list_state::SidebarTab;
 use crate::ui::dismiss_layer::DismissLayer;
+use crate::ui::line_room::LineRoom;
 use crate::ui::menu_surface::MenuSurface;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::assets::IconName;
@@ -183,6 +184,7 @@ impl QuillApp {
                                 .row_text(sizes.name)
                                 .min_w_0()
                                 .truncate()
+                                .line_room(sizes.name.size, sizes.line)
                                 .child(title()),
                             div()
                                 .flex()

@@ -21,6 +21,7 @@ use super::history_state::Follow;
 use super::pressable::PressableDiv;
 use super::subsection_tabs_fit::{LABEL_MAX_WIDTH, label_may_be_cut, selected_child};
 use crate::ui::chrome::bars::BarLine;
+use crate::ui::line_room::LineRoom;
 use crate::ui::recording_leave::MoveTo;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::assets::IconName;
@@ -457,6 +458,7 @@ impl QuillApp {
                     .line_height(px(12.))
                     .text_center()
                     .line_clamp(3)
+                    .line_room(10., Some(12.))
                     .text_ellipsis()
                     .text_color(text)
                     .child(label),

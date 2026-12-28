@@ -2,6 +2,7 @@
 //! where no file sets them, and what a file may write.
 
 use super::resolve::{Table, Token};
+use super::tokens::MOTION;
 use super::value::{Kind, Value};
 use super::*;
 
@@ -9,7 +10,7 @@ const BASES: [(&str, usize); 2] = [("classic", 0), ("floating", 1)];
 
 /// What Quill drew before each of these could be set, in Classic and in
 /// Floating. Written down by hand from the places that draw it.
-pub(super) const BEFORE: &[(&str, [&str; 2])] = &[
+const BEFORE: &[(&str, [&str; 2])] = &[
     ("bubble.shadow", ["none", "none"]),
     ("bubble.shadow.size", ["2", "2"]),
     ("bubble.shadow.strength", ["0.2", "0.2"]),
@@ -46,6 +47,12 @@ fn without_a_value_each_is_what_quill_drew_before() {
         assert_eq!(shape.bubble_sizes(14.).shadow, None, "{base}");
         assert_eq!(loaded.style.font(), "");
     }
+    let new = Shape::TOKENS.iter().filter(|token| token.since == MOTION);
+    assert_eq!(
+        new.count(),
+        BEFORE.len(),
+        "each new value has its line above"
+    );
 }
 
 #[test]

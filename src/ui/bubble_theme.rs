@@ -215,8 +215,8 @@ pub(crate) enum TailFill {
     Slice(OutgoingFill),
 }
 
-/// The soft line below a bubble: moved down and kept in at the sides, so that
-/// nothing shows beside or above it.
+/// The soft line below a bubble: the bubble's own shape moved down, and
+/// blurred, so that a faint edge shows beside it too.
 pub(crate) fn shadow(shadow: BubbleShadow) -> Vec<BoxShadow> {
     let reach = px(shadow.size / 2.);
     vec![BoxShadow {
@@ -226,6 +226,83 @@ pub(crate) fn shadow(shadow: BubbleShadow) -> Vec<BoxShadow> {
         spread_radius: px(0.),
         inset: false,
     }]
+}
+
+/// The control point of a tail's curve, from its top at the bubble (0, 0) to
+/// its tip (1, 1).
+const TAIL_BEND: (f32, f32) = (0.15, 0.75);
+/// How many boxes over each other make the shape a tail's shadow has.
+const TAIL_SLABS: u8 = 4;
+
+/// How far out a tail reaches at `down` (0 at its top, 1 at its bottom), as
+/// a part of its width.
+fn tail_reach(down: f32) -> f32 {
+    // The curve is y = 2by·t(1-t) + t², solved for t.
+    let (bend_x, bend_y) = TAIL_BEND;
+    let square = 1. - 2. * bend_y;
+    let t = ((bend_y * bend_y + square * down).max(0.).sqrt() - bend_y) / square;
+    2. * bend_x * t * (1. - t) + t * t
+}
+
+/// The shadow of a tail beside the bubble's side at `side`, which goes on
+/// where the bubble's own shadow ends. Blurring is a sum: two boxes that
+/// meet have together the shadow of the one shape they make. So the tail is a
+/// few boxes with the bubble's blur, and the two shadows become one, with no
+/// edge where they meet. They are painted after the bubble, so they are kept
+/// off it.
+fn tail_shadow(
+    side: Pixels,
+    bottom: Pixels,
+    size: TailSize,
+    right: bool,
+    shade: BubbleShadow,
+    window: &mut Window,
+) {
+    // The bubble's shadow ends on the outer edge of its last device pixel.
+    let scale = window.scale_factor();
+    let device = |value: f32| px(value / scale);
+    let side_on = f32::from(side) * scale;
+    let side = device(if right {
+        (side_on - 0.01).ceil()
+    } else {
+        (side_on + 0.01).floor()
+    });
+    let soft = shadow(shade);
+    let spread = px(shade.size * 2.);
+    let out = px(size.width) + spread;
+    let span = |from: Pixels, to: Pixels, top: Pixels, end: Pixels| {
+        Bounds::from_corners(point(from.min(to), top), point(from.max(to), end))
+    };
+    let outward = |by: Pixels| if right { side + by } else { side - by };
+    let height = px(size.height);
+    // Beside the bubble, and under it.
+    let around = [
+        span(
+            side,
+            outward(out),
+            bottom - height - spread,
+            bottom + spread,
+        ),
+        span(outward(-spread), side, bottom, bottom + spread),
+    ];
+    let line = |slab: u8| {
+        let up = 1. - f32::from(slab) / f32::from(TAIL_SLABS);
+        window.pixel_snap(bottom - height * up)
+    };
+    let slabs: Vec<Bounds<Pixels>> = (0..TAIL_SLABS)
+        .map(|slab| {
+            let down = (f32::from(slab) + 0.5) / f32::from(TAIL_SLABS);
+            let reach = window.pixel_snap(px(size.width * tail_reach(down)));
+            span(side, outward(reach), line(slab), line(slab + 1))
+        })
+        .collect();
+    for mask in around {
+        window.with_content_mask(Some(ContentMask::rect(mask)), |window| {
+            for slab in &slabs {
+                window.paint_drop_shadows(*slab, Corners::default(), &soft);
+            }
+        });
+    }
 }
 
 /// A bubble's tail, outside its lower corner on the side it hangs on. It has
@@ -247,21 +324,17 @@ pub(crate) fn tail(
             let bottom = window.pixel_snap(bounds.bottom());
             let top = bottom - height;
             let tip = if right { edge + width } else { edge - width };
-            let shape = |down: Pixels| {
-                let at = |x: f32, y: f32| point(edge + (tip - edge) * x, top + down + height * y);
-                let mut path = PathBuilder::fill();
-                path.move_to(at(0., 0.));
-                path.curve_to(at(1., 1.), at(0.15, 0.75));
-                path.line_to(at(0., 1.));
-                path.close();
-                path.build().ok()
-            };
-            if let Some(shadow) = shadow
-                && let Some(path) = shape(px(shadow.size / 2.))
-            {
-                window.paint_path(path, black().opacity(shadow.strength));
+            let at = |x: f32, y: f32| point(edge + (tip - edge) * x, top + height * y);
+            if let Some(shadow) = shadow {
+                let side = if right { bounds.left() } else { bounds.right() };
+                tail_shadow(side, bottom, size, right, shadow, window);
             }
-            let Some(path) = shape(px(0.)) else {
+            let mut path = PathBuilder::fill();
+            path.move_to(at(0., 0.));
+            path.curve_to(at(1., 1.), at(TAIL_BEND.0, TAIL_BEND.1));
+            path.line_to(at(0., 1.));
+            path.close();
+            let Ok(path) = path.build() else {
                 return;
             };
             let fill: Background = match fill {
@@ -293,7 +366,7 @@ pub(crate) fn tail(
 
 #[cfg(test)]
 mod tests {
-    use super::{OutgoingFill, area_for, slice_of};
+    use super::{OutgoingFill, area_for, slice_of, tail_reach};
     use gpui_kit::{Bounds, WindowId, point, px, size};
     use quill::telegram::envelope::{BackgroundFill, ThemeSettings};
 
@@ -304,6 +377,14 @@ mod tests {
             outgoing_fill: fill,
             outgoing_accent_color: accent,
         }
+    }
+
+    #[test]
+    fn a_tail_reaches_from_the_bubble_to_its_tip() {
+        assert!(tail_reach(0.).abs() < 1e-5);
+        assert!((tail_reach(1.) - 1.).abs() < 1e-5);
+        // A point of the curve: half way along it.
+        assert!((tail_reach(0.625) - 0.325).abs() < 1e-5);
     }
 
     #[test]

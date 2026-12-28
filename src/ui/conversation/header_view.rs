@@ -5,6 +5,7 @@
 
 use super::super::pressable::PressableDiv;
 use super::*;
+use crate::ui::line_room::LineRoom;
 use quill::style::{BarButton, Shown};
 
 /// What the header's identity block shows.
@@ -71,6 +72,7 @@ impl QuillApp {
                     .text_size(px(sizes.name.size))
                     .font_weight(FontWeight(sizes.name.weight))
                     .truncate()
+                    .line_room(sizes.name.size, sizes.line_height)
                     .child(super::super::bidi_line::name_line(title)),
             )
             .children(badges.into_iter().map(|badge| {

@@ -23,6 +23,7 @@ pub(super) fn one_line_preview(text: &str) -> String {
 use super::app::{PaneMode, QuillApp};
 use super::chat_row::{RowTextStyle, text_column};
 use super::pressable::PressableDiv;
+use crate::ui::line_room::LineRoom;
 use crate::ui::status_note::StatusNote;
 use crate::ui::user_error::user_error_for;
 use gpui_kit::component::button::*;
@@ -124,6 +125,7 @@ pub(super) fn search_result_row(
                                 .min_w_0()
                                 .truncate()
                                 .row_text(sizes.name)
+                                .line_room(sizes.name.size, sizes.line)
                                 .child(super::bidi_line::name_line(title)),
                         )
                         .when_some(stamp, |this, stamp| {

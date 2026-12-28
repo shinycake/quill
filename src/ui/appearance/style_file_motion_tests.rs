@@ -502,3 +502,61 @@ fn a_style_names_the_font_and_a_choice_wins(cx: &mut TestAppContext) {
         );
     }
 }
+
+/// Under a tail there is only blur, at the largest shadow and at the least.
+#[gpui_kit::test]
+fn the_shadow_of_a_tail_is_blurred(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-tail-shadow");
+    let file = Named::new("tail-shadow");
+    let (app, mut vcx) = open(cx, 700.);
+    let vcx = &mut vcx;
+    // The paths of the frame, and its shadows that are blurred and not.
+    let painted = |vcx: &mut VisualTestContext| {
+        vcx.update(|window, _| {
+            let scene = window.rendered_scene();
+            let blurred = scene.shadows.iter().filter(|s| s.blur_radius.as_f32() > 0.);
+            let blurred = blurred.count();
+            (scene.paths.len(), blurred, scene.shadows.len() - blurred)
+        })
+    };
+    for base in BASES {
+        let tails = format!("base: {base}; bubble.tail: last_in_run;");
+        file.write(&tails);
+        follow(&app, vcx, &file);
+        rest(vcx);
+        let without = painted(vcx);
+        assert!(without.0 > 0, "there are tails, {base}");
+        file.write(&format!("base: {base}; bubble.shadow: soft;"));
+        follow(&app, vcx, &file);
+        rest(vcx);
+        let bubbles = painted(vcx).1;
+        for (size, strength) in [(1, "0.05"), (6, "0.5")] {
+            file.write(&format!(
+                "{tails} bubble.shadow: soft; bubble.shadow.size: {size};
+                bubble.shadow.strength: {strength};"
+            ));
+            follow(&app, vcx, &file);
+            rest(vcx);
+            let with = painted(vcx);
+            assert_eq!(with.0, without.0, "no other shape than the tails, {base}");
+            assert_eq!(with.2, without.2, "nothing without blur, {base}");
+            assert!(with.1 > bubbles, "the tails have a shadow, {base}");
+        }
+    }
+}
+
+/// The pinned message's line cuts no letter of Open Sans, and the bar is as
+/// high as it was.
+#[gpui_kit::test]
+fn a_compact_pinned_line_has_room_for_open_sans(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-pinned-line");
+    let (app, mut vcx) = open(cx, 700.);
+    let vcx = &mut vcx;
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |prefs| prefs.density = quill::density::Density::Compact);
+    });
+    rest(vcx);
+    let line = vcx.debug_bounds("pinned-preview").expect("the pinned bar");
+    let needs = 14. * (2189. + 600.) / 2048.;
+    assert!(line.size.height >= px(needs), "{line:?}");
+}

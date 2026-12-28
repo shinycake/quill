@@ -12,6 +12,7 @@ use super::chat_row::{chat_avatar, saved_messages_avatar};
 use super::pressable::PressableDiv;
 use super::shell::{DialogKind, QuillShell};
 use crate::ui::chrome::bars::BarLine;
+use crate::ui::line_room::LineRoom;
 use crate::ui::scroll_load::{load_due, loading_row, scrolled_near_end, watch_scroll};
 use crate::ui::status_note::StatusNote;
 use gpui_kit::assets::IconName;
@@ -499,6 +500,7 @@ impl QuillApp {
                                         .min_w_0()
                                         .row_text(sizes.name)
                                         .truncate()
+                                        .line_room(sizes.name.size, sizes.line)
                                         .child(super::bidi_line::name_line(title)),
                                 )
                                 .when(pinned, |this| {

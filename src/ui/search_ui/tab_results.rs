@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::ui::chat_row::RowTextStyle;
+use crate::ui::line_room::LineRoom;
 use crate::ui::scroll_load::scrolled_near_end;
 use crate::ui::status_note::StatusNote;
 use quill::agent::ui_driver::redact;
@@ -252,7 +253,13 @@ impl QuillApp {
             )
             .child(
                 crate::ui::chat_row::text_column(&sizes)
-                    .child(div().truncate().row_text(sizes.name).child(label))
+                    .child(
+                        div()
+                            .truncate()
+                            .row_text(sizes.name)
+                            .line_room(sizes.name.size, sizes.line)
+                            .child(label),
+                    )
                     .child(
                         div()
                             .row_text(sizes.preview)

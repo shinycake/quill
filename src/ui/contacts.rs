@@ -9,6 +9,7 @@ use super::shell::{DialogKind, QuillShell};
 use super::*;
 use crate::ui::chat_list_state::SidebarTab;
 use crate::ui::dialogs::AddContactStage;
+use crate::ui::line_room::LineRoom;
 use crate::ui::status_note::StatusNote;
 use crate::ui::user_error::user_error_for;
 use gpui_kit::component::button::*;
@@ -441,6 +442,7 @@ impl QuillApp {
                                 div()
                                     .row_text(sizes.name)
                                     .truncate()
+                                    .line_room(sizes.name.size, sizes.line)
                                     .child(super::bidi_line::name_line(name)),
                             ),
                             line(

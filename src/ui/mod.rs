@@ -506,6 +506,7 @@ mod kit_submenu_aim_tests;
 mod language_demo;
 mod language_state;
 mod language_ui;
+mod line_room;
 mod link_info_boxes;
 mod live_location_tick;
 mod location_picker;

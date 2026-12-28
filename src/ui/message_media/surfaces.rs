@@ -48,6 +48,25 @@ pub(super) fn round_inline_surface(inline: crate::ui::inline_video::InlineFrame)
         .into_any_element()
 }
 
+/// A clip as the animation layer draws it, from its current frame.
+struct ClipTile<F> {
+    live: crate::ui::inline_video::LiveSource,
+    visual: std::rc::Rc<F>,
+}
+
+impl<F: Fn(crate::ui::inline_video::InlineFrame) -> AnyElement> crate::ui::anim_layer::TileContent
+    for ClipTile<F>
+{
+    fn build(&self, _: bool) -> Option<AnyElement> {
+        self.live.frame().map(|frame| (self.visual)(frame))
+    }
+
+    fn covers(&self) -> bool {
+        let frame = self.live.frame();
+        frame.is_some_and(|frame| frame.player.current_picture().is_some())
+    }
+}
+
 /// An autoplaying clip's tile, `visual` of its frame, over `still` (the
 /// thumbnail, shown until the player has its first picture). When the
 /// clip is layered (`InlineFrame::live`), the conversation's animation
@@ -63,14 +82,8 @@ pub(super) fn live_tile(
     let tile = match inline.live.clone() {
         Some(live) => {
             let visual = std::rc::Rc::new(visual);
-            let rebuild = visual.clone();
-            let clip = live.clone();
-            crate::ui::anim_layer::tile(visual(inline), 0, move || live.frame().map(|f| rebuild(f)))
-                .covers_when(move || {
-                    clip.frame()
-                        .is_some_and(|frame| frame.player.current_picture().is_some())
-                })
-                .into_any_element()
+            let child = visual(inline);
+            crate::ui::anim_layer::tile_of(child, 0, ClipTile { live, visual }).into_any_element()
         }
         None => visual(inline),
     };

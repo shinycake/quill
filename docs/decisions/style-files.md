@@ -503,8 +503,9 @@ of a chat keeps the wave after the click that opens it.
 then drawn as in the built-in styles, so a press always shows.
 
 **The shadow of a bubble** lies below it and not around it: a line that reaches `size` down.
-It is drawn outside the bubble's box, so nothing is measured differently. The tail has its own.
-High contrast has none.
+It is drawn outside the bubble's box, so nothing is measured differently. A tail goes on with
+it: blurring is a sum, so a few boxes in the tail's shape, with the same blur, and the bubble's
+own shadow make one shadow with no edge between them. High contrast has none.
 
 **Openings are the ones Quill had**: Classic's rise, Floating's growing out of the corner,
 and none. A glass menu does not grow, since its lens would not scale; it rises instead, as
@@ -533,6 +534,10 @@ own line in the font list. If Open Sans is installed, that one is used.
 **Its letters** are Latin, Greek, Cyrillic and Hebrew. Arabic and the Asian scripts come from
 the system's fonts, chosen by the text system as for any font, and are measured as they are
 drawn.
+
+**Room for its letters.** Open Sans asks for 1.36 of the text's size and a Compact line has as
+little as 1.14. A line that is cut to its box therefore gets a taller box, which takes the same
+room back from around it (`src/ui/line_room.rs`): the letters are whole and nothing moves.
 
 **Which font counts:** the person's, then the style's, then the system's. A name that is not
 there is skipped, and one from a style leaves a note.

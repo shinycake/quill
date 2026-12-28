@@ -10,6 +10,7 @@ use super::folder_tabs::{
 };
 use super::folder_tabs_drag::folder_tab_drag;
 use super::pressable::PressableDiv;
+use crate::ui::line_room::LineRoom;
 use gpui_kit::base::Tab as BaseTab;
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
@@ -113,6 +114,7 @@ pub(super) fn folder_rail_item(
                     .font_weight(FontWeight(sizes.text.weight))
                     .text_center()
                     .line_clamp(2)
+                    .line_room(sizes.text.size, Some(sizes.line()))
                     .text_ellipsis()
                     .text_color(match active && tile {
                         // The accent on its own tint is too faint for text.

@@ -8,6 +8,7 @@
 use super::*;
 use crate::ui::chat_list_keys::ListRow;
 use crate::ui::chat_row::{RowTextStyle, row_body, row_lines};
+use crate::ui::line_room::LineRoom;
 use crate::ui::pressable::PressableDiv;
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
@@ -436,6 +437,7 @@ impl QuillApp {
                                         .row_text(sizes.name)
                                         .min_w_0()
                                         .truncate()
+                                        .line_room(sizes.name.size, sizes.line)
                                         .child(summary.name.clone()),
                                 )
                                 .when_some(
