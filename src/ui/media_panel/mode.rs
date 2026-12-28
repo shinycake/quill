@@ -12,6 +12,18 @@ use super::selector_drag::SelectorPlace;
 use super::status::StatusTarget;
 use super::*;
 
+/// The message the panel is choosing a reaction for (Telegram Desktop's
+/// expanded reaction selector), and where its menu was.
+#[derive(Clone, Copy, PartialEq)]
+pub(in crate::ui) struct ReactionTarget {
+    pub chat_id: ChatId,
+    pub message_id: MessageId,
+    pub position: Point<Pixels>,
+    /// The box chosen clear of the message as the panel opened; `None`
+    /// when where the message is was not known, and it opens at `position`.
+    pub fitted: Option<Bounds<Pixels>>,
+}
+
 /// The panel's mode; see the module docs.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub(in crate::ui) enum PanelMode {
@@ -76,17 +88,24 @@ impl MediaPanel {
         }
     }
 
+    /// The height the panel was lowered to, to clear its message.
+    pub(super) fn fitted_height(&self) -> Option<Pixels> {
+        self.reaction()?.fitted.map(|fitted| fitted.size.height)
+    }
+
+    /// Where the selector for a message stands: dragged to, or fitted beside
+    /// the message.
+    pub(in crate::ui) fn selector_stands_at(&self) -> Option<Point<Pixels>> {
+        let fitted = || Some(self.reaction()?.fitted?.origin);
+        self.selector_place().at().or_else(fitted)
+    }
+
     /// Where the reaction selector stands.
     pub(super) fn selector_place(&self) -> SelectorPlace {
         match self.panel_mode {
             PanelMode::Reaction(_, place) => place,
             _ => SelectorPlace::Usual,
         }
-    }
-
-    /// Where the reaction selector was dragged to, if it was.
-    pub(in crate::ui) fn selector_dragged_to(&self) -> Option<Point<Pixels>> {
-        self.selector_place().at()
     }
 
     /// The open panel picks a reaction, for a message or as the quick one.

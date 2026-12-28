@@ -199,6 +199,7 @@ fn a_closed_reaction_selector_forgets_the_options_it_kept(cx: &mut TestAppContex
                 chat_id: OTHER,
                 message_id,
                 position: point(px(100.), px(100.)),
+                fitted: None,
             },
             Default::default(),
         ));

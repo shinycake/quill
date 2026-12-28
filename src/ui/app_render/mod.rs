@@ -607,7 +607,7 @@ impl Render for QuillApp {
                     let panel = self.media_panel(cx);
                     let panel = self.movable_selector(panel, cx);
                     let panel = self.selector_panel(panel);
-                    let at = self.pickers.media_panel.selector_dragged_to();
+                    let at = self.pickers.media_panel.selector_stands_at();
                     this.child(
                         DismissLayer::menu(
                             "reaction-selector-layer",

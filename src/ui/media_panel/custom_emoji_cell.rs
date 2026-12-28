@@ -635,7 +635,11 @@ impl QuillApp {
             .occlude()
             .a11y_tag(quill::agent::ui_driver::redact::REGION_CHAT)
             .w(px(self.media_panel_width()))
-            .h(px(PANEL_HEIGHT))
+            .h(self
+                .pickers
+                .media_panel
+                .fitted_height()
+                .unwrap_or(px(PANEL_HEIGHT)))
             .flex()
             .flex_col()
             .map(|this| crate::ui::chrome::dropdown::corners(this, &metrics))

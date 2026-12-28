@@ -10,6 +10,7 @@
 #[path = "list_wheel_tests.rs"]
 mod list_wheel_tests;
 mod selector_drag;
+mod selector_fit;
 
 use super::app::QuillApp;
 use crate::ui::recording_leave::MoveTo;
@@ -116,15 +117,6 @@ pub(super) struct PanelKey {
     unicode_only: bool,
     /// The cells in a row of emoji, which the panel's width decides.
     emoji_cells: usize,
-}
-
-/// The message the panel is choosing a reaction for (Telegram Desktop's
-/// expanded reaction selector), and where its menu was.
-#[derive(Clone, Copy, PartialEq)]
-pub(super) struct ReactionTarget {
-    pub chat_id: ChatId,
-    pub message_id: MessageId,
-    pub position: Point<Pixels>,
 }
 
 pub(super) struct MediaPanel {
@@ -982,6 +974,7 @@ mod mode;
 mod react;
 pub(in crate::ui) use mode::PanelMode;
 use mode::PanelUse;
+pub(in crate::ui) use mode::ReactionTarget;
 mod reaction_packs_demo;
 mod reaction_rows;
 mod reveal;
