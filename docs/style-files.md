@@ -588,6 +588,9 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `reply.corner` | A number, 0 to 24, or auto or round | 6 | 6 | Corners of a reply's strip; auto is the theme's, round makes its ends half circles. |
 | `reply.padding` | One number for every side or four (top right bottom left), each 0 to 24 | 4 8 4 10 | 4 8 4 10 | From the edge of a reply's strip to its text; the line at its left counts. |
 | `reply.text.size` | A number, 10 to 18 | 14 | 14 | Size of the name and the text in a reply's strip. |
+| `bubble.shadow` | One of: none, soft | none | none | Under a message bubble: nothing, or a soft line below it. High contrast has none. |
+| `bubble.shadow.size` | A number, 1 to 6 | 2 | 2 | How far that line reaches below the bubble. |
+| `bubble.shadow.strength` | A factor, 0.05 to 0.5 | 0.2 | 0.2 | How dark it is: 0.05 can hardly be seen, 0.5 is strong. |
 | `menu.corner` | A number, 0 to 24, or auto or round | auto | 16 | Corners of the menus of messages, chats and links; auto is the theme's, round is the largest corner a file can write. |
 | `menu.side_padding` | A number, 0 to 16 | 4 | 4 | Space left and right of a menu's rows; at 0 they run from edge to edge. |
 | `menu.vertical_padding` | A number, 0 to 24 | 4 | 4 | Space above the first and below the last row of a menu. |
@@ -597,7 +600,11 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `menu.row.icon.left` | A number, 4 to 40 | 16 | 16 | From the menu's edge to a row's icon. |
 | `menu.row.text.left` | A number, 24 to 90 | 44 | 44 | From the menu's edge to a row's text. |
 | `menu.divider.gap` | A number, 0 to 16 | 4 | 4 | Space above and below a dividing line. |
+| `menu.opening` | One of: rise, pop, at_once | rise | pop | How the menus of messages, chats and links open, and the lists of choices: rising a little, growing out of their corner, or at once. |
 | `menu.new_window.line` | One of: shown, hidden | hidden | hidden | A line under Open in new window in a chat's menu. |
+| `font.family` | The name of an installed font in quotes | "" | "" | The font of the whole interface, by its name in quotes: one that is installed, or "Open Sans", which Quill brings along. "" is Quill's usual one. A font chosen in Settings wins. |
+| `press.effect` | One of: fill, ripple | fill | fill | What a press on a button, a chat or a row of a menu shows: a fill, or a wave that starts at the pointer. |
+| `motion.length` | A factor, 0.5 to 2 | 1 | 1 | How long short movements take, against the usual: 0.5 is half as long, 2 twice. Menus, bars, buttons that come and go, new messages. |
 | `button.corner` | A number, 0 to 24, or auto or round | auto | auto | Corners of buttons; auto is the theme's, round is half the height. Buttons in the bars around a chat have their own. |
 | `button.height` | A number, 24 to 48 | 32 | 32 | Height of a button with a text, in dialogs and Settings. Small ones keep theirs. |
 | `button.side_padding` | A number, 4 to 20 | 10 | 10 | Space left and right of that text. At the foot of a narrow dialog it is less. |
