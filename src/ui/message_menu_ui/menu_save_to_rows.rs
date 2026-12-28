@@ -270,7 +270,7 @@ impl QuillApp {
                         .menu_key_target(row_key(audience_order), &self.frame.menu.items, cx)
                         .role(gpui_kit::Role::MenuItem)
                         .aria_label(label.clone())
-                        .child(Icon::new(IconName::Eye).size(px(16.)))
+                        .child(self.menu_look().icon(IconName::Eye))
                         .child(label)
                         .child(div().flex().items_center().ml_auto().children(
                             avatars.into_iter().enumerate().map(|(ix, (name, photo))| {

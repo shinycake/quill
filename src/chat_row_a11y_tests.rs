@@ -61,10 +61,12 @@ fn last_msg(
         style: ChatPreviewStyle {
             service: false,
             icon,
+            sticker_emoji: false,
             entities: Vec::new(),
         },
         sender: String::new(),
         thumb: None,
+        forwarded: false,
         message: ChatLastMessage {
             id: MessageId(100),
             date: 1_790_631_720,
@@ -87,6 +89,8 @@ fn input_for<'a>(chat: &'a ChatSummary) -> ChatRowA11yInput<'a> {
         muted: false,
         preview_sender: None,
         caption: None,
+        label: None,
+        forwarded: false,
         forum: None,
         promotion: None,
         date_audio: Some("today at 14:30"),

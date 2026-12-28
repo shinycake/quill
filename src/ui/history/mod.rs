@@ -26,6 +26,7 @@ use super::message_text::{
     message_text_block, rich_text_reserving,
 };
 use super::pressable::PressableDiv;
+use super::style_look::{self, PillKind};
 use super::synthetic::{BubbleLook, session_bubble_quoted, session_bubble_rich};
 use super::*;
 use gpui_kit::component::button::*;
@@ -647,14 +648,9 @@ pub(super) fn service_pill(
     cx: &App,
 ) -> Stateful<Div> {
     div().id(id).flex().justify_center().py_1().child(
-        div()
+        style_look::service_pill(div(), PillKind::Notice)
             .max_w_full()
-            .px_3()
-            .py_0p5()
-            .rounded_xl()
-            .bg(cx.theme().secondary.opacity(0.85))
-            .text_xs()
-            .font_medium()
+            .bg(style_look::service_fill(cx.theme().secondary.opacity(0.85)))
             .text_center()
             .text_color(cx.theme().secondary_foreground)
             .child(text.into()),

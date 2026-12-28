@@ -195,7 +195,7 @@ impl QuillApp {
                 .menu_key_target(submenu_key(MUTE_ROW_ORDER, index), items, cx)
                 .role(Role::MenuItem)
                 .aria_label(label.clone())
-                .child(Icon::new(icon).size(px(16.)))
+                .child(items.icon(icon, false))
                 .child(label)
         };
         let mut rows: Vec<AnyElement> = vec![

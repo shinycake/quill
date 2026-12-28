@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::ui::status_emoji::{StatusGlyph, status_element};
+use crate::ui::style_look::row_icon;
 use quill::lang::{keys, tr};
 use quill::style::{RowText, Shape};
 
@@ -45,7 +46,7 @@ pub(in crate::ui) fn with_call_badge(
                         .rounded_full()
                         .bg(cx.theme().success)
                         .child(
-                            Icon::new(IconName::Mic)
+                            row_icon(IconName::Mic)
                                 .size(px(inner - 3.))
                                 .text_color(gpui_kit::white()),
                         ),
@@ -56,7 +57,7 @@ pub(in crate::ui) fn with_call_badge(
 
 /// Small inline icon in a chat row (lock, muted bell, pin, receipts).
 pub(in crate::ui) fn row_glyph(name: IconName, color: Hsla) -> impl IntoElement {
-    Icon::new(name).size(px(14.)).flex_none().text_color(color)
+    row_icon(name).size(px(14.)).flex_none().text_color(color)
 }
 
 /// Trailing title-line stamp: `(status mark for an outgoing last
@@ -120,7 +121,7 @@ pub(in crate::ui) fn draft_prefix(
         .text_color(tone)
         .when(reply, |this| {
             this.child(
-                Icon::new(IconName::Reply)
+                row_icon(IconName::Reply)
                     .size(px(12.))
                     .flex_none()
                     .text_color(tone),
@@ -288,7 +289,7 @@ pub(in crate::ui) fn unread_badge(anchor: AnyElement, count: i32, dot: bool) -> 
 pub(super) fn mention_badge(ink: BadgeInk, size: f32) -> impl IntoElement {
     // Telegram Desktop: a bare "@" in the accent color, no badge.
     div().id("row-mention").test_support().flex_none().child(
-        Icon::new(IconName::AtSign)
+        row_icon(IconName::AtSign)
             .size(px(size))
             .text_color(ink.on_fill().unwrap_or(accent_strong().into())),
     )

@@ -71,6 +71,7 @@ impl QuillApp {
         let shape = self.style().at_full_width(self.appearance.density);
         let high_contrast = self.appearance.theme == ThemeChoice::HighContrast;
         super::part_shape::apply(&shape.control_sizes(), high_contrast, cx);
+        crate::ui::style_look::apply(shape);
         let height = px(shape.title_bar_height);
         if cx
             .try_global::<Theme>()

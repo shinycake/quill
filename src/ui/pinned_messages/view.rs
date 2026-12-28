@@ -221,6 +221,7 @@ impl QuillApp {
                     sender_name: &sender_name,
                     media_roots: &media_roots,
                     wide,
+                    posts: self.shape().post_look(),
                     thread: None,
                 };
                 let row_build = RowBuild {

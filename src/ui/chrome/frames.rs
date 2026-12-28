@@ -415,7 +415,25 @@ impl StripActions {
     /// The size of the strip's buttons for the density's `control` size
     /// ([`strip_action_fit`]).
     pub(in crate::ui) fn button_size(&self, control: Size) -> Size {
-        strip_action_fit(self.chrome.shape.at.look, control).button
+        strip_action_fit(self.chrome.shape.at.look, self.control(control)).button
+    }
+
+    /// The side of such a button on Classic's strip where the bar is lower than
+    /// its size (`title_bar.buttons`); a pill has its own small ones.
+    pub(in crate::ui) fn low_side(&self) -> Option<Pixels> {
+        match self.chrome.shape.at.look {
+            Look::Lines => self.chrome.shape.low_title_button().map(px),
+            Look::Cards => None,
+        }
+    }
+
+    /// `control`, or all of a bar that is lower where the style's buttons go
+    /// down with it (`title_bar.buttons`).
+    fn control(&self, control: Size) -> Size {
+        match self.chrome.shape.low_title_button() {
+            Some(side) => Size::Size(px(side)),
+            None => control,
+        }
     }
 
     pub(in crate::ui) fn frame<E: Styled + FluentBuilder>(
@@ -427,7 +445,7 @@ impl StripActions {
         match self.chrome.shape.at.look {
             Look::Lines => this,
             Look::Cards => {
-                let fit = strip_action_fit(Look::Cards, control);
+                let fit = strip_action_fit(Look::Cards, self.control(control));
                 pill(this, &self.chrome, theme, self.glass.as_ref())
                     .rounded_full()
                     .px(fit.inset_x)
@@ -447,6 +465,9 @@ pub(in crate::ui) struct StripActionFit {
     pub(in crate::ui) inset_y: Pixels,
 }
 
+/// What Floating's pill takes with its inset and the buttons of the usual size.
+const PILL_ROOM: Pixels = px(30.);
+
 /// The strip's buttons at the density's `control` size, which is as tall
 /// as the strip less its line (32 px in a 34 px strip, 24 in 26). Classic
 /// draws them bare at that size. Floating's pill adds a 1 px edge, so at
@@ -456,9 +477,20 @@ pub(in crate::ui) struct StripActionFit {
 /// sides have room for an inset).
 pub(in crate::ui) fn strip_action_fit(look: Look, control: Size) -> StripActionFit {
     match (look, control) {
+        // As high as the strip (`StripActions::low_side`), with a small picture.
+        (Look::Lines, Size::Size(_)) => StripActionFit {
+            button: Size::Small,
+            inset_x: px(0.),
+            inset_y: px(0.),
+        },
         (Look::Lines, control) => StripActionFit {
             button: control,
             inset_x: px(0.),
+            inset_y: px(0.),
+        },
+        (Look::Cards, Size::Size(side)) if side < PILL_ROOM => StripActionFit {
+            button: Size::XSmall,
+            inset_x: px(2.),
             inset_y: px(0.),
         },
         (Look::Cards, Size::Large | Size::Medium | Size::Size(_)) => StripActionFit {

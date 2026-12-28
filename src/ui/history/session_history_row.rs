@@ -157,6 +157,11 @@ pub(in crate::ui) fn session_history_row(
             })
     });
     let keyboard = inline_keyboard(message, fast_buttons, session, cx);
+    // In the bubble, or below it (`message.buttons.place`).
+    let (keyboard, mut buttons_below) = match crate::ui::style_look::buttons_in_bubble() {
+        true => (keyboard, None),
+        false => (None, keyboard),
+    };
     let has_caption = picture_row::has_caption(message);
     let now_ms = unix_ms_now();
     let parts = picture_row::RowParts {
@@ -451,7 +456,12 @@ pub(in crate::ui) fn session_history_row(
             location
                 .live
                 .is_some_and(|live| {
-                    live.can_stop_at(message.is_outgoing, quill::local_time::now_unix())
+                    // Yours also where the row looks like a received one.
+                    let mine = message.is_outgoing
+                        || session
+                            .and_then(|s| s.loaded_message(message.chat_id, message.id))
+                            .is_some_and(|message| message.is_outgoing);
+                    live.can_stop_at(mine, quill::local_time::now_unix())
                 })
                 .then_some((message.chat_id, message.id)),
             map_tile_path(session, &location.location, files, media_roots),
@@ -859,6 +869,7 @@ pub(in crate::ui) fn session_history_row(
         chrome.actions = more_btn.take();
         chrome.actions_span = actions_span;
         chrome.bottom_bar = reply_bar_el.take();
+        chrome.below = buttons_below.take();
         chrome
     };
     // M2: `messageRichMessage` (schema 1.8.67, line 5143) renders its

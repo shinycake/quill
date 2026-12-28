@@ -24,7 +24,7 @@ use quill::clock::Instant;
 use quill::ids::{ChatId, FileId};
 use quill::power_saving;
 use quill::state::HistoryMessage;
-use quill::telegram::envelope::StickerContent;
+use quill::telegram::envelope::{MessageSender, StickerContent};
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::time::Duration;
@@ -189,13 +189,19 @@ pub(super) fn is_sent_sticker(
 }
 
 fn matches_fly(fly: &Fly, message: &HistoryMessage, sticker: &StickerContent) -> bool {
+    // Your post in a channel may be drawn as a received one
+    // (`RowChrome::drawn`); it has the channel for its sender.
+    let channel_post = message.sender
+        == Some(MessageSender::Chat {
+            chat_id: message.chat_id.0,
+        });
     is_sent_sticker(
         (fly.chat_id, fly.file),
         fly.since,
         (
             message.chat_id.0,
             sticker.file_id.0,
-            message.is_outgoing,
+            message.is_outgoing || channel_post,
             message.pending(),
             i64::from(message.date),
         ),

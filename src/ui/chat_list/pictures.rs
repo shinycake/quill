@@ -14,6 +14,7 @@ use crate::ui::app::{PaneMode, QuillApp};
 use crate::ui::chat_list_state::SidebarTab;
 use crate::ui::motion::{MotionCurve, REVEAL_DURATION, ScalarMotion};
 use crate::ui::shell_layout::{ListDock, ListStrip};
+use crate::ui::style_look::row_icon;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::tooltip::Tooltip;
 use quill::settings::{MIN_SIDEBAR_WIDTH, WindowState};
@@ -267,7 +268,7 @@ pub(in crate::ui) fn picture_cell(
                         .top(px(-3. * k))
                         .left(px(-4. * k))
                         .debug_selector(|| "row-pin-mark".into())
-                        .child(Icon::new(IconName::Pin).size(px(14. * k)).text_color(color)),
+                        .child(row_icon(IconName::Pin).size(px(14. * k)).text_color(color)),
                 )
             }),
     )

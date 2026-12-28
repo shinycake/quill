@@ -113,8 +113,19 @@ const REPLY_PADDING: Paddings = Paddings {
     left: 10.,
 };
 
+/// The paddings of the pills between messages.
+const SERVICE_PADDING: Paddings = Paddings {
+    top: 2.,
+    right: 12.,
+    bottom: 2.,
+    left: 12.,
+};
+
 /// The Quill version style files came with.
 const FIRST: &str = "2026.1227";
+/// Bots, channels, the chat list's own icons and words, the pills between
+/// messages and a low title bar.
+pub(super) const REST: &str = "later than 2026.1228.7576";
 /// The controls, dialogs and what came with them.
 pub(super) const CONTROLS: &str = "2026.1228.7571";
 /// The press, the shade of a bubble, the movements, the font and the icons. A
@@ -137,6 +148,9 @@ tokens! {
     /// Height of every window's title bar.
     title_bar_height: f32 = "title_bar.height", length(24., 48.), since FIRST,
         classic 34., 26.; floating 34., 26.;
+    /// The buttons in that bar: as large as `controls.size` has them, which the bar grows to hold, or as high as the bar where it is lower.
+    title_bar_buttons: TitleButtons = "title_bar.buttons", Kind::Choice(TitleButtons::NAMES), since REST,
+        classic TitleButtons::Own, TitleButtons::Own; floating TitleButtons::Own, TitleButtons::Own;
 
     /// Space left and right of everything in the side bar but the chats.
     sidebar_side_padding: f32 = "sidebar.side_padding", length(4., 20.), since FIRST,
@@ -169,6 +183,9 @@ tokens! {
     /// The thin line around profile pictures, here and everywhere.
     avatar_line: Shown = "avatar.line", Kind::Choice(Shown::NAMES), since CONTROLS,
         classic Shown::Shown, Shown::Shown; floating Shown::Shown, Shown::Shown;
+    /// The circle with letters in place of a missing picture, here and everywhere: a soft tint, or a strong color with white letters.
+    avatar_fill: AvatarFill = "avatar.fill", Kind::Choice(AvatarFill::NAMES), since REST,
+        classic AvatarFill::Soft, AvatarFill::Soft; floating AvatarFill::Soft, AvatarFill::Soft;
     /// Space left and right inside a row.
     chat_row_side_padding: f32 = "chat_row.side_padding", length(0., 20.), since FIRST,
         classic 8., 4.; floating 8., 4.;
@@ -220,6 +237,18 @@ tokens! {
     /// An album under the name: the picture of its last message, or up to three pictures and its caption. Quill shows those that came while it was running or are in a chat you opened.
     chat_row_album: AlbumLine = "chat_row.album", Kind::Choice(AlbumLine::NAMES), since CONTROLS,
         classic AlbumLine::One, AlbumLine::One; floating AlbumLine::One, AlbumLine::One;
+    /// What stands for an album without a caption: the word for its last picture, or how many it has, such as 2 photos. Quill counts those that came while it was running or are in a chat you opened.
+    chat_row_album_label: AlbumLabel = "chat_row.album.label", Kind::Choice(AlbumLabel::NAMES), since REST,
+        classic AlbumLabel::One, AlbumLabel::One; floating AlbumLabel::One, AlbumLabel::One;
+    /// What stands for a sticker: its emoji, or the emoji and the word Sticker.
+    chat_row_sticker_label: StickerLabel = "chat_row.sticker.label", Kind::Choice(StickerLabel::NAMES), since REST,
+        classic StickerLabel::Emoji, StickerLabel::Emoji; floating StickerLabel::Emoji, StickerLabel::Emoji;
+    /// An arrow before a last message that was forwarded.
+    chat_row_forward_arrow: Shown = "chat_row.forward.arrow", Kind::Choice(Shown::NAMES), since REST,
+        classic Shown::Hidden, Shown::Hidden; floating Shown::Hidden, Shown::Hidden;
+    /// The icons in the chat list's rows, such as those of groups, channels and bots; as `icon.set` unless the file sets it.
+    chat_list_icon_set: IconSet = "chat_list.icon.set", Kind::Choice(IconSet::NAMES), since REST,
+        classic IconSet::Outlined, IconSet::Outlined; floating IconSet::Outlined, IconSet::Outlined;
     /// Size of the time.
     chat_row_time_size: f32 = "chat_row.time.text.size", length(10., 16.), since FIRST,
         classic 12., 12.; floating 12., 12.;
@@ -418,6 +447,15 @@ tokens! {
     /// Height of a channel's bar with Mute in place of the message field, with the line above it. The bar with Join has the same height.
     channel_bar_height: f32 = "channel_bar.height", length(32., 80.), since FIRST,
         classic 52., 36.; floating 52., 36.;
+    /// The bar under the message field of your own channel that says who you post as. Without it the picture beside the field still chooses that where there is a choice, and Leave Channel is in the channel's menu.
+    channel_bar_posting_as: Shown = "channel_bar.posting_as", Kind::Choice(Shown::NAMES), since REST,
+        classic Shown::Shown, Shown::Shown; floating Shown::Shown, Shown::Shown;
+    /// A bot's keyboard: over the message field, or below it.
+    bot_keyboard_place: KeyboardPlace = "bot_keyboard.place", Kind::Choice(KeyboardPlace::NAMES), since REST,
+        classic KeyboardPlace::AboveField, KeyboardPlace::AboveField; floating KeyboardPlace::AboveField, KeyboardPlace::AboveField;
+    /// Its buttons: as Quill's other buttons, or filled without a line around them.
+    bot_keyboard_fill: ButtonsFill = "bot_keyboard.fill", Kind::Choice(ButtonsFill::NAMES), since REST,
+        classic ButtonsFill::Own, ButtonsFill::Own; floating ButtonsFill::Own, ButtonsFill::Own;
 
     /// Height of the bar with Start, Join, Unblock or Restart in place of the message field, with the line above it; auto is the button with 12 around it. In Compact it is auto unless the file has a value for Compact.
     bottom_bar_height: Option<f32> = "bottom_bar.height", line_height(36., 80.), since FIRST,
@@ -514,6 +552,41 @@ tokens! {
     reply_text_size: f32 = "reply.text.size", length(10., 18.), since FIRST,
         classic 14., 14.; floating 14., 14.;
 
+    /// The buttons under a bot's message: in its bubble, or below it, where the time stays in the bubble.
+    message_buttons_place: ButtonsPlace = "message.buttons.place", Kind::Choice(ButtonsPlace::NAMES), since REST,
+        classic ButtonsPlace::InBubble, ButtonsPlace::InBubble; floating ButtonsPlace::InBubble, ButtonsPlace::InBubble;
+    /// The buttons of one row: each as wide as its text needs, or all the same.
+    message_buttons_width: ButtonsWidth = "message.buttons.width", Kind::Choice(ButtonsWidth::NAMES), since REST,
+        classic ButtonsWidth::ByText, ButtonsWidth::ByText; floating ButtonsWidth::ByText, ButtonsWidth::ByText;
+    /// These buttons: as Quill's other buttons, or filled without a line around them. A color a bot gives a button stays.
+    message_buttons_fill: ButtonsFill = "message.buttons.fill", Kind::Choice(ButtonsFill::NAMES), since REST,
+        classic ButtonsFill::Own, ButtonsFill::Own; floating ButtonsFill::Own, ButtonsFill::Own;
+    /// Your own posts in a channel: as your messages elsewhere, or at the left like the posts of others.
+    channel_post_own: OwnPost = "channel_post.own", Kind::Choice(OwnPost::NAMES), since REST,
+        classic OwnPost::Outgoing, OwnPost::Outgoing; floating OwnPost::Outgoing, OwnPost::Outgoing;
+    /// The channel's name in the first of its posts that follow each other. Your own have it where they look like the others.
+    channel_post_name: Shown = "channel_post.name", Kind::Choice(Shown::NAMES), since REST,
+        classic Shown::Hidden, Shown::Hidden; floating Shown::Hidden, Shown::Hidden;
+    /// The 0 beside the star under a post nobody gave stars yet.
+    reaction_star_zero: Shown = "reaction.star.zero", Kind::Choice(Shown::NAMES), since REST,
+        classic Shown::Shown, Shown::Shown; floating Shown::Shown, Shown::Shown;
+
+    /// Size of the text in the pills between messages: dates and notices such as who joined.
+    service_text_size: f32 = "service.text.size", length(10., 16.), since REST,
+        classic 12., 12.; floating 12., 12.;
+    /// Weight of that text; 400 is regular, 500 medium, 600 semibold.
+    service_text_weight: f32 = "service.text.weight", Kind::Weight, since REST,
+        classic 500., 500.; floating 500., 500.;
+    /// From the edge of such a pill to its text.
+    service_padding: Paddings = "service.padding", Kind::Paddings(limits(0., 24.)), since REST,
+        classic SERVICE_PADDING, SERVICE_PADDING; floating SERVICE_PADDING, SERVICE_PADDING;
+    /// Corners of these pills; auto is round for dates and 12 for notices, round makes the ends of a pill with one line half circles.
+    service_corner: Corner = "service.corner", corner(0., 24.), since REST,
+        classic Corner::Auto, Corner::Auto; floating Corner::Auto, Corner::Auto;
+    /// What is behind that text: the theme's fill in the tone of the wallpaper, or a grey without it.
+    service_fill: ServiceFill = "service.fill", Kind::Choice(ServiceFill::NAMES), since REST,
+        classic ServiceFill::Own, ServiceFill::Own; floating ServiceFill::Own, ServiceFill::Own;
+
     /// Under a message bubble: nothing, or a soft line below it. High contrast has none.
     bubble_shadow: BubbleShade = "bubble.shadow", Kind::Choice(BubbleShade::NAMES), since MOTION,
         classic BubbleShade::None, BubbleShade::None; floating BubbleShade::None, BubbleShade::None;
@@ -551,6 +624,15 @@ tokens! {
     /// Space above and below a dividing line.
     menu_divider_gap: f32 = "menu.divider.gap", length(0., 16.), since FIRST,
         classic 4., 4.; floating 4., 4.;
+    /// Color of the icons in these menus: the text's, or a muted one.
+    menu_icon_color: MenuIcons = "menu.icon.color", Kind::Choice(MenuIcons::NAMES), since REST,
+        classic MenuIcons::Text, MenuIcons::Text; floating MenuIcons::Text, MenuIcons::Text;
+    /// Color of Delete in a message's menu: red, or as the other rows.
+    menu_delete_color: MenuDelete = "menu.delete.color", Kind::Choice(MenuDelete::NAMES), since REST,
+        classic MenuDelete::Danger, MenuDelete::Danger; floating MenuDelete::Danger, MenuDelete::Danger;
+    /// What stands over the date in a message's menu: a thin line, or a wide band from edge to edge.
+    menu_date_divider: MenuBand = "menu.date.divider", Kind::Choice(MenuBand::NAMES), since REST,
+        classic MenuBand::Line, MenuBand::Line; floating MenuBand::Line, MenuBand::Line;
     /// How the menus of messages, chats and links open, and the lists of choices: rising a little, growing out of their corner, or at once.
     menu_opening: MenuOpening = "menu.opening", Kind::Choice(MenuOpening::NAMES), since MOTION,
         classic MenuOpening::Rise, MenuOpening::Rise; floating MenuOpening::Pop, MenuOpening::Pop;

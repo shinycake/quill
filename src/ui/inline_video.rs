@@ -234,8 +234,8 @@ impl QuillApp {
             &self.history.shared.media_roots,
             &look.sizes,
         );
-        let time =
-            super::history::bubble_width::time_width(cx, &meta, message.is_outgoing, &look.sizes);
+        let outgoing = chrome.map_or(message.is_outgoing, |chrome| chrome.outgoing);
+        let time = super::history::bubble_width::time_width(cx, &meta, outgoing, &look.sizes);
         let photo = chrome.is_some_and(|chrome| chrome.sender_avatar.is_some());
         let room = super::history::bubble_width::BubbleRoom::of(&look, photo);
         let now_ms = quill::state::unix_ms_now();

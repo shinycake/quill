@@ -283,9 +283,13 @@ pub(in crate::ui) fn caption_ends_bubble(tail: CaptionTail) -> bool {
     !tail.above_media && !tail.rows_after && !tail.footer_own_line && !tail.ends_rtl && tail.dated
 }
 
-/// Whether the message has an inline keyboard with a button in it.
+/// Whether the message's bubble holds an inline keyboard with a button in it.
+/// One below the bubble (`message.buttons.place`) counts for nothing in it.
 pub(in crate::ui) fn has_inline_keyboard(message: &HistoryMessage) -> bool {
     use quill::telegram::envelope::ReplyMarkup;
+    if !crate::ui::style_look::buttons_in_bubble() {
+        return false;
+    }
     message
         .ephemeral
         .as_ref()

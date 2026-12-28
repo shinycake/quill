@@ -700,6 +700,8 @@ impl Render for AppMenu {
             .child(
                 Button::new("menu")
                     .small()
+                    // QUILL: never higher than a low title bar over its line.
+                    .max_h(crate::ActiveTheme::theme(&**cx).title_bar_height - px(1.))
                     .py_0p5()
                     .compact()
                     .ghost()

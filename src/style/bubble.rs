@@ -8,6 +8,8 @@ use super::{
 };
 use crate::density::Density;
 
+use super::{MenuBand, MenuDelete, MenuIcons};
+
 /// The clear line the kit draws around a bubble's content.
 const BORDER: f32 = 1.;
 /// Between the text and the time that shares its last line.
@@ -351,6 +353,11 @@ pub struct MenuSizes {
     pub divider_gap: f32,
     /// A line under "Open in new window" in a chat's menu.
     pub line_under_new_window: bool,
+    pub icons: MenuIcons,
+    /// The color of Delete in a message's menu.
+    pub delete: MenuDelete,
+    /// What stands over the date in it.
+    pub over_date: MenuBand,
 }
 
 /// The icon of a menu's row.
@@ -373,6 +380,9 @@ impl Shape {
             text_left: self.menu_row_text_left,
             divider_gap: self.menu_divider_gap,
             line_under_new_window: self.menu_new_window_line == Shown::Shown,
+            icons: self.menu_icon_color,
+            delete: self.menu_delete_color,
+            over_date: self.menu_date_divider,
         }
     }
 }

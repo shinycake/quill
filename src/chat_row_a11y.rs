@@ -56,6 +56,11 @@ pub struct ChatRowA11yInput<'a> {
     /// The caption shown in place of the last message's own text, as an album's
     /// may stand on another of its pictures.
     pub caption: Option<&'a (String, ChatPreviewStyle)>,
+    /// The words the style has for the last message ([`crate::chat_row_words`]),
+    /// in place of the usual one.
+    pub label: Option<&'a str>,
+    /// The row shows an arrow: the last message was forwarded.
+    pub forwarded: bool,
     /// Forum row state (`session.chat_row_forum(chat.id)`), if displayed as a forum.
     pub forum: Option<&'a RowForum>,
     /// Active promotion badge (`RowBadge { label, preview }`), if any.
@@ -316,7 +321,13 @@ pub fn format_chat_row_label(input: &ChatRowA11yInput<'_>) -> String {
             } else {
                 preview_sender
             };
-            let summary = format_last_message_summary(input.chat, input.caption);
+            let summary = match input.label {
+                Some(label) => one_line_trimmed(label),
+                None => format_last_message_summary(input.chat, input.caption),
+            };
+            if input.forwarded {
+                parts.push(tr(keys::Q_MISC_FORWARDED_MESSAGE).to_string());
+            }
             let preview_line = match (sender, summary.is_empty()) {
                 (Some(sender), false) => format!("{sender}: {summary}"),
                 (Some(sender), true) => sender,

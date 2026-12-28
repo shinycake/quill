@@ -48,6 +48,8 @@ pub(super) fn chat_row_label(input: &ChatRowInput<'_>) -> String {
             .album
             .as_ref()
             .and_then(|album| album.caption.as_ref()),
+        label: input.label.as_deref(),
+        forwarded: input.forward_arrow(),
         forum: input.forum.as_ref().map(|line| &line.forum),
         promotion: input.promotion.as_ref(),
         date_audio: date_audio.as_deref(),

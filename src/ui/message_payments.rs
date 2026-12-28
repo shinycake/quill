@@ -2,6 +2,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
+use super::style_look::{self, ButtonGround};
 use super::*;
 use gpui_kit::component::button::*;
 use gpui_kit::component::*;
@@ -10,6 +11,7 @@ use gpui_kit::*;
 use quill::ids::{ChatId, MessageId};
 use quill::lang::{keys, tr, tr_with};
 use quill::state::HistoryMessage;
+use quill::style::ButtonsWidth;
 use quill::telegram::envelope::{
     InlineKeyboardButton, InlineKeyboardButtonStyle, InlineKeyboardButtonType, InvoiceContent,
     MessageContent, PaymentReceivedContent, PaymentSuccessContent, ReplyMarkup,
@@ -41,11 +43,56 @@ pub(super) fn inline_keyboard(
             .flex()
             .flex_col()
             .gap_1()
-            .when(!has_markup, |rows| rows.mt_2())
+            .when(!has_markup, over_buttons)
             .children(markup)
             .child(suggestion)
             .into_any_element(),
     )
+}
+
+/// The space between a message and its first row of buttons: below the bubble
+/// it is the one between two rows.
+fn over_buttons<E: Styled>(rows: E) -> E {
+    match style_look::buttons_in_bubble() {
+        true => rows.mt_2(),
+        false => rows.mt_1(),
+    }
+}
+
+/// How a button takes its part of the row (`message.buttons.width`).
+fn share_row<E: Styled>(button: E) -> E {
+    match style_look::message_buttons().width {
+        ButtonsWidth::ByText => button.flex_auto().min_w_0(),
+        ButtonsWidth::Equal => button.flex_1().min_w_0(),
+    }
+}
+
+/// The room between two buttons (`gap_1`).
+const BETWEEN: f32 = 4.;
+/// Left and right of a button's text, both together, with its line: the kit's,
+/// and beside the mark in its corner (`button_cell`).
+const BESIDE_LABEL: f32 = 22.;
+const BESIDE_MARKED_LABEL: f32 = 42.;
+
+/// What a row of equal buttons needs for the longest of its texts; 0 where
+/// each is as wide as its own.
+fn equal_row_width(row: &[InlineKeyboardButton], cx: &App) -> Pixels {
+    if style_look::message_buttons().width == ButtonsWidth::ByText {
+        return px(0.);
+    }
+    let size = cx.theme().shape.button.text_size.unwrap_or(px(14.));
+    let widest = row
+        .iter()
+        .map(|button| {
+            let beside = match corner_icon(&button.kind) {
+                Some(_) => BESIDE_MARKED_LABEL,
+                None => BESIDE_LABEL,
+            };
+            super::history::text_measure::one_line_width(cx, &button.text, size) + beside
+        })
+        .fold(0., f32::max);
+    let count = row.len() as f32;
+    px((widest * count + BETWEEN * (count - 1.)).ceil())
 }
 
 /// The message's own `replyMarkupInlineKeyboard`.
@@ -82,14 +129,16 @@ fn markup_keyboard(
         .flex()
         .flex_col()
         .gap_1()
-        .mt_2();
+        .map(over_buttons);
     let mut any = false;
+    let mut widest = px(0.);
     let row_lens: Vec<usize> = keyboard.rows.iter().map(Vec::len).collect();
     for (row_index, row) in keyboard.rows.iter().enumerate() {
         if row.is_empty() {
             continue;
         }
         any = true;
+        widest = widest.max(equal_row_width(row, cx));
         // Buttons share the row and never widen it: a long label ends in
         // "…" (tdesktop `ReplyKeyboard` elides each button's text).
         let mut line = div()
@@ -119,7 +168,7 @@ fn markup_keyboard(
                 .flatten();
             let corner = corner_icon(&button.kind);
             line = line.child(match (number, corner) {
-                (None, None) => element.flex_auto().min_w_0().into_any_element(),
+                (None, None) => share_row(element).into_any_element(),
                 _ => button_cell(
                     (message_id, row_index, button_index),
                     element,
@@ -131,7 +180,14 @@ fn markup_keyboard(
         }
         grid = grid.child(line);
     }
-    any.then(|| grid.into_any_element())
+    // A row whose buttons are alike is as wide as its longest text asks for,
+    // so a bubble with room for that takes it (tdesktop `naturalWidth`).
+    any.then(|| {
+        grid.when(widest > px(0.), |grid| {
+            grid.child(div().w(widest).max_w_full().h_0().mt(-px(BETWEEN)))
+        })
+        .into_any_element()
+    })
 }
 
 /// The type icon a button draws in its top-right corner (tdesktop
@@ -176,11 +232,9 @@ fn button_cell(
     cx: &App,
 ) -> AnyElement {
     let has_corner = corner.is_some();
-    div()
+    share_row(div())
         .id(format!("inline-button-cell-{message_id}-{row}-{column}"))
         .relative()
-        .flex_auto()
-        .min_w_0()
         .flex()
         // The label keeps clear of the corner icon when it is cut short.
         .child(button.flex_auto().min_w_0().when(has_corner, |b| b.px_5()))
@@ -257,7 +311,7 @@ pub(super) fn inline_keyboard_button(
         element.icon(gpui_kit::assets::IconName::LoaderCircle)
     })
     .loading(waiting);
-    let element = inline_keyboard_style(element, button.style);
+    let element = inline_keyboard_style(element, button.style, cx);
     if !button_is_pressable(&button.kind) {
         return element.disabled(true);
     }
@@ -289,13 +343,23 @@ fn callback_key(kind: &InlineKeyboardButtonType) -> Option<quill::state::Callbac
 
 /// The look of an inline keyboard button for its `style`; also used by
 /// the rows Quill adds itself (a suggested post's decisions).
-pub(super) fn inline_keyboard_style(element: Button, style: InlineKeyboardButtonStyle) -> Button {
+pub(super) fn inline_keyboard_style(
+    element: Button,
+    style: InlineKeyboardButtonStyle,
+    cx: &App,
+) -> Button {
     match style {
         InlineKeyboardButtonStyle::Primary => element.primary(),
         InlineKeyboardButtonStyle::Danger => element.danger(),
         InlineKeyboardButtonStyle::Success => element.success(),
         InlineKeyboardButtonStyle::Link => element.link(),
-        InlineKeyboardButtonStyle::Default => element,
+        InlineKeyboardButtonStyle::Default => {
+            let ground = match style_look::buttons_in_bubble() {
+                true => ButtonGround::Bubble,
+                false => ButtonGround::Chat,
+            };
+            style_look::bot_button(element, style_look::message_buttons().fill, ground, cx)
+        }
     }
 }
 

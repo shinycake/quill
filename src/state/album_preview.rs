@@ -3,6 +3,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::{ChatSummary, HistoryMessage, Session};
+use crate::chat_row_words::AlbumOf;
 use crate::chatlist_style::{ChatPreviewStyle, preview_style};
 use crate::telegram::envelope::{MessageContent, MiniThumbnail, effective_content};
 use std::sync::Arc;
@@ -19,6 +20,9 @@ pub struct AlbumPreview {
     pub pictures: Vec<Arc<MiniThumbnail>>,
     /// Its caption, wherever in the album it stands.
     pub caption: Option<(String, ChatPreviewStyle)>,
+    /// How many of its messages are there, and what they are.
+    pub count: usize,
+    pub of: AlbumOf,
 }
 
 impl Session {
@@ -45,6 +49,8 @@ impl Session {
                 .map(|item| effective_content(&item.content, item.ephemeral.as_ref()))
         };
         Some(AlbumPreview {
+            count: items.len(),
+            of: AlbumOf::these(contents()),
             pictures: contents()
                 .filter_map(preview_picture)
                 .take(PICTURES)

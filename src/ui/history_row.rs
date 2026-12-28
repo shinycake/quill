@@ -1,6 +1,7 @@
 #![deny(clippy::indexing_slicing)]
 use quill::ids::MessageId;
 use quill::state::{HistoryMessage, OutboxReceiptView};
+use std::borrow::Cow;
 use std::path::PathBuf;
 /// kit Phase 3: everything `session_history_row` needs for one message,
 /// snapshotted when the rows are built so the `MessageScroller` renderer
@@ -35,6 +36,25 @@ pub(crate) struct HistoryRowInputs {
     pub(crate) vanishing: bool,
 }
 
+impl RowChrome {
+    /// `message` as its row draws it: a post of yours that looks like the
+    /// others (`channel_post.own`) is a received one there and nowhere else.
+    /// A notice has no side and keeps its words.
+    pub(crate) fn drawn<'a>(&self, message: &'a HistoryMessage) -> Cow<'a, HistoryMessage> {
+        if message.is_outgoing
+            && !self.outgoing
+            && !super::service_row::has_no_bubble(&message.content)
+        {
+            Cow::Owned(HistoryMessage {
+                is_outgoing: false,
+                ..message.clone()
+            })
+        } else {
+            Cow::Borrowed(message)
+        }
+    }
+}
+
 /// The part of a row derived from the session rather than from its
 /// messages (`conversation::row_chrome`): after a session change only this
 /// is derived again.
@@ -44,6 +64,9 @@ pub(crate) struct RowChrome {
     /// `None` for outgoing rows and when the header collapses (same
     /// direction as the previous row).
     pub(crate) sender: Option<SenderLabel>,
+    /// The row looks like your own messages. Your posts in a channel need not
+    /// (`channel_post.own`).
+    pub(crate) outgoing: bool,
     pub(crate) receipt: OutboxReceiptView,
     /// kit Phase 4: `(name, photo)` for the kit `Message` avatar slot.
     /// `None` where the sender can't be identified (groups) or the row is

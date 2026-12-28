@@ -632,7 +632,7 @@ impl QuillApp {
                             .hover_highlight(row_hover, cx)
                             .role(gpui_kit::Role::MenuItem)
                             .aria_label(label)
-                            .child(Icon::new(gpui_kit::assets::IconName::Copy).size(px(16.)))
+                            .child(self.menu_look().icon(gpui_kit::assets::IconName::Copy))
                             .child(label)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.chat_ui.link_popup = None;

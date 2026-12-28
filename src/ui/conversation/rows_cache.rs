@@ -1,6 +1,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::*;
+use quill::style::{OwnPost, Shown};
 use std::hash::{Hash, Hasher};
 
 pub(in crate::ui) struct RowsSource<'a> {
@@ -302,6 +303,9 @@ impl QuillApp {
         fact_checks.hash(&mut hasher);
         self.vanish_rows_hash().hash(&mut hasher);
         self.chat_wide().hash(&mut hasher);
+        // Runs and names follow how posts look.
+        let posts = self.shape().post_look();
+        (posts.own == OwnPost::Incoming, posts.name == Shown::Shown).hash(&mut hasher);
         hasher.finish()
     }
 

@@ -112,6 +112,7 @@ impl LastPreview {
             style: ChatPreviewStyle::default(),
             sender: String::new(),
             thumb: None,
+            forwarded: false,
             message,
         }
     }
@@ -136,6 +137,8 @@ pub struct LastPreview {
     /// before the preview text, as Telegram Desktop does. Never set for
     /// secret or spoiler photos.
     pub thumb: Option<std::sync::Arc<crate::telegram::envelope::MiniThumbnail>>,
+    /// It was forwarded from somewhere.
+    pub forwarded: bool,
     /// Identity, date and direction of `chat.last_message` for the row's
     /// timestamp and outgoing receipt.
     pub message: ChatLastMessage,
@@ -451,6 +454,11 @@ impl ChatSummary {
         &self,
     ) -> Option<&std::sync::Arc<crate::telegram::envelope::MiniThumbnail>> {
         self.last.as_ref().and_then(|last| last.thumb.as_ref())
+    }
+
+    /// Whether the last message was forwarded.
+    pub fn last_is_forwarded(&self) -> bool {
+        self.last.as_ref().is_some_and(|last| last.forwarded)
     }
 
     /// Identity, date and direction of the last message.

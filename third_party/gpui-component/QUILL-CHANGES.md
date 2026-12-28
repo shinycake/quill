@@ -563,5 +563,7 @@ changes nothing. Read by:
 - `src/popover.rs`, `src/popover_shape.rs`: how a list of choices opens
   (`MenuEnter::AtOnce` is new) and, with `src/theme/motion.rs` (`MotionTokens::scaled`),
   how long the kit's movements take.
+- `src/menu/app_menu_bar.rs`: a menu's button is never higher than the title bar over its
+  line.
 
 Re-apply when re-vendoring.

@@ -8,12 +8,12 @@
 use super::*;
 use crate::ui::history_row::{ChromeSpot, HistoryRow, HistoryRowInputs};
 
-/// Who a row is from: (outgoing, sender) of its first message.
+/// Who a row is from: (drawn as yours, sender) of its first message.
 pub(in crate::ui) type Identity = (bool, Option<MessageSender>);
 
 pub(super) fn identity(row: &HistoryRow) -> Option<Identity> {
     row.first_message()
-        .map(|message| (message.is_outgoing, message.sender))
+        .map(|message| (row.chrome().outgoing, message.sender))
 }
 
 fn day_of(date: i32) -> i64 {
@@ -110,10 +110,10 @@ impl QuillApp {
             .map(|group| match group {
                 quill::album::HistoryGroup::Album { messages, .. } => messages
                     .first()
-                    .map(|m| (m.is_outgoing, m.sender))
+                    .map(|m| (build.chrome.outgoing(m), m.sender))
                     .unwrap_or((false, None)),
                 quill::album::HistoryGroup::Single(message) => {
-                    (message.is_outgoing, message.sender)
+                    (build.chrome.outgoing(message), message.sender)
                 }
             })
             .chain(below)
@@ -132,7 +132,7 @@ impl QuillApp {
         drop(groups);
         let mut owned = messages.into_iter();
         let mut spot_of = |message: &HistoryMessage, next_same_sender: bool, with_headers: bool| {
-            let identity = (message.is_outgoing, message.sender);
+            let identity = (build.chrome.outgoing(message), message.sender);
             let sender_changed = previous != Some(identity);
             previous = Some(identity);
             ChromeSpot {
@@ -222,7 +222,8 @@ impl QuillApp {
     pub(super) fn streaming_bot_row(&self, seed: &RowSeed, build: &RowBuild) -> Option<HistoryRow> {
         let message = self.streaming_bot_message()?;
         let spot = ChromeSpot {
-            sender_changed: seed.previous != Some((message.is_outgoing, message.sender)),
+            sender_changed: seed.previous
+                != Some((build.chrome.outgoing(&message), message.sender)),
             next_same_sender: true,
             with_headers: false,
         };

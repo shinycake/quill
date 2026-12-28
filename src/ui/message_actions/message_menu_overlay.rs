@@ -102,7 +102,7 @@ impl QuillApp {
         let row_hover = cx.theme().accent;
         macro_rules! item {
             ($order:expr, $icon:expr, $id:expr, $label:expr, $this:ident, $window:ident, $cx:ident, $body:block) => {
-                let danger = $id == "menu-delete";
+                let danger = $id == "menu-delete" && self.frame.menu.items.delete_is_red();
                 rows.push((
                     $order,
                     div()
@@ -115,7 +115,7 @@ impl QuillApp {
                         .menu_key_target(row_key($order), &self.frame.menu.items, $cx)
                         .role(gpui_kit::Role::MenuItem)
                         .aria_label($label)
-                        .child(Icon::new($icon).size(px(16.)))
+                        .child(self.frame.menu.items.icon($icon, danger))
                         .child($label)
                         .on_click($cx.listener(move |$this, _, $window, $cx| $body))
                         .into_any_element(),
@@ -212,7 +212,7 @@ impl QuillApp {
                         keys::Q_CHAT_REPLY_WITH_TIMECODE,
                         &[("timecode", &timecode.to_string())],
                     ))
-                    .child(Icon::new(gpui_kit::assets::IconName::Reply).size(px(16.)))
+                    .child(menu_look.icon(gpui_kit::assets::IconName::Reply))
                     .child(div().flex_1().child(tr(keys::Q_CHAT_REPLY_WITH_TIMECODE_2)))
                     .child(
                         div()
@@ -849,7 +849,7 @@ impl QuillApp {
         self.add_origin_rows(&mut audience_rows, chat_id, &message);
         audience_rows.extend(self.menu_author_row(chat_id, message_id, cx));
         if !audience_rows.is_empty() {
-            rows.push(menu_separator(menu_look, order::AUDIENCE - 1));
+            rows.push(date_separator(menu_look, order::AUDIENCE - 1));
             rows.extend(audience_rows);
         }
         // Nothing to copy or forward: say why (`AddSelectRestrictionAction`).

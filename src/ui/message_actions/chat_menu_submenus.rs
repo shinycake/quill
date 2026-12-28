@@ -52,7 +52,7 @@ pub(super) fn menu_row<I: Into<ElementId>>(
         .role(gpui_kit::Role::MenuItem)
         .aria_label(label.clone())
         .child(match icon {
-            Some(icon) => Icon::new(icon).size(px(16.)).into_any_element(),
+            Some(icon) => items.icon(icon, danger).into_any_element(),
             None => div().size(px(16.)).into_any_element(),
         })
         .child(div().flex_1().child(label))

@@ -363,6 +363,8 @@ pub(crate) struct MessageChrome {
     pub actions_span: Pixels,
     /// Full-width bar under the footer (the comments / replies bar).
     pub bottom_bar: Option<AnyElement>,
+    /// The buttons below the bubble, as wide as it (`message.buttons.place`).
+    pub below: Option<AnyElement>,
     /// Content width of the picture / video / GIF / album that leads the
     /// bubble. The media decides the bubble's width (Telegram Desktop's
     /// `Photo::countCurrentSize`): captions, reactions and the footer wrap
@@ -473,6 +475,30 @@ pub(crate) fn session_bubble_rich(
     )
 }
 
+/// `bubble` with the buttons below it: both as wide as the wider of the two,
+/// or as the media (`outer`), which the buttons do not widen (tdesktop
+/// `Message::initDimensions`).
+fn with_buttons(
+    bubble: component::bubble::Bubble,
+    buttons: AnyElement,
+    widest: Pixels,
+    outer: Option<Pixels>,
+) -> Div {
+    div().flex().flex_col().max_w(relative(BUBBLE_SHARE)).child(
+        div()
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .max_w(widest)
+            .when_some(outer, |this, width| this.w(width))
+            .child(bubble.w_full().max_w_full())
+            .child(buttons),
+    )
+}
+
+/// The kit's share of the history a bubble may take.
+const BUBBLE_SHARE: f32 = 0.8;
+
 fn message_bubble(row: SyntheticRow, cx: &App) -> AnyElement {
     let chrome = MessageChrome {
         sender: Some(row.sender.clone()),
@@ -513,6 +539,7 @@ fn message_bubble_with_quote(
         actions,
         actions_span,
         bottom_bar,
+        below,
         media_width,
         max_width,
     } = chrome;
@@ -553,6 +580,15 @@ fn message_bubble_with_quote(
     let beside_picture = px(look.sizes.beside_picture());
     let gradient = gradient_fill
         .and_then(|fill| super::bubble_theme::gradient_layer(fill, look.corners(right, cx)));
+    let widest = max_width.unwrap_or(px(room.outer() as f32));
+    let outer = media_width.map(|width| {
+        super::message_media::bubble_outer_width(
+            width,
+            media_led,
+            look.plain || bubbleless,
+            &look.sizes,
+        )
+    });
     let bubble_content = component::bubble::BubbleContent::new()
         .relative()
         .children(gradient)
@@ -657,17 +693,14 @@ fn message_bubble_with_quote(
         // Telegram Desktop `msgMaxWidth`: the widest a bubble gets, less in
         // a narrow history (`BubbleRoom`). A wide monospace block lifts it
         // (`monospaceMaxWidth`); the kit bubble's 80% share caps that one.
-        .max_w(max_width.unwrap_or(px(room.outer() as f32)))
+        .max_w(widest)
+        // The bubble grows with wider buttons below it.
+        .when(below.is_some() && media_width.is_none(), |this| {
+            this.w_full()
+        })
         .line_height(relative(look.sizes.line))
         .when(media_led && !look.plain, |this| this.p(line))
-        .when_some(media_width, |this, width| {
-            this.w(super::message_media::bubble_outer_width(
-                width,
-                media_led,
-                look.plain || bubbleless,
-                &look.sizes,
-            ))
-        })
+        .when_some(outer, |this, width| this.w(width))
         .map(|this| match footer {
             Some(footer) if footer_overlay => this.child(media_footer_pill(footer, footer_rebuild)),
             Some(footer) if footer_inline => {
@@ -749,7 +782,11 @@ fn message_bubble_with_quote(
     }
     let mut message = component::message::Message::new()
         .alignment(alignment)
-        .content(component::message::MessageContent::new().bubble(bubble));
+        .content(match below {
+            None => component::message::MessageContent::new().bubble(bubble),
+            Some(buttons) => component::message::MessageContent::new()
+                .child(with_buttons(bubble, buttons, widest, outer)),
+        });
     if let Some(sender) = sender.filter(|_| look.plain) {
         message = message.header(
             component::message::MessageHeader::new().child(

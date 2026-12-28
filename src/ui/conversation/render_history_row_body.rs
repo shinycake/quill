@@ -60,7 +60,8 @@ impl QuillApp {
                 for message in messages {
                     self.tick_media_spoiler(message, cx);
                 }
-                let refs: Vec<&HistoryMessage> = messages.iter().collect();
+                let drawn: Vec<_> = messages.iter().map(|m| chrome.drawn(m)).collect();
+                let refs: Vec<&HistoryMessage> = drawn.iter().map(|m| &**m).collect();
                 let sender_status = refs.first().and_then(|first| {
                     self.sender_status_element(
                         chrome.sender.as_ref(),
@@ -165,7 +166,8 @@ impl QuillApp {
                 }
             }
             HistoryRow::Single(inputs) => {
-                let message = &inputs.message;
+                let drawn = inputs.chrome.drawn(&inputs.message);
+                let message: &HistoryMessage = &drawn;
                 let chrome = &inputs.chrome;
                 let inline = self
                     .inline_frame(message, Some(chrome), cx)

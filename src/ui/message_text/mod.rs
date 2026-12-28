@@ -277,8 +277,14 @@ pub(super) fn kit_avatar_moving(
 /// the avatar size.
 fn initials_circle(name: &str, size: Pixels) -> AnyElement {
     let initials = avatar_initials(name);
-    let hue = (gpui_kit::hash(&SharedString::from(initials.clone())) % 12) as f32 * 30.;
-    let (background, foreground) = if crate::ui::chat_theme::is_dark_palette() {
+    let index = gpui_kit::hash(&SharedString::from(initials.clone())) % 12;
+    let hue = index as f32 * 30.;
+    let bright = crate::ui::style_look::bright_avatars()
+        .then(|| crate::ui::style_look::BRIGHT.get(index as usize))
+        .flatten();
+    let (background, foreground) = if let Some(bright) = bright {
+        (gpui_kit::rgb(*bright).into(), gpui_kit::white())
+    } else if crate::ui::chat_theme::is_dark_palette() {
         (
             gpui_kit::component::oklch(0.30, 0.05, hue),
             gpui_kit::component::oklch(0.82, 0.11, hue),
@@ -367,6 +373,7 @@ pub(super) fn message_chrome(
         actions: None,
         actions_span: px(34.),
         bottom_bar: None,
+        below: None,
         media_width: None,
         max_width: None,
     }

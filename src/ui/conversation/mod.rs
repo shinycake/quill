@@ -6,6 +6,7 @@ use super::group_panels::SupergroupHeaderExtras;
 use super::history::HistoryShared;
 use super::history::{album_history_row, history_skeleton, session_history_row};
 use super::history_state::ReportedVisible;
+use super::style_look::{self, PillKind};
 use super::synthetic::BubbleLook;
 use super::*;
 use crate::ui::chrome::bars::{bar_button, header_height};
@@ -466,14 +467,11 @@ pub(super) fn date_pill_button(label: &str, cx: &mut Context<QuillApp>) -> State
 /// The day pill itself, shared by the inline separators and the floating
 /// date shown while scrolling.
 pub(in crate::ui) fn pill_label(label: &str, cx: &App) -> Stateful<Div> {
-    div()
+    style_look::service_pill(div(), PillKind::Date)
         .id(SharedString::from(format!("day-{label}")))
-        .px_3()
-        .py_0p5()
-        .rounded_full()
-        .bg(super::chat_palette::service_bg(cx.theme().secondary))
-        .text_xs()
-        .font_medium()
+        .bg(style_look::service_fill(super::chat_palette::service_bg(
+            cx.theme().secondary,
+        )))
         .text_color(cx.theme().secondary_foreground)
         .role(Role::Heading)
         .aria_label(SharedString::from(label.to_string()))

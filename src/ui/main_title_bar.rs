@@ -115,7 +115,7 @@ fn strip_buttons(
     control: Size,
     cx: &mut Context<QuillApp>,
 ) -> Div {
-    let button = actions.button_size(control);
+    let (button, side) = (actions.button_size(control), actions.low_side());
     actions
         .frame(
             div()
@@ -142,6 +142,7 @@ fn strip_buttons(
                     })
                     .ghost()
                     .with_size(button)
+                    .when_some(side, |button, side| button.size(side))
                     .tab_stop(search.tab_stop)
                     .tooltip(label)
                     .accessibility_label(label)
@@ -160,6 +161,7 @@ fn strip_buttons(
                     .icon(IconName::RotateCcw)
                     .ghost()
                     .with_size(button)
+                    .when_some(side, |button, side| button.size(side))
                     .tooltip(tr(keys::Q_MISC_CYCLE_AUTH_STATE))
                     .accessibility_label(tr(keys::Q_MISC_CYCLE_AUTH_STATE))
                     .on_click(cx.listener(|this, _, _, cx| this.cycle_auth(cx))),

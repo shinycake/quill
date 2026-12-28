@@ -6,6 +6,7 @@
 use super::app::QuillApp;
 use super::chat_theme::accent;
 use super::message_media::photo_display_path;
+use super::style_look::{self, PillKind};
 use super::*;
 use gpui_kit::component::button::*;
 use gpui_kit::component::*;
@@ -98,14 +99,9 @@ fn pill(id: (&'static str, u64), text: &ServiceText, cx: &mut Context<QuillApp>)
             })
             .into_any_element()
     };
-    div()
+    style_look::service_pill(div(), PillKind::Notice)
         .max_w(px(PILL_MAX_WIDTH))
-        .px_3()
-        .py_0p5()
-        .rounded_xl()
-        .bg(cx.theme().secondary.opacity(0.85))
-        .text_xs()
-        .font_medium()
+        .bg(style_look::service_fill(cx.theme().secondary.opacity(0.85)))
         .text_center()
         .text_color(cx.theme().secondary_foreground)
         .child(body)

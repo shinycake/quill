@@ -29,7 +29,7 @@ mod value;
 mod words;
 mod write;
 
-pub use bars::{BarButton, CounterSizes, HeaderSizes, PinnedSizes, RailSizes, TabSizes};
+pub use bars::{BarButton, CounterSizes, HeaderSizes, PinnedSizes, PostLook, RailSizes, TabSizes};
 pub use bubble::{BubbleShadow, BubbleSizes, LARGEST_SETTING, MenuSizes, ReplySizes, TailSize};
 pub use choices::*;
 pub use controls::ControlSizes;
@@ -296,6 +296,9 @@ mod controls_tests;
 #[cfg(test)]
 #[path = "motion_tests.rs"]
 mod motion_tests;
+#[cfg(test)]
+#[path = "rest_tests.rs"]
+mod rest_tests;
 #[cfg(test)]
 #[path = "skill_tests.rs"]
 mod skill_tests;

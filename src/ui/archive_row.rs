@@ -17,6 +17,7 @@ use crate::ui::dismiss_layer::DismissLayer;
 use crate::ui::line_room::LineRoom;
 use crate::ui::menu_surface::MenuSurface;
 use crate::ui::status_note::StatusNote;
+use crate::ui::style_look::row_icon;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
@@ -61,7 +62,7 @@ fn archive_avatar(size: f32) -> AnyElement {
         .items_center()
         .justify_center()
         .child(
-            Icon::new(IconName::Archive)
+            row_icon(IconName::Archive)
                 .size(px(size * 0.5))
                 .text_color(text_on_fill()),
         )
@@ -263,7 +264,7 @@ impl QuillApp {
                 named(bar, title().into())
                     .justify_center()
                     .gap_1()
-                    .child(Icon::new(IconName::Archive).size(px(14.)))
+                    .child(row_icon(IconName::Archive).size(px(14.)))
                     .when_some(badge, |this, text| this.child(muted_badge(text, &m, cx)))
             })
             .map(|row| self.chat_list_nav_row(row, ListRow::Archive, false, pos_in_set, cx))

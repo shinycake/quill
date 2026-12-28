@@ -60,7 +60,8 @@ pub(in crate::ui) fn star_on_picture(
     chip: Stateful<Div>,
     copies: &ChipCopies,
     message_id: MessageId,
-    count: String,
+    // Without one the star stands alone.
+    count: Option<String>,
     (mine, fill): (bool, Hsla),
     cx: &App,
 ) -> AnyElement {
@@ -76,7 +77,7 @@ pub(in crate::ui) fn star_on_picture(
             },
             text: text_primary().into(),
         },
-        ChipTail::Count(count),
+        count.map_or(ChipTail::Nothing, ChipTail::Count),
         std::rc::Rc::new(move || {
             star_glyph(format!("paid-reaction-star-{id}-copy")).into_any_element()
         }),

@@ -48,6 +48,8 @@ pub(super) fn paid_reaction_chip(
     let count = group_digits(i64::from(paid.total_count));
     // Drawn short, with the full number in the tooltip.
     let count_text = quill::lang::format::short_count(i64::from(paid.total_count));
+    // Nobody gave a star yet: the style may leave the 0 out.
+    let counted = paid.total_count > 0 || super::style_look::star_zero();
     let mut hint = tr(keys::Q_MONEY_SEND_A_STAR_RIGHT_CLICK).to_string();
     if count_text != paid.total_count.to_string() {
         hint = format!("{hint}\n\u{2b50} {count}");
@@ -62,7 +64,7 @@ pub(super) fn paid_reaction_chip(
     let chip = div()
         .id(("paid-reaction-chip", message_id.0 as u64))
         .debug_selector(move || format!("paid-reaction-chip-{}", message_id.0))
-        .map(|this| super::history::chip_box(this, false, false))
+        .map(|this| super::history::chip_box(this, !counted, false))
         .text_xs()
         .role(gpui_kit::Role::Button)
         .aria_label(tr_with(
@@ -91,10 +93,11 @@ pub(super) fn paid_reaction_chip(
             this.tap_paid_reaction(chat_id, message_id, cx);
         }))
         .child(super::history::star_chip_glyph(message_id, burst))
-        .child(count_text.clone());
+        .when(counted, |this| this.child(count_text.clone()));
+    let shown = counted.then_some(count_text);
     match copies {
         Some(copies) => {
-            super::history::star_on_picture(chip, copies, message_id, count_text, (mine, fill), cx)
+            super::history::star_on_picture(chip, copies, message_id, shown, (mine, fill), cx)
         }
         None => chip.into_any_element(),
     }

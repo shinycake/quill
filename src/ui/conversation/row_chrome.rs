@@ -1,6 +1,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::*;
+use quill::style::{OwnPost, PostLook, Shown};
 
 pub(in crate::ui) struct ChromeInputs<'a> {
     pub(in crate::ui) session: Option<&'a Session>,
@@ -8,6 +9,8 @@ pub(in crate::ui) struct ChromeInputs<'a> {
     pub(in crate::ui) sender_name: &'a str,
     pub(in crate::ui) media_roots: &'a [PathBuf],
     pub(in crate::ui) wide: bool,
+    /// What the style says about a channel's posts.
+    pub(in crate::ui) posts: PostLook,
     /// The comment / reply thread the rows belong to: its replies to the
     /// root draw no reply strip.
     pub(in crate::ui) thread: Option<&'a quill::state::ThreadView>,
@@ -39,11 +42,23 @@ impl ChromeInputs<'_> {
         )
     }
 
+    /// Whether `message` is drawn as one of yours.
+    pub(super) fn outgoing(&self, message: &HistoryMessage) -> bool {
+        message.is_outgoing && !(self.posts.own == OwnPost::Incoming && self.is_channel())
+    }
+
+    fn is_channel(&self) -> bool {
+        self.chat.is_some_and(ChatSummary::is_channel)
+    }
+
     pub(super) fn chrome(&self, message: &HistoryMessage, spot: ChromeSpot) -> RowChrome {
         #[cfg(test)]
         CHROME_BUILT.with(|built| built.set(built.get().wrapping_add(1)));
         let session = self.session;
         let is_group = self.is_group();
+        let outgoing = self.outgoing(message);
+        let named_post = self.posts.name == Shown::Shown && self.is_channel();
+        let is_group = is_group || named_post;
         let service = matches!(
             message.content,
             MessageContent::ScreenshotTaken | MessageContent::ChatJoinFromCommunity { .. }
@@ -78,14 +93,12 @@ impl ChromeInputs<'_> {
             }
         });
         let sender =
-            (!message.is_outgoing && (service || (is_group && spot.sender_changed))).then(|| {
-                SenderLabel {
-                    name: name.clone(),
-                    accent: accent.filter(|_| is_group),
-                    status: session.and_then(|s| s.sender_status(message)),
-                }
+            (!outgoing && (service || (is_group && spot.sender_changed))).then(|| SenderLabel {
+                name: name.clone(),
+                accent: accent.filter(|_| is_group),
+                status: session.and_then(|s| s.sender_status(message)),
             });
-        let receipt = if message.is_outgoing {
+        let receipt = if outgoing {
             self.chat
                 .map(|summary| summary.outbox_receipt(message))
                 .unwrap_or(OutboxReceiptView::Sent)
@@ -105,7 +118,7 @@ impl ChromeInputs<'_> {
         let sender_avatar = self
             .chat
             .is_some_and(|chat| {
-                quill::chat_wide::shows_sender_photo(&chat.kind, message.is_outgoing, self.wide)
+                quill::chat_wide::shows_sender_photo(&chat.kind, outgoing, self.wide)
             })
             .then(|| {
                 if spot.next_same_sender {
@@ -117,6 +130,7 @@ impl ChromeInputs<'_> {
         let headers = spot.with_headers.then_some(session).flatten();
         RowChrome {
             sender,
+            outgoing,
             receipt,
             sender_avatar,
             reply_header: headers

@@ -5,16 +5,17 @@
 #![deny(clippy::indexing_slicing)]
 
 use crate::ui::app::QuillApp;
+use crate::ui::chat_theme::text_muted;
 use crate::ui::chrome::list_parts;
 use crate::ui::chrome::menu_shape::menu_shape_in;
 use crate::ui::glass::{GlassRole, GlassSurface as _};
 use crate::ui::pressable::{PRESSED, ripple};
 use gpui_kit::base::ElementExt as _;
-use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::popover_shape::concentric_radius;
+use gpui_kit::component::{ActiveTheme, Icon};
 use gpui_kit::*;
 use quill::layout_style::Look;
-use quill::style::{Corner, MenuSizes};
+use quill::style::{Corner, MenuDelete, MenuIcons, MenuSizes};
 
 /// What a window's menus are drawn in: its look, and its style's sizes.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -70,6 +71,25 @@ pub(crate) trait MenuSurface: Styled + Sized {
 }
 
 impl<E: Styled> MenuSurface for E {}
+
+/// The size of a row's icon.
+const ROW_ICON: f32 = 16.;
+
+impl MenuLook {
+    /// The icon of a row, in the text's color or muted (`menu.icon.color`).
+    pub(crate) fn icon(self, icon: impl Into<Icon>) -> Icon {
+        let icon = Icon::new(icon).size(px(ROW_ICON));
+        match self.sizes.icons {
+            MenuIcons::Text => icon,
+            MenuIcons::Muted => icon.text_color(text_muted()),
+        }
+    }
+
+    /// Whether Delete in a message's menu is red (`menu.delete.color`).
+    pub(crate) fn delete_is_red(self) -> bool {
+        self.sizes.delete == MenuDelete::Danger
+    }
+}
 
 /// The corner radius of a menu (`menu.corner`).
 pub(crate) fn menu_radius(menu: MenuLook, cx: &App) -> Pixels {

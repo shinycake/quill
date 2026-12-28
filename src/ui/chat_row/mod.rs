@@ -238,6 +238,7 @@ pub(super) fn session_chat_row(
     cx: &mut Context<QuillApp>,
 ) -> impl IntoElement + Styled + StatefulInteractiveElement + use<> {
     let row_label = a11y::chat_row_label(&input);
+    let forward_arrow = input.forward_arrow();
     let ChatRowInput {
         chat,
         selected,
@@ -262,6 +263,7 @@ pub(super) fn session_chat_row(
         preview_sender,
         preview_emoji,
         album,
+        label,
         kind_icon,
         forum,
         story_ring,
@@ -326,10 +328,12 @@ pub(super) fn session_chat_row(
         Some((text, style)) => (text.clone(), style),
         None => (preview, chat.last_preview_style()),
     };
+    let label = label.filter(|_| from_last && caption.is_none());
     let is_label = m.chat_row_label_color == LabelColor::Accent
         && from_last
         && caption.is_none()
-        && quill::chat_row_a11y::preview_is_label(chat);
+        && (label.is_some() || quill::chat_row_a11y::preview_is_label(chat));
+    let preview = label.unwrap_or(preview);
     // A sender prefix and a right-to-left preview are one line of text, whose direction
     // comes from the first strong character (a Latin name: left-to-right).
     let combine_prefix = preview_sender.is_some()
@@ -746,6 +750,17 @@ pub(super) fn session_chat_row(
                                                 )
                                             },
                                         )
+                                        .when(forward_arrow && from_last, |this| {
+                                            this.child(
+                                                div()
+                                                    .debug_selector(move || {
+                                                        format!("row-forward-{}", id.0)
+                                                    })
+                                                    .flex_none()
+                                                    .mr_1()
+                                                    .child(row_glyph(IconName::Forward, muted_fg)),
+                                            )
+                                        })
                                         .children(match &album {
                                             Some(album) => album_pictures::pictures(id, &album.pictures, thumb),
                                             None => chat

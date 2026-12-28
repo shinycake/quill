@@ -5,8 +5,8 @@ use super::resolve::Changes;
 use super::rows::LEAST_LINE;
 use super::tokens::natural_line;
 use super::{
-    ControlSize, Corner, MarkWidth, PinnedText, RailMark, RowText, SendShape, Shape, Shown,
-    TabMarkShape,
+    ControlSize, Corner, MarkWidth, OwnPost, PinnedText, RailMark, RowText, SendShape, Shape,
+    Shown, TabMarkShape, TitleButtons,
 };
 use crate::lang::{Key, keys};
 
@@ -99,6 +99,14 @@ impl TabSizes {
             Corner::Pixels(corner) => corner.min(self.mark_height / 2.),
         }
     }
+}
+
+/// How a channel's posts look.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PostLook {
+    pub own: OwnPost,
+    /// The channel's name in the first of a run.
+    pub name: Shown,
 }
 
 /// The largest picture in the pinned bar.
@@ -202,6 +210,31 @@ impl Shape {
             mark_width: self.folder_tabs_mark_width,
             mark_height: self.folder_tabs_mark_height,
             mark_corner: self.folder_tabs_mark_corner,
+        }
+    }
+
+    /// The least height of the title bar: its buttons, unless they go down
+    /// with it.
+    pub(super) fn least_title_bar(&self) -> f32 {
+        match self.title_bar_buttons {
+            TitleButtons::Own => self.controls.icon_button(),
+            TitleButtons::Fit => 0.,
+        }
+    }
+
+    /// The side of a title bar button that goes down with the bar and is lower
+    /// than `controls.size` has it: all of the bar over its line.
+    pub fn low_title_button(&self) -> Option<f32> {
+        let room = self.title_bar_height - LINE;
+        (self.title_bar_buttons == TitleButtons::Fit && room < self.controls.icon_button())
+            .then_some(room)
+    }
+
+    /// How your own posts in a channel look, and whether posts name it.
+    pub fn post_look(&self) -> PostLook {
+        PostLook {
+            own: self.channel_post_own,
+            name: self.channel_post_name,
         }
     }
 

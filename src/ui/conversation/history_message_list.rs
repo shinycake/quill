@@ -147,6 +147,7 @@ impl QuillApp {
             sender_name,
             media_roots: &media_roots,
             wide: self.chat_wide(),
+            posts: self.shape().post_look(),
             thread: session.and_then(|s| viewed_chat.and_then(|chat| s.thread_for_chat(chat))),
         };
         let row_build = super::row_build::RowBuild {
@@ -776,7 +777,7 @@ impl QuillApp {
         let hover = &self.history.row_hover;
         let corner = hover.corner_actions(first_id, self.a11y_tree_wanted(window));
         let palette = self.history.palette.get();
-        let outgoing = super::chat_palette::row_is_outgoing(row);
+        let outgoing = row.chrome().outgoing;
         let can_preview = window.can_preview_files();
         let element = super::chat_palette::with_palette(palette, outgoing, || {
             let joins = crate::ui::history_row::Joins::of(&self.history.rows, ix);

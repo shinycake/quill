@@ -125,6 +125,7 @@ impl QuillApp {
             return None;
         }
         let fill = !keyboard.resize_keyboard;
+        let shape = self.shape();
         let mut grid = div()
             .id(("custom-keyboard-rows", message_id.0 as u64))
             .flex()
@@ -145,13 +146,18 @@ impl QuillApp {
                 .when(fill, |line| line.flex_1());
             for (button_index, button) in row.iter().enumerate() {
                 line = line.child(
-                    Self::custom_keyboard_button(
-                        chat_id,
-                        message_id,
-                        row_index,
-                        button_index,
-                        button,
-                        keyboard.one_time,
+                    super::style_look::bot_button(
+                        Self::custom_keyboard_button(
+                            chat_id,
+                            message_id,
+                            row_index,
+                            button_index,
+                            button,
+                            keyboard.one_time,
+                            cx,
+                        ),
+                        shape.bot_keyboard_fill,
+                        super::style_look::ButtonGround::Chat,
                         cx,
                     )
                     .flex_1()

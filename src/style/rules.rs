@@ -59,6 +59,10 @@ impl Shape {
             self.sidebar_bottom_padding = self.sidebar_vertical_padding;
         }
 
+        if !changes.is_written("chat_list.icon.set") {
+            self.chat_list_icon_set = self.icon_set;
+        }
+
         // Text is never cut: a line is at least as high as 16 is for 14, and
         // the counter as its number.
         let least_line = self.chat_sizes().least_line();
@@ -139,11 +143,12 @@ impl Shape {
         self.apply_message_rules(changes);
         self.apply_menu_rules(changes);
 
+        let title_bar = self.least_title_bar();
         changes.grow(
             "title_bar.height",
             &mut self.title_bar_height,
-            self.controls.icon_button(),
-            &["controls.size"],
+            title_bar,
+            &["controls.size", "title_bar.buttons"],
             keys::Q_STYLE_WHY_TITLE_BAR,
         );
         self.apply_bar_rules(changes);

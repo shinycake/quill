@@ -41,6 +41,7 @@ pub mod chat_appearance;
 pub mod chat_bottom_bar;
 pub mod chat_header_menu;
 pub mod chat_row_a11y;
+pub mod chat_row_words;
 pub mod chat_swipe;
 pub mod chat_wide;
 pub mod chatlist_archive;

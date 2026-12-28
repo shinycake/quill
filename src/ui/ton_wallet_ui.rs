@@ -229,7 +229,7 @@ pub(super) fn explorer_menu_row(
         .role(gpui_kit::Role::MenuItem)
         .aria_label(tr(keys::Q_MONEY_VIEW_IN_EXPLORER))
         .debug_selector(move || id.to_string())
-        .child(Icon::new(gpui_kit::assets::IconName::Search).size(px(16.)))
+        .child(menu.icon(gpui_kit::assets::IconName::Search))
         .child(tr(keys::Q_MONEY_VIEW_IN_EXPLORER))
         .on_click(cx.listener(move |this, _, _, cx| {
             on_open(this);
@@ -264,7 +264,7 @@ pub(super) fn send_money_menu_row(
         .role(gpui_kit::Role::MenuItem)
         .aria_label(label)
         .debug_selector(move || id.to_string())
-        .child(Icon::new(gpui_kit::assets::IconName::ArrowUp).size(px(16.)))
+        .child(menu.icon(gpui_kit::assets::IconName::ArrowUp))
         .child(label)
         .on_click(cx.listener(move |this, _, _, cx| {
             on_open(this);

@@ -138,6 +138,132 @@ choices! {
 }
 
 choices! {
+    /// Where the buttons of a message stand.
+    pub enum ButtonsPlace {
+        /// In its bubble, under what it says.
+        InBubble = "in_bubble",
+        /// Below the bubble, as wide as it.
+        Below = "below",
+    }
+}
+
+choices! {
+    /// How the buttons of one row share it.
+    pub enum ButtonsWidth {
+        /// Each as its text needs, and the rest shared.
+        ByText = "by_text",
+        /// All the same.
+        Equal = "equal",
+    }
+}
+
+choices! {
+    /// The fill of a bot's buttons.
+    pub enum ButtonsFill {
+        /// The one of Quill's other buttons.
+        Own = "own",
+        /// The one of the notices between messages, without a line around it.
+        Filled = "filled",
+    }
+}
+
+choices! {
+    /// Where a bot's keyboard stands.
+    pub enum KeyboardPlace {
+        AboveField = "above_field",
+        BelowField = "below_field",
+    }
+}
+
+choices! {
+    /// How your own posts in a channel look.
+    pub enum OwnPost {
+        /// As every message of yours.
+        Outgoing = "outgoing",
+        /// As the posts of others.
+        Incoming = "incoming",
+    }
+}
+
+choices! {
+    /// The buttons in the title bar.
+    pub enum TitleButtons {
+        /// As large as `controls.size` has them; the bar holds them.
+        Own = "own",
+        /// As high as the bar where it is lower than they are.
+        Fit = "fit",
+    }
+}
+
+choices! {
+    /// The fill of the pills with dates and notices between messages.
+    pub enum ServiceFill {
+        /// The theme's, in the tone of the wallpaper.
+        Own = "own",
+        /// The same without the tone, a plain grey.
+        Neutral = "neutral",
+    }
+}
+
+choices! {
+    /// The color of the icons in a menu.
+    pub enum MenuIcons {
+        /// The one of the text beside them.
+        Text = "text",
+        Muted = "muted",
+    }
+}
+
+choices! {
+    /// The color of Delete in a message's menu.
+    pub enum MenuDelete {
+        /// The theme's red.
+        Danger = "danger",
+        /// The one of the other rows.
+        Text = "text",
+    }
+}
+
+choices! {
+    /// What parts the date from the rows of a message's menu.
+    pub enum MenuBand {
+        Line = "line",
+        /// A wide band from edge to edge.
+        Band = "band",
+    }
+}
+
+choices! {
+    /// What stands for an album without a caption in the chat list.
+    pub enum AlbumLabel {
+        /// The word for its last picture.
+        One = "one",
+        /// How many pictures it has.
+        Count = "count",
+    }
+}
+
+choices! {
+    /// What stands for a sticker in the chat list.
+    pub enum StickerLabel {
+        /// Its emoji alone.
+        Emoji = "emoji",
+        /// The emoji and the word.
+        Word = "word",
+    }
+}
+
+choices! {
+    /// The circle in place of a profile picture.
+    pub enum AvatarFill {
+        /// A soft tint with letters in its color.
+        Soft = "soft",
+        /// A strong color with white letters.
+        Bright = "bright",
+    }
+}
+
+choices! {
     /// What an album's line in the chat list shows.
     pub enum AlbumLine {
         /// The picture of its last message.

@@ -72,6 +72,8 @@ pub struct ChatPreviewStyle {
     /// A service message ("X pinned..."): the text already names the actor, so the row shows no sender prefix.
     pub service: bool,
     pub icon: Option<&'static str>,
+    /// The preview is the emoji of a sticker, not a text.
+    pub sticker_emoji: bool,
     pub entities: Vec<TextEntity>,
 }
 
@@ -117,6 +119,7 @@ pub fn preview_style(content: &MessageContent, preview: &str) -> ChatPreviewStyl
                 | MessageContent::ScreenshotTaken
         ),
         icon: preview_media_icon(content),
+        sticker_emoji: matches!(content, MessageContent::Sticker(s) if !s.emoji.is_empty()),
         entities,
     }
 }

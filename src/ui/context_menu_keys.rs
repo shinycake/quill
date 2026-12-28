@@ -32,6 +32,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
+use super::chat_theme::text_menu;
 use super::menu_aim::MenuAimRow as _;
 use super::menu_states::ChatMenuSubmenu;
 use super::menu_surface::{MenuLook, MenuRowShape as _};
@@ -372,6 +373,22 @@ fn focus_ring(cx: &App) -> BoxShadow {
     super::pressable::focus_ring(cx.theme())
 }
 
+impl ContextMenuItems {
+    /// A row's icon as the menu drawing it has them; `danger` is a red row,
+    /// whose icon stays red.
+    pub(super) fn icon(&self, icon: IconName, danger: bool) -> Icon {
+        match self.look().filter(|_| !danger) {
+            Some(menu) => menu.icon(icon),
+            None => Icon::new(icon).size(px(16.)),
+        }
+    }
+
+    /// Whether Delete in a message's menu is red.
+    pub(super) fn delete_is_red(&self) -> bool {
+        self.look().is_none_or(|menu| menu.delete_is_red())
+    }
+}
+
 /// Makes a hand-built menu row reachable by keyboard: it joins the open
 /// menu's items at `key`, so Up, Down and Tab reach it and Enter or Space
 /// run its `on_click`, and shows the shared focus ring while focused.
@@ -422,7 +439,10 @@ pub(super) fn context_menu_item(
         .text_color(color)
         .role(Role::MenuItem)
         .aria_label(label)
-        .child(Icon::new(icon).size(px(16.)).text_color(color))
+        .child(match color == Hsla::from(text_menu()) {
+            true => items.icon(icon, false),
+            false => items.icon(icon, true).text_color(color),
+        })
         .child(label);
     if enabled {
         let position = items.claimed();

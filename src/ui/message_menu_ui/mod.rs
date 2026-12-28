@@ -28,6 +28,7 @@ use quill::message_menu::{
     media_target, order, reacted_label, read_date_label, seen_kind, seen_label,
 };
 use quill::state::{Audience, MessageReportStage, Session};
+use quill::style::MenuBand;
 use quill::telegram::envelope::{
     ChannelMemberStatus, MessageActions, MessageContent, MessageSender, ReactionType, ReportOption,
 };
@@ -87,6 +88,7 @@ pub(super) fn menu_row(
 ) -> MenuRow {
     let label: SharedString = label.into();
     let row_hover = cx.theme().accent;
+    let danger = danger && items.delete_is_red();
     (
         order,
         div()
@@ -99,7 +101,7 @@ pub(super) fn menu_row(
             .menu_key_target(row_key(order), items, cx)
             .role(gpui_kit::Role::MenuItem)
             .aria_label(label.clone())
-            .child(Icon::new(icon).size(px(16.)))
+            .child(items.icon(icon, danger))
             .child(label)
             .on_click(cx.listener(move |this, _, window, cx| on_click(this, window, cx)))
             .into_any_element(),
@@ -145,6 +147,37 @@ pub(super) fn menu_separator(menu: MenuLook, order: u8) -> MenuRow {
             .into_any_element(),
     )
 }
+
+/// What stands over the date and who read the message: a hairline, or a wide
+/// band from edge to edge (`menu.date.divider`; tdesktop's expanded
+/// separator).
+pub(super) fn date_separator(menu: MenuLook, order: u8) -> MenuRow {
+    match menu.sizes.over_date {
+        MenuBand::Line => menu_separator(menu, order),
+        MenuBand::Band => (
+            order,
+            div()
+                .id(("menu-divider", u64::from(order)))
+                .test_support()
+                .h(px(BAND))
+                .mx(px(-menu.sizes.side))
+                .my(px(menu.sizes.divider_gap))
+                .bg(band_fill())
+                .into_any_element(),
+        ),
+    }
+}
+
+/// The band's fill: a trace of the text, or in high contrast the lines' color.
+fn band_fill() -> Hsla {
+    match super::chat_theme::high_contrast() {
+        true => border().into(),
+        false => Hsla::from(text_menu()).opacity(0.08),
+    }
+}
+
+/// The height of that band.
+const BAND: f32 = 6.;
 
 /// Decode an image file and encode it as PNG for the clipboard.
 fn png_bytes_from_file(path: &Path) -> Result<Vec<u8>, &'static str> {
