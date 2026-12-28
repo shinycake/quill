@@ -179,6 +179,10 @@ fn reactions_on_a_picture_take_only_their_own_clicks(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let id = 3101;
     send(&app, vcx, id, false, &photo(id, (400, 300), "", REACTIONS));
+    // Below it, so that its reactions stay in view as the history scrolls.
+    for below in 3102..3106 {
+        send(&app, vcx, below, true, &photo(below, (90, 60), "", ""));
+    }
     let message = quill::ids::MessageId(id as i64);
     for base in BASES {
         file.write(&format!(
@@ -196,10 +200,12 @@ fn reactions_on_a_picture_take_only_their_own_clicks(cx: &mut TestAppContext) {
             gpui_kit::point(between, first.center().y)
         };
 
-        let at = chip(vcx, 0).center();
-        assert_eq!(wheel(vcx, at, 40., id), px(40.), "over a chip, {base}");
-        let at = gap(vcx);
-        assert_eq!(wheel(vcx, at, -40., id), px(-40.), "over a gap, {base}");
+        for by in [40., -40.] {
+            let at = chip(vcx, 0).center();
+            assert_eq!(wheel(vcx, at, by, id), px(by), "over a chip, {base}");
+            let at = gap(vcx);
+            assert_eq!(wheel(vcx, at, by, id), px(by), "over a gap, {base}");
+        }
 
         // The message under the gap has its hover and its menu.
         let at = gap(vcx);
