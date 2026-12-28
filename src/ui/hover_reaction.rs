@@ -109,7 +109,7 @@ enum Asked {
     Waiting {
         _due: Task<()>,
     },
-    Sent,
+    Done,
 }
 
 /// Why a button that went stays away.
@@ -511,10 +511,10 @@ impl QuillApp {
         let HoverReaction::Shown(button) = &mut self.chat_ui.hover_reaction else {
             return;
         };
-        if matches!(button.asked, Asked::Sent) {
+        if matches!(button.asked, Asked::Done) {
             return;
         }
-        button.asked = Asked::Sent;
+        button.asked = Asked::Done;
         let target = button.target;
         if let Some(live) = self.live.as_mut() {
             let _ = live

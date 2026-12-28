@@ -100,3 +100,7 @@ src/ui/storage_holds.rs HELD | the cache files the process's video players have 
 src/ui/storage_holds.rs HANDED_OUT | the cache files handed to other apps, from any window, kept until Quill quits; no window state
 src/ui/appearance/style_file.rs EARLY | the chosen style read while Quill starts: a setting of the app, the same for every window
 src/ui/motion.rs LENGTH | the drawn style's motion.length; one style draws every window
+
+# Caches of what was computed from the thing itself.
+src/ui/ink_center.rs OFF | how far an image's visible middle is from its middle, keyed by its image id
+src/ui/ink_center.rs INK | where an emoji glyph's pixels fall, keyed by font, glyph, size and scale
