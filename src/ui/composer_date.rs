@@ -12,12 +12,12 @@
 
 use super::app::QuillApp;
 use super::composer_field::field_doc;
+use super::date_time_field::date_time_picker;
 use super::scheduled::{TimePicker, picked_unix};
 use crate::ui::status_note::StatusNote;
 use crate::ui::wall_clock::WallClock;
 use gpui_kit::component::button::*;
-use gpui_kit::component::date_picker::{DatePicker, DatePickerState};
-use gpui_kit::component::time_field::{HourCycle, TimePrecision};
+use gpui_kit::component::date_picker::DatePicker;
 use gpui_kit::{TestSupportExt, *};
 use quill::composer::{FormatAction, apply_format_markup, date_link, date_link_time};
 use quill::composer_doc::ComposerTag;
@@ -93,11 +93,7 @@ impl QuillApp {
         };
         let selected = selected.to_string();
         let initial = existing.map_or_else(|| midday_today(&WallClock::of(cx)), i64::from);
-        let state = cx.new(|cx| {
-            DatePickerState::new(window, cx)
-                .time_precision(TimePrecision::Minute)
-                .hour_cycle(HourCycle::H23)
-        });
+        let state = cx.new(|cx| date_time_picker(window, cx));
         let picker = TimePicker::open(state, initial, window, cx);
         self.chat_ui.date_dialog = Some(ComposerDateDialog {
             range,

@@ -10,8 +10,8 @@ use gpui::{
 use smallvec::SmallVec;
 
 use crate::{
-    LayoutDirection, StateStyle, StyledExt as _, TestSupportExt as _,
-    a11y_disabled::A11yDisabledExt as _,
+    StateStyle, StyledExt as _, TestSupportExt as _, a11y_disabled::A11yDisabledExt as _,
+    roving_focus::Step,
 };
 
 type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -264,7 +264,6 @@ impl RenderOnce for Tab {
 pub struct Tabs {
     id: ElementId,
     base: gpui::Stateful<Div>,
-    style: StyleRefinement,
     axis: Axis,
     synthetic_children: Option<Box<dyn FnOnce(&mut gpui::A11ySubtreeBuilder)>>,
     tab_stop: bool,
@@ -277,7 +276,6 @@ impl Tabs {
         let id = id.into();
         Self {
             base: div().id(id.clone()),
-            style: StyleRefinement::default(),
             axis: Axis::Horizontal,
             synthetic_children: None,
             tab_stop: true,
@@ -501,13 +499,6 @@ fn sync_tab_stops(entries: &[TabEntry], tab_stop: bool, window: &Window, cx: &mu
     changed
 }
 
-enum Step {
-    Next,
-    Previous,
-    First,
-    Last,
-}
-
 fn handle_key_down(
     axis: Axis,
     tab_stop: bool,
@@ -517,53 +508,21 @@ fn handle_key_down(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let modifiers = &event.keystroke.modifiers;
-    if modifiers.modified() {
+    let Some(step) = Step::from_keystroke(axis, &event.keystroke, cx) else {
         return;
-    }
-    let rtl = LayoutDirection::global(cx).is_rtl();
-    let step = match (axis, event.keystroke.key.as_str()) {
-        (Axis::Horizontal, "left") if rtl => Step::Next,
-        (Axis::Horizontal, "left") => Step::Previous,
-        (Axis::Horizontal, "right") if rtl => Step::Previous,
-        (Axis::Horizontal, "right") => Step::Next,
-        (Axis::Vertical, "up") => Step::Previous,
-        (Axis::Vertical, "down") => Step::Next,
-        (_, "home") => Step::First,
-        (_, "end") => Step::Last,
-        _ => return,
     };
 
     let (current, target, focus_target) = {
         let entries = state.registry.borrow();
-        let Some(current) = entries
+        let Some((current, target)) = entries
             .iter()
             .position(|entry| entry.focus_handle.is_focused(window))
+            .and_then(|current| {
+                let enabled = |ix: usize| entries.get(ix).is_some_and(|entry| !entry.disabled);
+                Some((current, step.target(current, entries.len(), enabled)?))
+            })
         else {
             return;
-        };
-        let enabled: Vec<usize> = entries
-            .iter()
-            .enumerate()
-            .filter_map(|(ix, entry)| (!entry.disabled).then_some(ix))
-            .collect();
-        let (Some(&first), Some(&last)) = (enabled.first(), enabled.last()) else {
-            return;
-        };
-        let target = match step {
-            Step::First => first,
-            Step::Last => last,
-            Step::Next => enabled
-                .iter()
-                .copied()
-                .find(|&ix| ix > current)
-                .unwrap_or(first),
-            Step::Previous => enabled
-                .iter()
-                .rev()
-                .copied()
-                .find(|&ix| ix < current)
-                .unwrap_or(last),
         };
         let Some(focus_target) = entries.get(target).map(|entry| entry.focus_handle.clone()) else {
             return;
@@ -587,7 +546,7 @@ fn handle_key_down(
 
 impl Styled for Tabs {
     fn style(&mut self) -> &mut StyleRefinement {
-        &mut self.style
+        self.base.style()
     }
 }
 
@@ -618,7 +577,6 @@ impl RenderOnce for Tabs {
         let Self {
             id,
             base,
-            style,
             axis,
             synthetic_children,
             tab_stop,
@@ -666,7 +624,6 @@ impl RenderOnce for Tabs {
                     }
                 })
                 .children(children)
-                .refine_style(&style)
                 .into_any_element(),
         }
     }

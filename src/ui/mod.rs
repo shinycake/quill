@@ -360,6 +360,7 @@ mod context_menu_keys;
 mod conversation;
 mod custom_emoji_card;
 mod custom_keyboard;
+mod date_time_field;
 mod deep_link_routes;
 mod deep_links;
 mod demo;

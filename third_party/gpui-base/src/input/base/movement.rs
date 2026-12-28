@@ -302,6 +302,7 @@ impl<M: InputModeKind> InputBaseState<M> {
         self.update_preferred_column();
         M::hide_context_menu(self, cx);
         M::clear_inline_completion(self, cx);
+        M::forget_selected_words(self);
         cx.notify()
     }
 
@@ -462,9 +463,9 @@ impl<M: InputModeKind> InputBaseState<M> {
 
     /// Move every cursor vertically by `move_lines`.
     ///
-    /// When `collapse` is set, a non-empty selection first collapses to just
-    /// outside its start (up) or end (down) before moving, otherwise the cursor
-    /// offset is used. When `reach_document_edge` is set, a move with no further
+    /// When `collapse` is set, a non-empty selection first collapses to its
+    /// start (up) or end (down) before moving, otherwise the cursor offset is
+    /// used. When `reach_document_edge` is set, a move with no further
     /// visual row goes to the start or end of the document.
     fn move_vertical(
         &mut self,
@@ -494,7 +495,7 @@ impl<M: InputModeKind> InputBaseState<M> {
                         s.line_end_affinity_for(sel),
                     )
                 } else if move_lines < 0 {
-                    let e = s.previous_boundary(sel.start.saturating_sub(1));
+                    let e = sel.start;
                     (e, s.preferred_column_for(e), false)
                 } else {
                     let e = s.next_boundary(sel.end.saturating_sub(1));

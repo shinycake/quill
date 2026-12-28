@@ -4,6 +4,7 @@
 //! (owned by {owner})". Report reports the inviter: `reportChat` with no
 //! option and no messages, as TDLib documents for this bar.
 use super::*;
+use gpui_kit::component::button::ButtonVariant;
 
 impl QuillApp {
     pub(super) fn bot_invite_bar(
@@ -95,6 +96,7 @@ impl QuillApp {
                 .title(tr(keys::REPORT_SPAM))
                 .description(text.clone())
                 .ok_text(tr(keys::REPORT_SPAM_OK))
+                .ok_variant(ButtonVariant::Danger)
                 .cancel_text(tr(keys::CANCEL))
                 .show_cancel(true)
                 .on_ok(move |_, _, cx| {

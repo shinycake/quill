@@ -5,6 +5,7 @@
 use super::super::app::QuillApp;
 use crate::ui::settings_window::rows::{detail_row, group};
 use crate::ui::status_note::StatusNote;
+use gpui_kit::component::button::ButtonVariant;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::*;
 use gpui_kit::*;
@@ -70,6 +71,7 @@ impl QuillApp {
                     )
                 })
                 .ok_text(tr(keys::LOCAL_STORAGE_CLEAR_SOME))
+                .ok_variant(ButtonVariant::Danger)
                 .cancel_text(tr(keys::CANCEL))
                 .show_cancel(true)
                 .on_ok(move |_, window, cx| {

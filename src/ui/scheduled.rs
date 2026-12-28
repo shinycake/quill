@@ -10,6 +10,7 @@
 use super::app::QuillApp;
 use super::composer_sends::{SendOnce, SendSlot};
 use super::danger_dark;
+use super::date_time_field::date_time_picker;
 use super::message_text::format_unix_date_time;
 use super::scheduled_box::ScheduledLoad;
 use super::shell::DialogKind;
@@ -23,7 +24,6 @@ use gpui_kit::component::calendar::Matcher;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::date_picker::{DatePicker, DatePickerState, DateRangePreset, DateTime};
 use gpui_kit::component::dialog::Dialog;
-use gpui_kit::component::time_field::{HourCycle, TimePrecision};
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -192,13 +192,10 @@ pub(super) fn new_date_time_picker(
     let first_day = local_day(now, &clock);
     let last_day = local_day(now + max_ahead_secs, &clock);
     let date = cx.new(|cx| {
-        DatePickerState::new(window, cx)
-            .time_precision(TimePrecision::Minute)
-            .hour_cycle(HourCycle::H23)
-            .disabled_matcher(Matcher::custom(move |day| {
-                let day = day.strftime(&tr(keys::Q_OPS_Y_M_D)).to_string();
-                day < first_day || day > last_day
-            }))
+        date_time_picker(window, cx).disabled_matcher(Matcher::custom(move |day| {
+            let day = day.strftime(&tr(keys::Q_OPS_Y_M_D)).to_string();
+            day < first_day || day > last_day
+        }))
     });
     TimePicker::open(date, initial, window, cx)
 }
@@ -710,6 +707,7 @@ impl QuillApp {
             alert
                 .description(question.clone())
                 .ok_text(tr(keys::BOX_DELETE))
+                .ok_variant(ButtonVariant::Danger)
                 .cancel_text(tr(keys::CANCEL))
                 .show_cancel(true)
                 .on_ok(move |_, _, cx| {

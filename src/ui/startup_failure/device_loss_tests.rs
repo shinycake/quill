@@ -126,7 +126,7 @@ fn a_reset_keeps_the_open_chat_the_dialog_and_the_session(cx: &mut TestAppContex
         (app.open_chat_id(), session)
     });
     assert!(session_before.0.is_some(), "the demo has a chat open");
-    old.update(|window, cx| window.open_dialog(cx, |dialog, _, _| dialog.title("Kept")));
+    let kept = old.update(|window, cx| window.open_dialog(cx, |dialog, _, _| dialog.title("Kept")));
     old.run_until_parked();
 
     let mut new = reset(&opened, cx);
@@ -140,6 +140,12 @@ fn a_reset_keeps_the_open_chat_the_dialog_and_the_session(cx: &mut TestAppContex
     });
     assert_eq!(session, session_before.1, "the same session, never rebuilt");
     assert!(new.update(|window, cx| window.has_active_dialog(cx)));
+
+    // The id the old window gave still closes it: Quill keeps ids to close
+    // its own boxes with.
+    new.update(|window, cx| window.close_dialog_by_id(kept, cx));
+    new.run_until_parked();
+    assert!(!new.update(|window, cx| window.has_active_dialog(cx)));
 }
 
 /// A new window shares its picture by default: the capture block a secret
