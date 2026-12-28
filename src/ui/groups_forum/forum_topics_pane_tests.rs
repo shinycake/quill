@@ -73,8 +73,10 @@ fn assert_row_layout(vcx: &mut VisualTestContext, metrics: &quill::style::Shape)
     assert!(stamp.right() > row.right() - px(metrics.chat_row_side_padding + 12.));
     // The preview is the second line; the badge trails it on that line,
     // under the timestamp, inside the row.
-    assert!(preview.origin.y >= name.bottom());
-    assert!(badge.origin.y >= name.bottom());
+    // The name's box may have room for deep letters around its line.
+    let name_end = name.center().y + px(metrics.chat_sizes().name_line() / 2.);
+    assert!(preview.origin.y >= name_end);
+    assert!(badge.origin.y >= name_end);
     assert!(badge.left() >= preview.right());
     assert!((badge.right() - stamp.right()).abs() <= px(1.));
     assert!(badge.top() >= row.top() && badge.bottom() <= row.bottom());
