@@ -53,7 +53,7 @@ HELD_MAJORS = {
     "moxcms": ("0.9", "waits for `image` and `jxl-oxide` to move to moxcms 0.9"),
     "x11rb": ("0.14", "waits for the vendored `gpui_platform_linux` to move to x11rb 0.14"),
     "windows": ("0.101", "gpui_platform_windows, tao, wry and webview2-com all link `windows` 0.62, so Quill alone on 0.101 adds another copy"),
-    "windows-sys": ("0.101", "moves with `windows` (same release train); `mio`, `tokio`, `socket2`, `muda` and `tray-icon` still link 0.61, so moving Quill alone would not drop that copy"),
+    "windows-sys": ("0.101", "moves with `windows` (same release train); `mio`, `socket2`, `muda` and `tray-icon` still link 0.61, so moving Quill alone would not drop that copy"),
     "windows-future": ("0.101", "pairs with `windows` 0.101 (Quill's `windows` 0.62 returns `windows-future` 0.3 operations)"),
     "smallvec": ("2", "GPUI's `Platform::update_jump_list` takes smallvec 1 `SmallVec<[PathBuf; 2]>` and GPUI does not re-export smallvec, so Quill's platform wrapper needs smallvec 1; 2.0 would be a second copy that only Quill links"),
     "zbus": ("6", "`accesskit_unix` (with `atspi`) and GPUI (through `ashpd` 0.13) are still on zbus 5, so moving Quill alone would not drop that copy; `ksni` 0.4 and Quill's `ashpd` 0.14 are on zbus 6"),
