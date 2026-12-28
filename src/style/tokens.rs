@@ -533,6 +533,19 @@ tokens! {
     bubble_tail_height: f32 = "bubble.tail.height", length(4., 20.), since FIRST,
         classic 10., 10.; floating 10., 10.;
 
+    /// "Forwarded from" and the name: muted with the name in its own color, or both in the accent.
+    forward_color: ForwardColor = "message.forward.color", Kind::Choice(ForwardColor::NAMES), since MESSAGES,
+        classic ForwardColor::Name, ForwardColor::Name; floating ForwardColor::Name, ForwardColor::Name;
+    /// Size of that line's text; auto is Quill's own.
+    forward_text_size: Option<f32> = "message.forward.text.size", line_height(10., 18.), since MESSAGES,
+        classic None, None; floating None, None;
+    /// A small picture of who it is from before the name.
+    forward_photo: Shown = "message.forward.photo", Kind::Choice(Shown::NAMES), since MESSAGES,
+        classic Shown::Hidden, Shown::Hidden; floating Shown::Hidden, Shown::Hidden;
+    /// In Saved Messages, a message forwarded from someone else has their name and picture, as in a group.
+    forward_saved_sender: Shown = "message.saved.sender", Kind::Choice(Shown::NAMES), since MESSAGES,
+        classic Shown::Hidden, Shown::Hidden; floating Shown::Hidden, Shown::Hidden;
+
     /// Width of the line at the left of a reply's strip.
     reply_line_width: f32 = "reply.line.width", length(1., 6.), since FIRST,
         classic 2., 2.; floating 2., 2.;

@@ -721,6 +721,7 @@ mod reaction_copies_paint;
 mod reaction_custom_play;
 mod reaction_flight;
 mod row_parts;
+pub(in crate::ui) mod saved_sender;
 pub(in crate::ui) mod time_corner;
 use row_parts::row_reply_bar;
 pub(in crate::ui) use row_parts::{row_footer_meta, row_header};

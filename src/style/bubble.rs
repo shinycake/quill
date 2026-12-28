@@ -3,8 +3,9 @@
 
 use super::value::device_pixels;
 use super::{
-    AlbumEdge, BubbleShade, BubbleTail, CodeColor, CodeFill, Corner, MetaColor, Paddings,
-    PreviewFill, ReactionPlace, RowText, Shape, Shown, SmallCorners, TimePlace, TimeStand,
+    AlbumEdge, BubbleShade, BubbleTail, CodeColor, CodeFill, Corner, ForwardColor, MetaColor,
+    Paddings, PreviewFill, ReactionPlace, RowText, Shape, Shown, SmallCorners, TimePlace,
+    TimeStand,
 };
 use crate::density::Density;
 
@@ -47,6 +48,17 @@ pub struct ReplySizes {
     pub text: f32,
 }
 
+/// The "Forwarded from" line.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ForwardLook {
+    pub color: ForwardColor,
+    /// `None` is Quill's own.
+    pub text: Option<f32>,
+    pub photo: Shown,
+    /// Saved Messages name and picture who a forward is from.
+    pub saved_sender: Shown,
+}
+
 /// The soft line below a bubble.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BubbleShadow {
@@ -80,6 +92,7 @@ pub struct BubbleSizes {
     /// Above and below the bubble in its row.
     pub row_padding: f32,
     pub reply: ReplySizes,
+    pub forward: ForwardLook,
     /// The time's color in an outgoing and in an incoming bubble.
     pub outgoing_time_color: MetaColor,
     pub incoming_time_color: MetaColor,
@@ -161,6 +174,12 @@ impl Shape {
             },
             outgoing_time_color: self.message_time_outgoing_color,
             incoming_time_color: self.message_time_incoming_color,
+            forward: ForwardLook {
+                color: self.forward_color,
+                text: self.forward_text_size,
+                photo: self.forward_photo,
+                saved_sender: self.forward_saved_sender,
+            },
             checks_color: self.message_checks_color,
             time_stand: self.message_time_place,
             media_time: self.message_media_time,

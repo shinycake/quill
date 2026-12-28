@@ -215,6 +215,16 @@ choices! {
 }
 
 choices! {
+    /// The color of "Forwarded from" and the name.
+    pub enum ForwardColor {
+        /// The label is muted and the name has its own color.
+        Name = "name",
+        /// Both in the theme's accent.
+        Accent = "accent",
+    }
+}
+
+choices! {
     /// The color of code in a message.
     pub enum CodeColor {
         /// As the text around it.

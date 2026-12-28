@@ -256,3 +256,51 @@ fn code_has_its_own_font_line_and_header(cx: &mut TestAppContext) {
         assert_eq!(height(vcx, id), with_header, "{base}");
     }
 }
+
+/// The forward line takes a small picture, and in Saved Messages the row gets
+/// its sender's name.
+#[gpui_kit::test]
+fn a_forward_shows_who_it_is_from(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-forward");
+    let style = Named::new("forward");
+    let (app, mut vcx) = open(cx, 900.);
+    let vcx = &mut vcx;
+    let id = 5400;
+    let content = r#"{"@type":"messageText","text":{"@type":"formattedText","text":"words","entities":[]}},"forward_info":{"@type":"messageForwardInfo","origin":{"@type":"messageOriginHiddenUser","sender_name":"Ada Lovelace"},"date":1790600000,"source":null,"public_service_announcement_type":""}"#;
+    send(&app, vcx, id, false, content);
+    let line = |vcx: &mut VisualTestContext| {
+        (
+            named(vcx, "forward-photo".into()),
+            vcx.update(|window, _| window.within(("row", id)).try_find("sender").is_some()),
+        )
+    };
+    for base in BASES {
+        style.write(&format!("base: {base};"));
+        follow(&app, vcx, &style);
+        to_the_end(&app, vcx);
+        assert_eq!(line(vcx), (None, false), "{base}");
+        style.write(&format!(
+            "base: {base}; message.forward.photo: shown; message.forward.color: accent;
+            message.forward.text.size: 13; message.saved.sender: shown;"
+        ));
+        follow(&app, vcx, &style);
+        to_the_end(&app, vcx);
+        let (photo, sender) = line(vcx);
+        assert_eq!(photo.expect("a picture").size.width, px(15.), "{base}");
+        // Not Saved Messages: nobody is named over the line.
+        assert!(!sender, "{base}");
+    }
+    app.update(vcx, |app, cx| {
+        let session = app.demo_session.as_mut().expect("a session");
+        let me = match session.chats.get(&11).map(|chat| &chat.kind) {
+            Some(quill::telegram::envelope::ChatKind::Private { user_id }) => user_id.0,
+            other => panic!("chat 11 is private: {other:?}"),
+        };
+        session.my_user_id = Some(me);
+        cx.notify();
+    });
+    frames(vcx);
+    to_the_end(&app, vcx);
+    let (_, sender) = line(vcx);
+    assert!(sender, "Saved Messages names who it is from");
+}

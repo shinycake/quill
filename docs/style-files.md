@@ -631,6 +631,10 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `bubble.tail` | One of: none, last_in_run | none | none | A tail outside the last bubble of a run, at the sender's side. Pictures and stickers without a bubble have none. |
 | `bubble.tail.width` | A number, 2 to 16 | 6 | 6 | How far the tail reaches out of the bubble. |
 | `bubble.tail.height` | A number, 4 to 20 | 10 | 10 | Height of the tail. |
+| `message.forward.color` | One of: name, accent | name | name | "Forwarded from" and the name: muted with the name in its own color, or both in the accent. |
+| `message.forward.text.size` | A number, 10 to 18, or auto | auto | auto | Size of that line's text; auto is Quill's own. |
+| `message.forward.photo` | One of: shown, hidden | hidden | hidden | A small picture of who it is from before the name. |
+| `message.saved.sender` | One of: shown, hidden | hidden | hidden | In Saved Messages, a message forwarded from someone else has their name and picture, as in a group. |
 | `reply.line.width` | A number, 1 to 6 | 2 | 2 | Width of the line at the left of a reply's strip. |
 | `reply.corner` | A number, 0 to 24, or auto or round | 6 | 6 | Corners of a reply's strip; auto is the theme's, round makes its ends half circles. |
 | `reply.padding` | One number for every side or four (top right bottom left), each 0 to 24 | 4 8 4 10 | 4 8 4 10 | From the edge of a reply's strip to its text; the line at its left counts. |
