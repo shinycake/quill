@@ -109,3 +109,14 @@ fn a_deleted_account_is_renamed_with_the_interface_language() {
     session.localize_titles();
     assert_eq!(names(&session), ["Deleted Account"; 5]);
 }
+
+/// TDLib: `userTypeUnknown` "must be handled like a deleted user".
+#[test]
+fn a_user_of_unknown_type_is_named_as_a_deleted_one() {
+    let (mut session, sink) = session();
+    let seq = AtomicU64::new(0);
+    apply_json(&mut session, &seq, &sink, &user("userTypeUnknown", ""));
+    apply_json(&mut session, &seq, &sink, &private_chat());
+    assert_eq!(session.user(GONE).map(|u| u.is_deleted), Some(true));
+    assert_eq!(names(&session), ["Deleted Account"; 5]);
+}

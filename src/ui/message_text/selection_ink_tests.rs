@@ -144,21 +144,27 @@ fn selected_text_shows_on_every_theme_accent_and_direction(cx: &mut TestAppConte
     }
 }
 
-/// Message text, a code block and a link's preview card in an outgoing
-/// bubble are each selected in a color seen on what they stand on.
-#[gpui_kit::test]
-fn text_code_and_cards_take_the_rule(cx: &mut TestAppContext) {
-    let (app, mut vcx) = new_app(cx);
-    let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+/// Updates applied to the demo's session, in the dark theme, and what each
+/// selectable text of the frame drawn after them would be selected in.
+fn drawn_after(
+    app: &Entity<QuillApp>,
+    vcx: &mut VisualTestContext,
+    updates: &[String],
+) -> Vec<(String, Hsla)> {
+    app.update_in(vcx, |app, _, cx| {
+        app.appearance.theme = ThemeChoice::Dark;
+        app.appearance.auto_night = AutoNight::Off;
+        app.preferences.appearance_applied = None;
+        app.apply_appearance(cx);
         let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
-        let json = r#"{"@type":"updateNewMessage","message":{"id":9901,"chat_id":11,"is_outgoing":true,"date":1700000000,"content":{"@type":"messageText","text":{"@type":"formattedText","text":"Plain words\nlet x = 1;","entities":[{"@type":"textEntity","offset":12,"length":10,"type":{"@type":"textEntityTypePre"}}]},"link_preview":{"@type":"linkPreview","url":"https://example.com","display_url":"example.com","site_name":"Example","title":"A title","description":{"@type":"formattedText","text":"A description","entities":[]},"author":"","type":{"@type":"linkPreviewTypeArticle"},"has_large_media":false,"show_large_media":false,"show_media_above_description":false,"skip_confirmation":true,"show_above_text":false,"instant_view_version":0}}}}"#;
         let session = app.demo_session.as_mut().expect("a demo session");
         app.demo_ui
             .seq
             .store(session.last_seq, std::sync::atomic::Ordering::SeqCst);
-        let message = quill::telegram::client::copy_and_parse(json, &app.demo_ui.seq, &sink);
-        session.apply(message.expect("parsed"));
+        for json in updates {
+            let update = quill::telegram::client::copy_and_parse(json, &app.demo_ui.seq, &sink);
+            session.apply(update.expect("parsed"));
+        }
         cx.notify();
     });
     vcx.run_until_parked();
@@ -166,19 +172,52 @@ fn text_code_and_cards_take_the_rule(cx: &mut TestAppContext) {
     app.update(vcx, |_, cx| cx.notify());
     vcx.run_until_parked();
     vcx.update(|window, cx| window.render_frame(cx));
-    let colors = drawn::take();
-    let outgoing = app.update(vcx, |app, cx| app.bubble_look(cx).outgoing_fill());
-    for (piece, under) in [
-        ("msg-par-9901", outgoing),
-        ("msg-pre-11-9901", bg_code()),
-        ("link-preview-text-9901", bg_canvas()),
-    ] {
-        let color = colors
-            .iter()
-            .find(|(id, _)| id.contains(piece))
-            .map(|(_, color)| Rgba::from(*color));
-        let color = color.unwrap_or_else(|| panic!("{piece} was not drawn: {colors:?}"));
-        let seen = ratio(over(under, color), under);
-        assert!(seen >= STANDOUT, "{piece}: {seen:.2}");
-    }
+    drawn::take()
+}
+
+fn assert_seen(colors: &[(String, Hsla)], piece: &str, under: Rgba) {
+    let color = colors
+        .iter()
+        .find(|(id, _)| id.contains(piece))
+        .map(|(_, color)| Rgba::from(*color));
+    let color = color.unwrap_or_else(|| panic!("{piece} was not drawn: {colors:?}"));
+    let seen = ratio(over(under, color), under);
+    assert!(seen >= STANDOUT, "{piece}: {seen:.2}");
+}
+
+fn outgoing_fill(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Rgba {
+    app.update(vcx, |app, cx| app.bubble_look(cx).outgoing_fill())
+}
+
+/// Message text, a code block, a quote and a link's preview card in an
+/// outgoing bubble are each selected in a color seen on what they stand on.
+#[gpui_kit::test]
+fn text_code_and_cards_take_the_rule(cx: &mut TestAppContext) {
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    let message = r#"{"@type":"updateNewMessage","message":{"id":9901,"chat_id":11,"is_outgoing":true,"date":1700000000,"content":{"@type":"messageText","text":{"@type":"formattedText","text":"Plain words\nlet x = 1;\nquoted words","entities":[{"@type":"textEntity","offset":12,"length":10,"type":{"@type":"textEntityTypePre"}},{"@type":"textEntity","offset":23,"length":12,"type":{"@type":"textEntityTypeBlockQuote"}}]},"link_preview":{"@type":"linkPreview","url":"https://example.com","display_url":"example.com","site_name":"Example","title":"A title","description":{"@type":"formattedText","text":"A description","entities":[]},"author":"","type":{"@type":"linkPreviewTypeArticle"},"has_large_media":false,"show_large_media":false,"show_media_above_description":false,"skip_confirmation":true,"show_above_text":false,"instant_view_version":0}}}}"#;
+    let colors = drawn_after(&app, vcx, &[message.to_string()]);
+    let outgoing = outgoing_fill(&app, vcx);
+    assert_seen(&colors, "msg-par-9901-0-0", outgoing);
+    assert_seen(&colors, "msg-pre-11-9901", bg_code());
+    assert_seen(&colors, "link-preview-text-9901", bg_canvas());
+    // The quote's run is the fourth: words, code, a line break, quote.
+    assert_seen(&colors, "msg-par-9901-0-3", bg_canvas());
+}
+
+/// The captions of the account's own album of files stand in an outgoing
+/// bubble like any other text.
+#[gpui_kit::test]
+fn an_outgoing_file_albums_caption_takes_the_rule(cx: &mut TestAppContext) {
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    let file = |id: i32, caption: &str| {
+        let document = crate::ui::demo::demo_file_json(id, "", false);
+        format!(
+            r#"{{"@type":"updateNewMessage","message":{{"id":{id},"chat_id":11,"is_outgoing":true,"date":1790640000,"media_album_id":"9300","content":{{"@type":"messageDocument","document":{{"@type":"document","file_name":"{id}.pdf","mime_type":"application/pdf","minithumbnail":null,"thumbnail":null,"document":{document}}},"caption":{{"@type":"formattedText","text":"{caption}","entities":[]}}}}}}}}"#
+        )
+    };
+    let colors = drawn_after(&app, vcx, &[file(9301, ""), file(9302, "Both for Monday")]);
+    let outgoing = outgoing_fill(&app, vcx);
+    assert_seen(&colors, "msg-par-9302", outgoing);
 }

@@ -560,7 +560,7 @@ fn link_spans(text: &str) -> Vec<Range<usize>> {
     let mut at = 0;
     for piece in text.split_inclusive(|c: char| !in_link(c)) {
         let word = piece.trim_end_matches(|c: char| !in_link(c));
-        let host = word.split(['/', '?', '#']).next().unwrap_or_default();
+        let host = host_of(word);
         let domain = host.rsplit_once('.').is_some_and(|(name, ending)| {
             !name.is_empty()
                 && ending.chars().count() >= 2
@@ -572,6 +572,20 @@ fn link_spans(text: &str) -> Vec<Range<usize>> {
         at += piece.len();
     }
     links
+}
+
+/// What `word` names before any path: without the sentence's punctuation
+/// around it and without a port.
+fn host_of(word: &str) -> &str {
+    let punctuation = |c: char| !c.is_alphanumeric();
+    let host = word.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = host.trim_matches(punctuation);
+    match host.rsplit_once(':') {
+        Some((name, port)) if port.bytes().all(|b| b.is_ascii_digit()) => {
+            name.trim_end_matches(punctuation)
+        }
+        _ => host,
+    }
 }
 
 /// Whether a link can run on through `c`: anything but a space, and but the

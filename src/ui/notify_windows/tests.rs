@@ -3,6 +3,7 @@
 //! all", and clicks. Nothing leaves the app: no connection, and the app
 //! data root is a temp directory.
 use super::ViewEvent;
+use super::hold::Hold;
 use crate::ui::app::QuillApp;
 use crate::ui::notifications::attention_asks;
 use crate::ui::screenshot_demo::ScreenshotDemo;
@@ -100,6 +101,40 @@ fn nothing_opens_or_flashes_over_a_full_screen_app(cx: &mut TestAppContext) {
         });
         assert_eq!(attention_asks::take(), open as u32, "state {state}");
     }
+}
+
+/// Busy (2, full screen but not exclusive): a popup opens and fades without
+/// waiting for input. A full-screen game (3) then takes what still waits for
+/// room.
+#[gpui_kit::test]
+fn busy_popups_linger_and_a_game_drops_the_queued(cx: &mut TestAppContext) {
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    let me = app.read_with(vcx, |app, _| app.notification_account(None));
+    app.update(vcx, |app, _| {
+        app.delivery.windows.os_state = || Some(OS_STATE.with(std::cell::Cell::get));
+    });
+    OS_STATE.with(|now| now.set(2));
+    app.update(vcx, |app, cx| {
+        app.delivery.windows.platform = NotifyPlatform::Windows;
+        for chat in 1..=4 {
+            app.show_custom_notification(&me, message(chat), None, None, false, false, cx);
+        }
+        let windows = &app.delivery.windows;
+        assert_eq!((windows.live(), windows.queue.len()), (3, 1));
+        assert!(
+            windows
+                .shown
+                .iter()
+                .all(|s| matches!(s.hold, Hold::Lingering { .. }))
+        );
+    });
+    OS_STATE.with(|now| now.set(3));
+    app.update(vcx, |app, cx| {
+        app.clear_custom_notifications(&me, ChatId(1), cx);
+        let windows = &app.delivery.windows;
+        assert_eq!((windows.live(), windows.queue.len()), (2, 0));
+    });
 }
 
 #[gpui_kit::test]

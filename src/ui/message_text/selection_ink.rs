@@ -7,7 +7,7 @@
 //! darkens or lightens a gradient and a tinted quote along with the fill.
 #![deny(clippy::indexing_slicing)]
 
-use crate::ui::chat_theme::{accent, bg_canvas};
+use crate::ui::chat_theme::{accent, bg_canvas, text_bright};
 use gpui_kit::{Hsla, Rgba};
 use quill::theme_colorize::contrast;
 use std::cell::Cell;
@@ -66,6 +66,13 @@ pub(super) fn in_bubble(fills: &[Rgba], text: Hsla) -> OnSurface {
         *slot = over(under, *fill);
     }
     OnSurface(SURFACE.with(|now| now.replace(Some(surface))))
+}
+
+/// The color of the text built now: the bubble's, or the theme's outside one.
+pub(super) fn text() -> Hsla {
+    SURFACE
+        .with(Cell::get)
+        .map_or_else(|| text_bright().into(), |surface| surface.text)
 }
 
 /// What is built until the result is dropped is on `fill`, itself over the

@@ -47,14 +47,18 @@ impl Session {
     /// again: after `replies_bot_chat_id` arrives (the chat may have loaded
     /// first) and after a language pack is installed.
     pub fn localize_titles(&mut self) {
-        let deleted: Vec<i64> = self
-            .users
-            .values()
-            .filter(|user| user.is_deleted)
-            .map(|user| user.id)
-            .collect();
-        for user_id in deleted {
-            self.name_deleted_account(user_id);
+        let name = crate::lang::tr(crate::lang::keys::DELETED);
+        for user in self.users.values_mut().filter(|user| user.is_deleted) {
+            user.first_name = name.to_string();
+            user.last_name.clear();
+        }
+        for chat in self.chats.values_mut() {
+            if peer_user(&chat.kind)
+                .and_then(|id| self.users.get(&id))
+                .is_some_and(|user| user.is_deleted)
+            {
+                chat.title = name.to_string();
+            }
         }
         let Some(id) = self.users_state.replies_bot_chat_id else {
             return;

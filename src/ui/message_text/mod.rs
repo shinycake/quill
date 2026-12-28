@@ -735,6 +735,9 @@ fn quote_block(
     } else {
         group.to_vec()
     };
+    // The quote's words are selected on its own fill, in the bubble's text
+    // color, which they inherit.
+    let _on_quote = selection_ink::on_fill(bg_canvas().into(), selection_ink::text());
     let runs_row = inline_paragraph(
         order,
         breaks,

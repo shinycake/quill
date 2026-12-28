@@ -50,6 +50,7 @@ pub(in crate::ui) fn file_album_history_row(
     let Some(first) = messages.first() else {
         return div().into_any_element();
     };
+    let _bubble = bubble_ink::enter(&look, first.is_outgoing, cx);
     let room = bubble_width::BubbleRoom::of(&look, sender_avatar.is_some());
     let mut stack = div()
         .id(("file-album", album_id as u64))
