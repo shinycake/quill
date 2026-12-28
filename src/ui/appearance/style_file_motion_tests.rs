@@ -5,6 +5,7 @@
 use super::tests::{Named, bounds, chat_row, follow, open};
 use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
+use crate::ui::appearance_power::interface_font;
 use crate::ui::menu_states::ChatMenuState;
 use crate::ui::motion::{MENU_ENTER_DURATION, short};
 use crate::ui::pressable::PressableDiv;
@@ -455,7 +456,15 @@ fn a_style_names_the_font_and_a_choice_wins(cx: &mut TestAppContext) {
     let file = Named::new("font");
     let (app, mut vcx) = open(cx, 700.);
     let vcx = &mut vcx;
-    let font = |vcx: &mut VisualTestContext| vcx.update(|_, cx| cx.theme().font_family.to_string());
+    // What Quill asks for: the tests' text system has no fonts of its own and
+    // calls the first one it hears of the system's.
+    let font = |vcx: &mut VisualTestContext| {
+        app.update(vcx, |app, cx| {
+            let own = app.appearance.font_family.clone();
+            let style = app.style().font().to_string();
+            interface_font(&own, &style, cx)
+        })
+    };
     let usual = font(vcx);
     assert_ne!(usual, "Open Sans", "the default stays");
     let other = vcx.update(|_, cx| {
