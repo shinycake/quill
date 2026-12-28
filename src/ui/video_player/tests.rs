@@ -603,6 +603,10 @@ fn a_kept_picture_leaves_the_atlas_after_the_frame_that_last_painted_it() {
 #[cfg(feature = "demo-capture")]
 mod inline;
 
+/// Reactions a style puts on a clip.
+#[cfg(feature = "demo-capture")]
+mod reactions_on_clip;
+
 /// A round video message's speed pill and the clip's rate.
 #[cfg(feature = "demo-capture")]
 mod round_speed;

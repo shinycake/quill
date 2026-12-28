@@ -10,14 +10,16 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::radio::Radio;
+use gpui_kit::component::scroll::{Scrollbar, ScrollbarMode};
 use gpui_kit::component::slider::{Slider, SliderState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme, WindowExt};
+use gpui_kit::component::{ActiveTheme, Theme, WindowExt};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
-    AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement, ParentElement,
-    Render, Styled, TestAppContext, VisualTestContext, Window, div, point, px, size,
+    AnyElement, AppContext, Context, Entity, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, Render, ScrollHandle, StatefulInteractiveElement, Styled, TestAppContext,
+    VisualTestContext, Window, div, point, px, size,
 };
 use quill::density::Density;
 
@@ -354,5 +356,72 @@ fn a_line_under_open_in_new_window(cx: &mut TestAppContext) {
         let line = line.expect("the line");
         assert_eq!(same, first);
         assert!(first.bottom() < line.top() && line.bottom() < next.top());
+    }
+}
+
+/// A long text with the kit's scrollbar at its right.
+struct Long(ScrollHandle);
+
+impl Render for Long {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .relative()
+            .size(px(200.))
+            .child(
+                div()
+                    .id("long")
+                    .size_full()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.0)
+                    .child(div().h(px(1000.)).w_full()),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .child(Scrollbar::vertical(&self.0)),
+            )
+    }
+}
+
+/// The whole bar can be taken, also at its far side: the widest one with the
+/// largest distance from the edge reaches further than the usual track.
+#[gpui_kit::test]
+fn a_wide_scrollbar_is_taken_anywhere(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-scrollbar");
+    let file = Named::new("scrollbar");
+    let (app, mut main) = open(cx, 700.);
+    for base in BASES {
+        for (width, inset) in [(6., 4.), (14., 8.), (14., 0.), (2., 8.)] {
+            file.write(&format!(
+                "base: {base}; scrollbar.width: {width}; scrollbar.inset: {inset};"
+            ));
+            follow(&app, &mut main, &file);
+            main.update(|_, cx| Theme::set_scrollbar_mode(ScrollbarMode::Always, cx));
+            let handle =
+                main.open_window(size(px(200.), px(200.)), |_, _| Long(ScrollHandle::new()));
+            let scroll = handle
+                .update(&mut main, |view, _, _| view.0.clone())
+                .expect("the window");
+            let mut vcx = VisualTestContext::from_window(handle.into(), &main);
+            let vcx = &mut vcx;
+            frames(vcx);
+            for from_edge in [inset + 1., inset + width - 1.] {
+                scroll.set_offset(point(px(0.), px(0.)));
+                frames(vcx);
+                let at = point(px(200. - from_edge), px(12.));
+                vcx.simulate_mouse_move(at, None, Default::default());
+                frames(vcx);
+                vcx.simulate_mouse_down(at, MouseButton::Left, Default::default());
+                let to = point(at.x, at.y + px(40.));
+                vcx.simulate_mouse_move(to, MouseButton::Left, Default::default());
+                frames(vcx);
+                vcx.simulate_mouse_up(to, MouseButton::Left, Default::default());
+                assert!(
+                    scroll.offset().y < px(-50.),
+                    "{base} {width} {inset}: taken {from_edge} from the edge"
+                );
+            }
+        }
     }
 }

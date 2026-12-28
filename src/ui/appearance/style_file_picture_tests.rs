@@ -8,7 +8,10 @@ use super::time_and_gradient_tests::{part_of_bubble, to_the_end};
 use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{Bounds, Entity, Pixels, TestAppContext, VisualTestContext, px, size};
+use gpui_kit::{
+    Bounds, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, px,
+    size,
+};
 use quill::density::Density;
 
 const BASES: [&str; 2] = ["classic", "floating"];
@@ -151,6 +154,100 @@ fn reactions_stand_on_a_picture_that_has_room(cx: &mut TestAppContext) {
     }
 }
 
+/// The wheel over `at`, and how far the reactions of `id` went.
+fn wheel(vcx: &mut VisualTestContext, at: Point<Pixels>, by: f32, id: u64) -> Pixels {
+    let chips = |vcx: &mut VisualTestContext| {
+        named(vcx, format!("reaction-chips-{id}")).expect("the reactions")
+    };
+    let before = chips(vcx).top();
+    vcx.simulate_event(gpui_kit::ScrollEvent {
+        position: at,
+        delta: gpui_kit::ScrollDelta::Pixels(gpui_kit::point(px(0.), px(by))),
+        ..Default::default()
+    });
+    frames(vcx);
+    chips(vcx).top() - before
+}
+
+/// On a picture the reactions take what is meant for them, and no more: the
+/// wheel goes to the history, and between two of them is the message.
+#[gpui_kit::test]
+fn reactions_on_a_picture_take_only_their_own_clicks(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-chip-clicks");
+    let file = Named::new("chip-clicks");
+    let (app, mut vcx) = open(cx, 700.);
+    let vcx = &mut vcx;
+    let id = 3101;
+    send(&app, vcx, id, false, &photo(id, (400, 300), "", REACTIONS));
+    let message = quill::ids::MessageId(id as i64);
+    for base in BASES {
+        file.write(&format!(
+            "base: {base}; message.media.reactions: on_picture;"
+        ));
+        follow(&app, vcx, &file);
+        to_the_end(&app, vcx);
+        let chip = |vcx: &mut VisualTestContext, index: usize| {
+            named(vcx, format!("reaction-chip-{id}-{index}")).expect("a reaction")
+        };
+        let gap = |vcx: &mut VisualTestContext| {
+            let (first, second) = (chip(vcx, 0), chip(vcx, 1));
+            let between = (first.right() + second.left()) / 2.;
+            assert!(first.right() < between && between < second.left(), "{base}");
+            gpui_kit::point(between, first.center().y)
+        };
+
+        let at = chip(vcx, 0).center();
+        assert_eq!(wheel(vcx, at, 40., id), px(40.), "over a chip, {base}");
+        let at = gap(vcx);
+        assert_eq!(wheel(vcx, at, -40., id), px(-40.), "over a gap, {base}");
+
+        // The message under the gap has its hover and its menu.
+        let at = gap(vcx);
+        vcx.simulate_mouse_move(at, None, Modifiers::default());
+        frames(vcx);
+        let buttons = format!("message-actions-{id}");
+        let hovered = vcx.update(|window, _| window.try_find(buttons.clone()).is_some());
+        assert!(hovered, "the message under the pointer, {base}");
+        vcx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+        vcx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+        frames(vcx);
+        app.update(vcx, |app, cx| {
+            assert!(app.message_ui.menu.is_open(), "its menu, {base}");
+            app.close_message_menu();
+            cx.notify();
+        });
+        frames(vcx);
+
+        // A chip changes its reaction and leaves the picture alone.
+        let chosen = |vcx: &VisualTestContext| {
+            app.read_with(vcx, |app, _| {
+                let session = app.session().expect("a session");
+                let messages = &session.histories.get(&11).expect("the chat").messages;
+                let message = messages.get(&message.0).expect("the photo");
+                let chips = message.reaction_chips();
+                chips.iter().map(|chip| chip.is_chosen).collect::<Vec<_>>()
+            })
+        };
+        let before = chosen(vcx);
+        let at = chip(vcx, 0).center();
+        vcx.simulate_click(at, Modifiers::default());
+        frames(vcx);
+        let after = chosen(vcx);
+        assert_ne!(
+            after.first(),
+            before.first(),
+            "the reaction clicked, {base}"
+        );
+        assert_eq!(after.get(1), before.get(1), "not the other, {base}");
+        app.read_with(vcx, |app, _| {
+            assert!(
+                !app.viewer.state.is_open(),
+                "the picture stays shut, {base}"
+            );
+        });
+    }
+}
+
 const ALBUM: &str = r#","media_album_id":"9300""#;
 
 #[gpui_kit::test]
@@ -253,6 +350,18 @@ fn a_row_shows_three_pictures_of_an_album_and_its_caption(cx: &mut TestAppContex
                 let text = bounds(vcx, ("row-preview", 12_u64));
                 assert!(pictures.right() < text.left() && text.right() <= row.right());
                 assert!(row.contains(&pictures.origin));
+                // A screen reader hears the caption the row shows.
+                let spoken = vcx.update(|window, cx| {
+                    window.set_a11y_forced(true);
+                    window.draw(cx).clear(cx);
+                    format!("{:?}", window.a11y_tree_snapshot().expect("a tree"))
+                });
+                let photo = quill::lang::tr(quill::lang::keys::IN_DLG_PHOTO);
+                let heard = match caption {
+                    "" => format!("{photo}, "),
+                    caption => format!("{photo}, {caption}"),
+                };
+                assert!(spoken.contains(&heard), "{base} {density:?}: {heard}");
             }
         }
         app.read_with(vcx, |app, _| {

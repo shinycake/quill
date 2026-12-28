@@ -94,7 +94,7 @@ fn without_a_file_each_is_what_quill_drew_before() {
     }
     let new = Shape::TOKENS
         .iter()
-        .filter(|token| token.since == "2026.1228");
+        .filter(|token| token.since == super::tokens::CONTROLS);
     assert_eq!(
         new.count(),
         BEFORE.len(),

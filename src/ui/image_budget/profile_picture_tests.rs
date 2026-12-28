@@ -26,7 +26,11 @@ fn a_larger_decode_does_not_stand_in_for_a_profile_picture() {
 #[cfg(feature = "demo-capture")]
 mod drawn {
     use crate::ui::appearance::test_window::{Named, follow, frames, open_demo};
-    use gpui_kit::{Bounds, Pixels, TestAppContext, VisualTestContext, px};
+    use gpui_kit::{
+        AnyElement, Bounds, Context, IntoElement, ParentElement, Pixels, Render, Styled,
+        TestAppContext, VisualTestContext, Window, div, px,
+    };
+    use std::collections::BTreeSet;
 
     /// The size of each picture in `area` as it is drawn and as it was
     /// decoded, in device pixels.
@@ -80,6 +84,63 @@ mod drawn {
                         assert_eq!(drawn, decoded, "{base} {line} at {scale}");
                     }
                 }
+            }
+        }
+    }
+
+    /// Draws one picture whose size a test moves.
+    struct Moving {
+        draw: fn(f32) -> AnyElement,
+        at: f32,
+    }
+
+    impl Render for Moving {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child((self.draw)(self.at))
+        }
+    }
+
+    /// The speaker's picture moves with the voice and the next chat's with the
+    /// pull: one decode serves every size on the way, and it is the sharp one
+    /// where the picture comes to rest.
+    #[gpui_kit::test]
+    fn a_size_that_moves_decodes_one_picture(cx: &mut TestAppContext) {
+        cx.update(gpui_kit::init);
+        let speaker: fn(f32) -> AnyElement = crate::ui::group_call_speaker::tests::speaking_at;
+        let pulled: fn(f32) -> AnyElement = crate::ui::pull_next_ui::tests::pulled_to;
+        for (what, draw) in [("a voice", speaker), ("a pull", pulled)] {
+            let handle = cx.open_window(gpui_kit::size(px(200.), px(200.)), move |_, _| Moving {
+                draw,
+                at: 0.,
+            });
+            let view = handle.root(cx).expect("the view");
+            let mut vcx = VisualTestContext::from_window(handle.into(), cx);
+            let vcx = &mut vcx;
+            for scale in [1., 1.5, 2.] {
+                vcx.simulate_scale_factor_change(scale);
+                let all = Bounds::new(
+                    gpui_kit::point(px(0.), px(0.)),
+                    gpui_kit::size(px(200.), px(200.)),
+                );
+                let (mut drawn, mut decoded) = (BTreeSet::new(), BTreeSet::new());
+                let mut last = None;
+                for step in 0..=40 {
+                    view.update(vcx, |view, cx| {
+                        view.at = step as f32 / 40.;
+                        cx.notify();
+                    });
+                    frames(vcx);
+                    frames(vcx);
+                    last = pictures(vcx, all).pop();
+                    if let Some((size, tile)) = last {
+                        drawn.insert(size);
+                        decoded.insert(tile);
+                    }
+                }
+                assert!(drawn.len() > 5, "{what} moves the size: {drawn:?}");
+                assert_eq!(decoded.len(), 1, "{what} at {scale}: {decoded:?}");
+                let (size, tile) = last.expect("a picture at rest");
+                assert_eq!(size, tile, "{what} comes to rest sharp at {scale}");
             }
         }
     }

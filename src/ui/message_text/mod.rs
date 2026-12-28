@@ -243,6 +243,18 @@ pub(super) fn kit_avatar_element(
     photo: Option<&std::path::Path>,
     size: Pixels,
 ) -> AnyElement {
+    kit_avatar_moving(name, photo, size, size)
+}
+
+/// [`kit_avatar_element`] whose size moves (with a voice, with a pull) and
+/// comes to rest at `rest`. The picture is the one for `rest` all the way:
+/// one for every size on the way would each be decoded and kept.
+pub(super) fn kit_avatar_moving(
+    name: &str,
+    photo: Option<&std::path::Path>,
+    size: Pixels,
+    rest: Pixels,
+) -> AnyElement {
     if let Some(path) = photo {
         return Avatar::new()
             .name(name)
@@ -250,7 +262,7 @@ pub(super) fn kit_avatar_element(
             // Decoded at the drawn size, not the file's (`image_budget`).
             .src(super::image_budget::profile_picture(
                 path,
-                size,
+                rest,
                 super::image_budget::PictureEdge::Avatar,
             ))
             .into_any_element();

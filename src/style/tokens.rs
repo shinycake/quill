@@ -115,8 +115,10 @@ const REPLY_PADDING: Paddings = Paddings {
 
 /// The Quill version style files came with.
 const FIRST: &str = "2026.1227";
-/// The version with the controls, dialogs and what came with them.
-const CONTROLS: &str = "2026.1228";
+/// The controls, dialogs and what came with them. A release has its number only
+/// once it is built (its day and the count of commits), so what is not in one
+/// yet names the last release without it, which stays true.
+pub(super) const CONTROLS: &str = "after 2026.1227.7562";
 
 tokens! {
     /// The finished values of a style for one [`Situation`](super::Situation):

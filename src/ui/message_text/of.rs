@@ -33,8 +33,13 @@ impl FooterMeta {
     }
 
     /// The time line on a picture, where it is white on a dark pill.
-    pub(in crate::ui) fn on_picture(&self) -> Self {
-        self.clone().with_ink(Default::default())
+    /// Without colors of the style's own it is this one.
+    pub(in crate::ui) fn on_picture(&self) -> std::borrow::Cow<'_, Self> {
+        use std::borrow::Cow;
+        match self.ink == Default::default() {
+            true => Cow::Borrowed(self),
+            false => Cow::Owned(self.clone().with_ink(Default::default())),
+        }
     }
 
     /// The time line set at this size.

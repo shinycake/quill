@@ -281,10 +281,13 @@ pub(super) fn album_history_row(
             let frame = (px(box_w as f32), px(box_h as f32));
             around_picture::reactions_fit(count, frame, taken)
         });
+    let copies = ChipCopies::default();
     let chip_row = owner.and_then(|owner| {
         message_reactions_row(
             owner,
-            if bubbleless || chips_on {
+            if chips_on {
+                ChipPlace::OnPicture(&copies)
+            } else if bubbleless {
                 ChipPlace::Outside
             } else {
                 ChipPlace::InBubble(&footer_meta, (!look.plain).then(|| look.outgoing_fill()))
@@ -363,7 +366,6 @@ pub(super) fn album_history_row(
         chrome.avatar = Some(link.wrap(avatar));
     }
     chrome.sender_status = sender_status;
-    chrome.footer = message_footer_meta(&footer_meta);
     chrome.media_led = header.is_none() || to_edge;
     chrome.bubbleless = bubbleless;
     chrome.media_width = Some(
@@ -375,9 +377,6 @@ pub(super) fn album_history_row(
         && reply_bar.is_none()
         && header.is_none()
         && beside.is_none();
-    if chrome.footer_overlay {
-        chrome.footer = message_footer_meta(&footer_meta.on_picture());
-    }
     // Bubble-less, the time stays on the picture with reactions under it;
     // in a bubble it moves to the reactions' line.
     let pill = (bubbleless && chip_row.is_some() && beside.is_none())
@@ -390,13 +389,18 @@ pub(super) fn album_history_row(
                 Some(std::rc::Rc::new(move || message_footer_meta(&meta))),
             )
         });
-    if chip_row.is_some() || beside.is_some() {
-        chrome.footer = None;
-    }
+    chrome.footer = if chip_row.is_some() || beside.is_some() {
+        None
+    } else if chrome.footer_overlay {
+        message_footer_meta(&footer_meta.on_picture())
+    } else {
+        message_footer_meta(&footer_meta)
+    };
     let mosaic = match chips_on_mosaic {
         Some(chips) => around_picture::with_reactions_on(
             mosaic.into_any_element(),
             chips,
+            copies,
             px(box_w as f32),
             taken,
             messages
@@ -675,6 +679,7 @@ impl QuillApp {}
 
 mod around_picture;
 pub(in crate::ui) mod bubble_width;
+mod chip_copy;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 #[path = "demo_chat_tests.rs"]
@@ -692,10 +697,11 @@ pub(in crate::ui) use row_hover::{CornerActions, RowHover};
 pub(in crate::ui) mod text_measure;
 pub(in crate::ui) use reaction_chip_art::ReactionChipArt;
 mod star_reaction;
+pub(in crate::ui) use chip_copy::ChipCopies;
 use reaction_chip_row::album_reactions_owner;
 pub(in crate::ui) use reaction_chip_row::{ChipPlace, chip_box, message_reactions_row};
 pub(crate) use reaction_flight::ReactionFlight;
-pub(in crate::ui) use star_reaction::{StarBurst, star_chip_glyph, star_picture};
+pub(in crate::ui) use star_reaction::{StarBurst, star_chip_glyph, star_on_picture, star_picture};
 
 /// Whether the round share button stands beside `message`'s bubble.
 pub(in crate::ui) fn fast_share_shown(message: &HistoryMessage, session: &Session) -> bool {

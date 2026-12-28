@@ -173,9 +173,12 @@ pub(in crate::ui) fn session_history_row(
     let bubbleless = parts.bubbleless(message, look.plain, now_ms);
     // Media with nothing under it shows its time on the picture.
     let time_on_picture = parts.time_on_picture(message, look.plain, now_ms);
+    let copies = super::ChipCopies::default();
     let chip_row = message_reactions_row(
         message,
-        if bubbleless || time_beside || parts.reactions == ReactionPlace::OnPicture {
+        if parts.reactions == ReactionPlace::OnPicture {
+            ChipPlace::OnPicture(&copies)
+        } else if bubbleless || time_beside {
             ChipPlace::Outside
         } else {
             ChipPlace::InBubble(&footer_meta, (!look.plain).then(|| look.outgoing_fill()))
@@ -718,6 +721,7 @@ pub(in crate::ui) fn session_history_row(
         Some(chips) => super::around_picture::with_reactions_on(
             media,
             chips,
+            copies,
             frame_w,
             parts.time_taken(message, &look, time, now_ms),
             !matches!(content, MessageContent::Photo(_)),

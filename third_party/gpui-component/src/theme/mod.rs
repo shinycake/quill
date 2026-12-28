@@ -471,12 +471,23 @@ impl Theme {
         theme.tokens = self.semantic_tokens();
         let thumb = self.shape.scrollbar;
         let radius = thumb.corner.unwrap_or(self.radius);
+        // The track is what takes the pointer: as wide as the thumb reaches.
+        let reach = (thumb.width.is_some() || thumb.inset.is_some()).then(|| {
+            let width = thumb
+                .width
+                .map_or(SCROLLBAR_THUMB_ACTIVE_WIDTH, |width| width + SCROLLBAR_THUMB_GROWS);
+            (width + thumb.inset.unwrap_or(SCROLLBAR_THUMB_INSET)).max(gpui_base::Scrollbar::width())
+        });
         theme.scrollbar = gpui_base::ScrollbarTheme::new()
             .with_mode(self.scrollbar_mode)
             .with_motion(scrollbar_motion(self.scrollbar_mode))
             .with_styles(
                 gpui_base::ScrollbarStyles::default()
-                    .track(|style| style.bg(self.scrollbar))
+                    .track(|style| {
+                        style
+                            .bg(self.scrollbar)
+                            .when_some(reach, |style, reach| style.width(reach))
+                    })
                     .track_hover(|style| style.bg(self.scrollbar))
                     .track_active(|style| style.bg(self.scrollbar).border_color(self.border))
                     .thumb(|style| {

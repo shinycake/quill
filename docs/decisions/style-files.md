@@ -341,10 +341,9 @@ each, or a color of their own, and have no value yet. The search bar of a chat a
 strip of a topic neither. The buttons over a selection fill the header's height and keep
 their size.
 
-**Faults that stay in the built-in styles.** The bot's Menu button stands 4 lower than
-the buttons beside it until a file gives those another size. The emoji panel is cut in
-windows narrower than itself. The attach menu opens over its own button, since it has no
-room under it.
+**Faults left for step 7**, which repairs them: the bot's Menu button stood 4 lower than
+the buttons beside it, the emoji panel was cut in windows narrower than itself, and the
+attach menu opened over its own button.
 
 ## The setting (step 6)
 
@@ -445,10 +444,27 @@ at least 120 wide, and reactions take at most half of its height. Else they stay
 were. That is a rule on the picture's frame and the number of reactions, not on what was
 drawn, so measured and drawn sizes are the same.
 
+**Reactions on a picture** take only their own clicks. Between them the pointer is on the
+message, and the wheel goes to the history everywhere. A clip that plays is drawn by the
+animation layer, over all the row paints. An occluder would make the whole history draw
+at the clip's rate, so the layer draws the reactions again above the clip
+(`history/chip_copy.rs`, `anim_layer::mirror_above`). Unlike the time's pill, which the row
+leaves out then, the row keeps its own reactions under the clip: only what is painted takes
+clicks and the focus. They tell the copies where they stand and whether the pointer or the
+keyboard is on them. What moves in a reaction is the layer's already and is not copied.
+
+**The scrollbar's track** is what takes the pointer. It is as wide as the bar reaches under
+the pointer, and never narrower than the kit's.
+
+**The version a value came with** is not known before its release is built: it has that
+day's date and the count of commits. So a value that is in no release yet says `after` the
+last release without it. That stays true whenever the next one is built, and nothing has
+to be changed for it.
+
 **Albums in the chat list** come from the messages Quill holds (`Session::last_album`).
 TDLib gives a chat's last message only, and asking for the others would be a request for
 each such chat. So an album from before the start shows its last picture until the chat is
-opened.
+opened. A screen reader hears the caption the row shows.
 
 **Repaired in the built-in styles:**
 
@@ -456,13 +472,16 @@ opened.
   was decoded at 46, and one decoded up to half larger for another place was used too. Now
   it is decoded for exactly the device pixels it covers, by GPUI's own rounding, at every
   scale (`image_budget/profile_picture.rs`). Photos in messages still share sizes: their
-  frames change with the window.
+  frames change with the window. A picture whose size moves, with a voice in a call or with
+  the pull to the next chat, uses the one for the size it comes to rest at
+  (`kit_avatar_moving`): decoding every size on the way would keep dozens of them.
 - *The ring of a story was uneven.* The ring itself was drawn evenly. The picture in it
   stands on whole device pixels, and at 125% or 150% the space around it is often an odd
   number of them, so it stood one off the middle: one pixel on the left, three on the
   right. The ring is now laid out around the picture and not around the box of both. Its
   arcs are also curves; as a line with corners it had nicks at some of them.
-- *The bot's Menu button* is level with the buttons beside it.
+- *The bot's Menu button* is level with the buttons beside it. The "send as" picture in the same
+  place stands 2 higher for the same reason.
 - *The emoji panel* is no wider than its chat and has fewer cells in a row there.
 - *The attach menu* opens over its button and not on it.
 

@@ -4,6 +4,8 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::bubble_width::TimeWidth;
+use super::chip_copy::ChipCopies;
+use crate::ui::anim_layer::mirror_above;
 use crate::ui::synthetic::{MEDIA_PILL_INSET, MEDIA_PILL_PAD_X, time_pill};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -80,10 +82,12 @@ pub(in crate::ui) fn reactions_fit(count: usize, frame: (Pixels, Pixels), time: 
 }
 
 /// `picture`, `width` wide, with `chips` in its lower left corner, over a
-/// clip's length and beside the `time` in the other corner.
+/// clip's length and beside the `time` in the other corner. Between them the
+/// pointer is on the picture. `copies` stand above a clip that plays.
 pub(in crate::ui) fn with_reactions_on(
     picture: AnyElement,
     chips: impl IntoElement,
+    copies: ChipCopies,
     width: Pixels,
     time: Pixels,
     clip: bool,
@@ -99,8 +103,7 @@ pub(in crate::ui) fn with_reactions_on(
                 .left(px(MEDIA_PILL_INSET))
                 .bottom(px(above))
                 .max_w(width - time - px(2. * MEDIA_PILL_INSET))
-                .occlude()
-                .child(chips),
+                .child(mirror_above(chips, move || copies.draw())),
         )
         .into_any_element()
 }
