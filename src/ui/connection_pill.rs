@@ -148,9 +148,9 @@ impl QuillApp {
             }
         }
         match (layout.list, layout.forum) {
-            (Some(list), _) => column(rail, list),
+            (Some(list), _) if !narrow => column(rail, list),
             (None, ForumPane::Column { width, .. }) => column(0., width),
-            (None, ForumPane::Hidden | ForumPane::Fill) => Place::Pill(page),
+            _ => Place::Pill(page),
         }
     }
 

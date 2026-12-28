@@ -424,6 +424,20 @@ impl QuillApp {
         }
     }
 
+    /// Open channel: the channel a discussion group belongs to.
+    pub(in crate::ui) fn open_profile_channel(
+        &mut self,
+        chat: Option<ChatId>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let channel = chat.and_then(|id| self.session()?.linked_channel_id(id));
+        if let Some(channel) = channel {
+            self.dismiss_profile_modal();
+            self.select_listed_chat(ChatId(channel), window, cx);
+        }
+    }
+
     /// Manage: the bot's edit screen or the group or channel's Edit box.
     pub(in crate::ui) fn open_profile_manage(
         &mut self,

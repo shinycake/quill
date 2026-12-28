@@ -294,3 +294,19 @@ fn quill_call_entries_sit_after_the_contact_entries() {
         ]
     );
 }
+
+#[test]
+fn only_a_discussion_group_offers_its_channel() {
+    let linked = |kind| {
+        profile_menu_entries(&MenuFacts {
+            has_linked_channel: true,
+            ..menu(kind)
+        })
+        .contains(&M::OpenChannel)
+    };
+    assert!(linked(K::Megagroup));
+    for kind in [K::Channel, K::BasicGroup, USER] {
+        assert!(!linked(kind), "{kind:?}");
+    }
+    assert!(!profile_menu_entries(&menu(K::Megagroup)).contains(&M::OpenChannel));
+}

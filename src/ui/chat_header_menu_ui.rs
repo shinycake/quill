@@ -125,6 +125,9 @@ impl QuillApp {
                         && c.is_forum_chat()
                         && session.is_some_and(|s| s.chat_can_manage_topics(c.id)),
                     has_discussion: discussion.is_some(),
+                    has_linked_channel: chat_id.is_some_and(|id| {
+                        session.is_some_and(|s| s.linked_channel_id(id).is_some())
+                    }),
                     auto_delete_ready: ttl_ready,
                     can_delete_by_date: self.delete_by_date_plan_for(c).is_some(),
                     gifts_ok: live
@@ -242,6 +245,12 @@ impl QuillApp {
                     self.select_listed_chat(ChatId(discussion), window, cx);
                 }
             }
+            // Asked again at the click: the link may be gone by now.
+            HeaderEntry::OpenChannel => {
+                if let Some(channel) = self.session().and_then(|s| s.linked_channel_id(chat_id)) {
+                    self.select_listed_chat(ChatId(channel), window, cx);
+                }
+            }
             HeaderEntry::AutoDelete => self.open_ttl_picker(chat_id, cx),
             HeaderEntry::DeleteByDate => self.open_delete_by_date_calendar(chat_id, cx),
             HeaderEntry::Translate => {
@@ -280,6 +289,7 @@ fn entry_icon(entry: HeaderEntry, muted: bool, archived: bool) -> IconName {
         HeaderEntry::CreatePoll => IconName::ChartBar,
         HeaderEntry::Wallpaper => IconName::Image,
         HeaderEntry::ViewDiscussion => IconName::MessagesSquare,
+        HeaderEntry::OpenChannel => IconName::Megaphone,
         HeaderEntry::Export => IconName::Download,
         HeaderEntry::Translate => IconName::Languages,
         HeaderEntry::Report => IconName::Flag,
@@ -329,6 +339,7 @@ fn entry_label(
         HeaderEntry::CreatePoll => (tr(keys::Q_CHAT_CREATE_POLL), None),
         HeaderEntry::Wallpaper => (tr(keys::CHAT_THEME_WALLPAPER), None),
         HeaderEntry::ViewDiscussion => (tr(keys::Q_CHAT_VIEW_DISCUSSION), None),
+        HeaderEntry::OpenChannel => (tr(keys::Q_NEWSFEED_OPEN_CHANNEL), None),
         HeaderEntry::Export => (tr(keys::PROFILE_EXPORT_CHAT), Some(N::ExportChat)),
         HeaderEntry::Translate => (tr(keys::CONTEXT_TRANSLATE), None),
         HeaderEntry::Report => (tr(keys::Q_CHAT_REPORT), None),
@@ -365,3 +376,8 @@ fn entry_label(
         }
     }
 }
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "linked_channel_tests.rs"]
+mod tests;

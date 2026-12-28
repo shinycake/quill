@@ -24,6 +24,8 @@ pub enum HeaderEntry {
     /// `lng_chat_theme_wallpaper`.
     Wallpaper,
     ViewDiscussion,
+    /// Quill: a discussion group's way back to its channel.
+    OpenChannel,
     Export,
     /// `lng_context_translate`: brings back a hidden translate bar.
     Translate,
@@ -75,6 +77,8 @@ pub struct HeaderFacts<'a> {
     pub has_view_toggle: bool,
     pub can_create_topic: bool,
     pub has_discussion: bool,
+    /// A group that is a channel's discussion group.
+    pub has_linked_channel: bool,
     pub auto_delete_ready: bool,
     pub can_delete_by_date: bool,
     pub gifts_ok: bool,
@@ -139,6 +143,9 @@ pub fn header_entries(facts: &HeaderFacts<'_>) -> Vec<HeaderEntry> {
     }
     if facts.has_discussion {
         out.push(HeaderEntry::ViewDiscussion);
+    }
+    if facts.has_linked_channel {
+        out.push(HeaderEntry::OpenChannel);
     }
     if facts.exportable {
         out.push(HeaderEntry::Export);
@@ -217,6 +224,7 @@ mod tests {
             has_view_toggle: false,
             can_create_topic: false,
             has_discussion: false,
+            has_linked_channel: false,
             auto_delete_ready: false,
             can_delete_by_date: false,
             gifts_ok: false,
@@ -347,6 +355,19 @@ mod tests {
         let stats = entries.iter().position(|e| *e == E::Statistics);
         let earn = entries.iter().position(|e| *e == E::Monetization);
         assert!(stats.is_some() && earn.is_some() && stats < earn);
+    }
+
+    #[test]
+    fn a_discussion_group_offers_its_channel() {
+        let kind = supergroup(false);
+        let mut f = facts(&kind);
+        assert!(!header_entries(&f).contains(&E::OpenChannel));
+        f.has_linked_channel = true;
+        f.exportable = true;
+        let entries = header_entries(&f);
+        let channel = entries.iter().position(|e| *e == E::OpenChannel);
+        let export = entries.iter().position(|e| *e == E::Export);
+        assert!(channel.is_some() && channel < export, "{entries:?}");
     }
 
     #[test]

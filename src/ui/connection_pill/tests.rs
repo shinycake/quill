@@ -1,9 +1,10 @@
 //! Issue #1746: the connection state floats over the window, moves
 //! nothing, and says nothing about a short interruption.
 
-use super::{BADGE_CLEAR, DELAY, START_QUIET};
+use super::{BADGE_CLEAR, DELAY, INSET, START_QUIET};
 use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
+use crate::ui::chat_list::pictures::{ListColumn, ListForm};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use gpui_kit::component::Root;
@@ -505,4 +506,33 @@ fn an_account_switch_starts_the_delay_over(cx: &mut TestAppContext) {
         assert!(pill(&mut vcx).is_some());
         connect(&app, &mut vcx, ConnectionState::Ready);
     }
+}
+
+/// The narrow list beside a side panel that has taken the chat's place:
+/// there is no room in the list, so the pill takes the page's place.
+#[gpui_kit::test]
+fn a_narrow_list_beside_a_filling_panel_leaves_the_pill_its_room(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-pill-narrow-panel");
+    let (app, mut vcx) = styled(cx, LayoutStyle::Classic, 700.);
+    app.update_in(&mut vcx, |app, window, cx| {
+        app.frame.list_column = ListColumn::new(ListForm::Pictures);
+        let session = app.session().expect("demo session");
+        let target = session
+            .open_chat_id()
+            .and_then(|chat| session.chat_info_target(chat))
+            .expect("the open chat's info");
+        app.open_info_panel_target(target, window, cx);
+    });
+    frames(&mut vcx);
+    let list = app.read_with(&vcx, |app, _| {
+        let layout = app.shell_layout();
+        assert!(app.list_is_pictures() && !layout.chat, "{layout:?}");
+        layout.list_column(app.folder_rail_width())
+    });
+
+    connect(&app, &mut vcx, ConnectionState::ConnectingToProxy);
+    wait(&mut vcx, DELAY);
+    let shown = pill(&mut vcx).expect("the connection pill");
+    assert_eq!(shown.left(), px(INSET), "{shown:?}");
+    assert!(shown.right() > px(list), "not squeezed: {shown:?} {list}");
 }

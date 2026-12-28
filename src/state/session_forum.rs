@@ -377,14 +377,44 @@ impl Session {
     }
 
     /// Parity slice: the discussion-group chat id for a channel's
-    /// "Discuss" affordance — `supergroupFullInfo.linked_chat_id` (0 =
-    /// none). Only meaningful for channels.
+    /// "Discuss" affordance. `None` for anything but a channel.
     pub fn discussion_chat_id(&self, chat_id: ChatId) -> Option<i64> {
+        self.linked_chat_id(chat_id, true)
+    }
+
+    /// The way back: the channel whose discussion group `chat_id` is.
+    /// `None` for anything but a group, and for a channel TDLib would
+    /// refuse to read: the viewer is banned there, or has left one with no
+    /// username. A group's members get no access to it through the link.
+    pub fn linked_channel_id(&self, chat_id: ChatId) -> Option<i64> {
+        let channel = self.linked_chat_id(chat_id, false)?;
+        self.channel_is_readable(ChatId(channel)).then_some(channel)
+    }
+
+    /// Judged by `updateSupergroup`'s status and username: the chat's own
+    /// `member_status` stays empty for a channel never opened. An unknown
+    /// status counts as readable.
+    fn channel_is_readable(&self, chat_id: ChatId) -> bool {
+        let Some(supergroup_id) = self.chat_supergroup(chat_id) else {
+            return true;
+        };
+        match self.supergroup_own_status(supergroup_id) {
+            Some(ChannelMemberStatus::Banned) => false,
+            Some(ChannelMemberStatus::Left) => self
+                .supergroup_username(supergroup_id)
+                .is_some_and(|name| !name.is_empty()),
+            _ => true,
+        }
+    }
+
+    /// `supergroupFullInfo.linked_chat_id` (0 = none) of a channel or of a
+    /// group, whichever `from_channel` asks for: each names the other.
+    fn linked_chat_id(&self, chat_id: ChatId, from_channel: bool) -> Option<i64> {
         let supergroup_id = match self.chats.get(&chat_id.0)?.kind {
             ChatKind::Supergroup {
                 supergroup_id,
-                is_channel: true,
-            } => supergroup_id,
+                is_channel,
+            } if is_channel == from_channel => supergroup_id,
             _ => return None,
         };
         let linked = self
@@ -392,8 +422,8 @@ impl Session {
             .supergroup_full_infos
             .get(&supergroup_id)?
             .linked_chat_id;
-        // Only offer Discuss when the linked chat is actually known —
-        // unknown ids degrade poorly (no history, no title), so hide it.
+        // Only offer it when the linked chat is actually known: an unknown
+        // id has no history and no title.
         (linked != 0 && self.chats.contains_key(&linked)).then_some(linked)
     }
 }

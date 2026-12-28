@@ -124,6 +124,9 @@ impl QuillApp {
             has_discussion: target
                 .chat
                 .is_some_and(|id| session.discussion_chat_id(id).is_some()),
+            has_linked_channel: target
+                .chat
+                .is_some_and(|id| session.linked_channel_id(id).is_some()),
             direct_messages_admin: self.profile_direct_messages(target).is_some(),
             exportable: live
                 && target
@@ -247,6 +250,7 @@ impl QuillApp {
                 }
             }
             E::ViewDiscussion => self.open_profile_discussion(chat, window, cx),
+            E::OpenChannel => self.open_profile_channel(chat, window, cx),
             E::DirectMessages => {
                 if let Some(direct) = self.profile_direct_messages(target) {
                     self.dismiss_profile_modal();
@@ -389,6 +393,7 @@ fn entry_label(entry: ProfileMenuEntry) -> (&'static str, IconName) {
             IconName::CircleUser,
         ),
         E::ViewDiscussion => (tr(keys::PROFILE_VIEW_DISCUSSION), IconName::MessagesSquare),
+        E::OpenChannel => (tr(keys::Q_NEWSFEED_OPEN_CHANNEL), IconName::Megaphone),
         E::DirectMessages => (tr(keys::PROFILE_DIRECT_MESSAGES), IconName::MessageCircle),
         E::Export => (tr(keys::PROFILE_EXPORT_CHAT), IconName::Download),
         E::ToggleSharing { disabled: false } => (tr(keys::DISABLE_SHARING), IconName::EyeOff),
