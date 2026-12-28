@@ -29,7 +29,7 @@ use quill::bubble_layout::{
     MediaContext, PHOTO_BUBBLE_MIN_WIDTH, WAVEFORM_BAR, WAVEFORM_MAX, WAVEFORM_MIN,
     WAVEFORM_SAMPLES, WAVEFORM_SKIP, file_max_width, skip_block_width,
 };
-use quill::style::BubbleSizes;
+use quill::style::{BubbleSizes, TimeStand};
 
 /// How wide one row's bubble may get in the history it is drawn in
 /// ([`HistoryWidth::bubble_room`]), and whether the row has the plain
@@ -253,9 +253,15 @@ pub(in crate::ui) fn time_width(
     let width = |text: &str| super::text_measure::one_line_width(cx, text, px(sizes.time));
     let drawn = meta.drawn_width(outgoing, width);
     let usual = meta.usual_width(outgoing);
+    let signed = drawn + meta.signature_width(width);
+    // In the corner the signature shares the line too.
+    let beside_text = match sizes.time_stand {
+        TimeStand::OwnLine => drawn,
+        TimeStand::InCorner => signed,
+    };
     TimeWidth {
-        drawn: px(drawn + meta.signature_width(width)),
-        room: px(sizes.time_room(usual, drawn)),
+        drawn: px(signed),
+        room: px(sizes.time_room(usual, beside_text)),
         under_picture: px(sizes.time_room_under_picture(usual, drawn)),
     }
 }

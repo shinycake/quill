@@ -1,0 +1,178 @@
+//! `message.time.place: in_corner`, measured in the drawn window: bubbles are
+//! lower, and the time covers nothing, wide and narrow, on both bases.
+
+use super::message_tests::{open, send, set};
+use super::tests::{Named, bounds, follow, frames};
+use super::time_and_gradient_tests::to_the_end;
+use crate::ui::app::QuillApp;
+use crate::ui::appearance::own_appearance_prefs;
+use gpui_kit::test::TestWindowExt;
+use gpui_kit::{Bounds, Entity, Pixels, TestAppContext, VisualTestContext, px, size};
+use quill::density::Density;
+
+const BASES: [&str; 2] = ["classic", "floating"];
+const EDITED: &str = r#","edit_date":1790700100"#;
+const VIEWS: &str = r#","interaction_info":{"@type":"messageInteractionInfo","view_count":12400,"forward_count":0}"#;
+
+fn file(id: u64) -> String {
+    format!(
+        r#"{{"@type":"file","id":{id},"size":461000,"expected_size":461000,"local":{{"@type":"localFile","path":"","can_be_downloaded":true,"can_be_deleted":false,"is_downloading_active":false,"is_downloading_completed":false,"download_offset":0,"downloaded_prefix_size":0,"downloaded_size":0}},"remote":{{"@type":"remoteFile","id":"x","unique_id":"u{id}","is_uploading_active":false,"is_uploading_completed":true,"uploaded_size":461000}}}}"#
+    )
+}
+
+fn caption(text: &str) -> String {
+    format!(r#""caption":{{"@type":"formattedText","text":"{text}","entities":[]}}"#)
+}
+
+fn document(id: u64, name: &str, text: &str) -> String {
+    format!(
+        r#"{{"@type":"messageDocument","document":{{"@type":"document","file_name":"{name}","mime_type":"application/zip","document":{}}},{}}}"#,
+        file(id),
+        caption(text)
+    )
+}
+
+fn voice(id: u64) -> String {
+    format!(
+        r#"{{"@type":"messageVoiceNote","voice_note":{{"@type":"voiceNote","duration":42,"waveform":"","mime_type":"audio/ogg","voice":{}}},{},"is_listened":false}}"#,
+        file(id),
+        caption("")
+    )
+}
+
+fn audio(id: u64) -> String {
+    format!(
+        r#"{{"@type":"messageAudio","audio":{{"@type":"audio","duration":200,"title":"A song with a long name that fills the line","performer":"Somebody","file_name":"a.mp3","mime_type":"audio/mpeg","audio":{}}},{}}}"#,
+        file(id),
+        caption("")
+    )
+}
+
+fn named(vcx: &mut VisualTestContext, name: String) -> Option<Bounds<Pixels>> {
+    vcx.debug_bounds(name.leak())
+}
+
+fn time(vcx: &mut VisualTestContext, id: u64, what: &str) -> Bounds<Pixels> {
+    vcx.update(|window, _| {
+        let row = window.within(("row", id));
+        row.try_find("time-place")
+            .unwrap_or_else(|| panic!("no time: {what}"))
+            .bounds()
+    })
+}
+
+fn height(vcx: &mut VisualTestContext, id: u64) -> f32 {
+    f32::from(bounds(vcx, ("row", id)).size.height)
+}
+
+fn covers(a: Bounds<Pixels>, b: Bounds<Pixels>) -> bool {
+    a.left() < b.right() && b.left() < a.right() && a.top() < b.bottom() && b.top() < a.bottom()
+}
+
+/// The pieces of row `id` that its time must leave alone.
+fn parts(vcx: &mut VisualTestContext, id: u64) -> Vec<Bounds<Pixels>> {
+    [
+        format!("doc-meta-{id}"),
+        format!("voice-meta-{id}"),
+        format!("waveform-{id}"),
+        format!("transcribe-{id}"),
+    ]
+    .into_iter()
+    .filter_map(|name| named(vcx, name))
+    .collect()
+}
+
+fn place(
+    app: &Entity<QuillApp>,
+    vcx: &mut VisualTestContext,
+    file: &Named,
+    base: &str,
+    stand: &str,
+) {
+    file.write(&format!("base: {base}; message.time.place: {stand};"));
+    follow(app, vcx, file);
+    to_the_end(app, vcx);
+}
+
+#[gpui_kit::test]
+fn the_time_shares_the_last_line_and_covers_nothing(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-time-place");
+    let style = Named::new("time-place");
+    let (app, mut vcx) = open(cx, 1400.);
+    let vcx = &mut vcx;
+    let rows: [(u64, bool, String, &str); 6] = [
+        (5001, false, document(9001, "report.zip", ""), ""),
+        (5002, true, document(9002, "report.zip", ""), EDITED),
+        (5003, false, voice(9003), ""),
+        (5004, true, voice(9004), VIEWS),
+        (5005, false, audio(9005), EDITED),
+        (5006, true, document(9006, "notes.zip", "A caption"), VIEWS),
+    ];
+    for (id, ours, content, more) in &rows {
+        send(&app, vcx, *id, *ours, &format!("{content}{more}"));
+    }
+    for base in BASES {
+        for width in [1100., 380.] {
+            for density in [Density::Standard, Density::Compact] {
+                for setting in [12, 20] {
+                    vcx.simulate_resize(size(px(width), px(1400.)));
+                    set(&app, vcx, density, setting);
+                    for (id, ..) in &rows {
+                        let what = format!("{base} {width} {density:?} {setting} {id}");
+                        place(&app, vcx, &style, base, "own_line");
+                        let usual = height(vcx, *id);
+                        place(&app, vcx, &style, base, "in_corner");
+                        let low = height(vcx, *id);
+                        assert!(low <= usual, "{what}: {low} {usual}");
+                        let time = time(vcx, *id, &what);
+                        for part in parts(vcx, *id) {
+                            assert!(!covers(time, part), "{what}: {time:?} {part:?}");
+                        }
+                        let row = bounds(vcx, ("row", *id));
+                        assert!(row.contains(&time.center()), "{what}");
+                        // Measuring and drawing agree: another frame moves nothing.
+                        frames(vcx);
+                        assert_eq!(height(vcx, *id), low, "{what}");
+                    }
+                }
+            }
+        }
+    }
+    // Where there is room the bubble is lower by about a line of the time.
+    vcx.simulate_resize(size(px(1100.), px(1400.)));
+    set(&app, vcx, Density::Standard, 14);
+    for (id, ..) in &rows {
+        place(&app, vcx, &style, "classic", "own_line");
+        let usual = height(vcx, *id);
+        place(&app, vcx, &style, "classic", "in_corner");
+        assert!(height(vcx, *id) < usual - 8., "{id}: {usual}");
+    }
+}
+
+const REPLY: &str = r#","reply_to":{"@type":"messageReplyToMessage","chat_id":11,"message_id":101,"checklist_task_id":0,"poll_option_id":""}"#;
+
+/// Under a reply a photo's time goes onto the picture, and the line under it
+/// goes.
+#[gpui_kit::test]
+fn a_photo_under_a_reply_carries_its_time(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-time-photo");
+    let style = Named::new("time-photo");
+    let (app, mut vcx) = open(cx, 900.);
+    let vcx = &mut vcx;
+    let id = 5100;
+    let photo = format!(
+        r#"{{"@type":"messagePhoto","photo":{{"@type":"photo","has_stickers":false,"sizes":[{{"@type":"photoSize","type":"m","photo":{},"width":400,"height":300,"progressive_sizes":[]}}]}},{},"show_caption_above_media":false,"has_spoiler":false,"is_secret":false}}{REPLY}"#,
+        file(9100),
+        caption("")
+    );
+    send(&app, vcx, id, false, &photo);
+    for base in BASES {
+        place(&app, vcx, &style, base, "own_line");
+        let usual = height(vcx, id);
+        place(&app, vcx, &style, base, "in_corner");
+        assert!(height(vcx, id) < usual - 8., "{base}: {usual}");
+        let picture = named(vcx, format!("photo-{id}")).expect("the photo");
+        let pill = named(vcx, "media-time".into()).expect("its time");
+        assert!(picture.contains(&pill.center()), "{base}");
+    }
+}

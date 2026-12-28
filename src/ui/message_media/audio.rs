@@ -4,6 +4,7 @@
 use super::document::disc_colors;
 use super::scrubber::waveform_canvas;
 use super::*;
+use crate::ui::history::time_corner::{CornerRoom, spacer};
 use crate::ui::playback_state::SeekSite;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::spinner::Spinner;
@@ -453,6 +454,8 @@ pub(in crate::ui) fn voice_note_row(
     room: crate::ui::history::bubble_width::BubbleRoom,
     info_width: i32,
     upload: Option<UploadUi>,
+    // Room to keep free for the time at the end of the last line.
+    corner: Option<CornerRoom>,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     let file_id = note.file_id;
@@ -521,6 +524,18 @@ pub(in crate::ui) fn voice_note_row(
         if offer { transcribe_button_width() } else { 0 },
         room,
     );
+    // The time stands under the button where there is one, which takes that
+    // much of its room. A playing note's last line is its controls.
+    let meta_room = corner.filter(|_| !active).map(|room| {
+        let beside = match offer {
+            true => px(transcribe_button_width() as f32) + px(12.),
+            false => px(0.),
+        };
+        CornerRoom {
+            width: (room.width - beside).max(px(0.)),
+            ..room
+        }
+    });
     div()
         .id(("voice-note", row_key))
         .mt_1()
@@ -573,23 +588,35 @@ pub(in crate::ui) fn voice_note_row(
                             .hover(seek.hover)
                             .dragging(seek.dragging)
                             .into_any_element(),
-                            None => waveform_canvas(bars, accent, progress).into_any_element(),
+                            None => div()
+                                .debug_selector(move || format!("waveform-{row_key}"))
+                                .child(waveform_canvas(bars, accent, progress))
+                                .into_any_element(),
                         })
                         .child(
                             div()
                                 .flex()
+                                .flex_wrap()
                                 .items_center()
                                 .gap_1()
                                 .text_xs()
-                                .child(div().opacity(0.7).child(meta))
+                                .child(
+                                    div()
+                                        .debug_selector(move || format!("voice-meta-{row_key}"))
+                                        .opacity(0.7)
+                                        .child(meta),
+                                )
                                 // Unheard incoming note: a small accent dot.
                                 .when(unheard, |this| {
                                     this.child(div().size(px(6.)).rounded_full().bg(accent))
-                                }),
+                                })
+                                .children(meta_room.map(|room| {
+                                    div().flex_1().flex().justify_end().child(spacer(room))
+                                })),
                         ),
                 )
                 .when(offer, |this| {
-                    this.child(transcribe_button(
+                    let button = transcribe_button(
                         chat_id,
                         message_id,
                         pending,
@@ -597,12 +624,20 @@ pub(in crate::ui) fn voice_note_row(
                             .then_some(transcript_closed),
                         outgoing,
                         cx,
-                    ))
+                    );
+                    match corner {
+                        // At the top, so the time fits under it.
+                        Some(_) => this.child(div().self_start().child(button)),
+                        None => this.child(button),
+                    }
                 }),
         )
         // MED1: speed + mute on the active row.
         .when(active, |this| {
-            this.child(row_playback_controls(row_key, "voice", seek, accent, cx))
+            this.child(time_corner_line(
+                row_playback_controls(row_key, "voice", seek, accent, cx),
+                corner,
+            ))
         })
         // MED2: transcription (schema 1.8.67 `speechRecognitionResult`
         // on `voiceNote`).
@@ -630,6 +665,8 @@ pub(in crate::ui) fn audio_row(
     // The bubble's room: no bubble padding to leave out in the plain look.
     room: crate::ui::history::bubble_width::BubbleRoom,
     upload: Option<UploadUi>,
+    // Room to keep free for the time at the end of the last line.
+    corner: Option<CornerRoom>,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     let (chat_id, message_id, outgoing) = (message.chat_id, message.id, message.is_outgoing);
@@ -756,7 +793,17 @@ pub(in crate::ui) fn audio_row(
                     .flex_col()
                     .gap_0p5()
                     .child(div().text_sm().font_medium().truncate().child(title))
-                    .child(div().text_xs().opacity(0.7).truncate().child(meta)),
+                    .child(match corner.filter(|_| !active) {
+                        Some(room) => div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .text_xs()
+                            .child(div().min_w_0().opacity(0.7).truncate().child(meta))
+                            .child(div().flex_1())
+                            .child(spacer(room)),
+                        None => div().text_xs().opacity(0.7).truncate().child(meta),
+                    }),
             ),
         )
         .when_some(seek.slider.as_ref(), |this, slider| {
@@ -773,7 +820,24 @@ pub(in crate::ui) fn audio_row(
                 .dragging(seek.dragging),
             )
             // MED1: speed + mute on the active row.
-            .child(row_playback_controls(row_key, "audio", seek, accent, cx))
+            .child(time_corner_line(
+                row_playback_controls(row_key, "audio", seek, accent, cx),
+                corner,
+            ))
         })
         .into_any_element()
+}
+
+/// The playing row's controls, with the time's room at their end.
+fn time_corner_line(controls: AnyElement, corner: Option<CornerRoom>) -> AnyElement {
+    match corner {
+        None => controls,
+        Some(room) => div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .child(controls)
+            .child(div().flex_1().flex().justify_end().child(spacer(room)))
+            .into_any_element(),
+    }
 }

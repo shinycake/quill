@@ -7,6 +7,7 @@
 
 use super::document::DocOrigin;
 use super::*;
+use crate::ui::history::time_corner::{CornerRoom, spacer};
 use crate::ui::image_budget::{Fit, sized_media};
 use quill::lang::{keys, tr, tr_with};
 
@@ -30,6 +31,7 @@ pub(in crate::ui) fn thumbed_document_chip(
     room: crate::ui::history::bubble_width::BubbleRoom,
     can_preview: bool,
     upload: Option<UploadUi>,
+    corner: Option<CornerRoom>,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     let file_id = doc.file_id;
@@ -193,7 +195,11 @@ pub(in crate::ui) fn thumbed_document_chip(
             div()
                 .flex_1()
                 .min_w_0()
-                .h(px(THUMB))
+                // The time's room may take a line of its own.
+                .map(|column| match corner {
+                    Some(_) => column.min_h(px(THUMB)),
+                    None => column.h(px(THUMB)),
+                })
                 .flex()
                 .flex_col()
                 .justify_center()
@@ -212,6 +218,7 @@ pub(in crate::ui) fn thumbed_document_chip(
                 .child(
                     div()
                         .flex()
+                        .flex_wrap()
                         .items_center()
                         .gap_x_3()
                         .mt_1()
@@ -247,7 +254,8 @@ pub(in crate::ui) fn thumbed_document_chip(
                                         this.preview_downloaded_file(file_id, window, cx);
                                     })),
                             )
-                        }),
+                        })
+                        .children(corner.map(spacer)),
                 ),
         )
         .into_any_element()

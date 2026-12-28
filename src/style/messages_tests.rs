@@ -15,6 +15,7 @@ const BASES: [&str; 2] = ["classic", "floating"];
 const BEFORE: &[(&str, &str)] = &[
     ("message.time.color.outgoing", "quiet"),
     ("message.time.color.incoming", "quiet"),
+    ("message.time.place", "own_line"),
 ];
 
 fn load(body: &str) -> Loaded {

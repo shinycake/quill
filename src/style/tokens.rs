@@ -465,6 +465,9 @@ tokens! {
     /// The same in incoming bubbles alone; as `message.time.color` unless the file sets it.
     message_time_incoming_color: MetaColor = "message.time.color.incoming", Kind::Choice(MetaColor::NAMES), since MESSAGES,
         classic MetaColor::Quiet, MetaColor::Quiet; floating MetaColor::Quiet, MetaColor::Quiet;
+    /// Where the time stands under files, music, voice messages and media, and in a post with views or a signature: on a line of its own, or in the free room at the bottom right or on the picture, so that the bubble is lower. A time too wide for that keeps its line.
+    message_time_place: TimeStand = "message.time.place", Kind::Choice(TimeStand::NAMES), since MESSAGES,
+        classic TimeStand::OwnLine, TimeStand::OwnLine; floating TimeStand::OwnLine, TimeStand::OwnLine;
     /// Color of the checks that say a message was sent and read; quiet is the time's own.
     message_checks_color: MetaColor = "message.checks.color", Kind::Choice(MetaColor::NAMES), since CONTROLS,
         classic MetaColor::Quiet, MetaColor::Quiet; floating MetaColor::Quiet, MetaColor::Quiet;

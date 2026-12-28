@@ -318,5 +318,10 @@ mod motion_tests;
 
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
+#[path = "style_file_time_place_tests.rs"]
+mod time_place_tests;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
 #[path = "style_file_picture_tests.rs"]
 mod picture_tests;

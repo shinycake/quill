@@ -140,7 +140,7 @@ const STEPS: u32 = 20;
 /// The least share of the text in a muted time, in steps.
 const MUTED_FROM: u32 = 11;
 /// WCAG's contrast for large text and for what is not text to be read.
-pub(super) const WCAG_LARGE: f32 = 3.;
+pub(super) const WCAG_LARGE: f64 = 3.;
 const TINT: f32 = 0.08;
 /// The same under the pointer.
 const LIT_TINT: f32 = 0.14;

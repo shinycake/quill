@@ -4,7 +4,7 @@
 use super::value::device_pixels;
 use super::{
     AlbumEdge, BubbleShade, BubbleTail, CodeFill, Corner, MetaColor, Paddings, PreviewFill,
-    ReactionPlace, RowText, Shape, Shown, SmallCorners, TimePlace,
+    ReactionPlace, RowText, Shape, Shown, SmallCorners, TimePlace, TimeStand,
 };
 use crate::density::Density;
 
@@ -84,6 +84,7 @@ pub struct BubbleSizes {
     pub outgoing_time_color: MetaColor,
     pub incoming_time_color: MetaColor,
     pub checks_color: MetaColor,
+    pub time_stand: TimeStand,
     /// The time of a picture without a bubble.
     pub media_time: TimePlace,
     pub media_reactions: ReactionPlace,
@@ -155,6 +156,7 @@ impl Shape {
             outgoing_time_color: self.message_time_outgoing_color,
             incoming_time_color: self.message_time_incoming_color,
             checks_color: self.message_checks_color,
+            time_stand: self.message_time_place,
             media_time: self.message_media_time,
             media_reactions: self.message_media_reactions,
             album_edge: self.message_album_edge,

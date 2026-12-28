@@ -294,11 +294,11 @@ mod message_tests;
 #[path = "controls_tests.rs"]
 mod controls_tests;
 #[cfg(test)]
-#[path = "motion_tests.rs"]
-mod motion_tests;
-#[cfg(test)]
 #[path = "messages_tests.rs"]
 mod messages_tests;
+#[cfg(test)]
+#[path = "motion_tests.rs"]
+mod motion_tests;
 #[cfg(test)]
 #[path = "skill_tests.rs"]
 mod skill_tests;

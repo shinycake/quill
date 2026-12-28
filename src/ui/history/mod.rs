@@ -39,7 +39,7 @@ use quill::ids::{ChatId, MessageId};
 use quill::lang::{keys, tr};
 use quill::local_path::sandboxed_display_path;
 use quill::state::{HistoryMessage, OutboxReceiptView, Session, unix_ms_now};
-use quill::style::{AlbumEdge, ReactionPlace, TimePlace};
+use quill::style::{AlbumEdge, ReactionPlace, TimePlace, TimeStand};
 use quill::telegram::client::copy_and_parse;
 use quill::telegram::envelope::{MessageContent, effective_content};
 use quill::text::TextEntity;
@@ -247,8 +247,9 @@ pub(super) fn album_history_row(
         .needs_bubble();
     let footer_meta = row_footer_meta(first, receipt, session, files, media_roots, &look.sizes)
         .with_ink(MetaInk::of(&look, first.is_outgoing, cx));
+    let in_corner = look.sizes.time_stand == TimeStand::InCorner && first.date > 0;
     // Measured only where the style moves something around the mosaic.
-    let time = around_picture::moved(&look.sizes)
+    let time = (around_picture::moved(&look.sizes) || in_corner)
         .then(|| bubble_width::time_width(cx, &footer_meta, first.is_outgoing, &look.sizes));
     let beside = time
         .filter(|_| bubbleless && first.date > 0)
@@ -268,9 +269,14 @@ pub(super) fn album_history_row(
     // Reactions sit under the mosaic, on the chat background when the
     // album has no bubble (`quill::media_bubble`).
     let owner = album_reactions_owner(messages);
+    // With `message.time.place: in_corner` a header or a bar leaves the time
+    // on the mosaic, and a caption takes it on its last line.
+    let corner_room = time
+        .filter(|_| in_corner && !bubbleless)
+        .and_then(|time| time_corner::room_for(&look, room, time));
     let time_on_mosaic = beside.is_none()
-        && header.is_none()
-        && (bubbleless || (!album_has_caption && reply_bar.is_none()));
+        && (corner_room.is_some() && !album_has_caption
+            || header.is_none() && (bubbleless || (!album_has_caption && reply_bar.is_none())));
     let taken = match time.filter(|_| time_on_mosaic) {
         Some(time) => time.drawn + px(crate::ui::synthetic::MEDIA_PILL_CHROME),
         None => px(0.),
@@ -358,6 +364,21 @@ pub(super) fn album_history_row(
     // Media-led like single photos: the mosaic sits on a thin inset and,
     // without a caption, the time rides on the picture.
     let has_caption = caption.is_some();
+    // Reactions in the bubble carry the time themselves.
+    let corner_room = corner_room.filter(|_| {
+        chip_row.is_none()
+            && !(has_caption
+                && caption
+                    .as_ref()
+                    .is_some_and(|(_, _, text, _)| quill::text::last_line_is_rtl(text)))
+    });
+    let mosaic_footer = corner_room
+        .filter(|_| !has_caption)
+        .and_then(|_| message_footer_meta(&footer_meta.on_picture()));
+    let mut caption_footer = corner_room
+        .filter(|_| has_caption)
+        .and_then(|_| message_footer_meta(&footer_meta));
+    let in_content = mosaic_footer.is_some() || caption_footer.is_some();
     let avatar_link = avatar_link(&sender_avatar, first, cx);
     let mut chrome = message_chrome(sender, receipt, sender_avatar, first.date, first.pending());
     if let Some(link) = avatar_link
@@ -376,12 +397,16 @@ pub(super) fn album_history_row(
         && chip_row.is_none()
         && reply_bar.is_none()
         && header.is_none()
-        && beside.is_none();
+        && beside.is_none()
+        && mosaic_footer.is_none();
     // Bubble-less, the time stays on the picture with reactions under it;
     // in a bubble it moves to the reactions' line.
-    let pill = (bubbleless && chip_row.is_some() && beside.is_none())
-        .then(|| message_footer_meta(&footer_meta.on_picture()))
-        .flatten()
+    let pill = mosaic_footer
+        .or_else(|| {
+            (bubbleless && chip_row.is_some() && beside.is_none())
+                .then(|| message_footer_meta(&footer_meta.on_picture()))
+                .flatten()
+        })
         .map(|footer| {
             let meta = footer_meta.mirrored();
             crate::ui::synthetic::media_footer_pill(
@@ -389,7 +414,7 @@ pub(super) fn album_history_row(
                 Some(std::rc::Rc::new(move || message_footer_meta(&meta))),
             )
         });
-    chrome.footer = if chip_row.is_some() || beside.is_some() {
+    chrome.footer = if chip_row.is_some() || beside.is_some() || in_content {
         None
     } else if chrome.footer_overlay {
         message_footer_meta(&footer_meta.on_picture())
@@ -440,18 +465,24 @@ pub(super) fn album_history_row(
                     .w(px(box_w as f32))
                     .px(px(look.sizes.beside_picture()))
                     .py_1()
-                    .child(rich_text_reserving(
-                        &text,
-                        &entities,
-                        (chat_id.0, message_id.0 as u64),
-                        true,
-                        revealed,
-                        look.font,
-                        &emoji,
-                        &layered,
-                        None,
-                        cx,
-                    )),
+                    .child({
+                        let text = rich_text_reserving(
+                            &text,
+                            &entities,
+                            (chat_id.0, message_id.0 as u64),
+                            true,
+                            revealed,
+                            look.font,
+                            &emoji,
+                            &layered,
+                            corner_room.map(|room| room.width),
+                            cx,
+                        );
+                        match caption_footer.take() {
+                            Some(footer) => time_corner::in_corner(text, footer),
+                            None => text,
+                        }
+                    }),
             )
         })
         .when_some(chip_row, |this, chips| {
@@ -690,6 +721,7 @@ mod reaction_copies_paint;
 mod reaction_custom_play;
 mod reaction_flight;
 mod row_parts;
+pub(in crate::ui) mod time_corner;
 use row_parts::row_reply_bar;
 pub(in crate::ui) use row_parts::{row_footer_meta, row_header};
 mod row_hover;

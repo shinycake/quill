@@ -174,6 +174,19 @@ choices! {
 }
 
 choices! {
+    /// Where the time of a bubble stands when what ends it is not a line of
+    /// text.
+    #[derive(Default)]
+    pub enum TimeStand {
+        /// On a line of its own.
+        #[default]
+        OwnLine = "own_line",
+        /// In the free room at the bottom right, or on the picture.
+        InCorner = "in_corner",
+    }
+}
+
+choices! {
     /// Where the reactions to a picture stand.
     #[derive(Default)]
     pub enum ReactionPlace {

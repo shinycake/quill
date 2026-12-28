@@ -2,6 +2,7 @@
 //! (accent color, inline links, the action disc, sizes and names).
 
 use super::*;
+use crate::ui::history::time_corner::{CornerRoom, spacer};
 use quill::lang::{keys, tr, tr_with};
 
 /// Accent color for controls drawn inside a bubble: the theme primary on
@@ -145,6 +146,8 @@ pub(in crate::ui) fn document_chip(
     room: crate::ui::history::bubble_width::BubbleRoom,
     can_preview: bool,
     upload: Option<UploadUi>,
+    // Room to keep free for the time at the end of the last line.
+    corner: Option<CornerRoom>,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     if doc.thumbnail.is_some() {
@@ -160,6 +163,7 @@ pub(in crate::ui) fn document_chip(
             room,
             can_preview,
             upload,
+            corner,
             cx,
         );
     }
@@ -326,7 +330,12 @@ pub(in crate::ui) fn document_chip(
                         .items_center()
                         .gap_x_2()
                         .text_xs()
-                        .child(div().opacity(0.7).child(meta))
+                        .child(
+                            div()
+                                .debug_selector(move || format!("doc-meta-{row_id}"))
+                                .opacity(0.7)
+                                .child(meta),
+                        )
                         .when(ready && can_preview, |this| {
                             this.child(
                                 link(("doc-quick-look", row_id), tr(keys::Q_OPS_QUICK_LOOK))
@@ -363,7 +372,8 @@ pub(in crate::ui) fn document_chip(
                                     }
                                 },
                             )))
-                        }),
+                        })
+                        .children(corner.map(spacer)),
                 ),
         )
         .into_any_element()

@@ -606,8 +606,11 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `message.name.text.size` | A number, 10 to 20 | 13.02 | 13.02 | Size of the sender's name in a bubble. It follows Message text size in Settings as the text does. |
 | `message.name.text.weight` | A font weight, 100 to 900 | 600 | 600 | Weight of the sender's name; 400 is regular, 600 semibold, 700 bold. |
 | `message.time.text.size` | A number, 10 to 16 | 12 | 12 | Size of the time in a bubble and of what stands beside it. |
-| `message.time.color` | One of: quiet, text, accent, green | quiet | quiet | Color of the time in a bubble and of what stands beside it. Where a color of the theme could not be read on a bubble it is made darker or lighter. |
-| `message.checks.color` | One of: quiet, text, accent, green | quiet | quiet | Color of the checks that say a message was sent and read; quiet is the time's own. |
+| `message.time.color` | One of: quiet, text, accent, green, muted | quiet | quiet | Color of the time in a bubble and of what stands beside it. Where a color of the theme could not be read on a bubble it is made darker or lighter. `muted` is a soft tint of the bubble, such as a light blue on a blue one and grey on a light one. |
+| `message.time.color.outgoing` | One of: quiet, text, accent, green, muted | quiet | quiet | The same in outgoing bubbles alone; as `message.time.color` unless the file sets it. |
+| `message.time.color.incoming` | One of: quiet, text, accent, green, muted | quiet | quiet | The same in incoming bubbles alone; as `message.time.color` unless the file sets it. |
+| `message.time.place` | One of: own_line, in_corner | own_line | own_line | Where the time stands under files, music, voice messages and media, and in a post with views or a signature: on a line of its own, or in the free room at the bottom right or on the picture, so that the bubble is lower. A time too wide for that keeps its line. |
+| `message.checks.color` | One of: quiet, text, accent, green, muted | quiet | quiet | Color of the checks that say a message was sent and read; quiet is the time's own. |
 | `message.media.time` | One of: on_picture, beside | on_picture | on_picture | The time of a photo, video or sticker without a bubble: on it, or beside it. |
 | `message.media.reactions` | One of: under, on_picture | under | under | The reactions to a photo or video: under it, or on it where there is room. |
 | `message.album.edge` | One of: padded, to_edge | padded | padded | An album under a reply or a forward: inside the bubble's paddings, or from edge to edge. |
