@@ -383,9 +383,28 @@ impl Session {
     }
 
     /// The way back: the channel whose discussion group `chat_id` is.
-    /// `None` for anything but a group.
+    /// `None` for anything but a group, and for a channel TDLib would
+    /// refuse to read: the viewer is banned there, or has left one with no
+    /// username. A group's members get no access to it through the link.
     pub fn linked_channel_id(&self, chat_id: ChatId) -> Option<i64> {
-        self.linked_chat_id(chat_id, false)
+        let channel = self.linked_chat_id(chat_id, false)?;
+        self.channel_is_readable(ChatId(channel)).then_some(channel)
+    }
+
+    /// Judged by `updateSupergroup`'s status and username: the chat's own
+    /// `member_status` stays empty for a channel never opened. An unknown
+    /// status counts as readable.
+    fn channel_is_readable(&self, chat_id: ChatId) -> bool {
+        let Some(supergroup_id) = self.chat_supergroup(chat_id) else {
+            return true;
+        };
+        match self.supergroup_own_status(supergroup_id) {
+            Some(ChannelMemberStatus::Banned) => false,
+            Some(ChannelMemberStatus::Left) => self
+                .supergroup_username(supergroup_id)
+                .is_some_and(|name| !name.is_empty()),
+            _ => true,
+        }
     }
 
     /// `supergroupFullInfo.linked_chat_id` (0 = none) of a channel or of a

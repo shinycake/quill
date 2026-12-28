@@ -761,3 +761,44 @@ fn cl3_report_chat_result_ok_and_more_info() {
         Some("report needs a reason or messages — the chat list only sends simple spam reports")
     );
 }
+
+/// TDLib lets a non-member read a channel only when it is public, and a
+/// banned one not at all: the group offers no way back to such a channel.
+#[test]
+fn a_group_offers_only_a_channel_the_viewer_can_read() {
+    for (status, username, offered) in [
+        (Some("chatMemberStatusLeft"), "", false),
+        (Some("chatMemberStatusLeft"), "demochannel", true),
+        (Some("chatMemberStatusMember"), "", true),
+        (Some("chatMemberStatusBanned"), "demochannel", false),
+        (None, "", true),
+    ] {
+        let (mut session, sink) = session();
+        let seq = AtomicU64::new(0);
+        let mut updates = vec![
+            r#"{"@type":"updateNewChat","chat":{"id":13,"title":"Demo channel","type":{"@type":"chatTypeSupergroup","supergroup_id":13,"is_channel":true},"unread_count":0}}"#.to_string(),
+            r#"{"@type":"updateNewChat","chat":{"id":14,"title":"Demo group","type":{"@type":"chatTypeSupergroup","supergroup_id":14,"is_channel":false},"unread_count":0}}"#.to_string(),
+            r#"{"@type":"updateSupergroupFullInfo","supergroup_id":14,"supergroup_full_info":{"@type":"supergroupFullInfo","description":"","member_count":3,"linked_chat_id":13}}"#.to_string(),
+        ];
+        if let Some(status) = status {
+            // A private channel has no `usernames` object.
+            let usernames = match username {
+                "" => "null".to_string(),
+                name => format!(
+                    r#"{{"@type":"usernames","active_usernames":["{name}"],"disabled_usernames":[],"editable_username":"{name}","collectible_usernames":[]}}"#
+                ),
+            };
+            updates.push(format!(
+                r#"{{"@type":"updateSupergroup","supergroup":{{"@type":"supergroup","id":13,"usernames":{usernames},"status":{{"@type":"{status}"}},"is_forum":false,"is_channel":true}}}}"#
+            ));
+        }
+        for update in &updates {
+            apply_json(&mut session, &seq, &sink, update);
+        }
+        assert_eq!(
+            session.linked_channel_id(ChatId(14)),
+            offered.then_some(13),
+            "{status:?} {username:?}"
+        );
+    }
+}
