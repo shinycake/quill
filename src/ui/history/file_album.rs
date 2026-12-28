@@ -63,16 +63,17 @@ pub(in crate::ui) fn file_album_history_row(
     // With `message.time.place: in_corner` the last file or its caption takes
     // the time, unless the reactions carry it or the last caption reads right
     // to left.
-    let reacted =
-        album_reactions_owner(messages).is_some_and(|owner| !owner.reaction_chips().is_empty());
-    let time = bubble_width::time_width(cx, &footer_meta, first.is_outgoing, &look.sizes);
-    let time_room = time_corner::room_for(&look, room, time)
-        .filter(|_| !reacted && first.date > 0)
-        .filter(|_| {
-            messages
+    let time_room = (look.sizes.time_stand == quill::style::TimeStand::InCorner && first.date > 0)
+        .then(|| {
+            let reacted = album_reactions_owner(messages)
+                .is_some_and(|owner| !owner.reaction_chips().is_empty());
+            let rtl = messages
                 .last()
-                .is_some_and(|last| !picture_row::ends_rtl(last))
-        });
+                .is_some_and(|last| picture_row::ends_rtl(last));
+            let time = bubble_width::time_width(cx, &footer_meta, first.is_outgoing, &look.sizes);
+            time_corner::room_for(&look, room, time).filter(|_| !reacted && !rtl)
+        })
+        .flatten();
     let mut corner_footer = time_room.and_then(|_| message_footer_meta(&footer_meta));
     for (index, (message, seek_bar)) in messages.iter().zip(seek_bars.iter()).enumerate() {
         let last = index + 1 == messages.len();
