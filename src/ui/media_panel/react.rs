@@ -19,8 +19,6 @@ impl QuillApp {
         // Not `close_message_menu`: the selector shows this message's
         // reaction options, which that would drop.
         self.message_ui.menu.close_menu();
-        // And not the button on the hovered message, under the layer now.
-        self.hover_reaction_drop(cx);
         self.pickers.reaction_search_input.update(cx, |input, cx| {
             input.set_value("", window, cx);
             input.focus(window, cx);
@@ -33,6 +31,9 @@ impl QuillApp {
             fitted: None,
         };
         self.enter_selector_mode(PanelMode::Reaction(target, Default::default()));
+        // And not the button on the hovered message, under the layer now.
+        // After the mode is set: the options it gives up are the selector's.
+        self.hover_reaction_drop(cx);
         // Chosen once, here: it does not follow the chat afterwards.
         if let Some(fitted) = self.fit_selector(target, window) {
             let target = ReactionTarget {
