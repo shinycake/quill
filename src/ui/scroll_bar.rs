@@ -12,20 +12,34 @@ use gpui_kit::base::{VirtualList, VirtualListScrollHandle};
 use gpui_kit::component::scroll::{Scrollbar, ScrollbarHandle};
 use gpui_kit::*;
 use std::panic::Location;
+use std::sync::Arc;
 
-fn boxed<H: ScrollbarHandle + Clone>(scroll: &H, at: &'static Location<'static>) -> Div {
+/// The key of what a call site keeps: the place in the source, and under
+/// it the area's own id where it has one, so two areas made by one line (or
+/// one area under a new id) never share a scroll place.
+fn key(at: &'static Location<'static>, area: Option<ElementId>) -> ElementId {
+    let at = ElementId::CodeLocation(*at);
+    match area {
+        Some(area) => ElementId::NamedChild(Arc::new(area), at.to_string().into()),
+        None => at,
+    }
+}
+
+fn boxed<H: ScrollbarHandle + Clone>(scroll: &H, id: ElementId) -> Div {
     // Left at its static position, inside the area's padding: pinned to a
     // corner of the area it would count as room to scroll over the padding.
-    div()
-        .absolute()
-        .size_0()
-        .child(Scrollbar::vertical(scroll).id(ElementId::CodeLocation(*at)))
+    div().absolute().size_0().child(
+        Scrollbar::vertical(scroll)
+            // A row's button at the edge stays a button.
+            .thumb_press_only(true)
+            .id(id),
+    )
 }
 
 /// The bar of a virtual list: a child to put beside the list, after it.
 #[track_caller]
 pub(in crate::ui) fn scroll_bar<H: ScrollbarHandle + Clone>(scroll: &H) -> Div {
-    boxed(scroll, Location::caller())
+    boxed(scroll, key(Location::caller(), None))
 }
 
 pub(in crate::ui) trait ScrollBarred:
@@ -99,20 +113,19 @@ impl<E: ScrollBarred> InteractiveElement for Barred<E> {
 impl<E: ScrollBarred> StatefulInteractiveElement for Barred<E> {}
 
 impl<E: ScrollBarred> RenderOnce for Barred<E> {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let key = key(self.at, self.area.interactivity().element_id.clone());
         let (area, scroll) = match self.scroll {
             Some(scroll) => (self.area, scroll),
             None => {
                 let scroll = window
-                    .use_keyed_state(ElementId::CodeLocation(*self.at), cx, |_, _| {
-                        ScrollHandle::new()
-                    })
+                    .use_keyed_state(key.clone(), cx, |_, _| ScrollHandle::new())
                     .read(cx)
                     .clone();
                 (self.area.track_scroll(&scroll), scroll)
             }
         };
-        let bar = boxed(&scroll, self.at);
+        let bar = boxed(&scroll, key);
         area.child(bar)
     }
 }

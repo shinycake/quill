@@ -509,3 +509,11 @@ Changed by the Quill project in 2026 (`src/tabs.rs`):
 For link preview cards cut to a few lines. `TextSelectionSnapshot::is_select_all`
 says a select all made the selection, so its end points are not where a
 pointer went. `BidiParagraph::row_range` gives the text of one wrapped row.
+
+## A scrollbar whose thumb alone takes a press
+
+Changed by the Quill project in 2026 (`src/scrollbar.rs`). Quill lays bars
+over lists whose rows and buttons reach the edge, and the track took every
+press in its strip and jumped the list. `Scrollbar::thumb_press_only(true)`
+lets a press beside the thumb through to what is under it, and sets the arrow
+cursor over a shown thumb only. Off by default: other bars behave as before.

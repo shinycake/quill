@@ -482,3 +482,103 @@ fn the_chat_lists_selection_still_scrolls_into_view(cx: &mut TestAppContext) {
     let after = thumb(vcx, area).expect("a bar");
     assert!(after.origin.y > before.origin.y, "{before:?} {after:?}");
 }
+
+/// Two areas made by one function under one parent: a long one and one that
+/// fits. The long one's id can change.
+struct Pair {
+    long_id: &'static str,
+}
+
+fn area(id: &'static str, tag: &'static str, rows: usize) -> impl IntoElement {
+    let mut area = div()
+        .id(id)
+        .debug_selector(move || format!("{tag}-area"))
+        .w(px(200.))
+        .h(px(100.))
+        .overflow_y_scroll()
+        .with_scrollbar();
+    for ix in 0..rows {
+        area = area.child(
+            div()
+                .debug_selector(move || format!("{tag}-row-{ix}"))
+                .h(px(20.))
+                .flex_none(),
+        );
+    }
+    area
+}
+
+impl Render for Pair {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .child(area(self.long_id, "long", 40))
+            .child(area("short", "short", 3))
+    }
+}
+
+fn pair(cx: &mut TestAppContext) -> (Entity<Pair>, VisualTestContext) {
+    cx.update(gpui_kit::init);
+    let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let slot_in = slot.clone();
+    let handle = cx.open_window(size(px(400.), px(400.)), move |window, cx| {
+        let view = cx.new(|_| Pair { long_id: "first" });
+        *slot_in.borrow_mut() = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    let view: Entity<Pair> = slot.borrow().clone().expect("view");
+    let mut vcx = VisualTestContext::from_window(handle.into(), cx);
+    show_bars(&mut vcx);
+    (view, vcx)
+}
+
+fn top(vcx: &mut VisualTestContext, name: &'static str) -> f32 {
+    f32::from(bounds(vcx, name).origin.y)
+}
+
+#[gpui_kit::test]
+fn two_areas_from_one_place_scroll_on_their_own(cx: &mut TestAppContext) {
+    let (_, mut vcx) = pair(cx);
+    let (long, short) = (top(&mut vcx, "long-row-0"), top(&mut vcx, "short-row-0"));
+    drag_scrolls(&mut vcx, "long-area", "the long one of two");
+    assert!(top(&mut vcx, "long-row-0") < long, "the long one moved");
+    assert_eq!(top(&mut vcx, "short-row-0"), short, "the other stayed");
+}
+
+#[gpui_kit::test]
+fn an_area_with_a_new_id_starts_at_the_top(cx: &mut TestAppContext) {
+    let (view, mut vcx) = pair(cx);
+    let start = top(&mut vcx, "long-row-0");
+    drag_scrolls(&mut vcx, "long-area", "before the id changes");
+    view.update(&mut vcx, |view, cx| {
+        view.long_id = "second";
+        cx.notify();
+    });
+    frames(&mut vcx);
+    assert_eq!(top(&mut vcx, "long-row-0"), start);
+}
+
+#[gpui_kit::test]
+fn a_shown_bar_takes_presses_on_its_thumb_only(cx: &mut TestAppContext) {
+    let (view, mut vcx) = rows(cx, 40, true);
+    view.update(&mut vcx, |view, cx| {
+        view.pad = 0.;
+        cx.notify();
+    });
+    show_bars(&mut vcx);
+    let area = bounds(&mut vcx, "area");
+    let bar = thumb(&mut vcx, area).expect("shown");
+    // The last row wholly in view, well under the thumb, at its very end.
+    let row = bounds(&mut vcx, "row-8");
+    assert!(f32::from(row.center().y) > bar.origin.y + bar.size.height);
+    let at = point(area.right() - px(3.), row.center().y);
+    vcx.simulate_mouse_move(at, None, Modifiers::default());
+    frames(&mut vcx);
+    vcx.simulate_click(at, Modifiers::default());
+    frames(&mut vcx);
+    assert_eq!(view.read_with(&vcx, |view, _| view.clicked), Some(8));
+    let offset = view.read_with(&vcx, |view, _| view.scroll.offset().y);
+    assert_eq!(offset, px(0.), "the list did not jump");
+    drag_scrolls(&mut vcx, "area", "the thumb");
+}
