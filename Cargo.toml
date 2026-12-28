@@ -157,7 +157,7 @@ quill-panic-guard = { path = "crates/panic-guard" }
 inventory = { version = "0.3", optional = true }
 # Animated sticker frame store (docs/decisions/sticker-player.md): one LZ4
 # block per frame.
-lz4_flex = { version = "0.14", default-features = false, features = ["std", "checked-decode"] }
+lz4_flex = { version = "1.0", default-features = false, features = ["std"] }
 thiserror = "2"
 unicode-segmentation = "1.13"
 unicode-bidi = "0.3"

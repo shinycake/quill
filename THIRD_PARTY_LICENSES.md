@@ -12925,7 +12925,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ### MIT License
 
 Used by:
-- [lz4_flex 0.14.2](https://github.com/pseitz/lz4_flex)
+- [lz4_flex 1.0.1](https://github.com/pseitz/lz4_flex)
 
 ````text
 The MIT License (MIT)
