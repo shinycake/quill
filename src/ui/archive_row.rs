@@ -182,6 +182,7 @@ impl QuillApp {
                     archive_avatar(m.archive_row_photo),
                     marks,
                     None,
+                    None,
                     fill,
                 ))
             })

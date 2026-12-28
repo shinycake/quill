@@ -552,25 +552,30 @@ pub(super) fn session_chat_row(
         .when_some(name_tip, named)
         .map(|this| match form {
             ListForm::Pictures => {
-                let marks = (unread_indicator.is_some() || has_mentions || has_reactions).then(|| {
+                let marks = |unread, reactions, mentions| {
                     row_badges::row_badges(
                         ("unread-pill", id.0 as u64).into(),
                         false,
                         ink.badges,
                         muted_fg,
                         badge_muted,
-                        unread_indicator,
-                        has_reactions,
-                        has_mentions,
+                        unread,
+                        reactions,
+                        mentions,
                         fx.badge,
                         m,
                         cx,
                     )
                     .into_any_element()
-                });
+                };
+                let counter = unread_indicator.map(|_| marks(unread_indicator, false, false));
+                let called = (has_mentions || has_reactions)
+                    .then(|| marks(None, has_reactions, has_mentions));
                 this.child(
-                    picture_cell(face, marks, pinned.then_some(muted_fg), ink.ring)
-                        .when(selecting, |cell| cell.child(select_check(id, checked, ink.badges))),
+                    picture_cell(face, counter, called, pinned.then_some(muted_fg), ink.ring)
+                        .when(selecting, |cell| {
+                            cell.child(select_check(id, checked, ink.badges))
+                        }),
                 )
             }
             ListForm::Full => this

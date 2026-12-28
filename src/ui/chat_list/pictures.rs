@@ -193,12 +193,15 @@ fn cell() -> Div {
         .justify_center()
 }
 
-/// A picture with its marks: the counters over its top right corner and,
-/// for a pinned chat, a pin over its top left. `ring` is the row's fill,
-/// which keeps a mark readable on any photo.
+/// A picture with its marks: the counter over its top right corner, the
+/// mention and reaction marks over its bottom left (the online dot and the
+/// call mark have the bottom right) and, for a pinned chat, a pin over its
+/// top left. `ring` is the row's fill, which keeps a mark readable on any
+/// photo.
 pub(in crate::ui) fn picture_cell(
     face: impl IntoElement,
-    marks: Option<AnyElement>,
+    counter: Option<AnyElement>,
+    called: Option<AnyElement>,
     pin: Option<Hsla>,
     ring: Hsla,
 ) -> Div {
@@ -208,8 +211,17 @@ pub(in crate::ui) fn picture_cell(
             .relative()
             .flex_none()
             .child(face)
-            .when_some(marks, |this, marks| {
-                this.child(chip().absolute().top(px(-3.)).right(px(-6.)).child(marks))
+            .when_some(counter, |this, counter| {
+                this.child(chip().absolute().top(px(-3.)).right(px(-6.)).child(counter))
+            })
+            .when_some(called, |this, called| {
+                this.child(
+                    chip()
+                        .absolute()
+                        .bottom(px(-3.))
+                        .left(px(-6.))
+                        .child(called),
+                )
             })
             .when_some(pin, |this, color| {
                 this.child(

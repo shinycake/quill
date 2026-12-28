@@ -419,7 +419,8 @@ impl QuillApp {
                     .map(|text| unread_badge(text, summary.badge_muted, &m, cx));
                 let fill = cx.theme().sidebar;
                 let face = self.community_userpic_centered(community_id, avatar_size, cx);
-                named(row, summary.name.clone().into()).child(picture_cell(face, marks, None, fill))
+                named(row, summary.name.clone().into())
+                    .child(picture_cell(face, marks, None, None, fill))
             })
             .when(form == ListForm::Full, |this| {
                 this.child(
