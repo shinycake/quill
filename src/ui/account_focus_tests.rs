@@ -305,7 +305,6 @@ impl Two {
     fn assert_shortcuts_work(&mut self, case: &str) {
         let focus = self.focus();
         assert_ne!(focus, "nothing", "{case}");
-        println!("{case}: keyboard on {focus}");
         self.keys("secondary-,");
         let open = |two: &Self| two.app.read_with(&two.vcx, |app, _| app.settings.open());
         assert!(

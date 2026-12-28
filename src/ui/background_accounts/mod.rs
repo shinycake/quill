@@ -889,13 +889,4 @@ pub(super) mod test_support {
             unread: AccountUnread::default(),
         });
     }
-
-    /// Who waits in the background, and whether each has a client.
-    pub(in crate::ui) fn waiting(app: &QuillApp) -> Vec<(quill::ids::AccountKey, bool)> {
-        app.background
-            .clients
-            .iter()
-            .map(|client| (client.key.clone(), client.live().is_some()))
-            .collect()
-    }
 }
