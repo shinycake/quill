@@ -1,5 +1,6 @@
 //! Methods moved out of `history.rs` to keep files under 1000 lines.
 
+use super::hover_time;
 use super::time_corner::{self, TimeHost};
 use super::*;
 use crate::ui::widget_bubble::widget_width;
@@ -788,6 +789,19 @@ pub(in crate::ui) fn session_history_row(
             return media;
         }
         let shown = footer_overlay && bubbleless;
+        if shown
+            && hover_time::hides(&look.sizes, content)
+            && let Some(footer) = message_footer_meta(&footer_meta.on_picture())
+        {
+            let meta = footer_meta.mirrored();
+            return hover_time::HoverTime {
+                key: message.id.0 as u64,
+                media,
+                footer,
+                rebuild: Some(std::rc::Rc::new(move || message_footer_meta(&meta))),
+            }
+            .into_any_element();
+        }
         let pill = pill_footer
             .or_else(|| {
                 shown

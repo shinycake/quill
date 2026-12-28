@@ -363,3 +363,58 @@ fn file_rows_take_the_style_s_values(cx: &mut TestAppContext) {
         assert!(height(vcx, long) < tall, "{base}: {tall}");
     }
 }
+
+/// `message.media.time: on_hover`: the time of a photo without a bubble is out
+/// of sight until the pointer is on the picture, and stays where it was.
+#[gpui_kit::test]
+fn a_photo_s_time_waits_for_the_pointer(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-on-hover");
+    let style = Named::new("on-hover");
+    let (app, mut vcx) = open(cx, 900.);
+    let vcx = &mut vcx;
+    let id = 5600;
+    let photo = format!(
+        r#"{{"@type":"messagePhoto","photo":{{"@type":"photo","has_stickers":false,"sizes":[{{"@type":"photoSize","type":"m","photo":{},"width":400,"height":300,"progressive_sizes":[]}}]}},{},"show_caption_above_media":false,"has_spoiler":false,"is_secret":false}}"#,
+        file(9600),
+        caption("")
+    );
+    send(&app, vcx, id, false, &photo);
+    let pill = |vcx: &mut VisualTestContext| named(vcx, "media-time".into());
+    // Whether the pill's dark ground is painted.
+    let seen = |vcx: &mut VisualTestContext, at: Bounds<Pixels>| {
+        vcx.update(|window, _| {
+            let scale = window.scale_factor();
+            window.painted_quads().into_iter().any(|quad| {
+                quad.bounds == at.scale(scale)
+                    && quad.background.as_solid().is_some_and(|fill| fill.a > 0.2)
+            })
+        })
+    };
+    for base in BASES {
+        style.write(&format!("base: {base};"));
+        follow(&app, vcx, &style);
+        to_the_end(&app, vcx);
+        let usual = (height(vcx, id), pill(vcx).expect("its time"));
+        style.write(&format!("base: {base}; message.media.time: on_hover;"));
+        follow(&app, vcx, &style);
+        to_the_end(&app, vcx);
+        assert_eq!(height(vcx, id), usual.0, "{base}: the row is as high");
+        assert_eq!(pill(vcx), Some(usual.1), "{base}: still in the tree");
+        assert!(!seen(vcx, usual.1), "{base}: out of sight");
+        let picture = named(vcx, format!("photo-{id}")).expect("the photo");
+        vcx.simulate_mouse_move(picture.center(), None, Default::default());
+        frames(vcx);
+        assert_eq!(pill(vcx), Some(usual.1), "{base}: hovered");
+        assert!(seen(vcx, usual.1), "{base}: shown under the pointer");
+        vcx.simulate_mouse_move(gpui_kit::point(px(1.), px(1.)), None, Default::default());
+        frames(vcx);
+        assert!(!seen(vcx, usual.1), "{base}: gone with the pointer");
+        // And the keyboard: Tab reaches the picture.
+        let found = (0..300).any(|_| {
+            vcx.update(|window, cx| window.focus_next(cx));
+            frames(vcx);
+            pill(vcx) == Some(usual.1) && seen(vcx, usual.1)
+        });
+        assert!(found, "{base}: shown with the keyboard's focus");
+    }
+}

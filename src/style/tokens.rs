@@ -471,7 +471,7 @@ tokens! {
     /// Color of the checks that say a message was sent and read; quiet is the time's own.
     message_checks_color: MetaColor = "message.checks.color", Kind::Choice(MetaColor::NAMES), since CONTROLS,
         classic MetaColor::Quiet, MetaColor::Quiet; floating MetaColor::Quiet, MetaColor::Quiet;
-    /// The time of a photo, video or sticker without a bubble: on it, or beside it.
+    /// The time of a picture, video or sticker without a bubble: on it, or beside its lower end where there is room. `on_hover` draws a photo's or video's only while the pointer or the keyboard is on it; a screen reader has it all the same.
     message_media_time: TimePlace = "message.media.time", Kind::Choice(TimePlace::NAMES), since CONTROLS,
         classic TimePlace::OnPicture, TimePlace::OnPicture; floating TimePlace::OnPicture, TimePlace::OnPicture;
     /// The reactions to a photo or video: under it, or on it where there is room.

@@ -393,7 +393,14 @@ pub(super) fn album_history_row(
         media_content_width(px(box_w as f32), px(0.), media_max, &look.sizes)
             + px(beside.unwrap_or(0) as f32),
     );
+    // Without a bubble the time may wait for the pointer (`hover_time`).
+    let on_hover = bubbleless
+        && beside.is_none()
+        && messages
+            .iter()
+            .all(|message| hover_time::hides(&look.sizes, &message.content));
     chrome.footer_overlay = !has_caption
+        && !on_hover
         && chip_row.is_none()
         && reply_bar.is_none()
         && header.is_none()
@@ -403,7 +410,7 @@ pub(super) fn album_history_row(
     // in a bubble it moves to the reactions' line.
     let pill = mosaic_footer
         .or_else(|| {
-            (bubbleless && chip_row.is_some() && beside.is_none())
+            (bubbleless && !on_hover && chip_row.is_some() && beside.is_none())
                 .then(|| message_footer_meta(&footer_meta.on_picture()))
                 .flatten()
         })
@@ -414,7 +421,7 @@ pub(super) fn album_history_row(
                 Some(std::rc::Rc::new(move || message_footer_meta(&meta))),
             )
         });
-    chrome.footer = if chip_row.is_some() || beside.is_some() || in_content {
+    chrome.footer = if chip_row.is_some() || beside.is_some() || in_content || on_hover {
         None
     } else if chrome.footer_overlay {
         message_footer_meta(&footer_meta.on_picture())
@@ -433,6 +440,22 @@ pub(super) fn album_history_row(
                 .any(|message| !matches!(message.content, MessageContent::Photo(_))),
         ),
         None => mosaic.into_any_element(),
+    };
+    let mosaic = match on_hover
+        .then(|| message_footer_meta(&footer_meta.on_picture()))
+        .flatten()
+    {
+        Some(footer) => {
+            let meta = footer_meta.mirrored();
+            hover_time::HoverTime {
+                key: album_id as u64,
+                media: mosaic,
+                footer,
+                rebuild: Some(std::rc::Rc::new(move || message_footer_meta(&meta))),
+            }
+            .into_any_element()
+        }
+        None => mosaic,
     };
     let mosaic = match beside {
         Some(_) => around_picture::with_time_beside(
@@ -715,6 +738,7 @@ mod chip_copy;
 #[cfg(feature = "demo-capture")]
 #[path = "demo_chat_tests.rs"]
 pub(in crate::ui) mod demo_chat;
+mod hover_time;
 pub(in crate::ui) mod picture_row;
 mod reaction_chip_row;
 mod reaction_copies_paint;

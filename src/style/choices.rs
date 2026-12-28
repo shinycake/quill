@@ -170,6 +170,8 @@ choices! {
         #[default]
         OnPicture = "on_picture",
         Beside = "beside",
+        /// On the picture while the pointer or the keyboard is on it.
+        OnHover = "on_hover",
     }
 }
 

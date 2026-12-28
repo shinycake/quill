@@ -30,7 +30,7 @@ const CLIP_BADGE: f32 = 24.;
 
 /// Whether the style moves anything around a picture.
 pub(in crate::ui) fn moved(sizes: &BubbleSizes) -> bool {
-    (sizes.media_time, sizes.media_reactions) != (TimePlace::OnPicture, ReactionPlace::Under)
+    sizes.media_time == TimePlace::Beside || sizes.media_reactions == ReactionPlace::OnPicture
 }
 
 /// What `time` takes beside a picture for which `widest` is left, `None`
@@ -41,7 +41,7 @@ pub(in crate::ui) fn beside(
     widest: i32,
     least: i32,
 ) -> Option<i32> {
-    if sizes.media_time == TimePlace::OnPicture {
+    if sizes.media_time != TimePlace::Beside {
         return None;
     }
     let takes = (f32::from(time.drawn) + 2. * MEDIA_PILL_PAD_X + GAP).ceil() as i32;

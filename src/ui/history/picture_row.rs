@@ -157,7 +157,7 @@ impl RowParts {
     /// What the time takes beside the picture; 0 where it stands on it.
     pub(in crate::ui) fn beside(self, time: TimeWidth, sizes: &BubbleSizes, widest: i32) -> i32 {
         match self.time {
-            TimePlace::OnPicture => 0,
+            TimePlace::OnPicture | TimePlace::OnHover => 0,
             TimePlace::Beside => around_picture::beside(time, sizes, widest, 0).unwrap_or(0),
         }
     }
