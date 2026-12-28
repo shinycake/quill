@@ -9,6 +9,7 @@
 #[cfg(feature = "demo-capture")]
 #[path = "list_wheel_tests.rs"]
 mod list_wheel_tests;
+mod selector_drag;
 
 use super::app::QuillApp;
 use crate::ui::recording_leave::MoveTo;
@@ -132,6 +133,8 @@ pub(super) struct MediaPanel {
     /// no other module can write it (scripts/single-writers.txt checks the
     /// module itself).
     panel_mode: PanelMode,
+    /// Where the reaction selector was last drawn, for its drag.
+    selector_drawn: std::rc::Rc<std::cell::Cell<Bounds<Pixels>>>,
     /// The "Set Status for..." box, once a status asked for a custom time.
     pub until: Option<status_time_box::StatusUntil>,
     tab: PanelTab,
@@ -175,6 +178,7 @@ impl Default for MediaPanel {
     fn default() -> Self {
         Self {
             panel_mode: PanelMode::Closed,
+            selector_drawn: Default::default(),
             until: None,
             tab: PanelTab::default(),
             list: ListState::new(0, ListAlignment::Top, px(400.)),

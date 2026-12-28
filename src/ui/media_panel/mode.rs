@@ -8,6 +8,7 @@
 //! closed.
 #![deny(clippy::indexing_slicing)]
 
+use super::selector_drag::SelectorPlace;
 use super::status::StatusTarget;
 use super::*;
 
@@ -23,8 +24,8 @@ pub(in crate::ui) enum PanelMode {
     /// flag of its own.
     GroupTitle,
     /// Picking a reaction for a message (tdesktop's expanded reaction
-    /// selector), anchored where the message menu was.
-    Reaction(ReactionTarget),
+    /// selector), anchored where the message menu was until dragged away.
+    Reaction(ReactionTarget, SelectorPlace),
     /// The emoji status selector, anchored at the main menu's corner.
     Status(StatusTarget),
     /// Settings, "Quick reaction", for a Premium account: every reaction
@@ -47,7 +48,7 @@ impl PanelMode {
     fn selector(self) -> bool {
         matches!(
             self,
-            Self::Reaction(_) | Self::Status(_) | Self::QuickReaction(_)
+            Self::Reaction(..) | Self::Status(_) | Self::QuickReaction(_)
         )
     }
 }
@@ -70,16 +71,29 @@ impl MediaPanel {
     /// The message the reaction selector picks for.
     pub(in crate::ui) fn reaction(&self) -> Option<ReactionTarget> {
         match self.panel_mode {
-            PanelMode::Reaction(target) => Some(target),
+            PanelMode::Reaction(target, _) => Some(target),
             _ => None,
         }
+    }
+
+    /// Where the reaction selector stands.
+    pub(super) fn selector_place(&self) -> SelectorPlace {
+        match self.panel_mode {
+            PanelMode::Reaction(_, place) => place,
+            _ => SelectorPlace::Usual,
+        }
+    }
+
+    /// Where the reaction selector was dragged to, if it was.
+    pub(in crate::ui) fn selector_dragged_to(&self) -> Option<Point<Pixels>> {
+        self.selector_place().at()
     }
 
     /// The open panel picks a reaction, for a message or as the quick one.
     pub(in crate::ui) fn picks_reaction(&self) -> bool {
         matches!(
             self.panel_mode,
-            PanelMode::Reaction(_) | PanelMode::QuickReaction(_)
+            PanelMode::Reaction(..) | PanelMode::QuickReaction(_)
         )
     }
 
@@ -99,7 +113,7 @@ impl MediaPanel {
     /// What the open panel lists (closed: what it listed composing).
     pub(super) fn usage(&self) -> PanelUse {
         match self.panel_mode {
-            PanelMode::Reaction(_) => PanelUse::Reaction,
+            PanelMode::Reaction(..) => PanelUse::Reaction,
             PanelMode::Status(_) => PanelUse::Status,
             PanelMode::QuickReaction(_) => PanelUse::QuickReaction,
             PanelMode::Closed | PanelMode::Compose | PanelMode::GroupTitle => PanelUse::Compose,
@@ -109,7 +123,7 @@ impl MediaPanel {
     /// Where the panel shows when it is a selector (reaction or status).
     pub(in crate::ui) fn selector_anchor(&self) -> Option<Point<Pixels>> {
         match self.panel_mode {
-            PanelMode::Reaction(target) => Some(target.position),
+            PanelMode::Reaction(target, _) => Some(target.position),
             PanelMode::Status(target) => Some(target.position),
             PanelMode::QuickReaction(position) => Some(position),
             PanelMode::Closed | PanelMode::Compose | PanelMode::GroupTitle => None,
@@ -145,8 +159,8 @@ impl QuillApp {
         }
         // The reaction selector was the last user of the options it asked
         // for: it ends on a pick, a close, or the window going away.
-        if let PanelMode::Reaction(target) = old
-            && !matches!(mode, PanelMode::Reaction(next)
+        if let PanelMode::Reaction(target, _) = old
+            && !matches!(mode, PanelMode::Reaction(next, _)
                 if next.chat_id == target.chat_id && next.message_id == target.message_id)
         {
             self.forget_message_reactions(target.chat_id, target.message_id);

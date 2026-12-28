@@ -200,6 +200,7 @@ fn a_closed_reaction_selector_forgets_the_options_it_kept(cx: &mut TestAppContex
                 message_id,
                 position: point(px(100.), px(100.)),
             },
+            Default::default(),
         ));
         cx.notify();
     });

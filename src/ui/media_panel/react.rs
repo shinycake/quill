@@ -23,11 +23,12 @@ impl QuillApp {
             input.focus(window, cx);
         });
         self.retry_reaction_art();
-        self.enter_selector_mode(PanelMode::Reaction(ReactionTarget {
+        let target = ReactionTarget {
             chat_id,
             message_id,
             position,
-        }));
+        };
+        self.enter_selector_mode(PanelMode::Reaction(target, Default::default()));
         if let Some(live) = self.live.as_mut() {
             // Loads the installed custom emoji packs.
             let _ = live.driver.open_media_panel();
