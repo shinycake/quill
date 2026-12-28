@@ -25,6 +25,8 @@ const BEFORE: &[(&str, &str)] = &[
     ("message.file.top_padding", "auto"),
     ("message.file.details", "shown"),
     ("message.audio.file_size", "hidden"),
+    ("message.album.inner_corner", "6"),
+    ("reply.sticker.place", "above"),
     ("message.forward.color", "name"),
     ("message.forward.text.size", "auto"),
     ("message.forward.photo", "hidden"),

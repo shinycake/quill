@@ -418,3 +418,41 @@ fn a_photo_s_time_waits_for_the_pointer(cx: &mut TestAppContext) {
         assert!(found, "{base}: shown with the keyboard's focus");
     }
 }
+
+/// `reply.sticker.place: beside` stands a sticker's reply next to it, where
+/// the window has room, so the row is lower.
+#[gpui_kit::test]
+fn a_sticker_s_reply_stands_beside_it(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-sticker-reply");
+    let style = Named::new("sticker-reply");
+    let (app, mut vcx) = open(cx, 900.);
+    let vcx = &mut vcx;
+    let id = 5700;
+    let sticker = format!(
+        r#"{{"@type":"messageSticker","sticker":{{"@type":"sticker","id":"1","set_id":"0","width":512,"height":512,"emoji":"👍","format":{{"@type":"stickerFormatWebp"}},"full_type":{{"@type":"stickerFullTypeRegular","premium_animation":null}},"thumbnail":null,"sticker":{}}},"is_premium":false}}{REPLY}"#,
+        file(9700)
+    );
+    send(&app, vcx, id, false, &sticker);
+    for base in BASES {
+        style.write(&format!("base: {base};"));
+        follow(&app, vcx, &style);
+        to_the_end(&app, vcx);
+        let above = height(vcx, id);
+        assert!(
+            named(vcx, format!("sticker-reply-{id}")).is_none(),
+            "{base}"
+        );
+        style.write(&format!("base: {base}; reply.sticker.place: beside;"));
+        follow(&app, vcx, &style);
+        to_the_end(&app, vcx);
+        let beside = named(vcx, format!("sticker-reply-{id}")).expect("beside");
+        assert!(height(vcx, id) < above - 20., "{base}: {above}");
+        let row = bounds(vcx, ("row", id));
+        assert!(row.contains(&beside.center()), "{base}");
+        assert!(
+            beside.left() > row.left() + px(100.),
+            "{base}: after the sticker"
+        );
+        frames(vcx);
+    }
+}

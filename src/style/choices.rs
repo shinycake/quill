@@ -236,6 +236,16 @@ choices! {
 }
 
 choices! {
+    /// Where the reply of a sticker stands.
+    pub enum ReplyPlace {
+        /// Over the sticker.
+        Above = "above",
+        /// Beside it, where there is room.
+        Beside = "beside",
+    }
+}
+
+choices! {
     /// The color of "Forwarded from" and the name.
     pub enum ForwardColor {
         /// The label is muted and the name has its own color.

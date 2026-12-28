@@ -483,6 +483,9 @@ tokens! {
     /// An album under a reply or a forward: inside the bubble's paddings, or from edge to edge.
     message_album_edge: AlbumEdge = "message.album.edge", Kind::Choice(AlbumEdge::NAMES), since CONTROLS,
         classic AlbumEdge::Padded, AlbumEdge::Padded; floating AlbumEdge::Padded, AlbumEdge::Padded;
+    /// Corners of the pictures of an album where they meet each other; 0 is square.
+    album_inner_corner: f32 = "message.album.inner_corner", length(0., 12.), since MESSAGES,
+        classic 6., 6.; floating 6., 6.;
     /// Code in a message, on a fill of its own or on the bubble.
     message_code_fill: CodeFill = "message.code.fill", Kind::Choice(CodeFill::NAMES), since CONTROLS,
         classic CodeFill::Filled, CodeFill::Filled; floating CodeFill::Filled, CodeFill::Filled;
@@ -570,6 +573,9 @@ tokens! {
     forward_saved_sender: Shown = "message.saved.sender", Kind::Choice(Shown::NAMES), since MESSAGES,
         classic Shown::Hidden, Shown::Hidden; floating Shown::Hidden, Shown::Hidden;
 
+    /// Where a sticker's reply stands: over it, or beside it where there is room.
+    reply_sticker: ReplyPlace = "reply.sticker.place", Kind::Choice(ReplyPlace::NAMES), since MESSAGES,
+        classic ReplyPlace::Above, ReplyPlace::Above; floating ReplyPlace::Above, ReplyPlace::Above;
     /// Width of the line at the left of a reply's strip.
     reply_line_width: f32 = "reply.line.width", length(1., 6.), since FIRST,
         classic 2., 2.; floating 2., 2.;

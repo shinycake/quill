@@ -320,6 +320,8 @@ fn classic_and_floating_keep_every_value_they_had() {
             message_time_place: _,
             message_media_edge: _,
             forward_color: _,
+            reply_sticker: _,
+            album_inner_corner: _,
             file_picture: _,
             file_name_size: _,
             file_name_shorten: _,

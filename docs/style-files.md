@@ -615,6 +615,7 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `message.media.reactions` | One of: under, on_picture | under | under | The reactions to a photo or video: under it, or on it where there is room. |
 | `message.media.edge` | One of: padded, to_edge | padded | padded | Pictures and videos in a bubble that has a reply or a forward over them: inside its paddings, or to its edges. It also sets `message.album.edge` unless the file sets that. |
 | `message.album.edge` | One of: padded, to_edge | padded | padded | An album under a reply or a forward: inside the bubble's paddings, or from edge to edge. |
+| `message.album.inner_corner` | A number, 0 to 12 | 6 | 6 | Corners of the pictures of an album where they meet each other; 0 is square. |
 | `message.code.fill` | One of: filled, none | filled | filled | Code in a message, on a fill of its own or on the bubble. |
 | `message.code.color` | One of: text, accent, soft_accent | text | text | Color of inline code. Where it could not be read on a bubble it is made darker or lighter. |
 | `message.code.font` | The name of an installed font in quotes | "" | "" | The font of code in messages, by its name in quotes, one that is installed. "" or a font that is not there is Quill's usual one. |
@@ -643,6 +644,7 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `message.forward.text.size` | A number, 10 to 18, or auto | auto | auto | Size of that line's text; auto is Quill's own. |
 | `message.forward.photo` | One of: shown, hidden | hidden | hidden | A small picture of who it is from before the name. |
 | `message.saved.sender` | One of: shown, hidden | hidden | hidden | In Saved Messages, a message forwarded from someone else has their name and picture, as in a group. |
+| `reply.sticker.place` | One of: above, beside | above | above | Where a sticker's reply stands: over it, or beside it where there is room. |
 | `reply.line.width` | A number, 1 to 6 | 2 | 2 | Width of the line at the left of a reply's strip. |
 | `reply.corner` | A number, 0 to 24, or auto or round | 6 | 6 | Corners of a reply's strip; auto is the theme's, round makes its ends half circles. |
 | `reply.padding` | One number for every side or four (top right bottom left), each 0 to 24 | 4 8 4 10 | 4 8 4 10 | From the edge of a reply's strip to its text; the line at its left counts. |

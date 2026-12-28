@@ -5,6 +5,11 @@ use super::time_corner::{self, TimeHost};
 use super::*;
 use crate::ui::widget_bubble::widget_width;
 use quill::lang::{keys, tr};
+use quill::style::ReplyPlace;
+
+/// The least width a reply keeps beside a sticker, and the most it takes.
+const LEAST_REPLY: f32 = 128.;
+const REPLY_BESIDE: f32 = 240.;
 
 pub(in crate::ui) fn session_history_row(
     message: &HistoryMessage,
@@ -820,6 +825,38 @@ pub(in crate::ui) fn session_history_row(
             .child(media)
             .children(pill)
             .into_any_element()
+    });
+    // A sticker's reply beside it, where the style and the room have it.
+    let mut header = header;
+    let extra_media = extra_media.map(|media| {
+        let beside = match content {
+            MessageContent::Sticker(sticker)
+                if look.sizes.sticker_reply == ReplyPlace::Beside
+                    && message.forward_info.is_none() =>
+            {
+                let (width, _) =
+                    crate::ui::message_media::sticker_box(sticker.width, sticker.height);
+                (f32::from(width) + LEAST_REPLY <= room.media(false) as f32).then_some(width)
+            }
+            _ => None,
+        };
+        match beside.and_then(|_| header.take()) {
+            None => media,
+            Some(reply) => {
+                let strip = div()
+                    .debug_selector(move || format!("sticker-reply-{}", message_id.0))
+                    .min_w_0()
+                    .max_w(px(REPLY_BESIDE))
+                    .child(reply);
+                let row = div().flex().items_start().gap_2();
+                // The reply is on the side the sticker does not hang on.
+                match quill::chat_wide::has_right_layout(message.is_outgoing, look.wide) {
+                    true => row.child(strip).child(media),
+                    false => row.child(media).child(strip),
+                }
+                .into_any_element()
+            }
+        }
     });
     let extra_media_present = extra_media.is_some();
     let extra_is_empty =

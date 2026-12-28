@@ -4,8 +4,8 @@
 use super::value::device_pixels;
 use super::{
     AlbumEdge, BubbleShade, BubbleTail, CodeColor, CodeFill, Corner, ForwardColor, MetaColor,
-    Paddings, PreviewFill, ReactionPlace, RowText, Shape, Shown, SmallCorners, TimePlace,
-    TimeStand,
+    Paddings, PreviewFill, ReactionPlace, ReplyPlace, RowText, Shape, Shown, SmallCorners,
+    TimePlace, TimeStand,
 };
 use crate::density::Density;
 
@@ -103,6 +103,8 @@ pub struct BubbleSizes {
     pub media_reactions: ReactionPlace,
     pub media_edge: AlbumEdge,
     pub album_edge: AlbumEdge,
+    pub album_inner_corner: f32,
+    pub sticker_reply: ReplyPlace,
     pub code_fill: CodeFill,
     pub code_color: CodeColor,
     pub code_block_fill: CodeFill,
@@ -186,6 +188,8 @@ impl Shape {
             media_reactions: self.message_media_reactions,
             media_edge: self.message_media_edge,
             album_edge: self.message_album_edge,
+            album_inner_corner: self.album_inner_corner,
+            sticker_reply: self.reply_sticker,
             code_fill: self.message_code_fill,
             code_color: self.message_code_color,
             code_block_fill: self.message_code_block_fill,

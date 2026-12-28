@@ -324,6 +324,10 @@ pub(super) fn album_history_row(
             !album_has_caption && chip_row.is_none(),
         )
     };
+    let corner_base = MediaCorners {
+        inner: px(look.sizes.album_inner_corner),
+        ..corner_base
+    };
     for (index, message) in messages.iter().enumerate() {
         let Some(part) = layout.get(index) else {
             continue;
