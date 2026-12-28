@@ -43,6 +43,22 @@ impl Drop for Two {
     }
 }
 
+/// The chord for the `n`th account as this platform binds it by default
+/// (`account_action!` in the keybindings).
+fn account_chord(n: u8) -> String {
+    let modifier = if cfg!(target_os = "macos") {
+        "ctrl"
+    } else {
+        "alt"
+    };
+    format!("{modifier}-{n}")
+}
+
+/// `account_chord` from a keyboard that types `n` if the key is passed on.
+fn typing_chord(n: u8) -> String {
+    format!("{}->{n}", account_chord(n))
+}
+
 fn frames(vcx: &mut VisualTestContext) {
     for _ in 0..4 {
         vcx.run_until_parked();
@@ -216,13 +232,14 @@ fn switching_back_and_forth_keeps_the_keyboard(cx: &mut TestAppContext) {
     let (first, second) = (AccountKey::primary(), two.second.clone());
     two.open_chat(100);
     two.focus_composer();
-    for (step, chord, account) in [
-        (2, "alt-2", &second),
-        (3, "alt-1", &first),
-        (4, "alt-2", &second),
-        (5, "alt-1", &first),
+    for (step, n, account) in [
+        (2, 2, &second),
+        (3, 1, &first),
+        (4, 2, &second),
+        (5, 1, &first),
     ] {
-        two.keys(chord);
+        let chord = account_chord(n);
+        two.keys(&chord);
         let focus = two.focus();
         assert_eq!(&two.on_screen(), account, "step {step}: {chord}");
         assert_ne!(focus, "nothing", "step {step}: {chord}");
@@ -279,13 +296,13 @@ impl Two {
     }
 
     fn switch(&mut self, route: Route) {
-        let (to, chord) = if self.on_screen() == AccountKey::primary() {
-            (self.second.clone(), "alt-2")
+        let (to, n) = if self.on_screen() == AccountKey::primary() {
+            (self.second.clone(), 2)
         } else {
-            (AccountKey::primary(), "alt-1")
+            (AccountKey::primary(), 1)
         };
         match route {
-            Route::Keys => self.keys(chord),
+            Route::Keys => self.keys(&account_chord(n)),
             Route::AccountMenu => {
                 self.app.update_in(&mut self.vcx, |app, window, cx| {
                     let _ = window;
@@ -479,7 +496,7 @@ fn every_replaced_screen_keeps_the_keyboard(cx: &mut TestAppContext) {
 fn types_nothing(cx: &mut TestAppContext, chords: [&str; 2]) {
     let mut two = Two::new(cx, 1100.);
     let [own, missing] = chords;
-    if own != "alt-1->1" {
+    if own != typing_chord(1) {
         two.vcx.update(|_, cx| {
             crate::ui::keybindings::apply_custom_bindings(
                 cx,
@@ -526,7 +543,7 @@ fn custom(id: &str, chord: &str) -> quill::settings::CustomKeybinding {
 
 #[gpui_kit::test]
 fn the_account_chord_never_types(cx: &mut TestAppContext) {
-    types_nothing(cx, ["alt-1->1", "alt-5->5"]);
+    types_nothing(cx, [&typing_chord(1), &typing_chord(5)]);
 }
 
 #[gpui_kit::test]
@@ -561,7 +578,7 @@ fn the_account_chord_types_nothing_in_a_chat_window(cx: &mut TestAppContext) {
         });
     });
     frames(&mut chat);
-    chat.simulate_keystrokes("alt-1->1 alt-2->2");
+    chat.simulate_keystrokes(&format!("{} {}", typing_chord(1), typing_chord(2)));
     frames(&mut chat);
     let typed = two.app.update(&mut chat, |app, cx| {
         app.in_window_scope(Some(quill::ids::ChatId(100)), cx, |app, cx| {
