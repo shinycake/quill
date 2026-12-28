@@ -8,6 +8,7 @@ src/ui/anim_layer.rs CURRENT,UNDER_LAYER | set and restored around one slice's d
 src/ui/anim_layer.rs PAINT_SEQ | a paint-order counter; only its order matters
 src/ui/chat_palette.rs ACTIVE,OUTGOING | set and restored around one chat's draw
 src/ui/message_text/bubble_ink.rs AROUND | set and restored around one message row's builder
+src/ui/message_text/selection_ink.rs SURFACE | set and restored around one message row, card or code block while it is built
 src/ui/selectable_text.rs VIEWPORT | set and restored around one history's paint
 src/ui/image_budget.rs SCOPE,SCOPED | set and restored around one slice's draw; SCOPED carries its window
 src/ui/agent_driver_shot.rs CAPTURING | set around the agent's filtered draw only
@@ -76,6 +77,7 @@ src/ui/first_run_ui.rs WRITING | a file write lock
 src/ui/notifications/debug_notification.rs CHECKED | a one-time check
 
 # Test platform hooks inside test-only modules.
+src/ui/message_text/selection_ink.rs DRAWN | test-only: what the drawing tests read back on their own thread
 src/ui/agent_driver_shot.rs CAPTURED | test hook
 src/ui/composer_rtl.rs SHAPED | test hook
 src/ui/video_player/controls/pip/place.rs FRAMES,SYSTEM_FRAME | test hook
