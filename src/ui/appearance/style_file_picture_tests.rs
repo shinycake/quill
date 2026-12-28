@@ -239,12 +239,9 @@ fn reactions_on_a_picture_take_only_their_own_clicks(cx: &mut TestAppContext) {
         vcx.simulate_click(at, Modifiers::default());
         frames(vcx);
         let after = chosen(vcx);
-        assert_ne!(
-            after.first(),
-            before.first(),
-            "the reaction clicked, {base}"
-        );
-        assert_eq!(after.get(1), before.get(1), "not the other, {base}");
+        // The row has them by count: its first is the message's second.
+        assert_ne!(after.get(1), before.get(1), "the reaction clicked, {base}");
+        assert_eq!(after.first(), before.first(), "not the other, {base}");
         app.read_with(vcx, |app, _| {
             assert!(
                 !app.viewer.state.is_open(),

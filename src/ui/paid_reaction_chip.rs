@@ -52,6 +52,13 @@ pub(super) fn paid_reaction_chip(
     if count_text != paid.total_count.to_string() {
         hint = format!("{hint}\n\u{2b50} {count}");
     }
+    let gold = Hsla::from(warning()).opacity(0.25);
+    let fill = match (mine, copies.is_some()) {
+        (true, false) => gold,
+        // Solid on a picture, where nothing else is behind the count.
+        (true, true) => cx.theme().background.blend(gold),
+        (false, _) => bg_subtle().into(),
+    };
     let chip = div()
         .id(("paid-reaction-chip", message_id.0 as u64))
         .debug_selector(move || format!("paid-reaction-chip-{}", message_id.0))
@@ -65,11 +72,9 @@ pub(super) fn paid_reaction_chip(
         .tab_index(0)
         .cursor_pointer()
         .pressable(cx.theme())
-        .when(mine, |this| {
-            this.bg(warning().opacity(0.25)).border_color(warning())
-        })
+        .when(mine, |this| this.bg(fill).border_color(warning()))
         .when(!mine, |this| {
-            this.bg(bg_subtle()).border_color(warning().opacity(0.5))
+            this.bg(fill).border_color(warning().opacity(0.5))
         })
         .text_color(text_primary())
         .tooltip(move |window, cx| {
@@ -89,7 +94,7 @@ pub(super) fn paid_reaction_chip(
         .child(count_text.clone());
     match copies {
         Some(copies) => {
-            super::history::star_on_picture(chip, copies, message_id, count_text, mine, cx)
+            super::history::star_on_picture(chip, copies, message_id, count_text, (mine, fill), cx)
         }
         None => chip.into_any_element(),
     }

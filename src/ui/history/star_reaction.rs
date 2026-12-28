@@ -54,13 +54,14 @@ pub(in crate::ui) fn star_chip_glyph(message_id: MessageId, playing: Option<&Sta
         }))
 }
 
-/// The Star `chip` of a row on a picture, and its copy.
+/// The Star `chip` of a row on a picture, and its copy. With whether it is
+/// yours, and its fill.
 pub(in crate::ui) fn star_on_picture(
     chip: Stateful<Div>,
     copies: &ChipCopies,
     message_id: MessageId,
     count: String,
-    mine: bool,
+    (mine, fill): (bool, Hsla),
     cx: &App,
 ) -> AnyElement {
     let id = message_id.0;
@@ -68,10 +69,7 @@ pub(in crate::ui) fn star_on_picture(
     let told = copies.add(
         format!("paid-reaction-chip-{id}"),
         ChipColors {
-            fill: match mine {
-                true => gold.opacity(0.25),
-                false => bg_subtle().into(),
-            },
+            fill,
             line: match mine {
                 true => gold,
                 false => gold.opacity(0.5),
