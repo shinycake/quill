@@ -1161,3 +1161,12 @@ A picture is never wider than the room of the glyphs it replaces. Also in
 fully transparent text colour (it takes no colour, so a covered spoiler showed
 it). With `test-support`, `Window::painted_emoji_at` lists the emoji glyphs a
 frame painted.
+
+## A released focus is told apart from a blur
+
+`Window::focus_was_released` (`src/window.rs`; `release_dropped_focus_handles`
+in `src/app.rs` marks the windows it blurs): nothing has the focus because the
+focused handle was released. Upstream blurs the window then, which a
+focus-lost listener cannot tell from a blur on purpose. Quill's keyboard
+home moves the keyboard after the first and leaves the second (issue 1765,
+`src/ui/keyboard_home.rs`; tests `src/ui/account_focus_tests.rs`).

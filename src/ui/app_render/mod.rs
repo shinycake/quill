@@ -321,10 +321,9 @@ impl Render for QuillApp {
                     cx.propagate();
                 }
             }))
+            // Not propagated even when nothing switches: the key would type.
             .on_action(cx.listener(|this, action: &ShowAccount, window, cx| {
-                if !this.show_account_by_key(action.index, window, cx) {
-                    cx.propagate();
-                }
+                this.show_account_by_key(action.index, window, cx);
             }))
             .on_action(cx.listener(|this, _: &OpenSavedMessages, window, cx| {
                 if !this.open_saved_by_key(window, cx) {
