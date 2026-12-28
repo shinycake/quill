@@ -2,9 +2,9 @@
 //! nothing, and says nothing about a short interruption.
 
 use super::{BADGE_CLEAR, DELAY, INSET, START_QUIET};
-use crate::ui::chat_list::pictures::{ListColumn, ListForm};
 use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
+use crate::ui::chat_list::pictures::{ListColumn, ListForm};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use gpui_kit::component::Root;

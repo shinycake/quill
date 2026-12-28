@@ -164,6 +164,8 @@ pub enum ProfileMenuEntry {
     Manage(ManageLabel),
     SetPersonalChannel,
     ViewDiscussion,
+    /// Quill: a discussion group's way back to its channel.
+    OpenChannel,
     DirectMessages,
     Export,
     /// "Disable Sharing" while sharing is on, "Enable Sharing" after.
@@ -204,6 +206,8 @@ pub struct MenuFacts {
     pub can_manage: bool,
     pub can_set_personal_channel: bool,
     pub has_discussion: bool,
+    /// A group that is a channel's discussion group.
+    pub has_linked_channel: bool,
     pub direct_messages_admin: bool,
     pub exportable: bool,
     /// `Some(protected)` for a private chat whose sharing can be toggled.
@@ -263,6 +267,10 @@ pub fn profile_menu_entries(facts: &MenuFacts) -> Vec<ProfileMenuEntry> {
         SetPersonalChannel,
     );
     push(channel && facts.has_discussion, ViewDiscussion);
+    push(
+        kind == ProfilePeerKind::Megagroup && facts.has_linked_channel,
+        OpenChannel,
+    );
     push(channel && facts.direct_messages_admin, DirectMessages);
     push(facts.exportable, Export);
     if let Some(disabled) = facts.sharing_disabled.filter(|_| user && !kind.is_bot()) {

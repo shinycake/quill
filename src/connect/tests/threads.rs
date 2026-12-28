@@ -103,6 +103,12 @@ fn comments_thread_open_load_send_and_close() {
         requests_of(&recorder, "openChat").last().unwrap()["chat_id"],
         14
     );
+    // The group's full info names its channel, for the header menu.
+    assert!(
+        requests_of(&recorder, "getSupergroupFullInfo")
+            .iter()
+            .any(|request| request["supergroup_id"] == 14)
+    );
     let history = requests_of(&recorder, "getMessageThreadHistory");
     assert_eq!(history.len(), 1);
     // Asked of the thread root where the replies live (`thread_start.rs`).

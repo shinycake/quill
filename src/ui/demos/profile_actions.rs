@@ -34,6 +34,11 @@ register_demos![
         "screenshot demo — channel profile actions for its owner (Add Story)"
     )
     .setup(QuillApp::demo_profile_channel_owner),
+    DemoSpec::chats(
+        "ready-profile-group-linked",
+        "screenshot demo — a channel's discussion group"
+    )
+    .setup(QuillApp::demo_profile_group_linked),
 ];
 
 const PROFILE_USER: i64 = 81;
@@ -115,6 +120,26 @@ impl QuillApp {
         }
         self.open_info_panel_target(InfoPanelTarget::Supergroup(PROFILE_GROUP), window, cx);
         self.set_note(StatusNote::silent("screenshot demo — group profile"));
+        cx.notify();
+    }
+
+    /// The group profile's group as the discussion of a channel the viewer
+    /// has not joined.
+    fn demo_profile_group_linked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.demo_profile_channel_as(r#"{"@type":"chatMemberStatusLeft"}"#, window, cx);
+        if let Some(session) = self.demo_session.as_mut() {
+            apply_all(
+                session,
+                &self.demo_ui.sink,
+                &self.demo_ui.seq,
+                &[format!(
+                    r#"{{"@type":"updateSupergroupFullInfo","supergroup_id":{PROFILE_GROUP},"supergroup_full_info":{{"description":"Comments on Quill releases.","member_count":1284,"linked_chat_id":{PROFILE_CHANNEL}}}}}"#
+                )],
+            );
+            session.open_chat(ChatId(PROFILE_GROUP));
+        }
+        self.open_info_panel_target(InfoPanelTarget::Supergroup(PROFILE_GROUP), window, cx);
+        self.set_note(StatusNote::silent("screenshot demo — discussion group"));
         cx.notify();
     }
 

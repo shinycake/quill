@@ -129,6 +129,9 @@ impl<S: JsonSender> ConnectDriver<S> {
             self.session.leave_open_chat();
             return Err(err);
         }
+        // The group's header menu needs its linked channel. A failed send
+        // here must not cancel the thread.
+        let _ = self.maybe_fetch_supergroup_full_info_for_header(chat_id);
         self.begin_thread_reading(chat_id)
     }
 
