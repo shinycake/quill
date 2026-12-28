@@ -748,6 +748,7 @@ mod reaction_chip_row;
 mod reaction_copies_paint;
 mod reaction_custom_play;
 mod reaction_flight;
+mod row_media;
 mod row_parts;
 pub(in crate::ui) mod saved_sender;
 pub(in crate::ui) mod time_corner;
