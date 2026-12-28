@@ -18,6 +18,14 @@ use gpui_kit::{
 use quill::density::Density;
 use quill::layout_style::LayoutStyle;
 
+/// `gpui_kit::init` with the bar's mode chosen by the test, before any
+/// frame. The kit's own choice is the system's: Windows starts `Always`, and
+/// a bar already shown then fades out on a clock these tests hold still.
+pub(in crate::ui) fn init_with_bars(cx: &mut TestAppContext, mode: ScrollbarMode) {
+    cx.update(gpui_kit::init);
+    cx.update(|cx| Theme::set_scrollbar_mode(mode, cx));
+}
+
 /// The bar always shown, so what is painted does not depend on time.
 pub(in crate::ui) fn show_bars(vcx: &mut VisualTestContext) {
     vcx.update(|_, cx| Theme::set_scrollbar_mode(ScrollbarMode::Always, cx));
@@ -148,7 +156,16 @@ impl Render for Rows {
 }
 
 fn rows(cx: &mut TestAppContext, rows: usize, barred: bool) -> (Entity<Rows>, VisualTestContext) {
-    cx.update(gpui_kit::init);
+    rows_in(cx, ScrollbarMode::Always, rows, barred)
+}
+
+fn rows_in(
+    cx: &mut TestAppContext,
+    mode: ScrollbarMode,
+    rows: usize,
+    barred: bool,
+) -> (Entity<Rows>, VisualTestContext) {
+    init_with_bars(cx, mode);
     let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
     let slot_in = slot.clone();
     let handle = cx.open_window(size(px(400.), px(400.)), move |window, cx| {
@@ -227,10 +244,8 @@ fn it_drags_and_leaves_the_rows_to_the_pointer(cx: &mut TestAppContext) {
 /// showing.
 #[gpui_kit::test]
 fn a_hidden_bar_takes_no_click(cx: &mut TestAppContext) {
-    let (view, mut vcx) = rows(cx, 40, true);
+    let (view, mut vcx) = rows_in(cx, ScrollbarMode::Scrolling, 40, true);
     let vcx = &mut vcx;
-    vcx.update(|_, cx| Theme::set_scrollbar_mode(ScrollbarMode::Scrolling, cx));
-    frames(vcx);
     let area = bounds(vcx, "area");
     assert_eq!(thumb(vcx, area), None, "nothing scrolled: no bar");
     // Rows to the very edge, under where the track would be.
@@ -275,7 +290,7 @@ fn a_bar_put_beside_draws_over_its_list(cx: &mut TestAppContext) {
                 .child(scroll_bar(&self.0))
         }
     }
-    cx.update(gpui_kit::init);
+    init_with_bars(cx, ScrollbarMode::Always);
     let handle = cx.open_window(size(px(400.), px(400.)), |window, cx| {
         let view = cx.new(|_| Beside(ScrollHandle::new()));
         Root::new(view, window, cx)
@@ -290,7 +305,7 @@ fn open(cx: &mut TestAppContext, demo: &'static str) -> (Entity<QuillApp>, Visua
     let root = quill::scratch::process_dir("quill-scroll-bar-kinds");
     let _ = std::fs::create_dir_all(&root);
     quill::settings::use_isolated_app_root(root);
-    cx.update(gpui_kit::init);
+    init_with_bars(cx, ScrollbarMode::Always);
     cx.update(crate::ui::bind_keys);
     // A dialog enters on the wall clock.
     cx.update(|cx| cx.set_reduce_motion(true));
@@ -519,7 +534,7 @@ impl Render for Pair {
 }
 
 fn pair(cx: &mut TestAppContext) -> (Entity<Pair>, VisualTestContext) {
-    cx.update(gpui_kit::init);
+    init_with_bars(cx, ScrollbarMode::Always);
     let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
     let slot_in = slot.clone();
     let handle = cx.open_window(size(px(400.), px(400.)), move |window, cx| {

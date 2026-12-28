@@ -4,8 +4,11 @@
 use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::screenshot_demo::ScreenshotDemo;
-use crate::ui::scroll_bar::tests::{bounds, drag_scrolls, frames, show_bars, thumb};
+use crate::ui::scroll_bar::tests::{
+    bounds, drag_scrolls, frames, init_with_bars, show_bars, thumb,
+};
 use crate::ui::shell::QuillShell;
+use gpui_kit::component::scroll::ScrollbarMode;
 use gpui_kit::component::{Root, WindowExt as _};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
@@ -19,7 +22,7 @@ fn open(cx: &mut TestAppContext, width: f32, height: f32) -> (Entity<QuillApp>, 
     let root = quill::scratch::process_dir("quill-settings-window");
     let _ = std::fs::create_dir_all(&root);
     quill::settings::use_isolated_app_root(root);
-    cx.update(gpui_kit::init);
+    init_with_bars(cx, ScrollbarMode::Always);
     cx.update(crate::ui::bind_keys);
     let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
     let slot_in = slot.clone();
