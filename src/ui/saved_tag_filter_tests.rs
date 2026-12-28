@@ -13,8 +13,10 @@ use gpui_kit::{
     AppContext as _, Entity, Focusable as _, Modifiers, MouseButton, TestAppContext,
     VisualTestContext, px, size,
 };
+use quill::density::Density;
 use quill::diagnostics::{DiagnosticSink, MemorySink};
 use quill::ids::{ChatId, ChatMessage, MessageId};
+use quill::layout_style::LayoutStyle;
 use quill::telegram::client::copy_and_parse;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
@@ -149,7 +151,12 @@ fn row_top(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i64) -> Opti
 fn chip(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (i64, &'static str) {
     let id = (FIRST..=LAST)
         .filter(|id| id % 2 == 0)
-        .find(|id| row_top(app, vcx, *id).is_some_and(|top| top > 100.))
+        .find(|id| {
+            // Drawn in this window now, in the upper part of the view.
+            let chip = format!("reaction-chip-{id}-0").leak();
+            row_top(app, vcx, *id).is_some_and(|top| top > 60. && top < 420.)
+                && vcx.debug_bounds(chip).is_some()
+        })
         .expect("a tagged message in view");
     (id, format!("reaction-chip-{id}-0").leak())
 }
@@ -426,4 +433,56 @@ fn a_sublists_filter_stays_read_only(cx: &mut TestAppContext) {
     settle(&mut vcx);
     assert_eq!(mode(&app, &mut vcx), Some(SavedMode::Tag));
     assert!(!composer(&app, &mut vcx).0);
+}
+
+/// Both looks, both densities and a narrow window.
+#[gpui_kit::test]
+fn the_composer_stays_in_every_look_and_a_chat_window(cx: &mut TestAppContext) {
+    let _prefs = crate::ui::appearance::own_appearance_prefs("quill-tag-looks");
+    for style in [LayoutStyle::Classic, LayoutStyle::Floating] {
+        for (density, width) in [(Density::default(), 560.), (Density::Compact, 1100.)] {
+            let (app, mut vcx) = open(cx);
+            app.update(&mut vcx, |app, cx| {
+                app.appearance.layout = style;
+                app.appearance.density = density;
+                cx.notify();
+            });
+            vcx.simulate_resize(size(px(width), px(800.)));
+            settle(&mut vcx);
+            draft(&app, &mut vcx, "kept");
+            let before = composer(&app, &mut vcx);
+            let (_, chip) = chip(&app, &mut vcx);
+            click(&mut vcx, chip);
+            assert_eq!(mode(&app, &mut vcx), Some(SavedMode::Tag), "{style:?}");
+            assert_eq!(composer(&app, &mut vcx), before, "{style:?} {width}");
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn a_chat_windows_filter_keeps_its_composer(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    let main = vcx.update(|window, _| window.window_handle());
+    app.update_in(&mut vcx, |app, window, cx| {
+        app.open_chat_in_new_window(CHAT, window, cx);
+    });
+    settle(&mut vcx);
+    let other = vcx
+        .windows()
+        .into_iter()
+        .find(|handle| handle.window_id() != main.window_id())
+        .expect("the chat's window");
+    let mut own = VisualTestContext::from_window(other, &vcx);
+    settle(&mut own);
+    // The newest tagged message is on screen there.
+    let at = own.debug_bounds("reaction-chip-9760-0").expect("a chip");
+    own.simulate_click(at.center(), Modifiers::default());
+    settle(&mut own);
+    let (filtered, available) = app.update(&mut own, |app, cx| {
+        app.in_window_scope(Some(CHAT), cx, |app, _| {
+            (app.saved_mode(), app.composer_available(app.pane_mode()))
+        })
+        .expect("the window")
+    });
+    assert_eq!((filtered, available), (Some(SavedMode::Tag), true));
 }
