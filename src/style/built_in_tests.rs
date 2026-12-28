@@ -318,6 +318,7 @@ fn classic_and_floating_keep_every_value_they_had() {
             message_time_outgoing_color: _,
             message_time_incoming_color: _,
             message_time_place: _,
+            message_media_edge: _,
             message_media_time: _,
             message_media_reactions: _,
             message_album_edge: _,

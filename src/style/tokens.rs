@@ -477,6 +477,9 @@ tokens! {
     /// The reactions to a photo or video: under it, or on it where there is room.
     message_media_reactions: ReactionPlace = "message.media.reactions", Kind::Choice(ReactionPlace::NAMES), since CONTROLS,
         classic ReactionPlace::Under, ReactionPlace::Under; floating ReactionPlace::Under, ReactionPlace::Under;
+    /// Pictures and videos in a bubble that has a reply or a forward over them: inside its paddings, or to its edges. It also sets `message.album.edge` unless the file sets that.
+    message_media_edge: AlbumEdge = "message.media.edge", Kind::Choice(AlbumEdge::NAMES), since MESSAGES,
+        classic AlbumEdge::Padded, AlbumEdge::Padded; floating AlbumEdge::Padded, AlbumEdge::Padded;
     /// An album under a reply or a forward: inside the bubble's paddings, or from edge to edge.
     message_album_edge: AlbumEdge = "message.album.edge", Kind::Choice(AlbumEdge::NAMES), since CONTROLS,
         classic AlbumEdge::Padded, AlbumEdge::Padded; floating AlbumEdge::Padded, AlbumEdge::Padded;

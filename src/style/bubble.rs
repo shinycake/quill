@@ -88,6 +88,7 @@ pub struct BubbleSizes {
     /// The time of a picture without a bubble.
     pub media_time: TimePlace,
     pub media_reactions: ReactionPlace,
+    pub media_edge: AlbumEdge,
     pub album_edge: AlbumEdge,
     pub code_fill: CodeFill,
     pub preview_fill: PreviewFill,
@@ -159,6 +160,7 @@ impl Shape {
             time_stand: self.message_time_place,
             media_time: self.message_media_time,
             media_reactions: self.message_media_reactions,
+            media_edge: self.message_media_edge,
             album_edge: self.message_album_edge,
             code_fill: self.message_code_fill,
             preview_fill: self.message_preview_fill,

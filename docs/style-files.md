@@ -613,6 +613,7 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `message.checks.color` | One of: quiet, text, accent, green, muted | quiet | quiet | Color of the checks that say a message was sent and read; quiet is the time's own. |
 | `message.media.time` | One of: on_picture, beside | on_picture | on_picture | The time of a photo, video or sticker without a bubble: on it, or beside it. |
 | `message.media.reactions` | One of: under, on_picture | under | under | The reactions to a photo or video: under it, or on it where there is room. |
+| `message.media.edge` | One of: padded, to_edge | padded | padded | Pictures and videos in a bubble that has a reply or a forward over them: inside its paddings, or to its edges. It also sets `message.album.edge` unless the file sets that. |
 | `message.album.edge` | One of: padded, to_edge | padded | padded | An album under a reply or a forward: inside the bubble's paddings, or from edge to edge. |
 | `message.code.fill` | One of: filled, none | filled | filled | Code in a message, on a fill of its own or on the bubble. |
 | `message.link_preview.fill` | One of: own, bubble | own | own | What is behind a link's preview: one color for all, or a tint of the bubble. |

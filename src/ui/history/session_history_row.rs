@@ -132,7 +132,6 @@ pub(in crate::ui) fn session_history_row(
     // picture: inside the border when it leads the bubble, inside the
     // padding under a header.
     let room = bubble_width::BubbleRoom::of(&look, sender_avatar.is_some());
-    let header_free = header.is_none();
     let chat_id = message.chat_id;
     let message_id = message.id;
     let mut actions_span = Pixels::default();
@@ -167,6 +166,9 @@ pub(in crate::ui) fn session_history_row(
         ..Default::default()
     }
     .placed(cx, message, &look, room, time, now_ms);
+    let header_free = header.is_none();
+    // Under a reply or a forward the media leads too where the style says so.
+    let edge = parts.to_edge;
     let media_max = parts.media_max(room, time, &look.sizes);
     // The time where something of the content takes it (`time_corner`).
     let corner_room = time_corner::room_for(&look, room, time).filter(|_| parts.corner.is_some());
@@ -216,7 +218,7 @@ pub(in crate::ui) fn session_history_row(
             cx,
         )
     } else {
-        let media_led = header.is_none()
+        let media_led = (header_free || edge)
             && leads_with_media(effective_content(
                 &message.content,
                 message.ephemeral.as_ref(),
@@ -230,7 +232,7 @@ pub(in crate::ui) fn session_history_row(
             message.is_outgoing,
             &look,
             media_led,
-            sender.is_none() && !caption_above,
+            sender.is_none() && header_free && !caption_above,
             !caption_below && !badges && !has_chips,
         )
     };
@@ -716,7 +718,7 @@ pub(in crate::ui) fn session_history_row(
     let extra_media = extra_media.or(emoji_block);
     // Photo/GIF/video bubbles without a reply or forward header: the
     // picture sits on a thin inset and a caption gets its own padding.
-    let media_led = header.is_none()
+    let media_led = (header_free || edge)
         && extra_media.is_some()
         && leads_with_media(effective_content(
             &message.content,
@@ -863,7 +865,7 @@ pub(in crate::ui) fn session_history_row(
         })
         .flatten()
         .map(|width| {
-            let beside = parts.beside(time, &look.sizes, room.media(header_free));
+            let beside = parts.beside(time, &look.sizes, room.media(parts.leads_bubble()));
             media_content_width(width, under_picture, media_max, &look.sizes) + px(beside as f32)
         })
         // A widget is as wide as its card.

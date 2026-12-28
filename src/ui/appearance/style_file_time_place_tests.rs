@@ -176,3 +176,48 @@ fn a_photo_under_a_reply_carries_its_time(cx: &mut TestAppContext) {
         assert!(picture.contains(&pill.center()), "{base}");
     }
 }
+
+/// With `message.media.edge: to_edge` a photo under a reply is as wide as its
+/// bubble, with the reply's strip clear of the edges.
+#[gpui_kit::test]
+fn a_photo_under_a_reply_goes_to_the_edges(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-media-edge");
+    let style = Named::new("media-edge");
+    let (app, mut vcx) = open(cx, 900.);
+    let vcx = &mut vcx;
+    let id = 5200;
+    let photo = format!(
+        r#"{{"@type":"messagePhoto","photo":{{"@type":"photo","has_stickers":false,"sizes":[{{"@type":"photoSize","type":"m","photo":{},"width":400,"height":300,"progressive_sizes":[]}}]}},{},"show_caption_above_media":false,"has_spoiler":false,"is_secret":false}}{REPLY}"#,
+        file(9200),
+        caption("")
+    );
+    send(&app, vcx, id, false, &photo);
+    let gap = |vcx: &mut VisualTestContext| {
+        let picture = named(vcx, format!("photo-{id}")).expect("the photo");
+        let bubble = vcx.update(|window, _| {
+            window
+                .within(("row", id))
+                .find(("bubble-extra", id))
+                .bounds()
+        });
+        let headers = named(vcx, format!("row-headers-{id}")).expect("the reply");
+        (
+            picture.left() - bubble.left(),
+            headers.left() - picture.left(),
+        )
+    };
+    for base in BASES {
+        style.write(&format!("base: {base};"));
+        follow(&app, vcx, &style);
+        to_the_end(&app, vcx);
+        let picture = named(vcx, format!("photo-{id}")).expect("the photo");
+        let strip = named(vcx, format!("row-headers-{id}")).expect("the reply");
+        assert_eq!(picture.left(), strip.left(), "{base}: in the paddings");
+        style.write(&format!("base: {base}; message.media.edge: to_edge;"));
+        follow(&app, vcx, &style);
+        to_the_end(&app, vcx);
+        let (in_bubble, strip_inset) = gap(vcx);
+        assert!(in_bubble.abs() < px(1.5), "{base}: {in_bubble:?}");
+        assert!(strip_inset > px(4.), "{base}: {strip_inset:?}");
+    }
+}

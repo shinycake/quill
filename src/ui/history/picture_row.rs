@@ -13,7 +13,7 @@ use crate::ui::message_text::caption_above_media;
 use crate::ui::synthetic::{BubbleLook, MEDIA_PILL_CHROME};
 use gpui_kit::{App, Pixels, px};
 use quill::state::{HistoryMessage, Session};
-use quill::style::{BubbleSizes, ReactionPlace, TimePlace};
+use quill::style::{AlbumEdge, BubbleSizes, ReactionPlace, TimePlace};
 use quill::telegram::envelope::{MessageContent, effective_content};
 
 /// What a row draws beside its content that the message alone does not tell.
@@ -21,6 +21,9 @@ use quill::telegram::envelope::{MessageContent, effective_content};
 pub(in crate::ui) struct RowParts {
     /// A reply, a forward, "via @bot" or a summary over the content.
     pub(in crate::ui) header: bool,
+    /// The media goes to the bubble's edges under that header too
+    /// (`message.media.edge`, [`Self::placed`]).
+    pub(in crate::ui) to_edge: bool,
     /// The sender's name in the bubble.
     pub(in crate::ui) sender_name: bool,
     /// The comments / replies bar.
@@ -65,6 +68,9 @@ impl RowParts {
         now_ms: u64,
     ) -> Self {
         let mut parts = self;
+        parts.to_edge = !look.plain
+            && look.sizes.media_edge == AlbumEdge::ToEdge
+            && !matches!(message.content, MessageContent::Widget(_));
         if !parts.bubbleless(message, look.plain, now_ms) {
             parts.corner = time_corner::host(message, look, room, time, now_ms);
         }
@@ -104,7 +110,7 @@ impl RowParts {
             }
             _ => None,
         };
-        let widest = room.media(!self.header);
+        let widest = room.media(self.leads_bubble());
         if least.is_some_and(|least| around_picture::beside(time, sizes, widest, least).is_some())
             && message.date > 0
         {
@@ -138,8 +144,14 @@ impl RowParts {
         time: TimeWidth,
         sizes: &BubbleSizes,
     ) -> i32 {
-        let widest = room.media(!self.header);
+        let widest = room.media(self.leads_bubble());
         widest - self.beside(time, sizes, widest)
+    }
+
+    /// Whether the media is drawn to the bubble's edges: nothing is over it,
+    /// or the style has it so all the same.
+    pub(in crate::ui) fn leads_bubble(self) -> bool {
+        !self.header || self.to_edge
     }
 
     /// What the time takes beside the picture; 0 where it stands on it.

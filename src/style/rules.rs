@@ -151,6 +151,9 @@ impl Shape {
     }
 
     fn apply_message_rules(&mut self, changes: &mut Changes<'_>) {
+        if !changes.is_written("message.album.edge") {
+            self.message_album_edge = self.message_media_edge;
+        }
         if !changes.is_written("message.time.color.outgoing") {
             self.message_time_outgoing_color = self.message_time_color;
         }

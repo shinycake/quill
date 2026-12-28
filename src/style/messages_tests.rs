@@ -16,6 +16,7 @@ const BEFORE: &[(&str, &str)] = &[
     ("message.time.color.outgoing", "quiet"),
     ("message.time.color.incoming", "quiet"),
     ("message.time.place", "own_line"),
+    ("message.media.edge", "padded"),
 ];
 
 fn load(body: &str) -> Loaded {
@@ -128,4 +129,21 @@ fn the_time_s_color_is_each_bubble_s_own() {
             );
         }
     }
+}
+
+/// `message.media.edge` carries albums with it, which keep their own value.
+#[test]
+fn media_s_edge_carries_albums_that_have_no_value_of_their_own() {
+    let edges = |body: &str| {
+        let sizes = shape(body, Density::Standard).bubble_sizes(14.);
+        (sizes.media_edge, sizes.album_edge)
+    };
+    let (padded, to_edge) = (AlbumEdge::Padded, AlbumEdge::ToEdge);
+    assert_eq!(edges("message.media.edge: to_edge;"), (to_edge, to_edge));
+    // A file from before has albums to the edge and pictures as they were.
+    assert_eq!(edges("message.album.edge: to_edge;"), (padded, to_edge));
+    assert_eq!(
+        edges("message.media.edge: to_edge; message.album.edge: padded;"),
+        (to_edge, padded)
+    );
 }
