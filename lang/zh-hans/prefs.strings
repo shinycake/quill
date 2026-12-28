@@ -492,7 +492,7 @@
 "qll_prefs_run" = "运行";
 "qll_prefs_s" = "{title}（{max} 秒）";
 "qll_prefs_save_media" = "保存媒体";
-"qll_prefs_scales_the_whole_interface_applied" = "缩放整个界面，立刻生效。";
+"qll_prefs_scales_the_whole_interface_applied" = "缩放整个界面，立刻生效。100% 已经跟随系统的显示缩放。";
 "qll_prefs_schedule" = "时间表";
 "qll_prefs_scheduled_messages" = "预约消息";
 "qll_prefs_screenshot_demo_qr_sign_in" = "截图演示 — 用通行密钥链接扫码登录（注入认证，不连真实 Telegram）";

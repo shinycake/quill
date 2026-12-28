@@ -160,9 +160,10 @@ fn initials_tile(name: &str, size: f32) -> AnyElement {
 /// The community photo on the same rounded square, decoded at the drawn
 /// size as chat avatars are.
 pub(super) fn photo_tile(path: &std::path::Path, size: f32) -> AnyElement {
-    img(crate::ui::image_budget::sized_image(
-        crate::ui::image_budget::SizedSource::Path(std::sync::Arc::from(path)),
+    img(crate::ui::image_budget::profile_picture(
+        path,
         px(size),
+        crate::ui::image_budget::PictureEdge::Bare,
     ))
     .size(px(size))
     .flex_none()

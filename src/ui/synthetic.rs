@@ -366,11 +366,22 @@ pub(crate) struct MessageChrome {
 }
 
 /// The time pill's distance from the picture's right and bottom edges.
-const MEDIA_PILL_INSET: f32 = 10.;
+pub(in crate::ui) const MEDIA_PILL_INSET: f32 = 10.;
 /// The time pill's padding beside the time (`px_1p5`).
-const MEDIA_PILL_PAD_X: f32 = 6.;
+pub(in crate::ui) const MEDIA_PILL_PAD_X: f32 = 6.;
 /// What the pill needs of the picture's width beside the time in it.
 pub(in crate::ui) const MEDIA_PILL_CHROME: f32 = 2. * (MEDIA_PILL_INSET + MEDIA_PILL_PAD_X);
+
+/// The time on or beside a picture: white on a dark pill, which can be read
+/// on any picture and any wallpaper.
+pub(in crate::ui) fn time_pill(footer: AnyElement) -> Div {
+    div()
+        .px(px(MEDIA_PILL_PAD_X))
+        .rounded_full()
+        .bg(gpui_kit::black().opacity(0.45))
+        .text_color(gpui_kit::white())
+        .child(footer)
+}
 
 /// The time on a picture: a dark pill in the bottom-right corner of the
 /// nearest positioned parent (the bubble, or a bubble-less media block).
@@ -378,16 +389,8 @@ pub(crate) fn media_footer_pill(
     footer: AnyElement,
     rebuild: Option<std::rc::Rc<dyn Fn() -> Option<AnyElement>>>,
 ) -> AnyElement {
-    let pill = |footer: AnyElement| {
-        div()
-            .px(px(MEDIA_PILL_PAD_X))
-            .rounded_full()
-            .bg(gpui_kit::black().opacity(0.45))
-            .text_color(gpui_kit::white())
-            .child(footer)
-    };
     let pill_at = |footer| {
-        pill(footer)
+        time_pill(footer)
             .debug_selector(|| "media-time".into())
             .absolute()
             .right(px(MEDIA_PILL_INSET))
@@ -397,7 +400,7 @@ pub(crate) fn media_footer_pill(
         // Over an inline video the history's animation layer draws: it
         // draws the pill again, above the video.
         Some(rebuild) => super::anim_layer::mirror(pill_at(footer), move || {
-            pill(rebuild().unwrap_or_else(|| Empty.into_any_element())).into_any_element()
+            time_pill(rebuild().unwrap_or_else(|| Empty.into_any_element())).into_any_element()
         })
         .into_any_element(),
         None => pill_at(footer).into_any_element(),
@@ -603,7 +606,11 @@ fn message_bubble_with_quote(
                     .when(!has_sender_status, |this| this.truncate().child(sender)),
             )
         })
-        .when_some(quote, |this, quote| this.child(quote))
+        // An album may fill the bubble under a header, which keeps its place.
+        .when_some(quote, |this, quote| match media_led {
+            true => this.child(div().px(beside_picture).py_1().child(quote)),
+            false => this.child(quote),
+        })
         .when_some(body_el, |this, body_el| this.child(body_el))
         .when(!rich_body && has_body, |this| {
             this.child(

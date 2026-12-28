@@ -154,7 +154,9 @@ pub(super) fn paragraph_text(
                 });
             }
             if style.code {
-                highlight.background_color = Some(fill_muted().into());
+                highlight.background_color = super::bubble_ink::under_code()
+                    .is_none()
+                    .then(|| fill_muted().into());
                 mono.push((range.clone(), MONO_FONT.into()));
             }
             // tdesktop hides spoiler text under drifting specks of its color;

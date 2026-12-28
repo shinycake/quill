@@ -6,6 +6,7 @@
 //! (`format_story_compact_label`, `format_story_tile_label`).
 #![deny(clippy::indexing_slicing)]
 
+use crate::chatlist_style::ChatPreviewStyle;
 use crate::display_text;
 use crate::lang::{Key, keys, tr, tr_with, trn};
 use crate::peer_badge::{TitleBadge, shows_call_badge};
@@ -50,6 +51,9 @@ pub struct ChatRowA11yInput<'a> {
     pub muted: bool,
     /// Visible sender prefix for the last message (e.g. `"You"`, `"Alice"`), when shown.
     pub preview_sender: Option<&'a str>,
+    /// The caption shown in place of the last message's own text, as an album's
+    /// may stand on another of its pictures.
+    pub caption: Option<&'a (String, ChatPreviewStyle)>,
     /// Forum row state (`session.chat_row_forum(chat.id)`), if displayed as a forum.
     pub forum: Option<&'a RowForum>,
     /// Active promotion badge (`RowBadge { label, preview }`), if any.
@@ -87,13 +91,25 @@ fn media_label_and_fallback(icon: &str) -> Option<(Key, &'static str)> {
     }
 }
 
-fn format_last_message_summary(chat: &ChatSummary) -> String {
-    let text = one_line_trimmed(chat.last_preview());
-    let Some((media_key, fallback)) = chat
-        .last_preview_style()
+/// Whether the preview is the word for a picture or file without a text
+/// ("Photo"), not something a person wrote.
+pub fn preview_is_label(chat: &ChatSummary) -> bool {
+    chat.last_preview_style()
         .icon
         .and_then(media_label_and_fallback)
-    else {
+        .is_some_and(|(_, label)| chat.last_preview() == label)
+}
+
+fn format_last_message_summary(
+    chat: &ChatSummary,
+    caption: Option<&(String, ChatPreviewStyle)>,
+) -> String {
+    let (text, style) = match caption {
+        Some((text, style)) => (text.as_str(), style),
+        None => (chat.last_preview(), chat.last_preview_style()),
+    };
+    let text = one_line_trimmed(text);
+    let Some((media_key, fallback)) = style.icon.and_then(media_label_and_fallback) else {
         return text;
     };
     let media_label = tr(media_key);
@@ -305,7 +321,7 @@ pub fn format_chat_row_label(input: &ChatRowA11yInput<'_>) -> String {
             } else {
                 preview_sender
             };
-            let summary = format_last_message_summary(input.chat);
+            let summary = format_last_message_summary(input.chat, input.caption);
             let preview_line = match (sender, summary.is_empty()) {
                 (Some(sender), false) => format!("{sender}: {summary}"),
                 (Some(sender), true) => sender,

@@ -642,10 +642,7 @@ impl QuillApp {
                     let size = layout.avatar.map_or(0., |(rect, _)| rect.w);
                     (
                         title.clone(),
-                        Some(
-                            super::chat_row::chat_avatar(&title, photo.as_deref(), size)
-                                .into_any_element(),
-                        ),
+                        Some(next_picture(&title, photo.as_deref(), size)),
                         chat.unread_count,
                     )
                 }
@@ -918,6 +915,11 @@ fn end_jump_without_window(
     });
 }
 
+/// The next chat's picture, which grows with the pull.
+fn next_picture(name: &str, photo: Option<&std::path::Path>, size: f32) -> AnyElement {
+    super::message_text::kit_avatar_moving(name, photo, px(size), px(metrics::AVATAR))
+}
+
 fn size_px(w: f32, h: f32) -> gpui_kit::Size<Pixels> {
     size(px(w), px(h))
 }
@@ -951,4 +953,4 @@ fn round_stroke(window: &mut Window, points: &[Point<Pixels>], width: f32, color
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 #[path = "pull_next_ui_tests.rs"]
-mod tests;
+pub(super) mod tests;

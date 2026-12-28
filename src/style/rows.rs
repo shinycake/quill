@@ -38,6 +38,8 @@ pub struct RowSizes {
     pub time: RowText,
     /// The online dot with its ring.
     pub online: f32,
+    /// The emoji behind a name; 0 where the row has none of its own size.
+    pub emoji: f32,
 }
 
 /// Contacts as the built-in styles draw them, larger than chats.
@@ -52,6 +54,7 @@ const CONTACT: RowSizes = RowSizes {
     preview: text(14., 400.),
     time: text(12., 400.),
     online: 12.,
+    emoji: 0.,
 };
 
 /// The chats inside Saved Messages as the built-in styles draw them.
@@ -66,6 +69,7 @@ const SAVED: RowSizes = RowSizes {
     preview: text(14., 400.),
     time: text(12., 400.),
     online: 13.,
+    emoji: 0.,
 };
 
 impl RowSizes {
@@ -80,9 +84,11 @@ impl RowSizes {
             .unwrap_or_else(|| (text.size * NATURAL_LINE * 10.).ceil() / 10.)
     }
 
-    /// Height of the name's line, which has the time beside it.
+    /// Height of the name's line, which has its emoji and the time beside it.
     pub fn name_line(&self) -> f32 {
-        self.line_height(self.name).max(self.line_height(self.time))
+        self.line_height(self.name)
+            .max(self.line_height(self.time))
+            .max(self.emoji)
     }
 
     /// Height of each line under the name.
@@ -105,6 +111,7 @@ impl Shape {
             preview: text(self.chat_row_preview_size, self.chat_row_preview_weight),
             time: text(self.chat_row_time_size, self.chat_row_time_weight),
             online: self.chat_row_online_size + 2. * RING,
+            emoji: self.chat_row_name_emoji,
         }
     }
 
@@ -160,6 +167,7 @@ impl Shape {
                 weight: pick(own.time.weight, |row| row.time.weight),
             },
             online: pick(own.online, |row| row.online),
+            emoji: own.emoji,
         };
         // The rules hold a chat's row; one that mixes both sets grows here:
         // first the line, with a text larger than the chats', then the row.

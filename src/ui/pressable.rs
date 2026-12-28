@@ -6,7 +6,7 @@ use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
 /// The keyboard focus ring's width (the kit's buttons draw a 2 px ring).
-const RING_WIDTH: f32 = 2.;
+pub(super) const RING_WIDTH: f32 = 2.;
 
 /// kit Phase 9: hover/pressed feedback for hand-rolled clickable surfaces.
 /// Kit buttons carry state styles by default; this gives the remaining

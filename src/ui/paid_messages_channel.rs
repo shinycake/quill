@@ -303,6 +303,7 @@ impl QuillApp {
                     )
                     .child(
                         div()
+                            .min_w_0()
                             .text_sm()
                             .child(tr(keys::Q_MONEY_ALLOW_CHANNEL_MESSAGES)),
                     ),

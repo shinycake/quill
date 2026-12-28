@@ -115,6 +115,7 @@ pub(in crate::ui) fn session_history_row(
         );
     }
     let on_fill = message.is_outgoing && !look.plain;
+    let _bubble = bubble_ink::enter(&look, message.is_outgoing, cx);
     let header = row_header(
         message,
         reply_header,
@@ -130,7 +131,6 @@ pub(in crate::ui) fn session_history_row(
     // picture: inside the border when it leads the bubble, inside the
     // padding under a header.
     let room = bubble_width::BubbleRoom::of(&look, sender_avatar.is_some());
-    let media_max = room.media(header.is_none());
     let header_free = header.is_none();
     let chat_id = message.chat_id;
     let message_id = message.id;
@@ -142,7 +142,8 @@ pub(in crate::ui) fn session_history_row(
         actions_span = span;
         buttons
     });
-    let footer_meta = row_footer_meta(message, receipt, session, files, media_roots, &look.sizes);
+    let footer_meta = row_footer_meta(message, receipt, session, files, media_roots, &look.sizes)
+        .with_ink(MetaInk::of(&look, message.is_outgoing, cx));
     // Telegram Desktop widens a picture to its caption's longest line (the
     // time's skip block included when the caption ends the bubble).
     let time = bubble_width::time_width(cx, &footer_meta, message.is_outgoing, &look.sizes);
@@ -162,15 +163,22 @@ pub(in crate::ui) fn session_history_row(
         header: header.is_some(),
         sender_name: sender.is_some(),
         comments_bar: reply_bar_el.is_some(),
-    };
+        ..Default::default()
+    }
+    .placed(cx, message, &look, room, time, now_ms);
+    let media_max = parts.media_max(room, time, &look.sizes);
+    let time_beside = parts.time == TimePlace::Beside;
     // A picture, video or GIF with nothing else in its bubble stands on its
     // own, as in Telegram Desktop (`quill::media_bubble`).
     let bubbleless = parts.bubbleless(message, look.plain, now_ms);
     // Media with nothing under it shows its time on the picture.
     let time_on_picture = parts.time_on_picture(message, look.plain, now_ms);
+    let copies = super::ChipCopies::default();
     let chip_row = message_reactions_row(
         message,
-        if bubbleless {
+        if parts.reactions == ReactionPlace::OnPicture {
+            ChipPlace::OnPicture(&copies)
+        } else if bubbleless || time_beside {
             ChipPlace::Outside
         } else {
             ChipPlace::InBubble(&footer_meta, (!look.plain).then(|| look.outgoing_fill()))
@@ -181,6 +189,10 @@ pub(in crate::ui) fn session_history_row(
         reaction_art,
         cx,
     );
+    let (chips_on_picture, chip_row) = match parts.reactions {
+        ReactionPlace::OnPicture => (chip_row, None),
+        ReactionPlace::Under => (None, chip_row),
+    };
     let has_chips = chip_row.is_some();
     let caption_w = parts.caption_width(cx, message, &look, time, now_ms);
     // A spoiler stays covered until clicked; once revealed, it renders as
@@ -705,14 +717,32 @@ pub(in crate::ui) fn session_history_row(
     let extra_media = extra_media.map(|media| {
         crate::ui::forward_drag_source::media_block(session, message, media, media_led)
     });
+    let extra_media = extra_media.map(|media| match chips_on_picture {
+        Some(chips) => super::around_picture::with_reactions_on(
+            media,
+            chips,
+            copies,
+            frame_w,
+            parts.time_taken(message, &look, time, now_ms),
+            !matches!(content, MessageContent::Photo(_)),
+        ),
+        None => media,
+    });
     // Bubble-less media carries its time itself, so reactions under it
     // don't push the pill off the picture.
     let extra_media = extra_media.map(|media| {
+        if time_beside {
+            return super::around_picture::with_time_beside(
+                media,
+                message_footer_meta(&footer_meta.on_picture()),
+                quill::chat_wide::has_right_layout(message.is_outgoing, look.wide),
+            );
+        }
         if !bubbleless {
             return media;
         }
         let pill = footer_overlay
-            .then(|| message_footer_meta(&footer_meta))
+            .then(|| message_footer_meta(&footer_meta.on_picture()))
             .flatten()
             .map(|footer| {
                 let meta = footer_meta.mirrored();
@@ -771,7 +801,7 @@ pub(in crate::ui) fn session_history_row(
     // The leading picture / video / GIF decides the bubble's width; the
     // footer only widens it when the media is tiny.
     // A picture with the time on it is wide enough for it already.
-    let under_picture = match time_on_picture {
+    let under_picture = match time_on_picture || time_beside {
         true => px(0.),
         false => time.under_picture,
     };
@@ -784,7 +814,10 @@ pub(in crate::ui) fn session_history_row(
             )
         })
         .flatten()
-        .map(|width| media_content_width(width, under_picture, media_max, &look.sizes))
+        .map(|width| {
+            let beside = parts.beside(time, &look.sizes, room.media(header_free));
+            media_content_width(width, under_picture, media_max, &look.sizes) + px(beside as f32)
+        })
         // A widget is as wide as its card.
         .or_else(|| widget_width(content, room, header_free).filter(|_| extra_media_present));
     let max_width = bubble_width::message_width_limit(cx, content, &look);
@@ -805,8 +838,11 @@ pub(in crate::ui) fn session_history_row(
             chrome.avatar = Some(link.wrap(avatar));
         }
         chrome.sender_status = sender_status.take();
-        chrome.footer = message_footer_meta(&footer_meta);
-        if has_chips || bubbleless {
+        chrome.footer = match footer_overlay {
+            true => message_footer_meta(&footer_meta.on_picture()),
+            false => message_footer_meta(&footer_meta),
+        };
+        if has_chips || bubbleless || time_beside {
             // The reaction row or the media carries the time.
             chrome.footer = None;
         }

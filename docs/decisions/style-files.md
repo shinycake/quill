@@ -341,10 +341,9 @@ each, or a color of their own, and have no value yet. The search bar of a chat a
 strip of a topic neither. The buttons over a selection fill the header's height and keep
 their size.
 
-**Faults that stay in the built-in styles.** The bot's Menu button stands 4 lower than
-the buttons beside it until a file gives those another size. The emoji panel is cut in
-windows narrower than itself. The attach menu opens over its own button, since it has no
-room under it.
+**Faults left for step 7**, which repairs them: the bot's Menu button stood 4 lower than
+the buttons beside it, the emoji panel was cut in windows narrower than itself, and the
+attach menu opened over its own button.
 
 ## The setting (step 6)
 
@@ -407,10 +406,88 @@ files now (`style/words.rs`); the log stays in English.
 **The preview** draws the style's rows, corners, bars and spacing. Classic's and
 Floating's previews are as they were.
 
+## Dialogs, controls and choices (step 7)
+
+**One object in the kit's theme.** The kit draws buttons, fields, switches, marks,
+sliders, dialogs, tooltips, scrollbars and its own menus. They read their sizes from
+`Theme::shape` (`PartShape`), where every field is empty by default: the kit then draws
+what it always drew. Quill fills it in one place (`appearance/part_shape.rs`), beside the
+title bar's height, from the shape all windows share. A value that is the base's too stays
+empty, so a style that changes one of them changes nothing else, and without a style no
+part takes another path than before.
+
+**Normal size only.** The kit has four sizes of most parts. A value is for the normal one;
+small buttons in rows and bars keep their size, because the rows around them were made for
+it. A button that is a picture alone takes only the corner: its size belongs to its bar.
+
+**Menus have two families.** `menu` is the menus of chats and messages, as before.
+`dropdown` is the menus a button opens. They could not share names: files that set `menu`
+today would have changed the other menus too.
+
+**Dialogs keep their width.** `dialog.padding` goes to 24 and no further, so that what a
+dialog holds still fits in the narrowest one. It grows with `dialog.corner`, as a bubble's
+does, so nothing stands in the curve.
+
+**A dialog's buttons as words.** The dialog marks what is built inside its foot, and a
+button built there draws itself as a word: the main one in the accent, one that removes something in red, the
+others as plain text.
+Buttons elsewhere are not touched. High contrast keeps the fills.
+
+**Colors stay the theme's.** A style names a role (text, accent, green), never a color.
+`bubble_ink.rs` moves it towards the bubble's own text until it has a contrast of 4.5 to
+the bubble. On a
+picture the time is always white on dark.
+
+**Around a picture.** `RowParts` decides, as it does for the time, so the row and the
+inline player agree. A choice holds only where there is room: a picture beside its time is
+at least 120 wide, and reactions take at most half of its height. Else they stay where they
+were. That is a rule on the picture's frame and the number of reactions, not on what was
+drawn, so measured and drawn sizes are the same.
+
+**Reactions on a picture** take only their own clicks. Between them the pointer is on the
+message, and the wheel goes to the history everywhere. A clip that plays is drawn by the
+animation layer, over all the row paints. An occluder would make the whole history draw
+at the clip's rate, so the layer draws the reactions again above the clip
+(`history/chip_copy.rs`, `anim_layer::mirror_above`). Unlike the time's pill, which the row
+leaves out then, the row keeps its own reactions under the clip: only what is painted takes
+clicks and the focus. They tell the copies where they stand and whether the pointer or the
+keyboard is on them. What moves in a reaction is the layer's already and is not copied.
+
+**The scrollbar's track** is what takes the pointer. It is as wide as the bar reaches under
+the pointer, and never narrower than the kit's.
+
+**The version a value came with** is not known before its release is built: it has that
+day's date and the count of commits. So a value that is in no release yet says `after` the
+last release without it. That stays true whenever the next one is built, and nothing has
+to be changed for it.
+
+**Albums in the chat list** come from the messages Quill holds (`Session::last_album`).
+TDLib gives a chat's last message only, and asking for the others would be a request for
+each such chat. So an album from before the start shows its last picture until the chat is
+opened. A screen reader hears the caption the row shows.
+
+**Repaired in the built-in styles:**
+
+- *Profile pictures were soft.* A picture of 46 with a line of 1 around it is 44 wide, but
+  was decoded at 46, and one decoded up to half larger for another place was used too. Now
+  it is decoded for exactly the device pixels it covers, by GPUI's own rounding, at every
+  scale (`image_budget/profile_picture.rs`). Photos in messages still share sizes: their
+  frames change with the window. A picture whose size moves, with a voice in a call or with
+  the pull to the next chat, uses the one for the size it comes to rest at
+  (`kit_avatar_moving`): decoding every size on the way would keep dozens of them.
+- *The ring of a story was uneven.* The ring itself was drawn evenly. The picture in it
+  stands on whole device pixels, and at 125% or 150% the space around it is often an odd
+  number of them, so it stood one off the middle: one pixel on the left, three on the
+  right. The ring is now laid out around the picture and not around the box of both. Its
+  arcs are also curves; as a line with corners it had nicks at some of them.
+- *The bot's Menu button* is level with the buttons beside it. The "send as" picture in the same
+  place stands 2 higher for the same reason.
+- *The emoji panel* is no wider than its chat and has fewer cells in a row there.
+- *The attach menu* opens over its button and not on it.
+
 ## Left out
 
-- Values for dialogs and tooltips, bubble shadows and the way menus open (steps 7
-  and 8).
+- Bubble shadows, the press effect and the way menus open (step 8).
 - Icons and fonts inside style files. A font will be named, not shipped; the note
   "font not installed" is ready for it.
 - A file watcher on Windows and macOS.

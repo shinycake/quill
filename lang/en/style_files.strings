@@ -92,3 +92,5 @@
 "qll_style_why_header" = "the bar holds its title, its status and its buttons";
 "qll_style_why_pinned_bar" = "the pinned bar holds two lines of text, its stripe and its button";
 "qll_style_why_folder" = "a folder holds its name, its counter and its mark";
+"qll_style_why_inside_corners" = "what is in it stays inside its corners";
+"qll_style_why_switch" = "the knob has some way to go";

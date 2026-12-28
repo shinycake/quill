@@ -531,7 +531,7 @@ impl QuillApp {
             cx,
         )
         .aria_selected(on)
-        .child(div().flex_1())
+        .child(div().min_w_0().flex_1())
         .child(
             Switch::new("permissions-boosters-switch")
                 .checked(on)

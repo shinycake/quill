@@ -22,6 +22,23 @@ impl FooterMeta {
             tooltip: quill::state::footer_tooltip(message, format_unix_date_time),
             effect: None,
             forward_drag: None,
+            ink: Default::default(),
+        }
+    }
+
+    /// The time line in the style's colors for this bubble.
+    pub(in crate::ui) fn with_ink(mut self, ink: super::bubble_ink::MetaInk) -> Self {
+        self.ink = ink;
+        self
+    }
+
+    /// The time line on a picture, where it is white on a dark pill.
+    /// Without colors of the style's own it is this one.
+    pub(in crate::ui) fn on_picture(&self) -> std::borrow::Cow<'_, Self> {
+        use std::borrow::Cow;
+        match self.ink == Default::default() {
+            true => Cow::Borrowed(self),
+            false => Cow::Owned(self.clone().with_ink(Default::default())),
         }
     }
 
@@ -57,6 +74,7 @@ impl FooterMeta {
         Self {
             tooltip: None,
             forward_drag: None,
+            ink: Default::default(),
             ..self.clone()
         }
     }
@@ -199,6 +217,7 @@ mod tests {
             tooltip: Some("Sent".to_string()),
             effect: None,
             forward_drag: ForwardDrag::begin(ChatId(1), MessageId(2), &[], false, |_| true).ok(),
+            ink: Default::default(),
         };
         assert_eq!(interactive_views(meta.clone(), cx), 1, "the row's own");
         assert_eq!(interactive_views(meta.mirrored(), cx), 0, "the layer's");
@@ -227,6 +246,7 @@ mod tests {
             tooltip: None,
             effect: None,
             forward_drag: None,
+            ink: Default::default(),
         }
     }
 

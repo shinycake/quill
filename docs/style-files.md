@@ -260,6 +260,96 @@ Formatting, and on the keyboard. The heights of the header, of the bar over the
 field, of the folders and of the bottom bar count for Compact only when the file
 has them for Compact, such as `header.height@compact: 44;`.
 
+## Buttons, dialogs and the smaller parts
+
+Round buttons and fields, dialogs whose buttons are words, and a thin scrollbar.
+These are the same in every window and work on either base.
+
+```text
+format: 1;
+name: "Parts";
+base: classic;
+
+button.corner: round;
+button.height: 34;
+button.side_padding: 14;
+button.text.weight: 600;
+field.corner: round;
+field.height: 36;
+field.side_padding: 14;
+
+switch.width: 34;
+switch.height: 20;
+check.size: 18;
+check.corner: 3;
+radio.size: 18;
+slider.track.height: 3;
+slider.thumb.size: 14;
+
+dialog.corner: 10;
+dialog.padding: 20;
+dialog.title.text.size: 17;
+dialog.buttons: text;
+
+tooltip.corner: 4;
+tooltip.text.size: 13;
+scrollbar.width: 4;
+scrollbar.inset: 2;
+scrollbar.corner: round;
+
+// The menus a button opens
+dropdown.corner: 8;
+dropdown.padding: 6;
+dropdown.row.height: 32;
+dropdown.row.text.size: 13;
+```
+
+A dialog keeps its width; the padding only changes how much of it is left for what
+is inside. Buttons that already have a small size keep that size, and so do the
+buttons in the bars around a chat, which have values of their own.
+
+## Pictures, colors of the time and other choices
+
+A style has no colors of its own, but it can choose among those of the theme. Quill
+makes such a color darker or lighter where it could not be read otherwise, so a style
+works with every theme, in dark and with high contrast.
+
+```text
+format: 1;
+name: "Choices";
+base: classic;
+
+// The chat list
+sidebar.bottom_padding: 0;
+avatar.line: hidden;
+chat_row.label.color: accent;
+chat_row.album: three;
+chat_row.muted.bell: hidden;
+chat_row.name.emoji.size: 18;
+menu.new_window.line: shown;
+
+// Messages
+message.time.color: quiet;
+message.checks.color: green;
+message.media.time: beside;
+message.media.reactions: on_picture;
+message.album.edge: to_edge;
+message.code.fill: none;
+message.link_preview.fill: bubble;
+
+// The pinned message, and the header while only the chat is on screen
+pinned_bar.picture: shown;
+pinned_bar.preview.color: muted;
+header.narrow_photo: shown;
+```
+
+Where a picture has no room for its reactions, or no room beside it for the time, they
+stay where they usually are.
+
+An album in the chat list shows what Quill has of it: all of it when it came while
+Quill was running or when you have opened the chat, and the last picture alone
+otherwise. Quill asks Telegram for nothing more.
+
 ## Another way: name the file at the start
 
 You can also tell Quill at the start which file to use, wherever the file is. This is
@@ -346,12 +436,14 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `title_bar.height` | A number, 24 to 48 | 34, compact 26 | 34, compact 26 | Height of every window's title bar. |
 | `sidebar.side_padding` | A number, 4 to 20 | 12, compact 8 | 12, compact 8 | Space left and right of everything in the side bar but the chats. |
 | `sidebar.vertical_padding` | A number, 0 to 24 | 12, compact 8 | 12, compact 8 | Space above and below everything in the side bar. |
+| `sidebar.bottom_padding` | A number, 0 to 24 | 12, compact 8 | 12, compact 8 | Space under everything in the side bar; as `sidebar.vertical_padding` unless the file sets it. At 0 the list goes down to the edge. |
 | `sidebar.gap` | A number, 0 to 24 | 8, compact 4 | 8, compact 4 | Space between the side bar's header, folder tabs, search field and list. |
 | `chat_list.side_padding` | A number, 0 to 20 | 12, compact 8 | 12, compact 8 | Space left and right of the chats' rows; at 0 they run from edge to edge. |
 | `chat_row.height` | A number, 32 to 120 | 64, compact 40 | 72, compact 40 | Height of a chat's row with two lines of text. |
 | `chat_row.extra_line` | A number, 12 to 40 | 16, compact 20 | 16, compact 20 | What each line of text past the second adds to the row. |
 | `chat_row.tags` | A number, 24 to 48 | 24 | 24 | What the strip of folder tags adds to the row. |
 | `chat_row.photo` | A number, 24 to 72 | 46, compact 32 | 54, compact 32 | The chat's picture in its row. |
+| `avatar.line` | One of: shown, hidden | shown | shown | The thin line around profile pictures, here and everywhere. |
 | `chat_row.side_padding` | A number, 0 to 20 | 8, compact 4 | 8, compact 4 | Space left and right inside a row. |
 | `chat_row.gap` | A number, 4 to 20 | 12, compact 8 | 12, compact 8 | Space between the picture and the text. |
 | `chat_row.text.gap` | A number, 0 to 12 | 2, compact 0 | 2, compact 0 | Space between the title and the line under it. |
@@ -363,8 +455,12 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `chat_row.preview.top` | A number, 12 to 100 | 34, compact 21 | 38, compact 21 | From the top of the row to the top of the second line, when the lines are fixed. A third line stands `chat_row.extra_line` under it. |
 | `chat_row.name.text.size` | A number, 10 to 18 | 14 | 14 | Size of the name. |
 | `chat_row.name.text.weight` | A font weight, 100 to 900 | 600 | 600 | Weight of the name; 400 is regular, 600 semibold, 700 bold. |
+| `chat_row.name.emoji.size` | A number, 10 to 24 | 14 | 14 | Size of the emoji a person has set behind their name. |
+| `chat_row.muted.bell` | One of: shown, hidden | shown | shown | The bell behind the name of a muted chat. Without it a screen reader still says that the chat is muted. |
 | `chat_row.preview.text.size` | A number, 10 to 18 | 12 | 12 | Size of the lines under the name: message, draft, typing, topics. |
 | `chat_row.preview.text.weight` | A font weight, 100 to 900 | 400 | 400 | Weight of the lines under the name. |
+| `chat_row.label.color` | One of: muted, accent | muted | muted | Color of the word that stands for a picture or file without a text, such as Photo. |
+| `chat_row.album` | One of: one, three | one | one | An album under the name: the picture of its last message, or up to three pictures and its caption. Quill shows those that came while it was running or are in a chat you opened. |
 | `chat_row.time.text.size` | A number, 10 to 16 | 12 | 12 | Size of the time. |
 | `chat_row.time.text.weight` | A font weight, 100 to 900 | 400 | 400 | Weight of the time. |
 | `chat_row.counter.height` | A number, 14 to 28 | 20 | 20 | Height of the unread counter, and its least width. The dot of a chat marked as unread is 0.6 of it. |
@@ -388,12 +484,15 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `header.button.press_area` | A number, 24 to 56 | 32 | 32 | The square in such a button that lights under the pointer and takes the click. |
 | `header.button.corner` | A number, 0 to 28, or auto or round | auto | auto | Corners of that square; auto is the theme's, round makes it a circle. |
 | `header.gap` | A number, 0 to 16 | 4 | 4 | Space between these buttons. |
+| `header.narrow_photo` | One of: shown, hidden | hidden | hidden | The chat's picture before its title while the window shows one column, the list or the chat. |
 | `pinned_bar.height` | A number, 33 to 80 | 55, compact 37 | 55, compact 37 | Height of the pinned message bar, with the line under it. In Floating it has no line and 4 more under the text. |
 | `pinned_bar.stripe` | A number, 16 to 64 | 34, compact 32 | 34, compact 32 | Height of the stripe that shows which pinned message is on. |
 | `pinned_bar.text.line_height` | A number, 16 to 32, or auto | auto, compact 16 | auto, compact 16 | Height of one line of text in the pinned bar; auto is the font's own. |
 | `pinned_bar.label.text.size` | A number, 10 to 18 | 12 | 12 | Size of the label in the pinned bar. |
 | `pinned_bar.label.text.weight` | A font weight, 100 to 900 | 500 | 500 | Weight of the label; 400 is regular, 500 medium, 600 semibold. |
 | `pinned_bar.preview.text.size` | A number, 10 to 18 | 14 | 14 | Size of the message under the label. |
+| `pinned_bar.preview.color` | One of: text, muted | text | text | Color of that message. |
+| `pinned_bar.picture` | One of: shown, hidden | hidden | hidden | A small picture before the text when the pinned message has one. |
 | `pinned_bar.button.press_area` | A number, 24 to 56 | 24 | 24 | The square of the pinned bar's button that lights under the pointer and takes the click. |
 | `pinned_bar.button.corner` | A number, 0 to 28, or auto or round | auto | auto | Corners of that square; auto is the theme's, round makes it a circle. |
 | `folder_rail.width` | A number, 60 to 120 | 68 | 68 | Width of the column of folders beside the chat list. |
@@ -436,6 +535,13 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `message.name.text.size` | A number, 10 to 20 | 13.02 | 13.02 | Size of the sender's name in a bubble. It follows Message text size in Settings as the text does. |
 | `message.name.text.weight` | A font weight, 100 to 900 | 600 | 600 | Weight of the sender's name; 400 is regular, 600 semibold, 700 bold. |
 | `message.time.text.size` | A number, 10 to 16 | 12 | 12 | Size of the time in a bubble and of what stands beside it. |
+| `message.time.color` | One of: quiet, text, accent, green | quiet | quiet | Color of the time in a bubble and of what stands beside it. Where a color of the theme could not be read on a bubble it is made darker or lighter. |
+| `message.checks.color` | One of: quiet, text, accent, green | quiet | quiet | Color of the checks that say a message was sent and read; quiet is the time's own. |
+| `message.media.time` | One of: on_picture, beside | on_picture | on_picture | The time of a photo, video or sticker without a bubble: on it, or beside it. |
+| `message.media.reactions` | One of: under, on_picture | under | under | The reactions to a photo or video: under it, or on it where there is room. |
+| `message.album.edge` | One of: padded, to_edge | padded | padded | An album under a reply or a forward: inside the bubble's paddings, or from edge to edge. |
+| `message.code.fill` | One of: filled, none | filled | filled | Code in a message, on a fill of its own or on the bubble. |
+| `message.link_preview.fill` | One of: own, bubble | own | own | What is behind a link's preview: one color for all, or a tint of the bubble. |
 | `bubble.side_padding` | A number, 4 to 24 | 13 | 13 | From the bubble's edge to its text, left and right. |
 | `bubble.vertical_padding` | A number, 3 to 20 | 9 | 9 | From the bubble's edge to its text, above and below. |
 | `bubble.corner` | A number, 0 to 30, or auto or round | auto | auto | Corners of a bubble; auto is the theme's, round is half the height of a bubble with one line. The paddings grow so that text stays inside a number or round, but not for auto. |
@@ -457,6 +563,39 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `menu.row.icon.left` | A number, 4 to 40 | 16 | 16 | From the menu's edge to a row's icon. |
 | `menu.row.text.left` | A number, 24 to 90 | 44 | 44 | From the menu's edge to a row's text. |
 | `menu.divider.gap` | A number, 0 to 16 | 4 | 4 | Space above and below a dividing line. |
+| `menu.new_window.line` | One of: shown, hidden | hidden | hidden | A line under Open in new window in a chat's menu. |
+| `button.corner` | A number, 0 to 24, or auto or round | auto | auto | Corners of buttons; auto is the theme's, round is half the height. Buttons in the bars around a chat have their own. |
+| `button.height` | A number, 24 to 48 | 32 | 32 | Height of a button with a text, in dialogs and Settings. Small ones keep theirs. |
+| `button.side_padding` | A number, 4 to 20 | 10 | 10 | Space left and right of that text. At the foot of a narrow dialog it is less. |
+| `button.text.size` | A number, 10 to 16 | 14 | 14 | Size of that text. |
+| `button.text.weight` | A font weight, 100 to 900 | 400 | 400 | Weight of the text of buttons; 400 is regular, 600 semibold. |
+| `field.corner` | A number, 0 to 24, or auto or round | auto | auto | Corners of fields with one line; auto is the theme's, round is half the height. The search field and the message field have their own. |
+| `field.height` | A number, 24 to 48 | 32 | 32 | Height of these fields. |
+| `field.side_padding` | A number, 4 to 24 | 10 | 10 | Space left and right of the text in them. |
+| `switch.width` | A number, 28 to 52 | 36 | 36 | Width of a switch. |
+| `switch.height` | A number, 16 to 28 | 20 | 20 | Height of a switch. |
+| `check.size` | A number, 14 to 24 | 16 | 16 | The square of a check mark. |
+| `check.corner` | A number, 0 to 8, or auto | auto | auto | Corners of that square; auto is the theme's, at most 4. |
+| `radio.size` | A number, 14 to 24 | 16 | 16 | The circle of a radio button. |
+| `slider.track.height` | A number, 2 to 12 | 6 | 6 | Height of a slider's line. |
+| `slider.thumb.size` | A number, 12 to 28 | 16 | 16 | The knob of a slider. |
+| `dialog.corner` | A number, 0 to 36, or auto | auto | auto | Corners of dialogs; auto is the theme's in Classic and the cards' in Floating. |
+| `dialog.padding` | A number, 8 to 24 | 16 | 16 | Space between a dialog's edge and what is in it. |
+| `dialog.title.text.size` | A number, 12 to 22 | 16 | 16 | Size of a dialog's title. |
+| `dialog.title.text.weight` | A font weight, 100 to 900 | 600 | 600 | Weight of a dialog's title. |
+| `dialog.buttons` | One of: filled, text | filled | filled | The buttons at the foot of a dialog: with a fill, or words alone. With high contrast they keep the fill. |
+| `tooltip.corner` | A number, 0 to 16, or auto | auto | auto | Corners of the note that names what is under the pointer; auto is the theme's. |
+| `tooltip.side_padding` | A number, 2 to 20 | 8 | 8 | Space left and right in that note. |
+| `tooltip.vertical_padding` | A number, 0 to 12 | 2 | 2 | Space above and below its text. |
+| `tooltip.text.size` | A number, 10 to 18 | 14 | 14 | Size of its text. |
+| `scrollbar.width` | A number, 2 to 14 | 6 | 6 | Width of the bar that shows how far a list is scrolled. Under the pointer it is 2 wider. |
+| `scrollbar.inset` | A number, 0 to 8 | 4 | 4 | Space between that bar and the edge. |
+| `scrollbar.corner` | A number, 0 to 8, or auto or round | auto | auto | Ends of that bar; auto is the theme's. |
+| `dropdown.corner` | A number, 0 to 24, or auto | auto | auto | Corners of the menus a button opens, such as the one beside the message field; auto is the theme's in Classic and 16 in Floating. The menus of chats and messages are `menu`. |
+| `dropdown.padding` | A number, 0 to 16 | 4 | 4 | Space between the edge of such a menu and its rows. |
+| `dropdown.row.height` | A number, 24 to 56 | 26 | 26 | Height of its rows. |
+| `dropdown.row.corner` | A number, 0 to 24, or auto | auto | auto | Corners of a row under the pointer; auto fits the menu's. |
+| `dropdown.row.text.size` | A number, 10 to 18 | 14 | 14 | Size of the text in its rows. |
 | `search.height` | A number, 24 to 56 | 40, compact 24 | 44, compact 24 | Height of the search field over the chat list. |
 | `search.corner` | A number, 0 to 36, or auto or round | auto | round | Corners of the search fields over the chat list, in a chat, in Settings, and over forwards, emoji and stickers; auto is the theme's, round makes the ends half circles. The field in Contacts keeps the theme's. |
 | `search.fill` | One of: outlined, filled | outlined | outlined | The look of the same search fields: a line around it, or a neutral fill without a line until it has the focus. High contrast keeps the line. |

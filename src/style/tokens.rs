@@ -4,135 +4,10 @@
 //! Sizes are pixels at the kit's fixed 16px rem; the interface scale zooms
 //! whole windows after them.
 
+use super::choices::*;
 use super::rows::NATURAL_LINE;
-use super::value::{Corner, Kind, Paddings, choices, device_pixels, limits};
+use super::value::{Corner, Kind, Paddings, device_pixels, limits};
 use crate::layout_style::LayoutStyle;
-
-choices! {
-    /// The kit component size (`gpui_kit::Size`) of buttons, tabs and fields.
-    /// Core has no kit types; the UI maps it.
-    pub enum ControlSize {
-        Medium = "medium",
-        Small = "small",
-    }
-}
-
-choices! {
-    /// The fill of the open chat's row.
-    pub enum OpenFill {
-        /// The accent over the list, thin enough for the list's own text.
-        Tint = "tint",
-        /// The accent itself, with the text the theme has for it.
-        Solid = "solid",
-    }
-}
-
-choices! {
-    /// Where the lines of text stand in a list row.
-    pub enum RowLines {
-        /// Together in the middle of the row.
-        Centred = "centred",
-        /// Each at its own distance from the top of the row.
-        Fixed = "fixed",
-    }
-}
-
-choices! {
-    /// Where a bubble has its small corners, on the side it hangs on.
-    pub enum SmallCorners {
-        /// Below always, above where it joins the bubble above.
-        AlwaysBelow = "always_below",
-        /// Only where it joins another bubble.
-        WhereJoined = "where_joined",
-    }
-}
-
-choices! {
-    /// The tail of a bubble.
-    pub enum BubbleTail {
-        None = "none",
-        /// On the last bubble of a sender's run.
-        LastInRun = "last_in_run",
-    }
-}
-
-choices! {
-    /// The fill of a search field.
-    pub enum FieldFill {
-        /// The theme's field, with a line around it.
-        Outlined = "outlined",
-        /// A neutral fill; the line comes with the focus.
-        Filled = "filled",
-    }
-}
-
-choices! {
-    /// The mark of the open folder in the column beside the chat list.
-    pub enum RailMark {
-        /// A bar at the column's edge.
-        Bar = "bar",
-        /// A tint behind the whole entry.
-        Tile = "tile",
-    }
-}
-
-choices! {
-    /// The mark of the open folder in the strip over the chat list.
-    pub enum TabMarkShape {
-        /// A line under it.
-        Line = "line",
-        /// The accent behind it.
-        Pill = "pill",
-    }
-}
-
-choices! {
-    /// What the line under the open folder is as wide as.
-    pub enum MarkWidth {
-        /// The folder's name with its picture and counter.
-        Tab = "tab",
-        /// The folder's name.
-        Label = "label",
-    }
-}
-
-choices! {
-    /// Where the emoji button stands in the message field's bar.
-    pub enum EmojiPlace {
-        /// Before the field, beside the attach button.
-        First = "first",
-        /// After the field, before Send.
-        Last = "last",
-    }
-}
-
-choices! {
-    /// Whether a button that has other ways to it is drawn.
-    pub enum Shown {
-        Shown = "shown",
-        Hidden = "hidden",
-    }
-}
-
-choices! {
-    /// The look of Send.
-    pub enum SendShape {
-        /// A picture on a filled circle.
-        Circle = "circle",
-        /// The picture alone, in the accent.
-        Picture = "picture",
-    }
-}
-
-choices! {
-    /// What the bar in the message field's place is.
-    pub enum BottomAction {
-        /// A bar with a button in it.
-        Button = "button",
-        /// One button from edge to edge.
-        Bar = "bar",
-    }
-}
 
 /// Declare a table of tokens: the struct drawing code reads, and beside
 /// each field all a style file needs to know about it.
@@ -240,6 +115,10 @@ const REPLY_PADDING: Paddings = Paddings {
 
 /// The Quill version style files came with.
 const FIRST: &str = "2026.1227";
+/// The controls, dialogs and what came with them. A release has its number only
+/// once it is built (its day and the count of commits), so what is not in one
+/// yet names the last release without it, which stays true.
+pub(super) const CONTROLS: &str = "after 2026.1227.7562";
 
 tokens! {
     /// The finished values of a style for one [`Situation`](super::Situation):
@@ -262,6 +141,9 @@ tokens! {
     /// Space above and below everything in the side bar.
     sidebar_vertical_padding: f32 = "sidebar.vertical_padding", length(0., 24.), since FIRST,
         classic 12., 8.; floating 12., 8.;
+    /// Space under everything in the side bar; as `sidebar.vertical_padding` unless the file sets it. At 0 the list goes down to the edge.
+    sidebar_bottom_padding: f32 = "sidebar.bottom_padding", length(0., 24.), since CONTROLS,
+        classic 12., 8.; floating 12., 8.;
     /// Space between the side bar's header, folder tabs, search field and list.
     sidebar_gap: f32 = "sidebar.gap", length(0., 24.), since FIRST,
         classic 8., 4.; floating 8., 4.;
@@ -281,6 +163,9 @@ tokens! {
     /// The chat's picture in its row.
     chat_row_photo: f32 = "chat_row.photo", length(24., 72.), since FIRST,
         classic 46., 32.; floating 54., 32.;
+    /// The thin line around profile pictures, here and everywhere.
+    avatar_line: Shown = "avatar.line", Kind::Choice(Shown::NAMES), since CONTROLS,
+        classic Shown::Shown, Shown::Shown; floating Shown::Shown, Shown::Shown;
     /// Space left and right inside a row.
     chat_row_side_padding: f32 = "chat_row.side_padding", length(0., 20.), since FIRST,
         classic 8., 4.; floating 8., 4.;
@@ -314,12 +199,24 @@ tokens! {
     /// Weight of the name; 400 is regular, 600 semibold, 700 bold.
     chat_row_name_weight: f32 = "chat_row.name.text.weight", Kind::Weight, since FIRST,
         classic 600., 600.; floating 600., 600.;
+    /// Size of the emoji a person has set behind their name.
+    chat_row_name_emoji: f32 = "chat_row.name.emoji.size", length(10., 24.), since CONTROLS,
+        classic 14., 14.; floating 14., 14.;
+    /// The bell behind the name of a muted chat. Without it a screen reader still says that the chat is muted.
+    chat_row_muted_bell: Shown = "chat_row.muted.bell", Kind::Choice(Shown::NAMES), since CONTROLS,
+        classic Shown::Shown, Shown::Shown; floating Shown::Shown, Shown::Shown;
     /// Size of the lines under the name: message, draft, typing, topics.
     chat_row_preview_size: f32 = "chat_row.preview.text.size", length(10., 18.), since FIRST,
         classic 12., 12.; floating 12., 12.;
     /// Weight of the lines under the name.
     chat_row_preview_weight: f32 = "chat_row.preview.text.weight", Kind::Weight, since FIRST,
         classic 400., 400.; floating 400., 400.;
+    /// Color of the word that stands for a picture or file without a text, such as Photo.
+    chat_row_label_color: LabelColor = "chat_row.label.color", Kind::Choice(LabelColor::NAMES), since CONTROLS,
+        classic LabelColor::Muted, LabelColor::Muted; floating LabelColor::Muted, LabelColor::Muted;
+    /// An album under the name: the picture of its last message, or up to three pictures and its caption. Quill shows those that came while it was running or are in a chat you opened.
+    chat_row_album: AlbumLine = "chat_row.album", Kind::Choice(AlbumLine::NAMES), since CONTROLS,
+        classic AlbumLine::One, AlbumLine::One; floating AlbumLine::One, AlbumLine::One;
     /// Size of the time.
     chat_row_time_size: f32 = "chat_row.time.text.size", length(10., 16.), since FIRST,
         classic 12., 12.; floating 12., 12.;
@@ -392,6 +289,9 @@ tokens! {
     /// Space between these buttons.
     header_gap: f32 = "header.gap", length(0., 16.), since FIRST,
         classic 4., 4.; floating 4., 4.;
+    /// The chat's picture before its title while the window shows one column, the list or the chat.
+    header_narrow_photo: Shown = "header.narrow_photo", Kind::Choice(Shown::NAMES), since CONTROLS,
+        classic Shown::Hidden, Shown::Hidden; floating Shown::Hidden, Shown::Hidden;
 
     /// Height of the pinned message bar, with the line under it. In Floating it has no line and 4 more under the text.
     pinned_bar_height: f32 = "pinned_bar.height", length(33., 80.), since FIRST,
@@ -412,6 +312,12 @@ tokens! {
     /// Size of the message under the label.
     pinned_bar_preview_size: f32 = "pinned_bar.preview.text.size", length(10., 18.), since FIRST,
         classic 14., 14.; floating 14., 14.;
+    /// Color of that message.
+    pinned_bar_preview_color: PinnedText = "pinned_bar.preview.color", Kind::Choice(PinnedText::NAMES), since CONTROLS,
+        classic PinnedText::Text, PinnedText::Text; floating PinnedText::Text, PinnedText::Text;
+    /// A small picture before the text when the pinned message has one.
+    pinned_bar_picture: Shown = "pinned_bar.picture", Kind::Choice(Shown::NAMES), since CONTROLS,
+        classic Shown::Hidden, Shown::Hidden; floating Shown::Hidden, Shown::Hidden;
     /// The square of the pinned bar's button that lights under the pointer and takes the click.
     pinned_bar_button_press: f32 = "pinned_bar.button.press_area", length(24., 56.), since FIRST,
         classic 24., 24.; floating 24., 24.;
@@ -545,6 +451,27 @@ tokens! {
     /// Size of the time in a bubble and of what stands beside it.
     message_time_size: f32 = "message.time.text.size", length(10., 16.), since FIRST,
         classic 12., 12.; floating 12., 12.;
+    /// Color of the time in a bubble and of what stands beside it. Where a color of the theme could not be read on a bubble it is made darker or lighter.
+    message_time_color: MetaColor = "message.time.color", Kind::Choice(MetaColor::NAMES), since CONTROLS,
+        classic MetaColor::Quiet, MetaColor::Quiet; floating MetaColor::Quiet, MetaColor::Quiet;
+    /// Color of the checks that say a message was sent and read; quiet is the time's own.
+    message_checks_color: MetaColor = "message.checks.color", Kind::Choice(MetaColor::NAMES), since CONTROLS,
+        classic MetaColor::Quiet, MetaColor::Quiet; floating MetaColor::Quiet, MetaColor::Quiet;
+    /// The time of a photo, video or sticker without a bubble: on it, or beside it.
+    message_media_time: TimePlace = "message.media.time", Kind::Choice(TimePlace::NAMES), since CONTROLS,
+        classic TimePlace::OnPicture, TimePlace::OnPicture; floating TimePlace::OnPicture, TimePlace::OnPicture;
+    /// The reactions to a photo or video: under it, or on it where there is room.
+    message_media_reactions: ReactionPlace = "message.media.reactions", Kind::Choice(ReactionPlace::NAMES), since CONTROLS,
+        classic ReactionPlace::Under, ReactionPlace::Under; floating ReactionPlace::Under, ReactionPlace::Under;
+    /// An album under a reply or a forward: inside the bubble's paddings, or from edge to edge.
+    message_album_edge: AlbumEdge = "message.album.edge", Kind::Choice(AlbumEdge::NAMES), since CONTROLS,
+        classic AlbumEdge::Padded, AlbumEdge::Padded; floating AlbumEdge::Padded, AlbumEdge::Padded;
+    /// Code in a message, on a fill of its own or on the bubble.
+    message_code_fill: CodeFill = "message.code.fill", Kind::Choice(CodeFill::NAMES), since CONTROLS,
+        classic CodeFill::Filled, CodeFill::Filled; floating CodeFill::Filled, CodeFill::Filled;
+    /// What is behind a link's preview: one color for all, or a tint of the bubble.
+    message_preview_fill: PreviewFill = "message.link_preview.fill", Kind::Choice(PreviewFill::NAMES), since CONTROLS,
+        classic PreviewFill::Own, PreviewFill::Own; floating PreviewFill::Own, PreviewFill::Own;
 
     /// From the bubble's edge to its text, left and right.
     bubble_side_padding: f32 = "bubble.side_padding", length(4., 24.), since FIRST,
@@ -611,6 +538,112 @@ tokens! {
     /// Space above and below a dividing line.
     menu_divider_gap: f32 = "menu.divider.gap", length(0., 16.), since FIRST,
         classic 4., 4.; floating 4., 4.;
+    /// A line under Open in new window in a chat's menu.
+    menu_new_window_line: Shown = "menu.new_window.line", Kind::Choice(Shown::NAMES), since CONTROLS,
+        classic Shown::Hidden, Shown::Hidden; floating Shown::Hidden, Shown::Hidden;
+
+    /// Corners of buttons; auto is the theme's, round is half the height. Buttons in the bars around a chat have their own.
+    button_corner: Corner = "button.corner", corner(0., 24.), since CONTROLS,
+        classic Corner::Auto, Corner::Auto; floating Corner::Auto, Corner::Auto;
+    /// Height of a button with a text, in dialogs and Settings. Small ones keep theirs.
+    button_height: f32 = "button.height", length(24., 48.), since CONTROLS,
+        classic 32., 32.; floating 32., 32.;
+    /// Space left and right of that text. At the foot of a narrow dialog it is less.
+    button_side_padding: f32 = "button.side_padding", length(4., 20.), since CONTROLS,
+        classic 10., 10.; floating 10., 10.;
+    /// Size of that text.
+    button_text_size: f32 = "button.text.size", length(10., 16.), since CONTROLS,
+        classic 14., 14.; floating 14., 14.;
+    /// Weight of the text of buttons; 400 is regular, 600 semibold.
+    button_text_weight: f32 = "button.text.weight", Kind::Weight, since CONTROLS,
+        classic 400., 400.; floating 400., 400.;
+
+    /// Corners of fields with one line; auto is the theme's, round is half the height. The search field and the message field have their own.
+    field_corner: Corner = "field.corner", corner(0., 24.), since CONTROLS,
+        classic Corner::Auto, Corner::Auto; floating Corner::Auto, Corner::Auto;
+    /// Height of these fields.
+    field_height: f32 = "field.height", length(24., 48.), since CONTROLS,
+        classic 32., 32.; floating 32., 32.;
+    /// Space left and right of the text in them.
+    field_side_padding: f32 = "field.side_padding", length(4., 24.), since CONTROLS,
+        classic 10., 10.; floating 10., 10.;
+
+    /// Width of a switch.
+    switch_width: f32 = "switch.width", length(28., 52.), since CONTROLS,
+        classic 36., 36.; floating 36., 36.;
+    /// Height of a switch.
+    switch_height: f32 = "switch.height", length(16., 28.), since CONTROLS,
+        classic 20., 20.; floating 20., 20.;
+    /// The square of a check mark.
+    check_size: f32 = "check.size", length(14., 24.), since CONTROLS,
+        classic 16., 16.; floating 16., 16.;
+    /// Corners of that square; auto is the theme's, at most 4.
+    check_corner: Option<f32> = "check.corner", line_height(0., 8.), since CONTROLS,
+        classic None, None; floating None, None;
+    /// The circle of a radio button.
+    radio_size: f32 = "radio.size", length(14., 24.), since CONTROLS,
+        classic 16., 16.; floating 16., 16.;
+    /// Height of a slider's line.
+    slider_track_height: f32 = "slider.track.height", length(2., 12.), since CONTROLS,
+        classic 6., 6.; floating 6., 6.;
+    /// The knob of a slider.
+    slider_thumb_size: f32 = "slider.thumb.size", length(12., 28.), since CONTROLS,
+        classic 16., 16.; floating 16., 16.;
+
+    /// Corners of dialogs; auto is the theme's in Classic and the cards' in Floating.
+    dialog_corner: Option<f32> = "dialog.corner", line_height(0., 36.), since CONTROLS,
+        classic None, None; floating None, None;
+    /// Space between a dialog's edge and what is in it.
+    dialog_padding: f32 = "dialog.padding", length(8., 24.), since CONTROLS,
+        classic 16., 16.; floating 16., 16.;
+    /// Size of a dialog's title.
+    dialog_title_size: f32 = "dialog.title.text.size", length(12., 22.), since CONTROLS,
+        classic 16., 16.; floating 16., 16.;
+    /// Weight of a dialog's title.
+    dialog_title_weight: f32 = "dialog.title.text.weight", Kind::Weight, since CONTROLS,
+        classic 600., 600.; floating 600., 600.;
+    /// The buttons at the foot of a dialog: with a fill, or words alone. With high contrast they keep the fill.
+    dialog_buttons: DialogButtons = "dialog.buttons", Kind::Choice(DialogButtons::NAMES), since CONTROLS,
+        classic DialogButtons::Filled, DialogButtons::Filled; floating DialogButtons::Filled, DialogButtons::Filled;
+
+    /// Corners of the note that names what is under the pointer; auto is the theme's.
+    tooltip_corner: Option<f32> = "tooltip.corner", line_height(0., 16.), since CONTROLS,
+        classic None, None; floating None, None;
+    /// Space left and right in that note.
+    tooltip_side_padding: f32 = "tooltip.side_padding", length(2., 20.), since CONTROLS,
+        classic 8., 8.; floating 8., 8.;
+    /// Space above and below its text.
+    tooltip_vertical_padding: f32 = "tooltip.vertical_padding", length(0., 12.), since CONTROLS,
+        classic 2., 2.; floating 2., 2.;
+    /// Size of its text.
+    tooltip_text_size: f32 = "tooltip.text.size", length(10., 18.), since CONTROLS,
+        classic 14., 14.; floating 14., 14.;
+
+    /// Width of the bar that shows how far a list is scrolled. Under the pointer it is 2 wider.
+    scrollbar_width: f32 = "scrollbar.width", length(2., 14.), since CONTROLS,
+        classic 6., 6.; floating 6., 6.;
+    /// Space between that bar and the edge.
+    scrollbar_inset: f32 = "scrollbar.inset", length(0., 8.), since CONTROLS,
+        classic 4., 4.; floating 4., 4.;
+    /// Ends of that bar; auto is the theme's.
+    scrollbar_corner: Corner = "scrollbar.corner", corner(0., 8.), since CONTROLS,
+        classic Corner::Auto, Corner::Auto; floating Corner::Auto, Corner::Auto;
+
+    /// Corners of the menus a button opens, such as the one beside the message field; auto is the theme's in Classic and 16 in Floating. The menus of chats and messages are `menu`.
+    dropdown_corner: Option<f32> = "dropdown.corner", line_height(0., 24.), since CONTROLS,
+        classic None, None; floating None, None;
+    /// Space between the edge of such a menu and its rows.
+    dropdown_padding: f32 = "dropdown.padding", length(0., 16.), since CONTROLS,
+        classic 4., 4.; floating 4., 4.;
+    /// Height of its rows.
+    dropdown_row_height: f32 = "dropdown.row.height", length(24., 56.), since CONTROLS,
+        classic 26., 26.; floating 26., 26.;
+    /// Corners of a row under the pointer; auto fits the menu's.
+    dropdown_row_corner: Option<f32> = "dropdown.row.corner", line_height(0., 24.), since CONTROLS,
+        classic None, None; floating None, None;
+    /// Size of the text in its rows.
+    dropdown_row_text_size: f32 = "dropdown.row.text.size", length(10., 18.), since CONTROLS,
+        classic 14., 14.; floating 14., 14.;
 
     /// Height of the search field over the chat list.
     search_height: f32 = "search.height", length(24., 56.), since FIRST,

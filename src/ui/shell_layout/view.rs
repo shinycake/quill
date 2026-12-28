@@ -35,7 +35,7 @@ impl QuillApp {
     }
 
     /// The one input every column decision reads, forum peek included.
-    fn shell_input(&self) -> ShellInput {
+    pub(in crate::ui) fn shell_input(&self) -> ShellInput {
         let width = f32::from(self.frame.main_width);
         let session = self.session();
         let metrics = self.shape();

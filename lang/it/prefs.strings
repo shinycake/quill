@@ -491,7 +491,7 @@
 "qll_prefs_run" = "Esegui";
 "qll_prefs_s" = "{title} ({max} s)";
 "qll_prefs_save_media" = "Salva media";
-"qll_prefs_scales_the_whole_interface_applied" = "Ridimensiona l’intera interfaccia, applicato subito.";
+"qll_prefs_scales_the_whole_interface_applied" = "Ridimensiona l’intera interfaccia, applicato subito. Il 100% segue già la scala dello schermo del sistema.";
 "qll_prefs_schedule" = "Programma";
 "qll_prefs_scheduled_messages" = "Messaggi programmati";
 "qll_prefs_screenshot_demo_qr_sign_in" = "demo per screenshot — accesso con QR tramite link passkey (autenticazione simulata, senza Telegram reale)";

@@ -80,7 +80,7 @@ impl QuillApp {
             .flex_none()
             .h_full()
             .px(px(m.sidebar_side_padding))
-            .pb(px(m.sidebar_vertical_padding))
+            .pb(px(m.sidebar_bottom_padding))
             .map(|this| {
                 crate::ui::chrome::frames::list_frame(
                     this,

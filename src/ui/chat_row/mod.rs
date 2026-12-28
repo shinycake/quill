@@ -8,7 +8,6 @@ use super::userpic_videos::UserpicFrame;
 use super::*;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::badge::Badge;
-use gpui_kit::component::skeleton::Skeleton;
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -19,7 +18,7 @@ use quill::lang::{keys, tr};
 use quill::local_path::sandboxed_display_path;
 use quill::peer_badge::TitleBadge;
 use quill::state::{ChatSummary, RowStatusIcon, Session, SidebarLine};
-use quill::style::RowLines;
+use quill::style::{LabelColor, RowLines, Shown};
 use quill::telegram::envelope::{
     ChatKind, EphemeralMessageContent, MessageContent, effective_content,
 };
@@ -102,35 +101,6 @@ impl ChatListItem {
     }
 }
 
-/// kit Phase 9: a loading placeholder row for the chat list — a kit
-/// `Skeleton` avatar circle plus two skeleton text lines, in the shape and
-/// sizes of the two-line chat row it stands for.
-pub(super) fn chat_list_skeleton_row(index: usize, m: &quill::style::Shape) -> impl IntoElement {
-    div()
-        .id(("chat-list-skeleton", index))
-        .flex()
-        .items_center()
-        .gap(px(m.chat_row_gap))
-        .px(px(m.chat_row_side_padding))
-        .h(px(m.chat_row_height))
-        .child(Skeleton::new().size(px(m.chat_row_photo)).rounded_full())
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap_1p5()
-                .flex_1()
-                .child(Skeleton::new().w(px(110.)).h(px(12.)).rounded_sm())
-                .child(
-                    Skeleton::new()
-                        .w(px(190.))
-                        .h(px(10.))
-                        .rounded_sm()
-                        .secondary(),
-                ),
-        )
-}
-
 /// Section caption above the chat list, shown only where it adds
 /// information the list itself doesn't (search mode, connecting).
 pub(super) fn chat_list_caption(mode: PaneMode, session: Option<&Session>) -> Option<SharedString> {
@@ -143,39 +113,6 @@ pub(super) fn chat_list_caption(mode: PaneMode, session: Option<&Session>) -> Op
             None
         }
     }
-}
-
-pub(super) fn static_chat_row(
-    title: &'static str,
-    preview: &'static str,
-    selected: bool,
-    cx: &mut Context<QuillApp>,
-) -> impl IntoElement {
-    div()
-        .id(title)
-        .w_full()
-        .px_2()
-        .py_2()
-        .rounded_md()
-        .role(Role::Button)
-        .aria_label(title)
-        .aria_selected(selected)
-        .bg(if selected {
-            cx.theme().primary.opacity(0.25)
-        } else {
-            cx.theme().sidebar
-        })
-        .child(div().text_sm().font_medium().child(title))
-        .child(
-            div()
-                .text_xs()
-                .text_color(if selected {
-                    selected_secondary_fg(cx.theme().foreground)
-                } else {
-                    cx.theme().muted_foreground
-                })
-                .child(preview),
-        )
 }
 
 /// Phase 6: circular initials avatar (contact rows, info panels) shown
@@ -323,6 +260,7 @@ pub(super) fn session_chat_row(
         muted,
         preview_sender,
         preview_emoji,
+        album,
         kind_icon,
         forum,
         story_ring,
@@ -374,11 +312,22 @@ pub(super) fn session_chat_row(
         .as_ref()
         .is_some_and(|badge| badge.preview.is_some());
     let activity = chat.peer_activity().filter(|_| !announced);
+    let m = &row_style.shape;
     // Slice chatlist-list-style: the icon/entities describe
     // `last_preview` only — draft/typing/activity lines render unstyled.
     // (When the shown text equals `last_preview` the entities describe
     // it even if the text arrived via the draft path.)
     let from_last = draft.is_none() && preview == chat.last_preview();
+    let album = album.filter(|_| from_last);
+    let caption = album.as_ref().and_then(|album| album.caption.as_ref());
+    let (preview, last_style) = match caption {
+        Some((text, style)) => (text.clone(), style),
+        None => (preview, chat.last_preview_style()),
+    };
+    let is_label = m.chat_row_label_color == LabelColor::Accent
+        && from_last
+        && caption.is_none()
+        && quill::chat_row_a11y::preview_is_label(chat);
     // A sender prefix and a right-to-left preview are one line of text, whose direction
     // comes from the first strong character (a Latin name: left-to-right).
     let combine_prefix = preview_sender.is_some()
@@ -387,7 +336,7 @@ pub(super) fn session_chat_row(
         && chat.last_preview_thumb().is_none()
         && quill::text::has_rtl_text(&preview);
     let icon: Option<&str> = if row_style.media_icons && from_last {
-        chat.last_preview_style().icon
+        last_style.icon
     } else {
         None
     };
@@ -397,10 +346,9 @@ pub(super) fn session_chat_row(
     let entities: &[TextEntity] = if !from_last {
         &[]
     } else if row_style.rich_preview {
-        &chat.last_preview_style().entities
+        &last_style.entities
     } else {
-        custom_only = chat
-            .last_preview_style()
+        custom_only = last_style
             .entities
             .iter()
             .filter(|e| matches!(e.kind, quill::text::TextEntityKind::CustomEmoji { .. }))
@@ -414,7 +362,6 @@ pub(super) fn session_chat_row(
     // Slice CL3: with mentions and a single unread message the main
     // counter hides — the @ badge carries it (TGX `setCounter`:
     // `hasMentions && unreadCount == 1 ? 0 : unreadCount`).
-    let m = &row_style.shape;
     // kit Phase 4: the unread indicator is a kit `Badge` overlaying the
     // avatar — `(count, is_dot)`.
     let has_mentions = chat.unread_mention_count > 0;
@@ -650,14 +597,17 @@ pub(super) fn session_chat_row(
                                                 badge,
                                                 badge_emoji,
                                                 on_fill,
+                                                m.chat_row_name_emoji,
                                                 cx,
                                             ))
                                         })
-                                        .when(muted, |this| {
-                                            this.child(row_glyph(
-                                                IconName::BellOff,
-                                                muted_fg,
-                                            ))
+                                        .when(muted && m.chat_row_muted_bell == Shown::Shown, |this| {
+                                            this.child(
+                                                div()
+                                                    .debug_selector(move || format!("row-bell-{}", id.0))
+                                                    .flex_none()
+                                                    .child(row_glyph(IconName::BellOff, muted_fg)),
+                                            )
                                         })
                                         .when(chat.is_forum_chat(), |this| {
                                             this.child(forum_badge(id, sizes.time, on_fill, cx))
@@ -749,28 +699,13 @@ pub(super) fn session_chat_row(
                                                 )
                                             },
                                         )
-                                        .when_some(
-                                            chat.last_preview_thumb()
-                                                .cloned()
-                                                .filter(|_| from_last),
-                                            |this, mini| {
-                                                this.child(
-                                                    img(super::image_budget::sized_image(
-                                                        super::image_budget::SizedSource::Mini(
-                                                            mini,
-                                                        ),
-                                                        px(thumb),
-                                                    ))
-                                                    .id(("preview-thumb", id.0 as u64))
-                                                    .size(px(thumb))
-                                                    .aspect_square()
-                                                    .flex_none()
-                                                    .mr_1()
-                                                    .rounded_sm()
-                                                    .object_fit(ObjectFit::Cover),
-                                                )
-                                            },
-                                        )
+                                        .children(match &album {
+                                            Some(album) => album_pictures::pictures(id, &album.pictures, thumb),
+                                            None => chat
+                                                .last_preview_thumb()
+                                                .filter(|_| from_last)
+                                                .map(|mini| album_pictures::picture(id, 0, mini, thumb)),
+                                        })
                                         .child(match activity {
                                             // Typing / recording / uploading replaces
                                             // the preview, in the accent color.
@@ -815,7 +750,7 @@ pub(super) fn session_chat_row(
                                                             .flatten(),
                                                         sizes.preview.size,
                                                         on_fill.unwrap_or(accent().into()),
-                                                        muted_fg,
+                                                        ink.preview(is_label),
                                                     ),
                                                 )
                                                 .into_any_element(),
@@ -899,77 +834,19 @@ impl Render for PinnedChatDrag {
     }
 }
 
-/// An avatar with a green "online" dot at its bottom-right, ringed in the
-/// sidebar color (chat list and contacts).
-pub(super) fn with_presence_dot(
-    avatar: impl IntoElement,
-    online: bool,
-    dot: f32,
-    cx: &App,
-) -> impl IntoElement {
-    with_presence_dot_scaled(
-        avatar,
-        if online { 1. } else { 0. },
-        dot,
-        cx.theme().sidebar,
-        cx,
-    )
-}
-
-/// [`with_presence_dot`] with the dot at `scale` (0 hidden, 1 full): the
-/// 150 ms grow / shrink Telegram Desktop plays when a user goes online or
-/// offline. The dot scales about its centre inside a fixed box, so the
-/// avatar's layout never moves.
-pub(super) fn with_presence_dot_scaled(
-    avatar: impl IntoElement,
-    scale: f32,
-    dot: f32,
-    // The ring between dot and photo: the row's fill.
-    ring: Hsla,
-    cx: &App,
-) -> impl IntoElement {
-    const RING: f32 = 2.;
-    div()
-        .relative()
-        .flex_none()
-        .child(avatar)
-        .when(scale > 0., |this| {
-            this.child(
-                div()
-                    .absolute()
-                    .right(px(0.))
-                    .bottom(px(1.))
-                    .size(px(dot))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        div()
-                            .size(px(dot * scale))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded_full()
-                            .bg(ring)
-                            .child(
-                                div()
-                                    .size(px((dot - 2. * RING) * scale))
-                                    .rounded_full()
-                                    .bg(cx.theme().success),
-                            ),
-                    ),
-            )
-        })
-}
-
 /// Chat-row avatar edge (px). Row heights in `chatlist_style` leave room
 /// for it plus vertical padding.
 pub(in crate::ui) const CHAT_ROW_AVATAR: f32 = 46.;
 
+mod album_pictures;
 mod folder_tag_context;
+mod placeholder_rows;
+mod presence_dot;
 mod row_input;
 mod row_marks_demo;
 mod row_text;
+pub(in crate::ui) use placeholder_rows::{chat_list_skeleton_row, static_chat_row};
+pub(in crate::ui) use presence_dot::{with_presence_dot, with_presence_dot_scaled};
 pub(in crate::ui) use row_input::ChatRowInput;
 pub(in crate::ui) use row_text::{RowTextStyle, row_body, row_lines, text_column};
 mod pin_lift;

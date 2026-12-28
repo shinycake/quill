@@ -411,7 +411,9 @@ impl QuillApp {
                 );
             }
         })
-        .dropdown_menu(move |mut menu, window, cx| {
+        // Over the button: under it there is no room, and the menu came to
+        // stand on the button.
+        .dropdown_menu_with_anchor(Anchor::BottomLeft, move |mut menu, window, cx| {
             for (label, icon, as_files) in [
                 (tr(keys::Q_CHAT_PHOTO_OR_VIDEO), IconName::Image, false),
                 (tr(keys::Q_CHAT_FILE), IconName::File, true),
@@ -629,3 +631,7 @@ mod command_menu_view;
 mod send_sticker_pick;
 mod text_limit;
 pub(in crate::ui) use text_limit::TextLimitMemo;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod placement_tests;

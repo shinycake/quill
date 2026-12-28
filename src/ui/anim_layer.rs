@@ -60,6 +60,11 @@ use std::rc::Rc;
 mod occluder;
 pub(super) use occluder::occluder;
 
+#[path = "anim_layer_mirror.rs"]
+mod mirrors;
+use mirrors::RowCopy;
+pub(super) use mirrors::{mirror, mirror_above};
+
 #[path = "anim_layer_effects.rs"]
 mod effects;
 use effects::Reach;
@@ -132,7 +137,7 @@ pub(super) enum Content {
     Tile { build: BuildFn, fps: u32 },
     /// A copy of something the row paints over layered content (the time
     /// pill on a video), redrawn above it. Static.
-    Mirror { build: BuildFn },
+    Mirror { build: BuildFn, row: RowCopy },
 }
 
 impl Content {
@@ -154,8 +159,12 @@ impl Content {
         }
     }
 
-    fn is_mirror(&self) -> bool {
-        matches!(self, Content::Mirror { .. })
+    /// What the row does about a mirror; `None` for anything else.
+    fn mirrors(&self) -> Option<RowCopy> {
+        match self {
+            Content::Mirror { row, .. } => Some(*row),
+            _ => None,
+        }
     }
 
     /// Draw it where the slice paints it (an occluder covers it, or no
@@ -447,9 +456,9 @@ impl Layer {
             // never shows.
             let replay = matches!(frame, Frame::Painted(_));
             let items = frame.items();
-            let mut drawn: Vec<Bounds<Pixels>> = Vec::new();
+            let mut drawn: Vec<(usize, Bounds<Pixels>)> = Vec::new();
             let mut build = Vec::with_capacity(items.len());
-            for item in items {
+            for (index, item) in items.iter().enumerate() {
                 let visible = item
                     .visible()
                     .filter(|_| !replay || item.painted_at().is_some());
@@ -457,19 +466,20 @@ impl Layer {
                     build.push(false);
                     continue;
                 };
-                let mirror = item.content.is_mirror();
+                let mirror = item.content.mirrors();
                 if !replay {
                     // An effect is never the slice's to draw: its row would
                     // cut it, and the rows after would cover it.
-                    item.set_inline(if mirror {
-                        !drawn.iter().any(|r| r.intersects(&visible))
-                    } else {
-                        item.reach == Reach::Row && self.occluded(visible)
+                    item.set_inline(match mirror {
+                        Some(row) => !drawn
+                            .iter()
+                            .any(|(at, r)| row.is_over(*at) && r.intersects(&visible)),
+                        None => item.reach == Reach::Row && self.occluded(visible),
                     });
                 }
                 let layered = !item.inline();
-                if layered && !mirror {
-                    drawn.push(visible);
+                if layered && mirror.is_none() {
+                    drawn.push((index, visible));
                 }
                 build.push(
                     layered
@@ -492,7 +502,8 @@ impl Layer {
             .zip(plan)
             .map(|(item, build)| {
                 let element = match &item.content {
-                    Content::Tile { build: element, .. } | Content::Mirror { build: element }
+                    Content::Tile { build: element, .. }
+                    | Content::Mirror { build: element, .. }
                         if build =>
                     {
                         let hovered = item
@@ -681,17 +692,6 @@ pub(super) fn hover_tile(
     tile
 }
 
-/// `child`, which the slice paints over layered content: the layer redraws
-/// a copy (`build`) above whatever it draws under it.
-pub(super) fn mirror(child: impl IntoElement, build: impl Fn() -> AnyElement + 'static) -> Layered {
-    Layered::new(
-        Content::Mirror {
-            build: Rc::new(move |_| Some(build())),
-        },
-        Some(child.into_any_element()),
-    )
-}
-
 impl Layered {
     fn new(content: Content, child: Option<AnyElement>) -> Self {
         Self {
@@ -748,10 +748,14 @@ impl Element for Layered {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
+        let first = self.layer.as_ref().map_or(0, Layer::registered);
         if let Some(child) = self.child.as_mut() {
             child.prepaint(window, cx);
         }
         let layer = self.layer.as_ref()?;
+        if let Content::Mirror { row, .. } = &mut self.content {
+            row.holds_from(first);
+        }
         // What the built copies inherit here (the bubble's line height…).
         let text =
             matches!(self.content, Content::Tile { .. } | Content::Mirror { .. }).then(|| {
@@ -793,7 +797,7 @@ impl Element for Layered {
         // layer draws is drawn there only.
         let drawn_by_layer = inline == Some(false);
         if let Some(child) = self.child.as_mut()
-            && !(drawn_by_layer && self.content.is_mirror())
+            && !(drawn_by_layer && self.content.mirrors() == Some(RowCopy::Left))
         {
             let under = drawn_by_layer && matches!(self.content, Content::Tile { .. });
             let outer = UNDER_LAYER.with(|flag| flag.replace(under));
@@ -940,7 +944,7 @@ pub(in crate::ui) mod layer_tick_tests;
 
 #[cfg(test)]
 mod tests {
-    use super::{Content, Layer, Reach, Slot};
+    use super::{Content, Layer, Reach, RowCopy, Slot};
     use gpui_kit::{Bounds, ContentMask, point, px, size};
     use std::rc::Rc;
 
@@ -970,6 +974,7 @@ mod tests {
     fn mirror() -> Content {
         Content::Mirror {
             build: Rc::new(|_| None),
+            row: RowCopy::Left,
         }
     }
 

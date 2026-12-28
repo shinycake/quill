@@ -86,6 +86,7 @@ fn input_for<'a>(chat: &'a ChatSummary) -> ChatRowA11yInput<'a> {
         title_badge: None,
         muted: false,
         preview_sender: None,
+        caption: None,
         forum: None,
         promotion: None,
         date_audio: Some("today at 14:30"),
@@ -203,6 +204,32 @@ fn unread_indicator_matches_visual_mention_and_marked_rules() {
     assert_eq!(
         format_chat_row_label(&input_for(&chat)),
         "Group, Team, Marked as unread, 1 mention, Ping, Received today at 14:30"
+    );
+}
+
+/// The row shows the caption of an album's first picture, not its last
+/// message: that is what is spoken, with the word for the picture it is on.
+#[test]
+fn a_caption_shown_for_the_album_is_the_one_spoken() {
+    let mut chat = base_chat(ChatKind::Private { user_id: UserId(2) }, "Nora");
+    chat.last = Some(last_msg(
+        "Video",
+        Some("\u{1F3AC}"),
+        false,
+        MessageSendState::Sent,
+    ));
+    let style = ChatPreviewStyle {
+        icon: Some("\u{1F5BC}"),
+        ..ChatPreviewStyle::default()
+    };
+    let caption = ("From the lake".to_string(), style);
+    let input = ChatRowA11yInput {
+        caption: Some(&caption),
+        ..input_for(&chat)
+    };
+    assert_eq!(
+        format_chat_row_label(&input),
+        "Nora, Photo, From the lake, Received today at 14:30"
     );
 }
 

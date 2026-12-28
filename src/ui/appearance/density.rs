@@ -64,13 +64,14 @@ impl QuillApp {
         }
     }
 
-    /// The kit draws every window's title bar (and keeps dialogs, sheets and
-    /// notifications clear of it) at the style's height, one for all windows.
-    pub(super) fn apply_title_bar_height(&self, cx: &mut App) {
-        let height = px(self
-            .style()
-            .at_full_width(self.appearance.density)
-            .title_bar_height);
+    /// The kit draws its own parts for all windows alike: the title bar's
+    /// height (dialogs, sheets and notifications keep clear of it), and the
+    /// buttons, fields, dialogs and the rest (`part_shape`).
+    pub(super) fn apply_kit_shape(&self, cx: &mut App) {
+        let shape = self.style().at_full_width(self.appearance.density);
+        let high_contrast = self.appearance.theme == ThemeChoice::HighContrast;
+        super::part_shape::apply(&shape.control_sizes(), high_contrast, cx);
+        let height = px(shape.title_bar_height);
         if cx
             .try_global::<Theme>()
             .is_some_and(|theme| theme.title_bar_height != height)

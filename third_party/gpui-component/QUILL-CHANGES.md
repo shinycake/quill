@@ -537,3 +537,26 @@ the width of the label instead of the whole tab. Without them a bar is drawn as
 before. A tab's bounds are now measured after its content, so the label's are known.
 
 Re-apply when re-vendoring.
+
+## Sizes of the kit's parts from the app
+
+Changed by the Quill project in 2026: `Theme::shape` (`src/theme/part_shape.rs`) holds
+sizes and corners an app may give the kit's parts. Every field is empty by default and then
+changes nothing. Read by:
+
+- `src/button/button.rs`: the corner of every button with the theme's own; height, space
+  beside the text and size of the text at `Size::Medium`; the weight of the text.
+- `src/button/foot.rs` (new) and `src/dialog/dialog.rs`: a dialog wraps its footer, and
+  with `FooterButtons::Words` the buttons built in it are words without a fill.
+- `src/input/input.rs`, `src/input/number_input.rs`, `src/select.rs`, `src/combobox.rs`:
+  corner, height and space beside the text of a field with one line at `Size::Medium`.
+- `src/switch.rs`, `src/checkbox.rs`, `src/radio.rs`, `src/slider.rs`: the sizes of the
+  marks at `Size::Medium`. A mark higher than its label's line moves the label down.
+- `src/dialog/dialog.rs`, `src/dialog/title.rs`: corner, padding and title.
+- `src/tooltip.rs`: corner, paddings and size of the text.
+- `src/theme/mod.rs`: the thumb of the scrollbar in the Base projection.
+- `src/menu/popup_menu.rs`: corner, padding and rows of a menu. A separator reaches to the
+  menu's edges whatever its padding, and a submenu lines up with its row.
+- `src/avatar/avatar.rs`: the line around a picture may be left out.
+
+Re-apply when re-vendoring.

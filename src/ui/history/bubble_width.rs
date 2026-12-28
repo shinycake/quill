@@ -302,8 +302,12 @@ pub(in crate::ui) fn has_inline_keyboard(message: &HistoryMessage) -> bool {
 pub(in crate::ui) fn caption_tail(
     message: &HistoryMessage,
     bottom_bar: bool,
+    // Reactions on the picture are not under its caption.
+    reactions: quill::style::ReactionPlace,
     now_ms: u64,
 ) -> CaptionTail {
+    let reactions = reactions == quill::style::ReactionPlace::Under
+        && super::reaction_chip_row::has_reactions(message);
     let views = message
         .interaction_info
         .as_ref()
@@ -314,8 +318,7 @@ pub(in crate::ui) fn caption_tail(
         above_media: crate::ui::message_text::caption_above_media(&message.content),
         rows_after: has_inline_keyboard(message)
             || bottom_bar
-            || !message.reaction_chips().is_empty()
-            || message.paid_reaction().is_some()
+            || reactions
             || message.self_destruct_badge(now_ms).is_some()
             || message.auto_delete_chip(now_ms).is_some(),
         footer_own_line: views || signature,

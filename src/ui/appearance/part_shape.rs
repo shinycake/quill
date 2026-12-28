@@ -1,0 +1,97 @@
+//! What a style changes in the kit's own parts (`Shape::control_sizes`), put
+//! into the kit's theme. The kit draws its parts for every window alike.
+#![deny(clippy::indexing_slicing)]
+
+use crate::ui::chat_theme::accent;
+use crate::ui::message_text::bubble_ink::readable_on;
+use gpui_kit::component::theme::{
+    AvatarLine, ButtonShape, CheckShape, DialogShape, DropdownShape, FieldShape, FooterButtons,
+    PartShape, ScrollbarShape, SliderShape, SwitchShape, Theme, TooltipShape,
+};
+use gpui_kit::{App, FontWeight, Pixels, px};
+use quill::style::{ControlSizes, Corner};
+
+/// `sizes` as the kit takes them. High contrast keeps the fill of a dialog's
+/// buttons.
+fn part_shape(sizes: &ControlSizes, high_contrast: bool, theme: &Theme) -> PartShape {
+    let corner = |corner: Option<Corner>| {
+        corner.map(|corner| crate::ui::chrome::list_parts::corner(corner, theme))
+    };
+    let length = |length: Option<f32>| -> Option<Pixels> { length.map(px) };
+    let weight = |weight: Option<f32>| weight.map(FontWeight);
+    PartShape {
+        avatar: match sizes.hides_avatar_line {
+            true => AvatarLine::Hidden,
+            false => AvatarLine::Shown,
+        },
+        button: ButtonShape {
+            corner: corner(sizes.button_corner),
+            height: length(sizes.button_height),
+            side_padding: length(sizes.button_side_padding),
+            text_size: length(sizes.button_text_size),
+            text_weight: weight(sizes.button_text_weight),
+        },
+        field: FieldShape {
+            corner: corner(sizes.field_corner),
+            height: length(sizes.field_height),
+            side_padding: length(sizes.field_side_padding),
+        },
+        switch: SwitchShape {
+            width: length(sizes.switch_width),
+            height: length(sizes.switch_height),
+        },
+        check: CheckShape {
+            size: length(sizes.check_size),
+            corner: length(sizes.check_corner),
+        },
+        radio_size: length(sizes.radio_size),
+        slider: SliderShape {
+            track: length(sizes.slider_track),
+            thumb: length(sizes.slider_thumb),
+        },
+        dialog: DialogShape {
+            corner: length(sizes.dialog_corner),
+            padding: length(sizes.dialog_padding),
+            title_size: length(sizes.dialog_title_size),
+            title_weight: weight(sizes.dialog_title_weight),
+            buttons: match sizes.dialog_words && !high_contrast {
+                true => FooterButtons::Words(readable_on(
+                    accent(),
+                    theme.background.into(),
+                    theme.foreground,
+                )),
+                false => FooterButtons::Own,
+            },
+        },
+        tooltip: TooltipShape {
+            corner: length(sizes.tooltip_corner),
+            side_padding: length(sizes.tooltip_side_padding),
+            vertical_padding: length(sizes.tooltip_vertical_padding),
+            text_size: length(sizes.tooltip_text_size),
+        },
+        scrollbar: ScrollbarShape {
+            width: length(sizes.scrollbar_width),
+            inset: length(sizes.scrollbar_inset),
+            corner: corner(sizes.scrollbar_corner),
+        },
+        menu: DropdownShape {
+            corner: length(sizes.dropdown_corner),
+            padding: length(sizes.dropdown_padding),
+            row_height: length(sizes.dropdown_row_height),
+            row_corner: length(sizes.dropdown_row_corner),
+            text_size: length(sizes.dropdown_text_size),
+        },
+    }
+}
+
+/// Give the kit's parts `sizes`, where that changes anything.
+pub(super) fn apply(sizes: &ControlSizes, high_contrast: bool, cx: &mut App) {
+    let Some(theme) = cx.try_global::<Theme>() else {
+        return;
+    };
+    let shape = part_shape(sizes, high_contrast, theme);
+    if theme.shape != shape {
+        // The scrollbar reads a copy, which `update` makes again.
+        Theme::update(cx, |theme| theme.shape = shape);
+    }
+}

@@ -243,14 +243,27 @@ pub(super) fn kit_avatar_element(
     photo: Option<&std::path::Path>,
     size: Pixels,
 ) -> AnyElement {
+    kit_avatar_moving(name, photo, size, size)
+}
+
+/// [`kit_avatar_element`] whose size moves (with a voice, with a pull) and
+/// comes to rest at `rest`. The picture is the one for `rest` all the way:
+/// one for every size on the way would each be decoded and kept.
+pub(super) fn kit_avatar_moving(
+    name: &str,
+    photo: Option<&std::path::Path>,
+    size: Pixels,
+    rest: Pixels,
+) -> AnyElement {
     if let Some(path) = photo {
         return Avatar::new()
             .name(name)
             .with_size(size)
             // Decoded at the drawn size, not the file's (`image_budget`).
-            .src(super::image_budget::sized_image(
-                super::image_budget::SizedSource::Path(std::sync::Arc::from(path)),
-                size,
+            .src(super::image_budget::profile_picture(
+                path,
+                rest,
+                super::image_budget::PictureEdge::Avatar,
             ))
             .into_any_element();
     }
@@ -344,6 +357,7 @@ pub(super) fn message_chrome(
             DeliveryView::of(pending, receipt),
             quill::style::BubbleSizes::built_in().time,
             None,
+            Default::default(),
         ),
         footer_inline: false,
         footer_overlay: false,
@@ -546,7 +560,9 @@ fn paint_text_run(
     if style.pre {
         return pre_block(order, breaks, run, msg_key, is_caption, index, font, cx);
     } else if style.code {
-        el = el.bg(fill_muted()).rounded_sm().px_1();
+        // On the bubble itself where the style says so; its space stays.
+        let fill = bubble_ink::under_code().is_none();
+        el = el.when(fill, |el| el.bg(fill_muted())).rounded_sm().px_1();
     }
     if let Some(link) = run.link.clone() {
         el = el
@@ -590,7 +606,8 @@ fn pre_block(
         .clone()
         .filter(|language| !language.trim().is_empty());
     // Highlighted by language off the main thread; plain until ready.
-    let background = bg_code();
+    let on_bubble = bubble_ink::under_code();
+    let background = on_bubble.map_or_else(bg_code, |bubble| bubble.fill);
     let styled = match super::code_highlight::lookup(
         run.style.language.as_deref().unwrap_or_default(),
         &code,
@@ -624,7 +641,7 @@ fn pre_block(
         })
         .relative()
         .w_full()
-        .bg(background)
+        .when(on_bubble.is_none(), |this| this.bg(background))
         .rounded_md()
         .px_2()
         .py_1()
@@ -637,7 +654,10 @@ fn pre_block(
                 div()
                     .id(format!("{id}-language"))
                     .text_size(font * 0.8)
-                    .text_color(text_muted())
+                    .text_color(match on_bubble {
+                        Some(bubble) => bubble.readable(text_muted()),
+                        None => text_muted().into(),
+                    })
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.copy_entity_text(text.clone(), cx);
@@ -803,6 +823,7 @@ enum InlineAction {
     RevealSpoiler((i64, u64, u64, bool)),
 }
 
+pub(in crate::ui) mod bubble_ink;
 mod footer;
 pub(in crate::ui) use footer::{DeliveryView, FooterMeta, message_footer, message_footer_meta};
 mod link_preview_tile;

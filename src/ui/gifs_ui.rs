@@ -28,9 +28,6 @@ use std::time::Duration;
 /// tdesktop `kSearchRequestDelay`: typing waits this long before searching.
 const SEARCH_DELAY: Duration = Duration::from_millis(400);
 
-/// The grid's width: the panel's, inside its border.
-const GRID_WIDTH: i32 = super::media_panel::PANEL_WIDTH as i32 - 2;
-
 /// The corners of a tile (the inline results' cells have the same).
 const TILE_RADIUS: Pixels = px(4.);
 
@@ -421,7 +418,7 @@ impl QuillApp {
         if !matches!(self.gif_shown(panel), GifShown::Live) {
             return;
         }
-        let content = layout_gifs(panel.visible_animations(), GRID_WIDTH).height;
+        let content = layout_gifs(panel.visible_animations(), self.gif_grid_width()).height;
         let handle = &self.pickers.gif_scroll;
         let viewport = f32::from(handle.bounds().size.height);
         let scroll_top = -f32::from(handle.offset().y);
@@ -557,13 +554,18 @@ impl QuillApp {
             .into_any_element()
     }
 
+    /// The GIFs fill the panel inside its line.
+    fn gif_grid_width(&self) -> i32 {
+        self.media_panel_width() as i32 - 2
+    }
+
     fn gif_grid(
         &self,
         panel: &GifPanel,
         animations: &[AnimationItem],
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let mosaic = layout_gifs(animations, GRID_WIDTH);
+        let mosaic = layout_gifs(animations, self.gif_grid_width());
         let roots = self.media_display_roots();
         let pending = self
             .session()
