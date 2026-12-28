@@ -119,6 +119,7 @@ mod image_budget;
 mod image_decode;
 mod image_open;
 mod index_sliders;
+mod ink_center;
 mod inline_players;
 mod inline_video;
 pub(crate) mod interface_zoom;

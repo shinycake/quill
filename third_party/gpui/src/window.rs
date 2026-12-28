@@ -6393,6 +6393,58 @@ impl Window {
         Ok(())
     }
 
+    /// QUILL: where the visible pixels of an emoji glyph fall, from the origin
+    /// [`Self::paint_emoji`] takes at this window's scale. A font's line box
+    /// and even a glyph's bitmap are not symmetric about the picture, so
+    /// centring one by eye needs the pixels. Rasterizes the glyph: keep the
+    /// answer rather than asking at every frame. `None` for a glyph with no
+    /// visible pixel.
+    pub fn emoji_ink_bounds(
+        &self,
+        font_id: FontId,
+        glyph_id: GlyphId,
+        font_size: Pixels,
+    ) -> Option<Bounds<Pixels>> {
+        let scale_factor = self.scale_factor();
+        let params = RenderGlyphParams {
+            font_id,
+            glyph_id,
+            font_size,
+            subpixel_variant: Default::default(),
+            scale_factor,
+            is_emoji: true,
+            subpixel_rendering: false,
+            dilation: 0,
+        };
+        let raster = self.text_system.raster_bounds(&params).ok()?;
+        let (size, bytes) = self
+            .text_system
+            .rasterize_glyph_with_bounds(&params, raster)
+            .ok()?;
+        let width = usize::try_from(size.width.0).ok().filter(|w| *w > 0)?;
+        let (mut left, mut top, mut right, mut bottom) = (width, usize::MAX, 0, 0);
+        // Four bytes a pixel, the alpha last.
+        for (ix, pixel) in bytes.chunks_exact(4).enumerate() {
+            if pixel.get(3).is_some_and(|alpha| *alpha > 64) {
+                let (x, y) = (ix % width, ix / width);
+                left = left.min(x);
+                top = top.min(y);
+                right = right.max(x + 1);
+                bottom = bottom.max(y + 1);
+            }
+        }
+        if right <= left {
+            return None;
+        }
+        let at = |edge: usize, from: DevicePixels| {
+            px((from.0 as f32 + edge as f32) / scale_factor)
+        };
+        Some(Bounds::from_corners(
+            point(at(left, raster.origin.x), at(top, raster.origin.y)),
+            point(at(right, raster.origin.x), at(bottom, raster.origin.y)),
+        ))
+    }
+
     /// Paint a monochrome SVG into the scene for the next frame at the current stacking context.
     ///
     /// This method should only be called as part of the paint phase of element drawing.

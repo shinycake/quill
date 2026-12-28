@@ -78,23 +78,79 @@ fn chosen(app: &Entity<QuillApp>, vcx: &VisualTestContext, emoji: &str) -> bool 
     })
 }
 
+fn shows(vcx: &mut VisualTestContext, id: &'static str) -> bool {
+    vcx.update(|window, _| window.try_find(id).is_some())
+}
+
+/// The button's height, the pointer moved and no time passed.
+fn glide(vcx: &mut VisualTestContext, at: gpui_kit::Point<Pixels>) {
+    vcx.simulate_mouse_move(at, None, Modifiers::default());
+    vcx.run_until_parked();
+    vcx.update(|window, cx| window.render_frame(cx));
+}
+
 #[gpui_kit::test]
-fn the_button_waits_for_the_pointer_to_rest(cx: &mut TestAppContext) {
+fn the_button_comes_and_goes_with_the_reply_arrow(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     seed(&app, &mut vcx);
     let at = on_message(&mut vcx);
-    move_to(&mut vcx, at);
-    advance(&app, &mut vcx, 200);
-    assert!(button(&mut vcx).is_none());
-    // Moving starts the wait again.
-    move_to(&mut vcx, at + point(px(3.), px(0.)));
-    advance(&app, &mut vcx, 200);
-    assert!(button(&mut vcx).is_none());
-    advance(&app, &mut vcx, 150);
-    advance(&app, &mut vcx, 200);
-    let shown = button(&mut vcx).expect("shown");
+    let arrow = "message-reply-9603";
+    assert!(button(&mut vcx).is_none() && !shows(&mut vcx, arrow));
+    // No clock moves: the same frames.
+    glide(&mut vcx, at);
+    glide(&mut vcx, at);
+    assert!(shows(&mut vcx, arrow), "the arrow");
+    let shown = button(&mut vcx).expect("and the button");
     // Small until the pointer nears it (`ScaleForState`).
     assert!((f32::from(shown.size.width) - 24.).abs() < 0.5, "{shown:?}");
+    // At the button the message stays hovered, so both stay.
+    glide(&mut vcx, shown.center());
+    glide(&mut vcx, shown.center());
+    assert!(shows(&mut vcx, arrow) && button(&mut vcx).is_some());
+    glide(&mut vcx, point(px(5.), px(5.)));
+    glide(&mut vcx, point(px(5.), px(5.)));
+    assert!(!shows(&mut vcx, arrow) && button(&mut vcx).is_none());
+}
+
+/// A pointer sweeping down the messages' button corners, a move each 8 ms,
+/// opens no column.
+#[gpui_kit::test]
+fn a_fast_pass_over_messages_opens_no_strip(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    seed(&app, &mut vcx);
+    let corner = show_button(&app, &mut vcx).center();
+    let mut over_a_button = 0;
+    for step in -60..40 {
+        let at = corner + point(px(0.), px(step as f32 * 4.));
+        vcx.executor().advance_clock(Duration::from_millis(8));
+        glide(&mut vcx, at);
+        if let Some(shown) = button(&mut vcx) {
+            assert!(shown.size.height <= px(32.), "step {step}: {shown:?}");
+            over_a_button += u32::from(shown.contains(&at));
+        }
+    }
+    assert!(
+        over_a_button > 3,
+        "the pass crossed buttons: {over_a_button}"
+    );
+}
+
+/// A pick takes the button away until the pointer leaves the message.
+#[gpui_kit::test]
+fn after_a_pick_the_button_stays_away_from_that_message(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    seed(&app, &mut vcx);
+    let at = show_button(&app, &mut vcx).center();
+    move_to(&mut vcx, at);
+    vcx.simulate_click(at, Modifiers::default());
+    settle(&app, &mut vcx);
+    let message = on_message(&mut vcx);
+    move_to(&mut vcx, message);
+    advance(&app, &mut vcx, 400);
+    assert!(button(&mut vcx).is_none());
+    move_to(&mut vcx, point(px(5.), px(5.)));
+    move_to(&mut vcx, message);
+    assert!(button(&mut vcx).is_some(), "back on it");
 }
 
 #[gpui_kit::test]
@@ -148,17 +204,28 @@ fn the_wheel_moves_the_column(cx: &mut TestAppContext) {
     assert_eq!((after.top() - before.top()).abs(), px(28.));
 }
 
+/// The cell that holds the reaction is the button's own box, rim and all:
+/// laid out inside the rim it sat a point low and right.
 #[gpui_kit::test]
-fn the_button_leaves_after_the_pointer_does(cx: &mut TestAppContext) {
+fn the_reaction_sits_in_the_middle_of_the_button(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     seed(&app, &mut vcx);
-    show_button(&app, &mut vcx);
-    move_to(&mut vcx, point(px(5.), px(5.)));
-    advance(&app, &mut vcx, 200);
-    assert!(button(&mut vcx).is_some(), "it waits 300ms");
-    advance(&app, &mut vcx, 150);
-    advance(&app, &mut vcx, 200);
-    assert!(button(&mut vcx).is_none());
+    let small = show_button(&app, &mut vcx);
+    let near = |a: Bounds<Pixels>, b: Bounds<Pixels>| {
+        let off = a.center() - b.center();
+        f32::from(off.x).abs() <= 0.5 && f32::from(off.y).abs() <= 0.5
+    };
+    let cell = bounds(&mut vcx, "hover-reaction-item-0").expect("the cell");
+    assert!(near(cell, small), "small: {cell:?} in {small:?}");
+    move_to(&mut vcx, small.center());
+    advance(&app, &mut vcx, 25);
+    advance(&app, &mut vcx, 300);
+    let open = button(&mut vcx).expect("open");
+    let cell = bounds(&mut vcx, "hover-reaction-item-0").expect("the cell");
+    assert!(
+        f32::from(cell.center().x - open.center().x).abs() <= 0.5,
+        "{cell:?} in {open:?}"
+    );
 }
 
 #[gpui_kit::test]
@@ -400,7 +467,7 @@ fn the_column_stays_shut_once_the_pointer_left_the_button(cx: &mut TestAppContex
     });
     frames(&mut vcx);
     advance(&app, &mut vcx, 25);
-    assert!(height(&mut vcx) <= 32.);
+    assert!(button(&mut vcx).is_none(), "gone with the pointer");
 }
 
 #[gpui_kit::test]
@@ -580,7 +647,8 @@ fn a_screen_reader_keeps_react_on_the_hovered_row(cx: &mut TestAppContext) {
     let at = on_message(&mut vcx);
     move_to(&mut vcx, at);
     settle(&app, &mut vcx);
-    assert_eq!(count(&mut vcx), before);
+    // The row keeps its own, and the button on the corner names its pick.
+    assert_eq!(count(&mut vcx), before + 1);
 }
 
 /// A screen reader's Click is a mouse click at the node's middle unless the
