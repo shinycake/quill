@@ -267,7 +267,12 @@ fn tail_shadow(
     } else {
         (side_on + 0.01).floor()
     });
-    let soft = shadow(shade);
+    // Moved by whole device pixels, up as the bubble's own shadow ends: by a
+    // part of one, two boxes that meet would both cover the row between them.
+    let mut soft = shadow(shade);
+    for soft in &mut soft {
+        soft.offset.y = device((f32::from(soft.offset.y) * scale - 0.01).ceil());
+    }
     let spread = px(shade.size * 2.);
     let out = px(size.width) + spread;
     let span = |from: Pixels, to: Pixels, top: Pixels, end: Pixels| {

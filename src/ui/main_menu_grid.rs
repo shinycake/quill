@@ -274,7 +274,7 @@ impl QuillApp {
             }))
             .child(
                 Input::new(&self.main_menu.filter)
-                    .prefix(IconName::Search)
+                    .prefix(Icon::new(IconName::Search))
                     .cleanable(true),
             )
             .child(body)

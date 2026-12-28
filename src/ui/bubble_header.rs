@@ -74,7 +74,7 @@ pub(super) fn reply_header_strip(
             &std::collections::HashMap::new(),
             None,
             // A quote is a step smaller, 12 for 14.
-            super::chatlist_style::QUOTE_TEXT * sizes.text / 14.,
+            (super::chatlist_style::QUOTE_TEXT * sizes.text / 14., None),
             accent().into(),
             body,
         )

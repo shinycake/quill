@@ -58,6 +58,10 @@ style.
 
 # Writing a style
 
+An AI agent such as Claude Code can write one for you from a description or a picture. Give
+it the skill [`skills/quill-style`](../skills/quill-style/SKILL.md): for Claude Code, copy
+that folder to `.claude/skills/` in your home folder.
+
 ## An example
 
 Save this as `mine.quill-style`, a plain text file, and import it:
@@ -384,6 +388,24 @@ short movements take that Quill has anyway: 0.5 is half as long as usual, 2 twic
 your computer asks for less motion, or you turned interface animations off in Settings >
 Battery and Animations, there is no ripple and nothing slides, whatever the style says.
 
+## Icons
+
+```text
+format: 1;
+name: "Filled";
+base: floating;
+
+icon.set: filled;
+```
+
+`outlined` are Quill's usual icons, drawn in lines. `filled` are solid ones, from Google's
+Material Symbols. They mean the same, are as large and stand in the same places, in all of
+Quill: lists, bars, menus, dialogs, Settings, the media viewer and calls. A few stay as they
+are, because no filled icon says the same or because the shape shows a state, such as the
+wheel that turns while something loads. On a Mac with a Touch Bar, the pictures of its sticker
+and emoji buttons stay outlined too. The icon in the tray and the app's own icon do not
+change either. A style file cannot contain icons of its own.
+
 ## Another way: name the file at the start
 
 You can also tell Quill at the start which file to use, wherever the file is. This is
@@ -427,6 +449,16 @@ Quill tells you which line it is about:
 | Windows | `%APPDATA%\shinycake\Quill\data\logs\style.log` |
 | macOS | `~/Library/Application Support/org.shinycake.Quill/logs/style.log` |
 | Linux | `~/.local/share/quill/logs/style.log` |
+
+You can also check a file without opening Quill. This prints the same notes, and says so when
+the file cannot be used:
+
+```text
+quill agent check-style mine.quill-style
+```
+
+On Windows it is `quill-cli.exe`, next to `quill.exe`. On macOS, if the terminal does not know
+`quill`, write `/Applications/Quill.app/Contents/MacOS/quill`.
 
 If you report a problem, first try with Classic or Floating.
 
@@ -603,6 +635,7 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `menu.opening` | One of: rise, pop, at_once | rise | pop | How the menus of messages, chats and links open, and the lists of choices: rising a little, growing out of their corner, or at once. |
 | `menu.new_window.line` | One of: shown, hidden | hidden | hidden | A line under Open in new window in a chat's menu. |
 | `font.family` | The name of an installed font in quotes | "" | "" | The font of the whole interface, by its name in quotes: one that is installed, or "Open Sans", which Quill brings along. "" is Quill's usual one. A font chosen in Settings wins. |
+| `icon.set` | One of: outlined, filled | outlined | outlined | The icons: Quill's usual ones, drawn in lines, or filled ones. Each means the same in both and is as large. |
 | `press.effect` | One of: fill, ripple | fill | fill | What a press on a button, a chat or a row of a menu shows: a fill, or a wave that starts at the pointer. |
 | `motion.length` | A factor, 0.5 to 2 | 1 | 1 | How long short movements take, against the usual: 0.5 is half as long, 2 twice. Menus, bars, buttons that come and go, new messages. |
 | `button.corner` | A number, 0 to 24, or auto or round | auto | auto | Corners of buttons; auto is the theme's, round is half the height. Buttons in the bars around a chat have their own. |

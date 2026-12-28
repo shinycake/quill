@@ -129,6 +129,13 @@ impl Note {
     }
 }
 
+impl Note {
+    /// The note without its line, in English, for the command line.
+    pub fn sentence_in_english(&self) -> String {
+        self.sentence_in(Words::English)
+    }
+}
+
 impl std::fmt::Display for Note {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let note = self.sentence_in(Words::English);

@@ -542,7 +542,46 @@ room back from around it (`src/ui/line_room.rs`): the letters are whole and noth
 **Which font counts:** the person's, then the style's, then the system's. A name that is not
 there is skipped, and one from a style leaves a note.
 
+## Icons (step 10)
+
+**One place.** An icon's name becomes a drawing in the kit's `Icon`, which asks one hook for
+the path to draw (`set_icon_resolver`). `appearance/part_shape.rs` sets it when a style asks
+for filled icons and takes it away again (`clear_icon_resolver`), so without a style no icon
+asks anything. No place that shows an icon knows about the set. An icon has to be drawn
+through `Icon` for this: the name alone, as a child of an element, draws its own path.
+
+**The set** is Google's Material Symbols: Rounded, filled, weight 400, 24 px, Apache 2.0,
+from commit `10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7`. Only the files that are used are in
+`assets/icons/material-symbols/`, unchanged. The website's demo has none.
+
+**As large as before.** The table (`src/filled_icons/table.rs`) has a square for each symbol:
+the part of Google's drawing that is shown in the icon's box. It makes the two equally large
+around the same middle. Icons that take turns in one place, such as a bell and a struck one,
+share a scale, so nothing jumps. The box, the color and the spoken name belong to the place
+that shows the icon and are not touched.
+
+**Direction.** Quill mirrors no icon by turning its picture. For right-to-left it picks the
+opposite one (the chevron to the left for the one to the right), and each of the two has its
+own symbol.
+
+**What stays** is in `src/filled_icons/stays.rs`, each with its reason. A test compares both
+lists with the icons Quill has, so a new icon cannot be forgotten.
+
+## A skill for agents
+
+`skills/quill-style/SKILL.md` takes an AI agent from a wish to a style file. It is for people
+who use Quill, so it stands beside the guide and not among the skills for working on Quill. It
+points to the generated list of values and has none of its own, so it cannot fall behind; a
+test loads its examples and looks up each value it names.
+
+An agent must not open the person's Quill to check a file. `quill agent check-style` reads one
+as "Import a style" does (`style::read_itself`), so a link is refused there too, and prints the
+notes. It is under `quill agent`
+because that is the command line Quill has, with its exit codes and, on Windows, its console
+program; it needs neither Agent access nor a running Quill. It cannot know which fonts the
+computer has, and says so.
+
 ## Left out
 
-- Icons, and fonts inside style files. A font is named; Quill has one of its own to name.
+- Icons and fonts inside style files. A font is named; Quill has one of its own to name.
 - A file watcher on Windows and macOS.

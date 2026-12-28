@@ -3,6 +3,7 @@
 //! `quill::chatlist_style`; this module only paints them.
 #![deny(clippy::indexing_slicing)]
 
+use super::line_room::LineRoom;
 use super::message_text::MONO_FONT;
 use super::*;
 use gpui_kit::component::*;
@@ -73,7 +74,7 @@ pub(crate) fn chat_list_preview_line(
         emoji,
         &std::collections::HashMap::new(),
         None,
-        QUOTE_TEXT,
+        (QUOTE_TEXT, None),
         accent().into(),
         muted,
     )
@@ -93,8 +94,9 @@ pub(crate) fn chat_list_preview_line_layered(
     // `Ui::Text::String`, so a Latin name makes the paragraph left-to-right); the caller
     // draws the prefix itself for every other preview.
     prefix: Option<String>,
-    // Size of the text; emoji are a little larger.
-    size: f32,
+    // Size of the text (emoji are a little larger), and the height of its line
+    // where that is a written one.
+    (size, line_height): (f32, Option<f32>),
     // The sender's colour in `prefix`.
     sender: Hsla,
     // Text colour (the selected row passes a higher-contrast one).
@@ -131,6 +133,7 @@ pub(crate) fn chat_list_preview_line_layered(
         return div()
             .text_size(px(size))
             .truncate()
+            .line_room(size, line_height)
             .text_color(muted)
             .child(super::bidi_line::one_line(text, highlights, Vec::new()))
             .into_any_element();
@@ -199,6 +202,7 @@ pub(crate) fn chat_list_preview_line_layered(
             return div()
                 .text_size(px(size))
                 .truncate()
+                .line_room(size, line_height)
                 .text_color(muted)
                 .child(super::bidi_line::one_line(text, highlights, mono))
                 .into_any_element();
@@ -308,6 +312,7 @@ pub(crate) fn chat_list_preview_line_layered(
     let mut line = div()
         .text_size(px(size))
         .overflow_hidden()
+        .line_room(size, line_height)
         .whitespace_nowrap()
         .text_color(muted)
         .flex()
@@ -317,7 +322,10 @@ pub(crate) fn chat_list_preview_line_layered(
         .when(rtl, |line| line.justify_end());
     for (position, (_, part)) in parts.into_iter().enumerate() {
         line = line.child(if Some(position) == last_text {
-            part.min_w_0().flex_shrink(1.).truncate()
+            part.min_w_0()
+                .flex_shrink(1.)
+                .truncate()
+                .line_room(size, line_height)
         } else {
             part.flex_none()
         });

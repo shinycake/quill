@@ -34,7 +34,9 @@ pub use bubble::{BubbleShadow, BubbleSizes, LARGEST_SETTING, MenuSizes, ReplySiz
 pub use choices::*;
 pub use controls::ControlSizes;
 pub use file::{FILE_LIMIT, Refused, StyleFile};
-pub use load::{FILE_VARIABLE, load, named_file, read, read_itself, report, shown_file_name};
+pub use load::{
+    FILE_VARIABLE, load, named_file, read, read_itself, report, shown_file_name, shown_words,
+};
 pub use notes::{NOTES_SHOWN, Note, NoteKind};
 pub use resolve::{Qualifier, Table};
 pub use rows::{RowSizes, RowText};
@@ -294,6 +296,9 @@ mod controls_tests;
 #[cfg(test)]
 #[path = "motion_tests.rs"]
 mod motion_tests;
+#[cfg(test)]
+#[path = "skill_tests.rs"]
+mod skill_tests;
 
 #[cfg(test)]
 #[path = "kind_tests.rs"]

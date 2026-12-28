@@ -102,6 +102,11 @@ const NAME_SHOWN: usize = 48;
 /// sentence around, and cut in its middle where it is very long, so that its
 /// ending stays.
 pub fn shown_file_name(path: &Path) -> String {
+    shown_words(&path.file_name().unwrap_or_default().to_string_lossy())
+}
+
+/// Any words a stranger chose, as [`shown_file_name`] shows the name of a file.
+pub fn shown_words(words: &str) -> String {
     let unseen = |c: char| {
         c.is_control()
             || matches!(c,
@@ -109,8 +114,7 @@ pub fn shown_file_name(path: &Path) -> String {
                 | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}'
                 | '\u{e0000}'..='\u{e007f}')
     };
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let name: Vec<char> = name.chars().filter(|c| !unseen(*c)).collect();
+    let name: Vec<char> = words.chars().filter(|c| !unseen(*c)).collect();
     let shown: String = if name.len() <= NAME_SHOWN {
         name.into_iter().collect()
     } else {

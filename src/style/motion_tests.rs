@@ -16,6 +16,7 @@ const BEFORE: &[(&str, [&str; 2])] = &[
     ("bubble.shadow.strength", ["0.2", "0.2"]),
     ("menu.opening", ["rise", "pop"]),
     ("font.family", ["\"\"", "\"\""]),
+    ("icon.set", ["outlined", "outlined"]),
     ("press.effect", ["fill", "fill"]),
     ("motion.length", ["1", "1"]),
 ];
@@ -92,12 +93,13 @@ fn limits_words_and_wrong_values() {
 #[test]
 fn what_differs_reaches_the_kit_and_the_bubbles() {
     let loaded = load(
-        "base: floating; press.effect: ripple; menu.opening: rise; motion.length: 0.5;
+        "base: floating; icon.set: filled; press.effect: ripple; menu.opening: rise; motion.length: 0.5;
         bubble.shadow: soft; bubble.shadow.size: 3; bubble.shadow.strength: 0.4;",
     );
     assert_eq!(loaded.notes, []);
     let shape = loaded.style.at_full_width(Density::Standard);
     let expected = ControlSizes {
+        filled_icons: true,
         ripples: true,
         menu_opening: Some(MenuOpening::Rise),
         motion_length: Some(0.5),
