@@ -139,6 +139,37 @@ fn the_time_shares_the_last_line_and_covers_nothing(cx: &mut TestAppContext) {
             }
         }
     }
+    // Right to left, the text's time keeps its own line under it; with the
+    // style's own text size at both ends nothing covers it either.
+    let hebrew = 5007;
+    let words = "\u{5e9}\u{5dc}\u{5d5}\u{5dd} \u{5dc}\u{5db}\u{5d5}\u{5dc}\u{5dd}";
+    send(
+        &app,
+        vcx,
+        hebrew,
+        false,
+        &document(9007, "report.zip", words),
+    );
+    for size in [10, 18] {
+        style.write(&format!(
+            "base: floating; message.time.place: in_corner; message.text.size: {size};"
+        ));
+        follow(&app, vcx, &style);
+        to_the_end(&app, vcx);
+        for (id, ..) in &rows {
+            let time = time(vcx, *id, "text size");
+            for part in parts(vcx, *id) {
+                assert!(!covers(time, part), "{size} {id}: {time:?} {part:?}");
+            }
+        }
+        vcx.update(|window, _| {
+            let row = window.within(("row", hebrew));
+            assert!(
+                row.try_find("time-place").is_none(),
+                "{size}: right to left"
+            );
+        });
+    }
     // Where there is room the bubble is lower by about a line of the time.
     vcx.simulate_resize(size(px(1100.), px(1400.)));
     set(&app, vcx, Density::Standard, 14);

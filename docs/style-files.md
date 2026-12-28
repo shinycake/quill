@@ -354,6 +354,53 @@ An album in the chat list shows what Quill has of it: all of it when it came whi
 Quill was running or when you have opened the chat, and the last picture alone
 otherwise. Quill asks Telegram for nothing more.
 
+## Messages, files and media
+
+Values that make messages look more as they do in other clients. Each is on its
+own, and works on either base.
+
+```text
+format: 1;
+name: "Messenger";
+base: classic;
+
+// The time: a soft tint of the bubble, and in the corner where it can
+message.time.color: muted;
+message.time.place: in_corner;
+
+// Pictures to the bubble's edges, their time only under the pointer
+message.media.edge: to_edge;
+message.media.time: on_hover;
+message.album.inner_corner: 0;
+
+// Code, and the font for it when you have it
+message.code.color: soft_accent;
+message.code.fill: none;
+message.code.font: "Cascadia Mono";
+message.code_block.line: shown;
+message.code_block.header: always;
+
+// Forwards, and in Saved Messages who they are from
+message.forward.color: accent;
+message.forward.text.size: 13;
+message.forward.photo: shown;
+message.saved.sender: shown;
+
+// Files, music and voice messages
+message.file.picture: row;
+message.file.name.text.size: 13;
+message.file.name.shorten: middle;
+message.file.status.text.size: 12;
+message.file.details: hidden;
+message.audio.file_size: shown;
+reply.sticker.place: beside;
+```
+
+`in_corner` puts the time at the end of the last line of a caption or of a file,
+music or voice message, or on the picture. A time too wide for that, with a long
+signature for example, keeps its own line, and so does one under a right-to-left
+line. A font named for code that is not installed is left out.
+
 ## Font, presses, shadows and movement
 
 ```text
