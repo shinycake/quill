@@ -80,9 +80,27 @@ impl QuillApp {
         };
         let root = root
             .track_focus(&self.focus_sidebar)
-            .when(self.search_is_open(), |this| {
-                this.key_context(crate::ui::chat_list_keys::CHAT_LIST_CONTEXT)
-            })
+            .on_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                if !window.default_prevented()
+                    && this.search_is_open()
+                    && this.chat_list.tab == SidebarTab::Chats
+                {
+                    window.prevent_default();
+                    if event.button == MouseButton::Left
+                        && !this.sidebar_overlay_blocked(window, cx)
+                        && !this
+                            .search_ui
+                            .input
+                            .read(cx)
+                            .focus_handle(cx)
+                            .is_focused(window)
+                    {
+                        this.search_ui
+                            .input
+                            .update(cx, |input, cx| input.focus(window, cx));
+                    }
+                }
+            }))
             .map(|this| self.chat_list_key_handlers(this, cx));
         // Signing in, the whole column scrolls.
         if mode == PaneMode::Ready {
@@ -217,9 +235,7 @@ impl QuillApp {
         };
         list = list.child(self.sidebar_search_field(story_stack, motion, cx));
         if self.search_is_open() {
-            let search_focus_visible =
-                self.focus_sidebar.is_focused(window) && window.last_input_was_keyboard();
-            let results = self.search_results(search_focus_visible, window, cx);
+            let results = self.search_results(window, cx);
             // The results fade in as the folder strip folds away.
             let results = div()
                 .flex()
@@ -232,6 +248,7 @@ impl QuillApp {
                 .into_any_element();
             return self.chat_list_header_over(list, results, cx);
         }
+        self.search_ui.tabs_revealed.set(None);
         self.sidebar_chats(list, focus_visible, window, cx)
     }
 
