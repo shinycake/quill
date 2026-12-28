@@ -61,10 +61,10 @@ fn names_in(folder: &Path, found: &mut BTreeSet<String>) {
         } else if path.extension().is_some_and(|kind| kind == "rs") {
             let code = std::fs::read_to_string(&path).expect("a file");
             for rest in code.split("IconName::").skip(1) {
-                let end = rest.find(|c: char| !c.is_ascii_alphanumeric());
-                let name = &rest[..end.unwrap_or(rest.len())];
+                let letters = rest.chars().take_while(char::is_ascii_alphanumeric);
+                let name: String = letters.collect();
                 if name.starts_with(|c: char| c.is_ascii_uppercase()) {
-                    found.insert(file_name(name));
+                    found.insert(file_name(&name));
                 }
             }
         }
