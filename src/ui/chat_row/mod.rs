@@ -660,6 +660,7 @@ pub(super) fn session_chat_row(
                                     .text_size(px(sizes.preview.size))
                                     .font_semibold()
                                     .truncate()
+                                    .line_room(sizes.preview.size, sizes.line)
                                     .text_color(muted_fg)
                                     .child(if announced {
                                         String::new()
@@ -731,7 +732,7 @@ pub(super) fn session_chat_row(
                                                         format!("row-activity-{}", id.0).into(),
                                                     ),
                                                 )
-                                                .child(div().min_w_0().truncate().child(
+                                                .child(div().min_w_0().truncate().line_room(sizes.preview.size, sizes.line).child(
                                                     quill::display_text::filtered(&line.text)
                                                         .into_owned(),
                                                 ))
@@ -756,7 +757,7 @@ pub(super) fn session_chat_row(
                                                                     .map(|sender| format!("{sender}: "))
                                                             })
                                                             .flatten(),
-                                                        sizes.preview.size,
+                                                        (sizes.preview.size, sizes.line),
                                                         on_fill.unwrap_or(accent().into()),
                                                         ink.preview(is_label),
                                                     ),

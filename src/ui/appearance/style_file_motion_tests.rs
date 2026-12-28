@@ -559,4 +559,79 @@ fn a_compact_pinned_line_has_room_for_open_sans(cx: &mut TestAppContext) {
     let line = vcx.debug_bounds("pinned-preview").expect("the pinned bar");
     let needs = 14. * (2189. + 600.) / 2048.;
     assert!(line.size.height >= px(needs), "{line:?}");
+    // The room is taken from around the line: the bar is as high as its shape
+    // has it, and as `style_file_bar_tests` finds the other bars.
+    let bar = bounds(vcx, "pinned-message-bar").size.height;
+    let shape = app.read_with(vcx, |app, _| app.shape().pinned_bar_height);
+    assert_eq!(bar, px(shape));
+    assert_eq!(shape, 37.);
+}
+
+/// A style file switches the icons, Quill's and the kit's, as it is applied,
+/// and another style switches them back. Until one asks, no icon asks.
+#[gpui_kit::test]
+fn a_style_switches_the_icons(cx: &mut TestAppContext) {
+    use gpui_kit::component::{IconName, IconNamed, resolve_icon_path};
+    let _prefs = own_appearance_prefs("quill-style-prefs-icons");
+    let file = Named::new("icons");
+    let (app, mut vcx) = open(cx, 700.);
+    let vcx = &mut vcx;
+    let drawn = |vcx: &mut VisualTestContext| {
+        vcx.update(|_, cx| {
+            let icons = [IconName::Bell, IconName::Close, IconName::LoaderCircle];
+            icons.map(|icon| resolve_icon_path(icon.path(), cx).to_string())
+        })
+    };
+    let usual = [
+        "icons/bell.svg",
+        "icons/close.svg",
+        "icons/loader-circle.svg",
+    ];
+    let filled = [
+        "icons/filled/bell.svg",
+        "icons/filled/close.svg",
+        "icons/loader-circle.svg",
+    ];
+    assert_eq!(drawn(vcx), usual, "without a style");
+    for base in BASES {
+        file.write(&format!("base: {base}; icon.set: filled;"));
+        follow(&app, vcx, &file);
+        assert_eq!(drawn(vcx), filled, "{base}");
+        file.write(&format!("base: {base};"));
+        follow(&app, vcx, &file);
+        assert_eq!(drawn(vcx), usual, "{base}");
+    }
+}
+
+/// Where a device pixel is a whole one and the shadow is an odd size, the boxes
+/// a tail's shadow is made of still meet without covering a row twice.
+#[gpui_kit::test]
+fn the_boxes_of_a_tail_s_shadow_do_not_overlap(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-tail-boxes");
+    let file = Named::new("tail-boxes");
+    let (app, mut vcx) = open(cx, 700.);
+    let vcx = &mut vcx;
+    let window = vcx.update(|window, _| window.window_handle());
+    vcx.simulate_window_scale_factor_change(window, 1.);
+    for size in [1, 2, 3, 5] {
+        file.write(&format!(
+            "base: classic; bubble.tail: last_in_run; bubble.shadow: soft;
+            bubble.shadow.size: {size};"
+        ));
+        follow(&app, vcx, &file);
+        rest(vcx);
+        // A quarter of the tail's 10 high, or a pixel more; bubbles are higher.
+        let boxes: Vec<_> = vcx.update(|window, _| {
+            assert_eq!(window.scale_factor(), 1.);
+            let shadows = window.rendered_scene().shadows.iter();
+            let shapes = shadows.map(|shadow| shadow.shape_bounds);
+            shapes.filter(|at| at.size.height.as_f32() <= 5.).collect()
+        });
+        assert!(boxes.len() >= 4, "size {size}: {boxes:?}");
+        for (at, one) in boxes.iter().enumerate() {
+            for other in boxes.iter().skip(at + 1).filter(|other| *other != one) {
+                assert!(!one.intersects(other), "size {size}: {one:?} {other:?}");
+            }
+        }
+    }
 }

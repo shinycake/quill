@@ -309,6 +309,10 @@ mod signed_picture_tests;
 mod controls_tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
+#[path = "filled_icon_tests.rs"]
+mod filled_icon_tests;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
 #[path = "style_file_motion_tests.rs"]
 mod motion_tests;
 

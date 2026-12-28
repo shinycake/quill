@@ -237,6 +237,16 @@ choices! {
 }
 
 choices! {
+    /// The set the icons are from.
+    pub enum IconSet {
+        /// Lucide.
+        Outlined = "outlined",
+        /// Material Symbols (`crate::filled_icons`).
+        Filled = "filled",
+    }
+}
+
+choices! {
     /// What is under a message bubble.
     pub enum BubbleShade {
         None = "none",

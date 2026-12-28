@@ -301,6 +301,7 @@ fn classic_and_floating_keep_every_value_they_had() {
             bubble_shadow_strength: _,
             menu_opening: _,
             font_family: _,
+            icon_set: _,
             press_effect: _,
             motion_length: _,
             sidebar_bottom_padding: _,

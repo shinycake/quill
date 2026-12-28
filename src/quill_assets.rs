@@ -327,6 +327,9 @@ impl gpui_kit::gpui::AssetSource for QuillAssets {
         if let Some(png) = quill::app_icon::asset(path) {
             return Ok(Some(std::borrow::Cow::Borrowed(png)));
         }
+        if let Some(filled) = quill::filled_icons::load(path) {
+            return Ok(Some(std::borrow::Cow::Owned(filled)));
+        }
         #[cfg(not(target_arch = "wasm32"))]
         {
             match gpui_kit::assets::Assets.load(path) {

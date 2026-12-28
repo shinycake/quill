@@ -234,7 +234,7 @@ impl QuillApp {
                                                     sender
                                                         .filter(|_| combine_prefix)
                                                         .map(|sender| format!("{sender}: ")),
-                                                    sizes.preview.size,
+                                                    (sizes.preview.size, sizes.line),
                                                     accent().into(),
                                                     muted_fg,
                                                 ),

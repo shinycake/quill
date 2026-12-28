@@ -10,7 +10,8 @@ use gpui_kit::component::theme::{
     MotionTokens, PartShape, PressShape, ScrollbarShape, SliderShape, SwitchShape, Theme,
     TooltipShape,
 };
-use gpui_kit::{App, FontWeight, Pixels, px};
+use gpui_kit::component::{clear_icon_resolver, set_icon_resolver};
+use gpui_kit::{App, FontWeight, Global, Pixels, SharedString, px};
 use quill::style::{ControlSizes, Corner, MenuOpening};
 use std::time::Duration;
 
@@ -125,4 +126,28 @@ pub(super) fn apply(sizes: &ControlSizes, high_contrast: bool, cx: &mut App) {
         });
     }
     crate::ui::motion::set_length(shape.motion_length());
+    draw_icons(sizes.filled_icons, cx);
+}
+
+/// The filled icons are drawn, for as long as this is here.
+struct FilledIcons;
+
+impl Global for FilledIcons {}
+
+/// Every icon, Quill's and the kit's, asks the kit's one hook for its drawing.
+/// The hook is there only while the icons are the filled ones.
+fn draw_icons(filled: bool, cx: &mut App) {
+    if filled == cx.has_global::<FilledIcons>() {
+        return;
+    }
+    if filled {
+        cx.set_global(FilledIcons);
+        set_icon_resolver(cx, |path, _| {
+            quill::filled_icons::path_for(path).map(SharedString::new_static)
+        });
+    } else {
+        cx.remove_global::<FilledIcons>();
+        clear_icon_resolver(cx);
+    }
+    cx.refresh_windows();
 }

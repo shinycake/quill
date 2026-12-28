@@ -15,3 +15,5 @@ third_party/thorvg/** -text
 # carry a version stamp on their first line, so CRLF on a Windows checkout
 # made every widget refuse to start (#1425).
 third_party/widgets/** -text
+# Google's icon files, byte for byte as published.
+assets/icons/material-symbols/** -text

@@ -115,13 +115,13 @@ const REPLY_PADDING: Paddings = Paddings {
 
 /// The Quill version style files came with.
 const FIRST: &str = "2026.1227";
-/// The controls, dialogs and what came with them. A release has its number only
-/// once it is built (its day and the count of commits), so what is not in one
-/// yet names the last release without it, which stays true.
-pub(super) const CONTROLS: &str = "after 2026.1227.7562";
-/// The press, the shade of a bubble, the movements and the font. The release
-/// that follows 2026.1227.7562 goes out without them.
-pub(super) const MOTION: &str = "after the release that follows 2026.1227.7562";
+/// The controls, dialogs and what came with them.
+pub(super) const CONTROLS: &str = "2026.1228.7571";
+/// The press, the shade of a bubble, the movements, the font and the icons. A
+/// release has its number only once it is built (its day and the count of
+/// commits), so what is not in one yet names the last release without it, which
+/// stays true.
+pub(super) const MOTION: &str = "after 2026.1228.7571";
 
 tokens! {
     /// The finished values of a style for one [`Situation`](super::Situation):
@@ -561,6 +561,9 @@ tokens! {
     /// The font of the whole interface, by its name in quotes: one that is installed, or "Open Sans", which Quill brings along. "" is Quill's usual one. A font chosen in Settings wins.
     font_family: FontName = "font.family", Kind::Font, since MOTION,
         classic FontName::default(), FontName::default(); floating FontName::default(), FontName::default();
+    /// The icons: Quill's usual ones, drawn in lines, or filled ones. Each means the same in both and is as large.
+    icon_set: IconSet = "icon.set", Kind::Choice(IconSet::NAMES), since MOTION,
+        classic IconSet::Outlined, IconSet::Outlined; floating IconSet::Outlined, IconSet::Outlined;
     /// What a press on a button, a chat or a row of a menu shows: a fill, or a wave that starts at the pointer.
     press_effect: PressEffect = "press.effect", Kind::Choice(PressEffect::NAMES), since MOTION,
         classic PressEffect::Fill, PressEffect::Fill; floating PressEffect::Fill, PressEffect::Fill;
