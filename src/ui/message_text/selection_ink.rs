@@ -220,7 +220,7 @@ fn shade(white: bool, alpha: f32) -> Rgba {
 fn away_is_white(fills: &[Rgba], text: Rgba) -> bool {
     fills
         .first()
-        .is_some_and(|fill| ratio(text, shade(true, 1.)) < ratio(*fill, shade(true, 1.)))
+        .is_some_and(|fill| ratio(text, shade(true, 1.)) > ratio(*fill, shade(true, 1.)))
 }
 
 /// The first of `preferred`, black or white away from the text, and the other

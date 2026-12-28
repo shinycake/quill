@@ -195,6 +195,16 @@ fn a_messages_link_and_code_take_the_bubbles_ink(cx: &mut TestAppContext) {
     }
 }
 
+/// Away from white text is black, and from black text white, so the tint
+/// makes the text easier to read.
+#[test]
+fn a_tint_goes_away_from_the_text() {
+    let blue: Rgba = gpui_kit::rgb(0x0969da);
+    let pale: Rgba = gpui_kit::rgb(0xeaffdc);
+    assert!(!super::away_is_white(&[blue], gpui_kit::white().into()));
+    assert!(super::away_is_white(&[pale], gpui_kit::black().into()));
+}
+
 /// Every built-in theme with each of its accents, and high contrast: both
 /// directions. Received messages of the themes as they come keep the usual
 /// tint.
