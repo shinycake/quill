@@ -44,6 +44,7 @@ fn icons_are_told_apart() {
         vec!["a-large-small", "case-sensitive"],
         vec!["close", "x"],
         vec!["delete", "trash"],
+        vec!["quote", "text-quote"],
         vec!["star", "star-fill"],
     ];
     assert_eq!(shared, same.into_iter().collect());

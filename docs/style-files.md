@@ -58,6 +58,10 @@ style.
 
 # Writing a style
 
+An AI agent such as Claude Code can write one for you from a description or a picture. Give
+it the skill [`skills/quill-style`](../skills/quill-style/SKILL.md): for Claude Code, copy
+that folder to `.claude/skills/` in your home folder.
+
 ## An example
 
 Save this as `mine.quill-style`, a plain text file, and import it:
@@ -398,7 +402,8 @@ icon.set: filled;
 Material Symbols. They mean the same, are as large and stand in the same places, in all of
 Quill: lists, bars, menus, dialogs, Settings, the media viewer and calls. A few stay as they
 are, because no filled icon says the same or because the shape shows a state, such as the
-wheel that turns while something loads. The icon in the tray and the app's own icon do not
+wheel that turns while something loads. On a Mac with a Touch Bar, the pictures of its sticker
+and emoji buttons stay outlined too. The icon in the tray and the app's own icon do not
 change either. A style file cannot contain icons of its own.
 
 ## Another way: name the file at the start
@@ -444,6 +449,16 @@ Quill tells you which line it is about:
 | Windows | `%APPDATA%\shinycake\Quill\data\logs\style.log` |
 | macOS | `~/Library/Application Support/org.shinycake.Quill/logs/style.log` |
 | Linux | `~/.local/share/quill/logs/style.log` |
+
+You can also check a file without opening Quill. This prints the same notes, and says so when
+the file cannot be used:
+
+```text
+quill agent check-style mine.quill-style
+```
+
+On Windows it is `quill-cli.exe`, next to `quill.exe`. On macOS, if the terminal does not know
+`quill`, write `/Applications/Quill.app/Contents/MacOS/quill`.
 
 If you report a problem, first try with Classic or Floating.
 

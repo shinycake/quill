@@ -102,6 +102,8 @@ gpui_kit::assets::icon_assets!(
         Flag,
         ListChecks,
         MessageSquareDot,
+        // The live story's comments, while they are hidden.
+        MessageSquareOff,
         Crop,
         Undo2,
         MicOff,
@@ -168,6 +170,9 @@ gpui_kit::assets::icon_assets!(
         TimerOff,
         // Send Location's Show my location (`ui::location_picker`).
         LocateFixed,
+        // The options of a reply (`ui::reply_options_ui`).
+        Locate,
+        TextQuote,
         Sparkles,
         SpellCheck,
         HatGlasses,

@@ -294,6 +294,9 @@ mod controls_tests;
 #[cfg(test)]
 #[path = "motion_tests.rs"]
 mod motion_tests;
+#[cfg(test)]
+#[path = "skill_tests.rs"]
+mod skill_tests;
 
 #[cfg(test)]
 #[path = "kind_tests.rs"]

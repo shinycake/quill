@@ -567,6 +567,19 @@ own symbol.
 **What stays** is in `src/filled_icons/stays.rs`, each with its reason. A test compares both
 lists with the icons Quill has, so a new icon cannot be forgotten.
 
+## A skill for agents
+
+`skills/quill-style/SKILL.md` takes an AI agent from a wish to a style file. It is for people
+who use Quill, so it stands beside the guide and not among the skills for working on Quill. It
+points to the generated list of values and has none of its own, so it cannot fall behind; a
+test loads its examples and looks up each value it names.
+
+An agent must not open the person's Quill to check a file. `quill agent check-style` reads one
+with the app's own reader (`style::load`) and prints the notes. It is under `quill agent`
+because that is the command line Quill has, with its exit codes and, on Windows, its console
+program; it needs neither Agent access nor a running Quill. It cannot know which fonts the
+computer has, and says so.
+
 ## Left out
 
 - Icons and fonts inside style files. A font is named; Quill has one of its own to name.
