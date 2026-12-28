@@ -1,15 +1,20 @@
-//! Builders for the TDLib 1.8.72 Newsfeed methods and
+//! Builders for the TDLib 1.8.73 Newsfeed methods and
 //! `toggleChatIsHiddenFromChatLists` (`schema/td_api.tl`, the block after
 //! `getChatHistory`, the sponsored block and the block after `leaveChat`).
 use super::MessageSource;
 use crate::ids::RequestId;
-use crate::telegram::envelope::{NewsfeedPosition, NewsfeedRecommendation};
+use crate::telegram::envelope::{NewsfeedPosition, NewsfeedRecommendation, NewsfeedSources};
 use serde_json::{Value, json};
 
 /// The largest `getNewsfeed` page (`limit` "can't be greater than 100").
 pub const NEWSFEED_PAGE_MAX: i32 = 100;
 /// The largest recommended list (`limit` 1-200).
 pub const RECOMMENDED_NEWSFEED_MAX: i32 = 200;
+/// The largest `getNewsfeedHiddenChats` page (`limit` "up to 100").
+pub const NEWSFEED_HIDDEN_CHATS_PAGE_MAX: i32 = 100;
+/// The most messages one `translateNewsfeedMessages` takes; TDLib refuses
+/// more with 400.
+pub const NEWSFEED_TRANSLATE_MAX: usize = 20;
 
 /// The file kinds `newsfeedActionOpenMedia` accepts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -51,7 +56,6 @@ pub enum NewsfeedAction {
     OpenMedia {
         file_type: NewsfeedMediaType,
     },
-    HideChat,
     OpenChat,
     OpenMessage,
     OpenInstantView,
@@ -70,7 +74,6 @@ impl NewsfeedAction {
                 "@type": "newsfeedActionOpenMedia",
                 "file_type": { "@type": file_type.type_name() },
             }),
-            Self::HideChat => json!({ "@type": "newsfeedActionHideChat" }),
             Self::OpenChat => json!({ "@type": "newsfeedActionOpenChat" }),
             Self::OpenMessage => json!({ "@type": "newsfeedActionOpenMessage" }),
             Self::OpenInstantView => json!({ "@type": "newsfeedActionOpenInstantView" }),
@@ -102,11 +105,11 @@ pub(crate) fn recommendation_value(recommendation: Option<&NewsfeedRecommendatio
     })
 }
 
-/// `getNewsfeed chat_folder_id:int32 from_position:newsfeedPosition
-/// from_read_position:Bool offset:int32 limit:int32 = Messages;`
+/// `getNewsfeed from_position:newsfeedPosition from_read_position:Bool
+/// offset:int32 limit:int32 = Messages;` The channels it covers are the
+/// account's [`set_newsfeed_sources`].
 pub fn get_newsfeed(
     extra: RequestId,
-    chat_folder_id: i32,
     from_position: Option<&NewsfeedPosition>,
     from_read_position: bool,
     offset: i32,
@@ -115,7 +118,6 @@ pub fn get_newsfeed(
     json!({
         "@type": "getNewsfeed",
         "@extra": extra.as_extra(),
-        "chat_folder_id": chat_folder_id,
         "from_position": position_value(from_position),
         "from_read_position": from_read_position,
         "offset": offset,
@@ -124,12 +126,11 @@ pub fn get_newsfeed(
     .to_string()
 }
 
-/// `readNewsfeed chat_folder_id:int32 position:newsfeedPosition = Ok;`
-pub fn read_newsfeed(extra: RequestId, chat_folder_id: i32, position: &NewsfeedPosition) -> String {
+/// `readNewsfeed position:newsfeedPosition = Ok;`
+pub fn read_newsfeed(extra: RequestId, position: &NewsfeedPosition) -> String {
     json!({
         "@type": "readNewsfeed",
         "@extra": extra.as_extra(),
-        "chat_folder_id": chat_folder_id,
         "position": position_value(Some(position)),
     })
     .to_string()
@@ -176,6 +177,118 @@ pub fn set_newsfeed_interest_categories(extra: RequestId, category_ids: &[i32]) 
     .to_string()
 }
 
+/// `setNewsfeedSources exclude_archived_chats:Bool
+/// chat_folder_ids:vector<int32> = Ok;` No folder means every joined channel.
+pub fn set_newsfeed_sources(extra: RequestId, sources: &NewsfeedSources) -> String {
+    json!({
+        "@type": "setNewsfeedSources",
+        "@extra": extra.as_extra(),
+        "exclude_archived_chats": sources.exclude_archived_chats,
+        "chat_folder_ids": sources.chat_folder_ids,
+    })
+    .to_string()
+}
+
+/// `setNewsfeedRecommendedTabSelected is_selected:Bool = Ok;` Only for a tab
+/// the user picked.
+pub fn set_newsfeed_recommended_tab_selected(extra: RequestId, is_selected: bool) -> String {
+    json!({
+        "@type": "setNewsfeedRecommendedTabSelected",
+        "@extra": extra.as_extra(),
+        "is_selected": is_selected,
+    })
+    .to_string()
+}
+
+/// `setNewsfeedExpandedView use_expanded_view:Bool = Ok;`
+pub fn set_newsfeed_expanded_view(extra: RequestId, use_expanded_view: bool) -> String {
+    json!({
+        "@type": "setNewsfeedExpandedView",
+        "@extra": extra.as_extra(),
+        "use_expanded_view": use_expanded_view,
+    })
+    .to_string()
+}
+
+/// `setNewsfeedChatIsHidden chat_id:int53 is_hidden:Bool = Ok;` Hides a
+/// channel from the recommended feed and its search; `getNewsfeed` keeps it.
+pub fn set_newsfeed_chat_is_hidden(extra: RequestId, chat_id: i64, is_hidden: bool) -> String {
+    json!({
+        "@type": "setNewsfeedChatIsHidden",
+        "@extra": extra.as_extra(),
+        "chat_id": chat_id,
+        "is_hidden": is_hidden,
+    })
+    .to_string()
+}
+
+/// `getNewsfeedHiddenChats query:string offset:string limit:int32 =
+/// NewsfeedHiddenChats;` An empty `query` lists every hidden channel.
+pub fn get_newsfeed_hidden_chats(
+    extra: RequestId,
+    query: &str,
+    offset: &str,
+    limit: i32,
+) -> String {
+    json!({
+        "@type": "getNewsfeedHiddenChats",
+        "@extra": extra.as_extra(),
+        "query": query,
+        "offset": offset,
+        "limit": limit.clamp(1, NEWSFEED_HIDDEN_CHATS_PAGE_MAX),
+    })
+    .to_string()
+}
+
+/// `setRecommendedNewsfeedTranslationSettings language_code:string
+/// do_not_translate_language_codes:vector<string> = Ok;` An empty
+/// `language_code` turns automatic translation off; the list replaces the
+/// previous one.
+pub fn set_recommended_newsfeed_translation_settings(
+    extra: RequestId,
+    language_code: &str,
+    do_not_translate_language_codes: &[String],
+) -> String {
+    json!({
+        "@type": "setRecommendedNewsfeedTranslationSettings",
+        "@extra": extra.as_extra(),
+        "language_code": language_code,
+        "do_not_translate_language_codes": do_not_translate_language_codes,
+    })
+    .to_string()
+}
+
+/// `translateNewsfeedMessages message_full_ids:vector<messageFullId>
+/// to_language_code:string = FormattedTexts;` `messages` are chat and message
+/// ids. `None` for more than [`NEWSFEED_TRANSLATE_MAX`]: the answer pairs up
+/// with the request by position, so the list is never cut short here.
+pub fn translate_newsfeed_messages(
+    extra: RequestId,
+    messages: &[(i64, i64)],
+    to_language_code: &str,
+) -> Option<String> {
+    if messages.len() > NEWSFEED_TRANSLATE_MAX {
+        return None;
+    }
+    let message_full_ids: Vec<Value> = messages
+        .iter()
+        .map(|(chat_id, message_id)| {
+            json!({
+                "@type": "messageFullId",
+                "chat_id": chat_id,
+                "message_id": message_id,
+            })
+        })
+        .collect();
+    let request = json!({
+        "@type": "translateNewsfeedMessages",
+        "@extra": extra.as_extra(),
+        "message_full_ids": message_full_ids,
+        "to_language_code": to_language_code,
+    });
+    Some(request.to_string())
+}
+
 /// `setNewsfeedMessageInterest chat_id:int53 message_id:int53
 /// is_interesting:Bool = Ok;`
 pub fn set_newsfeed_message_interest(
@@ -198,7 +311,7 @@ pub fn set_newsfeed_message_interest(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NewsfeedEvent {
     pub chat_id: i64,
-    /// 0 for `HideChat` and `OpenChat` not tied to a message.
+    /// 0 for an `OpenChat` not tied to a message.
     pub message_id: i64,
     pub action: NewsfeedAction,
     /// 0 when unknown.
@@ -305,10 +418,10 @@ mod tests {
 
     #[test]
     fn get_and_read_newsfeed_requests() {
-        let req = parse(get_newsfeed(RequestId(1), 0, None, true, -10, 50));
+        let req = parse(get_newsfeed(RequestId(1), None, true, -10, 50));
         assert_eq!(req["@type"], "getNewsfeed");
         assert_eq!(req["@extra"], "1");
-        assert_eq!(req["chat_folder_id"], 0);
+        assert!(req.get("chat_folder_id").is_none());
         assert!(req["from_position"].is_null());
         assert_eq!(req["from_read_position"], true);
         assert_eq!(req["offset"], -10);
@@ -319,16 +432,78 @@ mod tests {
             chat_id: -1001,
             message_id: 42,
         };
-        let req2 = parse(get_newsfeed(RequestId(2), 5, Some(&pos), false, 0, 20));
+        let req2 = parse(get_newsfeed(RequestId(2), Some(&pos), false, 0, 20));
         assert_eq!(req2["from_position"]["@type"], "newsfeedPosition");
         assert_eq!(req2["from_position"]["date"], 1700000000);
         assert_eq!(req2["from_position"]["chat_id"], -1001);
         assert_eq!(req2["from_position"]["message_id"], 42);
 
-        let read = parse(read_newsfeed(RequestId(3), 5, &pos));
+        let read = parse(read_newsfeed(RequestId(3), &pos));
         assert_eq!(read["@type"], "readNewsfeed");
-        assert_eq!(read["chat_folder_id"], 5);
+        assert!(read.get("chat_folder_id").is_none());
         assert_eq!(read["position"]["message_id"], 42);
+    }
+
+    #[test]
+    fn settings_and_hidden_chat_requests() {
+        assert_eq!(
+            parse(set_newsfeed_sources(
+                RequestId(1),
+                &NewsfeedSources {
+                    exclude_archived_chats: true,
+                    chat_folder_ids: vec![3, 5],
+                },
+            )),
+            json!({"@type": "setNewsfeedSources", "@extra": "1",
+                "exclude_archived_chats": true, "chat_folder_ids": [3, 5]})
+        );
+        assert_eq!(
+            parse(set_newsfeed_recommended_tab_selected(RequestId(2), false)),
+            json!({"@type": "setNewsfeedRecommendedTabSelected", "@extra": "2",
+                "is_selected": false})
+        );
+        assert_eq!(
+            parse(set_newsfeed_expanded_view(RequestId(3), true)),
+            json!({"@type": "setNewsfeedExpandedView", "@extra": "3",
+                "use_expanded_view": true})
+        );
+        assert_eq!(
+            parse(set_newsfeed_chat_is_hidden(RequestId(4), -1009, true)),
+            json!({"@type": "setNewsfeedChatIsHidden", "@extra": "4",
+                "chat_id": -1009, "is_hidden": true})
+        );
+        assert_eq!(
+            parse(get_newsfeed_hidden_chats(RequestId(5), "ru", "next", 500)),
+            json!({"@type": "getNewsfeedHiddenChats", "@extra": "5",
+                "query": "ru", "offset": "next", "limit": 100})
+        );
+    }
+
+    #[test]
+    fn translation_requests_keep_the_order_and_refuse_too_many_messages() {
+        assert_eq!(
+            parse(set_recommended_newsfeed_translation_settings(
+                RequestId(1),
+                "en",
+                &["he".into(), "ru".into()],
+            )),
+            json!({"@type": "setRecommendedNewsfeedTranslationSettings", "@extra": "1",
+                "language_code": "en", "do_not_translate_language_codes": ["he", "ru"]})
+        );
+        let request = translate_newsfeed_messages(RequestId(2), &[(-1009, 8), (-1001, 7)], "en");
+        assert_eq!(
+            request.map(parse),
+            Some(json!({"@type": "translateNewsfeedMessages", "@extra": "2",
+                "message_full_ids": [
+                    {"@type": "messageFullId", "chat_id": -1009, "message_id": 8},
+                    {"@type": "messageFullId", "chat_id": -1001, "message_id": 7},
+                ],
+                "to_language_code": "en"}))
+        );
+        let most = vec![(-1001, 1); NEWSFEED_TRANSLATE_MAX];
+        assert!(translate_newsfeed_messages(RequestId(3), &most, "en").is_some());
+        let over = vec![(-1001, 1); NEWSFEED_TRANSLATE_MAX + 1];
+        assert!(translate_newsfeed_messages(RequestId(4), &over, "en").is_none());
     }
 
     #[test]
@@ -380,7 +555,6 @@ mod tests {
                 },
                 "newsfeedActionOpenMedia",
             ),
-            (NewsfeedAction::HideChat, "newsfeedActionHideChat"),
             (NewsfeedAction::OpenChat, "newsfeedActionOpenChat"),
             (NewsfeedAction::OpenMessage, "newsfeedActionOpenMessage"),
             (

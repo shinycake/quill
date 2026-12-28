@@ -1,4 +1,4 @@
-//! Account-scoped UI state for the TDLib 1.8.72 Newsfeed screen, mounted as
+//! Account-scoped UI state for the TDLib 1.8.73 Newsfeed screen, mounted as
 //! one field on [`crate::ui::on_screen::OnScreen`].
 #![deny(clippy::indexing_slicing)]
 
@@ -21,10 +21,8 @@ use std::time::Duration;
 pub(crate) enum NewsfeedTab {
     #[default]
     ForYou,
-    Channels {
-        /// Chat folder id (`0` = all joined channels).
-        folder_id: i32,
-    },
+    /// The chronological feed of the account's `NewsfeedSources`.
+    Channels,
 }
 
 /// Whether the Newsfeed view is currently shown in the main pane.
@@ -53,7 +51,8 @@ pub(crate) enum CompactInterestsDrawer {
     Open,
 }
 
-/// A channel hidden from the Newsfeed in this session, rendered as an inline
+/// A channel hidden from the recommended feed since the Newsfeed opened,
+/// rendered as an inline
 /// Undo card matching tdesktop's `NewsHiddenCard`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct HiddenChannelEntry {
@@ -247,13 +246,12 @@ pub(crate) enum NewsfeedSavedSearch {
 }
 
 /// Explicit return target recorded when navigating from Newsfeed into a channel
-/// or post so "Back to Newsfeed" restores the exact feed, filter/search,
-/// view mode, and reading position.
+/// or post so "Back to Newsfeed" restores the exact feed, search and reading
+/// position. Folders and view mode are the account's settings.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct NewsfeedReturnPoint {
     pub tab: NewsfeedTab,
     pub search: NewsfeedSavedSearch,
-    pub view_mode: NewsfeedViewMode,
     pub anchor: Option<NewsfeedScrollAnchor>,
     pub scroll_offset_y: f32,
     pub expanded_posts: HashSet<(i64, i64)>,

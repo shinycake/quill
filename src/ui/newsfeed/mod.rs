@@ -1,5 +1,5 @@
-//! TDLib 1.8.72 Newsfeed UI: "For You" recommended feed, chronological
-//! "Channels" feed with chat-folder filter pills, inline search, interest
+//! TDLib 1.8.73 Newsfeed UI: "For You" recommended feed, chronological
+//! "Channels" feed of the chat folders picked, inline search, interest
 //! categories picker, sponsored message interleaving, and view metrics.
 #![deny(clippy::indexing_slicing)]
 
@@ -42,8 +42,9 @@ const DEFAULT_CHANNEL_PAGE_LIMIT: i32 = 30;
 const NEWSFEED_MEDIA_DOWNLOAD_PRIORITY: i32 = 8;
 
 impl QuillApp {
-    /// Opens the Newsfeed pane on the last/default tab and ensures initial data
-    /// (feed, sponsored messages, interest categories) is fetched when usable.
+    /// Opens the Newsfeed pane on the tab the account picked last, on any
+    /// device, and ensures initial data (feed, sponsored messages, interest
+    /// categories) is fetched when usable.
     pub(in crate::ui) fn open_newsfeed(&mut self, cx: &mut Context<Self>) {
         if !self.newsfeed_tab_visible() {
             return;
@@ -56,7 +57,10 @@ impl QuillApp {
                 } else if let Some(session) = self.demo_session.as_mut() {
                     session.newsfeed.reopen();
                 }
-                NewsfeedTab::ForYou
+                match self.session() {
+                    Some(s) if !s.newsfeed.recommended_selected() => NewsfeedTab::Channels,
+                    _ => NewsfeedTab::ForYou,
+                }
             }
         };
         self.chat_ui.newsfeed_return = None;
@@ -84,25 +88,37 @@ impl QuillApp {
         cx.notify();
     }
 
-    /// Returns the persisted Newsfeed display density (`Collapsed` or `Expanded`).
-    pub(super) fn newsfeed_view_mode(&self) -> NewsfeedViewMode {
-        self.chat_prefs.newsfeed_view_mode
+    /// The Newsfeed display density (`Collapsed` or `Expanded`): the account's
+    /// `newsfeedSettings.use_expanded_view`.
+    pub(in crate::ui) fn newsfeed_view_mode(&self) -> NewsfeedViewMode {
+        NewsfeedViewMode::from_expanded(self.session().is_some_and(|s| s.newsfeed.expanded_view()))
     }
 
-    /// Toggles the persisted Newsfeed display density between `Collapsed` and
+    /// Asks for `mode`; `false` when it did not take.
+    pub(in crate::ui) fn set_newsfeed_view_mode(&mut self, mode: NewsfeedViewMode) -> bool {
+        let expanded = mode == NewsfeedViewMode::Expanded;
+        if let Some(live) = self.live.as_mut() {
+            let _ = live.driver.set_newsfeed_expanded_view(expanded);
+        } else if let Some(session) = self.demo_session.as_mut() {
+            session.newsfeed.settings.use_expanded_view = expanded;
+        }
+        self.newsfeed_view_mode() == mode
+    }
+
+    /// Toggles the Newsfeed display density between `Collapsed` and
     /// `Expanded`, smoothly animating when motion is allowed and preserving
     /// the top visible post anchor across height changes.
     pub(super) fn toggle_newsfeed_view_mode(&mut self, cx: &mut Context<Self>) {
         let now = cx.background_executor().now();
-        let current = self.chat_prefs.newsfeed_view_mode;
+        let current = self.newsfeed_view_mode();
         let next = current.toggled();
         let animate = newsfeed_animations_enabled(cx);
         let from_heights = self.newsfeed.card_metrics.snapshot_outer_heights();
         let (anchor, fallback_offset_y) = self.capture_newsfeed_top_anchor();
 
-        self.set_chat_prefs(cx, |prefs| {
-            prefs.newsfeed_view_mode = next;
-        });
+        if !self.set_newsfeed_view_mode(next) {
+            return;
+        }
 
         if animate {
             self.newsfeed.view_transition = ViewModeTransition::begin(
@@ -193,7 +209,8 @@ impl QuillApp {
         self.newsfeed.requested_media_downloads = requested;
     }
 
-    /// Switches between "For You" and "Channels" inside the Newsfeed view.
+    /// The user picked "For You" or "Channels" inside the Newsfeed view. The
+    /// account remembers it; "Channels" keeps the folders picked for it.
     pub(super) fn switch_newsfeed_tab(&mut self, tab: NewsfeedTab, cx: &mut Context<Self>) {
         if self.newsfeed.screen == (NewsfeedScreen::Open { tab }) {
             return;
@@ -204,22 +221,63 @@ impl QuillApp {
         self.newsfeed.screen = NewsfeedScreen::Open { tab };
         self.newsfeed.report_sheet = NewsfeedReportSheet::Closed;
         self.newsfeed.scroll.set_offset(point(px(0.), px(0.)));
+        let recommended = tab == NewsfeedTab::ForYou;
+        if let Some(live) = self.live.as_mut() {
+            let _ = live
+                .driver
+                .set_newsfeed_recommended_tab_selected(recommended);
+        } else if let Some(session) = self.demo_session.as_mut() {
+            session.newsfeed.settings.is_recommended_newsfeed_selected = recommended;
+        }
         self.ensure_newsfeed_loaded(tab);
         self.notify_sidebar(cx);
         cx.notify();
     }
 
-    /// Picks a chat folder filter (`0` = all joined channels) on the Channels tab.
+    /// The "Channels" row: opens the chronological feed as it is set; picked
+    /// again there, the feed covers every joined channel. A plain visit never
+    /// drops folders picked on another device.
+    pub(super) fn select_newsfeed_channels(&mut self, cx: &mut Context<Self>) {
+        if self.newsfeed.active_tab() == NewsfeedTab::Channels {
+            self.pick_newsfeed_folders(Vec::new(), cx);
+        } else {
+            self.switch_newsfeed_tab(NewsfeedTab::Channels, cx);
+        }
+    }
+
+    /// Picks one chat folder for the Channels feed.
     pub(super) fn select_newsfeed_folder(&mut self, folder_id: i32, cx: &mut Context<Self>) {
-        let tab = NewsfeedTab::Channels { folder_id };
+        self.pick_newsfeed_folders(vec![folder_id], cx);
+        self.switch_newsfeed_tab(NewsfeedTab::Channels, cx);
+    }
+
+    fn pick_newsfeed_folders(&mut self, folder_ids: Vec<i32>, cx: &mut Context<Self>) {
         self.flush_newsfeed_view_metrics();
         self.newsfeed.view_transition = ViewModeTransition::Idle;
         self.newsfeed.pending_scroll_restore = None;
-        self.newsfeed.screen = NewsfeedScreen::Open { tab };
         self.newsfeed.scroll.set_offset(point(px(0.), px(0.)));
-        self.ensure_newsfeed_loaded(tab);
+        if let Some(live) = self.live.as_mut() {
+            if live.driver.set_newsfeed_folders(folder_ids).is_err() {
+                self.set_note(StatusNote::error(tr(keys::Q_OPS_ERR_INVALID_REQUEST)));
+            }
+        } else if let Some(session) = self.demo_session.as_mut() {
+            session.newsfeed.settings.sources.chat_folder_ids = folder_ids;
+        }
         self.notify_sidebar(cx);
         cx.notify();
+    }
+
+    /// Whether the Channels feed covers every joined channel, not the
+    /// folders picked for it.
+    pub(super) fn newsfeed_covers_all_channels(&self) -> bool {
+        self.session()
+            .is_none_or(|s| s.newsfeed.sources().chat_folder_ids.is_empty())
+    }
+
+    /// Whether the Channels feed covers `folder_id`'s channels by choice.
+    pub(super) fn newsfeed_folder_picked(&self, folder_id: i32) -> bool {
+        self.session()
+            .is_some_and(|s| s.newsfeed.sources().chat_folder_ids.contains(&folder_id))
     }
 
     /// Refreshes the currently active Newsfeed tab.
@@ -239,12 +297,10 @@ impl QuillApp {
                         .fetch_recommended_newsfeed(DEFAULT_RECOMMENDED_LIMIT, true, false);
                 let _ = live.driver.fetch_newsfeed_sponsored_messages(true);
             }
-            NewsfeedTab::Channels { folder_id } => {
-                let _ = live.driver.fetch_newsfeed(
-                    folder_id,
-                    FeedPage::Newest,
-                    DEFAULT_CHANNEL_PAGE_LIMIT,
-                );
+            NewsfeedTab::Channels => {
+                let _ = live
+                    .driver
+                    .fetch_newsfeed(FeedPage::Newest, DEFAULT_CHANNEL_PAGE_LIMIT);
                 let _ = live.driver.fetch_newsfeed_sponsored_messages(false);
             }
         }
@@ -268,10 +324,8 @@ impl QuillApp {
                     live.driver
                         .fetch_recommended_newsfeed(DEFAULT_RECOMMENDED_LIMIT, false, true);
             }
-            NewsfeedTab::Channels { folder_id } => {
-                let _ = live
-                    .driver
-                    .fetch_newsfeed(folder_id, page, DEFAULT_CHANNEL_PAGE_LIMIT);
+            NewsfeedTab::Channels => {
+                let _ = live.driver.fetch_newsfeed(page, DEFAULT_CHANNEL_PAGE_LIMIT);
             }
         }
         cx.notify();
@@ -417,9 +471,37 @@ impl QuillApp {
                     };
                     self.set_note(StatusNote::error(text));
                 }
+                NewsfeedOutcome::SourcesChanged => self.reload_newsfeed_channels(),
+                NewsfeedOutcome::SourcesFailed { reason } => {
+                    self.set_note(StatusNote::error(reason));
+                    self.reload_newsfeed_channels();
+                }
+                NewsfeedOutcome::ExpandedViewFailed { reason } => {
+                    self.newsfeed.view_transition = ViewModeTransition::Idle;
+                    self.set_note(StatusNote::error(reason));
+                }
+                NewsfeedOutcome::ChatHideFailed {
+                    chat_id,
+                    is_hidden,
+                    reason,
+                } => {
+                    if is_hidden {
+                        self.newsfeed.hidden_channels.remove(&chat_id);
+                    }
+                    self.set_note(StatusNote::error(reason));
+                }
             }
         }
         progressed
+    }
+
+    /// The Channels feed lost its messages with its sources: ask again when
+    /// it is on screen, else its next opening does.
+    fn reload_newsfeed_channels(&mut self) {
+        let tab = NewsfeedTab::Channels;
+        if self.newsfeed.screen == (NewsfeedScreen::Open { tab }) {
+            self.ensure_newsfeed_loaded(tab);
+        }
     }
 
     fn ensure_newsfeed_loaded(&mut self, tab: NewsfeedTab) {
@@ -451,19 +533,11 @@ impl QuillApp {
                     let _ = live.driver.fetch_newsfeed_sponsored_messages(true);
                 }
             }
-            NewsfeedTab::Channels { folder_id } => {
-                let needs_fetch = live
-                    .driver
-                    .session
-                    .newsfeed
-                    .feed(folder_id)
-                    .is_none_or(|f| f.page.is_idle());
-                if needs_fetch {
-                    let _ = live.driver.fetch_newsfeed(
-                        folder_id,
-                        FeedPage::FromRead,
-                        DEFAULT_CHANNEL_PAGE_LIMIT,
-                    );
+            NewsfeedTab::Channels => {
+                if live.driver.session.newsfeed.feed.page.is_idle() {
+                    let _ = live
+                        .driver
+                        .fetch_newsfeed(FeedPage::FromRead, DEFAULT_CHANNEL_PAGE_LIMIT);
                 }
                 if live.driver.session.newsfeed.sponsored_feed.may_fetch() {
                     let _ = live.driver.fetch_newsfeed_sponsored_messages(false);

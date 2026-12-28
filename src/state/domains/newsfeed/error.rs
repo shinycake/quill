@@ -19,10 +19,27 @@ impl Session {
         let reason = error_reason(err);
         let newsfeed = &mut self.newsfeed;
         match purpose {
-            NewsfeedPurpose::GetFeed { chat_folder_id, .. } => {
-                if let Some(feed) = newsfeed.feeds.get_mut(&chat_folder_id) {
-                    feed.page.failed(Some(asked), reason, false);
-                }
+            NewsfeedPurpose::GetFeed { .. } => {
+                newsfeed.feed.page.failed(Some(asked), reason, false);
+            }
+            NewsfeedPurpose::SetSources => {
+                newsfeed
+                    .outcomes
+                    .push_back(NewsfeedOutcome::SourcesFailed { reason });
+            }
+            NewsfeedPurpose::SetExpandedView => {
+                newsfeed
+                    .outcomes
+                    .push_back(NewsfeedOutcome::ExpandedViewFailed { reason });
+            }
+            NewsfeedPurpose::SetChatHidden { chat_id, is_hidden } => {
+                newsfeed
+                    .outcomes
+                    .push_back(NewsfeedOutcome::ChatHideFailed {
+                        chat_id,
+                        is_hidden,
+                        reason,
+                    });
             }
             NewsfeedPurpose::GetRecommended { .. } => {
                 newsfeed.recommended.failed(Some(asked), reason, false);
@@ -73,9 +90,10 @@ impl Session {
                         reason,
                     });
             }
-            // Held in `reads` / `message_interest` until settled; nothing
-            // else waits.
-            NewsfeedPurpose::Read { .. }
+            // Held in `reads` / `tab_changes` / `message_interest` until
+            // settled; nothing else waits.
+            NewsfeedPurpose::Read
+            | NewsfeedPurpose::SetRecommendedTab
             | NewsfeedPurpose::SetMessageInterest { .. }
             | NewsfeedPurpose::SendEvent
             | NewsfeedPurpose::ClickSponsored { .. }

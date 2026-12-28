@@ -188,13 +188,10 @@ fn seed_newsfeed_demo(sink: Arc<MemorySink>) -> Session {
         items: rec_items,
     }]);
 
-    session.newsfeed.feeds.insert(
-        0,
-        ChannelFeed {
-            items: msgs,
-            page: Fetch::Ready(FeedCursor::default()),
-        },
-    );
+    session.newsfeed.feed = ChannelFeed {
+        items: msgs,
+        page: Fetch::Ready(FeedCursor::default()),
+    };
     session.newsfeed.sponsored_recommended = NewsfeedSponsored::Ready(NewsfeedAds {
         messages: vec![SponsoredMessage {
             message_id: 9501,
@@ -310,13 +307,10 @@ fn seed_newsfeed_rtl_demo(sink: Arc<MemorySink>) -> Session {
         recommendation_id: 402,
         items: rec_items,
     }]);
-    session.newsfeed.feeds.insert(
-        0,
-        ChannelFeed {
-            items: msgs,
-            page: Fetch::Ready(FeedCursor::default()),
-        },
-    );
+    session.newsfeed.feed = ChannelFeed {
+        items: msgs,
+        page: Fetch::Ready(FeedCursor::default()),
+    };
     session.newsfeed.sponsored_recommended = NewsfeedSponsored::Ready(NewsfeedAds {
         messages: vec![SponsoredMessage {
             message_id: 9502,
@@ -367,10 +361,10 @@ impl QuillApp {
             });
         }
         self.chat_prefs.show_newsfeed = true;
-        self.chat_prefs.newsfeed_view_mode = match variant.as_str() {
+        self.set_newsfeed_view_mode(match variant.as_str() {
             "expanded" | "chat-back" => NewsfeedViewMode::Expanded,
             _ => NewsfeedViewMode::Collapsed,
-        };
+        });
         self.open_newsfeed(cx);
         self.newsfeed.screen = super::super::newsfeed_state::NewsfeedScreen::Open {
             tab: NewsfeedTab::ForYou,

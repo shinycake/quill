@@ -1,4 +1,4 @@
-//! Connect-driver tests: TDLib 1.8.72 Newsfeed core, channel hide-from-chat-lists,
+//! Connect-driver tests: TDLib 1.8.73 Newsfeed core, channel hide-from-chat-lists,
 //! and manual-clock `sendMessageViewMetrics` integration.
 use super::super::*;
 use super::*;
@@ -96,7 +96,7 @@ fn option_gates_block_and_allow_newsfeed_and_premium() {
     let mut rig = Rig::new();
     assert!(!rig.driver.session.newsfeed_available());
     assert_eq!(
-        rig.driver.fetch_newsfeed(0, FeedPage::Newest, 20).unwrap(),
+        rig.driver.fetch_newsfeed(FeedPage::Newest, 20).unwrap(),
         None
     );
     assert_eq!(
@@ -122,7 +122,7 @@ fn option_gates_block_and_allow_newsfeed_and_premium() {
     rig.set_me_premium(false);
     assert!(!rig.driver.session.newsfeed_available());
     assert_eq!(
-        rig.driver.fetch_newsfeed(0, FeedPage::Newest, 20).unwrap(),
+        rig.driver.fetch_newsfeed(FeedPage::Newest, 20).unwrap(),
         None
     );
 
@@ -131,7 +131,7 @@ fn option_gates_block_and_allow_newsfeed_and_premium() {
     assert!(rig.driver.session.newsfeed_available());
     let req = rig
         .driver
-        .fetch_newsfeed(0, FeedPage::Newest, 20)
+        .fetch_newsfeed(FeedPage::Newest, 20)
         .unwrap()
         .expect("fetch_newsfeed should send");
     assert_eq!(rig.last()["@type"], "getNewsfeed");
@@ -146,12 +146,12 @@ fn chronological_feed_paging_dedup_edges_and_read_position() {
     // First page (Newest)
     let req1 = rig
         .driver
-        .fetch_newsfeed(0, FeedPage::Newest, 20)
+        .fetch_newsfeed(FeedPage::Newest, 20)
         .unwrap()
         .unwrap();
     // In-flight dedup blocks second fetch for same folder.
     assert_eq!(
-        rig.driver.fetch_newsfeed(0, FeedPage::Newest, 20).unwrap(),
+        rig.driver.fetch_newsfeed(FeedPage::Newest, 20).unwrap(),
         None
     );
     let m1 = msg_json(-1001, 10, 1000);
@@ -160,7 +160,7 @@ fn chronological_feed_paging_dedup_edges_and_read_position() {
         r#"{{"@type":"messages","@extra":"{}","total_count":2,"messages":[{m1},{m2}]}}"#,
         req1.0
     ));
-    let feed = rig.driver.session.newsfeed.feed(0).unwrap();
+    let feed = &rig.driver.session.newsfeed.feed;
     assert_eq!(feed.items.len(), 2);
     // Newest first.
     assert_eq!(feed.items[0].id, MessageId(20));
@@ -169,14 +169,14 @@ fn chronological_feed_paging_dedup_edges_and_read_position() {
     assert_eq!(feed.cursor().older, FeedEdge::More);
     // Newer is at End so FeedPage::Newer is a no-op.
     assert_eq!(
-        rig.driver.fetch_newsfeed(0, FeedPage::Newer, 20).unwrap(),
+        rig.driver.fetch_newsfeed(FeedPage::Newer, 20).unwrap(),
         None
     );
 
     // Older page uses oldest_position and merges without duplicates.
     let req2 = rig
         .driver
-        .fetch_newsfeed(0, FeedPage::Older, 20)
+        .fetch_newsfeed(FeedPage::Older, 20)
         .unwrap()
         .unwrap();
     assert_eq!(rig.last()["from_position"]["message_id"], 10);
@@ -185,12 +185,12 @@ fn chronological_feed_paging_dedup_edges_and_read_position() {
         r#"{{"@type":"messages","@extra":"{}","total_count":2,"messages":[{m1},{m0}]}}"#,
         req2.0
     ));
-    assert_eq!(rig.driver.session.newsfeed.feed(0).unwrap().items.len(), 3);
+    assert_eq!(rig.driver.session.newsfeed.feed.items.len(), 3);
 
     // Empty older page marks Older = End.
     let req3 = rig
         .driver
-        .fetch_newsfeed(0, FeedPage::Older, 20)
+        .fetch_newsfeed(FeedPage::Older, 20)
         .unwrap()
         .unwrap();
     rig.ingest(&format!(
@@ -198,11 +198,11 @@ fn chronological_feed_paging_dedup_edges_and_read_position() {
         req3.0
     ));
     assert_eq!(
-        rig.driver.session.newsfeed.feed(0).unwrap().cursor().older,
+        rig.driver.session.newsfeed.feed.cursor().older,
         FeedEdge::End
     );
     assert_eq!(
-        rig.driver.fetch_newsfeed(0, FeedPage::Older, 20).unwrap(),
+        rig.driver.fetch_newsfeed(FeedPage::Older, 20).unwrap(),
         None
     );
 
@@ -212,18 +212,15 @@ fn chronological_feed_paging_dedup_edges_and_read_position() {
         chat_id: -1001,
         message_id: 10,
     };
-    let read_req = rig.driver.read_newsfeed(0, pos1).unwrap().unwrap();
+    let read_req = rig.driver.read_newsfeed(pos1).unwrap().unwrap();
     // Same or older position while in flight is skipped.
-    assert_eq!(rig.driver.read_newsfeed(0, pos1).unwrap(), None);
+    assert_eq!(rig.driver.read_newsfeed(pos1).unwrap(), None);
     rig.ok(read_req);
     rig.ingest(
-        r#"{"@type":"updateNewsfeedReadPosition","chat_folder_id":0,"read_position":{"@type":"newsfeedPosition","date":1000,"chat_id":-1001,"message_id":10}}"#,
+        r#"{"@type":"updateNewsfeedReadPosition","read_position":{"@type":"newsfeedPosition","date":1000,"chat_id":-1001,"message_id":10}}"#,
     );
-    assert_eq!(
-        rig.driver.session.newsfeed.read_positions.get(&0),
-        Some(&pos1)
-    );
-    assert!(!rig.driver.session.newsfeed.read_moves(0, &pos1));
+    assert_eq!(rig.driver.session.newsfeed.read_position, Some(pos1));
+    assert!(!rig.driver.session.newsfeed.read_moves(&pos1));
 }
 
 #[test]
@@ -605,7 +602,7 @@ fn toggle_chat_hidden_from_chat_lists_and_account_reset() {
         r#"{"@type":"updateAuthorizationState","authorization_state":{"@type":"authorizationStateClosed"}}"#,
     );
     assert!(!rig.driver.session.newsfeed_available());
-    assert!(rig.driver.session.newsfeed.feeds.is_empty());
+    assert!(rig.driver.session.newsfeed.feed.items.is_empty());
 }
 
 #[test]
@@ -645,4 +642,248 @@ fn connect_driver_view_metrics_manual_clock_flush() {
     assert_eq!(sent["source"]["@type"], "messageSourceNewsfeed");
     assert_eq!(sent["recommendation"]["recommendation_id"], "999");
     assert_eq!(sent["recommendation"]["rank"], 3);
+}
+
+fn settings_json(folders: &str, recommended: bool, expanded: bool) -> String {
+    format!(
+        r#"{{"@type":"updateNewsfeedSettings","settings":{{"@type":"newsfeedSettings","exclude_archived_chats":true,"chat_folder_ids":{folders},"is_recommended_newsfeed_selected":{recommended},"use_expanded_view":{expanded},"recommended_newsfeed_translation_language_code":"","recommended_newsfeed_do_not_translate_language_codes":[]}}}}"#
+    )
+}
+
+fn page_json(extra: RequestId, message: &str) -> String {
+    format!(
+        r#"{{"@type":"messages","@extra":"{}","total_count":1,"messages":[{message}]}}"#,
+        extra.0
+    )
+}
+
+#[test]
+fn picking_folders_replaces_the_feed_and_keeps_the_archive_choice() {
+    let mut rig = Rig::new();
+    rig.enable_newsfeed();
+    rig.ingest(&settings_json("[]", true, false));
+    while rig.driver.session.newsfeed.take_outcome().is_some() {}
+    let first = rig
+        .driver
+        .fetch_newsfeed(FeedPage::Newest, 20)
+        .unwrap()
+        .unwrap();
+    rig.ingest(&page_json(first, &msg_json(-1001, 10, 1000)));
+    let late = rig
+        .driver
+        .fetch_newsfeed(FeedPage::Older, 20)
+        .unwrap()
+        .unwrap();
+
+    let set = rig.driver.set_newsfeed_folders(vec![5]).unwrap().unwrap();
+    assert_eq!(rig.last()["@type"], "setNewsfeedSources");
+    assert_eq!(rig.last()["exclude_archived_chats"], true);
+    assert_eq!(rig.last()["chat_folder_ids"], serde_json::json!([5]));
+    // The pick shows at once; the old messages are gone and no page goes out
+    // before the server has the new sources.
+    assert_eq!(rig.driver.session.newsfeed.sources().chat_folder_ids, [5]);
+    assert!(rig.driver.session.newsfeed.feed.items.is_empty());
+    assert_eq!(rig.driver.set_newsfeed_folders(vec![5]).unwrap(), None);
+    assert_eq!(
+        rig.driver.fetch_newsfeed(FeedPage::Newest, 20).unwrap(),
+        None
+    );
+    // A page of the old sources that answers late is dropped.
+    rig.ingest(&page_json(late, &msg_json(-1001, 5, 500)));
+    assert!(rig.driver.session.newsfeed.feed.items.is_empty());
+
+    // TDLib sends the update before the `ok`.
+    rig.ingest(&settings_json("[5]", true, false));
+    rig.ok(set);
+    assert_eq!(
+        rig.driver.session.newsfeed.take_outcome(),
+        Some(NewsfeedOutcome::SourcesChanged)
+    );
+    assert_eq!(rig.driver.session.newsfeed.sources().chat_folder_ids, [5]);
+    assert!(
+        rig.driver
+            .fetch_newsfeed(FeedPage::Newest, 20)
+            .unwrap()
+            .is_some()
+    );
+    assert!(rig.last().get("chat_folder_id").is_none());
+}
+
+#[test]
+fn refused_sources_go_back_and_free_the_feed() {
+    let mut rig = Rig::new();
+    rig.enable_newsfeed();
+    let set = rig.driver.set_newsfeed_folders(vec![5]).unwrap().unwrap();
+    rig.error(set, "Invalid chat folder identifier specified");
+    assert!(matches!(
+        rig.driver.session.newsfeed.take_outcome(),
+        Some(NewsfeedOutcome::SourcesFailed { .. })
+    ));
+    assert!(
+        rig.driver
+            .session
+            .newsfeed
+            .sources()
+            .chat_folder_ids
+            .is_empty()
+    );
+    assert!(
+        rig.driver
+            .fetch_newsfeed(FeedPage::Newest, 20)
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[test]
+fn sources_changed_on_another_device_drop_the_held_feed() {
+    let mut rig = Rig::new();
+    rig.enable_newsfeed();
+    let first = rig
+        .driver
+        .fetch_newsfeed(FeedPage::Newest, 20)
+        .unwrap()
+        .unwrap();
+    rig.ingest(&page_json(first, &msg_json(-1001, 10, 1000)));
+    rig.ingest(&settings_json("[3]", true, false));
+    assert!(rig.driver.session.newsfeed.feed.items.is_empty());
+    assert_eq!(
+        rig.driver.session.newsfeed.take_outcome(),
+        Some(NewsfeedOutcome::SourcesChanged)
+    );
+    // Another setting leaves the feed alone.
+    let again = rig
+        .driver
+        .fetch_newsfeed(FeedPage::Newest, 20)
+        .unwrap()
+        .unwrap();
+    rig.ingest(&page_json(again, &msg_json(-1001, 10, 1000)));
+    rig.ingest(&settings_json("[3]", false, true));
+    assert_eq!(rig.driver.session.newsfeed.feed.items.len(), 1);
+    assert_eq!(rig.driver.session.newsfeed.take_outcome(), None);
+}
+
+#[test]
+fn tab_and_view_show_what_was_asked_until_answered() {
+    let mut rig = Rig::new();
+    // Nothing goes out for an account without the Newsfeed.
+    assert_eq!(rig.driver.set_newsfeed_expanded_view(true).unwrap(), None);
+    rig.enable_newsfeed();
+    assert!(rig.driver.session.newsfeed.recommended_selected());
+    assert_eq!(
+        rig.driver
+            .set_newsfeed_recommended_tab_selected(true)
+            .unwrap(),
+        None
+    );
+    rig.driver
+        .set_newsfeed_recommended_tab_selected(false)
+        .unwrap()
+        .unwrap();
+    assert_eq!(rig.last()["@type"], "setNewsfeedRecommendedTabSelected");
+    assert!(!rig.driver.session.newsfeed.recommended_selected());
+
+    let view = rig
+        .driver
+        .set_newsfeed_expanded_view(true)
+        .unwrap()
+        .unwrap();
+    assert_eq!(rig.last()["@type"], "setNewsfeedExpandedView");
+    assert!(rig.driver.session.newsfeed.expanded_view());
+    rig.error(view, "REFUSED");
+    assert!(!rig.driver.session.newsfeed.expanded_view());
+    assert!(matches!(
+        rig.driver.session.newsfeed.take_outcome(),
+        Some(NewsfeedOutcome::ExpandedViewFailed { .. })
+    ));
+}
+
+#[test]
+fn a_hidden_channel_leaves_the_recommended_lists_when_the_newsfeed_reopens() {
+    let mut rig = Rig::new();
+    rig.enable_newsfeed();
+    let list = rig
+        .driver
+        .fetch_recommended_newsfeed(20, false, false)
+        .unwrap()
+        .unwrap();
+    let (a, b) = (msg_json(-1001, 10, 1000), msg_json(-1002, 20, 2000));
+    rig.ingest(&format!(
+        r#"{{"@type":"newsfeedRecommendations","@extra":"{}","recommendation_id":"1","items":[{{"@type":"newsfeedItemMessage","message":{a},"recommendation_rank":1}},{{"@type":"newsfeedItemMessage","message":{b},"recommendation_rank":2}}]}}"#,
+        list.0
+    ));
+    let chats = |rig: &Rig| -> Vec<i64> {
+        let lists = rig.driver.session.newsfeed.recommended.data().unwrap();
+        lists
+            .iter()
+            .flat_map(|list| &list.items)
+            .flat_map(|item| item.messages())
+            .map(|message| message.chat_id.0)
+            .collect()
+    };
+
+    // Hidden and undone: nothing leaves.
+    let hide = rig
+        .driver
+        .set_newsfeed_chat_is_hidden(-1002, true)
+        .unwrap()
+        .unwrap();
+    assert_eq!(rig.last()["@type"], "setNewsfeedChatIsHidden");
+    rig.ok(hide);
+    let show = rig
+        .driver
+        .set_newsfeed_chat_is_hidden(-1002, false)
+        .unwrap()
+        .unwrap();
+    rig.ok(show);
+    rig.driver.session.newsfeed.reopen();
+    assert_eq!(chats(&rig), [-1001, -1002]);
+
+    // A refused hide leaves the posts too, and says so.
+    let refused = rig
+        .driver
+        .set_newsfeed_chat_is_hidden(-1002, true)
+        .unwrap()
+        .unwrap();
+    rig.error(refused, "The chat must be a channel");
+    assert!(matches!(
+        rig.driver.session.newsfeed.take_outcome(),
+        Some(NewsfeedOutcome::ChatHideFailed {
+            chat_id: -1002,
+            is_hidden: true,
+            ..
+        })
+    ));
+    rig.driver.session.newsfeed.reopen();
+    assert_eq!(chats(&rig), [-1001, -1002]);
+
+    let hide = rig
+        .driver
+        .set_newsfeed_chat_is_hidden(-1002, true)
+        .unwrap()
+        .unwrap();
+    rig.ok(hide);
+    // In place until the Newsfeed reopens: the Undo card stands there.
+    assert_eq!(chats(&rig), [-1001, -1002]);
+    rig.driver.session.newsfeed.reopen();
+    assert_eq!(chats(&rig), [-1001]);
+}
+
+/// Quill has no SIM binding screen: the update is read and changes nothing.
+#[test]
+fn a_sim_binding_state_is_ignored_safely() {
+    let mut rig = Rig::new();
+    let owned = copy_and_parse(
+        r#"{"@type":"updateSimBindingState","state":{"@type":"simBindingState","is_required":true,"is_bound":true,"is_current_session_primary":false,"is_weak":false,"expiration_date":1800000000,"is_restricted":true}}"#,
+        &rig.seq,
+        &rig.sink,
+    )
+    .unwrap();
+    assert!(matches!(
+        owned.envelope.payload,
+        crate::telegram::envelope::EnvelopePayload::Unknown(_)
+    ));
+    let sent = rig.recorder.snapshot().len();
+    rig.driver.ingest(owned).unwrap();
+    assert_eq!(rig.recorder.snapshot().len(), sent);
 }

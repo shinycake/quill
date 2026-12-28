@@ -7,16 +7,20 @@ impl NewsfeedPurpose {
     pub(crate) fn kind(&self) -> RequestKind {
         match self {
             Self::GetFeed { .. }
-            | Self::Read { .. }
+            | Self::Read
             | Self::GetRecommended { .. }
             | Self::SearchRecommended
             | Self::GetInterestCategories
+            | Self::SetRecommendedTab
             | Self::SendEvent
             | Self::GetSponsored { .. }
             | Self::ViewSponsored { .. }
             | Self::ClickSponsored { .. }
             | Self::SendViewMetrics => RequestKind::Lookup,
             Self::SetInterestCategories
+            | Self::SetSources
+            | Self::SetExpandedView
+            | Self::SetChatHidden { .. }
             | Self::SetMessageInterest { .. }
             | Self::ReportSponsored { .. }
             | Self::ToggleHiddenFromChatLists { .. } => RequestKind::UserAction,

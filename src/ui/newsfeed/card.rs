@@ -56,7 +56,11 @@ impl QuillApp {
             chat_id: chat_id.0,
             message_id: primary.id.0,
         };
-        if let Some(hidden) = self.newsfeed.hidden_channels.get(&chat_id.0) {
+        // Only recommended posts carry a recommendation; the chronological
+        // feed keeps the channels hidden from the recommended one.
+        if recommendation.is_some()
+            && let Some(hidden) = self.newsfeed.hidden_channels.get(&chat_id.0)
+        {
             let card = self.render_hidden_channel_card(hidden, cx);
             return Some(self.wrap_animated_newsfeed_card(key, sample.target, sample, card));
         }
@@ -764,21 +768,23 @@ impl QuillApp {
                         });
                     }));
                 }
+                if recommendation.is_some() {
+                    menu = menu.item(PopupMenuItem::new(hide_label.clone()).on_click(
+                        move |_, _, cx| {
+                            let title = hide_title.clone();
+                            let _ = w3.update(cx, |this, cx| {
+                                this.newsfeed_hide_channel(
+                                    chat_id.0,
+                                    title,
+                                    message_id.0,
+                                    recommendation,
+                                    cx,
+                                );
+                            });
+                        },
+                    ));
+                }
                 menu.item(
-                    PopupMenuItem::new(hide_label.clone()).on_click(move |_, _, cx| {
-                        let title = hide_title.clone();
-                        let _ = w3.update(cx, |this, cx| {
-                            this.newsfeed_hide_channel(
-                                chat_id.0,
-                                title,
-                                message_id.0,
-                                recommendation,
-                                cx,
-                            );
-                        });
-                    }),
-                )
-                .item(
                     PopupMenuItem::new(tr(keys::Q_NEWSFEED_OPEN_MESSAGE)).on_click(
                         move |_, window, cx| {
                             let _ = w4.update(cx, |this, cx| {

@@ -161,7 +161,8 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let for_you_active = active_tab == NewsfeedTab::ForYou;
-        let channels_active = active_tab == (NewsfeedTab::Channels { folder_id: 0 });
+        let channels_active =
+            active_tab == NewsfeedTab::Channels && self.newsfeed_covers_all_channels();
 
         let m = self.shape();
         let row_px = px(m.chat_row_gap.clamp(6., 10.));
@@ -205,7 +206,7 @@ impl QuillApp {
                     theme,
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
-                    this.switch_newsfeed_tab(NewsfeedTab::Channels { folder_id: 0 }, cx);
+                    this.select_newsfeed_channels(cx);
                 }))
                 .test_support(),
             )
@@ -242,7 +243,7 @@ impl QuillApp {
         ));
 
         for (fid, name) in folders {
-            let active = active_tab == (NewsfeedTab::Channels { folder_id: fid });
+            let active = active_tab == NewsfeedTab::Channels && self.newsfeed_folder_picked(fid);
             let row_id = format!("newsfeed-nav-folder-{fid}");
             col = col.child(
                 nav_item_row(

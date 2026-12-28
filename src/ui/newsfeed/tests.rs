@@ -57,7 +57,7 @@ fn new_app_sized(
     app.update(&mut vcx, |app, _| {
         app.chat_prefs.show_newsfeed = true;
         app.chat_prefs.newsfeed_hide_hint_shown = false;
-        app.chat_prefs.newsfeed_view_mode = NewsfeedViewMode::Collapsed;
+        app.set_newsfeed_view_mode(NewsfeedViewMode::Collapsed);
     });
     (app, vcx)
 }
@@ -247,13 +247,10 @@ fn newsfeed_tabs_search_interests_hide_channel_undo_and_premium_gate(cx: &mut Te
                     NewsfeedItem::InterestCategories,
                 ],
             }]);
-            session.newsfeed.feeds.insert(
-                0,
-                ChannelFeed {
-                    items: vec![sample_msg(13, 601, "Chronological channel post")],
-                    page: Fetch::Ready(FeedCursor::default()),
-                },
-            );
+            session.newsfeed.feed = ChannelFeed {
+                items: vec![sample_msg(13, 601, "Chronological channel post")],
+                page: Fetch::Ready(FeedCursor::default()),
+            };
         }
         app.open_newsfeed(cx);
     });
@@ -317,10 +314,7 @@ fn newsfeed_tabs_search_interests_hide_channel_undo_and_premium_gate(cx: &mut Te
     vcx.update(|window, cx| window.click("newsfeed-nav-channels", cx));
     frames(vcx);
     app.read_with(vcx, |app, _| {
-        assert_eq!(
-            app.newsfeed.active_tab(),
-            NewsfeedTab::Channels { folder_id: 0 }
-        );
+        assert_eq!(app.newsfeed.active_tab(), NewsfeedTab::Channels);
     });
 
     // Premium gate shows when need_premium_for_newsfeed is true for non-Premium user.
@@ -443,10 +437,7 @@ fn newsfeed_toggle_collapsed_expanded_renders_posts_albums_ads_and_resets_more_o
 
     // Default mode is Collapsed; regular post, album, and sponsored ad render compact rows.
     app.read_with(vcx, |app, _| {
-        assert_eq!(
-            app.chat_prefs.newsfeed_view_mode,
-            NewsfeedViewMode::Collapsed
-        );
+        assert_eq!(app.newsfeed_view_mode(), NewsfeedViewMode::Collapsed);
     });
     assert!(vcx.debug_bounds("newsfeed-view-mode-toggle").is_some());
     assert!(vcx.debug_bounds("newsfeed-collapsed-row-801").is_some());
@@ -457,10 +448,7 @@ fn newsfeed_toggle_collapsed_expanded_renders_posts_albums_ads_and_resets_more_o
     // Click header toggle -> starts smooth transition to Expanded and persists preference.
     vcx.update(|window, cx| window.click("newsfeed-view-mode-toggle", cx));
     app.read_with(vcx, |app, _| {
-        assert_eq!(
-            app.chat_prefs.newsfeed_view_mode,
-            NewsfeedViewMode::Expanded
-        );
+        assert_eq!(app.newsfeed_view_mode(), NewsfeedViewMode::Expanded);
         assert!(app.newsfeed.view_transition.is_animating());
     });
     frames(vcx);
@@ -500,10 +488,7 @@ fn newsfeed_toggle_collapsed_expanded_renders_posts_albums_ads_and_resets_more_o
     // Click header toggle again -> animates smoothly back to Collapsed mode.
     vcx.update(|window, cx| window.click("newsfeed-view-mode-toggle", cx));
     app.read_with(vcx, |app, _| {
-        assert_eq!(
-            app.chat_prefs.newsfeed_view_mode,
-            NewsfeedViewMode::Collapsed
-        );
+        assert_eq!(app.newsfeed_view_mode(), NewsfeedViewMode::Collapsed);
         assert!(app.newsfeed.view_transition.is_animating());
     });
     frames(vcx);
@@ -575,10 +560,7 @@ fn newsfeed_narrow_one_column_shows_back_button_and_compact_controls(cx: &mut Te
     vcx.update(|window, cx| window.click("newsfeed-compact-channels-btn", cx));
     frames(vcx);
     app.read_with(vcx, |app, _| {
-        assert_eq!(
-            app.newsfeed.active_tab(),
-            NewsfeedTab::Channels { folder_id: 0 }
-        );
+        assert_eq!(app.newsfeed.active_tab(), NewsfeedTab::Channels);
     });
 
     // Open compact Interests panel via the compact Interests button.
@@ -960,4 +942,98 @@ fn expanded_photo_size_picks_smallest_at_least_640_or_largest_fallback() {
         select_photo_size(&small_only, true).map(|s| s.file_id),
         Some(FileId(5))
     );
+}
+
+/// Folders are the account's `newsfeedSettings`: the rows show them, picking
+/// one replaces them, and visiting "Channels" never drops them.
+#[gpui_kit::test]
+fn channel_folders_follow_the_account_settings(cx: &mut TestAppContext) {
+    let (app, mut vcx) = new_app(cx, "quill-newsfeed-sources");
+    let vcx = &mut vcx;
+    frames(vcx);
+    let folders = |app: &QuillApp| -> Vec<i32> {
+        app.session()
+            .map(|s| s.newsfeed.sources().chat_folder_ids.clone())
+            .unwrap_or_default()
+    };
+
+    app.update(vcx, |app, cx| {
+        if let Some(session) = app.demo_session.as_mut() {
+            session.newsfeed.availability.available = true;
+            session.newsfeed.settings.is_recommended_newsfeed_selected = false;
+            session.newsfeed.settings.sources.chat_folder_ids = vec![3, 5];
+        }
+        app.open_newsfeed(cx);
+    });
+    // It opens on the tab picked last, with two folders from another device.
+    app.read_with(vcx, |app, _| {
+        assert_eq!(app.newsfeed.active_tab(), NewsfeedTab::Channels);
+        assert!(app.newsfeed_folder_picked(3) && app.newsfeed_folder_picked(5));
+        assert!(!app.newsfeed_covers_all_channels());
+    });
+
+    // Away and back keeps them; the row pressed again shows every channel.
+    app.update(vcx, |app, cx| {
+        app.switch_newsfeed_tab(NewsfeedTab::ForYou, cx);
+        app.select_newsfeed_channels(cx);
+        assert_eq!(folders(app), [3, 5]);
+        app.select_newsfeed_channels(cx);
+        assert!(app.newsfeed_covers_all_channels());
+        app.switch_newsfeed_tab(NewsfeedTab::ForYou, cx);
+        app.select_newsfeed_folder(5, cx);
+        assert_eq!(folders(app), [5]);
+        assert_eq!(app.newsfeed.active_tab(), NewsfeedTab::Channels);
+        assert!(!app.newsfeed.view_transition.is_animating());
+    });
+}
+
+/// `setNewsfeedChatIsHidden` leaves the chronological feed alone, so the
+/// Undo card stands in for recommended posts only; a refused hide takes the
+/// card away.
+#[gpui_kit::test]
+fn a_hidden_channel_keeps_its_posts_in_channels(cx: &mut TestAppContext) {
+    let (app, mut vcx) = new_app(cx, "quill-newsfeed-hidden-channel");
+    let vcx = &mut vcx;
+    frames(vcx);
+    app.update(vcx, |app, cx| {
+        if let Some(session) = app.demo_session.as_mut() {
+            session.newsfeed.availability.available = true;
+            session.newsfeed.recommended = Fetch::Ready(vec![NewsfeedRecommendations {
+                recommendation_id: 77,
+                items: vec![NewsfeedItem::Message {
+                    message: Box::new(sample_msg(13, 501, "Recommended post")),
+                    recommendation_rank: 1,
+                }],
+            }]);
+            session.newsfeed.feed = ChannelFeed {
+                items: vec![sample_msg(13, 601, "Chronological post")],
+                page: Fetch::Ready(FeedCursor::default()),
+            };
+        }
+        app.open_newsfeed(cx);
+        app.newsfeed_hide_channel(13, "Demo Channel".into(), 501, None, cx);
+    });
+    frames(vcx);
+    assert!(vcx.debug_bounds("newsfeed-collapsed-row-501").is_none());
+    app.update(vcx, |app, cx| app.select_newsfeed_channels(cx));
+    frames(vcx);
+    assert!(vcx.debug_bounds("newsfeed-collapsed-row-601").is_some());
+
+    app.update(vcx, |app, cx| {
+        if let Some(session) = app.demo_session.as_mut() {
+            session
+                .newsfeed
+                .outcomes
+                .push_back(quill::state::NewsfeedOutcome::ChatHideFailed {
+                    chat_id: 13,
+                    is_hidden: true,
+                    reason: "Refused".into(),
+                });
+        }
+        assert!(app.drain_newsfeed(cx));
+        assert!(app.newsfeed.hidden_channels.is_empty());
+        app.switch_newsfeed_tab(NewsfeedTab::ForYou, cx);
+    });
+    frames(vcx);
+    assert!(vcx.debug_bounds("newsfeed-collapsed-row-501").is_some());
 }
