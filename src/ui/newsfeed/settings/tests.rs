@@ -128,6 +128,52 @@ fn several_folders_and_the_archive_are_saved_in_one_request(cx: &mut TestAppCont
     });
 }
 
+/// Save changes the folders and the translation: the folders are saved, the
+/// translation is refused. Then the folders go back to what they were.
+fn save_half_then_put_the_folders_back(cx: &mut TestAppContext, refusal_first: bool) {
+    let mut rig = newsfeed(cx, settings(false, &[5], "", &[]));
+    open(&mut rig);
+    click(&mut rig, "newsfeed-settings-folder-7");
+    click(&mut rig, "newsfeed-settings-translate");
+    click(&mut rig, "newsfeed-settings-save");
+    let refusal = json!({"@type": "error", "code": 400, "message": "LANG_INVALID"});
+    if refusal_first {
+        rig.answer("setRecommendedNewsfeedTranslationSettings", refusal);
+        assert!(
+            matches!(stage(&rig), Some(SaveStage::Saving { .. })),
+            "the folders are not answered yet"
+        );
+        rig.take(settings(false, &[5, 7], "", &[]));
+        rig.answer("setNewsfeedSources", json!({"@type": "ok"}));
+    } else {
+        rig.take(settings(false, &[5, 7], "", &[]));
+        rig.answer("setNewsfeedSources", json!({"@type": "ok"}));
+        rig.answer("setRecommendedNewsfeedTranslationSettings", refusal);
+    }
+    assert!(shown(&mut rig, "newsfeed-settings-refused"));
+
+    click(&mut rig, "newsfeed-settings-folder-7");
+    click(&mut rig, "newsfeed-settings-save");
+    let sources = rig.sent("setNewsfeedSources");
+    assert_eq!(sources.len(), 2, "the folders differ from what was saved");
+    assert_eq!(sources[1]["chat_folder_ids"], json!([5]));
+    assert_eq!(
+        rig.sent("setRecommendedNewsfeedTranslationSettings").len(),
+        2,
+        "the refused half is tried again"
+    );
+}
+
+#[gpui_kit::test]
+fn a_half_saved_before_the_refusal_can_be_put_back(cx: &mut TestAppContext) {
+    save_half_then_put_the_folders_back(cx, false);
+}
+
+#[gpui_kit::test]
+fn a_half_saved_after_the_refusal_can_be_put_back(cx: &mut TestAppContext) {
+    save_half_then_put_the_folders_back(cx, true);
+}
+
 #[gpui_kit::test]
 fn cancel_sends_nothing_and_an_edit_from_another_device_stays(cx: &mut TestAppContext) {
     let mut rig = newsfeed(cx, settings(false, &[5], "", &[]));
@@ -206,7 +252,7 @@ fn posts_translate_to_the_language_picked_and_show_the_original_on_ask(cx: &mut 
     };
     assert_eq!(body(&rig), RU);
     assert!(
-        shown(&mut rig, "newsfeed-translation-501"),
+        shown(&mut rig, "newsfeed-translation--1000018-501"),
         "Translating..."
     );
     rig.answer(
@@ -215,9 +261,9 @@ fn posts_translate_to_the_language_picked_and_show_the_original_on_ask(cx: &mut 
             {"@type": "formattedText", "text": "Hallo", "entities": []}]}),
     );
     assert_eq!(body(&rig), "Hallo");
-    click(&mut rig, ("newsfeed-translation-toggle", 501u64));
+    click(&mut rig, "newsfeed-translation-toggle--1000018-501");
     assert_eq!(body(&rig), RU);
-    click(&mut rig, ("newsfeed-translation-toggle", 501u64));
+    click(&mut rig, "newsfeed-translation-toggle--1000018-501");
     assert_eq!(body(&rig), "Hallo");
     assert_eq!(rig.sent("translateNewsfeedMessages").len(), 1, "asked once");
 }
@@ -230,7 +276,7 @@ fn a_refused_translation_shows_the_post_and_is_not_sent_again(cx: &mut TestAppCo
         json!({"@type": "error", "code": 500, "message": "INTERNAL"}),
     );
     frames(&mut rig.vcx);
-    assert!(!shown(&mut rig, "newsfeed-translation-501"));
+    assert!(!shown(&mut rig, "newsfeed-translation--1000018-501"));
     assert_eq!(rig.sent("translateNewsfeedMessages").len(), 1);
 }
 
@@ -310,7 +356,7 @@ fn the_box_goes_with_the_newsfeed(cx: &mut TestAppContext) {
     click(&mut rig, "newsfeed-settings-archive");
     click(&mut rig, "newsfeed-settings-save");
     let request = match stage(&rig) {
-        Some(SaveStage::Saving { requests }) => requests[0],
+        Some(SaveStage::Saving { requests, .. }) => requests[0].0,
         other => panic!("expected Saving, got {other:?}"),
     };
     rig.app.update(&mut rig.vcx, |app, cx| {

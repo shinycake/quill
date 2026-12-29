@@ -42,13 +42,22 @@ pub(in crate::ui) enum SettingsPage {
     Hidden,
 }
 
+/// The part of the draft one request saves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DraftPart {
+    Sources,
+    Translation,
+}
+
 /// Where Save stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum SaveStage {
     Editing,
-    /// `requests` are out; the box closes when all of them are done.
+    /// `requests` are out; the box closes when all of them are done. When one
+    /// is `refused`, the others are still waited for, to know what was saved.
     Saving {
-        requests: Vec<RequestId>,
+        requests: Vec<(RequestId, DraftPart)>,
+        refused: Option<String>,
     },
     /// Save was refused; the draft is kept to try again.
     Refused(String),
@@ -84,6 +93,18 @@ impl Draft {
                 to.to_string()
             },
             left_alone: rules.do_not_translate.clone(),
+        }
+    }
+
+    /// `part` of `draft` was saved: the account has it now.
+    fn take_saved(&mut self, part: DraftPart, draft: &Self) {
+        match part {
+            DraftPart::Sources => self.sources = draft.sources.clone(),
+            DraftPart::Translation => {
+                self.translate = draft.translate;
+                self.translate_to = draft.translate_to.clone();
+                self.left_alone = draft.left_alone.clone();
+            }
         }
     }
 
@@ -151,8 +172,8 @@ impl Draft {
 /// with the account on screen.
 pub(in crate::ui) struct SettingsBox {
     page: SettingsPage,
-    /// What the account had when the box opened: only what differs from it
-    /// is saved, so an edit made on another device meanwhile stays.
+    /// What the account had when the box opened, and what the box saved
+    /// since: only what differs from it is saved, so an edit made on another device meanwhile stays.
     was: Draft,
     draft: Draft,
     save: SaveStage,
@@ -211,10 +232,10 @@ impl QuillApp {
     pub(in crate::ui) fn drop_newsfeed_settings(&mut self) {
         // box-host: this closes the box, nothing opens
         let closed = self.newsfeed.settings.take();
-        if let Some(SaveStage::Saving { requests }) = closed.map(|open| open.save)
+        if let Some(SaveStage::Saving { requests, .. }) = closed.map(|open| open.save)
             && let Some(session) = self.session_mut()
         {
-            for request in requests {
+            for (request, _) in requests {
                 session.acks.forget(request);
             }
         }
@@ -289,20 +310,26 @@ impl QuillApp {
         let sources = open.draft.edited_sources(&open.was, &existing);
         let rules = open.draft.edited_rules(&open.was);
         let mut requests = Vec::new();
-        let mut refused = false;
+        let mut refused = None;
         if let Some(live) = self.live.as_mut() {
             let sent = [
-                sources.map(|sources| live.driver.set_newsfeed_sources(sources)),
-                rules.map(|rules| live.driver.set_newsfeed_translation(rules)),
+                sources.map(|sources| {
+                    let sent = live.driver.set_newsfeed_sources(sources);
+                    (DraftPart::Sources, sent)
+                }),
+                rules.map(|rules| {
+                    let sent = live.driver.set_newsfeed_translation(rules);
+                    (DraftPart::Translation, sent)
+                }),
             ];
-            for sent in sent.into_iter().flatten() {
+            for (part, sent) in sent.into_iter().flatten() {
                 match sent {
                     Ok(Some(request)) => {
                         live.driver.session.acks.expect(request);
-                        requests.push(request);
+                        requests.push((request, part));
                     }
                     Ok(None) => {}
-                    Err(_) => refused = true,
+                    Err(_) => refused = Some(tr(keys::Q_OPS_ERR_INVALID_REQUEST).to_string()),
                 }
             }
         } else if let Some(session) = self.demo_session.as_mut() {
@@ -314,25 +341,25 @@ impl QuillApp {
                 settings.translation = rules;
             }
         }
-        if refused {
-            if let Some(session) = self.session_mut() {
-                for request in requests {
-                    session.acks.forget(request);
-                }
-            }
-            self.refuse_newsfeed_save(tr(keys::Q_OPS_ERR_INVALID_REQUEST).to_string());
-        } else if requests.is_empty() {
-            self.close_newsfeed_settings(cx);
-        } else if let Some(open) = self.newsfeed.settings.as_mut() {
-            open.save = SaveStage::Saving { requests };
-        }
+        self.newsfeed_save_waits(requests, refused, cx);
         self.notify_sidebar(cx);
         cx.notify();
     }
 
-    fn refuse_newsfeed_save(&mut self, why: String) {
+    /// Save waits for `requests`; with none left it ends, refused or done.
+    fn newsfeed_save_waits(
+        &mut self,
+        requests: Vec<(RequestId, DraftPart)>,
+        refused: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let save = match refused {
+            None if requests.is_empty() => return self.close_newsfeed_settings(cx),
+            Some(why) if requests.is_empty() => SaveStage::Refused(why),
+            refused => SaveStage::Saving { requests, refused },
+        };
         if let Some(open) = self.newsfeed.settings.as_mut() {
-            open.save = SaveStage::Refused(why);
+            open.save = save;
         }
     }
 
@@ -349,20 +376,24 @@ impl QuillApp {
             let query = session.newsfeed.hidden_channels.query.clone();
             self.load_hidden_channels(&query);
         }
-        let Some(SaveStage::Saving { requests }) =
+        let Some(SaveStage::Saving { requests, refused }) =
             self.newsfeed.settings.as_ref().map(|open| &open.save)
         else {
             return false;
         };
         let mut waiting = requests.clone();
         let asked = waiting.len();
-        let mut why = None;
+        let mut refused = refused.clone();
+        let mut saved = Vec::new();
         if let Some(session) = self.session_mut() {
-            waiting.retain(|request| match session.acks.take(*request) {
+            waiting.retain(|(request, part)| match session.acks.take(*request) {
                 None => true,
-                Some(Answer::Done) => false,
+                Some(Answer::Done) => {
+                    saved.push(*part);
+                    false
+                }
                 Some(Answer::Failed(reason)) => {
-                    why = Some(reason);
+                    refused = Some(reason);
                     false
                 }
             });
@@ -370,18 +401,12 @@ impl QuillApp {
         if waiting.len() == asked {
             return false;
         }
-        if let Some(why) = why {
-            if let Some(session) = self.session_mut() {
-                for request in waiting {
-                    session.acks.forget(request);
-                }
+        if let Some(open) = self.newsfeed.settings.as_mut() {
+            for part in saved {
+                open.was.take_saved(part, &open.draft);
             }
-            self.refuse_newsfeed_save(why);
-        } else if waiting.is_empty() {
-            self.close_newsfeed_settings(cx);
-        } else if let Some(open) = self.newsfeed.settings.as_mut() {
-            open.save = SaveStage::Saving { requests: waiting };
         }
+        self.newsfeed_save_waits(waiting, refused, cx);
         cx.notify();
         true
     }

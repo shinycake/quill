@@ -303,10 +303,12 @@ pub fn names_money(name: &str) -> bool {
 pub fn names_ton_wallet(name: &str) -> bool {
     TON_WALLET.iter().any(|word| {
         name.contains(word)
-            || word.strip_prefix('T').is_some_and(|rest| {
-                name.strip_prefix('t')
-                    .is_some_and(|name| name.starts_with(rest))
-            })
+            || name
+                .strip_prefix(|c: char| {
+                    c.is_ascii_lowercase() && word.starts_with(c.to_ascii_uppercase())
+                })
+                .zip(word.get(1..))
+                .is_some_and(|(name, word)| name.starts_with(word))
     })
 }
 

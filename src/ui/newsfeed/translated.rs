@@ -96,11 +96,14 @@ impl QuillApp {
             ),
             BodyStage::OriginalAsked => (None, Some(tr(keys::CONTEXT_TRANSLATE))),
         };
-        let id = key.1;
+        // Posts of different channels can share a message id.
+        let id = format!("{}-{}", key.0, key.1);
+        let toggle = SharedString::from(format!("newsfeed-translation-toggle-{id}"));
+        let id = SharedString::from(format!("newsfeed-translation-{id}"));
         Some(
             div()
-                .id(("newsfeed-translation", id as u64))
-                .debug_selector(move || format!("newsfeed-translation-{id}"))
+                .id(id.clone())
+                .debug_selector(move || id.to_string())
                 .test_support()
                 .flex()
                 .flex_wrap()
@@ -110,15 +113,11 @@ impl QuillApp {
                 .text_color(cx.theme().muted_foreground)
                 .children(text)
                 .when_some(button, |line, label| {
-                    line.child(
-                        Button::new(("newsfeed-translation-toggle", id as u64))
-                            .label(label)
-                            .xsmall()
-                            .ghost()
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.toggle_newsfeed_original(key, cx);
-                            })),
-                    )
+                    line.child(Button::new(toggle).label(label).xsmall().ghost().on_click(
+                        cx.listener(move |this, _, _, cx| {
+                            this.toggle_newsfeed_original(key, cx);
+                        }),
+                    ))
                 })
                 .into_any_element(),
         )

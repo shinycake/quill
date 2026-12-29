@@ -250,7 +250,7 @@ pub fn spends(request: &Value) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{chats_named, local_paths, pin_uploads, sanitize, spends};
+    use super::{carries_ton_wallet, chats_named, local_paths, pin_uploads, sanitize, spends};
     use crate::agent::tools::td_schema;
     use serde_json::json;
 
@@ -264,6 +264,24 @@ mod tests {
             json!({"@type": "joinChatByInviteLink", "invite_link": "x"})
         );
         assert!(chats_named(&join).is_empty());
+    }
+
+    #[test]
+    fn every_ton_wallet_type_is_found_however_deep() {
+        for kind in [
+            "onRampPaymentQuote",
+            "onRampProvider",
+            "walletBotBalance",
+            "tonWalletState",
+            "tonConnectConnectData",
+            "tonCenterStreamingApiUrl",
+        ] {
+            let request = json!({"@type": "getOption", "list": [{"inner": {"@type": kind}}]});
+            assert!(carries_ton_wallet(&request), "{kind}");
+        }
+        for kind in ["formattedText", "onlineStatus", "wallpaper", "tonality"] {
+            assert!(!carries_ton_wallet(&json!({"@type": kind})), "{kind}");
+        }
     }
 
     #[test]
