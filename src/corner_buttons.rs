@@ -189,7 +189,7 @@ impl Placement {
     }
 
     /// The parts over other rows, above and below a bubble from `top` to
-    /// `bottom`. What reaches into the space between two rows is not one.
+    /// `bottom`, however low: a row with no padding ends where its bubble does.
     pub fn over_rows(&self, top: f32, bottom: f32) -> [Option<Area>; 2] {
         let Area {
             left,
@@ -198,7 +198,7 @@ impl Placement {
             bottom: to,
         } = self.area;
         let part = |top: f32, bottom: f32| {
-            (bottom - top > SLACK / 2.).then_some(Area {
+            (bottom > top).then_some(Area {
                 left,
                 top,
                 right,
@@ -551,6 +551,31 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// A plain line with no padding is lower than a button: what of the
+    /// button is past it is the line's too, however little.
+    #[test]
+    fn a_button_past_a_low_line_belongs_to_it_all_over() {
+        for height in [21., 22., 27.] {
+            let bubble = area(350., 300., 120., height);
+            let placed = place(
+                2,
+                Beside {
+                    bubble,
+                    safe: safe(900.),
+                    side: Side::Right,
+                    reaction: None,
+                },
+            );
+            let [above, below] = placed.over_rows(bubble.top, bubble.bottom);
+            let (above, below) = (above.expect("above"), below.expect("below"));
+            assert_eq!((above.top, above.bottom), (placed.area.top, bubble.top));
+            assert_eq!(
+                (below.top, below.bottom),
+                (bubble.bottom, placed.area.bottom)
+            );
         }
     }
 

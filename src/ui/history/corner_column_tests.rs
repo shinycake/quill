@@ -17,7 +17,7 @@ use gpui_kit::{
 use quill::density::Density;
 use quill::folder_icons::FolderTabsView;
 use quill::glass::Material;
-use quill::ids::{ChatId, MessageId};
+use quill::ids::{ChatId, ChatMessage, MessageId};
 use quill::layout_style::LayoutStyle;
 use quill::settings::{AppearancePrefs, ThemeChoice};
 use std::time::Duration;
@@ -95,13 +95,19 @@ fn open(cx: &mut TestAppContext, width: f32) -> (Entity<QuillApp>, VisualTestCon
 }
 
 fn say(app: &mut QuillApp, id: i64, ours: bool, text: &str, entities: &str) {
-    let json = format!(
-        r#"{{"@type":"updateNewMessage","message":{{"id":{id},"chat_id":11,"is_outgoing":{ours},"date":1790700000,"content":{{"@type":"messageText","text":{{"@type":"formattedText","text":"{text}","entities":{entities}}}}}}}}}"#
+    apply(
+        app,
+        &format!(
+            r#"{{"@type":"updateNewMessage","message":{{"id":{id},"chat_id":11,"is_outgoing":{ours},"date":1790700000,"content":{{"@type":"messageText","text":{{"@type":"formattedText","text":"{text}","entities":{entities}}}}}}}}}"#
+        ),
     );
+}
+
+fn apply(app: &mut QuillApp, json: &str) {
     let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
     let session = app.demo_session.as_mut().expect("a session");
     let seq = std::sync::atomic::AtomicU64::new(session.last_seq);
-    let owned = quill::telegram::client::copy_and_parse(&json, &seq, &sink);
+    let owned = quill::telegram::client::copy_and_parse(json, &seq, &sink);
     session.apply(owned.expect("the update is read"));
 }
 
@@ -313,4 +319,101 @@ fn a_button_over_the_row_above_is_its_own_message_s(cx: &mut TestAppContext) {
         let reply = app.chat_ui.reply().expect("a reply started");
         assert_eq!(reply.message_id, MessageId(id));
     });
+}
+
+/// One item of an album of photos, or of files.
+fn album_item(id: i64, album: i64, ours: bool, photo: bool) -> String {
+    let file = format!(
+        r#"{{"@type":"file","id":{id},"size":10,"expected_size":10,"local":{{"@type":"localFile","path":"","can_be_downloaded":true,"can_be_deleted":false,"is_downloading_active":false,"is_downloading_completed":false,"download_offset":0,"downloaded_prefix_size":0,"downloaded_size":0}},"remote":{{"@type":"remoteFile","id":"r{id}","unique_id":"u{id}","is_uploading_active":false,"is_uploading_completed":true,"uploaded_size":10}}}}"#
+    );
+    let content = if photo {
+        format!(
+            r#"{{"@type":"messagePhoto","photo":{{"@type":"photo","has_stickers":false,"sizes":[{{"@type":"photoSize","type":"m","photo":{file},"width":320,"height":200,"progressive_sizes":[]}}]}},"caption":{{"@type":"formattedText","text":"","entities":[]}},"has_spoiler":false,"is_secret":false}}"#
+        )
+    } else {
+        format!(
+            r#"{{"@type":"messageDocument","document":{{"@type":"document","file_name":"file-{id}.pdf","mime_type":"application/pdf","document":{file}}},"caption":{{"@type":"formattedText","text":"","entities":[]}}}}"#
+        )
+    };
+    format!(
+        r#"{{"@type":"updateNewMessage","message":{{"id":{id},"chat_id":11,"is_outgoing":{ours},"date":1790700000,"media_album_id":"{album}","content":{content}}}}}"#
+    )
+}
+
+/// An album's "…" keeps off its reaction button and off the column that
+/// opens from it, down to the album's last strip under the chat's top.
+#[gpui_kit::test]
+fn an_album_s_button_keeps_off_its_reaction_button(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-corner-album");
+    let (app, mut vcx) = open(cx, 1100.);
+    let vcx = &mut vcx;
+    select(&app, vcx, A);
+    let albums = [
+        (4_001, 9_401, false, true),
+        (4_011, 9_402, true, true),
+        (4_021, 9_403, false, false),
+        (4_031, 9_404, true, false),
+    ];
+    app.update(vcx, |app, cx| {
+        for (first, album, ours, photo) in albums {
+            apply(app, &album_item(first, album, ours, photo));
+            apply(app, &album_item(first + 1, album, ours, photo));
+        }
+        for id in 4_100..4_116 {
+            say(app, id, false, LONG, "[]");
+        }
+        cx.notify();
+    });
+    frames(vcx);
+    let wheel = |vcx: &mut VisualTestContext, by: f32| {
+        let view = app.read_with(vcx, |app, _| app.history.viewport.get());
+        vcx.simulate_event(gpui_kit::ScrollEvent {
+            position: view.expect("a history").readable.center(),
+            delta: gpui_kit::ScrollDelta::Pixels(point(px(0.), px(by))),
+            ..Default::default()
+        });
+        frames(vcx);
+    };
+    let bubble_of = |album: i64| {
+        let bubble = ChatMessage::new(A, MessageId(album));
+        crate::ui::vanish::painted_now(bubble).and_then(|painted| painted.1)
+    };
+    let view_of = |vcx: &VisualTestContext| {
+        let view = app.read_with(vcx, |app, _| app.history.viewport.get());
+        view.expect("a history").readable
+    };
+    // The new messages are unread: from the bar over them to the end.
+    for _ in 0..4 {
+        wheel(vcx, -5_000.);
+    }
+    // From the last to the first: 45 px of each left under the chat's top.
+    for (first, album, ours, _) in albums.into_iter().rev() {
+        let mut left = None;
+        for _ in 0..40 {
+            left = bubble_of(album).map(|b| f32::from(b.bottom() - view_of(vcx).top()));
+            match left {
+                Some(left) if (left - 45.).abs() < 1. => break,
+                Some(left) => wheel(vcx, 45. - left),
+                None => wheel(vcx, 500.),
+            }
+        }
+        let bubble = bubble_of(album).expect("the album is drawn");
+        let view = view_of(vcx);
+        assert!(left.is_some_and(|left| (left - 45.).abs() < 1.), "{left:?}");
+        point_at(vcx, point(bubble.center().x, view.top() + px(10.)));
+        let all = buttons(vcx, first);
+        let [more] = all.as_slice() else {
+            panic!("{album}: {all:?}");
+        };
+        assert!(
+            vcx.debug_bounds("hover-reaction").is_some(),
+            "{album} has a reaction button"
+        );
+        let reaction = crate::ui::hover_reaction::resting_box(bubble, view, ours, false);
+        let clear = match ours {
+            true => more.right() <= reaction.left(),
+            false => more.left() >= reaction.right(),
+        };
+        assert!(clear, "{album}: {more:?} on {reaction:?}");
+    }
 }
