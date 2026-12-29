@@ -47,7 +47,7 @@ impl Area {
             && inner.bottom <= self.bottom
     }
 
-    fn overlaps(&self, other: &Self) -> bool {
+    pub fn overlaps(&self, other: &Self) -> bool {
         self.left < other.right
             && other.left < self.right
             && self.top < other.bottom

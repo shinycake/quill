@@ -6,6 +6,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::row_hover::RowHover;
+use crate::ui::anim_layer;
 use crate::ui::chrome::frame::HistoryInsets;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::button::Button;
@@ -81,14 +82,12 @@ impl CornerColumn {
             true => Side::Left,
             false => Side::Right,
         };
-        // Over a video or an animated sticker the slice draws both
-        // (`anim_layer`).
         let seen = self.place.hover.is_some();
         let shown = self.buttons.shown.into_iter();
         CornerElement {
             buttons: shown
                 .map(|button| match seen {
-                    true => crate::ui::anim_layer::occluder(button).into_any_element(),
+                    true => button,
                     false => div().invisible().child(button).into_any_element(),
                 })
                 .collect(),
@@ -97,6 +96,7 @@ impl CornerColumn {
                 .unseen
                 .map(|button| div().invisible().child(button).into_any_element()),
             reaction: self.buttons.reaction,
+            layer: anim_layer::current().filter(|_| seen),
             place: self.place,
             surface: self.surface,
             on,
@@ -108,6 +108,8 @@ pub(in crate::ui) struct CornerElement {
     buttons: Vec<AnyElement>,
     unseen: Option<AnyElement>,
     reaction: Option<ReactionCorner>,
+    /// Draws the videos and animated stickers the buttons may lie over.
+    layer: Option<anim_layer::Layer>,
     place: CornerPlace,
     surface: Rc<Cell<Option<Bounds<Pixels>>>>,
     on: Side,
@@ -211,6 +213,12 @@ impl Element for CornerElement {
             Some(_) => placed.over_rows(bubble.top().into(), bubble.bottom().into()),
             None => [None, None],
         };
+        // Beside the bubble nothing moves under them, and the layer draws on.
+        if let Some(layer) = &self.layer
+            && (over.iter().any(Option::is_some) || placed.area.overlaps(&area(bubble)))
+        {
+            layer.add_occluder(bounds(placed.area));
+        }
         let over = over
             .into_iter()
             .flatten()
