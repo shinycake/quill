@@ -5,7 +5,7 @@
 use super::tests::{OTHER, new_app};
 use crate::ui::send_box_tests::fixture;
 use gpui_kit::test::TestWindowExt;
-use gpui_kit::{AppContext, TestAppContext};
+use gpui_kit::{AppContext, Modifiers, MouseButton, TestAppContext, VisualTestContext, point, px};
 use quill::composer::{AttachmentKind, ComposerAttachment};
 
 #[gpui_kit::test]
@@ -66,4 +66,66 @@ fn files_picked_in_a_chat_window_show_their_box_in_that_window_only(cx: &mut Tes
     cx.update_window(chat_window, |_, window, cx| window.render_frame(cx))
         .unwrap();
     assert!(!window_shell.read_with(cx, |shell, _| shell.dialog_open()));
+}
+
+#[gpui_kit::test]
+fn a_drag_in_a_chat_window_reorders_that_windows_tray(cx: &mut TestAppContext) {
+    let h = new_app(cx);
+    let chat_window = h.open_in_new_window(OTHER, cx);
+    let app = h.app.clone();
+    let mut vcx = VisualTestContext::from_window(chat_window, cx);
+    vcx.update(|window, cx| {
+        window.activate_window();
+        app.update(cx, |app, cx| {
+            app.in_window_of(window, cx, |app, _, cx| {
+                let photos = ["showcase/p1.jpg", "showcase/p2.jpg"].map(|name| {
+                    ComposerAttachment::pick(&fixture(name), AttachmentKind::Photo)
+                        .expect("fixture")
+                });
+                app.update_pending_attachments(|tray| *tray = photos.to_vec())
+                    .expect("the window's chat");
+                app.check_tray_videos(cx);
+                cx.notify();
+            });
+        });
+    });
+    let frames = |vcx: &mut VisualTestContext| {
+        for _ in 0..3 {
+            vcx.run_until_parked();
+            vcx.update(|window, cx| window.render_frame(cx));
+        }
+    };
+    frames(&mut vcx);
+    let mut body = |selector| {
+        let tile = vcx.debug_bounds(selector).expect("the tile is drawn");
+        point(tile.center().x, tile.bottom() - tile.size.height / 4.)
+    };
+    let (from, to) = (body("send-card-tile-0"), body("send-card-tile-1"));
+    vcx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+    for at in [from + point(px(8.), px(0.)), to] {
+        vcx.simulate_mouse_move(at, MouseButton::Left, Modifiers::none());
+        frames(&mut vcx);
+    }
+    assert!(vcx.debug_bounds("send-card-drop-1").is_some());
+    vcx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+    frames(&mut vcx);
+
+    let order = vcx.update(|window, cx| {
+        app.update(cx, |app, cx| {
+            app.in_window_of(window, cx, |app, _, _| {
+                app.pending_attachments()
+                    .iter()
+                    .map(|file| file.file_name.clone())
+                    .collect::<Vec<_>>()
+            })
+        })
+    });
+    assert_eq!(order, Some(vec!["p2.jpg".into(), "p1.jpg".into()]));
+    h.settle(&mut vcx);
+    h.app.read_with(&vcx, |app, _| {
+        assert!(
+            app.pending_attachments().is_empty(),
+            "the main window's chat"
+        );
+    });
 }

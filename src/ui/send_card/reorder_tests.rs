@@ -8,8 +8,8 @@ use crate::ui::send_box_tests::{fixture, new_app_sized, own_paid_channel, tray};
 use crate::ui::task_rig_tests::{CHANNEL, Live};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
-    Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, point, px,
-    size,
+    Entity, ImgResourceLoader, Modifiers, MouseButton, Pixels, Point, Resource, TestAppContext,
+    VisualTestContext, point, px, size,
 };
 use quill::composer::{AttachmentKind, ComposerAttachment};
 use quill::density::Density;
@@ -448,6 +448,97 @@ fn another_chat_or_a_blurred_window_ends_the_drag(cx: &mut TestAppContext) {
     });
     frames(vcx);
     assert!(idle(&app, vcx));
+    release(vcx, to);
+}
+
+#[gpui_kit::test]
+fn the_carried_picture_stays_out_of_gpuis_cache(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open_box(cx, &[P1, P2]);
+    let vcx = &mut vcx;
+    let to = body(vcx, 1);
+    lift(vcx, 0, to);
+    assert!(vcx.debug_bounds("send-card-ghost").is_some());
+    let path = tray_now(&app, vcx)
+        .first()
+        .map(|file| file.path.clone())
+        .expect("a picture");
+    let kept = vcx.update(|_, cx| cx.has_asset::<ImgResourceLoader>(&Resource::Path(path.into())));
+    assert!(!kept, "it is drawn through the window's bounded cache");
+    release(vcx, to);
+}
+
+#[gpui_kit::test]
+fn the_carried_tile_shrinks_about_its_middle(cx: &mut TestAppContext) {
+    let (_app, mut vcx) = open_box(cx, &[P1, P2, P3]);
+    let vcx = &mut vcx;
+    let tile = vcx.debug_bounds("send-card-tile-0").expect("drawn").size;
+    assert_ne!(tile.width, tile.height, "a tile that is not square");
+    let to = body(vcx, 1);
+    lift(vcx, 0, to);
+    let frame = vcx.debug_bounds("send-card-ghost-frame").expect("carried");
+    let ghost = vcx.debug_bounds("send-card-ghost").expect("carried");
+    assert!(ghost.size.width < frame.size.width);
+    assert!(ghost.size.height < frame.size.height);
+    // Layout rounds to whole pixels.
+    for off in [
+        ghost.center().x - frame.center().x,
+        ghost.center().y - frame.center().y,
+    ] {
+        assert!(off.abs() <= px(1.), "{ghost:?} in {frame:?}");
+    }
+    release(vcx, to);
+}
+
+#[gpui_kit::test]
+fn a_video_with_no_frame_is_carried_as_an_icon(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open_box(cx, &[]);
+    let vcx = &mut vcx;
+    app.update_in(vcx, |app, _, cx| {
+        // Its frame is never read: nothing has checked the tray's videos.
+        tray(app, &[CLIP, P1]);
+        cx.notify();
+    });
+    frames(vcx);
+    let to = body(vcx, 1);
+    lift(vcx, 0, to);
+    assert!(vcx.debug_bounds("send-card-ghost-icon").is_some());
+    release(vcx, to);
+}
+
+#[gpui_kit::test]
+fn a_release_on_another_tiles_pill_lands_on_that_tile(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open_box(cx, &[P1, P2]);
+    let vcx = &mut vcx;
+    let pill = vcx
+        .debug_bounds("send-card-spoiler-1")
+        .expect("drawn")
+        .center();
+    lift(vcx, 0, pill);
+    assert!(vcx.debug_bounds("send-card-drop-1").is_some());
+    release(vcx, pill);
+    assert_eq!(names(&app, vcx), ["p2.jpg", "p1.jpg"]);
+    assert_eq!(
+        tray_now(&app, vcx).first().map(|file| file.spoiler),
+        Some(false),
+        "and pressed nothing"
+    );
+}
+
+#[gpui_kit::test]
+fn locking_takes_the_carried_picture_off_the_screen(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open_box(cx, &[P1, P2]);
+    let vcx = &mut vcx;
+    let to = body(vcx, 1);
+    lift(vcx, 0, to);
+    assert!(vcx.debug_bounds("send-card-ghost").is_some());
+    app.update(vcx, |app, cx| {
+        app.account.passcode.enabled = true;
+        app.lock_by_passcode(cx);
+    });
+    frames(vcx);
+    assert!(app.read_with(vcx, |app, _| app.account.passcode.is_locked()));
+    assert!(idle(&app, vcx));
+    assert!(vcx.debug_bounds("send-card-ghost").is_none());
     release(vcx, to);
 }
 

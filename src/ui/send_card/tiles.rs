@@ -280,7 +280,9 @@ impl QuillApp {
                 )
             })
             .map(|this| self.draggable_tile(this, index, tile, picture_to_drag, cx))
-            .child(self.send_card_tile_controls(index, attachment, tile.width, cx));
+            .child(self.send_card_tile_controls(index, attachment, tile.width, cx))
+            // Over the pill, so its ring holds while the pointer is there.
+            .children(self.tile_drop_mark(index, cx));
         let content = if let Some(item) = preview_item {
             inner
                 .context_menu(move |menu, _, _| {

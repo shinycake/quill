@@ -136,6 +136,9 @@ impl QuillApp {
             }
             // Every window's context menus go too.
             app.dismiss_context_menus(cx);
+            // GPUI paints a drag over everything: the picture it carries
+            // must not stay on the lock screen.
+            app.cancel_tile_drag();
             // A held press on a history row never sees its release behind
             // the lock screen: its drag ends here, and its poll loop with it.
             app.message_ui.selection_drag.clear();

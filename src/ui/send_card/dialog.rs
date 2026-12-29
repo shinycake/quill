@@ -98,7 +98,7 @@ impl QuillApp {
     /// the field, which is the composer's again and takes the focus.
     pub(in crate::ui) fn cancel_send_box(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_send_menu(cx);
-        self.cancel_tile_drag();
+        self.stop_tile_drag(window, cx);
         self.clear_attachment(cx);
         self.focus_caption(window, cx);
     }

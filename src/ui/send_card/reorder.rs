@@ -14,7 +14,10 @@
 use super::tiles::spoiler_veil;
 use crate::ui::app::QuillApp;
 use crate::ui::composer_sends::SendSlot;
-use gpui_kit::component::ActiveTheme as _;
+use crate::ui::dialog_image_cache;
+use crate::ui::image_budget::{BoundedImageCache, CacheScope};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::{ActiveTheme as _, Icon};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use quill::album::AlbumRect;
@@ -60,60 +63,88 @@ struct TileMove {
 struct LiftedTile {
     shown: Weak<()>,
     picture: Option<PathBuf>,
+    /// Stands in for a picture that is not there.
+    icon: IconName,
     spoiler: bool,
     size: Size<Pixels>,
+    /// The window's image cache: GPUI draws a drag outside every scope, so
+    /// without it the full picture stays in GPUI's cache for good.
+    cache: Option<Entity<BoundedImageCache>>,
     _blur: Subscription,
 }
 
 impl Render for LiftedTile {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let tile = self.draw(cx);
+        match self.cache.clone() {
+            Some(cache) => CacheScope::new(cache, tile).into_any_element(),
+            None => tile,
+        }
+    }
+}
+
+impl LiftedTile {
+    fn draw(&self, cx: &mut Context<Self>) -> AnyElement {
         if self.shown.upgrade().is_none() {
             return div().into_any_element();
         }
         let size = self.size;
         let theme = cx.theme();
-        let (surface, ring) = (theme.muted, theme.primary);
+        let (surface, ring, muted) = (theme.muted, theme.primary, theme.muted_foreground);
+        let icon = self.icon;
         let lifted = div()
+            .debug_selector(|| "send-card-ghost".to_string())
             .relative()
             .overflow_hidden()
             .rounded(theme.radius)
             .border_2()
             .border_color(ring)
             .bg(surface)
-            .shadow_lg()
-            .when_some(self.picture.clone(), |this, path| {
-                this.child(
+            .map(|this| match self.picture.clone() {
+                Some(path) => this.child(
                     img(path)
                         .absolute()
                         .inset_0()
                         .size_full()
                         .object_fit(ObjectFit::Cover),
-                )
+                ),
+                None => this.child(
+                    div()
+                        .debug_selector(|| "send-card-ghost-icon".to_string())
+                        .absolute()
+                        .inset_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(Icon::new(icon).size(px(24.)).text_color(muted)),
+                ),
             })
+            .shadow_lg()
             // A hidden picture stays hidden while it moves.
             .when(self.spoiler, |this| {
                 this.child(spoiler_veil(Default::default(), false))
             });
         // Shrinks about its middle, from the tile it was.
-        let at = move |scale: f32| {
-            let width = size.width * scale;
-            (width, size.height * scale, (size.width - width) / 2.)
+        let at = move |this: Div, scale: f32| {
+            let (width, height) = (size.width * scale, size.height * scale);
+            this.ml((size.width - width) / 2.)
+                .mt((size.height - height) / 2.)
+                .w(width)
+                .h(height)
+                .opacity(0.92)
         };
-        let frame = div().w(size.width).h(size.height);
+        let frame = div()
+            .debug_selector(|| "send-card-ghost-frame".to_string())
+            .w(size.width)
+            .h(size.height);
         if cx.reduce_motion() {
-            let (width, height, inset) = at(LIFT_SCALE);
-            return frame
-                .child(lifted.ml(inset).mt(inset).w(width).h(height))
-                .into_any_element();
+            return frame.child(at(lifted, LIFT_SCALE)).into_any_element();
         }
         frame
             .child(lifted.with_animation(
                 "send-card-lift",
                 Animation::new(LIFT).with_easing(ease_out_quint()),
-                move |this, delta| {
-                    let (width, height, inset) = at(1. - (1. - LIFT_SCALE) * delta);
-                    this.ml(inset).mt(inset).w(width).h(height).opacity(0.92)
-                },
+                move |this, delta| at(this, 1. - (1. - LIFT_SCALE) * delta),
             ))
             .into_any_element()
     }
@@ -209,7 +240,7 @@ impl QuillApp {
         else {
             return;
         };
-        if moved != id || self.dragged_tray() != Some(tray) {
+        if moved != id || self.dragged_tray() != Some(tray) || !self.tiles_can_move() {
             return;
         }
         self.update_pending_attachments(|list| ComposerAttachment::move_media(list, id, onto));
@@ -223,8 +254,8 @@ impl QuillApp {
         onto: AttachmentId,
         cx: &mut Context<Self>,
     ) -> E {
-        element.on_drop(cx.listener(move |this, drag: &TileMove, _, cx| {
-            this.drop_tile(drag.id, onto, cx);
+        element.on_drop(cx.listener(move |this, drag: &TileMove, window, cx| {
+            this.in_window_of(window, cx, |this, _, cx| this.drop_tile(drag.id, onto, cx));
         }))
     }
 
@@ -241,33 +272,30 @@ impl QuillApp {
         let Some(attachment) = self.pending_attachments().get(index) else {
             return element;
         };
-        if !self.tiles_can_move() {
+        if !attachment.is_media() || !self.tiles_can_move() {
             return element;
         }
+        let icon = match attachment.kind {
+            AttachmentKind::Photo => IconName::Image,
+            _ => IconName::Film,
+        };
         let (id, spoiler) = (attachment.id, attachment.spoiler);
         let size = size(px(tile.width as f32), px(tile.height as f32));
         let dragged = self.dragged_tile().filter(|_| cx.has_active_drag());
-        // Which way the tile being dragged would come from.
-        let place = |wanted: AttachmentId| {
-            self.pending_attachments()
-                .iter()
-                .position(|attachment| attachment.id == wanted)
-        };
-        let moving_later = dragged.and_then(place) < place(id);
         let owner = cx.entity().downgrade();
-        let ring = cx.theme().primary;
         let shade = cx.theme().background.opacity(0.6);
         let element = self.drop_on_tile(element, id, cx);
         element
             .cursor_grab()
             .on_drag(TileMove { id }, move |drag, _, window, cx| {
-                let shown = owner
+                let (shown, cache) = owner
                     .update(cx, |this, cx| {
+                        let cache = dialog_image_cache::of_window(this, window);
                         let shown = this
                             .in_window_of(window, cx, |this, _, _| this.lift_tile(drag.id))
                             .unwrap_or_default();
                         cx.notify();
-                        shown
+                        (shown, cache)
                     })
                     .unwrap_or_default();
                 // The pointer holds it from here on.
@@ -279,8 +307,10 @@ impl QuillApp {
                 cx.new(|cx| LiftedTile {
                     shown,
                     picture,
+                    icon,
                     spoiler,
                     size,
+                    cache,
                     _blur: cx.observe_window_activation(window, move |_, window, cx| {
                         if window.is_window_active() {
                             return;
@@ -303,25 +333,42 @@ impl QuillApp {
                         .bg(shade),
                 )
             })
-            .when(dragged.is_some_and(|moved| moved != id), |this| {
-                this.child(
-                    div()
-                        .id(("send-card-drop", index as u64))
-                        .debug_selector(move || format!("send-card-drop-{index}"))
-                        .absolute()
-                        .inset_0()
-                        .border_2()
-                        .border_color(transparent_black())
-                        .drag_over::<TileMove>(move |style, _, _, _| {
-                            // A heavier edge on the side it will land.
-                            let style = style.border_color(ring);
-                            if moving_later {
-                                style.border_r(px(6.))
-                            } else {
-                                style.border_l(px(6.))
-                            }
-                        }),
-                )
-            })
+    }
+
+    /// The ring of the tile of the tray's entry `index` while another is
+    /// carried over it, heavier on the side that one will land.
+    pub(super) fn tile_drop_mark(&self, index: usize, cx: &Context<Self>) -> Option<AnyElement> {
+        let attachment = self.pending_attachments().get(index)?;
+        let id = attachment.id;
+        let moved = self.dragged_tile().filter(|_| cx.has_active_drag())?;
+        if moved == id || !attachment.is_media() || !self.tiles_can_move() {
+            return None;
+        }
+        // Which way the tile being dragged comes from.
+        let place = |wanted: AttachmentId| {
+            self.pending_attachments()
+                .iter()
+                .position(|attachment| attachment.id == wanted)
+        };
+        let moving_later = place(moved) < place(id);
+        let ring = cx.theme().primary;
+        Some(
+            div()
+                .id(("send-card-drop", index as u64))
+                .debug_selector(move || format!("send-card-drop-{index}"))
+                .absolute()
+                .inset_0()
+                .border_2()
+                .border_color(transparent_black())
+                .drag_over::<TileMove>(move |style, _, _, _| {
+                    let style = style.border_color(ring);
+                    if moving_later {
+                        style.border_r(px(6.))
+                    } else {
+                        style.border_l(px(6.))
+                    }
+                })
+                .into_any_element(),
+        )
     }
 }

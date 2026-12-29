@@ -399,9 +399,10 @@ impl ComposerUi {
 impl super::on_screen::Farewell for ComposerUi {
     fn farewell(
         app: &mut super::app::QuillApp,
-        _: &mut gpui_kit::Window,
+        window: &mut gpui_kit::Window,
         cx: &mut gpui_kit::Context<super::app::QuillApp>,
     ) {
+        app.stop_tile_drag(window, cx);
         app.close_video_editor(cx);
     }
 }

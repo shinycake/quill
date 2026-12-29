@@ -258,9 +258,13 @@ impl ComposerAttachment {
         true
     }
 
-    /// Drawn as a picture in the send box: anything that is not a file row.
+    /// A photo or video: what can trade places in an album. A file is a
+    /// row, and a video note goes alone.
     pub fn is_media(&self) -> bool {
-        self.kind != AttachmentKind::Document
+        match self.kind {
+            AttachmentKind::Photo | AttachmentKind::Video => true,
+            AttachmentKind::Document | AttachmentKind::VideoNote => false,
+        }
     }
 
     /// The messages the tray is sent as, in tray order (tdesktop
