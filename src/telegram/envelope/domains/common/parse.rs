@@ -40,6 +40,9 @@ pub(crate) fn parse_common_payload(
         "updateFreezeState" => Ok(EnvelopePayload::Common(CommonPayload::UpdateFreezeState(
             parse_freeze_state(value),
         ))),
+        "updateSimBindingState" => Ok(EnvelopePayload::Common(
+            CommonPayload::UpdateSimBindingState(parse_sim_binding_state(value)?),
+        )),
         "updateSpeechRecognitionTrial" => Ok(EnvelopePayload::Common(
             CommonPayload::UpdateSpeechRecognitionTrial(parse_speech_trial(value)),
         )),

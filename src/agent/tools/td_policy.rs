@@ -298,6 +298,21 @@ pub fn names_money(name: &str) -> bool {
     MONEY_WORDS.iter().any(|word| has_word(name, word))
 }
 
+/// Whether a method or type belongs to the TON wallet, TON Connect, TON
+/// Center or an on-ramp. Types start in lower case (`tonConnectConnectData`).
+pub fn names_ton_wallet(name: &str) -> bool {
+    TON_WALLET.iter().any(|word| {
+        name.contains(word)
+            || word.strip_prefix('T').is_some_and(|rest| {
+                name.strip_prefix('t')
+                    .is_some_and(|name| name.starts_with(rest))
+            })
+    })
+}
+
+/// Why nothing of the TON wallet runs for an agent.
+pub const NO_TON_WALLET: &str = "Quill never handles the TON wallet; use Telegram's official apps.";
+
 /// What the schema says about a method's top-level fields.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Shape {
@@ -317,8 +332,8 @@ pub fn classify(method: &str, shape: Shape) -> Class {
     if SIGN_IN_PREFIXES.iter().any(|p| method.starts_with(p)) {
         return Class::Blocked("Quill's own screens handle signing in.");
     }
-    if TON_WALLET.iter().any(|word| method.contains(word)) {
-        return Class::Blocked("Quill never handles the TON wallet; use Telegram's official apps.");
+    if names_ton_wallet(method) {
+        return Class::Blocked(NO_TON_WALLET);
     }
     if shape.takes_file {
         return Class::Blocked("Use download_file, which checks the chat a file came from.");
@@ -456,8 +471,8 @@ mod tests {
             .collect();
         wallet.sort();
         assert!(wallet.len() > 20, "{wallet:?}");
-        // Signs in to a website; its TON Connect data is optional, and the
-        // user sees the whole request and allows it once per call.
+        // Signs in to a website; its TON Connect data is optional, and a
+        // request that carries it is blocked (`td_call::class_of`).
         let sign_in = "acceptOauthRequest";
         assert_eq!(classify_from_schema(sign_in), Class::Ask(Risk::Account));
         for method in wallet.into_iter().filter(|name| *name != sign_in) {

@@ -48,10 +48,10 @@ Schema diff (constructors, by name): **19 added, 1 removed, 8 changed**.
 | `setNewsfeedRecommendedTabSelected` | Adopted: sent when the user picks For You or Channels; the Newsfeed opens on the tab picked last. |
 | `setNewsfeedExpandedView` | Adopted: the view toggle. |
 | `setNewsfeedChatIsHidden` | Adopted: "Hide posts from …" and its Undo. |
-| `getNewsfeedHiddenChats`, `newsfeedHiddenChats`, `newsfeedHiddenChat` | Request builder and typed answer. No screen yet (below). |
-| `setRecommendedNewsfeedTranslationSettings` | Request builder; the settings are parsed. No screen yet. |
-| `translateNewsfeedMessages`, `messageFullId`, `formattedTexts` | Request builder and typed answer. No screen yet. |
-| `updateSimBindingState`, `simBindingState` | Read as an unknown update, which changes nothing (tested). No screen yet. |
+| `getNewsfeedHiddenChats`, `newsfeedHiddenChats`, `newsfeedHiddenChat` | Adopted: the Hidden Channels list. |
+| `setRecommendedNewsfeedTranslationSettings` | Adopted: Translate Posts in Newsfeed Settings. |
+| `translateNewsfeedMessages`, `messageFullId`, `formattedTexts` | Adopted: For You posts are translated in the feed. |
+| `updateSimBindingState`, `simBindingState` | Adopted: the "Verify your SIM card" page. |
 | `reportSimBindingDiagnostics`, `simBindingDiagnosticEvent`, `simBindingDiagnosticSubscription`, `simInfo` | For official mobile apps only: never sent, and blocked for agents. |
 
 ## How the adopted settings behave
@@ -63,8 +63,8 @@ Schema diff (constructors, by name): **19 added, 1 removed, 8 changed**.
 - **Folders.** Picking a folder makes it the only source, as before. The
   Channels row opens the feed as it is set, so a visit never drops folders
   picked elsewhere; pressed again there, it goes back to every joined channel.
-  Several folders picked on another device all show as picked.
-  `exclude_archived_chats` is kept as it is.
+  Several folders, and leaving out archived channels, are set in Newsfeed
+  Settings (below).
 - **One feed, never mixed.** `setNewsfeedSources` asks the server for a page
   under the new sources, and TDLib sends `updateNewsfeedSettings` before the
   `ok`. Quill drops the messages held as soon as it asks, sends no
@@ -112,31 +112,57 @@ Schema diff (constructors, by name): **19 added, 1 removed, 8 changed**.
 change is the three staking fields above. A new test walks the vendored schema
 and requires every method that names the TON wallet, TON Connect, TON Center or
 an on-ramp, or takes one of their objects, to be blocked, so a later bump
-cannot let one in. One method is an exception, and was before this bump:
-`acceptOauthRequest` signs in to a website and has an optional
-`ton_connect_connect_data`; an agent can send it only after the user allows
-that one request. A second test pins the class of each method 1.8.73 added:
+cannot let one in. `acceptOauthRequest` signs in to a website and has an
+optional `ton_connect_connect_data`: without it an agent's request still asks
+the user, and with it the request never runs (item 5 below). A second test pins the class of each method 1.8.73 added:
 `reportSimBindingDiagnostics` is blocked, account-wide Newsfeed changes ask the
 user, and `getNewsfeedHiddenChats` runs under the read grants, where the
 existing redaction drops chats the agent may not see.
 
-## For Idan to decide
+## The five screens and rules added after the pin
 
-No screen was invented here for what Quill does not have yet.
+Idan's direction: as compatible with TDLib as possible, except crypto, which
+Quill does not support.
 
-1. **SIM binding screen.** If Telegram restricts a session (`is_restricted`),
-   TDLib asks the app to show a screen telling the person to verify the SIM on
-   their main device. Without it Quill would look stuck: requests wait and
-   nothing says why. This is the one to do first.
-2. **Hidden channels list.** Undo is gone once the Newsfeed closes; after that
-   a channel can only be shown again in another Telegram app. The request and
-   answer are ready.
-3. **Automatic translation of For You posts**, with its language and the
-   languages to leave alone. The requests and answers are ready.
-4. **TON Connect data in an agent's `acceptOauthRequest`**: refuse it outright,
-   or keep asking the user.
-5. **"Exclude archived channels"** and picking several folders at once. Quill
-   keeps and shows what other apps set but offers no control.
+1. **SIM check.** `updateSimBindingState` is parsed into the session's sync
+   state. While `is_restricted` is true for a signed-in account, a page takes
+   the place of the chats: verify the SIM on the main phone, requests wait
+   until then. Its buttons lead to Accounts and Settings, so another account
+   stays reachable; chat windows show the page without buttons, and search and
+   chat shortcuts are off. It goes away when TDLib says false, on logout, and
+   when another account is shown, because the state belongs to its session.
+   **1.8.73 never turns it on**: `SimBindingState.cpp` sets
+   `is_restricted_ = false` with the comment "state->restricted_ must be
+   ignored yet". The page is ready for the TDLib version that does. An earlier
+   version of this document called it the most urgent item, which was wrong.
+2. **Hidden Channels.** Newsfeed Settings (the gear in the Newsfeed header and
+   next to Folders) opens the list from `getNewsfeedHiddenChats`, with search,
+   Load more, an empty state, and an error with Retry. Unhide sends
+   `setNewsfeedChatIsHidden(false)`; the row leaves when TDLib agrees and stays
+   with a note when it refuses. A late page of an older search is dropped by
+   its `RequestId`.
+3. **Translate Posts.** A switch, the target language and the languages left
+   alone, saved with `setRecommendedNewsfeedTranslationSettings`. For You posts
+   in other languages go to `translateNewsfeedMessages`, one batch at a time,
+   within Telegram Desktop's limits of 20 posts and 32,000 characters. A post
+   shows "Translating...", then the translation with "Show Original". A refused
+   batch leaves the originals and is not asked again until the rules change. A
+   result belongs to the rules it was asked under.
+4. **Several folders, and "Exclude archived channels".** Checks and a switch in
+   the same box, saved together in one `setNewsfeedSources`. The feed is
+   emptied and loaded as described under "One feed, never mixed". The box edits
+   a draft: Cancel sends nothing, Save sends only what was edited, a refusal
+   shows in the box and keeps the draft. The folder rows in the sidebar still
+   pick one folder.
+5. **TON Connect.** An agent request that carries a non-null `ton_connect*`
+   field, or an object of the TON wallet, at any depth is refused outright, and
+   the user is not asked. This includes `acceptOauthRequest`; a plain website
+   sign-in still asks. Quill has no TON, wallet or crypto screen for any of
+   this.
+
+Telegram Desktop also offers, inside the feed, to turn translation on, to stop
+translating one language from a post's menu, and to include the archive or a
+folder. Quill does not have these.
 
 ## How verified
 
@@ -152,8 +178,16 @@ In a Linux cloud container:
 - `git apply --check` of the regenerated patch on the pristine checkout.
 - `cargo fmt --check`; clippy with `-D warnings` for `--no-default-features` and
   `--features demo-capture`, all targets.
-- Core tests: 9,803 passed, `vendored_schema_equals_official_commit` among
-  them. UI tests under Xvfb and lavapipe (`cargo nextest`): 5,680 passed.
+- Core tests: 9,816 passed, `vendored_schema_equals_official_commit` among
+  them. UI tests under Xvfb and lavapipe (`cargo nextest`): 5,690 passed.
+- The five additions, in those suites: the SIM page and its way out, folders
+  and the archive in one request, a refused save, translation with its batches
+  and late answers, hidden channels with paging, error and Retry, and the TON
+  Connect refusal next to a plain sign-in.
+- Their screens in the real app (`QUILL_DEMO_NEWSFEED=settings`,
+  `settings-languages`, `settings-hidden`, `translated`, `sim`), across Classic
+  and Floating, Glass on and off, both densities, one column and wide, folder
+  strip and rail, light and dark. Each value was seen, not every combination.
 - The `ready-newsfeed` demo in the real app: a picked folder stays picked after
   a visit to For You, and only For You offers "Hide posts from …".
 - `cargo clippy --features ui --all-targets` does not compile here or before
@@ -161,5 +195,10 @@ In a Linux cloud container:
   and three items are unused without it. No error is in a file this change
   touches, and CI does not run that combination.
 
-Not run here: the release TDLib builds for macOS, Windows and Linux packages,
-and a signed-in account.
+Not run here, and left for a Mac, a Windows PC and a signed-in account:
+
+- the release TDLib builds for macOS, Windows and Linux packages;
+- the new screens on macOS and Windows, Glass over the real desktop above all;
+- a real account: a translated post, a hidden channel shown again, several
+  folders saved and seen in another Telegram app;
+- the SIM page, which no account can reach with this TDLib.

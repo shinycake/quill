@@ -40,6 +40,14 @@ pub enum NewsfeedPurpose {
     SetExpandedView,
     /// `setNewsfeedChatIsHidden`; answers `ok`.
     SetChatHidden { chat_id: i64, is_hidden: bool },
+    /// `setRecommendedNewsfeedTranslationSettings`; held in
+    /// `translation_changes`.
+    SetTranslation,
+    /// `translateNewsfeedMessages`; the posts asked ride in
+    /// `NewsfeedTranslations`.
+    TranslatePosts,
+    /// `getNewsfeedHiddenChats`; the query is `HiddenChannels::query`.
+    GetHiddenChats { page: super::hidden::HiddenPage },
     /// `getNewsfeedInterestCategories`.
     GetInterestCategories,
     /// `setNewsfeedInterestCategories`; the ids ride in

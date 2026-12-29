@@ -7,6 +7,11 @@
 //!   `QUILL_MOTION_HOLD_MS=100` to freeze mid-animation).
 //! - `chat-back`: opens Newsfeed in Expanded mode, scrolls slightly, then
 //!   opens a channel post so the conversation header shows Back to Newsfeed.
+//! - `translated`: a post translated from Russian, and one being translated.
+//! - `settings`, `settings-languages`, `settings-hidden`: the settings box.
+//! - `sim`: the page of an account whose SIM card Telegram waits for.
+//!
+//! `QUILL_DEMO_LAYOUT=floating` picks the Floating layout.
 #![deny(clippy::indexing_slicing)]
 
 use super::super::app::QuillApp;
@@ -15,17 +20,72 @@ use super::super::newsfeed_state::NewsfeedTab;
 use super::super::screenshot_demo::{DemoSpec, register_demos};
 use gpui_kit::*;
 use quill::diagnostics::{DiagnosticSink, MemorySink};
-use quill::ids::{ChatId, MessageId};
+use quill::ids::{ChatId, MessageId, RequestId};
 use quill::settings::NewsfeedViewMode;
 use quill::state::fetch::Fetch;
-use quill::state::{ChannelFeed, FeedCursor, NewsfeedAds, NewsfeedSponsored, Session};
+use quill::state::{ChannelFeed, FeedCursor, NewsfeedAds, NewsfeedSponsored, PostText, Session};
 use quill::telegram::client::copy_and_parse;
 use quill::telegram::envelope::{
-    EnvelopePayload, MessageContent, NewsfeedInterestCategories, NewsfeedInterestCategory,
-    NewsfeedItem, NewsfeedRecommendations, ParsedMessage, SponsoredMessage,
+    EnvelopePayload, MessageContent, NewsfeedHiddenChat, NewsfeedHiddenChats,
+    NewsfeedInterestCategories, NewsfeedInterestCategory, NewsfeedItem, NewsfeedRecommendations,
+    NewsfeedTranslatedText, NewsfeedTranslationRules, ParsedMessage, SponsoredMessage,
 };
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
+
+/// Two Russian posts on top: one translated, one still being translated.
+fn demo_translated_posts(session: &mut Session) {
+    let texts = [
+        "Вышла новая версия редактора: поиск по проекту стал в два раза быстрее, а настройки теперь хранятся в одном файле.",
+        "Завтра в городе пройдёт встреча разработчиков, вход свободный, начало в семь вечера.",
+    ];
+    let posts: Vec<ParsedMessage> = texts
+        .iter()
+        .zip([2101, 2102])
+        .filter_map(|(text, id)| parse_msg(TECH_CHANNEL, id, 1_790_000_000, text, 5200))
+        .collect();
+    let rules = session.newsfeed.translation_rules().clone();
+    let shown: Vec<PostText<'_>> = texts
+        .iter()
+        .zip([2101, 2102])
+        .map(|(text, id)| PostText {
+            key: (TECH_CHANNEL, id),
+            text,
+            entities: &[],
+        })
+        .collect();
+    let translations = &mut session.newsfeed.translations;
+    for (request, post) in [(9001, shown.first()), (9002, shown.last())] {
+        let sent = |_: &[(i64, i64)]| Ok::<_, ()>(RequestId(request));
+        let _ = translations.ask(
+            &rules,
+            post.map(std::slice::from_ref).unwrap_or_default(),
+            sent,
+        );
+        // The second stays out: "Translating...".
+        translations.answered(
+            RequestId(9001),
+            vec![NewsfeedTranslatedText {
+                text: "A new version of the editor is out: project search is twice as fast, and settings now live in one file.".into(),
+                entities: Vec::new(),
+            }],
+        );
+    }
+    if let Some(list) = session
+        .newsfeed
+        .recommended
+        .data_mut()
+        .and_then(|lists| lists.first_mut())
+    {
+        for post in posts.into_iter().rev() {
+            let item = NewsfeedItem::Message {
+                message: Box::new(post),
+                recommendation_rank: 1,
+            };
+            list.items.insert(0, item);
+        }
+    }
+}
 
 register_demos![
     DemoSpec::ready(
@@ -341,12 +401,66 @@ fn seed_newsfeed_rtl_demo(sink: Arc<MemorySink>) -> Session {
 }
 
 impl QuillApp {
+    /// The variants of the settings box, translated posts and the SIM card.
+    fn demo_newsfeed_settings(
+        &mut self,
+        variant: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use super::settings::SettingsPage;
+        let Some(session) = self.demo_session.as_mut() else {
+            return;
+        };
+        let newsfeed = &mut session.newsfeed;
+        newsfeed.settings.sources.chat_folder_ids = session
+            .chat_list
+            .chat_folders
+            .iter()
+            .map(|folder| folder.id)
+            .take(2)
+            .collect();
+        newsfeed.settings.translation = NewsfeedTranslationRules {
+            language_code: "en".into(),
+            do_not_translate: vec!["he".into(), "fr".into()],
+        };
+        newsfeed.hidden_channels.list = Fetch::Ready(NewsfeedHiddenChats {
+            total_count: 5,
+            chats: [RUST_CHANNEL, DESIGN_CHANNEL, TECH_CHANNEL]
+                .map(|chat_id| NewsfeedHiddenChat {
+                    chat_id,
+                    hide_date: 1_790_000_000,
+                })
+                .to_vec(),
+            next_offset: "more".into(),
+        });
+        let page = match variant {
+            "sim" => {
+                session.sync.sim_binding.is_restricted = true;
+                return;
+            }
+            "translated" => {
+                demo_translated_posts(session);
+                return;
+            }
+            "settings" => SettingsPage::Main,
+            "settings-languages" => SettingsPage::LeftAlone,
+            "settings-hidden" => SettingsPage::Hidden,
+            _ => return,
+        };
+        self.open_newsfeed_settings(window, cx);
+        self.show_newsfeed_settings_page(page, window, cx);
+    }
+
     fn demo_newsfeed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let variant = std::env::var("QUILL_DEMO_NEWSFEED").unwrap_or_else(|_| "collapsed".into());
         let glass_on =
             std::env::var("QUILL_DEMO_GLASSINESS").is_ok_and(|v| !v.is_empty() && v != "off");
         let left_rail = std::env::var("QUILL_DEMO_FOLDER_RAIL").as_deref() == Ok("left");
         let compact = std::env::var("QUILL_DEMO_DENSITY").as_deref() == Ok("compact");
+        if std::env::var("QUILL_DEMO_LAYOUT").as_deref() == Ok("floating") {
+            self.set_floating_layout(true, cx);
+        }
         if glass_on || left_rail || compact {
             self.set_appearance(cx, |a| {
                 if glass_on {
@@ -369,6 +483,7 @@ impl QuillApp {
         self.newsfeed.screen = super::super::newsfeed_state::NewsfeedScreen::Open {
             tab: NewsfeedTab::ForYou,
         };
+        self.demo_newsfeed_settings(&variant, window, cx);
 
         if variant == "transition" {
             let view = cx.entity().downgrade();

@@ -1,13 +1,15 @@
 //! The Newsfeed's share of `Session`: whether the account may use it, its
 //! settings, the chronological feed, the recommended lists and their search, the interest categories, the feed's sponsored messages and the
 //! channels being hidden from or shown in the chat lists.
+use super::hidden::HiddenChannels;
+use super::translate::{NewsfeedTranslations, PostKey, PostTranslation};
 use crate::ids::RequestId;
 use crate::state::fetch::Fetch;
 use crate::state::held::Holds;
 use crate::telegram::envelope::{
     ChatJoinResult, NewsfeedInterestCategories, NewsfeedPosition, NewsfeedRecommendation,
-    NewsfeedRecommendations, NewsfeedSettings, NewsfeedSources, OptionValue, ParsedMessage,
-    ReportSponsoredResult, SponsoredMessage,
+    NewsfeedRecommendations, NewsfeedSettings, NewsfeedSources, NewsfeedTranslationRules,
+    OptionValue, ParsedMessage, ReportSponsoredResult, SponsoredMessage,
 };
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -211,6 +213,11 @@ pub enum NewsfeedOutcome {
     SourcesFailed { reason: String },
     /// `setNewsfeedExpandedView` was refused: the view goes back.
     ExpandedViewFailed { reason: String },
+    /// `setRecommendedNewsfeedTranslationSettings` was refused: the rules
+    /// go back.
+    TranslationFailed,
+    /// `setNewsfeedChatIsHidden` showed the channel again.
+    ChatShown { chat_id: i64 },
     /// `setNewsfeedChatIsHidden` was refused.
     ChatHideFailed {
         chat_id: i64,
@@ -235,6 +242,14 @@ pub struct NewsfeedState {
     pub tab_changes: Holds<bool>,
     /// `setNewsfeedExpandedView` requests out.
     pub view_changes: Holds<bool>,
+    /// `setRecommendedNewsfeedTranslationSettings` requests out.
+    pub translation_changes: Holds<NewsfeedTranslationRules>,
+    /// The recommended posts translated by those rules.
+    pub translations: NewsfeedTranslations,
+    /// `setNewsfeedChatIsHidden` requests out: chat and asked value.
+    pub chat_hides: Holds<(i64, bool)>,
+    /// The channels hidden from the recommended feed, as listed last.
+    pub hidden_channels: HiddenChannels,
     /// The chronological feed of the current sources.
     pub feed: ChannelFeed,
     /// `updateNewsfeedReadPosition`.
@@ -280,6 +295,10 @@ impl NewsfeedState {
             source_changes: Holds::default(),
             tab_changes: Holds::default(),
             view_changes: Holds::default(),
+            translation_changes: Holds::default(),
+            translations: NewsfeedTranslations::default(),
+            chat_hides: Holds::default(),
+            hidden_channels: HiddenChannels::default(),
             feed: ChannelFeed::default(),
             read_position: None,
             reads: Holds::default(),
@@ -303,6 +322,8 @@ impl NewsfeedState {
         self.source_changes.settle(request);
         self.tab_changes.settle(request);
         self.view_changes.settle(request);
+        self.translation_changes.settle(request);
+        self.chat_hides.settle(request);
         self.reads.settle(request);
         self.message_interest.settle(request);
         self.hidden_toggles.settle(request);
@@ -323,6 +344,7 @@ impl NewsfeedState {
         self.viewed_ads.clear();
         self.reports.clear();
         self.search = RecommendedSearch::Inactive;
+        self.translations.retry_failed();
         let hidden = &self.hidden_chats;
         for list in self.recommended.data_mut().into_iter().flatten() {
             list.items.retain(|item| {
@@ -361,6 +383,21 @@ impl NewsfeedState {
     /// Whether posts show in the expanded view.
     pub fn expanded_view(&self) -> bool {
         *asked_or(&self.view_changes, &self.settings.use_expanded_view)
+    }
+
+    /// How recommended posts are translated, as asked last.
+    pub fn translation_rules(&self) -> &NewsfeedTranslationRules {
+        asked_or(&self.translation_changes, &self.settings.translation)
+    }
+
+    /// What the recommended post `key`, whose text is `source`, shows.
+    pub fn post_translation(&self, key: PostKey, source: &str) -> PostTranslation<'_> {
+        self.translations.of(self.translation_rules(), key, source)
+    }
+
+    /// Whether a `setNewsfeedChatIsHidden` for this chat is out.
+    pub fn chat_hide_in_flight(&self, chat_id: i64) -> bool {
+        self.chat_hides.any(|(chat, _)| *chat == chat_id)
     }
 
     /// The settings TDLib sent. New sources make the messages held (and a

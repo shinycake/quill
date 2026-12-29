@@ -276,6 +276,10 @@ pub(crate) struct NewsfeedUi {
     /// Long posts whose "Show more" cutoff was expanded in Expanded view
     /// (keyed by `(chat_id, message_id)`), cleared on `Farewell` / close.
     pub expanded_posts: HashSet<(i64, i64)>,
+    /// Translated posts whose original the reader asked for.
+    pub original_posts: HashSet<(i64, i64)>,
+    /// The open settings box, if any.
+    pub settings: Option<super::newsfeed::settings::SettingsBox>,
     /// Media file IDs already requested via `download_file` in this session
     /// so visible Newsfeed items do not spam duplicate download calls.
     pub requested_media_downloads: HashSet<FileId>,
@@ -343,6 +347,8 @@ impl NewsfeedUi {
             hidden_channels: HashMap::new(),
             message_feedback: HashMap::new(),
             expanded_posts: HashSet::new(),
+            original_posts: HashSet::new(),
+            settings: None,
             requested_media_downloads: HashSet::new(),
             report_sheet: NewsfeedReportSheet::Closed,
             view_transition: ViewModeTransition::Idle,
@@ -389,6 +395,7 @@ impl NewsfeedUi {
         self.hidden_channels.clear();
         self.message_feedback.clear();
         self.expanded_posts.clear();
+        self.original_posts.clear();
         self.requested_media_downloads.clear();
         self.report_sheet = NewsfeedReportSheet::Closed;
         self.view_transition = ViewModeTransition::Idle;
@@ -402,6 +409,7 @@ impl NewsfeedUi {
 impl Farewell for NewsfeedUi {
     fn farewell(app: &mut QuillApp, _window: &mut Window, _cx: &mut Context<QuillApp>) {
         app.flush_newsfeed_view_metrics();
+        app.drop_newsfeed_settings();
         app.newsfeed.reset_transient();
         if let Some(live) = app.live.as_mut() {
             live.driver.session.newsfeed.reopen();

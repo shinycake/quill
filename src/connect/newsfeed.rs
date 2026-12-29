@@ -110,27 +110,33 @@ impl<S: JsonSender> ConnectDriver<S> {
     }
 
     /// `setNewsfeedSources`: the chronological feed covers the channels of
-    /// `chat_folder_ids` (none: every joined channel), here and on the
-    /// account's other devices. Whether archived channels count stays as it
-    /// is. The messages held go; the feed is asked again once it is answered
-    /// ([`NewsfeedOutcome::SourcesChanged`]).
-    ///
-    /// [`NewsfeedOutcome::SourcesChanged`]: crate::state::NewsfeedOutcome::SourcesChanged
+    /// `chat_folder_ids` (none: every joined channel). Whether archived
+    /// channels count stays as it is.
     pub fn set_newsfeed_folders(
         &mut self,
         chat_folder_ids: Vec<i32>,
     ) -> Result<Option<RequestId>, ConnectSendError> {
+        self.set_newsfeed_sources(NewsfeedSources {
+            exclude_archived_chats: self.session.newsfeed.sources().exclude_archived_chats,
+            chat_folder_ids,
+        })
+    }
+
+    /// `setNewsfeedSources`: which channels the chronological feed covers,
+    /// here and on the account's other devices. The messages held go; the feed is asked again once it is answered
+    /// ([`NewsfeedOutcome::SourcesChanged`]).
+    ///
+    /// [`NewsfeedOutcome::SourcesChanged`]: crate::state::NewsfeedOutcome::SourcesChanged
+    pub fn set_newsfeed_sources(
+        &mut self,
+        sources: NewsfeedSources,
+    ) -> Result<Option<RequestId>, ConnectSendError> {
         if !self.chats_path_active() {
             return Err(ConnectSendError::InvalidRequest);
         }
-        let current = self.session.newsfeed.sources();
-        if !self.session.newsfeed_available() || current.chat_folder_ids == chat_folder_ids {
+        if !self.session.newsfeed_available() || *self.session.newsfeed.sources() == sources {
             return Ok(None);
         }
-        let sources = NewsfeedSources {
-            exclude_archived_chats: current.exclude_archived_chats,
-            chat_folder_ids,
-        };
         let purpose = RequestPurpose::Newsfeed(NewsfeedPurpose::SetSources);
         let extra = self.session.request(purpose, None);
         let json = set_newsfeed_sources(extra, &sources);
@@ -205,6 +211,11 @@ impl<S: JsonSender> ConnectDriver<S> {
         let extra = self.session.request(purpose, None);
         let json = set_newsfeed_chat_is_hidden(extra, chat_id, is_hidden);
         let sent = self.send_json_request(extra, &json)?;
+        let newsfeed = &mut self.session.newsfeed;
+        newsfeed.chat_hides.begin(sent, (chat_id, is_hidden));
+        if !is_hidden {
+            newsfeed.hidden_channels.note.begin(sent);
+        }
         Ok(Some(sent))
     }
 

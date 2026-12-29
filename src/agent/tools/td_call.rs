@@ -10,7 +10,9 @@
 
 use super::target::{self, Target};
 use super::td_policy::{self, Class, Shape};
-use super::td_request::{chats_named, has_type, local_paths, pin_uploads, sanitize, spends};
+use super::td_request::{
+    carries_ton_wallet, chats_named, has_type, local_paths, pin_uploads, sanitize, spends,
+};
 use super::td_schema;
 use super::write::common::{self, ANSWER_WAIT, log_in, record, take_write_turn, write_error};
 use super::write::send::in_quill_data;
@@ -242,6 +244,34 @@ fn check_uploads(request: &Value) -> Result<(), ToolError> {
 /// What `td_call` answers while the user has turned raw TDLib calls off.
 pub const RAW_OFF_MESSAGE: &str = "The user turned off raw TDLib calls in Quill (Settings > Agent access > What agents can do). Use the other tools, or ask the user to turn raw calls back on.";
 
+/// The class of this request: its method's, unless what it carries makes it
+/// stricter.
+fn class_of(method: &str, shape: Shape, request: &Value) -> Class {
+    let class = td_policy::classify(method, shape);
+    if matches!(class, Class::Blocked(_)) {
+        return class;
+    }
+    // Whatever the method: `acceptOauthRequest` only asks the user, but not
+    // with `ton_connect_connect_data` in it.
+    if carries_ton_wallet(request) {
+        return Class::Blocked(td_policy::NO_TON_WALLET);
+    }
+    if has_type(request, "callbackQueryPayloadDataWithPassword") {
+        return Class::Blocked("agents never send the user's password.");
+    }
+    // Both name a file by its local id (inputFileGenerated through a
+    // "#file_id#" conversion TDLib runs itself), and ids reach any chat.
+    if has_type(request, "inputFileId") || has_type(request, "inputFileGenerated") {
+        return Class::Blocked(
+            "file ids reach files from any chat; upload with inputFileLocal, or forward the message.",
+        );
+    }
+    if !matches!(class, Class::Ask(_)) && spends(request) {
+        return Class::Ask(Risk::Money);
+    }
+    class
+}
+
 fn run(args: &Value) -> Result<ToolOutput, ToolError> {
     if !crate::agent::access::raw_calls() {
         return Err(ToolError::new(RAW_OFF_MESSAGE));
@@ -269,20 +299,7 @@ fn run(args: &Value) -> Result<ToolOutput, ToolError> {
         group_call: entry.has("group_call_id"),
     };
     sanitize(&mut request, schema, true).map_err(ToolError::new)?;
-    let mut class = td_policy::classify(&method, shape);
-    if has_type(&request, "callbackQueryPayloadDataWithPassword") {
-        class = Class::Blocked("agents never send the user's password.");
-    }
-    // Both name a file by its local id (inputFileGenerated through a
-    // "#file_id#" conversion TDLib runs itself), and ids reach any chat.
-    if has_type(&request, "inputFileId") || has_type(&request, "inputFileGenerated") {
-        class = Class::Blocked(
-            "file ids reach files from any chat; upload with inputFileLocal, or forward the message.",
-        );
-    }
-    if !matches!(class, Class::Blocked(_) | Class::Ask(_)) && spends(&request) {
-        class = Class::Ask(Risk::Money);
-    }
+    let class = class_of(&method, shape, &request);
     if let Class::Blocked(why) = class {
         return Err(ToolError::new(format!(
             "td_call does not run {method}: {why}"
@@ -474,8 +491,60 @@ fn is_contacts(method: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{run, send_count, shape_sent};
-    use serde_json::json;
+    use super::{class_of, run, send_count, shape_sent};
+    use crate::agent::prompts::Risk;
+    use crate::agent::tools::td_policy::{Class, NO_TON_WALLET, Shape};
+    use serde_json::{Value, json};
+
+    fn oauth(ton: Option<Value>) -> Value {
+        let mut request = json!({"@type": "acceptOauthRequest", "url": "tg://oauth?startapp=x",
+            "match_code": "12", "allow_write_access": false, "allow_phone_number_access": false});
+        if let Some(ton) = ton {
+            request["ton_connect_connect_data"] = ton;
+        }
+        request
+    }
+
+    #[test]
+    fn a_website_sign_in_with_ton_connect_data_never_runs() {
+        for ton in [
+            json!({"@type": "tonConnectConnectData", "wallet_address": "UQ"}),
+            json!({}),
+            json!("data"),
+            json!(false),
+            json!([]),
+        ] {
+            let args = json!({"request": oauth(Some(ton.clone())), "reason": "please"});
+            let refused = run(&args).err().map(|error| error.0).unwrap_or_default();
+            assert!(refused.contains(NO_TON_WALLET), "{ton}: {refused}");
+        }
+    }
+
+    #[test]
+    fn a_plain_website_sign_in_still_asks_the_user() {
+        for ton in [None, Some(Value::Null)] {
+            assert_eq!(
+                class_of("acceptOauthRequest", Shape::default(), &oauth(ton)),
+                Class::Ask(Risk::Account)
+            );
+        }
+    }
+
+    #[test]
+    fn ton_wallet_objects_are_refused_inside_any_request() {
+        let request = json!({"@type": "getInternalLink", "is_http": true,
+            "type": {"@type": "internalLinkTypeTonConnect", "version": 2}});
+        assert_eq!(
+            class_of("getInternalLink", Shape::default(), &request),
+            Class::Blocked(NO_TON_WALLET)
+        );
+        // A TON address in a message is text, not the wallet.
+        let request = json!({"@type": "getTextEntities", "text": "tonConnectConnectData"});
+        assert!(!matches!(
+            class_of("getTextEntities", Shape::default(), &request),
+            Class::Blocked(_)
+        ));
+    }
 
     #[test]
     fn a_partly_sent_album_tells_the_agent_what_failed() {

@@ -12,6 +12,8 @@ impl NewsfeedPurpose {
             | Self::SearchRecommended
             | Self::GetInterestCategories
             | Self::SetRecommendedTab
+            | Self::TranslatePosts
+            | Self::GetHiddenChats { .. }
             | Self::SendEvent
             | Self::GetSponsored { .. }
             | Self::ViewSponsored { .. }
@@ -20,6 +22,7 @@ impl NewsfeedPurpose {
             Self::SetInterestCategories
             | Self::SetSources
             | Self::SetExpandedView
+            | Self::SetTranslation
             | Self::SetChatHidden { .. }
             | Self::SetMessageInterest { .. }
             | Self::ReportSponsored { .. }

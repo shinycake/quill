@@ -236,11 +236,30 @@ impl QuillApp {
         let row_px = px(m.chat_row_gap.clamp(6., 10.));
         let row_py = px(m.search_result_vertical_padding.clamp(4., 7.));
         let icon_size = px((m.controls.icon_button() * 0.5).clamp(13., 16.));
-        let mut col = div().flex().flex_col().gap_1().child(section_heading(
-            tr(keys::SETTINGS_SECTION_FILTERS),
-            row_px,
-            theme,
-        ));
+        // A row picks one folder; the settings pick several together.
+        let mut col = div().flex().flex_col().gap_1().child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .pr(row_px)
+                .child(section_heading(
+                    tr(keys::SETTINGS_SECTION_FILTERS),
+                    row_px,
+                    theme,
+                ))
+                .child(
+                    Button::new("newsfeed-sidebar-settings")
+                        .icon(IconName::Settings)
+                        .xsmall()
+                        .ghost()
+                        .tooltip(tr(keys::NEWS_SETTINGS_FOLDERS))
+                        .accessibility_label(tr(keys::NEWS_SETTINGS_FOLDERS))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.open_newsfeed_settings(window, cx);
+                        })),
+                ),
+        );
 
         for (fid, name) in folders {
             let active = active_tab == NewsfeedTab::Channels && self.newsfeed_folder_picked(fid);

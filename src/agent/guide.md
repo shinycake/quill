@@ -228,7 +228,7 @@ request as JSON (the `@type` is the method; fields as in the
   closing the client, logs, `openChat`), signing out (`logOut`) and
   deleting the account (`deleteAccount`), raw file access, `inputFileId` and `inputFileGenerated`
   (use `download_file`; upload with `inputFileLocal` or forward), the TON
-  wallet, `getCurrentState`, and uploads from Quill's data folder.
+  wallet, TON Connect data in any request, `getCurrentState`, and uploads from Quill's data folder.
 - Answers leave out what you may not read: items from chats that aren't
   granted are dropped from lists, `…chat_ids` lists keep only granted
   chats, other chats' ids read 0, and a single object from such a chat

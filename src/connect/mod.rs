@@ -71,6 +71,7 @@ mod message_menu;
 mod messages;
 mod moderation;
 mod newsfeed;
+mod newsfeed_settings;
 mod oauth;
 mod paid_messages;
 mod paid_reaction;

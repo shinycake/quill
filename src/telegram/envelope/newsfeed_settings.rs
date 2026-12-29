@@ -14,6 +14,22 @@ pub struct NewsfeedSources {
     pub chat_folder_ids: Vec<i32>,
 }
 
+/// How recommended posts are translated by themselves, as `newsfeedSettings`
+/// says and `setRecommendedNewsfeedTranslationSettings` changes.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct NewsfeedTranslationRules {
+    /// The language to translate to; empty: posts are not translated.
+    pub language_code: String,
+    /// The languages left alone.
+    pub do_not_translate: Vec<String>,
+}
+
+impl NewsfeedTranslationRules {
+    pub fn is_on(&self) -> bool {
+        !self.language_code.is_empty()
+    }
+}
+
 /// `newsfeedSettings`: the account's, on every device.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewsfeedSettings {
@@ -21,9 +37,7 @@ pub struct NewsfeedSettings {
     /// The recommended feed was the tab picked last.
     pub is_recommended_newsfeed_selected: bool,
     pub use_expanded_view: bool,
-    /// Empty: recommended messages are not translated automatically.
-    pub translation_language_code: String,
-    pub do_not_translate_language_codes: Vec<String>,
+    pub translation: NewsfeedTranslationRules,
 }
 
 impl Default for NewsfeedSettings {
@@ -33,8 +47,7 @@ impl Default for NewsfeedSettings {
             sources: NewsfeedSources::default(),
             is_recommended_newsfeed_selected: true,
             use_expanded_view: false,
-            translation_language_code: String::new(),
-            do_not_translate_language_codes: Vec::new(),
+            translation: NewsfeedTranslationRules::default(),
         }
     }
 }
@@ -93,17 +106,16 @@ pub(crate) fn parse_newsfeed_settings(
         },
         is_recommended_newsfeed_selected: field_true(value, "is_recommended_newsfeed_selected"),
         use_expanded_view: field_true(value, "use_expanded_view"),
-        translation_language_code: json_field_str(
-            value,
-            "recommended_newsfeed_translation_language_code",
-        ),
-        do_not_translate_language_codes: field_list(
-            value,
-            "recommended_newsfeed_do_not_translate_language_codes",
-        )
-        .filter_map(Value::as_str)
-        .map(str::to_string)
-        .collect(),
+        translation: NewsfeedTranslationRules {
+            language_code: json_field_str(value, "recommended_newsfeed_translation_language_code"),
+            do_not_translate: field_list(
+                value,
+                "recommended_newsfeed_do_not_translate_language_codes",
+            )
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect(),
+        },
     })
 }
 
@@ -151,8 +163,10 @@ mod tests {
                 },
                 is_recommended_newsfeed_selected: false,
                 use_expanded_view: true,
-                translation_language_code: "en".into(),
-                do_not_translate_language_codes: vec!["he".into(), "ru".into()],
+                translation: NewsfeedTranslationRules {
+                    language_code: "en".into(),
+                    do_not_translate: vec!["he".into(), "ru".into()],
+                },
             }))
         );
         let bad = r#"{"@type":"updateNewsfeedSettings","settings":null}"#;

@@ -187,6 +187,7 @@ mod share_state;
 mod shortcut_pack;
 mod sign_in_exit;
 mod signin_clock;
+mod sim_binding;
 mod spell_state;
 mod start_files_state;
 mod start_files_ui;

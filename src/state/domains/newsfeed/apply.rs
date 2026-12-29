@@ -136,16 +136,35 @@ impl Session {
                     .push_back(NewsfeedOutcome::SourcesChanged);
             }
             (NewsfeedPurpose::SetChatHidden { chat_id, is_hidden }, EnvelopePayload::Ok) => {
+                let newsfeed = &mut self.newsfeed;
+                newsfeed.hidden_channels.note.settled(asked);
                 if is_hidden {
-                    self.newsfeed.hidden_chats.insert(chat_id);
+                    newsfeed.hidden_chats.insert(chat_id);
+                    // The list is asked again when it opens.
+                    newsfeed.hidden_channels.list.outdate();
                 } else {
-                    self.newsfeed.hidden_chats.remove(&chat_id);
+                    newsfeed.hidden_chats.remove(&chat_id);
+                    newsfeed.hidden_channels.shown_again(chat_id);
+                    newsfeed
+                        .outcomes
+                        .push_back(NewsfeedOutcome::ChatShown { chat_id });
                 }
+            }
+            (
+                NewsfeedPurpose::TranslatePosts,
+                EnvelopePayload::Newsfeed(NewsfeedPayload::TranslatedTexts(texts)),
+            ) => self.newsfeed.translations.answered(asked, texts),
+            (
+                NewsfeedPurpose::GetHiddenChats { page },
+                EnvelopePayload::Newsfeed(NewsfeedPayload::HiddenChats(answer)),
+            ) => {
+                self.newsfeed.hidden_channels.answered(page, asked, answer);
             }
             (
                 NewsfeedPurpose::Read
                 | NewsfeedPurpose::SetRecommendedTab
                 | NewsfeedPurpose::SetExpandedView
+                | NewsfeedPurpose::SetTranslation
                 | NewsfeedPurpose::SetMessageInterest { .. }
                 | NewsfeedPurpose::SendEvent
                 | NewsfeedPurpose::ViewSponsored { .. }

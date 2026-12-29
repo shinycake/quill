@@ -1,4 +1,5 @@
 //! Refused (or lost) Newsfeed requests: each leaves the stage that holds it.
+use crate::lang::{keys, tr};
 use crate::state::*;
 
 impl Session {
@@ -32,7 +33,29 @@ impl Session {
                     .outcomes
                     .push_back(NewsfeedOutcome::ExpandedViewFailed { reason });
             }
+            NewsfeedPurpose::SetTranslation => {
+                newsfeed
+                    .outcomes
+                    .push_back(NewsfeedOutcome::TranslationFailed);
+            }
+            NewsfeedPurpose::TranslatePosts => newsfeed.translations.failed(asked),
+            NewsfeedPurpose::GetHiddenChats { .. } => {
+                newsfeed
+                    .hidden_channels
+                    .list
+                    .failed(Some(asked), reason, false);
+            }
             NewsfeedPurpose::SetChatHidden { chat_id, is_hidden } => {
+                // tdesktop `SetNewsChannelHidden`.
+                let reason = if err.server_type.as_deref() == Some("HIDDEN_CHANNELS_LIMIT") {
+                    tr(keys::NEWS_HIDDEN_CHANNELS_LIMIT).to_string()
+                } else {
+                    reason
+                };
+                newsfeed
+                    .hidden_channels
+                    .note
+                    .refused(Some(asked), reason.clone());
                 newsfeed
                     .outcomes
                     .push_back(NewsfeedOutcome::ChatHideFailed {

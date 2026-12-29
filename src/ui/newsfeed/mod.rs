@@ -10,9 +10,11 @@ mod events;
 mod interests;
 mod media;
 mod return_nav;
+pub(in crate::ui) mod settings;
 mod sidebar;
 mod sponsored;
 mod transition;
+mod translated;
 mod view;
 
 mod rtl_tests;
@@ -78,6 +80,7 @@ impl QuillApp {
         }
         self.flush_newsfeed_view_metrics();
         self.newsfeed.screen = NewsfeedScreen::Closed;
+        self.drop_newsfeed_settings();
         self.newsfeed.reset_transient();
         if let Some(live) = self.live.as_mut() {
             live.driver.session.newsfeed.reopen();
@@ -435,7 +438,7 @@ impl QuillApp {
 
     /// Poll drain: surfaces `NewsfeedOutcome` toasts and advances the
     /// deterministic `ViewMetricsTracker` clock.
-    pub(in crate::ui) fn drain_newsfeed(&mut self, _cx: &mut Context<Self>) -> bool {
+    pub(in crate::ui) fn drain_newsfeed(&mut self, cx: &mut Context<Self>) -> bool {
         let mut progressed = false;
         let now_ms = self.newsfeed.now_ms();
         if let Some(live) = self.live.as_mut()
@@ -472,8 +475,11 @@ impl QuillApp {
                     self.set_note(StatusNote::error(text));
                 }
                 NewsfeedOutcome::SourcesChanged => self.reload_newsfeed_channels(),
+                // The settings box says itself why its Save was refused.
                 NewsfeedOutcome::SourcesFailed { reason } => {
-                    self.set_note(StatusNote::error(reason));
+                    if self.newsfeed.settings.is_none() {
+                        self.set_note(StatusNote::error(reason));
+                    }
                     self.reload_newsfeed_channels();
                 }
                 NewsfeedOutcome::ExpandedViewFailed { reason } => {
@@ -488,11 +494,23 @@ impl QuillApp {
                     if is_hidden {
                         self.newsfeed.hidden_channels.remove(&chat_id);
                     }
-                    self.set_note(StatusNote::error(reason));
+                    if self.newsfeed.settings.is_none() {
+                        self.set_note(StatusNote::error(reason));
+                    }
+                }
+                NewsfeedOutcome::ChatShown { chat_id } => {
+                    self.newsfeed.hidden_channels.remove(&chat_id);
+                }
+                NewsfeedOutcome::TranslationFailed => {
+                    if self.newsfeed.settings.is_none() {
+                        self.set_note(StatusNote::error(tr(keys::NEWS_TRANSLATE_OFFER_ERROR)));
+                    }
                 }
             }
         }
-        progressed
+        // After the outcomes: a refused Save is told in the box, which must
+        // still be open for them.
+        self.drain_newsfeed_settings(cx) || progressed
     }
 
     /// The Channels feed lost its messages with its sources: ask again when

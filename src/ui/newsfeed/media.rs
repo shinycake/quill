@@ -405,10 +405,8 @@ pub(super) fn content_body_with_entities(content: &MessageContent) -> (String, V
 /// Extracts full post body text and entities from a post or album, falling back
 /// to `MessageContent::preview()` when no caption/text is present.
 pub(super) fn post_body_with_entities(messages: &[ParsedMessage]) -> (String, Vec<TextEntity>) {
-    for msg in messages {
-        if let Some((text, entities)) = explicit_body_with_entities(&msg.content) {
-            return (text.to_string(), entities.to_vec());
-        }
+    if let Some((_, text, entities)) = post_body_source(messages) {
+        return (text.to_string(), entities.to_vec());
     }
     let fallback = messages
         .iter()
@@ -418,11 +416,14 @@ pub(super) fn post_body_with_entities(messages: &[ParsedMessage]) -> (String, Ve
     (fallback, Vec::new())
 }
 
-/// Extracts full post body text (not collapsed to one line or truncated at 80
-/// chars) from a post or album, falling back to `MessageContent::preview()`
-/// when no caption/text is present.
-pub(super) fn post_body_text(messages: &[ParsedMessage]) -> String {
-    post_body_with_entities(messages).0
+/// The text or caption a post shows, and the message it is from.
+pub(super) fn post_body_source(
+    messages: &[ParsedMessage],
+) -> Option<(&ParsedMessage, &str, &[TextEntity])> {
+    messages.iter().find_map(|msg| {
+        let (text, entities) = explicit_body_with_entities(&msg.content)?;
+        Some((msg, text, entities))
+    })
 }
 
 /// Normalizes whitespace and clamps text for the compact Collapsed row.

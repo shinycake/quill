@@ -459,6 +459,9 @@ impl Render for QuillApp {
                                 None if self.settings.open() => {
                                     this.child(self.settings_window(window, cx))
                                 }
+                                None if self.sim_restricted() => {
+                                    this.child(self.sim_binding_page(true, cx))
+                                }
                                 None => this.child(self.shell_columns(
                                     &auth,
                                     show_phone,

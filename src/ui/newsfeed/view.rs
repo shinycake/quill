@@ -18,6 +18,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::*;
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use quill::lang::{keys, tr};
 use quill::settings::NewsfeedViewMode;
@@ -135,6 +136,9 @@ impl QuillApp {
         if !visible_msgs.is_empty() {
             let refs: Vec<&ParsedMessage> = visible_msgs.iter().collect();
             self.record_newsfeed_visible(&refs);
+        }
+        if active_tab == NewsfeedTab::ForYou {
+            self.translate_newsfeed_posts(&visible_msgs);
         }
         if let Some(session) = self.session() {
             let media_roots = self.media_display_roots();
@@ -302,6 +306,22 @@ impl QuillApp {
                                         this.toggle_newsfeed_view_mode(cx);
                                     })),
                             ),
+                    )
+                    .when(
+                        self.session().is_some_and(|s| s.newsfeed_available()),
+                        |buttons| {
+                            buttons.child(
+                                Button::new("newsfeed-settings-btn")
+                                    .icon(IconName::Settings)
+                                    .small()
+                                    .ghost()
+                                    .tooltip(tr(keys::Q_NEWSFEED_SETTINGS_TITLE))
+                                    .accessibility_label(tr(keys::Q_NEWSFEED_SETTINGS_TITLE))
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.open_newsfeed_settings(window, cx);
+                                    })),
+                            )
+                        },
                     )
                     .child(
                         Button::new("newsfeed-refresh-btn")

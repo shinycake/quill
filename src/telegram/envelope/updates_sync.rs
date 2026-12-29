@@ -49,6 +49,39 @@ pub struct FreezeStateUpdate {
     pub appeal_link: String,
 }
 
+/// `simBindingState` (TDLib 1.8.73): how the account's SIM card is bound to
+/// a session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SimBindingState {
+    pub is_required: bool,
+    pub is_bound: bool,
+    pub is_current_session_primary: bool,
+    pub is_weak: bool,
+    /// Unix time; 0 when unknown.
+    pub expiration_date: i32,
+    /// The session can't be used until the SIM card is verified in the
+    /// primary session: TDLib holds most requests back meanwhile.
+    pub is_restricted: bool,
+}
+
+/// `updateSimBindingState.state`; an object without it errs, so a broken
+/// update neither raises nor lifts the restriction.
+pub(crate) fn parse_sim_binding_state(value: &Value) -> Result<SimBindingState, ParseError> {
+    let state = value
+        .get("state")
+        .filter(|state| state.get("@type").and_then(Value::as_str) == Some("simBindingState"))
+        .ok_or(ParseError::MissingField)?;
+    let on = |key: &str| state.get(key).and_then(Value::as_bool).unwrap_or(false);
+    Ok(SimBindingState {
+        is_required: on("is_required"),
+        is_bound: on("is_bound"),
+        is_current_session_primary: on("is_current_session_primary"),
+        is_weak: on("is_weak"),
+        expiration_date: json_i32(state.get("expiration_date"), 0),
+        is_restricted: on("is_restricted"),
+    })
+}
+
 /// `updateSpeechRecognitionTrial` (schema line 11425).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SpeechTrialUpdate {

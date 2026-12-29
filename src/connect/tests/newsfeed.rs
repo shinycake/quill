@@ -7,11 +7,13 @@ use crate::ids::{ChatId, MessageId, RequestId};
 use crate::platform::MemorySecretStore;
 use crate::state::fetch::Fetch;
 use crate::state::{
-    FeedEdge, FeedPage, InterestSave, NewsfeedOutcome, NewsfeedSponsored, RecommendedSearch,
+    FeedEdge, FeedPage, InterestSave, NewsfeedOutcome, NewsfeedSponsored, PostText,
+    PostTranslation, RecommendedSearch,
 };
 use crate::telegram::client::copy_and_parse;
 use crate::telegram::envelope::{
-    ChatJoinResult, NewsfeedPosition, NewsfeedRecommendation, ReportSponsoredResult,
+    ChatJoinResult, NewsfeedPosition, NewsfeedRecommendation, NewsfeedSources,
+    NewsfeedTranslationRules, ReportSponsoredResult,
 };
 use crate::telegram::requests::{MessageSource, NewsfeedAction, NewsfeedEvent};
 use crate::view_metrics::VisibleMessage;
@@ -836,6 +838,10 @@ fn a_hidden_channel_leaves_the_recommended_lists_when_the_newsfeed_reopens() {
         .unwrap()
         .unwrap();
     rig.ok(show);
+    assert_eq!(
+        rig.driver.session.newsfeed.take_outcome(),
+        Some(NewsfeedOutcome::ChatShown { chat_id: -1002 })
+    );
     rig.driver.session.newsfeed.reopen();
     assert_eq!(chats(&rig), [-1001, -1002]);
 
@@ -869,21 +875,201 @@ fn a_hidden_channel_leaves_the_recommended_lists_when_the_newsfeed_reopens() {
     assert_eq!(chats(&rig), [-1001]);
 }
 
-/// Quill has no SIM binding screen: the update is read and changes nothing.
+fn translation_json(to: &str, skip: &str) -> String {
+    settings_json("[]", true, false)
+        .replace(
+            r#"translation_language_code":"""#,
+            &format!(r#"translation_language_code":"{to}""#),
+        )
+        .replace(
+            r#"do_not_translate_language_codes":[]"#,
+            &format!(r#"do_not_translate_language_codes":{skip}"#),
+        )
+}
+
 #[test]
-fn a_sim_binding_state_is_ignored_safely() {
+fn recommended_posts_translate_by_the_rules_asked_last() {
+    const RU: &str = "Привет, это новости о погоде и дорогах в городе сегодня";
+    let shown = [PostText {
+        key: (-1001, 10),
+        text: RU,
+        entities: &[],
+    }];
     let mut rig = Rig::new();
-    let owned = copy_and_parse(
-        r#"{"@type":"updateSimBindingState","state":{"@type":"simBindingState","is_required":true,"is_bound":true,"is_current_session_primary":false,"is_weak":false,"expiration_date":1800000000,"is_restricted":true}}"#,
-        &rig.seq,
-        &rig.sink,
-    )
-    .unwrap();
-    assert!(matches!(
-        owned.envelope.payload,
-        crate::telegram::envelope::EnvelopePayload::Unknown(_)
-    ));
-    let sent = rig.recorder.snapshot().len();
-    rig.driver.ingest(owned).unwrap();
-    assert_eq!(rig.recorder.snapshot().len(), sent);
+    rig.enable_newsfeed();
+    assert_eq!(rig.driver.translate_newsfeed_posts(&shown).unwrap(), None);
+    rig.ingest(&translation_json("en", r#"["he"]"#));
+    let first = rig
+        .driver
+        .translate_newsfeed_posts(&shown)
+        .unwrap()
+        .unwrap();
+    let sent = rig.last();
+    assert_eq!(sent["@type"], "translateNewsfeedMessages");
+    assert_eq!(sent["to_language_code"], "en");
+    assert_eq!(sent["message_full_ids"][0]["chat_id"], -1001);
+
+    // Another language: the late English answer is not shown for it.
+    let rules = NewsfeedTranslationRules {
+        language_code: "de".into(),
+        do_not_translate: vec!["he".into()],
+    };
+    let save = rig
+        .driver
+        .set_newsfeed_translation(rules.clone())
+        .unwrap()
+        .unwrap();
+    assert_eq!(rig.last()["do_not_translate_language_codes"][0], "he");
+    assert_eq!(
+        rig.driver.set_newsfeed_translation(rules).unwrap(),
+        None,
+        "nothing changed"
+    );
+    let second = rig
+        .driver
+        .translate_newsfeed_posts(&shown)
+        .unwrap()
+        .unwrap();
+    let answer = |extra: RequestId, text: &str| {
+        format!(
+            r#"{{"@type":"formattedTexts","@extra":"{}","texts":[{{"@type":"formattedText","text":"{text}","entities":[]}}]}}"#,
+            extra.0
+        )
+    };
+    rig.ingest(&answer(first, "Hello"));
+    let of = |rig: &Rig| match rig
+        .driver
+        .session
+        .newsfeed
+        .post_translation((-1001, 10), RU)
+    {
+        PostTranslation::Translated { text, .. } => text.text.clone(),
+        PostTranslation::Translating => "...".into(),
+        PostTranslation::Original => String::new(),
+    };
+    assert_eq!(of(&rig), "...");
+    rig.ingest(&answer(second, "Hallo"));
+    assert_eq!(of(&rig), "Hallo");
+
+    // Refused: back to the rules held, whose posts are asked again.
+    while rig.driver.session.newsfeed.take_outcome().is_some() {}
+    rig.error(save, "LANG_INVALID");
+    assert_eq!(
+        rig.driver.session.newsfeed.take_outcome(),
+        Some(NewsfeedOutcome::TranslationFailed)
+    );
+    assert_eq!(of(&rig), "");
+    let third = rig
+        .driver
+        .translate_newsfeed_posts(&shown)
+        .unwrap()
+        .unwrap();
+    assert_eq!(rig.last()["to_language_code"], "en");
+    rig.error(third, "TRANSLATE_REQ_FAILED");
+    assert_eq!(rig.driver.translate_newsfeed_posts(&shown).unwrap(), None);
+}
+
+#[test]
+fn hidden_channels_are_searched_paged_and_shown_again() {
+    let mut rig = Rig::new();
+    rig.enable_newsfeed();
+    let page = |extra: RequestId, id: i64, next: &str| {
+        format!(
+            r#"{{"@type":"newsfeedHiddenChats","@extra":"{}","total_count":2,"chats":[{{"@type":"newsfeedHiddenChat","chat_id":{id},"hide_date":1}}],"next_offset":"{next}"}}"#,
+            extra.0
+        )
+    };
+    let ids = |rig: &Rig| -> Vec<i64> {
+        let list = rig.driver.session.newsfeed.hidden_channels.list.data();
+        list.into_iter()
+            .flat_map(|list| &list.chats)
+            .map(|chat| chat.chat_id)
+            .collect()
+    };
+    let old = rig
+        .driver
+        .fetch_newsfeed_hidden_chats("ru")
+        .unwrap()
+        .unwrap();
+    assert_eq!(rig.last()["query"], "ru");
+    let all = rig.driver.fetch_newsfeed_hidden_chats("").unwrap().unwrap();
+    rig.ingest(&page(old, -7, ""));
+    assert!(ids(&rig).is_empty(), "the answer to the old search");
+    rig.ingest(&page(all, -1, "next"));
+    let more = rig
+        .driver
+        .fetch_more_newsfeed_hidden_chats()
+        .unwrap()
+        .unwrap();
+    assert_eq!(rig.last()["offset"], "next");
+    assert_eq!(rig.driver.fetch_more_newsfeed_hidden_chats().unwrap(), None);
+    rig.error(more, "INTERNAL");
+    assert_eq!(ids(&rig), [-1], "a failed page keeps the list");
+    let more = rig
+        .driver
+        .fetch_more_newsfeed_hidden_chats()
+        .unwrap()
+        .unwrap();
+    rig.ingest(&page(more, -2, ""));
+    assert_eq!(ids(&rig), [-1, -2]);
+    assert_eq!(rig.driver.fetch_more_newsfeed_hidden_chats().unwrap(), None);
+
+    let show = rig
+        .driver
+        .set_newsfeed_chat_is_hidden(-1, false)
+        .unwrap()
+        .unwrap();
+    assert!(rig.driver.session.newsfeed.chat_hide_in_flight(-1));
+    rig.error(show, "INTERNAL");
+    assert!(!rig.driver.session.newsfeed.chat_hide_in_flight(-1));
+    assert_eq!(ids(&rig), [-1, -2]);
+    let note = &rig.driver.session.newsfeed.hidden_channels.note;
+    assert!(note.line().is_some());
+    let show = rig
+        .driver
+        .set_newsfeed_chat_is_hidden(-1, false)
+        .unwrap()
+        .unwrap();
+    rig.ok(show);
+    assert_eq!(ids(&rig), [-2]);
+}
+
+#[test]
+fn hiding_one_channel_too_many_says_how_to_make_room() {
+    let mut rig = Rig::new();
+    rig.enable_newsfeed();
+    let hide = rig
+        .driver
+        .set_newsfeed_chat_is_hidden(-1, true)
+        .unwrap()
+        .unwrap();
+    rig.error(hide, "HIDDEN_CHANNELS_LIMIT");
+    let Some(NewsfeedOutcome::ChatHideFailed { reason, .. }) =
+        rig.driver.session.newsfeed.take_outcome()
+    else {
+        panic!("expected the refusal");
+    };
+    assert_eq!(
+        reason,
+        crate::lang::tr(crate::lang::keys::NEWS_HIDDEN_CHANNELS_LIMIT)
+    );
+}
+
+#[test]
+fn the_archive_choice_goes_with_the_folders_in_one_request() {
+    let mut rig = Rig::new();
+    rig.enable_newsfeed();
+    rig.driver
+        .set_newsfeed_sources(NewsfeedSources {
+            exclude_archived_chats: true,
+            chat_folder_ids: vec![3, 5],
+        })
+        .unwrap()
+        .unwrap();
+    assert_eq!(rig.last()["exclude_archived_chats"], true);
+    assert_eq!(rig.last()["chat_folder_ids"], serde_json::json!([3, 5]));
+    assert_eq!(
+        rig.driver.fetch_newsfeed(FeedPage::Newest, 20).unwrap(),
+        None
+    );
 }

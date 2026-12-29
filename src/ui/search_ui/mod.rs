@@ -354,7 +354,7 @@ impl QuillApp {
         if self.hand_to_main_window(cx, |app, window, cx| app.open_search_ui(window, cx)) {
             return;
         }
-        if self.pane_mode() != PaneMode::Ready {
+        if self.pane_mode() != PaneMode::Ready || self.sim_restricted() {
             return;
         }
         // The results take the place of the rows.
