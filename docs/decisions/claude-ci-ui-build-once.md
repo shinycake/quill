@@ -25,7 +25,8 @@ minutes).
   `cargo nextest archive`. The four shards download it and only run tests, so
   they need no Rust toolchain. The archive is about 140 MB.
 - That build optimizes dependencies (`opt-level=1`, set on the command line).
-  Debug assertions and overflow checks stay on. Local builds are unchanged.
+  Debug assertions and overflow checks stay on, except in the icon crates
+  (below). Local builds are unchanged.
 - `.github/actions/rust-sccache` compiles through sccache in `linux-ui-build`,
   `linux-ui-clippy`, `windows-widgets` and `windows-core-text`. It looks up
   results by content, so changing one vendored crate rebuilds only that crate
@@ -68,8 +69,21 @@ GPUI's test clock, and the animation only finished in time because the
 unoptimized test was slow. The test now ends the animation itself. Its
 assertions are the same.
 
-## Not verified
+## Icons are embedded, not read from ~/.cargo
 
-The hosted runners have not run this yet. sccache on Windows in particular was
-not tested: check the first `windows-widgets` and `windows-core-text` runs.
-If a store does not help there, remove the action from that job.
+On the first hosted run three `filled_icon_tests` found no icons.
+`gpui-kit-assets` includes them with `rust-embed`, which in a build with debug
+assertions reads them at run time from the Cargo registry of the machine that
+compiled it. The shards have no registry. The build turns debug assertions off
+for `gpui-kit-assets` and `rust-embed` alone, so the icons are in the binary as
+they are in a release. `scripts/test_ci_workflow.py` fails when another crate
+starts to use `rust-embed`.
+
+To check an archive as a shard sees it, hide the registry. A run with
+`~/.cargo` in place proves nothing:
+
+```bash
+# $HOME expands before sudo; cargo-nextest must be outside ~/.cargo.
+sudo unshare -m bash -c "mount --make-rprivate / && mount -t tmpfs none $HOME/.cargo &&
+  cargo-nextest nextest run --archive-file ui-tests.tar.zst --workspace-remap ."
+```

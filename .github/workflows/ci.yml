@@ -332,11 +332,15 @@ jobs:
       # Dependencies are optimized (their debug assertions and overflow checks
       # stay on): the tests spend their time in GPUI's layout, and run in less
       # than half the time. Quill's own crate is not, it would compile longer.
+      # Only the icon crates lose debug assertions: rust-embed reads its files
+      # from ~/.cargo at run time while they are on, and the shards have none.
       - name: build the UI tests
         run: >-
           cargo nextest archive --features demo-capture --locked --bin quill
           --config 'profile.dev.package."*".opt-level=1'
           --config 'profile.dev.package.gpui-base.opt-level=1'
+          --config 'profile.dev.package.gpui-kit-assets.debug-assertions=false'
+          --config 'profile.dev.package.rust-embed.debug-assertions=false'
           --archive-file "$RUNNER_TEMP/ui-tests.tar.zst"
       - name: sccache statistics
         run: sccache --show-stats
@@ -705,6 +709,8 @@ jobs:
           cargo test -p quill-text-conformance --locked
           cargo test -p gpui-base --features test-support --lib --locked
           cargo test -p quill-flag-font --locked
+      - name: sccache statistics
+        run: sccache --show-stats
 
   # The message-widget runtime on Windows (docs/decisions/message-widgets.md):
   # MSVC builds of QuickJS, litehtml and the sandbox, and Intl on the system
@@ -741,6 +747,8 @@ jobs:
             Select-Object -Last 1).executable
           if (-not $exe) { throw "failed to locate quill test executable" }
           echo "exe=$exe" >> $env:GITHUB_OUTPUT
+      - name: sccache statistics
+        run: sccache --show-stats
       - name: widget runtime tests (painter)
         shell: pwsh
         run: |

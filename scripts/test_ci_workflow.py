@@ -113,8 +113,19 @@ class UiShards(unittest.TestCase):
         self.assertNotRegex(self.build + self.tests, r" -E |--filterset|--skip|--retries")
         self.assertIn("--no-fail-fast", self.tests)
 
-    def test_optimizing_dependencies_keeps_their_checks(self):
-        self.assertNotRegex(self.build, r"debug-assertions|overflow-checks|--release")
+    def test_only_the_embedded_files_lose_debug_assertions(self):
+        # With them on, rust-embed reads the files from ~/.cargo at run time,
+        # which a shard does not have. Every crate that embeds needs it off.
+        lock = (ROOT / "Cargo.lock").read_text().split("[[package]]")
+        embeds = {
+            re.search(r'name = "(.+)"', package)[1]
+            for package in lock
+            if re.search(r'^ "rust-embed( .+)?",$', package, re.M)
+        }
+        off = re.findall(r"package\.([\w-]+)\.debug-assertions=false'", self.build)
+        self.assertEqual(sorted(off), sorted(embeds | {"rust-embed"}))
+        self.assertEqual(self.build.count("debug-assertions"), len(off))
+        self.assertNotRegex(self.build, r"overflow-checks|--release")
 
 
 class Caches(unittest.TestCase):
