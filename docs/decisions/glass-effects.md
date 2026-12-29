@@ -130,22 +130,54 @@ rather than liquid.
   and buttons draw none (their rim light is the edge). Menus and panels
   cast a tight shadow (softness 10, offset 4).
 
-The contrast test beside the recipes holds the limits in both themes:
+The contrast test beside the recipes holds the limits in every built-in
+theme, at the shipped dials, the reference dials and with Frost at 0:
 
 | Backdrop | Primary text | Secondary text and icons |
 | --- | --- | --- |
-| Mid grey (mixed content behind the labels) | 4.5:1 | 2.4:1 |
-| Flat pure black or pure white | 2:1 | not held |
-| Media glass over flat pure black or white | 4.5:1 (icons 3:1) | 3:1 |
+| Mid grey (mixed content behind the labels) | 4.5:1 at the reference dials | 3:1 |
+| Any flat colour, from pure black to pure white | 3:1 | 3:1 |
+| Media glass over any flat colour | 4.5:1 (icons 3:1) | 3:1 |
 
-This is much weaker than the plan's original rule (4.5:1 over flat black
-and white everywhere), and Idan chose it knowing labels sit over a nearly
-sharp backdrop. The weak cases: dark glass over a flat white area drops
-primary text to about 2.3:1, grey secondary text such as the "Sent
-yesterday" line is about 2.5:1 to 2.9:1 over mixed content, and text
-behind a menu shows under its labels. Labels that adapt to the glass under
-them (the stage 5 inks) would win this back. High contrast and Reduce
+Until 2026-12-28 secondary text was held at 2.4:1 over mid grey and not at
+all over flat black or white; the next section is what changed. This is
+still weaker than the plan's original rule (4.5:1 over flat black and white
+everywhere): text behind a menu shows under its labels, and detail smaller
+than about 32 device pixels is not evened out. High contrast and Reduce
 Transparency never draw glass.
+
+### Glass that thickens by itself
+
+2026-12-28, Idan, after a Windows report: light theme, dark chat
+background, Floating, glassiness Full, and the grey previews, times and
+folder names on the cards could hardly be read (1.2:1 over black).
+Where the text reads, glass looks exactly as before; where it would not,
+the glass gets just thick enough.
+
+- **The floor is 3:1 for secondary text** (`glass/legible.rs`,
+  `SECONDARY_FLOOR`). Light menus and media glass already held it, and it
+  is WCAG's floor for large text and controls. AA (4.5:1) is about what the
+  grey has on the solid card (4.5:1 to 5:1 in most themes), so asking for
+  it would turn glass solid over anything but the theme's own brightness.
+  A floor never asks for more than 85% of the solid surface's own contrast,
+  so a faint grey keeps some glass. Only the lit row (`Highlight`), tinted
+  towards the accent, needs that: 2.3:1 to 2.7:1 in three of the themes.
+- **The renderer picks the frost.** A card can lie over a wallpaper, a
+  photo and a bubble at once, and only the renderer sees them. The recipe
+  gives the lens the lightness the glass has to reach
+  (`LensStyle::legible`); the lens shaders average what is behind each
+  point over about 32 device pixels and add the least frost that reaches
+  it. The dials are the starting point: Frost sets the glass everywhere it
+  reads, at any value, 0 included.
+- **No flicker.** The frost is a continuous function of what is behind the
+  glass in this frame. It has no memory, no steps and no threshold to
+  cross, so content moving behind the glass moves the thickness smoothly
+  (the test walks black to white in 1000 steps).
+- **Cost.** Four more atlas taps and three short steps per pixel, on
+  glass that some backdrop would need thicker; a lens that reads over
+  anything (light menus, media) skips them. Not measured on a GPU.
+- **Flat fallback.** Where a driver can't draw glass, the fallback quad is
+  as it was: it can't see its backdrop.
 
 When glass can't be drawn (a lens inside a paint layer, past the last band,
 or an unreadable frame) the lens draws its fallback quad in the glass
@@ -174,11 +206,9 @@ Button magnify (0.18) and Color split (0.25).
   recipes did not have to be rewritten and Sheen can default to 0 (a 0
   reference would leave its slider dead). Reset returns to these.
 - **Media glass keeps its frost** whatever the Frost dial says: a video
-  frame can be flat white. The contrast test holds the limits for the
-  reference dials. The tuned defaults are clearer and fall below them over
-  a flat white or mid-grey backdrop (dark menu text over white 1.9:1, a
-  light menu's secondary text over mid grey 2.2:1); Idan chose that look,
-  and past the references the person sees what they chose.
+  frame can be flat white. The tuned defaults are clearer than the
+  references; where that would leave text hard to read, the glass thickens
+  by itself ("Glass that thickens by itself").
 
 ## Glassiness
 
@@ -285,7 +315,7 @@ not public claims.
 | Memory | at most +16 MB with glass on screen, back after | footprint 89 MB off, 89 to 90 MB on with a menu open, unchanged after it closed |
 | Floating cards, scrolling a chat under them (2026-11-25) | as the scroll row | median 0.98 to 1.00 ms off, 3.26 to 3.38 ms on (+2.3 ms), p99 9.0 to 9.9 ms on: over budget, open for the owner (floating-layout.md) |
 | Floating cards with the Card recipe (2026-11-26) | as the scroll row | median 1.29 to 1.37 ms off, 2.89 to 3.39 ms on, p99 10.7 to 11.9 ms on: the same cost as the Panel recipe within noise. Still over budget, with the owner (floating-layout.md, "Glass cost") |
-| Amount of glass | at most 8 lenses in 2 bands; always-visible glass under 15% of the window | scene test: a steady main window stays within 8 lenses and 2 bands; the header bar is about 6% of a 1200 by 800 window |
+| Amount of glass | at most 8 lenses in 2 bands; always-visible glass under 15% of the window | scene test: a steady main window stays within 8 lenses and 2 bands, and in Floating on Linux and Windows 3 bands (2026-12-28: the menu words' pill lies in the room the list card keeps for its shadow, so the card and the glass on it move one band up; its cost is not measured); the header bar is about 6% of a 1200 by 800 window |
 
 The power row is the weakest. The Mac was on AC power with other work
 running, and it never measured battery draw. A clean battery run (four

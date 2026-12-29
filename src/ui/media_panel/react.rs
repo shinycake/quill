@@ -3,6 +3,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::*;
+use quill::ids::ChatMessage;
 
 impl QuillApp {
     /// Telegram Desktop's expanded reaction selector: the emoji panel in
@@ -23,16 +24,55 @@ impl QuillApp {
             input.focus(window, cx);
         });
         self.retry_reaction_art();
-        self.enter_selector_mode(PanelMode::Reaction(ReactionTarget {
+        let target = ReactionTarget {
             chat_id,
             message_id,
             position,
-        }));
+            fitted: None,
+        };
+        self.enter_selector_mode(PanelMode::Reaction(target, Default::default()));
+        // And not the button on the hovered message, under the layer now.
+        // After the mode is set: the options it gives up are the selector's.
+        self.hover_reaction_drop(cx);
+        // Chosen once, here: it does not follow the chat afterwards.
+        if let Some(fitted) = self.fit_selector(target, window) {
+            let target = ReactionTarget {
+                fitted: Some(fitted),
+                ..target
+            };
+            self.set_media_panel_mode(PanelMode::Reaction(target, Default::default()));
+        }
         if let Some(live) = self.live.as_mut() {
             // Loads the installed custom emoji packs.
             let _ = live.driver.open_media_panel();
         }
         cx.notify();
+    }
+
+    /// The selector's box clear of its message, when that was painted.
+    fn fit_selector(&self, target: ReactionTarget, window: &Window) -> Option<Bounds<Pixels>> {
+        let chat = self.history.viewport.get()?.readable;
+        let message = self.painted_message(target.chat_id, target.message_id)?;
+        selector_fit::place(selector_fit::Fit {
+            window: window.viewport_size(),
+            chat,
+            message,
+            panel: size(px(self.media_panel_width()), px(PANEL_HEIGHT)),
+            click: target.position,
+        })
+    }
+
+    /// The box of a message's bubble as last painted: a whole album's, for
+    /// one of its items.
+    fn painted_message(&self, chat_id: ChatId, message_id: MessageId) -> Option<Bounds<Pixels>> {
+        let album = self.album_of(chat_id, message_id);
+        let grouped = self
+            .session()
+            .and_then(|s| s.loaded_message(chat_id, message_id))
+            .map(|m| m.media_album_id)
+            .filter(|id| *id != 0 && album.len() > 1);
+        let bubble = grouped.map_or(message_id, MessageId);
+        crate::ui::vanish::painted_now(ChatMessage::new(chat_id, bubble))?.1
     }
 
     /// Settings, "Quick reaction": the full selector, for Premium.
@@ -87,3 +127,8 @@ impl QuillApp {
         true
     }
 }
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "selector_open_tests.rs"]
+mod tests;

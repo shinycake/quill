@@ -24,6 +24,8 @@ pub(in crate::ui) enum LandingGoal {
     /// The row holding this message in the middle of the view, or at its
     /// top when the row is taller than the view.
     Message(MessageId),
+    /// The row holding this message `from_top` below the view's top.
+    At { message: MessageId, from_top: f32 },
 }
 
 /// A landing in progress.
@@ -46,6 +48,7 @@ pub(in crate::ui) enum LandingProbe {
     Bar,
     RowTop(usize),
     Row(usize),
+    RowAt(usize, f32),
     /// The target's row is not in the rows.
     Gone,
 }
@@ -75,6 +78,8 @@ impl BarOffsets {
 /// Corrections that move the view before a landing gives up (rows that
 /// keep changing height under it).
 const MAX_CORRECTIONS: u8 = 4;
+/// No history row is lower than this.
+const SHORTEST_ROW: f32 = 24.;
 /// Paints without the target before a landing gives up (its row went).
 const MAX_MISSES: u8 = 3;
 
@@ -99,6 +104,10 @@ pub(in crate::ui) fn landing_error(
                     f32::from(row.top() - (viewport.top() + room / 2.))
                 })
         }
+        LandingProbe::RowAt(target, from_top) => rows
+            .iter()
+            .find(|(ix, _, _)| *ix == target)
+            .map(|(_, row, _)| f32::from(row.top() - viewport.top()) - from_top),
         LandingProbe::Gone => None,
     }
 }
@@ -115,9 +124,20 @@ impl QuillApp {
         let Some(ix) = (match goal {
             LandingGoal::Bar => rows.iter().position(HistoryRow::unread_divider),
             LandingGoal::RowTop(ix) => (ix < rows.len()).then_some(ix),
-            LandingGoal::Message(id) => rows.iter().position(|row| row.contains(id)),
+            LandingGoal::Message(id) | LandingGoal::At { message: id, .. } => {
+                rows.iter().position(|row| row.contains(id))
+            }
         }) else {
             return false;
+        };
+        // A row wanted below the top starts from rows above it: a list just
+        // reset has not measured them, so it cannot scroll back up to them,
+        // only on down to the place.
+        let ix = match goal {
+            LandingGoal::At { from_top, .. } if from_top > 0. => {
+                ix.saturating_sub((from_top / SHORTEST_ROW) as usize + 1)
+            }
+            _ => ix,
         };
         let offset = match goal {
             LandingGoal::Bar => {
@@ -125,6 +145,7 @@ impl QuillApp {
                 self.history.bar_offsets.get(has_day).unwrap_or(0.)
             }
             LandingGoal::RowTop(_) | LandingGoal::Message(_) => 0.,
+            LandingGoal::At { from_top, .. } => (-from_top).max(0.),
         };
         self.history.aim = ScrollAim::Landing(Landing {
             goal,
@@ -189,6 +210,13 @@ impl QuillApp {
                     .position(|row| row.contains(id))
                     .map_or(LandingProbe::Gone, LandingProbe::Row),
             ),
+            LandingGoal::At { message, from_top } => Some(
+                self.history
+                    .rows
+                    .iter()
+                    .position(|row| row.contains(message))
+                    .map_or(LandingProbe::Gone, |ix| LandingProbe::RowAt(ix, from_top)),
+            ),
         }
     }
 
@@ -230,7 +258,9 @@ impl QuillApp {
                     self.end_landing();
                     self.drop_unread_bar_for_bottom(cx);
                 }
-                LandingGoal::RowTop(_) | LandingGoal::Message(_) => self.end_landing(),
+                LandingGoal::RowTop(_) | LandingGoal::Message(_) | LandingGoal::At { .. } => {
+                    self.end_landing()
+                }
             }
             return;
         }

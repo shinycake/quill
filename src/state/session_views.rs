@@ -67,7 +67,7 @@ impl Session {
             open_topic: self.open_forum_topic(),
             thread: self.threads.thread.as_ref(),
             saved_sublist: self.threads.saved.sublist.as_ref(),
-            saved_tag_search: self.threads.saved.tag_search.as_ref(),
+            saved_tag_search: self.threads.saved.tag_view.search(),
         };
         // While a chat window's view is in place, its entry holds the
         // main window's view (`Session::enter_view`).
@@ -80,7 +80,7 @@ impl Session {
                 open_topic: view.open.topic(),
                 thread: view.thread.as_ref(),
                 saved_sublist: view.saved_sublist.as_ref(),
-                saved_tag_search: view.saved_tag_search.as_ref(),
+                saved_tag_search: view.saved_tag_view.search(),
             });
         std::iter::once(in_place).chain(stored)
     }
@@ -157,8 +157,8 @@ impl Session {
         let saved_views = &mut self.threads.saved;
         let sublist = saved_views.sublist.as_mut().map(|view| &mut view.history);
         let tags = saved_views
-            .tag_search
-            .as_mut()
+            .tag_view
+            .search_mut()
             .map(|search| &mut search.history);
         let saved_rows = sublist.into_iter().chain(tags).filter(|_| saved);
         let mut found = false;

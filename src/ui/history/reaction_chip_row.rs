@@ -4,7 +4,7 @@ use super::chip_copy::{ChipColors, ChipCopies, ChipOnPicture, ChipTail, GlyphCop
 use super::reaction_chip_art::{ReactionChipArt, chip_glyph};
 use super::reaction_userpics::userpics;
 use super::*;
-use quill::lang::{keys, tr_with};
+use quill::lang::{keys, tr, tr_with};
 use quill::telegram::envelope::ChatKind;
 use quill::telegram::envelope::MessageReaction;
 
@@ -241,6 +241,19 @@ fn reaction_chip_row(
         };
         let tag_type = chip.reaction_type.clone();
         let clicked_tag = chip.reaction_type.clone();
+        // A tag says what a click and a right-click do; Telegram Premium
+        // alone filters by it.
+        let tag_hint = (are_tags && session.is_some_and(|s| s.my_is_premium())).then(|| {
+            let filtering = session.and_then(|s| s.threads.saved.tag_view.search());
+            match filtering.is_some_and(|search| search.tag == chip.reaction_type) {
+                true => tr(keys::Q_PEOPLE_TAG_SHOW_ALL_HINT),
+                false => tr(keys::Q_PEOPLE_TAG_SHOW_HINT),
+            }
+        });
+        let label = match tag_hint {
+            Some(hint) => format!("{label}. {hint}"),
+            None => label,
+        };
         // Hover names who reacted; right-click opens the full list.
         let hover_text = (!are_tags).then(|| {
             let names: Vec<String> = chip
@@ -250,6 +263,7 @@ fn reaction_chip_row(
                 .collect();
             quill::reaction_who::tooltip_text(&names, count)
         });
+        let hover_text = hover_text.or_else(|| tag_hint.map(str::to_owned));
         let list_type = quill::reaction_who::chip_opens_list(can_list_reactors, are_tags)
             .then(|| chip.reaction_type.clone());
         let chip_el = div()
@@ -261,7 +275,21 @@ fn reaction_chip_row(
             ))
             .when_some(hover_text.filter(|text| !text.is_empty()), |this, text| {
                 this.tooltip(move |window, cx| {
-                    gpui_kit::component::tooltip::Tooltip::new(text.clone()).build(window, cx)
+                    // Not over the menu a right-click on the chip opened.
+                    let menu = window
+                        .context_stack()
+                        .iter()
+                        .any(|context| context.contains("PopupMenu"));
+                    if menu {
+                        return cx.new(|_| gpui_kit::Empty).into();
+                    }
+                    let text = text.clone();
+                    gpui_kit::component::tooltip::Tooltip::element(move |_, _| {
+                        div()
+                            .debug_selector(|| "tag-hint".into())
+                            .child(text.clone())
+                    })
+                    .build(window, cx)
                 })
             })
             .when_some(list_type, |this, reaction| {
@@ -283,6 +311,15 @@ fn reaction_chip_row(
                 )
             })
             .debug_selector(move || format!("reaction-chip-{}-{index}", message_id.0))
+            // A tag changes what is shown, not where the keyboard is: the
+            // press leaves the composer focused.
+            .when(are_tags, |this| {
+                this.capture_any_mouse_down(|press, window, _| {
+                    if press.button == MouseButton::Left {
+                        window.prevent_default();
+                    }
+                })
+            })
             .map(|this| chip_box(this, are_tags, !reactors.is_empty()))
             // A reaction that is yours alone is still on its way: no empty
             // pill. It keeps its place, and shows as the emoji lands.
@@ -323,7 +360,7 @@ fn reaction_chip_row(
                 let choice = choice.clone();
                 move |this, _, _, cx| {
                     if are_tags {
-                        this.open_saved_tag(clicked_tag.clone(), cx);
+                        this.open_saved_tag(clicked_tag.clone(), message_id, cx);
                     } else {
                         this.toggle_reaction(chat_id, message_id, choice.clone(), cx);
                     }
@@ -361,7 +398,11 @@ fn reaction_chip_row(
             let premium = session
                 .and_then(|s| s.my_user_id.and_then(|id| s.user(id)))
                 .is_some_and(|user| user.is_premium);
-            super::super::saved_sublists::TagChipMenu {
+            let filtering = session
+                .and_then(|s| s.threads.saved.tag_view.search())
+                .is_some_and(|search| search.tag == tag_type);
+            super::super::saved_tag_menu::TagChipMenu {
+                filtering,
                 owner: cx.entity().downgrade(),
                 tag: tag_type,
                 choice: quill::state::ReactionChoice::from_type(&chip.reaction_type),
@@ -420,7 +461,7 @@ fn reaction_chip_row(
                 menu,
             )
             .into_any_element(),
-            (None, Some(menu)) => super::super::saved_sublists::tag_chip_menu(chip_el, menu),
+            (None, Some(menu)) => super::super::saved_tag_menu::tag_chip_menu(chip_el, menu),
             (None, None) => chip_el.into_any_element(),
         });
     }
@@ -440,10 +481,11 @@ impl QuillApp {
     fn open_saved_tag(
         &mut self,
         tag: quill::telegram::envelope::ReactionType,
+        message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
         if self.session().is_some_and(|s| s.my_is_premium()) {
-            self.filter_saved_tag_ui(Some(tag), cx);
+            self.click_saved_tag(tag, Some(message_id), cx);
             cx.notify();
         } else {
             self.show_saved_tags_preview(cx);

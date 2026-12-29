@@ -187,6 +187,8 @@ pub(crate) struct HistoryUi {
     /// Album tiles painted in the last frame: a press on one picks that
     /// message, elsewhere on the row the whole album (`album_select`).
     pub(super) tile_hits: super::album_select::TileHits,
+    /// The crossing between Saved Messages' views (`saved_tag_filter`).
+    pub(super) saved_cross: super::page_cross::PageStage<super::saved_tag_filter::FilterPage>,
     pub(super) row_hover: super::history::RowHover,
     /// The list's window bounds at the last paint, whole and less what
     /// floats over it (drag selection autoscrolls when the pointer leaves
@@ -344,6 +346,7 @@ impl HistoryUi {
             bar_offsets: Default::default(),
             hit_rows: Default::default(),
             tile_hits: Default::default(),
+            saved_cross: Default::default(),
             row_hover: Default::default(),
             viewport: Default::default(),
             insets_laid: std::cell::Cell::new(super::chrome::frame::HistoryInsets::ZERO),

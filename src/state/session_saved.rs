@@ -167,7 +167,7 @@ impl Session {
     /// Enter a sublist (the history loads next).
     pub fn open_saved_sublist(&mut self, topic_id: i64) {
         self.leave_topic_media();
-        self.threads.saved.tag_search = None;
+        self.threads.saved.tag_view = TagView::Off;
         self.threads.saved.sublist = Some(SavedSublistView {
             topic_id,
             history: TopicHistory::default(),
@@ -186,11 +186,119 @@ impl Session {
 
     /// Start (or replace) a tag filter over `topic_id` (0 = everything).
     pub fn begin_saved_tag_search(&mut self, topic_id: i64, tag: ReactionType) {
-        self.threads.saved.tag_search = Some(SavedTagSearch {
+        self.threads.saved.tag_view = TagView::Filtering(Box::new(SavedTagSearch {
             topic_id,
             tag,
             history: TopicHistory::default(),
+            untagged: 0,
+            left: Default::default(),
+        }));
+        self.view_generation.bump();
+    }
+
+    /// A demo has no server to search: the tag filter takes the loaded
+    /// messages of the open chat that carry its tag.
+    pub fn fill_tag_search_from_history(&mut self) {
+        let Some(chat) = self.open_chat_id() else {
+            return;
+        };
+        let Some(search) = self.threads.saved.tag_view.search_mut() else {
+            return;
+        };
+        let Some(history) = self.histories.get(&chat.0) else {
+            return;
+        };
+        for (id, message) in history.messages.iter() {
+            if carries(message, &search.tag) {
+                search.history.messages.insert(*id, message.clone());
+                search.history.total_count += 1;
+            }
+        }
+        search.history.older = OlderEnd::Complete;
+        self.view_generation.bump();
+    }
+
+    /// A message this client is sending landed in Saved Messages while the
+    /// view in place filtered it by a tag: the filter closes, as the new
+    /// message carries no tag and would not show in it. Inside a sublist
+    /// the view takes no message and stays.
+    pub(crate) fn leave_tag_filter_for_sent(&mut self, chat_id: ChatId, sent: MessageId) {
+        let filtered = self.open_chat_id() == Some(chat_id)
+            && self.is_saved_messages(chat_id)
+            && self.threads.saved.sublist.is_none()
+            && self.threads.saved.tag_view.search().is_some();
+        if filtered {
+            self.threads.saved.tag_view = TagView::SentOut(sent);
+            self.view_generation.bump();
+        }
+    }
+
+    /// `message_id`'s reactions changed: without the tag the filter is for,
+    /// it leaves the filtered rows. The filter closes with its last one
+    /// once nothing older can follow.
+    pub(crate) fn drop_untagged(&mut self, chat_id: ChatId, message_id: MessageId) {
+        if !self.is_saved_messages(chat_id) {
+            return;
+        }
+        let Some(search) = self.threads.saved.tag_view.search_mut() else {
+            return;
+        };
+        let untagged = search
+            .history
+            .messages
+            .get(&message_id.0)
+            .is_some_and(|message| !carries(message, &search.tag));
+        if !untagged {
+            return;
+        }
+        if let Some(message) = search.history.messages.remove(&message_id.0) {
+            search.left.insert(message_id.0, message);
+        }
+        search.history.total_count = (search.history.total_count - 1).max(0);
+        search.untagged += 1;
+        self.close_emptied_tag_filter();
+    }
+
+    /// Close the filter whose last message left it, unless older tagged
+    /// ones may still be on the server.
+    fn close_emptied_tag_filter(&mut self) {
+        let emptied = self.threads.saved.tag_view.search().is_some_and(|search| {
+            search.untagged > 0
+                && search.history.messages.is_empty()
+                && search.history.loaded_complete()
         });
+        if emptied {
+            self.clear_saved_tag_search();
+        } else {
+            self.view_generation.bump();
+        }
+    }
+
+    /// A refused reaction change: `undo` corrects the copy of a message
+    /// that left the filter, and it returns if it carries the tag again.
+    pub(crate) fn restore_tagged(
+        &mut self,
+        chat_id: ChatId,
+        message_id: MessageId,
+        undo: &mut dyn FnMut(&mut HistoryMessage),
+    ) {
+        if !self.is_saved_messages(chat_id) {
+            return;
+        }
+        let Some(search) = self.threads.saved.tag_view.search_mut() else {
+            return;
+        };
+        let Some(mut message) = search.left.remove(&message_id.0) else {
+            return;
+        };
+        undo(&mut message);
+        if !carries(&message, &search.tag) {
+            search.left.insert(message_id.0, message);
+            return;
+        }
+        search.history.messages.insert(message_id.0, message);
+        search.history.total_count += 1;
+        search.untagged += 1;
         self.view_generation.bump();
     }
 
@@ -201,7 +309,7 @@ impl Session {
         pending: Option<&PendingRequest>,
     ) -> Option<&mut SavedTagSearch> {
         let pending = pending?;
-        let search = self.threads.saved.tag_search.as_mut()?;
+        let search = self.threads.saved.tag_view.search_mut()?;
         search.history.settle_older(pending.id).then_some(search)
     }
 
@@ -230,7 +338,7 @@ impl Session {
 
     /// Clear the tag filter ("All" in the tags bar).
     pub fn clear_saved_tag_search(&mut self) {
-        self.threads.saved.tag_search = None;
+        self.threads.saved.tag_view = TagView::Off;
         self.view_generation.bump();
     }
 
@@ -316,7 +424,7 @@ impl Session {
         }
         search.history.next_from_message_id = next_from_message_id;
         search.history.total_count = total_count.max(search.history.messages.len() as i32);
-        self.view_generation.bump();
+        self.close_emptied_tag_filter();
     }
 
     /// `deleteSavedMessagesTopicHistory` succeeded: the sublist is gone.
@@ -350,9 +458,10 @@ impl Session {
                 view.history.messages.remove(&id.0);
             }
         }
-        if let Some(search) = self.threads.saved.tag_search.as_mut() {
+        if let Some(search) = self.threads.saved.tag_view.search_mut() {
             for id in ids {
                 search.history.messages.remove(&id.0);
+                search.left.remove(&id.0);
             }
         }
     }
@@ -388,4 +497,12 @@ impl Session {
             })
             .unwrap_or_default()
     }
+}
+
+/// Whether `message` carries `tag`.
+fn carries(message: &HistoryMessage, tag: &ReactionType) -> bool {
+    message
+        .reaction_chips()
+        .iter()
+        .any(|chip| chip.reaction_type == *tag)
 }

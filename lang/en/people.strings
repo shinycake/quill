@@ -624,7 +624,13 @@
 "qll_people_switch_this_on_to_let" = "Switch this on to let your subscribers react to posts with Telegram Stars.";
 "qll_people_tag" = "Tag {name}";
 "qll_people_tag_2" = "Tag";
-"qll_people_tag_3" = "Tag {label} · {total_count}";
+"qll_people_tagged#one" = "{count} message tagged";
+"qll_people_tagged#other" = "{count} messages tagged";
+"qll_people_messages_tagged" = "Messages tagged";
+"qll_people_tag_show" = "Show messages with this tag";
+"qll_people_tag_show_all" = "Show all messages";
+"qll_people_tag_show_hint" = "Show messages with this tag. Right-click to remove it.";
+"qll_people_tag_show_all_hint" = "Show all messages. Right-click to remove the tag.";
 "qll_people_tag_name" = "Tag name";
 "qll_people_tag_name_saved" = "Tag name saved";
 "qll_people_tags" = "Tags";

@@ -388,7 +388,7 @@ impl<S: JsonSender> ConnectDriver<S> {
 
     /// "Retry" over a Saved Messages view whose last older page failed.
     pub fn retry_saved_older(&mut self) -> Sent {
-        if let Some(search) = self.session.threads.saved.tag_search.as_mut() {
+        if let Some(search) = self.session.threads.saved.tag_view.search_mut() {
             search.history.reopen_older();
             return self.fetch_saved_tag_page();
         }
@@ -477,7 +477,7 @@ impl<S: JsonSender> ConnectDriver<S> {
 
     /// The next page of the tag filter.
     pub fn fetch_saved_tag_page(&mut self) -> Sent {
-        let Some(search) = self.session.threads.saved.tag_search.as_ref() else {
+        let Some(search) = self.session.threads.saved.tag_view.search() else {
             return Ok(None);
         };
         // Complete, failed, or a page for this filter out. One asked for
@@ -492,11 +492,28 @@ impl<S: JsonSender> ConnectDriver<S> {
         let sent = self.send_purpose(purpose, None, |extra| {
             search_saved_messages(extra, topic_id, Some(&tag), "", from, SAVED_PAGE)
         })?;
-        if let (Some(extra), Some(search)) = (sent, self.session.threads.saved.tag_search.as_mut())
+        if let (Some(extra), Some(search)) =
+            (sent, self.session.threads.saved.tag_view.search_mut())
         {
             search.history.ask_older(extra);
         }
         Ok(sent)
+    }
+
+    /// Every row of the tag filter lost its tag while older ones may still
+    /// be on the server: ask for them.
+    pub fn refill_saved_tag_filter(&mut self) -> Sent {
+        let emptied = self
+            .session
+            .threads
+            .saved
+            .tag_view
+            .search()
+            .is_some_and(|search| search.untagged > 0 && search.history.messages.is_empty());
+        if !emptied {
+            return Ok(None);
+        }
+        self.fetch_saved_tag_page()
     }
 
     /// Drop the tag filter ("All" in the tags bar).

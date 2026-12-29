@@ -505,6 +505,7 @@ impl Session {
                 limit,
             ));
         });
+        self.in_every_view(|session| session.drop_untagged(chat_id, message_id));
     }
 
     /// [`Self::set_own_reaction`] for the request `extra`, undone if TDLib
@@ -551,7 +552,7 @@ impl Session {
             return;
         }
         let limit = self.reaction_limit();
-        self.edit_loaded_message(undo.chat_id, undo.message_id, |message| {
+        let mut take_back = |message: &mut HistoryMessage| {
             message.interaction_info = if message.interaction_info == undo.after {
                 undo.before.clone()
             } else {
@@ -562,7 +563,13 @@ impl Session {
                     limit,
                 ))
             };
+        };
+        // A copy that left the tag filter first: it has no other one to
+        // follow, and may return to the filter.
+        self.in_every_view(|session| {
+            session.restore_tagged(undo.chat_id, undo.message_id, &mut take_back);
         });
+        self.edit_loaded_message(undo.chat_id, undo.message_id, &mut take_back);
     }
 
     /// The Premium feature to show instead of reacting with `choice`, or

@@ -790,6 +790,15 @@ A second pass took the rest (values read from tweb's SCSS):
   empty element keeps its place, so the drag area and the buttons stay
   where they were. Classic keeps the label.
 
+- **Menu words on a pill** (2026-12-28, Idan). File, Edit, View, Window
+  and Help (Linux and Windows) lay bare on the wallpaper. They lie on the
+  pill Search has: one shape for both (`frames::StripActions`), so the
+  fill, edge, shadow, glass and height are the same at either density. The
+  words keep their size; their buttons take the height of Search's
+  (`AppMenuBar::set_item_size`), so a lit one stays inside the pill. The
+  strip that `Alt` or `F10` reveals with the title bar off has it too.
+  Classic's words stay bare on its strip.
+
 Inline keyboard buttons already match Web K's `.reply-markup-button`
 (`.375rem`, the kit's 6), so they are unchanged. The selected-message,
 search-hit and hover highlights are their own round of work.

@@ -104,3 +104,7 @@ src/ui/motion.rs LENGTH | the drawn style's motion.length; one style draws every
 # The appearance's, so the same in every window.
 src/ui/message_text/code_look.rs LOOK | what the style says about code; set where the appearance is applied
 src/ui/message_media/file_look.rs LOOK | what the style says about file rows; set where the appearance is applied
+
+# Caches of what was computed from the thing itself.
+src/ui/ink_center.rs OFF | how far an image's visible middle is from its middle, keyed by its image id
+src/ui/ink_center.rs INK | where an emoji glyph's pixels fall, keyed by font, glyph, size and scale

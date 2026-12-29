@@ -422,6 +422,9 @@ Changed by the Quill project in 2026 (`src/menu/app_menu_bar.rs`,
   container `aria_size_of_set` on `Role::Menu`, 1-based item `position_in_set`
   forwarded to GPUI, and spoken shortcut labels/keyshortcuts (`"{label}
   {shortcut}"` and `aria_keyshortcuts`).
+- `AppMenuBar::set_item_size`: the height of the top-level items, as a button
+  of that size with the same words (`None`, the default, keeps their own), so an
+  app can frame the bar beside its own buttons.
 - `AppMenuBar`, `AppMenu` & `Button`: refactored into a single explicit
   `MenuBarStage` (`Inactive` / `Focused` / `Expanded`) owning active popups
   and subscriptions, adding Windows/Linux `Alt`/`F10` activation, full

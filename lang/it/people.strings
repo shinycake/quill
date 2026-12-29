@@ -438,7 +438,6 @@
 "qll_people_switch_this_on_to_let" = "Attiva per permettere ai tuoi iscritti di reagire ai post con le Stelle di Telegram.";
 "qll_people_tag" = "Tag {name}";
 "qll_people_tag_2" = "Tag";
-"qll_people_tag_3" = "Tag {label} · {total_count}";
 "qll_people_tag_name" = "Nome del tag";
 "qll_people_tag_name_saved" = "Nome del tag salvato";
 "qll_people_tags" = "Tag";

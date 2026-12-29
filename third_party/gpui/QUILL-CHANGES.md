@@ -820,6 +820,11 @@ Changed by the Quill project in 2026 (`docs/decisions/glass-effects.md`):
   HLSL): `LensTune::rim_frost` (default 1, no change) thins the frost of
   clear glass across the rim band, carried in the lens's `edge_clear`
   field, which clear glass did not use. The GPU struct is unchanged.
+- The same four files: `LensStyle::legible` (`LensLegible`; `None`, no
+  change) thickens clear glass over a backdrop its labels would not read
+  on, carried in the lens's `legible_side` and `legible_level` (the GPU
+  struct grows to 336 bytes). `LensStyle::frost_over` is the shaders'
+  `lens_legible_frost` on the CPU, for tests.
 
 ## Rounded content masks
 

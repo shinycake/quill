@@ -13,7 +13,7 @@ use super::reaction_chip_art::{ChipArt, ChipDraw, GLYPH_BOX};
 use super::reaction_chip_row::chip_box;
 use super::reaction_userpics::userpics;
 use crate::ui::pressable::{PRESSED, focus_ring, hover_fill};
-use crate::ui::saved_sublists::{TagChipMenu, tag_chip_menu};
+use crate::ui::saved_tag_menu::{TagChipMenu, tag_chip_menu};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;

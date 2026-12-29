@@ -389,6 +389,12 @@ pub(super) static ESC_LAYERS: &[EscLayer] = &[
         |app| app.settings_view().is_some(),
         |app, _, cx| app.close_settings_view(cx)
     ),
+    // Last: after everything else Escape closes, back to all messages.
+    layer!(
+        "saved-tag-filter",
+        |app| app.filtered_tag().is_some(),
+        |app, _, cx| app.saved_back(cx)
+    ),
 ];
 
 /// The layers the chat list and the chat draw. Settings takes their place,
@@ -415,6 +421,7 @@ const UNDER_SETTINGS_LAYERS: &[&str] = &[
     "pending-edit",
     "pending-forward",
     "forward-result",
+    "saved-tag-filter",
     "downloads-panel",
     "info-panel",
 ];
@@ -440,6 +447,7 @@ const MENU_BAR_OPEN_LAYERS: &[&str] = &[
     "pending-edit",
     "pending-forward",
     "forward-result",
+    "saved-tag-filter",
     "downloads-panel",
     "info-panel",
 ];
@@ -556,6 +564,7 @@ pub(super) static WINDOW_LAYERS: &[&str] = &[
     "pending-edit",
     "pending-forward",
     "forward-result",
+    "saved-tag-filter",
 ];
 
 /// The layers drawn in a call window: the screen privacy box (over the

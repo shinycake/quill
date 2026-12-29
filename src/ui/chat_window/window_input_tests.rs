@@ -151,7 +151,7 @@ fn each_window_scrolls_its_own_subsection_tabs(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn each_saved_view_has_its_own_history_key(cx: &mut TestAppContext) {
-    use quill::state::{SavedSublistView, SavedTagSearch, TopicHistory};
+    use quill::state::{SavedSublistView, SavedTagSearch, TagView, TopicHistory};
     use quill::telegram::envelope::ReactionType;
     let h = new_app(cx);
     let scopes = h.app.update(cx, |app, _| {
@@ -173,13 +173,15 @@ fn each_saved_view_has_its_own_history_key(cx: &mut TestAppContext) {
         }
         for emoji in ["\u{1F44D}", "\u{2764}"] {
             if let Some(session) = app.demo_session.as_mut() {
-                session.threads.saved.tag_search = Some(SavedTagSearch {
+                session.threads.saved.tag_view = TagView::Filtering(Box::new(SavedTagSearch {
+                    untagged: 0,
+                    left: Default::default(),
                     topic_id: 6,
                     tag: ReactionType::Emoji {
                         emoji: emoji.to_string(),
                     },
                     history: TopicHistory::default(),
-                });
+                }));
             }
             scopes.push(app.saved_view_scope());
         }

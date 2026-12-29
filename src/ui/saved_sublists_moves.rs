@@ -15,13 +15,13 @@ impl QuillApp {
     pub(super) fn saved_back(&mut self, cx: &mut Context<Self>) {
         let tag_filter = self
             .session()
-            .is_some_and(|s| s.threads.saved.tag_search.is_some());
+            .is_some_and(|s| s.threads.saved.tag_view.search().is_some());
         if !tag_filter && self.hold_move(MoveTo::Elsewhere, cx, |this, _, cx| this.saved_back(cx)) {
             return;
         }
         let tag = self
             .session()
-            .is_some_and(|s| s.threads.saved.tag_search.is_some());
+            .is_some_and(|s| s.threads.saved.tag_view.search().is_some());
         if let Some(live) = self.live.as_mut() {
             if tag {
                 live.driver.clear_saved_tag_filter();

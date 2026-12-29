@@ -76,7 +76,7 @@ impl Session {
         let open = self.open_chat_id();
         let covered = self.threads.thread.is_some()
             || self.threads.saved.sublist.is_some()
-            || self.threads.saved.tag_search.is_some();
+            || self.threads.saved.tag_view.search().is_some();
         let entries = &mut self.chat_list.marked_under_view;
         entries.retain(|(view, chat)| *view != window || Some(*chat) == open);
         if covered {
