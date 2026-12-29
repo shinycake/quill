@@ -18,7 +18,7 @@ use crate::ids::{ChatId, MessageId, UserId};
 use crate::telegram::envelope::{ChatKind, Envelope, EnvelopePayload, ParsedFile};
 use crate::telegram::envelope::{
     ChatListPayload, ChatsPayload, CommonPayload, GroupsPayload, MediaPayload, MessagesPayload,
-    SettingsPayload, UsersPayload,
+    SettingsPayload, StoriesPayload, ThreadsPayload, UsersPayload,
 };
 use std::collections::HashSet;
 
@@ -145,16 +145,41 @@ pub fn redraw_need(session: &Session, envelope: &Envelope) -> RedrawNeed {
         if id == crate::proxy_carrier::CARRIER_RELAY_EXTRA {
             return RedrawNeed::Nothing;
         }
-        return match session.requests.purpose(id) {
-            Some(super::RequestPurpose::ViewMessages | super::RequestPurpose::SetOnline)
+        let Some(pending) = session.requests.get(id) else {
+            return RedrawNeed::Now;
+        };
+        return match pending.purpose {
+            super::RequestPurpose::ViewMessages | super::RequestPurpose::SetOnline
                 if matches!(envelope.payload, P::Ok) =>
             {
                 RedrawNeed::Nothing
             }
             // A web proxy carrier's failure report: nothing waits on it.
-            Some(super::RequestPurpose::Settings(
-                super::SettingsPurpose::ReportWebProxyCarrier,
-            )) => RedrawNeed::Nothing,
+            super::RequestPurpose::Settings(super::SettingsPurpose::ReportWebProxyCarrier) => {
+                RedrawNeed::Nothing
+            }
+            // Initial `downloadFile` reply carries a `file`; grade it the
+            // same way as `updateFile` so off-screen avatars do not force a
+            // full redraw.
+            super::RequestPurpose::DownloadFile => match &envelope.payload {
+                P::Media(MediaPayload::File(file)) => file_need(session, file),
+                _ => RedrawNeed::Now,
+            },
+            super::RequestPurpose::GetForumTopics
+            | super::RequestPurpose::Threads(super::ThreadsPurpose::GetForumTopic { .. })
+                if !matches!(envelope.payload, P::Error(_)) =>
+            {
+                pending.chat_id.map_or(RedrawNeed::ChatList, |chat_id| {
+                    list_unless_shown(session, chat_id)
+                })
+            }
+            super::RequestPurpose::LoadChats
+            | super::RequestPurpose::LoadArchiveChats
+            | super::RequestPurpose::LoadFolderChats
+                if matches!(envelope.payload, P::Ok) =>
+            {
+                RedrawNeed::ChatList
+            }
             _ => RedrawNeed::Now,
         };
     }
@@ -260,6 +285,70 @@ pub fn redraw_need(session: &Session, envelope: &Envelope) -> RedrawNeed {
             session,
             |kind| matches!(kind, ChatKind::BasicGroup { basic_group_id: id } if id == basic_group_id),
         ),
+        P::Messages(MessagesPayload::UpdateDeleteMessages {
+            chat_id,
+            from_cache,
+            is_permanent,
+            ..
+        }) => {
+            if *from_cache && !*is_permanent {
+                RedrawNeed::Nothing
+            } else if shows_chat(session, *chat_id) {
+                RedrawNeed::Now
+            } else {
+                RedrawNeed::Nothing
+            }
+        }
+        P::Messages(
+            MessagesPayload::UpdateMessageEdited { chat_id, .. }
+            | MessagesPayload::UpdateMessageIsPinned { chat_id, .. },
+        ) => {
+            if shows_chat(session, *chat_id) {
+                RedrawNeed::Now
+            } else {
+                RedrawNeed::Nothing
+            }
+        }
+        P::Messages(MessagesPayload::UpdateMessageContent {
+            chat_id,
+            message_id,
+            ..
+        }) => {
+            if shows_chat(session, *chat_id) || shows_reply_target(session, *chat_id, *message_id) {
+                RedrawNeed::Now
+            } else if session
+                .chats
+                .get(&chat_id.0)
+                .and_then(|chat| chat.last_message())
+                .is_some_and(|last| last.id == *message_id)
+            {
+                RedrawNeed::ChatList
+            } else {
+                RedrawNeed::Nothing
+            }
+        }
+        P::Messages(MessagesPayload::UpdatePoll { poll, .. }) => {
+            if session
+                .messages
+                .poll_messages
+                .get(&poll.id)
+                .is_some_and(|rows| {
+                    rows.iter()
+                        .any(|&(chat_id, _)| shows_chat(session, ChatId(chat_id)))
+                })
+            {
+                RedrawNeed::Now
+            } else {
+                RedrawNeed::Nothing
+            }
+        }
+        P::Threads(ThreadsPayload::UpdateForumTopic(update)) => {
+            list_unless_shown(session, ChatId(update.chat_id))
+        }
+        P::Threads(ThreadsPayload::UpdateForumTopicInfo(info)) => {
+            list_unless_shown(session, ChatId(info.chat_id))
+        }
+        P::Stories(StoriesPayload::UpdateChatActiveStories { .. }) => RedrawNeed::ChatList,
         _ => RedrawNeed::Now,
     }
 }
@@ -307,6 +396,43 @@ fn list_unless_shown(session: &Session, chat_id: ChatId) -> RedrawNeed {
     }
 }
 
+/// Whether a shown view displays `chat_id`/`message_id` as a cross-chat reply
+/// quote or composer reply bar target.
+fn shows_reply_target(session: &Session, chat_id: ChatId, message_id: MessageId) -> bool {
+    let in_reply_strip = session
+        .messages
+        .reply_targets
+        .iter()
+        .any(|(&(reply_chat, _), target)| {
+            matches!(
+                target,
+                super::ReplyTarget::Loaded(message)
+                    if message.chat_id == chat_id && message.id == message_id
+            ) && shows_chat(session, ChatId(reply_chat))
+        });
+    let in_composer_bar = matches!(
+        session
+            .messages
+            .composer_reply_fetch
+            .get(&(chat_id.0, message_id.0)),
+        Some(super::ComposerReplyFetch::Loaded(_))
+    );
+    in_reply_strip || in_composer_bar
+}
+
+/// Whether any shown conversation header or peer uses `file_id` as its avatar.
+fn shows_avatar_file(session: &Session, file_id: i32) -> bool {
+    shown_chats(session).any(|chat| {
+        chat.photo_file_id == Some(file_id)
+            || match chat.kind {
+                ChatKind::Private { user_id } | ChatKind::Secret { user_id, .. } => session
+                    .user(user_id.0)
+                    .is_some_and(|user| user.photo_small_file_id == file_id),
+                _ => false,
+            }
+    })
+}
+
 /// Only the main window reports which rows are on screen, so a chat
 /// window that draws the chat always redraws.
 fn interaction_need(session: &Session, chat_id: ChatId, message_id: MessageId) -> RedrawNeed {
@@ -315,9 +441,13 @@ fn interaction_need(session: &Session, chat_id: ChatId, message_id: MessageId) -
             .views_shown()
             .any(|view| view.window.is_none() == main && view.draws_chat(chat_id))
     };
-    let on_screen =
-        drawn_in(true) && session.row_on_screen(|rows| rows.messages.contains(&message_id));
-    if drawn_in(false) || on_screen {
+    let in_main = drawn_in(true);
+    let in_window = drawn_in(false);
+    if !in_main && !in_window {
+        return RedrawNeed::Nothing;
+    }
+    let on_screen = in_main && session.row_on_screen(|rows| rows.messages.contains(&message_id));
+    if in_window || on_screen {
         RedrawNeed::Conversation
     } else {
         RedrawNeed::Later
@@ -328,20 +458,23 @@ fn interaction_need(session: &Session, chat_id: ChatId, message_id: MessageId) -
 /// panel too); the open chat's automatic media downloads show it in their
 /// row, so only one on screen redraws at once. Other automatic downloads
 /// (avatars, thumbnails, stickers) draw nothing while in flight, so their
-/// progress redraws in batches; the update that completes one redraws at
-/// once, as the picture appears wherever it is shown. A file Quill is not
-/// downloading at all (an upload, a generated file) redraws at once.
+/// progress redraws in batches; when an off-screen chat-list avatar
+/// finishes, only the chat list needs a redraw, while other completions
+/// redraw at once. Untracked non-uploading updates change nothing drawn.
 fn file_need(session: &Session, file: &ParsedFile) -> RedrawNeed {
     let id = file.id.0;
+    let known = session.media.files.get(&id);
     let completes = file.local.is_downloading_completed()
-        && !session
-            .media
-            .files
-            .get(&id)
-            .is_some_and(|known| known.local.is_downloading_completed());
+        && !known.is_some_and(|known| known.local.is_downloading_completed());
+    let upload_ended =
+        !file.local.is_uploading() && known.is_some_and(|known| known.local.is_uploading());
     // An upload's progress moves a ring in the conversation and nothing else.
-    if file.local.is_uploading() && upload_drawn(session, id) {
-        return RedrawNeed::Conversation;
+    if file.local.is_uploading() || upload_ended {
+        return if upload_drawn(session, id) {
+            RedrawNeed::Conversation
+        } else {
+            RedrawNeed::Later
+        };
     }
     let asked_by = session.media.downloads.asked_by_chat(id);
     let open_chat = asked_by.is_some();
@@ -352,18 +485,24 @@ fn file_need(session: &Session, file: &ParsedFile) -> RedrawNeed {
             .views_shown()
             .any(|view| view.window.is_some() && view.draws_chat(chat))
     });
-    if completes || session.media.downloads.is_user(id) {
+    if session.media.downloads.is_user(id) {
         RedrawNeed::Now
+    } else if completes {
+        if !open_chat
+            && session.media.avatar_file_refs.contains_key(&id)
+            && !shows_avatar_file(session, id)
+        {
+            RedrawNeed::ChatList
+        } else {
+            RedrawNeed::Now
+        }
     } else if in_chat_window
         || (open_chat && session.row_on_screen(|rows| rows.auto_download_files.contains(&id)))
     {
         RedrawNeed::Conversation
-    } else if open_chat
-        || session.media.downloads.is_requested(id)
-        || file.local.is_downloading_completed()
-    {
+    } else if open_chat || session.media.downloads.is_requested(id) {
         RedrawNeed::Later
     } else {
-        RedrawNeed::Now
+        RedrawNeed::Nothing
     }
 }

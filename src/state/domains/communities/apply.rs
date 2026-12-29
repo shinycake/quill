@@ -146,9 +146,9 @@ impl Session {
                 }
             }
             CommunitiesPurpose::RemoveChat { chat_id } => {
-                if let Some(info) = self.groups.community_full_infos.get_mut(&community_id) {
-                    info.chats.retain(|chat| chat.chat_id != chat_id);
-                }
+                self.groups
+                    .community_full_infos
+                    .remove_chat(community_id, chat_id);
                 self.note_chat_community(chat_id, Some(community_id), 0);
                 CommunityOutcome::ChatRemoved {
                     community_id,

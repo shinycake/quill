@@ -115,6 +115,29 @@ impl ArchiveRowSummary {
         })
     }
 
+    /// Builds the summary from at most `SHOWN_NAMES` already-ordered newest
+    /// archived chats plus the total archive size and unread-chat count,
+    /// avoiding cloning and sorting the whole archive on every frame.
+    pub fn from_ordered(
+        mut names: Vec<ArchiveName>,
+        total_count: usize,
+        unread_chats: usize,
+    ) -> Option<Self> {
+        if total_count == 0 {
+            return None;
+        }
+        names.truncate(SHOWN_NAMES);
+        let throw_away_last = names.len() > 1 && total_count == names.len() + 1;
+        if throw_away_last {
+            names.pop();
+        }
+        Some(Self {
+            more: total_count.saturating_sub(names.len()),
+            names,
+            unread_chats,
+        })
+    }
+
     /// The plain preview text ("A, B, C and 2 more chats").
     pub fn text(&self) -> String {
         self.text_and_unread().0
@@ -156,11 +179,16 @@ impl ArchiveRowSummary {
     /// Badge text of the muted unread counter; `None` when nothing is
     /// unread.
     pub fn badge(&self) -> Option<String> {
-        (self.unread_chats > 0).then(|| {
-            if self.unread_chats > 999 {
-                format!("{}K", self.unread_chats / 1000)
+        Self::format_badge(self.unread_chats)
+    }
+
+    /// Badge text for `unread_chats`, without needing a full [`Self`].
+    pub fn format_badge(unread_chats: usize) -> Option<String> {
+        (unread_chats > 0).then(|| {
+            if unread_chats > 999 {
+                format!("{}K", unread_chats / 1000)
             } else {
-                self.unread_chats.to_string()
+                unread_chats.to_string()
             }
         })
     }
@@ -301,5 +329,30 @@ mod tests {
         assert!(show_in_main_menu(true, true));
         assert!(!show_in_main_menu(false, true));
         assert!(!show_in_main_menu(true, false));
+    }
+
+    #[test]
+    fn from_ordered_and_format_badge_match_build() {
+        assert!(ArchiveRowSummary::from_ordered(Vec::new(), 0, 0).is_none());
+        assert_eq!(ArchiveRowSummary::format_badge(0), None);
+        assert_eq!(ArchiveRowSummary::format_badge(42).as_deref(), Some("42"));
+        assert_eq!(ArchiveRowSummary::format_badge(2400).as_deref(), Some("2K"));
+
+        let eight: Vec<ArchiveName> = (0..8)
+            .map(|i| ArchiveName {
+                title: format!("C{i}"),
+                unread: i % 2 == 0,
+            })
+            .collect();
+        // 9 total chats drops the 8th name ("and 2 more chats").
+        let nine = ArchiveRowSummary::from_ordered(eight.clone(), 9, 3).unwrap();
+        assert_eq!(nine.names.len(), 7);
+        assert_eq!(nine.more, 2);
+        assert_eq!(nine.unread_chats, 3);
+        // 12 total chats keeps all 8 names ("and 4 more chats").
+        let twelve = ArchiveRowSummary::from_ordered(eight, 12, 5).unwrap();
+        assert_eq!(twelve.names.len(), 8);
+        assert_eq!(twelve.more, 4);
+        assert_eq!(twelve.unread_chats, 5);
     }
 }

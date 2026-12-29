@@ -55,8 +55,7 @@ impl Session {
     ) -> Option<&ChatNotificationSettings> {
         self.groups
             .community_full_infos
-            .values()
-            .find(|info| info.chats.iter().any(|chat| chat.chat_id == chat_id))
-            .map(|info| &info.notification_settings)
+            .for_chat(chat_id)
+            .map(|(_, info)| &info.notification_settings)
     }
 }

@@ -36,9 +36,18 @@ impl Session {
         let name = crate::lang::tr(crate::lang::keys::DELETED);
         user.first_name = name.to_string();
         user.last_name.clear();
-        for chat in self.chats.values_mut() {
-            if peer_user(&chat.kind) == Some(user_id) {
-                chat.title = name.to_string();
+        if let Some(chat) = self.chats.get_mut(&user_id)
+            && peer_user(&chat.kind) == Some(user_id)
+        {
+            chat.title = name.to_string();
+        }
+        if let Some(peer_chats) = self.chat_order_sync.peer_chats_by_user.get(&user_id) {
+            for chat_id in peer_chats {
+                if let Some(chat) = self.chats.get_mut(chat_id)
+                    && peer_user(&chat.kind) == Some(user_id)
+                {
+                    chat.title = name.to_string();
+                }
             }
         }
     }
@@ -233,6 +242,18 @@ impl Session {
             self.groups
                 .supergroup_chat_ids
                 .insert(supergroup_id, chat_id.0);
+        }
+        if let Some(peer) = peer_user(&kind)
+            && peer != chat_id.0
+        {
+            let list = self
+                .chat_order_sync
+                .peer_chats_by_user
+                .entry(peer)
+                .or_default();
+            if !list.contains(&chat_id.0) {
+                list.push(chat_id.0);
+            }
         }
         // A `chat` object asked before a notification save and answered after
         // it carries the old settings: while a save is out, the save's own

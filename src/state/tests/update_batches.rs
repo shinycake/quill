@@ -167,3 +167,135 @@ fn placing_moved_chats_matches_a_full_sort() {
         );
     }
 }
+
+#[test]
+fn archive_row_summary_and_unread_count_use_archive_order_and_totals() {
+    let (mut session, sink) = session();
+    let seq = AtomicU64::new(0);
+    assert!(session.archive_row_summary().is_none());
+    assert_eq!(session.archive_unread_count(), 0);
+
+    // Insert 12 archived chats (newest highest order); chats 1..=3 are unread, chat 12 has empty title.
+    for id in 1..=12i64 {
+        let title = if id == 12 {
+            String::new()
+        } else {
+            format!("Arc{id}")
+        };
+        let unread = if id <= 3 { 2 } else { 0 };
+        apply_json(
+            &mut session,
+            &seq,
+            &sink,
+            &format!(
+                r#"{{"@type":"updateNewChat","chat":{{"id":{id},"title":"{title}","type":{{"@type":"chatTypePrivate","user_id":{id}}},"unread_count":{unread}}}}}"#
+            ),
+        );
+        apply_json(
+            &mut session,
+            &seq,
+            &sink,
+            &format!(
+                r#"{{"@type":"updateChatPosition","chat_id":{id},"position":{{"@type":"chatPosition","list":{{"@type":"chatListArchive"}},"order":"{}","is_pinned":false}}}}"#,
+                id * 10
+            ),
+        );
+    }
+    // Before TDLib totals arrive, fallback counts the 3 unread archived chats.
+    assert_eq!(session.archive_unread_count(), 3);
+    let summary = session.archive_row_summary().expect("archive summary");
+    assert_eq!(summary.names.len(), 8);
+    assert_eq!(
+        summary.names.first().map(|n| n.title.as_str()),
+        Some("Arc11")
+    );
+    assert_eq!(summary.more, 4);
+    assert_eq!(summary.unread_chats, 3);
+
+    // Once TDLib sends updateUnreadChatCount for archive, both methods use it in O(1).
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateUnreadChatCount","chat_list":{"@type":"chatListArchive"},"total_count":50,"unread_count":17,"unread_unmuted_count":2,"marked_as_unread_count":0,"marked_as_unread_unmuted_count":0}"#,
+    );
+    assert_eq!(session.archive_unread_count(), 17);
+    assert_eq!(
+        session.archive_row_summary().expect("summary").unread_chats,
+        17
+    );
+}
+
+#[test]
+fn pinned_index_and_zero_alloc_folder_diff_stay_exact() {
+    let (mut session, sink) = session();
+    let seq = AtomicU64::new(0);
+    for id in [1i64, 2, 3] {
+        apply_json(
+            &mut session,
+            &seq,
+            &sink,
+            &format!(
+                r#"{{"@type":"updateNewChat","chat":{{"id":{id},"title":"C{id}","type":{{"@type":"chatTypePrivate","user_id":{id}}},"unread_count":0}}}}"#
+            ),
+        );
+    }
+    // Pin 1 & 2 in main, 2 & 3 in archive.
+    apply_json(&mut session, &seq, &sink, &position_json(1, 100, true));
+    assert!(!session.has_two_pinned_chats(false));
+    apply_json(&mut session, &seq, &sink, &position_json(2, 90, true));
+    assert!(session.has_two_pinned_chats(false));
+    assert!(!session.has_two_pinned_chats(true));
+    for id in [2i64, 3] {
+        apply_json(
+            &mut session,
+            &seq,
+            &sink,
+            &format!(
+                r#"{{"@type":"updateChatPosition","chat_id":{id},"position":{{"@type":"chatPosition","list":{{"@type":"chatListArchive"}},"order":"50","is_pinned":true}}}}"#
+            ),
+        );
+    }
+    assert!(session.has_two_pinned_chats(true));
+
+    // Replacing positions via updateChatLastMessage drops main pin for chat 2 and updates folders.
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateChatLastMessage","chat_id":2,"last_message":null,"positions":[{"@type":"chatPosition","list":{"@type":"chatListArchive"},"order":"50","is_pinned":true},{"@type":"chatPosition","list":{"@type":"chatListFolder","chat_folder_id":7},"order":"20","is_pinned":false},{"@type":"chatPosition","list":{"@type":"chatListFolder","chat_folder_id":8},"order":"30","is_pinned":false}]}"#,
+    );
+    assert!(!session.has_two_pinned_chats(false));
+    assert!(session.has_two_pinned_chats(true));
+    let chat2 = session.chats.get(&2).expect("chat 2");
+    assert_eq!(chat2.folder_positions.get(&7), Some(&20));
+    assert_eq!(chat2.folder_positions.get(&8), Some(&30));
+
+    // Drop folder 7, keep folder 8, add folder 9; then drop all folders.
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateChatLastMessage","chat_id":2,"last_message":null,"positions":[{"@type":"chatPosition","list":{"@type":"chatListFolder","chat_folder_id":8},"order":"35","is_pinned":false},{"@type":"chatPosition","list":{"@type":"chatListFolder","chat_folder_id":9},"order":"40","is_pinned":false}]}"#,
+    );
+    assert!(!session.has_two_pinned_chats(true));
+    let chat2 = session.chats.get(&2).expect("chat 2");
+    assert!(!chat2.folder_positions.contains_key(&7));
+    assert_eq!(chat2.folder_positions.get(&8), Some(&35));
+    assert_eq!(chat2.folder_positions.get(&9), Some(&40));
+
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateChatLastMessage","chat_id":2,"last_message":null,"positions":[]}"#,
+    );
+    assert!(
+        session
+            .chats
+            .get(&2)
+            .expect("chat 2")
+            .folder_positions
+            .is_empty()
+    );
+}
