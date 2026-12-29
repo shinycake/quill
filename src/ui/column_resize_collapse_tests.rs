@@ -54,6 +54,8 @@ fn set_full(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, width: f32) {
 /// Every step of one round: stop at the smallest width, collapse just past
 /// it, stay on a small drag out, come back on a longer one, reset.
 fn round(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, case: &str) {
+    // Applying a look sets motion from the preferences again.
+    vcx.update(|_, cx| cx.set_reduce_motion(true));
     set_full(app, vcx, 300.);
     let (drawn, laid_out) = edge_x(app, vcx);
     assert_eq!(drawn, laid_out, "{case}: the edge is at the list's right");

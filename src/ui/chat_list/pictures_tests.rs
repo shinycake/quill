@@ -56,23 +56,23 @@ fn narrowed(cx: &mut TestAppContext, width: f32) -> (Entity<QuillApp>, VisualTes
 }
 
 #[gpui_kit::test]
-fn the_edge_snaps_below_half_and_comes_back(cx: &mut TestAppContext) {
+fn the_edge_snaps_past_the_smallest_width_and_comes_back(cx: &mut TestAppContext) {
     let _prefs = own_appearance_prefs("quill-pictures-snap");
     let (app, mut vcx) = open(cx, 1400.);
     let vcx = &mut vcx;
     vcx.update(|_, cx| cx.set_reduce_motion(true));
     assert_eq!(form(&app, vcx), ListForm::Full);
     assert_eq!(shown(&app, vcx), DEFAULT_SIDEBAR_WIDTH);
-    // Under the smallest width, still over half of it: it stays.
-    drag(vcx, "sidebar-resize-hit", 130. - DEFAULT_SIDEBAR_WIDTH);
+    // Just under the smallest width: it stays.
+    drag(vcx, "sidebar-resize-hit", 230. - DEFAULT_SIDEBAR_WIDTH);
     assert_eq!(form(&app, vcx), ListForm::Full);
     assert_eq!(shown(&app, vcx), MIN_SIDEBAR_WIDTH);
-    drag(vcx, "sidebar-resize-hit", 100. - MIN_SIDEBAR_WIDTH);
+    drag(vcx, "sidebar-resize-hit", 200. - MIN_SIDEBAR_WIDTH);
     assert_eq!(form(&app, vcx), ListForm::Pictures);
     let narrow = shown(&app, vcx);
     assert!(narrow < 100., "a column of pictures: {narrow}");
     assert!(pictures(&app, vcx));
-    // Out past half the smallest width: the list at its smallest.
+    // A little out: the list at its smallest.
     drag(vcx, "sidebar-resize-hit", 130. - narrow);
     assert_eq!(form(&app, vcx), ListForm::Full);
     assert_eq!(shown(&app, vcx), MIN_SIDEBAR_WIDTH);
