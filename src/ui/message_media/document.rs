@@ -1,7 +1,9 @@
 //! Document chips and the small helpers they share with other rows
 //! (accent color, inline links, the action disc, sizes and names).
 
+use super::file_look;
 use super::*;
+use crate::ui::history::time_corner::{CornerRoom, spacer};
 use quill::lang::{keys, tr, tr_with};
 
 /// Accent color for controls drawn inside a bubble: the theme primary on
@@ -145,6 +147,8 @@ pub(in crate::ui) fn document_chip(
     room: crate::ui::history::bubble_width::BubbleRoom,
     can_preview: bool,
     upload: Option<UploadUi>,
+    // Room to keep free for the time at the end of the last line.
+    corner: Option<CornerRoom>,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     if doc.thumbnail.is_some() {
@@ -160,6 +164,7 @@ pub(in crate::ui) fn document_chip(
             room,
             can_preview,
             upload,
+            corner,
             cx,
         );
     }
@@ -188,7 +193,11 @@ pub(in crate::ui) fn document_chip(
     } else if failed_now {
         tr(keys::Q_MISC_DOWNLOAD_FAILED).to_string()
     } else {
-        [size_label.as_str(), kind.as_str()]
+        let kind = match file_look::look().details {
+            true => kind.as_str(),
+            false => "",
+        };
+        [size_label.as_str(), kind]
             .into_iter()
             .filter(|part| !part.is_empty())
             .collect::<Vec<_>>()
@@ -287,12 +296,10 @@ pub(in crate::ui) fn document_chip(
     };
     // `msgFileMinWidth` to `msgMaxWidth`; the name widens the row between.
     let (min_width, max_width) = crate::ui::history::bubble_width::file_row_bounds(room);
-    div()
+    file_look::topped(file_look::gapped(div(), 12.))
         .id(("doc-chip", row_id))
-        .mt_1()
         .flex()
         .items_center()
-        .gap_3()
         .min_w(min_width)
         .max_w(max_width)
         .child(disc)
@@ -304,29 +311,32 @@ pub(in crate::ui) fn document_chip(
                 .flex_col()
                 .gap_0p5()
                 .child(
-                    div()
-                        .id(("doc-chip-name", row_id))
-                        .role(gpui_kit::Role::Button)
-                        .aria_label(tr_with(
-                            keys::Q_MISC_OPEN_DOCUMENT,
-                            &[("name", &name.to_string())],
-                        ))
-                        .tab_index(0)
-                        .cursor_pointer()
-                        .text_sm()
-                        .font_medium()
-                        .truncate()
-                        .child(name)
-                        .on_click(cx.listener(move |this, _, _, cx| primary_action(this, cx))),
+                    file_look::named(
+                        file_look::name_size(div().id(("doc-chip-name", row_id))),
+                        name.clone(),
+                    )
+                    .role(gpui_kit::Role::Button)
+                    .aria_label(tr_with(
+                        keys::Q_MISC_OPEN_DOCUMENT,
+                        &[("name", &name.to_string())],
+                    ))
+                    .tab_index(0)
+                    .cursor_pointer()
+                    .font_medium()
+                    .on_click(cx.listener(move |this, _, _, cx| primary_action(this, cx))),
                 )
                 .child(
-                    div()
+                    file_look::status_size(div())
                         .flex()
                         .flex_wrap()
                         .items_center()
                         .gap_x_2()
-                        .text_xs()
-                        .child(div().opacity(0.7).child(meta))
+                        .child(
+                            div()
+                                .debug_selector(move || format!("doc-meta-{row_id}"))
+                                .opacity(0.7)
+                                .child(meta),
+                        )
                         .when(ready && can_preview, |this| {
                             this.child(
                                 link(("doc-quick-look", row_id), tr(keys::Q_OPS_QUICK_LOOK))
@@ -336,7 +346,7 @@ pub(in crate::ui) fn document_chip(
                                     })),
                             )
                         })
-                        .when(ready, |this| {
+                        .when(ready && file_look::look().details, |this| {
                             this.child(
                                 link(("doc-action", row_id), tr(keys::Q_MISC_SHOW_IN_FOLDER))
                                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -363,7 +373,8 @@ pub(in crate::ui) fn document_chip(
                                     }
                                 },
                             )))
-                        }),
+                        })
+                        .children(corner.map(spacer)),
                 ),
         )
         .into_any_element()

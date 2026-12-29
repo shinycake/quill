@@ -138,7 +138,7 @@ pub(in crate::ui) fn single_media_frame(
             width_max,
         ),
         // A picture sent as a file is framed like the photo it shows.
-        MessageContent::Document(doc) if quill::media_viewer::shows_as_photo(doc) => {
+        MessageContent::Document(doc) if super::file_look::framed_as_photo(doc) => {
             let (width, height) = doc
                 .thumbnail
                 .as_ref()
@@ -166,7 +166,7 @@ pub(in crate::ui) fn leads_with_media(content: &quill::telegram::envelope::Messa
         | MessageContent::Video(_)
         | MessageContent::Animation(_)
         | MessageContent::Widget(_) => true,
-        MessageContent::Document(doc) => quill::media_viewer::shows_as_photo(doc),
+        MessageContent::Document(doc) => super::file_look::framed_as_photo(doc),
         _ => false,
     }
 }
@@ -263,6 +263,9 @@ pub(in crate::ui) struct MediaCorners {
     /// What shows behind the tile's corners (the bubble's color), for the
     /// video mask; `None` uses the history's backdrop.
     pub(in crate::ui) behind: Option<Hsla>,
+    /// An album tile's corner against another tile
+    /// (`message.album.inner_corner`).
+    pub(in crate::ui) inner: Pixels,
 }
 
 /// The small inner radius (`rounded_md`).
@@ -292,6 +295,7 @@ impl MediaCorners {
             br: pick(br),
             bl: pick(bl),
             behind,
+            inner: px(MEDIA_SMALL_RADIUS),
         }
     }
 
@@ -342,6 +346,7 @@ impl MediaCorners {
             br: pick(bubble.bottom_right, bottom_free),
             bl: pick(bubble.bottom_left, bottom_free),
             behind: Some(behind),
+            inner: px(MEDIA_SMALL_RADIUS),
         }
     }
 
@@ -368,7 +373,9 @@ impl MediaCorners {
     /// the tile touches that corner of the whole mosaic; against a neighbour
     /// it takes the small inner radius.
     pub(in crate::ui) fn tile(self, left: bool, top: bool, right: bool, bottom: bool) -> Self {
-        let small = px(MEDIA_SMALL_RADIUS).min(self.tl.max(self.tr).max(self.br).max(self.bl));
+        let small = self
+            .inner
+            .min(self.tl.max(self.tr).max(self.br).max(self.bl));
         let pick = |own: Pixels, on: bool| if on { own } else { small.min(own) };
         Self {
             tl: pick(self.tl, left && top),
@@ -376,6 +383,7 @@ impl MediaCorners {
             br: pick(self.br, right && bottom),
             bl: pick(self.bl, left && bottom),
             behind: self.behind,
+            inner: self.inner,
         }
     }
 
@@ -403,6 +411,26 @@ impl MediaCorners {
 
 #[cfg(test)]
 mod tests {
+    /// A square inner corner is square; the mosaic's own stay.
+    #[test]
+    fn an_album_s_inner_corners_are_the_style_s() {
+        let large = gpui_kit::px(16.);
+        let mosaic = super::MediaCorners {
+            inner: gpui_kit::px(0.),
+            ..super::MediaCorners::bare(large, false, false, false)
+        };
+        let tile = mosaic.tile(true, true, false, false);
+        assert_eq!(
+            (tile.tl, tile.tr, tile.br, tile.bl),
+            (
+                large,
+                Default::default(),
+                Default::default(),
+                Default::default()
+            )
+        );
+    }
+
     use super::{MediaFrameKind, bubble_outer_width, media_content_width, media_frame_for};
     use gpui_kit::px;
 

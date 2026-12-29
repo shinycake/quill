@@ -13,6 +13,12 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
+  # What the UI build needs on Linux (.github/actions/linux-apt-deps).
+  UI_APT_PACKAGES: >-
+    build-essential cmake pkg-config nasm lld
+    zlib1g-dev libssl-dev libgtk-3-dev libxkbcommon-dev libxkbcommon-x11-dev
+    libwayland-dev libxcb1-dev libx11-xcb-dev libxcb-xkb-dev libfontconfig-dev
+    libfreetype-dev libasound2-dev libvulkan-dev libdbus-1-dev libclang-dev dbus
 
 jobs:
   # A pull request that changes no code skips the jobs that compile
@@ -96,6 +102,8 @@ jobs:
         run: python3 scripts/check-refcell-borrows.py
       - name: change detection tests
         run: python3 -m unittest discover -s scripts -p 'test_ci_changes.py'
+      - name: apt cache tests
+        run: python3 -m unittest discover -s scripts -p 'test_linux_apt_deps.py'
       - name: shape guard tests
         run: python3 -m unittest discover -s scripts -p 'test_shape_guard.py'
       # The release guard, AUR and Chocolatey trust releases through this script.
@@ -193,13 +201,9 @@ jobs:
           shared-key: linux-ui-extra-clippy
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: apt dependencies (UI build)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential cmake pkg-config nasm lld \
-            zlib1g-dev libssl-dev libgtk-3-dev libxkbcommon-dev libxkbcommon-x11-dev \
-            libwayland-dev libxcb1-dev libx11-xcb-dev libxcb-xkb-dev libfontconfig-dev \
-            libfreetype-dev libasound2-dev libvulkan-dev libdbus-1-dev libclang-dev dbus
+        uses: ./.github/actions/linux-apt-deps
+        with:
+          packages: ${{ env.UI_APT_PACKAGES }}
       # The panic lints (docs/contributing/panic-safety.md) over the UI and
       # the Linux-only code. quill-webview needs WebKitGTK, so it is left out.
       - name: clippy (UI)
@@ -268,13 +272,9 @@ jobs:
           shared-key: linux-ui-extra-tests
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: apt dependencies (UI build)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential cmake pkg-config nasm lld \
-            zlib1g-dev libssl-dev libgtk-3-dev libxkbcommon-dev libxkbcommon-x11-dev \
-            libwayland-dev libxcb1-dev libx11-xcb-dev libxcb-xkb-dev libfontconfig-dev \
-            libfreetype-dev libasound2-dev libvulkan-dev libdbus-1-dev libclang-dev dbus
+        uses: ./.github/actions/linux-apt-deps
+        with:
+          packages: ${{ env.UI_APT_PACKAGES }}
       # Library tests behind the ui feature (the D-Bus battery listener and
       # tray) and the vendored Linux backend's own tests; the second package
       # turns on gpui/test-support. The battery test starts a private
@@ -315,13 +315,12 @@ jobs:
         with:
           tool: cargo-nextest@0.9.95
       - name: apt dependencies (UI build)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential cmake pkg-config nasm lld \
-            zlib1g-dev libssl-dev libgtk-3-dev libxkbcommon-dev libxkbcommon-x11-dev \
-            libwayland-dev libxcb1-dev libx11-xcb-dev libxcb-xkb-dev libfontconfig-dev \
-            libfreetype-dev libasound2-dev libvulkan-dev libdbus-1-dev libclang-dev dbus
+        uses: ./.github/actions/linux-apt-deps
+        with:
+          packages: ${{ env.UI_APT_PACKAGES }}
+          # One writer for the list that clippy, the library tests and all
+          # four shards share.
+          save: ${{ matrix.shard == 1 && github.ref == 'refs/heads/main' }}
       - name: tests (UI, headless)
         run: cargo nextest run --features demo-capture --locked --bin quill --partition count:${{ matrix.shard }}/4 --no-fail-fast
 
@@ -347,14 +346,10 @@ jobs:
           lookup-only: true
           save-if: false
       - name: apt dependencies (UI build + launch smoke)
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential cmake pkg-config nasm lld \
-            zlib1g-dev libssl-dev libgtk-3-dev libxkbcommon-dev libxkbcommon-x11-dev \
-            libwayland-dev libxcb1-dev libx11-xcb-dev libxcb-xkb-dev libfontconfig-dev \
-            libfreetype-dev libasound2-dev libvulkan-dev libdbus-1-dev libclang-dev dbus \
-            xvfb xauth mesa-vulkan-drivers imagemagick
+        uses: ./.github/actions/linux-apt-deps
+        with:
+          packages: ${{ env.UI_APT_PACKAGES }} xvfb xauth mesa-vulkan-drivers imagemagick
+          save: ${{ github.ref == 'refs/heads/main' }}
       - name: build UI binary (launch smoke)
         run: cargo build --features demo-capture --locked --bin quill
       # Also fails when the idle window's main thread wakes more than this
@@ -426,7 +421,7 @@ jobs:
           if [ "$EVENT" = pull_request ]; then
             changed=$(git diff --name-only "$BASE"...HEAD)
           fi
-          if [ "$EVENT" != pull_request ] || grep -qE '^(crates/webview-host|crates/webview-protocol|src/proxy_carrier)/|^\.github/workflows/ci\.yml$' <<<"$changed"; then
+          if [ "$EVENT" != pull_request ] || grep -qE '^(crates/webview-host|crates/webview-protocol|src/proxy_carrier)/|^\.github/(workflows/ci\.yml$|actions/linux-apt-deps/)' <<<"$changed"; then
             echo run=true >> "$GITHUB_OUTPUT"
           else
             echo run=false >> "$GITHUB_OUTPUT"
@@ -442,11 +437,12 @@ jobs:
           save-if: false
       - name: apt dependencies (WebKitGTK, Xvfb)
         if: steps.changed.outputs.run == 'true'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev \
+        uses: ./.github/actions/linux-apt-deps
+        with:
+          packages: >-
+            build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
             libsoup-3.0-dev xvfb xauth dbus-x11
+          save: ${{ github.ref == 'refs/heads/main' }}
       # Ubuntu 24.04 blocks the unprivileged user namespaces WebKitGTK's
       # bubblewrap sandbox needs; allow them rather than turn the sandbox off.
       - name: allow the web view sandbox

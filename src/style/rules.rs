@@ -151,6 +151,18 @@ impl Shape {
     }
 
     fn apply_message_rules(&mut self, changes: &mut Changes<'_>) {
+        if !changes.is_written("message.code_block.fill") {
+            self.message_code_block_fill = self.message_code_fill;
+        }
+        if !changes.is_written("message.album.edge") {
+            self.message_album_edge = self.message_media_edge;
+        }
+        if !changes.is_written("message.time.color.outgoing") {
+            self.message_time_outgoing_color = self.message_time_color;
+        }
+        if !changes.is_written("message.time.color.incoming") {
+            self.message_time_incoming_color = self.message_time_color;
+        }
         // `auto` is a height too: it becomes a number where it is too low.
         let (mut line, least) = (self.message_line(), self.least_message_line());
         if line < least {

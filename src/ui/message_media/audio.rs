@@ -2,8 +2,10 @@
 //! transcription.
 
 use super::document::disc_colors;
+use super::file_look;
 use super::scrubber::waveform_canvas;
 use super::*;
+use crate::ui::history::time_corner::{CornerRoom, spacer};
 use crate::ui::playback_state::SeekSite;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::spinner::Spinner;
@@ -453,6 +455,8 @@ pub(in crate::ui) fn voice_note_row(
     room: crate::ui::history::bubble_width::BubbleRoom,
     info_width: i32,
     upload: Option<UploadUi>,
+    // Room to keep free for the time at the end of the last line.
+    corner: Option<CornerRoom>,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     let file_id = note.file_id;
@@ -465,7 +469,7 @@ pub(in crate::ui) fn voice_note_row(
     // Phase 4.6: the active row shows elapsed / total (tdesktop-style).
     let total = format_voice_duration(note.duration);
     // The widest the status line gets ("played / total").
-    let widest_status = format!("{total} / {total}");
+    let widest_status = with_file_size(format!("{total} / {total}"), file_id, files);
     let meta = if let Some(upload) = upload {
         upload_status(upload.view)
     } else if downloading_now && !seek.is_playing {
@@ -477,7 +481,7 @@ pub(in crate::ui) fn voice_note_row(
             format_voice_duration(seek.label_secs() as i32)
         )
     } else {
-        total
+        with_file_size(total, file_id, files)
     };
     let unheard = !outgoing && !note.is_listened && !active;
     let (icon, label, ring) = if seek.is_playing {
@@ -508,7 +512,7 @@ pub(in crate::ui) fn voice_note_row(
     let status_width = crate::ui::history::bubble_width::longest_line_width(
         cx,
         &widest_status,
-        px(12.),
+        px(file_look::look().status_size.unwrap_or(12.)),
         FontWeight::NORMAL,
         0,
     );
@@ -521,18 +525,26 @@ pub(in crate::ui) fn voice_note_row(
         if offer { transcribe_button_width() } else { 0 },
         room,
     );
-    div()
+    // The time stands under the button where there is one, which takes that
+    // much of its room. A playing note's last line is its controls.
+    let meta_room = corner.filter(|_| !active).map(|room| {
+        let beside = match offer {
+            true => px(transcribe_button_width() as f32) + px(12.),
+            false => px(0.),
+        };
+        CornerRoom {
+            width: (room.width - beside).max(px(0.)),
+            ..room
+        }
+    });
+    file_look::topped(div())
         .id(("voice-note", row_key))
-        .mt_1()
         .flex()
         .flex_col()
         .gap_1()
         .w(width)
         .child(
-            div()
-                .flex()
-                .items_center()
-                .gap_3()
+            file_look::gapped(div().flex().items_center(), 12.)
                 .child(match upload {
                     Some(upload) => {
                         let (bg, fg) = disc_colors(outgoing, cx);
@@ -573,23 +585,35 @@ pub(in crate::ui) fn voice_note_row(
                             .hover(seek.hover)
                             .dragging(seek.dragging)
                             .into_any_element(),
-                            None => waveform_canvas(bars, accent, progress).into_any_element(),
+                            None => div()
+                                .debug_selector(move || format!("waveform-{row_key}"))
+                                .child(waveform_canvas(bars, accent, progress))
+                                .into_any_element(),
                         })
                         .child(
                             div()
                                 .flex()
+                                .flex_wrap()
                                 .items_center()
                                 .gap_1()
-                                .text_xs()
-                                .child(div().opacity(0.7).child(meta))
+                                .map(file_look::status_size)
+                                .child(
+                                    div()
+                                        .debug_selector(move || format!("voice-meta-{row_key}"))
+                                        .opacity(0.7)
+                                        .child(meta),
+                                )
                                 // Unheard incoming note: a small accent dot.
                                 .when(unheard, |this| {
                                     this.child(div().size(px(6.)).rounded_full().bg(accent))
-                                }),
+                                })
+                                .children(meta_room.map(|room| {
+                                    div().flex_1().flex().justify_end().child(spacer(room))
+                                })),
                         ),
                 )
                 .when(offer, |this| {
-                    this.child(transcribe_button(
+                    let button = transcribe_button(
                         chat_id,
                         message_id,
                         pending,
@@ -597,12 +621,20 @@ pub(in crate::ui) fn voice_note_row(
                             .then_some(transcript_closed),
                         outgoing,
                         cx,
-                    ))
+                    );
+                    match corner {
+                        // At the top, so the time fits under it.
+                        Some(_) => this.child(div().self_start().child(button)),
+                        None => this.child(button),
+                    }
                 }),
         )
         // MED1: speed + mute on the active row.
         .when(active, |this| {
-            this.child(row_playback_controls(row_key, "voice", seek, accent, cx))
+            this.child(time_corner_line(
+                row_playback_controls(row_key, "voice", seek, accent, cx),
+                corner,
+            ))
         })
         // MED2: transcription (schema 1.8.67 `speechRecognitionResult`
         // on `voiceNote`).
@@ -630,6 +662,8 @@ pub(in crate::ui) fn audio_row(
     // The bubble's room: no bubble padding to leave out in the plain look.
     room: crate::ui::history::bubble_width::BubbleRoom,
     upload: Option<UploadUi>,
+    // Room to keep free for the time at the end of the last line.
+    corner: Option<CornerRoom>,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
     let (chat_id, message_id, outgoing) = (message.chat_id, message.id, message.is_outgoing);
@@ -660,9 +694,13 @@ pub(in crate::ui) fn audio_row(
     } else if downloading_now && !seek.is_playing {
         tr(keys::Q_AV_DOWNLOADING_4).to_string()
     } else if audio.performer.is_empty() {
-        duration_label
+        with_file_size(duration_label, file_id, files)
     } else {
-        format!("{} · {duration_label}", audio.performer)
+        with_file_size(
+            format!("{} · {duration_label}", audio.performer),
+            file_id,
+            files,
+        )
     };
     let (icon, label, ring) = if seek.is_playing {
         (
@@ -739,25 +777,44 @@ pub(in crate::ui) fn audio_row(
     };
     // `msgFileMinWidth` to `msgMaxWidth`; the title widens the row between.
     let (min_width, max_width) = crate::ui::history::bubble_width::file_row_bounds(room);
-    div()
+    file_look::topped(div())
         .id(("audio", row_key))
-        .mt_1()
         .flex()
         .flex_col()
         .gap_1()
         .min_w(min_width)
         .max_w(max_width)
         .child(
-            div().flex().items_center().gap_3().child(disc).child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap_0p5()
-                    .child(div().text_sm().font_medium().truncate().child(title))
-                    .child(div().text_xs().opacity(0.7).truncate().child(meta)),
-            ),
+            file_look::gapped(div().flex().items_center(), 12.)
+                .child(disc)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap_0p5()
+                        .child(
+                            file_look::name_size(div())
+                                .font_medium()
+                                .truncate()
+                                .child(title),
+                        )
+                        .child(match corner.filter(|_| !active) {
+                            Some(room) => div()
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .map(file_look::status_size)
+                                .child(div().min_w_0().opacity(0.7).truncate().child(meta))
+                                .child(div().flex_1())
+                                .child(spacer(room)),
+                            None => file_look::status_size(div())
+                                .opacity(0.7)
+                                .truncate()
+                                .child(meta),
+                        }),
+                ),
         )
         .when_some(seek.slider.as_ref(), |this, slider| {
             this.child(
@@ -773,7 +830,42 @@ pub(in crate::ui) fn audio_row(
                 .dragging(seek.dragging),
             )
             // MED1: speed + mute on the active row.
-            .child(row_playback_controls(row_key, "audio", seek, accent, cx))
+            .child(time_corner_line(
+                row_playback_controls(row_key, "audio", seek, accent, cx),
+                corner,
+            ))
         })
         .into_any_element()
+}
+
+/// The playing row's controls, with the time's room at their end.
+fn time_corner_line(controls: AnyElement, corner: Option<CornerRoom>) -> AnyElement {
+    match corner {
+        None => controls,
+        Some(room) => div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .child(controls)
+            .child(div().flex_1().flex().justify_end().child(spacer(room)))
+            .into_any_element(),
+    }
+}
+
+/// `status` with the file's size after it, where the style shows it
+/// (`message.audio.file_size`).
+fn with_file_size(status: String, file_id: FileId, files: &quill::state::FileMap) -> String {
+    let size = file_look::look()
+        .audio_size
+        .then(|| {
+            files
+                .get(&file_id.0)
+                .map(|file| format_bytes(file.display_size()))
+        })
+        .flatten()
+        .filter(|size| !size.is_empty());
+    match size {
+        Some(size) => format!("{status}, {size}"),
+        None => status,
+    }
 }

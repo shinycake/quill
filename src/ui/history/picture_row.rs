@@ -6,13 +6,14 @@
 use super::around_picture;
 use super::bubble_width::{self, BubbleRoom, TimeWidth};
 use super::reaction_chip_row::has_reactions;
+use super::time_corner::{self, TimeHost};
 use crate::ui::history_row::RowChrome;
 use crate::ui::message_media::single_media_frame;
 use crate::ui::message_text::caption_above_media;
 use crate::ui::synthetic::{BubbleLook, MEDIA_PILL_CHROME};
 use gpui_kit::{App, Pixels, px};
 use quill::state::{HistoryMessage, Session};
-use quill::style::{BubbleSizes, ReactionPlace, TimePlace};
+use quill::style::{AlbumEdge, BubbleSizes, ReactionPlace, TimePlace};
 use quill::telegram::envelope::{MessageContent, effective_content};
 
 /// What a row draws beside its content that the message alone does not tell.
@@ -20,6 +21,9 @@ use quill::telegram::envelope::{MessageContent, effective_content};
 pub(in crate::ui) struct RowParts {
     /// A reply, a forward, "via @bot" or a summary over the content.
     pub(in crate::ui) header: bool,
+    /// The media goes to the bubble's edges under that header too
+    /// (`message.media.edge`, [`Self::placed`]).
+    pub(in crate::ui) to_edge: bool,
     /// The sender's name in the bubble.
     pub(in crate::ui) sender_name: bool,
     /// The comments / replies bar.
@@ -28,6 +32,9 @@ pub(in crate::ui) struct RowParts {
     pub(in crate::ui) reactions: ReactionPlace,
     /// Where the time of a picture or sticker without a bubble stands.
     pub(in crate::ui) time: TimePlace,
+    /// What takes the time in the bubble's corner ([`Self::placed`]); `None`
+    /// where it stands as usual.
+    pub(in crate::ui) corner: Option<TimeHost>,
 }
 
 impl RowParts {
@@ -49,9 +56,37 @@ impl RowParts {
         }
     }
 
-    /// The same with what the style moves around the picture, as far as this
-    /// picture has room for it.
+    /// The same with what the style moves around the content, as far as it
+    /// has room for it.
     pub(in crate::ui) fn placed(
+        self,
+        cx: &App,
+        message: &HistoryMessage,
+        look: &BubbleLook,
+        room: BubbleRoom,
+        time: TimeWidth,
+        now_ms: u64,
+    ) -> Self {
+        let mut parts = self;
+        parts.to_edge = !look.plain
+            && look.sizes.media_edge == AlbumEdge::ToEdge
+            && !matches!(message.content, MessageContent::Widget(_));
+        if !parts.bubbleless(message, look.plain, now_ms) {
+            parts.corner = time_corner::host(message, look, room, time, now_ms);
+        }
+        parts = parts.around_picture(cx, message, look, room, time, now_ms);
+        // Reactions in the bubble carry the time on their line.
+        if parts.reactions == ReactionPlace::Under
+            && has_reactions(message)
+            && !parts.bubbleless(message, look.plain, now_ms)
+        {
+            parts.corner = None;
+        }
+        parts
+    }
+
+    /// What `message.media.time` and `message.media.reactions` move.
+    fn around_picture(
         self,
         cx: &App,
         message: &HistoryMessage,
@@ -75,7 +110,7 @@ impl RowParts {
             }
             _ => None,
         };
-        let widest = room.media(!self.header);
+        let widest = room.media(self.leads_bubble());
         if least.is_some_and(|least| around_picture::beside(time, sizes, widest, least).is_some())
             && message.date > 0
         {
@@ -109,14 +144,20 @@ impl RowParts {
         time: TimeWidth,
         sizes: &BubbleSizes,
     ) -> i32 {
-        let widest = room.media(!self.header);
+        let widest = room.media(self.leads_bubble());
         widest - self.beside(time, sizes, widest)
+    }
+
+    /// Whether the media is drawn to the bubble's edges: nothing is over it,
+    /// or the style has it so all the same.
+    pub(in crate::ui) fn leads_bubble(self) -> bool {
+        !self.header || self.to_edge
     }
 
     /// What the time takes beside the picture; 0 where it stands on it.
     pub(in crate::ui) fn beside(self, time: TimeWidth, sizes: &BubbleSizes, widest: i32) -> i32 {
         match self.time {
-            TimePlace::OnPicture => 0,
+            TimePlace::OnPicture | TimePlace::OnHover => 0,
             TimePlace::Beside => around_picture::beside(time, sizes, widest, 0).unwrap_or(0),
         }
     }
@@ -178,6 +219,9 @@ impl RowParts {
         plain: bool,
         now_ms: u64,
     ) -> bool {
+        if self.corner == Some(TimeHost::Picture) {
+            return true;
+        }
         if matches!(message.content, MessageContent::Widget(_)) {
             return !self.header
                 && crate::ui::widget_bubble::time_over_widget(message, self.comments_bar);
@@ -202,7 +246,8 @@ impl RowParts {
         now_ms: u64,
     ) -> i32 {
         let tail = bubble_width::caption_tail(message, self.comments_bar, self.reactions, now_ms);
-        let room = bubble_width::caption_ends_bubble(tail).then_some(time.room);
+        let shares = self.corner == Some(TimeHost::Caption);
+        let room = (shares || bubble_width::caption_ends_bubble(tail)).then_some(time.room);
         let caption = bubble_width::caption_width(cx, &message.content, look, room);
         if self.time_on_picture(message, look.plain, now_ms) {
             time.widening_picture(caption, &look.sizes)

@@ -213,6 +213,12 @@ impl QuillApp {
         } else {
             u64::from(accent)
         };
+        // Before the early return: a style can change code alone.
+        super::message_media::file_look::apply(self.style().at_full_width(self.appearance.density));
+        super::message_text::code_look::apply(
+            self.style().at_full_width(self.appearance.density),
+            cx,
+        );
         let applied = (mode, look, hc, scale, family.clone());
         if self.preferences.appearance_applied.as_ref() == Some(&applied) {
             return;

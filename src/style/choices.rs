@@ -158,6 +158,8 @@ choices! {
         Accent = "accent",
         /// The theme's green.
         Green = "green",
+        /// The bubble's text mixed into the bubble: a soft tint of it.
+        Muted = "muted",
     }
 }
 
@@ -168,6 +170,21 @@ choices! {
         #[default]
         OnPicture = "on_picture",
         Beside = "beside",
+        /// On the picture while the pointer or the keyboard is on it.
+        OnHover = "on_hover",
+    }
+}
+
+choices! {
+    /// Where the time of a bubble stands when what ends it is not a line of
+    /// text.
+    #[derive(Default)]
+    pub enum TimeStand {
+        /// On a line of its own.
+        #[default]
+        OwnLine = "own_line",
+        /// In the free room at the bottom right, or on the picture.
+        InCorner = "in_corner",
     }
 }
 
@@ -196,6 +213,67 @@ choices! {
     pub enum CodeFill {
         Filled = "filled",
         None = "none",
+    }
+}
+
+choices! {
+    /// How a picture sent as a file stands in the chat.
+    pub enum FilePicture {
+        /// As the photo it is.
+        Photo = "photo",
+        /// A file's row with a small picture.
+        Row = "row",
+    }
+}
+
+choices! {
+    /// Where a file name too long for its row loses its letters.
+    pub enum Shorten {
+        End = "end",
+        /// In the middle, so the extension stays.
+        Middle = "middle",
+    }
+}
+
+choices! {
+    /// Where the reply of a sticker stands.
+    pub enum ReplyPlace {
+        /// Over the sticker.
+        Above = "above",
+        /// Beside it, where there is room.
+        Beside = "beside",
+    }
+}
+
+choices! {
+    /// The color of "Forwarded from" and the name.
+    pub enum ForwardColor {
+        /// The label is muted and the name has its own color.
+        Name = "name",
+        /// Both in the theme's accent.
+        Accent = "accent",
+    }
+}
+
+choices! {
+    /// The color of code in a message.
+    pub enum CodeColor {
+        /// As the text around it.
+        Text = "text",
+        /// The theme's accent.
+        Accent = "accent",
+        /// The accent mixed with the text: a muted blue with a blue accent.
+        SoftAccent = "soft_accent",
+    }
+}
+
+choices! {
+    /// What stands over a block of code.
+    pub enum CodeHeader {
+        /// The language, where the block names one.
+        Language = "language",
+        /// A line with the language, or with "Copy".
+        Always = "always",
     }
 }
 

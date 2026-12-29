@@ -30,7 +30,9 @@ mod words;
 mod write;
 
 pub use bars::{BarButton, CounterSizes, HeaderSizes, PinnedSizes, RailSizes, TabSizes};
-pub use bubble::{BubbleShadow, BubbleSizes, LARGEST_SETTING, MenuSizes, ReplySizes, TailSize};
+pub use bubble::{
+    BubbleShadow, BubbleSizes, ForwardLook, LARGEST_SETTING, MenuSizes, ReplySizes, TailSize,
+};
 pub use choices::*;
 pub use controls::ControlSizes;
 pub use file::{FILE_LIMIT, Refused, StyleFile};
@@ -293,6 +295,9 @@ mod message_tests;
 #[cfg(test)]
 #[path = "controls_tests.rs"]
 mod controls_tests;
+#[cfg(test)]
+#[path = "messages_tests.rs"]
+mod messages_tests;
 #[cfg(test)]
 #[path = "motion_tests.rs"]
 mod motion_tests;

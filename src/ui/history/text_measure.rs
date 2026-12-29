@@ -85,10 +85,10 @@ impl Block {
         }
     }
 
-    const fn chrome(self) -> f32 {
+    fn chrome(self) -> f32 {
         match self {
             Self::Inline => 0.,
-            Self::Pre => PRE_BLOCK_CHROME as f32,
+            Self::Pre => PRE_BLOCK_CHROME as f32 + crate::ui::message_text::code_look::line_width(),
             Self::Quote => QUOTE_BLOCK_CHROME as f32,
         }
     }
@@ -215,7 +215,7 @@ impl<'a> Measurer<'a> {
     fn advance(&mut self, face: Face, c: char) -> f32 {
         let font_id = *self.fonts.entry(face).or_insert_with(|| {
             let family = if face.mono {
-                SharedString::from(crate::ui::message_text::MONO_FONT)
+                crate::ui::message_text::code_look::font()
             } else {
                 self.family.clone()
             };

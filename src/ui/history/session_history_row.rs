@@ -1,5 +1,7 @@
 //! Methods moved out of `history.rs` to keep files under 1000 lines.
 
+use super::row_media;
+use super::time_corner::{self, TimeHost};
 use super::*;
 use crate::ui::widget_bubble::widget_width;
 use quill::lang::{keys, tr};
@@ -131,7 +133,6 @@ pub(in crate::ui) fn session_history_row(
     // picture: inside the border when it leads the bubble, inside the
     // padding under a header.
     let room = bubble_width::BubbleRoom::of(&look, sender_avatar.is_some());
-    let header_free = header.is_none();
     let chat_id = message.chat_id;
     let message_id = message.id;
     let mut actions_span = Pixels::default();
@@ -166,7 +167,17 @@ pub(in crate::ui) fn session_history_row(
         ..Default::default()
     }
     .placed(cx, message, &look, room, time, now_ms);
+    let header_free = header.is_none();
+    // Under a reply or a forward the media leads too where the style says so.
+    let edge = parts.to_edge;
     let media_max = parts.media_max(room, time, &look.sizes);
+    // The time where something of the content takes it (`time_corner`).
+    let corner_room = time_corner::room_for(&look, room, time).filter(|_| parts.corner.is_some());
+    let file_room = corner_room.filter(|_| parts.corner == Some(TimeHost::File));
+    let mut corner_footer = parts.corner.and_then(|host| match host {
+        TimeHost::Picture => message_footer_meta(&footer_meta.on_picture()),
+        _ => message_footer_meta(&footer_meta),
+    });
     let time_beside = parts.time == TimePlace::Beside;
     // A picture, video or GIF with nothing else in its bubble stands on its
     // own, as in Telegram Desktop (`quill::media_bubble`).
@@ -208,7 +219,7 @@ pub(in crate::ui) fn session_history_row(
             cx,
         )
     } else {
-        let media_led = header.is_none()
+        let media_led = (header_free || edge)
             && leads_with_media(effective_content(
                 &message.content,
                 message.ephemeral.as_ref(),
@@ -222,7 +233,7 @@ pub(in crate::ui) fn session_history_row(
             message.is_outgoing,
             &look,
             media_led,
-            sender.is_none() && !caption_above,
+            sender.is_none() && header_free && !caption_above,
             !caption_below && !badges && !has_chips,
         )
     };
@@ -286,7 +297,7 @@ pub(in crate::ui) fn session_history_row(
                 cx,
             ))
         }
-        MessageContent::Document(doc) if quill::media_viewer::shows_as_photo(doc) => {
+        MessageContent::Document(doc) if crate::ui::message_media::file_look::framed_as_photo(doc) => {
             let gif = gif_play.filter(|_| animation_playing);
             let picture = picture_file_attachment(
                 message.id.0 as u64,
@@ -318,6 +329,7 @@ pub(in crate::ui) fn session_history_row(
             room,
             can_preview && !session.is_some_and(|s| s.chat_has_protected_content(message.chat_id)),
             upload,
+            file_room,
             cx,
         )),
         MessageContent::Sticker(sticker) => Some(crate::ui::send_fly::wrap(
@@ -359,6 +371,7 @@ pub(in crate::ui) fn session_history_row(
                 room,
                 f32::from(info_width).ceil() as i32,
                 upload,
+                file_room,
                 cx,
             )
         }),
@@ -372,6 +385,7 @@ pub(in crate::ui) fn session_history_row(
                 seek_bar,
                 room,
                 upload,
+                file_room,
                 cx,
             )
         }),
@@ -559,7 +573,10 @@ pub(in crate::ui) fn session_history_row(
         cx,
     );
     let tail_empty = parts.nothing_after(message, now_ms);
-    let reserve_footer = tail_empty && message.date > 0 && !picture_row::ends_rtl(message);
+    let reserve_footer = match parts.corner {
+        Some(host) => matches!(host, TimeHost::Text | TimeHost::Caption),
+        None => tail_empty && message.date > 0 && !picture_row::ends_rtl(message),
+    };
     // M2: ephemeral content replaces the regular content for rendering
     // (bot-built flows show the ephemeral variant to the current user).
     // A lone animated emoji or big custom emoji: stickers, not text.
@@ -628,6 +645,13 @@ pub(in crate::ui) fn session_history_row(
         )),
         _ => None,
     };
+    let text_body = match parts.corner {
+        Some(TimeHost::Text) => text_body.map(|body| match corner_footer.take() {
+            Some(footer) => time_corner::in_corner(body, footer),
+            None => body,
+        }),
+        _ => text_body,
+    };
     // MED4: caption element + position (`show_caption_above_media`,
     // schema 1.8.67 lines 6117/6128). Above → bubble body; below →
     // inside `extra` right after the media (the previous code always
@@ -695,7 +719,7 @@ pub(in crate::ui) fn session_history_row(
     let extra_media = extra_media.or(emoji_block);
     // Photo/GIF/video bubbles without a reply or forward header: the
     // picture sits on a thin inset and a caption gets its own padding.
-    let media_led = header.is_none()
+    let media_led = (header_free || edge)
         && extra_media.is_some()
         && leads_with_media(effective_content(
             &message.content,
@@ -703,6 +727,13 @@ pub(in crate::ui) fn session_history_row(
         ));
     let footer_overlay = media_led && time_on_picture;
     let beside_picture = px(look.sizes.beside_picture());
+    let caption_below_el = match parts.corner {
+        Some(TimeHost::Caption) => caption_below_el.map(|caption| match corner_footer.take() {
+            Some(footer) => time_corner::in_corner(caption, footer),
+            None => caption,
+        }),
+        _ => caption_below_el,
+    };
     let caption_below_el = caption_below_el.map(|caption| {
         if media_led {
             div()
@@ -714,6 +745,20 @@ pub(in crate::ui) fn session_history_row(
             caption
         }
     });
+    let extra_media = match parts.corner {
+        Some(TimeHost::File) => extra_media.map(|media| match corner_footer.take() {
+            Some(footer) => time_corner::in_corner(media, footer),
+            None => media,
+        }),
+        _ => extra_media,
+    };
+    // The picture's own pill, on it and not on the bubble, so what follows the
+    // picture is left alone.
+    let pill_footer = match parts.corner {
+        Some(TimeHost::Picture) if extra_media.is_some() => corner_footer.take(),
+        _ => None,
+    };
+    let footer_overlay = footer_overlay && parts.corner != Some(TimeHost::Picture);
     let extra_media = extra_media.map(|media| {
         crate::ui::forward_drag_source::media_block(session, message, media, media_led)
     });
@@ -728,35 +773,17 @@ pub(in crate::ui) fn session_history_row(
         ),
         None => media,
     });
-    // Bubble-less media carries its time itself, so reactions under it
-    // don't push the pill off the picture.
-    let extra_media = extra_media.map(|media| {
-        if time_beside {
-            return super::around_picture::with_time_beside(
-                media,
-                message_footer_meta(&footer_meta.on_picture()),
-                quill::chat_wide::has_right_layout(message.is_outgoing, look.wide),
-            );
-        }
-        if !bubbleless {
-            return media;
-        }
-        let pill = footer_overlay
-            .then(|| message_footer_meta(&footer_meta.on_picture()))
-            .flatten()
-            .map(|footer| {
-                let meta = footer_meta.mirrored();
-                crate::ui::synthetic::media_footer_pill(
-                    footer,
-                    Some(std::rc::Rc::new(move || message_footer_meta(&meta))),
-                )
-            });
-        div()
-            .relative()
-            .child(media)
-            .children(pill)
-            .into_any_element()
-    });
+    let carried = row_media::MediaTime {
+        bubbleless,
+        time_beside,
+        overlay: footer_overlay,
+        pill: pill_footer,
+    };
+    let extra_media =
+        extra_media.map(|media| carried.on(media, message, content, &footer_meta, &look));
+    let mut header = header;
+    let extra_media = extra_media
+        .map(|media| row_media::reply_beside(media, &mut header, message, content, &look, room));
     let extra_media_present = extra_media.is_some();
     let extra_is_empty =
         extra_media.is_none() && caption_below_el.is_none() && tail_empty && keyboard.is_none();
@@ -815,7 +842,7 @@ pub(in crate::ui) fn session_history_row(
         })
         .flatten()
         .map(|width| {
-            let beside = parts.beside(time, &look.sizes, room.media(header_free));
+            let beside = parts.beside(time, &look.sizes, room.media(parts.leads_bubble()));
             media_content_width(width, under_picture, media_max, &look.sizes) + px(beside as f32)
         })
         // A widget is as wide as its card.
@@ -823,6 +850,8 @@ pub(in crate::ui) fn session_history_row(
     let max_width = bubble_width::message_width_limit(cx, content, &look);
     let mut avatar_link = avatar_link(&sender_avatar, message, cx);
     let mut sender_status = sender_status;
+    // Where the content has taken the time, the bubble draws none of its own.
+    let in_corner = parts.corner.is_some() && corner_footer.is_none();
     let mut chrome = |footer_inline: bool| {
         let mut chrome = message_chrome(
             sender.clone(),
@@ -842,8 +871,8 @@ pub(in crate::ui) fn session_history_row(
             true => message_footer_meta(&footer_meta.on_picture()),
             false => message_footer_meta(&footer_meta),
         };
-        if has_chips || bubbleless || time_beside {
-            // The reaction row or the media carries the time.
+        if has_chips || bubbleless || time_beside || in_corner {
+            // The reaction row, the media or the content carries the time.
             chrome.footer = None;
         }
         chrome.footer_inline = footer_inline;
