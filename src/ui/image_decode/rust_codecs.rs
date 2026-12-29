@@ -1,7 +1,7 @@
 //! The decoders that are the same on every platform: the `image` crate
 //! (colour-managed with moxcms), jxl-oxide for JPEG XL, resvg for SVG.
 
-use super::{DecodeError, DecodeSize, area_allowed, contained, unpremultiply};
+use super::{DecodeError, DecodeSize, READ_BYTES_LIMIT, area_allowed, contained, unpremultiply};
 use fast_image_resize::{
     FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
     images::{Image, ImageRef},
@@ -9,7 +9,10 @@ use fast_image_resize::{
 use image::{
     DynamicImage, ImageBuffer, ImageDecoder, ImageFormat, ImageReader, Pixel, metadata::Orientation,
 };
-use std::io::Cursor;
+use std::borrow::Cow;
+use std::io::{Cursor, Read};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 fn failed(err: impl std::fmt::Display) -> DecodeError {
     DecodeError::Failed(err.to_string())
@@ -227,6 +230,31 @@ pub(crate) fn read_jxl(
     Ok(image)
 }
 
+/// `bytes`, unpacked if they are gzip (`.svgz`), taking what that needs off
+/// `room`. usvg would unpack them itself, into a buffer with no size limit,
+/// so a few kilobytes could ask for gigabytes.
+fn svg_text<'a>(bytes: &'a [u8], room: &AtomicU64) -> Result<Cow<'a, [u8]>, DecodeError> {
+    const GZIP: [u8; 2] = [0x1F, 0x8B];
+    if !bytes.starts_with(&GZIP) {
+        return Ok(Cow::Borrowed(bytes));
+    }
+    let left = room.load(Ordering::Relaxed);
+    let mut text = Vec::new();
+    flate2::read::GzDecoder::new(bytes)
+        .take(left.saturating_add(1))
+        .read_to_end(&mut text)
+        .map_err(failed)?;
+    let unpacked = text.len() as u64;
+    room.store(left.saturating_sub(unpacked), Ordering::Relaxed);
+    if unpacked > left {
+        return Err(DecodeError::TooLarge);
+    }
+    if text.starts_with(&GZIP) {
+        return Err(failed("SVG compressed twice"));
+    }
+    Ok(Cow::Owned(text))
+}
+
 /// SVG through resvg, at its own size (scaled to the request), without
 /// loading anything the file points at.
 pub(super) fn decode_svg(bytes: &[u8], size: DecodeSize) -> Result<image::RgbaImage, DecodeError> {
@@ -238,9 +266,21 @@ pub(super) fn decode_svg(bytes: &[u8], size: DecodeSize) -> Result<image::RgbaIm
             max_depth: MAX_SVG_DEPTH,
             ..resvg::usvg::Options::default()
         };
+        // One limit for the file and every picture inside it.
+        let room = AtomicU64::new(READ_BYTES_LIMIT as u64);
+        let text = svg_text(bytes, &room)?;
+        let embedded = resvg::usvg::ImageHrefResolver::default_data_resolver();
         let mut resolvers = resvg::usvg::Resolvers::default();
         resolvers.image_href.resolve_string = Box::new(|_, _, _| None);
-        let tree = resvg::usvg::Tree::from_data(bytes, &options, &resolvers).map_err(failed)?;
+        resolvers.image_href.resolve_data = Box::new(|mime, data, options, resolvers| {
+            let data = match svg_text(&data, &room).ok()? {
+                Cow::Borrowed(_) => None,
+                Cow::Owned(text) => Some(Arc::new(text)),
+            }
+            .unwrap_or(data);
+            embedded(mime, data, options, resolvers)
+        });
+        let tree = resvg::usvg::Tree::from_data(&text, &options, &resolvers).map_err(failed)?;
         let natural = tree.size();
         let natural = (
             natural.width().ceil().max(1.0) as u32,

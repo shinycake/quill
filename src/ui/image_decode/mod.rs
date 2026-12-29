@@ -84,6 +84,9 @@ mod damaged_tests;
 #[cfg(test)]
 mod fallback_tests;
 
+#[cfg(test)]
+mod svgz_tests;
+
 /// tdesktop `Images::kReadBytesLimit` (lib_ui `ui/image/image_prepare.h`):
 /// bigger image files open in another app instead of the viewer.
 pub(crate) const READ_BYTES_LIMIT: i64 = quill::media_viewer::READ_BYTES_LIMIT;

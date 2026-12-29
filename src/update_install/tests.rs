@@ -500,6 +500,14 @@ fn only_a_writable_unmanaged_package_can_self_update() {
     assert_eq!(installable(&fx.target), Err(Unavailable::OwnedByAnother));
     fs::set_permissions(&layout_of(&fx).plans, fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(installable(&fx.target), Ok(()));
+    // Nor is such a stage folder, where every download would be refused
+    // (`ensure_private_dir`): Quill must not say it can update itself.
+    let stage_root = layout_of(&fx).stage_root;
+    fs::set_permissions(&stage_root, fs::Permissions::from_mode(0o777)).unwrap();
+    assert!(ensure_private_dir(&stage_root).is_err());
+    assert_eq!(installable(&fx.target), Err(Unavailable::OwnedByAnother));
+    fs::set_permissions(&stage_root, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(installable(&fx.target), Ok(()));
     fs::remove_dir_all(fx.root).unwrap();
 }
 
