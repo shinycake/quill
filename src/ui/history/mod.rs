@@ -452,7 +452,8 @@ pub(super) fn album_history_row(
         Some(footer) => {
             let meta = footer_meta.mirrored();
             hover_time::HoverTime {
-                key: album_id as u64,
+                chat: first.chat_id,
+                id: album_id as u64,
                 media: mosaic,
                 footer,
                 rebuild: Some(std::rc::Rc::new(move || message_footer_meta(&meta))),

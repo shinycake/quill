@@ -489,7 +489,7 @@ tokens! {
     /// Code in a message, on a fill of its own or on the bubble.
     message_code_fill: CodeFill = "message.code.fill", Kind::Choice(CodeFill::NAMES), since CONTROLS,
         classic CodeFill::Filled, CodeFill::Filled; floating CodeFill::Filled, CodeFill::Filled;
-    /// Color of inline code. Where it could not be read on a bubble it is made darker or lighter.
+    /// Color of inline code. Where it could not be read on what is behind it, it is made darker or lighter.
     message_code_color: CodeColor = "message.code.color", Kind::Choice(CodeColor::NAMES), since MESSAGES,
         classic CodeColor::Text, CodeColor::Text; floating CodeColor::Text, CodeColor::Text;
     /// The font of code in messages, by its name in quotes, one that is installed. "" or a font that is not there is Quill's usual one.

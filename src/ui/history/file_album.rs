@@ -50,6 +50,7 @@ pub(in crate::ui) fn file_album_history_row(
     let Some(first) = messages.first() else {
         return div().into_any_element();
     };
+    let _bubble = bubble_ink::enter(&look, first.is_outgoing, cx);
     let room = bubble_width::BubbleRoom::of(&look, sender_avatar.is_some());
     let mut stack = div()
         .id(("file-album", album_id as u64))
@@ -59,7 +60,8 @@ pub(in crate::ui) fn file_album_history_row(
         .gap_2();
     let emoji: HashMap<i64, ImageSource> = HashMap::new();
     let layered: HashMap<i64, super::sticker_player::StickerView> = HashMap::new();
-    let footer_meta = row_footer_meta(first, receipt, session, files, media_roots, &look.sizes);
+    let footer_meta = row_footer_meta(first, receipt, session, files, media_roots, &look.sizes)
+        .with_ink(MetaInk::of(&look, first.is_outgoing, cx));
     // With `message.time.place: in_corner` the last file or its caption takes
     // the time, unless the reactions carry it or the last caption reads right
     // to left.

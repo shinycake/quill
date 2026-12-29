@@ -5,6 +5,7 @@
 
 use crate::ui::synthetic::media_footer_pill;
 use gpui_kit::*;
+use quill::ids::ChatId;
 use quill::style::{BubbleSizes, TimePlace};
 use quill::telegram::envelope::MessageContent;
 use std::rc::Rc;
@@ -30,7 +31,9 @@ struct Over {
 /// `media` with its time on it, out of sight until wanted.
 #[derive(IntoElement)]
 pub(in crate::ui) struct HoverTime {
-    pub(in crate::ui) key: u64,
+    /// Whose picture this is: message ids repeat from chat to chat.
+    pub(in crate::ui) chat: ChatId,
+    pub(in crate::ui) id: u64,
     pub(in crate::ui) media: AnyElement,
     pub(in crate::ui) footer: AnyElement,
     pub(in crate::ui) rebuild: Option<Rc<dyn Fn() -> Option<AnyElement>>>,
@@ -38,7 +41,8 @@ pub(in crate::ui) struct HoverTime {
 
 impl RenderOnce for HoverTime {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let over = window.use_keyed_state(("media-time-over", self.key), cx, |_, cx| Over {
+        let key = ElementId::Name(format!("media-time-over-{}-{}", self.chat.0, self.id).into());
+        let over = window.use_keyed_state(key.clone(), cx, |_, cx| Over {
             focus: cx.focus_handle(),
             pointer: false,
         });
@@ -58,7 +62,7 @@ impl RenderOnce for HoverTime {
                 .into_any_element(),
         };
         div()
-            .id(("media-time-over", self.key))
+            .id(key)
             .relative()
             .track_focus(&focus)
             .on_hover(move |hovered, _, cx| {
@@ -72,3 +76,8 @@ impl RenderOnce for HoverTime {
             .child(pill)
     }
 }
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "hover_time_tests.rs"]
+mod tests;

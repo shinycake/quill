@@ -54,7 +54,8 @@ impl MediaTime {
         {
             let meta = footer_meta.mirrored();
             return hover_time::HoverTime {
-                key: message.id.0 as u64,
+                chat: message.chat_id,
+                id: message.id.0 as u64,
                 media,
                 footer,
                 rebuild: Some(Rc::new(move || message_footer_meta(&meta))),

@@ -4,10 +4,12 @@
 //! Each is made darker or lighter until it can be read on the bubble.
 #![deny(clippy::indexing_slicing)]
 
-use crate::ui::chat_theme::{accent, bg_bubble_incoming, success};
+use crate::ui::chat_theme::{
+    accent, bg_bubble_incoming, bg_code, fill_muted, success, text_bright,
+};
 use crate::ui::synthetic::BubbleLook;
 use gpui_kit::{App, Hsla, Rgba};
-use quill::style::{CodeColor, CodeFill, MetaColor, PreviewFill, Shown};
+use quill::style::{BubbleSizes, CodeColor, CodeFill, MetaColor, PreviewFill, Shown};
 use quill::theme_colorize::{WCAG_AA, contrast};
 use std::cell::Cell;
 
@@ -57,7 +59,7 @@ impl Bubble {
             },
             (false, false) => Self {
                 fill: bg_bubble_incoming(),
-                text: crate::ui::chat_theme::text_bright().into(),
+                text: text_bright().into(),
             },
         }
     }
@@ -181,6 +183,33 @@ struct Around {
     preview: Option<Bubble>,
 }
 
+impl Around {
+    /// What a style draws of code and previews in this `bubble`. A code color
+    /// is read on what is right behind it: the code's own fill, or the bubble.
+    fn of(sizes: &BubbleSizes, bubble: Bubble) -> Self {
+        let filled = |fill: Rgba| Bubble {
+            fill,
+            text: text_bright().into(),
+        };
+        let code = match sizes.code_fill {
+            CodeFill::Filled => filled(fill_muted()),
+            CodeFill::None => bubble,
+        };
+        let block = match sizes.code_block_fill {
+            CodeFill::Filled => filled(bg_code()),
+            CodeFill::None => bubble,
+        };
+        Self {
+            code: (sizes.code_fill == CodeFill::None).then_some(bubble),
+            code_color: code.code(sizes.code_color),
+            block: (sizes.code_block_fill == CodeFill::None).then_some(bubble),
+            block_color: block.code(sizes.code_block_color),
+            block_line: (sizes.code_block_line == Shown::Shown).then(|| block.readable(accent())),
+            preview: (sizes.preview_fill == PreviewFill::Bubble).then_some(bubble),
+        }
+    }
+}
+
 thread_local! {
     static AROUND: Cell<Around> = const {
         Cell::new(Around {
@@ -216,15 +245,7 @@ pub(in crate::ui) fn enter(look: &BubbleLook, outgoing: bool, cx: &App) -> Optio
     if plain {
         return None;
     }
-    let bubble = Bubble::of(look, outgoing, cx);
-    let around = Around {
-        code: (sizes.code_fill == CodeFill::None).then_some(bubble),
-        code_color: bubble.code(sizes.code_color),
-        block: (sizes.code_block_fill == CodeFill::None).then_some(bubble),
-        block_color: bubble.code(sizes.code_block_color),
-        block_line: (sizes.code_block_line == Shown::Shown).then(|| bubble.readable(accent())),
-        preview: (sizes.preview_fill == PreviewFill::Bubble).then_some(bubble),
-    };
+    let around = Around::of(sizes, Bubble::of(look, outgoing, cx));
     Some(InBubble(AROUND.with(|now| now.replace(around))))
 }
 

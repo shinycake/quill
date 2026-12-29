@@ -664,7 +664,7 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `message.album.edge` | One of: padded, to_edge | padded | padded | An album under a reply or a forward: inside the bubble's paddings, or from edge to edge. |
 | `message.album.inner_corner` | A number, 0 to 12 | 6 | 6 | Corners of the pictures of an album where they meet each other; 0 is square. |
 | `message.code.fill` | One of: filled, none | filled | filled | Code in a message, on a fill of its own or on the bubble. |
-| `message.code.color` | One of: text, accent, soft_accent | text | text | Color of inline code. Where it could not be read on a bubble it is made darker or lighter. |
+| `message.code.color` | One of: text, accent, soft_accent | text | text | Color of inline code. Where it could not be read on what is behind it, it is made darker or lighter. |
 | `message.code.font` | The name of an installed font in quotes | "" | "" | The font of code in messages, by its name in quotes, one that is installed. "" or a font that is not there is Quill's usual one. |
 | `message.code_block.color` | One of: text, accent, soft_accent | text | text | Color of the text of a code block that its language does not color. |
 | `message.code_block.fill` | One of: filled, none | filled | filled | What is behind a code block; as `message.code.fill` unless the file sets it. |

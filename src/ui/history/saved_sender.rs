@@ -77,7 +77,8 @@ pub(in crate::ui) fn saved_chrome(
         session.chats.get(&message.chat_id.0).map(|chat| &chat.kind),
         Some(ChatKind::Private { user_id }) if user_id.0 == me
     );
-    if !saved {
+    // An open sublist holds what was saved from one chat: its title names it.
+    if !saved || session.threads.saved.sublist.is_some() {
         return None;
     }
     let header = session.forward_header(message)?;

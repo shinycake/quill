@@ -6,6 +6,8 @@ use super::tests::{Named, bounds, follow, frames};
 use super::time_and_gradient_tests::to_the_end;
 use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
+use crate::ui::history::saved_sender::saved_chrome;
+use crate::ui::history_row::RowChrome;
 use crate::ui::message_text::code_look;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Bounds, Entity, Pixels, TestAppContext, VisualTestContext, px, size};
@@ -334,6 +336,36 @@ fn a_forward_shows_who_it_is_from(cx: &mut TestAppContext) {
     to_the_end(&app, vcx);
     let (_, sender) = line(vcx);
     assert!(sender, "Saved Messages names who it is from");
+    // An open sublist holds one chat's messages: no row is named again.
+    let renamed = |vcx: &mut VisualTestContext| {
+        app.read_with(vcx, |app, _| {
+            let session = app.demo_session.as_ref().expect("a session");
+            let message = session
+                .all_loaded_messages()
+                .find(|message| message.id.0 == id as i64)
+                .expect("the forward");
+            let chrome = RowChrome {
+                sender: None,
+                receipt: quill::state::OutboxReceiptView::None,
+                sender_avatar: None,
+                reply_header: None,
+                forward_header: None,
+                via_bot: None,
+            };
+            let mut look = quill::style::BubbleSizes::built_in().forward;
+            look.saved_sender = quill::style::Shown::Shown;
+            saved_chrome(&chrome, message, &look, Some(session), &[]).is_some()
+        })
+    };
+    assert!(renamed(vcx));
+    app.update(vcx, |app, _| {
+        let session = app.demo_session.as_mut().expect("a session");
+        session.threads.saved.sublist = Some(quill::state::SavedSublistView {
+            topic_id: 5,
+            history: Default::default(),
+        });
+    });
+    assert!(!renamed(vcx), "a sublist does not repeat the sender");
 }
 
 /// File rows: a picture sent as a file as a row, smaller details, the file's
@@ -485,5 +517,54 @@ fn a_sticker_s_reply_stands_beside_it(cx: &mut TestAppContext) {
             "{base}: after the sticker"
         );
         frames(vcx);
+    }
+}
+
+/// A file album's captions and time take the style as other bubbles do.
+#[gpui_kit::test]
+fn a_file_album_takes_the_time_and_code_styles(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-file-album");
+    let style = Named::new("file-album");
+    let (app, mut vcx) = open(cx, 900.);
+    let vcx = &mut vcx;
+    let ids = [5800_u64, 5801];
+    for id in ids {
+        let content = format!(
+            r#"{{"@type":"messageDocument","document":{{"@type":"document","file_name":"a.zip","mime_type":"application/zip","document":{}}},"caption":{{"@type":"formattedText","text":"run it","entities":[{{"@type":"textEntity","offset":0,"length":3,"type":{{"@type":"textEntityTypeCode"}}}}]}}}},"media_album_id":"77""#,
+            file(id + 4000)
+        );
+        send(&app, vcx, id, false, &content);
+    }
+    // The fills behind inline code in the album, and whether its time has a
+    // color of the style's.
+    let drawn = |vcx: &mut VisualTestContext| {
+        let album = named(vcx, "file-album-77".into()).expect("one album");
+        let fill = gpui_kit::Hsla::from(crate::ui::chat_theme::fill_muted());
+        let fills = vcx.update(|window, _| {
+            let album = album.scale(window.scale_factor());
+            window
+                .painted_quads()
+                .into_iter()
+                .filter(|quad| {
+                    quad.background.as_solid() == Some(fill)
+                        && album.contains(&quad.bounds.center())
+                })
+                .count()
+        });
+        let inked = named(vcx, "message-footer-time-inked".into()).is_some();
+        (fills, inked)
+    };
+    for base in BASES {
+        style.write(&format!("base: {base};"));
+        follow(&app, vcx, &style);
+        to_the_end(&app, vcx);
+        let (fills, inked) = drawn(vcx);
+        assert!(fills >= 2 && !inked, "{base}: {fills} {inked}");
+        style.write(&format!(
+            "base: {base}; message.code.fill: none; message.time.color: accent;"
+        ));
+        follow(&app, vcx, &style);
+        to_the_end(&app, vcx);
+        assert_eq!(drawn(vcx), (0, true), "{base}");
     }
 }
