@@ -800,6 +800,8 @@ impl QuillApp {
         // The send menu (and its effect card) was opened over the old
         // value's composer; its popup and subscriptions go with it.
         self.composer_ui.send_menu.open = None;
+        // A tile of the old chat's send box is not dragged into the new.
+        self.cancel_tile_drag();
         // A Save still waiting for its file finishes without the bar; any
         // other edit is kept for when the chat shows again.
         if let Some((edit, asked)) = old.take_waiting_save() {
