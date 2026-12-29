@@ -1,4 +1,4 @@
-//! Parses the TDLib 1.8.72 Newsfeed objects.
+//! Parses the TDLib 1.8.73 Newsfeed objects.
 use super::*;
 use serde_json::Value;
 
@@ -9,10 +9,12 @@ pub(crate) fn parse_newsfeed_payload(
     value: &Value,
 ) -> Result<Option<EnvelopePayload>, ParseError> {
     let payload = match type_name {
-        "updateNewsfeedReadPosition" => NewsfeedPayload::UpdateReadPosition {
-            chat_folder_id: json_i32(value.get("chat_folder_id"), 0),
-            read_position: parse_newsfeed_position(value.get("read_position"))?,
-        },
+        "updateNewsfeedReadPosition" => NewsfeedPayload::UpdateReadPosition(
+            parse_newsfeed_position(value.get("read_position"))?,
+        ),
+        "updateNewsfeedSettings" => {
+            NewsfeedPayload::UpdateSettings(parse_newsfeed_settings(value.get("settings"))?)
+        }
         "newsfeedRecommendations" => {
             NewsfeedPayload::Recommendations(parse_newsfeed_recommendations(value))
         }
@@ -21,6 +23,10 @@ pub(crate) fn parse_newsfeed_payload(
         }
         "newsfeedSponsoredMessages" => {
             NewsfeedPayload::SponsoredMessages(parse_newsfeed_sponsored(value))
+        }
+        "newsfeedHiddenChats" => NewsfeedPayload::HiddenChats(parse_newsfeed_hidden_chats(value)),
+        "formattedTexts" => {
+            NewsfeedPayload::TranslatedTexts(parse_newsfeed_translated_texts(value))
         }
         _ => return Ok(None),
     };

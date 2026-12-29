@@ -34,7 +34,7 @@ pub(super) fn row_gif_file(content: &MessageContent) -> Option<FileId> {
         }
         MessageContent::Document(doc)
             if doc.mime_type.eq_ignore_ascii_case("image/gif")
-                && quill::media_viewer::shows_as_photo(doc)
+                && crate::ui::message_media::file_look::framed_as_photo(doc)
                 && doc.file_id.0 != 0 =>
         {
             Some(doc.file_id)

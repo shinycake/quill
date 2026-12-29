@@ -1,19 +1,23 @@
-//! The limits on every recipe, in the light and dark themes:
+//! The limits on every recipe, in every built-in theme:
 //!
-//! - over a mid grey (mixed content behind the labels), primary text
-//!   keeps 4.5:1 and secondary text and icons 2.4:1;
-//! - over a flat pure black or pure white backdrop, primary text keeps
-//!   2:1. This is the price of the liquid look Idan picked (2026-11-25):
-//!   dark glass over a white photo is the weak case
-//!   (docs/decisions/glass-effects.md, "Recipes");
+//! - over flat black, grey, white and saturated backdrops, secondary text
+//!   keeps its floor (`legible::floor_on`, 3:1 where the theme's grey
+//!   allows it) at any Frost dial: glass thickens for it;
+//! - over the same backdrops primary text keeps 3:1, and 4.5:1 over a mid
+//!   grey (mixed content behind the labels) at the reference dials;
+//! - over a backdrop its secondary text already reads on, glass is exactly
+//!   the look the dials ask for;
 //! - media glass, which sits over video that can be a flat white frame,
-//!   keeps the full rule over pure black and white. A role that holds
-//!   only icons keeps 3:1.
+//!   keeps the full rule over pure black and white by its frost alone. A
+//!   role that holds only icons keeps 3:1.
 //!
 //! (High contrast never draws glass: it resolves to the solid look,
 //! `quill::glass::resolve`.)
 
+use super::legible::{SECONDARY_FLOOR, contrast, floor_on, luminance};
 use super::*;
+use crate::ui::app_theme::kit_colors;
+use quill::app_theme::BuiltinTheme;
 
 impl GlassRole {
     /// Whether the role carries text (4.5:1) or only icons (3:1).
@@ -84,13 +88,14 @@ fn labels(role: GlassRole, colors: &ThemeColor) -> Labels {
 }
 
 /// The colour the middle of the glass settles to over a flat `backdrop`:
-/// the frost mixes the tint over it in the sRGB-encoded space the optics
+/// the frost (thickened for its text, `LensStyle::frost_over`) mixes the tint over it in the sRGB-encoded space the optics
 /// work in; tinted glass is its own colour.
 fn settled_over(style: &LensStyle, backdrop: Rgba) -> Rgba {
     let tint = Rgba::from(style.color);
     match style.material {
         LensMaterial::Tinted { .. } => Rgba { a: 1.0, ..tint },
-        LensMaterial::Clear { frost, .. } => {
+        LensMaterial::Clear { .. } => {
+            let frost = style.frost_over(backdrop);
             let mix = |b: f32, t: f32| b + (t - b) * frost.clamp(0.0, 1.0);
             Rgba {
                 r: mix(backdrop.r, tint.r),
@@ -102,33 +107,6 @@ fn settled_over(style: &LensStyle, backdrop: Rgba) -> Rgba {
     }
 }
 
-/// WCAG contrast of `fg` (blended over `bg` by its alpha) against `bg`.
-fn contrast(fg: Hsla, bg: Rgba) -> f32 {
-    let fg = Rgba::from(fg);
-    let blend = |f: f32, b: f32| b + (f - b) * fg.a.clamp(0.0, 1.0);
-    let shown = Rgba {
-        r: blend(fg.r, bg.r),
-        g: blend(fg.g, bg.g),
-        b: blend(fg.b, bg.b),
-        a: 1.0,
-    };
-    let (a, b) = (luminance(shown), luminance(bg));
-    let (hi, lo) = if a > b { (a, b) } else { (b, a) };
-    (hi + 0.05) / (lo + 0.05)
-}
-
-fn luminance(color: Rgba) -> f32 {
-    let channel = |c: f32| {
-        let c = c.clamp(0.0, 1.0);
-        if c <= 0.04045 {
-            c / 12.92
-        } else {
-            ((c + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    0.2126 * channel(color.r) + 0.7152 * channel(color.g) + 0.0722 * channel(color.b)
-}
-
 fn grey(v: f32) -> Rgba {
     Rgba {
         r: v,
@@ -138,60 +116,207 @@ fn grey(v: f32) -> Rgba {
     }
 }
 
-/// The backdrops a role is held over, each with the floors for its
-/// primary and secondary labels.
-fn backdrops(role: GlassRole) -> Vec<(&'static str, Rgba, f32, f32)> {
-    let full = if role.holds_text() { 4.5 } else { 3.0 };
-    if !role.is_media() {
-        return vec![
-            ("mid grey", grey(0.5), full, 2.4),
-            ("black", grey(0.0), 2.0, 0.0),
-            ("white", grey(1.0), 2.0, 0.0),
-        ];
+/// Flat backdrops from black to white, and saturated ones.
+fn backdrops() -> Vec<Rgba> {
+    let steps = [0.0, 0.25, 0.5, 0.75, 1.0];
+    let mut all = Vec::new();
+    for r in steps {
+        for g in steps {
+            for b in steps {
+                all.push(Rgba { r, g, b, a: 1.0 });
+            }
+        }
     }
-    vec![
-        ("mid grey", grey(0.5), full, 3.0),
-        ("black", grey(0.0), full, 3.0),
-        ("white", grey(1.0), full, 3.0),
+    all
+}
+
+fn frost(style: &LensStyle) -> Option<f32> {
+    match style.material {
+        LensMaterial::Clear { frost, .. } => Some(frost),
+        LensMaterial::Tinted { .. } => None,
+    }
+}
+
+/// The dials the floors are held at: the shipped look, the references, and
+/// no frost at all.
+fn dials() -> [(&'static str, GlassTuning); 3] {
+    [
+        ("shipped", GlassTuning::default()),
+        ("reference", GlassTuning::reference()),
+        (
+            "no frost",
+            GlassTuning::default().with(GlassDial::Frost, 0.0),
+        ),
     ]
 }
 
-/// The recipes at their reference dials keep the floors. The shipped
-/// defaults (Idan's tuned look, 2026-12-11) are clearer than that and fall
-/// below them over flat white or mid grey: his choice, recorded in
-/// docs/decisions/glass-effects.md, "Tuning".
-fn check(theme: &str, colors: &ThemeColor) {
+/// What the lens's three steps may miss of a floor over a saturated
+/// backdrop (over a grey they land on it).
+const ROUNDING: f32 = 0.05;
+
+#[test]
+fn text_keeps_its_floor_over_every_backdrop() {
     let mut failures = Vec::new();
-    for role in GlassRole::ALL {
-        let style = recipe(role, colors, &GlassTuning::reference());
-        let labels = labels(role, colors);
-        for (name, backdrop, primary_floor, secondary_floor) in backdrops(role) {
-            let glass = settled_over(&style, backdrop);
-            let primary = contrast(labels.primary, glass);
-            let secondary = contrast(labels.secondary, glass);
-            if primary < primary_floor {
-                failures.push(format!(
-                    "{theme} {role:?} over {name}: primary {primary:.2}:1"
-                ));
-            }
-            if secondary < secondary_floor {
-                failures.push(format!(
-                    "{theme} {role:?} over {name}: secondary {secondary:.2}:1"
-                ));
+    for (theme, colors) in themes() {
+        for (dial, tuning) in dials() {
+            for role in GlassRole::ALL {
+                let style = recipe(role, &colors, &tuning);
+                let labels = labels(role, &colors);
+                let secondary_floor = match role.is_media() {
+                    true => 3.0,
+                    false => floor_on(labels.secondary, style.color),
+                };
+                let primary_floor = match role.is_media() && role.holds_text() {
+                    true => 4.5,
+                    false => 3.0,
+                };
+                for backdrop in backdrops() {
+                    let glass = settled_over(&style, backdrop);
+                    let primary = contrast(labels.primary, glass);
+                    let secondary = contrast(labels.secondary, glass);
+                    if primary < primary_floor || secondary < secondary_floor - ROUNDING {
+                        failures.push(format!(
+                            "{theme} {dial} {role:?} over {backdrop:?}: primary {primary:.2}:1, \
+                             secondary {secondary:.2}:1 of {secondary_floor:.2}"
+                        ));
+                    }
+                }
             }
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
+/// The floor is 3:1 on every surface that rests over the wallpaper or the
+/// chat; only a menu's lit row, tinted towards the accent, may ask for less.
 #[test]
-fn every_recipe_keeps_its_labels_readable_in_light() {
-    check("light", &ThemeColor::light());
+fn the_secondary_floor_is_three_to_one_in_every_theme() {
+    for (theme, colors) in themes() {
+        for role in GlassRole::ALL {
+            if role.is_media() || role == GlassRole::Highlight {
+                continue;
+            }
+            let tint = recipe(role, &colors, &GlassTuning::default()).color;
+            assert_eq!(
+                floor_on(colors.muted_foreground, tint),
+                SECONDARY_FLOOR,
+                "{theme} {role:?}"
+            );
+        }
+    }
 }
 
 #[test]
-fn every_recipe_keeps_its_labels_readable_in_dark() {
-    check("dark", &ThemeColor::dark());
+fn primary_text_keeps_aa_over_mixed_content() {
+    for (theme, colors) in themes() {
+        for role in GlassRole::ALL {
+            let style = recipe(role, &colors, &GlassTuning::reference());
+            let ratio = contrast(
+                labels(role, &colors).primary,
+                settled_over(&style, grey(0.5)),
+            );
+            let floor = if role.holds_text() { 4.5 } else { 3.0 };
+            assert!(ratio >= floor, "{theme} {role:?}: {ratio:.2}:1");
+        }
+    }
+}
+
+/// Where its text reads as it is, glass keeps the look the dials ask for,
+/// to the bit; and that is so over every backdrop on the theme's own side
+/// of a mid tone, which is what the theme's own wallpapers are.
+#[test]
+fn glass_over_a_readable_backdrop_is_unchanged() {
+    for (theme, colors) in themes() {
+        for (dial, tuning) in dials() {
+            for role in GlassRole::ALL {
+                let style = recipe(role, &colors, &tuning);
+                let resting = resting(role, &colors, &tuning);
+                assert_eq!(
+                    LensStyle {
+                        legible: None,
+                        ..style
+                    },
+                    resting,
+                    "{theme} {dial} {role:?}: only the legible level is added"
+                );
+                let labels = labels(role, &colors);
+                let floor = floor_on(labels.secondary, style.color);
+                for backdrop in backdrops() {
+                    let reads =
+                        contrast(labels.secondary, settled_over(&resting, backdrop)) >= floor;
+                    let on_side = (luminance(labels.secondary.into())
+                        < luminance(settled_over(&resting, backdrop)))
+                        == (luminance(labels.secondary.into()) < luminance(style.color.into()));
+                    if role.is_media() || (reads && on_side) {
+                        assert_eq!(
+                            Some(style.frost_over(backdrop)),
+                            frost(&resting),
+                            "{theme} {dial} {role:?} over {backdrop:?}"
+                        );
+                    }
+                }
+            }
+        }
+        // The shipped look, over the theme's own brightness.
+        let own = if is_dark(&colors) {
+            [0.0, 0.1, 0.2]
+        } else {
+            [0.8, 0.9, 1.0]
+        };
+        for role in [GlassRole::Card, GlassRole::Menu, GlassRole::Control] {
+            let style = recipe(role, &colors, &GlassTuning::default());
+            for v in own {
+                assert_eq!(
+                    Some(style.frost_over(grey(v))),
+                    frost(&style),
+                    "{theme} {role:?} over {v}"
+                );
+            }
+        }
+    }
+}
+
+/// The frost is a function of the backdrop alone, and a small change behind
+/// the glass is a small change of the frost: content that moves under it
+/// never makes it jump between two thicknesses.
+#[test]
+fn glass_thickens_without_a_jump() {
+    const STEPS: u16 = 1000;
+    for (theme, colors) in themes() {
+        for role in GlassRole::ALL {
+            let style = recipe(role, &colors, &GlassTuning::default());
+            let mut before = style.frost_over(grey(0.0));
+            for step in 1..=STEPS {
+                let now = style.frost_over(grey(f32::from(step) / f32::from(STEPS)));
+                assert!(
+                    (now - before).abs() < 0.01,
+                    "{theme} {role:?} at {step}: {before} to {now}"
+                );
+                before = now;
+            }
+        }
+    }
+}
+
+/// The renderer is told a level only where some backdrop needs more frost,
+/// so glass that reads over anything costs no more than before.
+#[test]
+fn glass_that_always_reads_asks_nothing_of_the_shader() {
+    use gpui_kit::{BackdropLens, Bounds, ContentMask, ScaledPixels, size};
+    let body = Bounds::new(
+        point(ScaledPixels(0.0), ScaledPixels(0.0)),
+        size(ScaledPixels(200.0), ScaledPixels(100.0)),
+    );
+    let side = |role, colors: &ThemeColor| {
+        let style = recipe(role, colors, &GlassTuning::default());
+        let mask = ContentMask::rect(body);
+        BackdropLens::new(body, ScaledPixels(8.0), body, mask, 1.0, &style).legible_side
+    };
+    let (light, dark) = (ThemeColor::light(), ThemeColor::dark());
+    assert_eq!(side(GlassRole::Card, &light), 1.0);
+    assert_eq!(side(GlassRole::Card, &dark), -1.0);
+    assert_eq!(side(GlassRole::Menu, &light), 0.0);
+    assert_eq!(side(GlassRole::MediaText, &dark), 0.0);
 }
 
 /// Floating's cards run the window's height: their rim light stays below
@@ -222,7 +347,6 @@ fn the_solid_selection_keeps_its_label_readable() {
 /// value together, and media glass keeps its frost whatever the dial.
 #[test]
 fn the_dials_scale_the_shipped_look() {
-    use quill::glass_tuning::GlassDial;
     fn radial(style: &LensStyle) -> Option<f32> {
         match style.material {
             LensMaterial::Clear {
@@ -230,12 +354,6 @@ fn the_dials_scale_the_shipped_look() {
                 ..
             } => Some(f32::from(amount)),
             _ => None,
-        }
-    }
-    fn frost(style: &LensStyle) -> Option<f32> {
-        match style.material {
-            LensMaterial::Clear { frost, .. } => Some(frost),
-            LensMaterial::Tinted { .. } => None,
         }
     }
     let colors = ThemeColor::light();
@@ -343,4 +461,18 @@ fn dark_glass_menus_keep_dark_surface_with_default_tuning() {
             contrast(label.primary, over_mid)
         );
     }
+}
+
+/// The kit's two themes and every built-in one.
+fn themes() -> Vec<(String, ThemeColor)> {
+    let mut all = vec![
+        ("light".to_string(), *ThemeColor::light()),
+        ("dark".to_string(), *ThemeColor::dark()),
+    ];
+    for theme in BuiltinTheme::ALL {
+        let mut colors = ThemeColor::default();
+        kit_colors::apply(&mut colors, &theme.palette_with_accent(None));
+        all.push((format!("{theme:?}"), colors));
+    }
+    all
 }

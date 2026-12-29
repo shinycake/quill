@@ -71,6 +71,7 @@ mod reduce_motion;
 mod resizable;
 mod reveal_tab_focus;
 mod root;
+mod roving_focus;
 mod scroll_bounce;
 mod scrollable_mask;
 mod scrollbar;

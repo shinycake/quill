@@ -59,7 +59,7 @@ impl Session {
             return JumpView::Topic(topic);
         }
         if self.is_saved_messages(chat_id) {
-            if self.threads.saved.tag_search.is_some() {
+            if self.threads.saved.tag_view.search().is_some() {
                 return JumpView::Tagged;
             }
             if let Some(sublist) = self.threads.saved.sublist.as_ref() {
@@ -159,8 +159,8 @@ impl Session {
             JumpView::Tagged => self
                 .threads
                 .saved
-                .tag_search
-                .as_ref()
+                .tag_view
+                .search()
                 .map(|search| &search.history.messages),
         }
     }

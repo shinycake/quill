@@ -93,15 +93,17 @@ pub(in crate::ui) fn measure_rich_text(
         if run.style.pre {
             let code = run.text.trim_end_matches('\n');
             let mut mono = style.clone();
-            mono.font_family = MONO_FONT.into();
-            let inner = wrap - (BLOCK_INSET_X_REM + PRE_COPY_REM) * rem;
+            mono.font_family = super::code_look::font();
+            let inner =
+                wrap - (BLOCK_INSET_X_REM + PRE_COPY_REM) * rem - super::code_look::line_width();
             let (lines, _) = shape_lines(code, font, &[mono.to_run(code.len())], inner, window);
             let language = run
                 .style
                 .language
                 .as_ref()
                 .is_some_and(|language| !language.trim().is_empty());
-            let label = if language { line_h * 0.8 } else { 0. };
+            let header = language || super::code_look::header_always();
+            let label = if header { line_h * 0.8 } else { 0. };
             size.height += lines as f32 * line_h + BLOCK_INSET_Y_REM * rem + label;
             size.width = wrap;
             index += 1;

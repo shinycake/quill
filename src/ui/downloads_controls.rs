@@ -219,6 +219,7 @@ impl QuillApp {
                     content.child(body)
                 })
                 .ok_text(tr(keys::LOCAL_STORAGE_CLEAR_SOME))
+                .ok_variant(ButtonVariant::Danger)
                 .cancel_text(tr(keys::CANCEL))
                 .show_cancel(true)
                 .on_ok(move |_, _, cx| {

@@ -11,8 +11,7 @@ use crate::telegram::envelope::{
 
 impl Session {
     /// Applies a Newsfeed payload that is not the answer to a Newsfeed
-    /// request (`updateNewsfeedReadPosition`, or an answer whose request
-    /// is gone); called by [`Session::apply_payload`].
+    /// request (an update, or an answer whose request is gone); called by [`Session::apply_payload`].
     pub(crate) fn apply_newsfeed_payload(
         &mut self,
         payload: NewsfeedPayload,
@@ -21,17 +20,15 @@ impl Session {
         seq: u64,
     ) {
         match payload {
-            NewsfeedPayload::UpdateReadPosition {
-                chat_folder_id,
-                read_position,
-            } => {
-                self.newsfeed
-                    .read_positions
-                    .insert(chat_folder_id, read_position);
+            NewsfeedPayload::UpdateReadPosition(read_position) => {
+                self.newsfeed.read_position = Some(read_position);
             }
+            NewsfeedPayload::UpdateSettings(settings) => self.newsfeed.apply_settings(settings),
             NewsfeedPayload::Recommendations(_)
             | NewsfeedPayload::InterestCategories(_)
-            | NewsfeedPayload::SponsoredMessages(_) => {
+            | NewsfeedPayload::SponsoredMessages(_)
+            | NewsfeedPayload::HiddenChats(_)
+            | NewsfeedPayload::TranslatedTexts(_) => {
                 self.diagnostics.record(Diagnostic {
                     category: "reducer",
                     type_name: Some("newsfeed".into()),
@@ -55,12 +52,9 @@ impl Session {
         let asked = pending.id;
         match (purpose, payload) {
             (
-                NewsfeedPurpose::GetFeed {
-                    chat_folder_id,
-                    page,
-                },
+                NewsfeedPurpose::GetFeed { page },
                 EnvelopePayload::Messages(MessagesPayload::Messages { messages, .. }),
-            ) => self.apply_feed_page(chat_folder_id, page, asked, messages),
+            ) => self.apply_feed_page(page, asked, messages),
             (
                 NewsfeedPurpose::GetRecommended { append, .. },
                 EnvelopePayload::Newsfeed(NewsfeedPayload::Recommendations(list)),
@@ -134,8 +128,43 @@ impl Session {
                         result,
                     });
             }
+            (NewsfeedPurpose::SetSources, EnvelopePayload::Ok) => {
+                // `updateNewsfeedSettings` came before this `ok`, or the
+                // sources are the ones held; the feed waited for both.
+                self.newsfeed
+                    .outcomes
+                    .push_back(NewsfeedOutcome::SourcesChanged);
+            }
+            (NewsfeedPurpose::SetChatHidden { chat_id, is_hidden }, EnvelopePayload::Ok) => {
+                let newsfeed = &mut self.newsfeed;
+                newsfeed.hidden_channels.note.settled(asked);
+                if is_hidden {
+                    newsfeed.hidden_chats.insert(chat_id);
+                    // The list is asked again when it opens.
+                    newsfeed.hidden_channels.list.outdate();
+                } else {
+                    newsfeed.hidden_chats.remove(&chat_id);
+                    newsfeed.hidden_channels.shown_again(chat_id);
+                    newsfeed
+                        .outcomes
+                        .push_back(NewsfeedOutcome::ChatShown { chat_id });
+                }
+            }
             (
-                NewsfeedPurpose::Read { .. }
+                NewsfeedPurpose::TranslatePosts,
+                EnvelopePayload::Newsfeed(NewsfeedPayload::TranslatedTexts(texts)),
+            ) => self.newsfeed.translations.answered(asked, texts),
+            (
+                NewsfeedPurpose::GetHiddenChats { page },
+                EnvelopePayload::Newsfeed(NewsfeedPayload::HiddenChats(answer)),
+            ) => {
+                self.newsfeed.hidden_channels.answered(page, asked, answer);
+            }
+            (
+                NewsfeedPurpose::Read
+                | NewsfeedPurpose::SetRecommendedTab
+                | NewsfeedPurpose::SetExpandedView
+                | NewsfeedPurpose::SetTranslation
                 | NewsfeedPurpose::SetMessageInterest { .. }
                 | NewsfeedPurpose::SendEvent
                 | NewsfeedPurpose::ViewSponsored { .. }
@@ -162,25 +191,14 @@ impl Session {
         }
     }
 
-    fn apply_feed_page(
-        &mut self,
-        chat_folder_id: i32,
-        page: FeedPage,
-        asked: RequestId,
-        messages: Vec<ParsedMessage>,
-    ) {
-        let Some(feed) = self.newsfeed.feeds.get_mut(&chat_folder_id) else {
-            return;
-        };
-        if !feed.page.waits_for(asked) {
+    fn apply_feed_page(&mut self, page: FeedPage, asked: RequestId, messages: Vec<ParsedMessage>) {
+        if !self.newsfeed.feed.page.waits_for(asked) {
             return;
         }
         for message in &messages {
             self.remember_message_files(&message.files);
         }
-        let Some(feed) = self.newsfeed.feeds.get_mut(&chat_folder_id) else {
-            return;
-        };
+        let feed = &mut self.newsfeed.feed;
         let mut cursor = feed.cursor();
         let replace = matches!(page, FeedPage::Newest | FeedPage::FromRead);
         let added = feed.merge(replace, messages);

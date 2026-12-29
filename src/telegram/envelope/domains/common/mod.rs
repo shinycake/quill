@@ -25,6 +25,8 @@ pub enum CommonPayload {
     },
     /// `updateFreezeState` (schema line 11347).
     UpdateFreezeState(FreezeStateUpdate),
+    /// `updateSimBindingState` (TDLib 1.8.73).
+    UpdateSimBindingState(SimBindingState),
     /// `updateSpeechRecognitionTrial` (schema line 11425).
     UpdateSpeechRecognitionTrial(SpeechTrialUpdate),
     /// `updateAgeVerificationParameters` (schema line 11351); `None` when

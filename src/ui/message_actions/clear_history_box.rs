@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::ui::status_note::StatusNote;
+use gpui_kit::component::button::ButtonVariant;
 use gpui_kit::component::checkbox::Checkbox;
 use quill::clear_history::{ClearHistoryPlan, ClearTarget, Revoke, plan};
 use quill::lang::{keys, tr_with};
@@ -80,6 +81,7 @@ impl QuillApp {
                     })
                 })
                 .ok_text(tr(keys::BOX_DELETE))
+                .ok_variant(ButtonVariant::Danger)
                 .cancel_text(tr(keys::CANCEL))
                 .show_cancel(true)
                 .on_ok(move |_, _, cx| {

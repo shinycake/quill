@@ -148,6 +148,8 @@ pub(crate) struct ChatUi {
     /// `ConversationKey`). A forum's topics share the chat id, so without
     /// it an edit opened in one topic stayed in the next topic's composer.
     topic: TopicId,
+    /// Where a Saved Messages tag filter was opened from.
+    pub(super) tag_place: super::saved_tag_filter::TagPlace,
     /// M2: the rich editor (opened via the ⛶ button, visible after 3+
     /// lines, per the anniversary post) and the rich draft's "discard" or
     /// "Remove Formatting" box over the composer: its buttons act on this

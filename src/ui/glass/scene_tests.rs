@@ -220,7 +220,10 @@ fn floating_cards_are_glass_only_at_everything_with_the_look_glass(cx: &mut Test
     // The list card and the conversation's two cards, at least.
     assert!(lenses >= 3, "glass on: {lenses} lenses");
     assert!(lenses <= 8, "steady floating window: {lenses} lenses");
-    assert!(bands <= 2, "steady floating window: {bands} bands");
+    // The menu bar's pill (Linux and Windows) lies in the list card's shadow
+    // room, so the card and the glass on it move a band up there.
+    let most = if cfg!(target_os = "macos") { 2 } else { 3 };
+    assert!(bands <= most, "steady floating window: {bands} bands");
     assert!(
         vcx.debug_bounds("chat-list-glass-bar").is_none(),
         "the list card is the glass: no header bar over it"

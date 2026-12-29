@@ -13,7 +13,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Background, Bounds, ContentMask, Corners, DrawOrder, Edges, Hsla, Pixels, Point, Quad,
+    Background, Bounds, ContentMask, Corners, DrawOrder, Edges, Hsla, Pixels, Point, Quad, Rgba,
     ScaledPixels, Size, point, px,
 };
 
@@ -176,6 +176,29 @@ pub enum LensDetail {
     },
 }
 
+/// QUILL (adaptive glass): how light or dark clear glass has to settle for
+/// the labels on it to read, as the sRGB grey of that WCAG luminance (0..1).
+/// Where the backdrop leaves the glass short of it, the frost thickens just
+/// enough ([`LensStyle::frost_over`]); elsewhere it is the material's own.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub enum LensLegible {
+    /// Dark labels: the glass is at least this light.
+    AtLeast(f32),
+    /// Light labels: the glass is at most this light.
+    AtMost(f32),
+}
+
+impl LensLegible {
+    /// The side of the level the glass has to be on (1 lighter, -1 darker),
+    /// and the level.
+    fn side_and_level(self) -> (f32, f32) {
+        match self {
+            Self::AtLeast(level) => (1.0, level),
+            Self::AtMost(level) => (-1.0, level),
+        }
+    }
+}
+
 /// The look of one lens, everything but where it is.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct LensStyle {
@@ -214,6 +237,9 @@ pub struct LensStyle {
     pub blob: Option<LensBlob>,
     /// QUILL (glass stage 5): copied or re-rendered backdrop.
     pub detail: LensDetail,
+    /// QUILL (adaptive glass): thicken clear glass where labels would not
+    /// read on it. `None`: the same frost over any backdrop.
+    pub legible: Option<LensLegible>,
 }
 
 /// A lens in the scene, as the renderers read it. Lengths are device
@@ -300,6 +326,10 @@ pub struct BackdropLens {
     pub neck_x: f32,
     pub neck_w: f32,
     pub tune_frost_edge: f32,
+    /// QUILL (adaptive glass): the side of `legible_level` the glass has to
+    /// settle on (1 lighter, -1 darker, 0 = the same frost everywhere).
+    pub legible_side: f32,
+    pub legible_level: f32,
 }
 
 /// Room around a body of `height` for the drop shadow below it and the
@@ -394,6 +424,8 @@ impl BackdropLens {
             neck_x: 0.0,
             neck_w: 0.0,
             tune_frost_edge: style.tune.frost_edge.max(0.0),
+            legible_side: 0.0,
+            legible_level: 0.0,
         };
         if let Some(droplet) = style.droplet.filter(|d| d.radius.0 > 0.0) {
             lens.drop_x = droplet.offset_x.0;
@@ -426,6 +458,12 @@ impl BackdropLens {
                 lens.edge_clear = (1.0 - style.tune.rim_frost).clamp(0.0, 1.0);
                 lens.blur = blur.0.max(0.0);
                 lens.blur_mix = blur_mix;
+                // Glass that reads over any backdrop skips the extra taps.
+                if let Some(legible) = style.legible
+                    && style.thickens()
+                {
+                    (lens.legible_side, lens.legible_level) = legible.side_and_level();
+                }
                 match bend {
                     LensBend::Edge {
                         refract,
@@ -665,7 +703,73 @@ impl LensPacking {
     }
 }
 
+/// The sRGB grey as bright as `color` (WCAG luminance): `lens_lightness` in
+/// the lens shaders.
+fn lightness(color: Rgba) -> f32 {
+    let linear = |c: f32| {
+        let c = c.clamp(0.0, 1.0);
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let y = 0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b);
+    if y <= 0.0031308 {
+        y * 12.92
+    } else {
+        1.055 * y.powf(1.0 / 2.4) - 0.055
+    }
+}
+
 impl LensStyle {
+    /// QUILL (adaptive glass): the frost clear glass draws where `seen` is
+    /// behind it (averaged around the point, after the saturation and the
+    /// sheen): the material's own, or the least more that settles the glass
+    /// on the legible side of its level. `lens_legible_frost` in the lens
+    /// shaders, which draw it; this copy is for tests. Tinted glass has none.
+    pub fn frost_over(&self, seen: Rgba) -> f32 {
+        let LensMaterial::Clear { frost, .. } = self.material else {
+            return 0.0;
+        };
+        let Some(legible) = self.legible else {
+            return frost;
+        };
+        let (side, level) = legible.side_and_level();
+        let tint = Rgba::from(self.color);
+        let room = (side * (lightness(tint) - level)).max(0.0);
+        let mut f = frost;
+        for _ in 0..3 {
+            let mix = |b: f32, t: f32| b + (t - b) * f;
+            let settled = lightness(Rgba {
+                r: mix(seen.r, tint.r),
+                g: mix(seen.g, tint.g),
+                b: mix(seen.b, tint.b),
+                a: 1.0,
+            });
+            let short_by = (side * (settled - level)).min(0.0);
+            f += (1.0 - f) * short_by / (short_by - room).min(-1e-5);
+        }
+        f
+    }
+
+    /// Whether some backdrop makes this glass thicker: the darkest one for
+    /// dark labels, the brightest for light ones.
+    fn thickens(&self) -> bool {
+        let grey = match self.legible {
+            Some(LensLegible::AtLeast(_)) => 0.0,
+            Some(LensLegible::AtMost(_)) => 1.0,
+            None => return false,
+        };
+        let worst = Rgba {
+            r: grey,
+            g: grey,
+            b: grey,
+            a: 1.0,
+        };
+        matches!(self.material, LensMaterial::Clear { frost, .. } if self.frost_over(worst) > frost)
+    }
+
     /// QUILL (glass stage 5): the glass's extent around a body that fills `body`:
     /// the body, its droplet and its blob, and the bulge of the gooey
     /// bridges between them (a smooth union reaches a quarter of its

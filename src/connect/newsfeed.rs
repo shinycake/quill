@@ -1,31 +1,32 @@
-//! Connect driver: TDLib 1.8.72 Newsfeed methods (chronological channel feeds
-//! by chat folder, recommended "For You" feed and search, interest categories,
+//! Connect driver: TDLib 1.8.73 Newsfeed methods (the chronological channel
+//! feed, the account's Newsfeed settings, recommended "For You" feed and search, interest categories,
 //! message interest, feed events, sponsored messages) and hiding channels from
 //! the chat lists.
 use super::*;
 use crate::ids::RequestId;
 use crate::state::fetch::Fetch;
 use crate::state::{
-    FeedEdge, FeedPage, InterestSave, NewsfeedPurpose, NewsfeedSponsored, RecommendedSearch,
-    RequestPurpose,
+    ChannelFeed, FeedEdge, FeedPage, InterestSave, NewsfeedPurpose, NewsfeedSponsored,
+    RecommendedSearch, RequestPurpose,
 };
-use crate::telegram::envelope::NewsfeedPosition;
+use crate::telegram::envelope::{NewsfeedPosition, NewsfeedSources};
 use crate::telegram::requests::{
     NEWSFEED_PAGE_MAX, NewsfeedEvent, RECOMMENDED_NEWSFEED_MAX, click_newsfeed_sponsored_message,
     get_newsfeed, get_newsfeed_interest_categories, get_newsfeed_sponsored_messages,
     get_recommended_newsfeed, read_newsfeed, report_newsfeed_sponsored_message,
-    search_recommended_newsfeed, send_newsfeed_event, set_newsfeed_interest_categories,
-    set_newsfeed_message_interest, toggle_chat_is_hidden_from_chat_lists,
-    view_newsfeed_sponsored_message,
+    search_recommended_newsfeed, send_newsfeed_event, set_newsfeed_chat_is_hidden,
+    set_newsfeed_expanded_view, set_newsfeed_interest_categories, set_newsfeed_message_interest,
+    set_newsfeed_recommended_tab_selected, set_newsfeed_sources,
+    toggle_chat_is_hidden_from_chat_lists, view_newsfeed_sponsored_message,
 };
 
 impl<S: JsonSender> ConnectDriver<S> {
-    /// `getNewsfeed`: loads one page of a chronological channel feed for
-    /// `chat_folder_id` (`0` = all joined channels). Requires
-    /// `is_newsfeed_available` (and Premium when `need_premium_for_newsfeed`).
+    /// `getNewsfeed`: loads one page of the chronological channel feed.
+    /// Requires `is_newsfeed_available` (and Premium when
+    /// `need_premium_for_newsfeed`). Nothing goes out while the sources are
+    /// changing: the page could come from the old ones.
     pub fn fetch_newsfeed(
         &mut self,
-        chat_folder_id: i32,
         page: FeedPage,
         limit: i32,
     ) -> Result<Option<RequestId>, ConnectSendError> {
@@ -35,14 +36,12 @@ impl<S: JsonSender> ConnectDriver<S> {
         if !self.session.newsfeed_available() {
             return Ok(None);
         }
+        if !self.session.newsfeed.source_changes.is_empty() {
+            return Ok(None);
+        }
         let limit = limit.clamp(1, NEWSFEED_PAGE_MAX);
         let (from_position, from_read_position, offset) = {
-            let feed = self
-                .session
-                .newsfeed
-                .feeds
-                .entry(chat_folder_id)
-                .or_default();
+            let feed = &self.session.newsfeed.feed;
             if feed.page.is_loading() {
                 return Ok(None);
             }
@@ -70,59 +69,153 @@ impl<S: JsonSender> ConnectDriver<S> {
                 }
             }
         };
-        let purpose = RequestPurpose::Newsfeed(NewsfeedPurpose::GetFeed {
-            chat_folder_id,
-            page,
-        });
+        let purpose = RequestPurpose::Newsfeed(NewsfeedPurpose::GetFeed { page });
         let extra = self.session.request(purpose, None);
         let json = get_newsfeed(
             extra,
-            chat_folder_id,
             from_position.as_ref(),
             from_read_position,
             offset,
             limit,
         );
-        self.session
-            .newsfeed
-            .feeds
-            .entry(chat_folder_id)
-            .or_default()
-            .page
-            .begin_with(extra);
+        self.session.newsfeed.feed.page.begin_with(extra);
         match self.send_json_request(extra, &json) {
             Ok(extra) => Ok(Some(extra)),
             Err(err) => {
-                if let Some(feed) = self.session.newsfeed.feeds.get_mut(&chat_folder_id) {
-                    let stale = feed.page.take_data();
-                    feed.page = stale.map_or(Fetch::Idle, Fetch::Ready);
-                }
+                let page = &mut self.session.newsfeed.feed.page;
+                *page = page.take_data().map_or(Fetch::Idle, Fetch::Ready);
                 Err(err)
             }
         }
     }
 
-    /// `readNewsfeed`: advances the read mark of `chat_folder_id` when
-    /// `position` moves past what is already read or in flight.
+    /// `readNewsfeed`: advances the read mark when `position` moves past what
+    /// is already read or in flight.
     pub fn read_newsfeed(
         &mut self,
-        chat_folder_id: i32,
         position: NewsfeedPosition,
     ) -> Result<Option<RequestId>, ConnectSendError> {
         if !self.chats_path_active() {
             return Err(ConnectSendError::InvalidRequest);
         }
-        if !self.session.newsfeed.read_moves(chat_folder_id, &position) {
+        if !self.session.newsfeed.read_moves(&position) {
             return Ok(None);
         }
-        let purpose = RequestPurpose::Newsfeed(NewsfeedPurpose::Read { chat_folder_id });
+        let purpose = RequestPurpose::Newsfeed(NewsfeedPurpose::Read);
         let extra = self.session.request(purpose, None);
-        let json = read_newsfeed(extra, chat_folder_id, &position);
+        let json = read_newsfeed(extra, &position);
+        let sent = self.send_json_request(extra, &json)?;
+        self.session.newsfeed.reads.begin(sent, position);
+        Ok(Some(sent))
+    }
+
+    /// `setNewsfeedSources`: the chronological feed covers the channels of
+    /// `chat_folder_ids` (none: every joined channel). Whether archived
+    /// channels count stays as it is.
+    pub fn set_newsfeed_folders(
+        &mut self,
+        chat_folder_ids: Vec<i32>,
+    ) -> Result<Option<RequestId>, ConnectSendError> {
+        self.set_newsfeed_sources(NewsfeedSources {
+            exclude_archived_chats: self.session.newsfeed.sources().exclude_archived_chats,
+            chat_folder_ids,
+        })
+    }
+
+    /// `setNewsfeedSources`: which channels the chronological feed covers,
+    /// here and on the account's other devices. The messages held go; the feed is asked again once it is answered
+    /// ([`NewsfeedOutcome::SourcesChanged`]).
+    ///
+    /// [`NewsfeedOutcome::SourcesChanged`]: crate::state::NewsfeedOutcome::SourcesChanged
+    pub fn set_newsfeed_sources(
+        &mut self,
+        sources: NewsfeedSources,
+    ) -> Result<Option<RequestId>, ConnectSendError> {
+        if !self.chats_path_active() {
+            return Err(ConnectSendError::InvalidRequest);
+        }
+        if !self.session.newsfeed_available() || *self.session.newsfeed.sources() == sources {
+            return Ok(None);
+        }
+        let purpose = RequestPurpose::Newsfeed(NewsfeedPurpose::SetSources);
+        let extra = self.session.request(purpose, None);
+        let json = set_newsfeed_sources(extra, &sources);
+        let sent = self.send_json_request(extra, &json)?;
+        self.session.newsfeed.source_changes.begin(sent, sources);
+        self.session.newsfeed.feed = ChannelFeed::default();
+        Ok(Some(sent))
+    }
+
+    /// `setNewsfeedRecommendedTabSelected`: remembers the tab the user
+    /// picked. TDLib: only for an explicit pick.
+    pub fn set_newsfeed_recommended_tab_selected(
+        &mut self,
+        is_selected: bool,
+    ) -> Result<Option<RequestId>, ConnectSendError> {
+        if !self.chats_path_active() {
+            return Err(ConnectSendError::InvalidRequest);
+        }
+        if !self.session.newsfeed_available()
+            || self.session.newsfeed.recommended_selected() == is_selected
+        {
+            return Ok(None);
+        }
+        let purpose = RequestPurpose::Newsfeed(NewsfeedPurpose::SetRecommendedTab);
+        let extra = self.session.request(purpose, None);
+        let json = set_newsfeed_recommended_tab_selected(extra, is_selected);
+        let sent = self.send_json_request(extra, &json)?;
+        self.session.newsfeed.tab_changes.begin(sent, is_selected);
+        Ok(Some(sent))
+    }
+
+    /// `setNewsfeedExpandedView`: shows posts with larger media, here and on
+    /// the account's other devices.
+    pub fn set_newsfeed_expanded_view(
+        &mut self,
+        use_expanded_view: bool,
+    ) -> Result<Option<RequestId>, ConnectSendError> {
+        if !self.chats_path_active() {
+            return Err(ConnectSendError::InvalidRequest);
+        }
+        if !self.session.newsfeed_available()
+            || self.session.newsfeed.expanded_view() == use_expanded_view
+        {
+            return Ok(None);
+        }
+        let purpose = RequestPurpose::Newsfeed(NewsfeedPurpose::SetExpandedView);
+        let extra = self.session.request(purpose, None);
+        let json = set_newsfeed_expanded_view(extra, use_expanded_view);
         let sent = self.send_json_request(extra, &json)?;
         self.session
             .newsfeed
-            .reads
-            .begin(sent, (chat_folder_id, position));
+            .view_changes
+            .begin(sent, use_expanded_view);
+        Ok(Some(sent))
+    }
+
+    /// `setNewsfeedChatIsHidden`: hides a channel from the recommended feed
+    /// and its search, or shows it again. The chronological feed keeps it.
+    pub fn set_newsfeed_chat_is_hidden(
+        &mut self,
+        chat_id: i64,
+        is_hidden: bool,
+    ) -> Result<Option<RequestId>, ConnectSendError> {
+        if !self.chats_path_active() {
+            return Err(ConnectSendError::InvalidRequest);
+        }
+        if !self.session.newsfeed_available() {
+            return Ok(None);
+        }
+        let purpose =
+            RequestPurpose::Newsfeed(NewsfeedPurpose::SetChatHidden { chat_id, is_hidden });
+        let extra = self.session.request(purpose, None);
+        let json = set_newsfeed_chat_is_hidden(extra, chat_id, is_hidden);
+        let sent = self.send_json_request(extra, &json)?;
+        let newsfeed = &mut self.session.newsfeed;
+        newsfeed.chat_hides.begin(sent, (chat_id, is_hidden));
+        if !is_hidden {
+            newsfeed.hidden_channels.note.begin(sent);
+        }
         Ok(Some(sent))
     }
 

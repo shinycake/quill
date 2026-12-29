@@ -111,7 +111,7 @@ Without credentials, `cargo run --features ui` opens a synthetic demo chat. To s
 
 On Linux, building the UI also needs the GTK 3 and ALSA development packages (`libgtk-3-dev` and `libasound2-dev` on Debian and Ubuntu).
 
-Toolchain: Rust 1.100.1, pinned in `rust-toolchain.toml` (also the minimum supported version). UI: gpui-kit 1.1.0 on the standalone gpui 0.3.0 crates. TDLib: 1.8.72 (commit `ba53e6ae`), pinned in `src/pins.rs`.
+Toolchain: Rust 1.101.0, pinned in `rust-toolchain.toml` (also the minimum supported version). UI: gpui-kit 1.2.0 on the standalone gpui 0.3.0 crates. TDLib: 1.8.73 (commit `61f2c63e`), pinned in `src/pins.rs`.
 
 ## Questions
 

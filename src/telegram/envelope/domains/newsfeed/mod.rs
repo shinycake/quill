@@ -1,6 +1,6 @@
-//! TDLib 1.8.72 Newsfeed answers and updates: the read position of a
-//! feed, the recommended ("For You") lists, the interest categories and
-//! the feed's sponsored messages. `getNewsfeed` answers `messages`,
+//! TDLib 1.8.73 Newsfeed answers and updates: the feed's settings and read
+//! position, the recommended ("For You") lists, the interest categories, the
+//! hidden channels and the feed's sponsored messages. `getNewsfeed` answers `messages`,
 //! `reportNewsfeedSponsoredMessage` a `ReportSponsoredResult` and
 //! `toggleChatIsHiddenFromChatLists` a `ChatJoinResult`; those keep their
 //! domains' parsers and reach the newsfeed reducer by the request's
@@ -149,12 +149,10 @@ pub struct NewsfeedSponsoredMessages {
 /// Payloads for the Newsfeed; wrapped as [`EnvelopePayload::Newsfeed`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NewsfeedPayload {
-    /// `updateNewsfeedReadPosition`; `chat_folder_id` 0 is the feed of all
-    /// joined channels.
-    UpdateReadPosition {
-        chat_folder_id: i32,
-        read_position: NewsfeedPosition,
-    },
+    /// `updateNewsfeedReadPosition`.
+    UpdateReadPosition(NewsfeedPosition),
+    /// `updateNewsfeedSettings`.
+    UpdateSettings(NewsfeedSettings),
     /// `newsfeedRecommendations`: `getRecommendedNewsfeed` and
     /// `searchRecommendedNewsfeed`.
     Recommendations(NewsfeedRecommendations),
@@ -162,6 +160,11 @@ pub enum NewsfeedPayload {
     InterestCategories(NewsfeedInterestCategories),
     /// `newsfeedSponsoredMessages`: `getNewsfeedSponsoredMessages`.
     SponsoredMessages(NewsfeedSponsoredMessages),
+    /// `newsfeedHiddenChats`: `getNewsfeedHiddenChats`.
+    HiddenChats(NewsfeedHiddenChats),
+    /// `formattedTexts`: `translateNewsfeedMessages`, one text per message
+    /// asked, in the same order; empty when there was nothing to translate.
+    TranslatedTexts(Vec<NewsfeedTranslatedText>),
 }
 
 #[cfg(test)]
@@ -177,18 +180,15 @@ mod tests {
 
     #[test]
     fn parse_update_newsfeed_read_position_and_ordering() {
-        let json = r#"{"@type":"updateNewsfeedReadPosition","chat_folder_id":7,"read_position":{"@type":"newsfeedPosition","date":1700000100,"chat_id":-100123,"message_id":4096}}"#;
+        let json = r#"{"@type":"updateNewsfeedReadPosition","read_position":{"@type":"newsfeedPosition","date":1700000100,"chat_id":-100123,"message_id":4096}}"#;
         let env = parse_envelope(json).unwrap();
         assert_eq!(
             env.payload,
-            EnvelopePayload::Newsfeed(NewsfeedPayload::UpdateReadPosition {
-                chat_folder_id: 7,
-                read_position: NewsfeedPosition {
-                    date: 1700000100,
-                    chat_id: -100123,
-                    message_id: 4096,
-                },
-            })
+            EnvelopePayload::Newsfeed(NewsfeedPayload::UpdateReadPosition(NewsfeedPosition {
+                date: 1700000100,
+                chat_id: -100123,
+                message_id: 4096,
+            }))
         );
 
         let older = NewsfeedPosition {
@@ -204,7 +204,7 @@ mod tests {
         assert!(newer.order() > older.order());
 
         // Missing read_position errors cleanly.
-        let bad = r#"{"@type":"updateNewsfeedReadPosition","chat_folder_id":0}"#;
+        let bad = r#"{"@type":"updateNewsfeedReadPosition"}"#;
         assert!(parse_envelope(bad).is_err());
     }
 

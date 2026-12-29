@@ -146,6 +146,8 @@ impl QuillApp {
     /// owns the window, and before the account is signed in.
     pub(super) fn shortcut_blocked(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         self.pane_mode() != PaneMode::Ready
+            // The SIM card page covers the chats.
+            || self.sim_restricted()
             || self.account.passcode.is_locked()
             || self.main_menu_bar_active(cx)
             || self.viewer.state.is_open()

@@ -446,7 +446,6 @@
 "qll_people_switch_this_on_to_let" = "Включите, чтобы подписчики могли реагировать на публикации звёздами Telegram.";
 "qll_people_tag" = "Тег {name}";
 "qll_people_tag_2" = "Тег";
-"qll_people_tag_3" = "Тег {label} · {total_count}";
 "qll_people_tag_name" = "Название тега";
 "qll_people_tag_name_saved" = "Название тега сохранено";
 "qll_people_tags" = "Теги";

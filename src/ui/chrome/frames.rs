@@ -9,8 +9,9 @@
 //! bottom corner or a profile cover is cut by the card's corners.
 
 use super::radius::card_in;
-use gpui_kit::component::Size;
+use gpui_kit::component::menu::AppMenuBar;
 use gpui_kit::component::theme::Theme;
+use gpui_kit::component::{ActiveTheme, Size};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use quill::layout_style::{Chrome, Edge, Elevation, Look};
@@ -396,7 +397,7 @@ pub(in crate::ui) fn app_caption(label: AnyElement, strip: Look) -> AnyElement {
     }
 }
 
-/// How the title strip's own buttons (Search) sit over the window: bare
+/// How the title strip's own parts (Search, the menu bar) sit over the window: bare
 /// on Classic's strip; in Floating, where the wallpaper runs under the
 /// strip, on a pill of the cards' fill or glass, so they read over any
 /// wallpaper. The update button beside them is a pill of its own and
@@ -419,22 +420,60 @@ impl StripActions {
     }
 
     pub(in crate::ui) fn frame<E: Styled + FluentBuilder>(
-        self,
+        &self,
         this: E,
         control: Size,
         theme: &Theme,
     ) -> E {
         match self.chrome.shape.at.look {
             Look::Lines => this,
-            Look::Cards => {
-                let fit = strip_action_fit(Look::Cards, control);
-                pill(this, &self.chrome, theme, self.glass.as_ref())
-                    .rounded_full()
-                    .px(fit.inset_x)
-                    .py(fit.inset_y)
-                    .mr_2()
-            }
+            Look::Cards => self.strip_pill(this, control, theme).mr_2(),
         }
+    }
+
+    /// The in-window menu bar (Linux and Windows): bare in Classic; in
+    /// Floating its words lie on the same pill as Search, as tall, so they
+    /// read over any wallpaper. A window too narrow for the words scrolls
+    /// them inside the pill.
+    pub(in crate::ui) fn menu_frame(
+        &self,
+        menu_bar: Entity<AppMenuBar>,
+        control: Size,
+        cx: &mut App,
+    ) -> AnyElement {
+        let look = self.chrome.shape.at.look;
+        let item = match look {
+            Look::Lines => None,
+            Look::Cards => Some(self.button_size(control)),
+        };
+        menu_bar.update(cx, |bar, cx| bar.set_item_size(item, cx));
+        match look {
+            Look::Lines => menu_bar.into_any_element(),
+            Look::Cards => self
+                .strip_pill(div(), control, cx.theme())
+                .debug_selector(|| "title-strip-menu".into())
+                .min_w_0()
+                // The bar fills its slot, so the slot has the buttons' height.
+                .child(
+                    div()
+                        .map(|slot| match self.button_size(control) {
+                            Size::XSmall => slot.h_5(),
+                            _ => slot.h_6(),
+                        })
+                        .child(menu_bar),
+                )
+                .into_any_element(),
+        }
+    }
+
+    /// The pill the strip's parts share: a card's fill, edge and shadow (or
+    /// its glass), around controls of [`Self::button_size`].
+    fn strip_pill<E: Styled + FluentBuilder>(&self, this: E, control: Size, theme: &Theme) -> E {
+        let fit = strip_action_fit(Look::Cards, control);
+        pill(this, &self.chrome, theme, self.glass.as_ref())
+            .rounded_full()
+            .px(fit.inset_x)
+            .py(fit.inset_y)
     }
 }
 

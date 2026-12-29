@@ -84,10 +84,8 @@ pub fn get_string(subkey: &str, name: &str) -> io::Result<Option<String>> {
             ERROR_SUCCESS => {
                 let units = (bytes as usize / 2).min(buf.len());
                 let head = buf.get(..units).unwrap_or_default();
-                let end = head.iter().position(|&c| c == 0).unwrap_or(units);
-                return Ok(Some(String::from_utf16_lossy(
-                    head.get(..end).unwrap_or_default(),
-                )));
+                let text = head.split_once(|c| *c == 0).map_or(head, |(text, _)| text);
+                return Ok(Some(String::from_utf16_lossy(text)));
             }
             ERROR_FILE_NOT_FOUND => return Ok(None),
             ERROR_MORE_DATA => buf.resize((bytes as usize / 2) + 1, 0),
@@ -192,10 +190,8 @@ pub fn get_expand_string(subkey: &str, name: &str) -> io::Result<Option<String>>
             ERROR_SUCCESS => {
                 let units = (bytes as usize / 2).min(buf.len());
                 let head = buf.get(..units).unwrap_or_default();
-                let end = head.iter().position(|&c| c == 0).unwrap_or(units);
-                return Ok(Some(String::from_utf16_lossy(
-                    head.get(..end).unwrap_or_default(),
-                )));
+                let text = head.split_once(|c| *c == 0).map_or(head, |(text, _)| text);
+                return Ok(Some(String::from_utf16_lossy(text)));
             }
             ERROR_FILE_NOT_FOUND => return Ok(None),
             ERROR_MORE_DATA => buf.resize((bytes as usize / 2) + 1, 0),

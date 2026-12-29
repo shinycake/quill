@@ -217,9 +217,10 @@ mod native {
                 )
             };
             if ctx.is_null() {
-                let end = err.iter().position(|b| *b == 0).unwrap_or(err.len());
-                let message =
-                    String::from_utf8_lossy(err.get(..end).unwrap_or_default()).into_owned();
+                let text = err
+                    .split_once(|b| *b == 0)
+                    .map_or(&err[..], |(text, _)| text);
+                let message = String::from_utf8_lossy(text).into_owned();
                 return Err(OpenError::Failed(message));
             }
             let mut raw = QsInfo {

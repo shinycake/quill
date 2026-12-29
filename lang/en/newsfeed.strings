@@ -1,4 +1,4 @@
-// Newsfeed UI (TDLib 1.8.72).
+// Newsfeed UI (TDLib 1.8.73).
 "qll_newsfeed_title" = "Newsfeed";
 "qll_newsfeed_hide" = "Hide Newsfeed";
 "qll_newsfeed_tab_for_you" = "For You";
@@ -40,3 +40,27 @@
 "qll_newsfeed_news_only" = "News only";
 "qll_newsfeed_no_channels_followed" = "No channels followed yet.";
 "qll_newsfeed_back_to_newsfeed" = "Back to Newsfeed";
+
+// Newsfeed settings (tdesktop's News Settings).
+"qll_newsfeed_settings_title" = "Newsfeed Settings";
+"qll_newsfeed_exclude_archived" = "Exclude archived channels";
+"qll_newsfeed_exclude_archived_about" = "Leave out posts from your archived channels.";
+"lng_news_settings_translate_to" = "Translate posts to {language}";
+"lng_news_settings_translate" = "Translate Posts";
+"lng_news_settings_translate_skip" = "Don't translate posts in";
+"lng_news_settings_folders" = "Channels from folders";
+"lng_news_settings_folders_about" = "Select folders to see their channels in News.";
+"lng_news_translate_offer_error" = "Couldn't save translation settings.";
+"lng_news_translating" = "Translating...";
+"lng_news_translated" = "Translated";
+"lng_news_translated_from" = "Translated from {language}";
+"lng_news_hidden_channels" = "Hidden Channels";
+"lng_news_hidden_channels_about" = "Channels you marked as not interesting.";
+"lng_news_hidden_channels_limit" = "You can't hide more channels. Unhide a channel in News Settings first.";
+"lng_news_hidden_channels_unhide" = "Unhide";
+"qll_newsfeed_hidden_channels_empty" = "You haven't hidden any channels.";
+
+// The session waits for the SIM card (TDLib's simBindingState.is_restricted).
+"qll_sim_binding_title" = "Verify your SIM card";
+"qll_sim_binding_body" = "Telegram needs to check the SIM card for this account's phone number. Open Telegram on your main phone and follow the steps there.";
+"qll_sim_binding_wait" = "Until then, messages and changes on this device wait. Quill continues by itself once the check is done.";

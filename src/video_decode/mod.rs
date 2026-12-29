@@ -328,7 +328,7 @@ impl PlayedMark {
 
     fn of(self, generation: u64) -> Option<f64> {
         let same = self.0 >> Self::MICROS_BITS == generation & (u64::MAX >> Self::MICROS_BITS);
-        (same && self != Self::NOTHING).then(|| (self.0 & Self::MICROS_MASK) as f64 / 1e6)
+        (same && self != Self::NOTHING).then_some((self.0 & Self::MICROS_MASK) as f64 / 1e6)
     }
 }
 

@@ -615,6 +615,7 @@ fn a_left_click_on_the_icon_opens_quill_and_other_clicks_do_not() {
         rect: Rect::default(),
         button,
         button_state,
+        activation_token: None,
     };
     assert!(icon_click_opens(&click(
         MouseButton::Left,

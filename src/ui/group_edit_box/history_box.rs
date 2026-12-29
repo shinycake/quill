@@ -70,6 +70,7 @@ impl QuillApp {
             alert
                 .description(tr(keys::BOT_CLOSE_WARNING))
                 .ok_text(tr(keys::BOT_CLOSE_WARNING_SURE))
+                .ok_variant(ButtonVariant::Danger)
                 .cancel_text(tr(keys::CREATE_GROUP_BACK))
                 .show_cancel(true)
                 .on_ok(move |_, window, cx| {

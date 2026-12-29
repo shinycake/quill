@@ -413,6 +413,66 @@ fn stored_frames_unpack_to_the_same_pixels() {
     assert!(store.get(4).is_none());
 }
 
+/// `packed` as a store hands it to a worker.
+fn stored(packed: &[u8]) -> store::StoredFrame {
+    let mut store = Store::default();
+    store.insert(0, packed);
+    store.get(0).unwrap()
+}
+
+#[test]
+fn a_packed_frame_cut_short_does_not_unpack() {
+    let mut scratch = Scratch::default();
+    let frame = sparse_frame(0);
+    let packed = store::encode(&frame, &mut scratch).unwrap();
+    let mut out = vec![0; frame.len()];
+    for len in 0..packed.len() {
+        assert!(
+            !store::decode(&stored(&packed[..len]), &mut out),
+            "the first {len} of {} bytes",
+            packed.len()
+        );
+    }
+}
+
+/// LZ4 blocks carry no checksum, so a damaged one may still unpack to a
+/// wrong picture. It must not panic, and it fails when the length is off.
+#[test]
+fn a_damaged_packed_frame_never_panics() {
+    let mut scratch = Scratch::default();
+    let frame = sparse_frame(0);
+    let packed = store::encode(&frame, &mut scratch).unwrap().to_vec();
+    let mut out = vec![0; frame.len()];
+    for at in 0..packed.len() {
+        for flip in [0x01, 0x0F, 0x80, 0xF0, 0xFF] {
+            let mut damaged = packed.clone();
+            damaged[at] ^= flip;
+            store::decode(&stored(&damaged), &mut out);
+        }
+    }
+    // A match that reaches back before the frame's first byte.
+    assert!(!store::decode(&stored(&[0x10, 7, 2, 0, 0x10, 7]), &mut out));
+    // A match with offset zero.
+    assert!(!store::decode(&stored(&[0x10, 7, 0, 0, 0x10, 7]), &mut out));
+}
+
+#[test]
+fn a_packed_frame_only_unpacks_to_its_own_size() {
+    let mut scratch = Scratch::default();
+    for len in [0, 1, 12, 13, 64 * 1024 - 1, 64 * 1024, 300 * 1024] {
+        for frame in [vec![0; len], noise(len)] {
+            let packed = stored(store::encode(&frame, &mut scratch).unwrap());
+            let mut out = vec![1; len];
+            assert!(store::decode(&packed, &mut out), "{len} bytes");
+            assert!(out == frame, "{len} bytes come back the same");
+            assert!(!store::decode(&packed, &mut vec![0; len + 1]));
+            if let Some(shorter) = len.checked_sub(1) {
+                assert!(!store::decode(&packed, &mut vec![0; shorter]));
+            }
+        }
+    }
+}
+
 /// A packed frame of a few KB freed on its own stays in malloc's small
 /// regions on macOS, charged to Quill after its clip closed; a clip's
 /// frames packed into one large block go back to the system with it.

@@ -143,6 +143,7 @@ fn clear_button(press: f32, frost: f32, pal: &Palette) -> LensStyle {
         droplet: None,
         blob: None,
         detail: LensDetail::Copied,
+        legible: None,
     }
 }
 

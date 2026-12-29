@@ -60,7 +60,9 @@ pub(super) fn main_title_bar(
                 .into_any_element(),
             strip,
         ))
-        .when_some(menu_bar, |bar, menu| bar.menu(menu))
+        .when_some(menu_bar, |bar, menu| {
+            bar.menu(actions.menu_frame(menu, control, cx))
+        })
         .child(
             div()
                 .flex()
@@ -83,9 +85,12 @@ pub(super) fn main_title_bar(
 /// controls: only the menus, dismissed as soon as the bar deactivates.
 pub(super) fn menu_bar_peek_strip(
     menu_bar: Entity<AppMenuBar>,
+    control: Size,
     strip: Look,
-    cx: &App,
+    actions: super::chrome::frames::StripActions,
+    cx: &mut App,
 ) -> impl IntoElement {
+    let menu = actions.menu_frame(menu_bar, control, cx);
     let theme = cx.theme();
     super::chrome::frames::title_strip(
         div()
@@ -101,7 +106,7 @@ pub(super) fn menu_bar_peek_strip(
     )
     .id("window-chrome-menu-peek")
     .a11y_tag(quill::agent::ui_driver::redact::WINDOW_CHROME_CONTENT)
-    .child(menu_bar)
+    .child(menu)
 }
 
 /// Search (and in the offline demos the auth-cycling button), in

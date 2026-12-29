@@ -1,4 +1,5 @@
 //! Refused (or lost) Newsfeed requests: each leaves the stage that holds it.
+use crate::lang::{keys, tr};
 use crate::state::*;
 
 impl Session {
@@ -19,10 +20,49 @@ impl Session {
         let reason = error_reason(err);
         let newsfeed = &mut self.newsfeed;
         match purpose {
-            NewsfeedPurpose::GetFeed { chat_folder_id, .. } => {
-                if let Some(feed) = newsfeed.feeds.get_mut(&chat_folder_id) {
-                    feed.page.failed(Some(asked), reason, false);
-                }
+            NewsfeedPurpose::GetFeed { .. } => {
+                newsfeed.feed.page.failed(Some(asked), reason, false);
+            }
+            NewsfeedPurpose::SetSources => {
+                newsfeed
+                    .outcomes
+                    .push_back(NewsfeedOutcome::SourcesFailed { reason });
+            }
+            NewsfeedPurpose::SetExpandedView => {
+                newsfeed
+                    .outcomes
+                    .push_back(NewsfeedOutcome::ExpandedViewFailed { reason });
+            }
+            NewsfeedPurpose::SetTranslation => {
+                newsfeed
+                    .outcomes
+                    .push_back(NewsfeedOutcome::TranslationFailed);
+            }
+            NewsfeedPurpose::TranslatePosts => newsfeed.translations.failed(asked),
+            NewsfeedPurpose::GetHiddenChats { .. } => {
+                newsfeed
+                    .hidden_channels
+                    .list
+                    .failed(Some(asked), reason, false);
+            }
+            NewsfeedPurpose::SetChatHidden { chat_id, is_hidden } => {
+                // tdesktop `SetNewsChannelHidden`.
+                let reason = if err.server_type.as_deref() == Some("HIDDEN_CHANNELS_LIMIT") {
+                    tr(keys::NEWS_HIDDEN_CHANNELS_LIMIT).to_string()
+                } else {
+                    reason
+                };
+                newsfeed
+                    .hidden_channels
+                    .note
+                    .refused(Some(asked), reason.clone());
+                newsfeed
+                    .outcomes
+                    .push_back(NewsfeedOutcome::ChatHideFailed {
+                        chat_id,
+                        is_hidden,
+                        reason,
+                    });
             }
             NewsfeedPurpose::GetRecommended { .. } => {
                 newsfeed.recommended.failed(Some(asked), reason, false);
@@ -73,9 +113,10 @@ impl Session {
                         reason,
                     });
             }
-            // Held in `reads` / `message_interest` until settled; nothing
-            // else waits.
-            NewsfeedPurpose::Read { .. }
+            // Held in `reads` / `tab_changes` / `message_interest` until
+            // settled; nothing else waits.
+            NewsfeedPurpose::Read
+            | NewsfeedPurpose::SetRecommendedTab
             | NewsfeedPurpose::SetMessageInterest { .. }
             | NewsfeedPurpose::SendEvent
             | NewsfeedPurpose::ClickSponsored { .. }

@@ -236,6 +236,7 @@ impl QuillApp {
                 .title(tr(keys::Q_OPS_DELETE_ALL_REVOKED_LINKS))
                 .description(tr(keys::GROUP_INVITE_DELETE_ALL_SURE))
                 .ok_text(tr(keys::GROUP_INVITE_CONTEXT_DELETE))
+                .ok_variant(ButtonVariant::Danger)
                 .cancel_text(tr(keys::CANCEL))
                 .show_cancel(true)
                 .on_ok(move |_, _, cx| {

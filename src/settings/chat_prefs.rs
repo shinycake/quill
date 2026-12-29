@@ -40,9 +40,9 @@ pub fn save_contact_prefs(paths: &AccountPaths, prefs: &ContactPrefs) -> std::io
 }
 
 /// Display density for the Newsfeed pane, matching Telegram Desktop's
-/// collapsed/expanded toggle (defaults to `Collapsed`).
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq, Hash)]
-#[serde(rename_all = "snake_case")]
+/// collapsed/expanded toggle. The account keeps the choice
+/// (`newsfeedSettings.use_expanded_view`), not this device.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum NewsfeedViewMode {
     #[default]
     Collapsed,
@@ -50,6 +50,14 @@ pub enum NewsfeedViewMode {
 }
 
 impl NewsfeedViewMode {
+    pub fn from_expanded(use_expanded_view: bool) -> Self {
+        if use_expanded_view {
+            Self::Expanded
+        } else {
+            Self::Collapsed
+        }
+    }
+
     /// Returns the opposite display mode.
     pub fn toggled(self) -> Self {
         match self {
@@ -135,10 +143,6 @@ pub struct ChatPrefs {
     /// again.
     #[serde(default)]
     pub newsfeed_hide_hint_shown: bool,
-    /// Newsfeed layout density: compact scannable rows (`Collapsed`, default)
-    /// or full post cards (`Expanded`).
-    #[serde(default)]
-    pub newsfeed_view_mode: NewsfeedViewMode,
     /// The send box's "HD" (tdesktop `sendLargePhotos`): the choice of the
     /// last send that offered it, for every later one.
     #[serde(default)]
@@ -164,7 +168,6 @@ impl Default for ChatPrefs {
             birthday_suggestion_hidden: false,
             show_newsfeed: true,
             newsfeed_hide_hint_shown: false,
-            newsfeed_view_mode: NewsfeedViewMode::default(),
             send_large_photos: false,
         }
     }
@@ -412,53 +415,22 @@ mod tests {
         let hidden = ChatPrefs {
             show_newsfeed: false,
             newsfeed_hide_hint_shown: true,
-            newsfeed_view_mode: NewsfeedViewMode::Expanded,
             ..ChatPrefs::default()
         };
         let json = serde_json::to_string(&hidden).expect("writes");
         let back: ChatPrefs = serde_json::from_str(&json).expect("reads");
         assert!(!back.show_newsfeed);
         assert!(back.newsfeed_hide_hint_shown);
-        assert_eq!(back.newsfeed_view_mode, NewsfeedViewMode::Expanded);
     }
 
+    /// The view mode moved to the account's Newsfeed settings: a file that
+    /// still names it reads as before.
     #[test]
-    fn newsfeed_view_mode_defaults_collapsed_and_roundtrips() {
-        assert_eq!(
-            ChatPrefs::default().newsfeed_view_mode,
-            NewsfeedViewMode::Collapsed
-        );
-        assert_eq!(
-            NewsfeedViewMode::Collapsed.toggled(),
-            NewsfeedViewMode::Expanded
-        );
-        assert_eq!(
-            NewsfeedViewMode::Expanded.toggled(),
-            NewsfeedViewMode::Collapsed
-        );
-        // Backwards-compatible load when the key is absent.
-        let legacy: ChatPrefs =
-            serde_json::from_str(r#"{"send_key_mode":"Enter","show_newsfeed":true}"#)
+    fn a_file_with_the_old_newsfeed_view_mode_still_reads() {
+        let old: ChatPrefs =
+            serde_json::from_str(r#"{"show_newsfeed":false,"newsfeed_view_mode":"expanded"}"#)
                 .expect("older file reads");
-        assert_eq!(legacy.newsfeed_view_mode, NewsfeedViewMode::Collapsed);
-        // Persisted JSON round-trip on disk via save_chat_prefs / load_chat_prefs.
-        let dir = std::env::temp_dir().join(format!(
-            "quill-newsfeed-view-mode-prefs-{}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        let paths = AccountPaths::for_root(&dir, &AccountKey::primary());
-        let expanded = ChatPrefs {
-            newsfeed_view_mode: NewsfeedViewMode::Expanded,
-            ..ChatPrefs::default()
-        };
-        save_chat_prefs(&paths, &expanded);
-        assert_eq!(
-            load_chat_prefs(&paths).newsfeed_view_mode,
-            NewsfeedViewMode::Expanded
-        );
-        crate::settings::flush_deferred_writes();
-        let _ = fs::remove_dir_all(&dir);
+        assert!(!old.show_newsfeed);
     }
 
     #[test]

@@ -86,13 +86,13 @@ impl QuillApp {
         let _ = live.driver.update_visible_messages(now_ms, &[sample]);
     }
 
-    /// Reports chronological read progress for `folder_id` via `readNewsfeed`.
-    pub(super) fn mark_newsfeed_read(&mut self, folder_id: i32, message: &ParsedMessage) {
+    /// Reports chronological read progress via `readNewsfeed`.
+    pub(super) fn mark_newsfeed_read(&mut self, message: &ParsedMessage) {
         let Some(live) = self.live.as_mut() else {
             return;
         };
         let position = NewsfeedPosition::of_message(message);
-        let _ = live.driver.read_newsfeed(folder_id, position);
+        let _ = live.driver.read_newsfeed(position);
     }
 
     /// Sends one `sendNewsfeedEvent` with `MessageSource::Newsfeed` and any
@@ -331,8 +331,8 @@ impl QuillApp {
         cx.notify();
     }
 
-    /// Hides posts from `chat_id`, showing an inline Undo card and firing
-    /// `sendNewsfeedEvent(HideChat)`.
+    /// Hides the channel's posts from the recommended feed
+    /// (`setNewsfeedChatIsHidden`), showing an inline Undo card in their place.
     pub(super) fn newsfeed_hide_channel(
         &mut self,
         chat_id: i64,
@@ -341,6 +341,11 @@ impl QuillApp {
         recommendation: Option<NewsfeedRecommendation>,
         cx: &mut Context<Self>,
     ) {
+        self.record_newsfeed_activity();
+        if !self.set_newsfeed_channel_hidden(chat_id, true) {
+            cx.notify();
+            return;
+        }
         self.newsfeed.hidden_channels.insert(
             chat_id,
             HiddenChannelEntry {
@@ -350,14 +355,31 @@ impl QuillApp {
                 recommendation,
             },
         );
-        self.send_newsfeed_action(chat_id, 0, NewsfeedAction::HideChat, recommendation);
         cx.notify();
     }
 
-    /// Restores a hidden channel from its inline Undo card.
+    /// Shows a hidden channel again from its inline Undo card.
     pub(super) fn newsfeed_undo_hide_channel(&mut self, chat_id: i64, cx: &mut Context<Self>) {
-        self.newsfeed.hidden_channels.remove(&chat_id);
+        if self.set_newsfeed_channel_hidden(chat_id, false) {
+            self.newsfeed.hidden_channels.remove(&chat_id);
+        }
         cx.notify();
+    }
+
+    /// `false`, with a note, when the request did not go out.
+    fn set_newsfeed_channel_hidden(&mut self, chat_id: i64, is_hidden: bool) -> bool {
+        let Some(live) = self.live.as_mut() else {
+            return true;
+        };
+        if live
+            .driver
+            .set_newsfeed_chat_is_hidden(chat_id, is_hidden)
+            .is_ok()
+        {
+            return true;
+        }
+        self.set_note(StatusNote::error(tr(keys::Q_OPS_ERR_INVALID_REQUEST)));
+        false
     }
 }
 

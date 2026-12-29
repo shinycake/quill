@@ -268,10 +268,15 @@ pub fn pop_link() -> Option<String> {
     inbox().links.pop_front()
 }
 
+/// Held by each test that reads the process's one inbox.
+#[cfg(test)]
+pub(crate) static INBOX_TEST: Mutex<()> = Mutex::new(());
+
 #[cfg(test)]
 mod tests {
     use super::{
-        PushOutcome, handle_forwarded_launch, push_external_link, sanitize_link, take_quit_request,
+        LockExt, PushOutcome, handle_forwarded_launch, push_external_link, sanitize_link,
+        take_quit_request,
     };
 
     #[test]
@@ -340,7 +345,7 @@ mod tests {
 
     #[test]
     fn inbox_queues_dedupes_and_activates() {
-        // The one test that owns the global inbox, to avoid cross-test races.
+        let _inbox = super::INBOX_TEST.lock_or_recover();
         while super::pop_link().is_some() {}
         let _ = super::take_activation();
         let _ = super::take_dropped();

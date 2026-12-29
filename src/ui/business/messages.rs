@@ -3,13 +3,13 @@
 
 use super::{AwayDraft, GreetingDraft, Leave, MessageKind, ScheduleChoice};
 use crate::ui::app::QuillApp;
+use crate::ui::date_time_field::date_time_picker;
 use crate::ui::quick_replies::View as QuickRepliesView;
 use crate::ui::scheduled::{TimePicker, picked_unix};
 use crate::ui::wall_clock::WallClock;
-use gpui_kit::component::date_picker::{DatePicker, DatePickerState};
+use gpui_kit::component::date_picker::DatePicker;
 use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::time_field::{HourCycle, TimePrecision};
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -33,11 +33,7 @@ fn offline_about() -> &'static str {
 /// A date and time picker for the custom away schedule. Unlike the
 /// message scheduler it allows past days (tdesktop's minimum is 2013).
 fn away_picker(window: &mut Window, cx: &mut Context<QuillApp>, unix: i64) -> TimePicker {
-    let state = cx.new(|cx| {
-        DatePickerState::new(window, cx)
-            .time_precision(TimePrecision::Minute)
-            .hour_cycle(HourCycle::H23)
-    });
+    let state = cx.new(|cx| date_time_picker(window, cx));
     TimePicker::open(state, unix, window, cx)
 }
 

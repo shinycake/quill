@@ -253,6 +253,7 @@ pub(super) fn sponsored_message_row(
             room,
             can_preview,
             None,
+            None,
             cx,
         )),
         _ => None,

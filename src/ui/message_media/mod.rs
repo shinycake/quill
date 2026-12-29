@@ -26,6 +26,7 @@ mod cards;
 mod dice;
 mod document;
 mod document_thumbed;
+pub(in crate::ui) mod file_look;
 mod fixtures;
 mod layout;
 mod location;

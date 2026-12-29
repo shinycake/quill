@@ -203,7 +203,7 @@ request as JSON (the `@type` is the method; fields as in the
 
     td_call {"request": {"@type": "getChatPinnedMessage", "chat_id": -1001234567890}}
 
-- Quill checks the request against the pinned TDLib (1.8.72): an unknown method is
+- Quill checks the request against the pinned TDLib (1.8.73): an unknown method is
   refused and fields the method doesn't have are dropped. Chat ids may be
   numbers or numeric strings.
 - Grants apply to every chat id in the request (`chat_id`, `from_chat_id`,
@@ -228,7 +228,7 @@ request as JSON (the `@type` is the method; fields as in the
   closing the client, logs, `openChat`), signing out (`logOut`) and
   deleting the account (`deleteAccount`), raw file access, `inputFileId` and `inputFileGenerated`
   (use `download_file`; upload with `inputFileLocal` or forward), the TON
-  wallet, `getCurrentState`, and uploads from Quill's data folder.
+  wallet, TON Connect data in any request, `getCurrentState`, and uploads from Quill's data folder.
 - Answers leave out what you may not read: items from chats that aren't
   granted are dropped from lists, `…chat_ids` lists keep only granted
   chats, other chats' ids read 0, and a single object from such a chat

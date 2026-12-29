@@ -14,7 +14,7 @@ Sources (KEY):
   native:ffmpeg    scripts/build-ffmpeg.sh TAG vs FFmpeg tags
   native:thorvg    third_party/thorvg/VERSION tag vs thorvg/thorvg releases
   native:rust      rust-toolchain.toml vs rust-lang/rust latest release
-  actions          `uses:` refs in .github/workflows vs each action's latest release
+  actions          `uses:` refs in .github/workflows and .github/actions vs each action's latest release
 
 Usage:
   scripts/deps-watch.py --dry-run [--only KEY ...]   print what would be filed
@@ -24,6 +24,7 @@ Usage:
 fetch is reported and skipped; its issue is neither updated nor closed.
 """
 import argparse
+import glob
 import importlib.util
 import json
 import os
@@ -53,9 +54,10 @@ HELD_MAJORS = {
     "moxcms": ("0.9", "waits for `image` and `jxl-oxide` to move to moxcms 0.9"),
     "x11rb": ("0.14", "waits for the vendored `gpui_platform_linux` to move to x11rb 0.14"),
     "windows": ("0.101", "gpui_platform_windows, tao, wry and webview2-com all link `windows` 0.62, so Quill alone on 0.101 adds another copy"),
-    "windows-sys": ("0.101", "moves with `windows` (same release train); `mio`, `tokio`, `socket2`, `muda` and `tray-icon` still link 0.61, so moving Quill alone would not drop that copy"),
+    "windows-sys": ("0.101", "moves with `windows` (same release train); `mio`, `socket2`, `muda` and `tray-icon` still link 0.61, so moving Quill alone would not drop that copy"),
     "windows-future": ("0.101", "pairs with `windows` 0.101 (Quill's `windows` 0.62 returns `windows-future` 0.3 operations)"),
-    "zbus": ("6", "`ksni`, `accesskit_unix` and GPUI (through `ashpd` 0.13) are still on zbus 5; Quill's `ashpd` 0.14 brings zbus 6 alongside"),
+    "smallvec": ("2", "GPUI's `Platform::update_jump_list` takes smallvec 1 `SmallVec<[PathBuf; 2]>` and GPUI does not re-export smallvec, so Quill's platform wrapper needs smallvec 1; 2.0 would be a second copy that only Quill links"),
+    "zbus": ("6", "`accesskit_unix` (with `atspi`) and GPUI (through `ashpd` 0.13) are still on zbus 5, so moving Quill alone would not drop that copy; `ksni` 0.4 and Quill's `ashpd` 0.14 are on zbus 6"),
 }
 # Gap between crates.io requests (their crawler policy asks for at most 1/s).
 CRATES_DELAY = 1.0
@@ -404,16 +406,22 @@ def used_major(ref: str, comment: str):
     return None
 
 
+def action_files(root: str) -> list:
+    """Every workflow, and every local action's action.yml."""
+    found = []
+    for pattern in ("workflows/*.yml", "workflows/*.yaml", "actions/*/action.yml", "actions/*/action.yaml"):
+        found += glob.glob(os.path.join(root, ".github", pattern))
+    return sorted(found)
+
+
 def src_actions():
     seen = {}
-    wf_dir = os.path.join(ROOT, ".github", "workflows")
-    for name in sorted(os.listdir(wf_dir)):
-        if name.endswith((".yml", ".yaml")):
-            with open(os.path.join(wf_dir, name), encoding="utf-8") as f:
-                for repo, ref, comment in parse_uses(f.read()):
-                    major = used_major(ref, comment)
-                    if major is not None:
-                        seen.setdefault(repo, major)
+    for path in action_files(ROOT):
+        with open(path, encoding="utf-8") as f:
+            for repo, ref, comment in parse_uses(f.read()):
+                major = used_major(ref, comment)
+                if major is not None:
+                    seen[repo] = min(seen.get(repo, major), major)
     rows = []
     for repo, major in sorted(seen.items()):
         rel = newest_release(repo)
@@ -423,7 +431,7 @@ def src_actions():
         print("actions: all on the latest major")
         return None
     body = (
-        "Actions used in `.github/workflows/` with a newer major release. SHA-pinned actions "
+        "Actions used in `.github/workflows/` and `.github/actions/` with a newer major release. SHA-pinned actions "
         "(`# vN` comment) must have their SHA updated along with the comment.\n\n"
         + table(["action", "used", "latest", "release"], rows)
     )

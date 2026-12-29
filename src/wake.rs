@@ -259,7 +259,7 @@ mod tests {
         let flag = Arc::new(Flag(std::sync::atomic::AtomicBool::new(false)));
         let waker = Waker::from(flag);
         let mut cx = Context::from_waker(&waker);
-        let mut wait = Box::pin(signal.wait_since(seen));
+        let mut wait = std::pin::pin!(signal.wait_since(seen));
         assert_eq!(wait.as_mut().poll(&mut cx), Poll::Ready(signal.epoch()));
     }
 
@@ -269,7 +269,7 @@ mod tests {
         let flag = Arc::new(Flag(std::sync::atomic::AtomicBool::new(false)));
         let waker = Waker::from(flag.clone());
         let mut cx = Context::from_waker(&waker);
-        let mut wait = Box::pin(SIGNAL.wait_since(SIGNAL.epoch()));
+        let mut wait = std::pin::pin!(SIGNAL.wait_since(SIGNAL.epoch()));
         assert!(wait.as_mut().poll(&mut cx).is_pending());
         assert!(!woken(&flag));
         std::thread::spawn(|| SIGNAL.poke()).join().unwrap();
@@ -325,7 +325,7 @@ mod tests {
         let flag = Arc::new(Flag(std::sync::atomic::AtomicBool::new(false)));
         let waker = Waker::from(flag.clone());
         let mut cx = Context::from_waker(&waker);
-        let mut wait = Box::pin(signal.wait_since(signal.epoch()));
+        let mut wait = std::pin::pin!(signal.wait_since(signal.epoch()));
         assert!(wait.as_mut().poll(&mut cx).is_pending());
         flag
     }

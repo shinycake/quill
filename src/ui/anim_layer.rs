@@ -592,7 +592,7 @@ impl Layer {
             if item.visible().is_none() || waiting.contains(&ix) {
                 continue;
             }
-            let opacity = (painter_opacity > 0.).then(|| item_opacity / painter_opacity);
+            let opacity = (painter_opacity > 0.).then_some(item_opacity / painter_opacity);
             // An effect goes around what floats over the list.
             let masks = match item.reach {
                 Reach::Row => vec![item.mask],

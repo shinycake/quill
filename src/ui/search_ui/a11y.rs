@@ -413,10 +413,11 @@ impl QuillApp {
             }};
         }
         let field = field
-            .on_action(cx.listener(
+            // Before the field, which opens its own menu at the caret.
+            .capture_action(cx.listener(
                 |this, _: &gpui_kit::component::menu::ShowContextMenu, window, cx| {
-                    if !this.open_highlighted_search_context_menu(window, cx) {
-                        cx.propagate();
+                    if this.open_highlighted_search_context_menu(window, cx) {
+                        cx.stop_propagation();
                     }
                 },
             ))

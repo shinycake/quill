@@ -1,13 +1,13 @@
 # Build
 
-Pinned toolchain: **Rust 1.100.1** (`rust-toolchain.toml`; also the MSRV, since Quill uses 1.100 std APIs).  
-UI: **gpui-kit 0.8.1**.  
-TDLib schema/runtime: **1.8.72** at `ba53e6aefe05047ca11c476bfad519c5d580e7d5`.
+Pinned toolchain: **Rust 1.101.0** (`rust-toolchain.toml`; also the MSRV, since Quill uses 1.101 std APIs).  
+UI: **gpui-kit 1.2.0**.  
+TDLib schema/runtime: **1.8.73** at `61f2c63ee8aa0020f00d1d937b3eefb47a466767`.
 
 ## Developer (synthetic UI, no Telegram login)
 
 ```bash
-rustup show   # should pick 1.100.1 from rust-toolchain.toml
+rustup show   # should pick 1.101.0 from rust-toolchain.toml
 cargo test --no-default-features
 cargo run --features ui
 ```
@@ -62,7 +62,7 @@ On macOS, `bash scripts/macos-package-smoke.sh` copies the binary into `dist/Qui
 
 ## Windows package
 
-Needs Visual Studio 2022 Build Tools (C++ workload, run from a developer prompt so `dumpbin`/`cmake` are on `PATH`), Rust 1.100.1 (`x86_64-pc-windows-msvc`), and vcpkg. In order:
+Needs Visual Studio 2022 Build Tools (C++ workload, run from a developer prompt so `dumpbin`/`cmake` are on `PATH`), Rust 1.101.0 (`x86_64-pc-windows-msvc`), and vcpkg. In order:
 
 ```powershell
 cargo build --release --features ui

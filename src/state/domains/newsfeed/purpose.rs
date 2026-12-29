@@ -1,4 +1,4 @@
-//! Request purposes for the TDLib 1.8.72 Newsfeed methods.
+//! Request purposes for the TDLib 1.8.73 Newsfeed methods.
 
 /// Which page of a chronological feed a `getNewsfeed` asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -21,16 +21,33 @@ pub enum FeedPage {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NewsfeedPurpose {
     /// `getNewsfeed`; answers `messages`.
-    GetFeed { chat_folder_id: i32, page: FeedPage },
+    GetFeed { page: FeedPage },
     /// `readNewsfeed`; answers `ok`, the new position arrives with
     /// `updateNewsfeedReadPosition`.
-    Read { chat_folder_id: i32 },
+    Read,
     /// `getRecommendedNewsfeed`; `append` adds a list after the ones held,
     /// else the lists are replaced.
     GetRecommended { refresh: bool, append: bool },
     /// `searchRecommendedNewsfeed`; the query rides in
     /// `RecommendedSearch::Loading`.
     SearchRecommended,
+    /// `setNewsfeedSources`; answers `ok`, the sources asked are held in
+    /// `source_changes` and arrive with `updateNewsfeedSettings`.
+    SetSources,
+    /// `setNewsfeedRecommendedTabSelected`; held in `tab_changes`.
+    SetRecommendedTab,
+    /// `setNewsfeedExpandedView`; held in `view_changes`.
+    SetExpandedView,
+    /// `setNewsfeedChatIsHidden`; answers `ok`.
+    SetChatHidden { chat_id: i64, is_hidden: bool },
+    /// `setRecommendedNewsfeedTranslationSettings`; held in
+    /// `translation_changes`.
+    SetTranslation,
+    /// `translateNewsfeedMessages`; the posts asked ride in
+    /// `NewsfeedTranslations`.
+    TranslatePosts,
+    /// `getNewsfeedHiddenChats`; the query is `HiddenChannels::query`.
+    GetHiddenChats { page: super::hidden::HiddenPage },
     /// `getNewsfeedInterestCategories`.
     GetInterestCategories,
     /// `setNewsfeedInterestCategories`; the ids ride in
