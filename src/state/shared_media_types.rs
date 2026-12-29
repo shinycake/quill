@@ -333,6 +333,14 @@ pub(crate) fn caption_or(candidates: &[&str], fallback: &str) -> String {
         .unwrap_or_else(|| fallback.to_string())
 }
 
+/// Maximum items retained in one shared-media tab before trimming.
+pub const SHARED_MEDIA_CAP: usize = 1500;
+/// Items kept when a shared-media tab trims past [`SHARED_MEDIA_CAP`].
+pub const SHARED_MEDIA_TRIM_TO: usize = 1200;
+/// Most recently loaded items that keep a full `Box<HistoryMessage>` for
+/// in-place media-viewer paging; older rows keep their lightweight metadata.
+pub const SHARED_MEDIA_MESSAGES_KEEP: usize = 250;
+
 #[derive(Debug, Clone, Default)]
 pub struct SharedMediaTabState {
     pub status: SharedMediaTabStatus,
@@ -476,6 +484,24 @@ impl SharedMediaTabState {
         if let SharedMediaTabStatus::Ready { more } = &mut self.status {
             *more = NextPage::Idle;
         }
+    }
+
+    /// Enforce [`SHARED_MEDIA_CAP`] (hysteresis trim to [`SHARED_MEDIA_TRIM_TO`],
+    /// preserving the active tail and its paging boundary) and drop heavy
+    /// `Box<HistoryMessage>` payloads beyond the most recently loaded
+    /// [`SHARED_MEDIA_MESSAGES_KEEP`] items. Returns `true` if items were dropped.
+    pub(crate) fn enforce_cap(&mut self) -> bool {
+        let mut trimmed = false;
+        if self.items.len() > SHARED_MEDIA_CAP {
+            let drop_count = self.items.len().saturating_sub(SHARED_MEDIA_TRIM_TO);
+            self.items.drain(..drop_count);
+            trimmed = true;
+        }
+        let drop_messages = self.items.len().saturating_sub(SHARED_MEDIA_MESSAGES_KEEP);
+        for item in self.items.iter_mut().take(drop_messages) {
+            item.message = None;
+        }
+        trimmed
     }
 }
 
@@ -693,6 +719,7 @@ impl SharedMediaState {
             None => items,
         };
         state.items = items;
+        state.enforce_cap();
         state.total_count = total_count;
         state.next_from = next_from;
         state.status = if state.items.is_empty() {
@@ -703,7 +730,7 @@ impl SharedMediaState {
         // The list was replaced (a search, a calendar jump, a refetch): a
         // ticked row that is not in it any more is not selected.
         if tab == self.active_tab {
-            let listed: Vec<MessageId> = self
+            let listed: HashSet<MessageId> = self
                 .tab_at(tab)
                 .map(|state| state.items.iter().map(|item| item.message_id).collect())
                 .unwrap_or_default();
@@ -742,19 +769,25 @@ impl SharedMediaState {
         let state = self.tab_state(tab);
         state.end_more();
         let before = state.items.len();
+        let mut seen: HashSet<MessageId> = state.items.iter().map(|old| old.message_id).collect();
         for item in items {
-            if !state
-                .items
-                .iter()
-                .any(|old| old.message_id == item.message_id)
-            {
+            if seen.insert(item.message_id) {
                 state.items.push(item);
             }
         }
         let grew = state.items.len() > before;
+        let trimmed = state.enforce_cap();
         state.total_count = total_count.max(state.items.len() as i32);
         // A page with nothing new cannot make progress: stop asking.
         state.next_from = if grew { next_from } else { MessageId(0) };
+        if trimmed && tab == self.active_tab {
+            let listed: HashSet<MessageId> = self
+                .tab_at(tab)
+                .map(|state| state.items.iter().map(|item| item.message_id).collect())
+                .unwrap_or_default();
+            self.selection
+                .retain(|selected| listed.contains(&selected.message_id));
+        }
     }
 
     /// An older page failed: the list shows a retry row, which asks again.

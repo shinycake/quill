@@ -35,7 +35,8 @@ impl Session {
                     self.upsert_file(file, false);
                     id
                 });
-                self.users_state.user_full_infos.answered(
+                let protected = self.protected_users();
+                self.users_state.user_full_infos.answered_protecting(
                     user_id,
                     Some(pending.id),
                     UserFullInfoData {
@@ -47,6 +48,7 @@ impl Session {
                         ratings: Default::default(),
                         voice_notes_restricted: false,
                     },
+                    |id| protected.contains(id),
                 );
                 if let Some(bot_id) = pending
                     .chat_id

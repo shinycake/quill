@@ -23,6 +23,10 @@ impl Session {
     ) {
         if let Some(info) = self.groups.supergroup_full_infos.get_mut(&supergroup_id) {
             info.profile = facts;
+            self.groups.note_supergroup_full_info(supergroup_id);
+            if self.groups.supergroup_full_infos.len() > SUPERGROUP_FULL_INFOS_CAP {
+                self.prune_supergroup_full_infos();
+            }
         }
     }
 

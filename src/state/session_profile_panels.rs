@@ -261,6 +261,10 @@ impl Session {
                 next_page: PhotoPage::Idle,
             },
         );
+        self.users_state.note_user_profile_photos(user_id);
+        if self.users_state.user_profile_photos.len() > USER_PROFILE_PHOTOS_CAP {
+            self.prune_user_caches();
+        }
     }
 
     /// The chat ids of a loaded profile list; empty while loading.

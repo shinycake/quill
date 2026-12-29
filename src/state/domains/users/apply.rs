@@ -33,6 +33,7 @@ impl Session {
                     self.bots.bot_user_ids.remove(&user_id.0);
                     self.bots.bot_info.remove(&user_id.0);
                 }
+                self.maybe_sweep_users();
             }
             UsersPayload::UpdateUserStatus {
                 user_id,
@@ -268,7 +269,8 @@ impl Session {
                 {
                     self.forget_user_photos(user_id.0);
                 }
-                self.users_state.user_full_infos.insert(
+                let protected = self.protected_users();
+                self.users_state.user_full_infos.insert_protecting(
                     user_id.0,
                     UserFullInfoData {
                         bio,
@@ -279,6 +281,7 @@ impl Session {
                         ratings,
                         voice_notes_restricted,
                     },
+                    |id| protected.contains(id),
                 );
             }
             // A5: `checkChatUsername` answer — the driver stashes the

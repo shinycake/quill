@@ -53,6 +53,12 @@ pub const CLOSED_TOPICS_MAX: usize = 16;
 pub const DROPPED_MEMOS_MAX: usize = 64;
 /// Deleted-message ids remembered per dropped chat (the newest ones).
 pub const DROPPED_TOMBSTONES_MAX: usize = 256;
+/// User-directory size above which [`Session::sweep_users`] drops unreferenced
+/// user records from `Session::users`.
+pub const USERS_SWEEP_THRESHOLD: usize = 8192;
+/// Extra headroom above the post-sweep count when the active working set itself
+/// exceeds [`USERS_SWEEP_THRESHOLD`], avoiding a full sweep on every `updateUser`.
+const USERS_SWEEP_HYSTERESIS: usize = 1024;
 
 /// What a dropped history entry still knows that cannot be reloaded:
 /// which messages were deleted and the newest server id ever seen.
@@ -120,6 +126,9 @@ pub struct HistoryPruning {
     dropped: DroppedMemos,
     /// The histories are the only copy of the rows ([`Session::keep_all_histories`]).
     keep_all: bool,
+    /// Dynamic threshold for `maybe_sweep_users` when the active working set
+    /// itself exceeds [`USERS_SWEEP_THRESHOLD`].
+    users_sweep_floor: usize,
 }
 
 impl HistoryPruning {
@@ -361,6 +370,7 @@ impl Session {
             }
             self.release_topic_history_now(chat_id, topic);
         }
+        self.prune_bounded_caches();
     }
 
     fn release_chat_history_now(&mut self, chat_id: ChatId) {
@@ -487,6 +497,8 @@ impl Session {
             rows.retain(|&(chat, _)| chat != chat_id.0);
             !rows.is_empty()
         });
+        self.messages.forget_chat_poll_voters(chat_id.0);
+        self.messages.summaries.forget_chat(chat_id);
         self.forget_info_panel_data(chat_id);
     }
 
@@ -517,6 +529,7 @@ impl Session {
             .supergroup_members
             .retain(|(chat, _), _| *chat != chat_id.0);
         groups.basic_group_members.remove(&chat_id.0);
+        groups.forget_chat_admin_caches(chat_id.0);
     }
 
     /// A chat that was left or deleted: its histories go when no view
@@ -598,5 +611,317 @@ impl Session {
                 .histories
                 .get(&chat_id.0)
                 .is_none_or(|history| !history.has_unsent())
+    }
+
+    /// Chats currently shown in any window, held by the UI, open in an info
+    /// panel, or open in a shared-media gallery.
+    fn protected_chats(&self) -> HashSet<i64> {
+        let mut chats: HashSet<i64> = self.chats_shown().into_iter().map(|id| id.0).collect();
+        for view in self.views_shown() {
+            if let Some(chat) = view.open_chat {
+                chats.insert(chat.0);
+            }
+            if let Some(thread) = view.thread {
+                chats.insert(thread.chat_id.0);
+                chats.insert(thread.origin_chat_id.0);
+            }
+        }
+        for &chat in &self.history_pruning.holds {
+            chats.insert(chat.0);
+        }
+        if let Some(chat) = self.info_panel_chat() {
+            chats.insert(chat.0);
+        }
+        if let Some(InfoPanelTarget::Statistics(chat_id)) = self.users_state.open_info_panel {
+            chats.insert(chat_id);
+        }
+        for gallery in all_shared_media(&self.media, &self.window_chats) {
+            if let Some(chat) = gallery.chat_id() {
+                chats.insert(chat.0);
+            }
+        }
+        chats
+    }
+
+    fn protected_supergroups(&self, protected_chats: &HashSet<i64>) -> HashSet<i64> {
+        let mut ids = HashSet::new();
+        for &chat_id in protected_chats {
+            if let Some(chat) = self.chats.get(&chat_id)
+                && let ChatKind::Supergroup { supergroup_id, .. } = chat.kind
+            {
+                ids.insert(supergroup_id);
+            }
+        }
+        if let Some(InfoPanelTarget::Supergroup(sg_id)) = self.users_state.open_info_panel {
+            ids.insert(sg_id);
+        }
+        ids
+    }
+
+    pub(crate) fn protected_users(&self) -> HashSet<i64> {
+        let protected_chats = self.protected_chats();
+        self.protected_users_for(&protected_chats)
+    }
+
+    fn protected_users_for(&self, protected_chats: &HashSet<i64>) -> HashSet<i64> {
+        let mut users = HashSet::new();
+        if let Some(me) = self.my_user_id {
+            users.insert(me);
+        }
+        for &chat_id in protected_chats {
+            if let Some(chat) = self.chats.get(&chat_id) {
+                match chat.kind {
+                    ChatKind::Private { user_id } | ChatKind::Secret { user_id, .. } => {
+                        users.insert(user_id.0);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if let Some(InfoPanelTarget::User(user_id)) = self.users_state.open_info_panel {
+            users.insert(user_id);
+        }
+        for gallery in all_shared_media(&self.media, &self.window_chats) {
+            if let Some(user_id) = gallery.playlist_user() {
+                users.insert(user_id);
+            }
+        }
+        users
+    }
+
+    fn protected_gallery_stories(&self) -> HashSet<(i64, i32)> {
+        let mut stories = HashSet::new();
+        for gallery in all_shared_media(&self.media, &self.window_chats) {
+            let Some(chat_id) = gallery.chat_id() else {
+                continue;
+            };
+            if let Some(tab) = gallery.tab_at(SharedMediaTab::Stories) {
+                for item in &tab.items {
+                    if let SharedMediaAction::Story(story_id) = item.action {
+                        stories.insert((chat_id.0, story_id));
+                    }
+                }
+            }
+        }
+        stories
+    }
+
+    pub(crate) fn prune_group_caches(&mut self) {
+        let protected_chats = self.protected_chats();
+        let protected_supergroups = self.protected_supergroups(&protected_chats);
+        self.groups
+            .prune_caches(&protected_chats, &protected_supergroups);
+    }
+
+    pub(crate) fn prune_supergroup_full_infos(&mut self) {
+        let protected_chats = self.protected_chats();
+        let protected_supergroups = self.protected_supergroups(&protected_chats);
+        self.groups
+            .prune_supergroup_full_infos(&protected_supergroups);
+    }
+
+    pub(crate) fn prune_user_caches(&mut self) {
+        let protected_chats = self.protected_chats();
+        let protected_users = self.protected_users_for(&protected_chats);
+        self.users_state
+            .prune_caches(&protected_users, &protected_chats);
+    }
+
+    pub(crate) fn prune_story_caches(&mut self) {
+        let protected_chats = self.protected_chats();
+        let protected_stories = self.protected_gallery_stories();
+        self.stories
+            .prune_caches(&protected_stories, &protected_chats);
+    }
+
+    /// Enforce every bounded side-cache cap and run the user-directory sweep if
+    /// `Session::users` crossed its threshold. Active views, held chats, open
+    /// profiles/viewers and in-flight requests are preserved.
+    pub fn prune_bounded_caches(&mut self) {
+        let protected_chats = self.protected_chats();
+        let protected_supergroups = self.protected_supergroups(&protected_chats);
+        let protected_users = self.protected_users_for(&protected_chats);
+        let protected_stories = self.protected_gallery_stories();
+        self.chat_list.prune_chat_previews();
+        self.groups
+            .prune_caches(&protected_chats, &protected_supergroups);
+        self.users_state
+            .prune_caches(&protected_users, &protected_chats);
+        self.stories
+            .prune_caches(&protected_stories, &protected_chats);
+        self.messages.prune_poll_voters();
+        self.messages.summaries.prune_to_cap();
+        enforce_shared_media_caps(&mut self.media);
+        self.maybe_sweep_users();
+    }
+
+    /// Sweep `Session::users` once it crosses [`USERS_SWEEP_THRESHOLD`] (or the
+    /// hysteresis floor set after the previous sweep).
+    pub(crate) fn maybe_sweep_users(&mut self) {
+        let trigger = USERS_SWEEP_THRESHOLD.max(self.history_pruning.users_sweep_floor);
+        if self.users.len() > trigger {
+            self.sweep_users();
+        }
+    }
+
+    /// Reclaim unreferenced entries from `Session::users` when the directory
+    /// exceeds [`USERS_SWEEP_THRESHOLD`], keeping `me`, contacts, chat-list DM
+    /// peers, active call/profile/story references, and senders referenced by
+    /// loaded histories, topics and threads.
+    pub fn sweep_users(&mut self) -> usize {
+        if self.users.len() <= USERS_SWEEP_THRESHOLD {
+            self.history_pruning.users_sweep_floor = 0;
+            return 0;
+        }
+        let mut keep: HashSet<i64> = HashSet::new();
+        if let Some(me) = self.my_user_id {
+            keep.insert(me);
+        }
+        if let Some(contacts) = self.users_state.contacts.data() {
+            keep.extend(contacts.iter().copied());
+        }
+        if let Some(InfoPanelTarget::User(user_id)) = self.users_state.open_info_panel {
+            keep.insert(user_id);
+        }
+        match &self.users_state.new_contact {
+            NewContact::Opening(_, user_id)
+            | NewContact::Done(_, NewContactOutcome::Joined(user_id)) => {
+                keep.insert(*user_id);
+            }
+            _ => {}
+        }
+        for gallery in all_shared_media(&self.media, &self.window_chats) {
+            if let Some(user_id) = gallery.playlist_user() {
+                keep.insert(user_id);
+            }
+        }
+        for chat in self.chats.values() {
+            match chat.kind {
+                ChatKind::Private { user_id } | ChatKind::Secret { user_id, .. } => {
+                    keep.insert(user_id.0);
+                }
+                _ => {}
+            }
+            if let Some(last) = chat.last.as_ref() {
+                keep_sender(&mut keep, last.message.sender);
+            }
+            for action in &chat.sender_actions {
+                keep_sender(&mut keep, Some(action.sender));
+            }
+        }
+        for history in self.histories.values() {
+            for message in history.messages.values() {
+                keep_message_users(&mut keep, message);
+            }
+        }
+        for topic in self.threads.topic_histories.values() {
+            for message in topic.messages.values() {
+                keep_message_users(&mut keep, message);
+            }
+        }
+        for view in self.views_shown() {
+            if let Some(thread) = view.thread {
+                for message in thread.history.messages.values() {
+                    keep_message_users(&mut keep, message);
+                }
+            }
+            if let Some(sublist) = view.saved_sublist {
+                for message in sublist.history.messages.values() {
+                    keep_message_users(&mut keep, message);
+                }
+            }
+            if let Some(search) = view.saved_tag_search {
+                for message in search.history.messages.values() {
+                    keep_message_users(&mut keep, message);
+                }
+            }
+        }
+        if let Some(call) = self.calls.active_call.as_ref() {
+            keep.insert(call.user_id);
+        }
+        if let Some(summary) = self.calls.summary.as_ref() {
+            keep.insert(summary.user_id);
+        }
+        for &(_, user_id, _) in &self.calls.busy_decline_queue {
+            keep.insert(user_id);
+        }
+        for &(user_id, _) in &self.calls.busy_declined {
+            keep.insert(user_id);
+        }
+        for message in self.calls.recent_calls.rows() {
+            keep_sender(&mut keep, message.sender);
+        }
+        for group_call in [
+            self.calls.active_group_call.as_ref(),
+            self.calls.story_stream.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            for participant in group_call.participants.iter() {
+                keep_sender(&mut keep, Some(participant.participant_id));
+            }
+        }
+        if let Some(ids) = self.stories.close_friends.ids() {
+            keep.extend(ids.iter().copied());
+        }
+        if let Some(viewers) = self.stories.viewers.as_ref() {
+            for row in &viewers.rows {
+                keep_sender(&mut keep, Some(row.actor));
+            }
+        }
+        for target in self.messages.reply_targets.values() {
+            if let ReplyTarget::Loaded(message) = target {
+                keep_message_users(&mut keep, message);
+            }
+        }
+        for fetch in self.groups.admin_lists.values() {
+            if let AdminListFetch::Loaded(admins) = fetch {
+                for admin in admins {
+                    keep.insert(admin.user_id);
+                }
+            }
+        }
+        let before = self.users.len();
+        self.users.retain(|id, _| keep.contains(id));
+        let after = self.users.len();
+        self.history_pruning.users_sweep_floor = if after >= USERS_SWEEP_THRESHOLD {
+            after.saturating_add(USERS_SWEEP_HYSTERESIS)
+        } else {
+            0
+        };
+        before.saturating_sub(after)
+    }
+}
+
+fn all_shared_media<'a>(
+    media: &'a MediaState,
+    window_chats: &'a WindowViews,
+) -> impl Iterator<Item = &'a SharedMediaState> {
+    std::iter::once(&media.shared_media)
+        .chain(window_chats.stored().map(|(_, view)| &view.shared_media))
+}
+
+fn enforce_shared_media_caps(media: &mut MediaState) {
+    for tab in &mut media.shared_media.tabs {
+        tab.enforce_cap();
+    }
+}
+
+fn keep_sender(keep: &mut HashSet<i64>, sender: Option<MessageSender>) {
+    if let Some(MessageSender::User { user_id }) = sender {
+        keep.insert(user_id);
+    }
+}
+
+fn keep_message_users(keep: &mut HashSet<i64>, message: &HistoryMessage) {
+    keep_sender(keep, message.sender);
+    if let Some(forward) = message.forward_info.as_ref()
+        && let MessageOrigin::User { user_id } = forward.origin
+    {
+        keep.insert(user_id.0);
+    }
+    if message.extras.via_bot_user_id > 0 {
+        keep.insert(message.extras.via_bot_user_id);
     }
 }

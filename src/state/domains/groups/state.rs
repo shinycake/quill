@@ -4,6 +4,39 @@
 use crate::state::*;
 use crate::telegram::envelope::{ParsedBoostFeatures, ParsedBoostStatus};
 
+/// Maximum per-chat event logs kept in memory.
+pub const EVENT_LOGS_CAP: usize = 4;
+/// Maximum per-chat statistics payloads kept in memory.
+pub const CHAT_STATISTICS_CAP: usize = 8;
+/// Maximum per-chat invite-link, admin-list and welcome-message entries kept.
+pub const GROUP_ADMIN_CACHE_CAP: usize = 16;
+/// Maximum cached `supergroupFullInfo` entries kept in memory.
+pub const SUPERGROUP_FULL_INFOS_CAP: usize = 256;
+
+fn event_log_in_flight(log: &EventLog) -> bool {
+    matches!(log.fetch, ChatEventLogFetch::Loading { .. })
+        || matches!(
+            &log.fetch,
+            ChatEventLogFetch::Loaded(page)
+                if matches!(page.older, OlderEvents::Loading { .. })
+                    || matches!(page.poll, LogPoll::Polling { .. })
+        )
+}
+
+fn chat_stats_in_flight(fetch: &ChatStatisticsFetch) -> bool {
+    matches!(
+        fetch,
+        ChatStatisticsFetch::WaitingForInfo { .. } | ChatStatisticsFetch::Loading { .. }
+    )
+}
+
+fn invite_links_in_flight(fetch: &InviteLinkFetch) -> bool {
+    matches!(
+        fetch,
+        InviteLinkFetch::NeedsOwnId | InviteLinkFetch::Loading(_)
+    )
+}
+
 impl GroupsState {
     /// Where `chat`'s event log fetch stands; `None` until it was asked.
     pub fn event_log_fetch(&self, chat: i64) -> Option<&ChatEventLogFetch> {
@@ -64,6 +97,9 @@ impl GroupsState {
 
     /// `chat`'s loaded page, when there is one.
     pub(crate) fn loaded_event_log_mut(&mut self, chat: i64) -> Option<&mut ChatEventLogPage> {
+        if self.event_logs.contains_key(&chat) {
+            self.event_logs_order.record_unbounded(chat, ());
+        }
         match &mut self.event_logs.get_mut(&chat)?.fetch {
             ChatEventLogFetch::Loaded(page) => Some(page),
             _ => None,
@@ -73,6 +109,7 @@ impl GroupsState {
     /// `chat`'s event log is asked for, settled by `fetch`.
     pub(crate) fn set_event_log_fetch(&mut self, chat: i64, fetch: ChatEventLogFetch) {
         self.event_logs.entry(chat).or_default().fetch = fetch;
+        self.event_logs_order.record_unbounded(chat, ());
     }
 
     /// The answer to the revoked-links fetch `request` fills the list only
@@ -89,7 +126,150 @@ impl GroupsState {
             && *slot == InviteLinkFetch::Loading(pending.id)
         {
             *slot = InviteLinkFetch::Loaded(InviteLinkList { total_count, links });
+            self.note_revoked_invite_links(chat);
         }
+    }
+
+    pub(crate) fn note_chat_statistics(&mut self, chat: i64) {
+        self.chat_statistics_order.record_unbounded(chat, ());
+    }
+
+    pub(crate) fn note_invite_links(&mut self, chat: i64) {
+        self.invite_links_order.record_unbounded(chat, ());
+    }
+
+    pub(crate) fn note_revoked_invite_links(&mut self, chat: i64) {
+        self.revoked_invite_links_order.record_unbounded(chat, ());
+    }
+
+    pub(crate) fn note_admin_list(&mut self, chat: i64) {
+        self.admin_lists_order.record_unbounded(chat, ());
+    }
+
+    pub(crate) fn note_welcome_messages(&mut self, chat: i64) {
+        self.welcome_messages_order.record_unbounded(chat, ());
+    }
+
+    pub(crate) fn note_supergroup_full_info(&mut self, supergroup_id: i64) {
+        self.supergroup_full_infos_order
+            .record_unbounded(supergroup_id, ());
+    }
+
+    /// Drop non-loading admin, invite, welcome and event-log caches for an
+    /// unloaded chat.
+    pub(crate) fn forget_chat_admin_caches(&mut self, chat_id: i64) {
+        let pages_open = self.invite_pages.chat() == Some(chat_id);
+        if !pages_open {
+            if self
+                .invite_links
+                .get(&chat_id)
+                .is_some_and(|fetch| !invite_links_in_flight(fetch))
+            {
+                self.invite_links.remove(&chat_id);
+                self.invite_links_order.remove(&chat_id);
+            }
+            if self
+                .revoked_invite_links
+                .get(&chat_id)
+                .is_some_and(|fetch| !invite_links_in_flight(fetch))
+            {
+                self.revoked_invite_links.remove(&chat_id);
+                self.revoked_invite_links_order.remove(&chat_id);
+            }
+        }
+        if self
+            .admin_lists
+            .get(&chat_id)
+            .is_some_and(|fetch| !matches!(fetch, AdminListFetch::Loading(_)))
+        {
+            self.admin_lists.remove(&chat_id);
+            self.admin_lists_order.remove(&chat_id);
+        }
+        if self
+            .welcome_messages
+            .get(&chat_id)
+            .is_some_and(|fetch| !fetch.is_loading())
+        {
+            self.welcome_messages.remove(&chat_id);
+            self.welcome_messages_order.remove(&chat_id);
+        }
+        if self
+            .event_logs
+            .get(&chat_id)
+            .is_some_and(|log| !event_log_in_flight(log))
+        {
+            self.event_logs.remove(&chat_id);
+            self.event_logs_order.remove(&chat_id);
+        }
+    }
+
+    /// Enforce LRU caps across per-chat and per-supergroup caches, preserving
+    /// open/held chats, open invite pages, and requests in flight.
+    pub(crate) fn prune_caches(
+        &mut self,
+        protected_chats: &HashSet<i64>,
+        protected_supergroups: &HashSet<i64>,
+    ) {
+        prune_hash_map_lru(
+            &mut self.event_logs,
+            &mut self.event_logs_order,
+            EVENT_LOGS_CAP,
+            |chat, log| !protected_chats.contains(chat) && !event_log_in_flight(log),
+        );
+        prune_hash_map_lru(
+            &mut self.chat_statistics,
+            &mut self.chat_statistics_order,
+            CHAT_STATISTICS_CAP,
+            |chat, fetch| !protected_chats.contains(chat) && !chat_stats_in_flight(fetch),
+        );
+        let pages_chat = self.invite_pages.chat();
+        prune_hash_map_lru(
+            &mut self.invite_links,
+            &mut self.invite_links_order,
+            GROUP_ADMIN_CACHE_CAP,
+            |chat, fetch| {
+                !protected_chats.contains(chat)
+                    && pages_chat != Some(*chat)
+                    && !invite_links_in_flight(fetch)
+            },
+        );
+        prune_hash_map_lru(
+            &mut self.revoked_invite_links,
+            &mut self.revoked_invite_links_order,
+            GROUP_ADMIN_CACHE_CAP,
+            |chat, fetch| {
+                !protected_chats.contains(chat)
+                    && pages_chat != Some(*chat)
+                    && !invite_links_in_flight(fetch)
+            },
+        );
+        prune_hash_map_lru(
+            &mut self.admin_lists,
+            &mut self.admin_lists_order,
+            GROUP_ADMIN_CACHE_CAP,
+            |chat, fetch| {
+                !protected_chats.contains(chat) && !matches!(fetch, AdminListFetch::Loading(_))
+            },
+        );
+        prune_hash_map_lru(
+            &mut self.welcome_messages,
+            &mut self.welcome_messages_order,
+            GROUP_ADMIN_CACHE_CAP,
+            |chat, fetch| !protected_chats.contains(chat) && !fetch.is_loading(),
+        );
+        self.prune_supergroup_full_infos(protected_supergroups);
+    }
+
+    pub(crate) fn prune_supergroup_full_infos(
+        &mut self,
+        protected_supergroups: &HashSet<i64>,
+    ) -> usize {
+        prune_hash_map_lru(
+            &mut self.supergroup_full_infos,
+            &mut self.supergroup_full_infos_order,
+            SUPERGROUP_FULL_INFOS_CAP,
+            |id, _| !protected_supergroups.contains(id),
+        )
     }
 }
 
@@ -309,6 +489,13 @@ pub struct GroupsState {
     /// (purpose `GetAdminRights`); drives the edit-rights dialog.
     pub admin_rights: HashMap<(i64, i64), AdminRightsFetch>,
     pub private_sharing: PrivateSharingState,
+    event_logs_order: LruMap<i64, ()>,
+    chat_statistics_order: LruMap<i64, ()>,
+    invite_links_order: LruMap<i64, ()>,
+    revoked_invite_links_order: LruMap<i64, ()>,
+    admin_lists_order: LruMap<i64, ()>,
+    welcome_messages_order: LruMap<i64, ()>,
+    supergroup_full_infos_order: LruMap<i64, ()>,
 }
 
 /// What the member actions of one chat came to since the member dialog
@@ -464,6 +651,7 @@ impl GroupsState {
             .entry(chat_id)
             .or_default()
             .pushed(messages);
+        self.note_welcome_messages(chat_id);
     }
 
     pub(crate) fn new() -> Self {
@@ -534,6 +722,13 @@ impl GroupsState {
             member_actions: HashMap::new(),
             admin_rights: HashMap::new(),
             private_sharing: PrivateSharingState::default(),
+            event_logs_order: LruMap::new(EVENT_LOGS_CAP),
+            chat_statistics_order: LruMap::new(CHAT_STATISTICS_CAP),
+            invite_links_order: LruMap::new(GROUP_ADMIN_CACHE_CAP),
+            revoked_invite_links_order: LruMap::new(GROUP_ADMIN_CACHE_CAP),
+            admin_lists_order: LruMap::new(GROUP_ADMIN_CACHE_CAP),
+            welcome_messages_order: LruMap::new(GROUP_ADMIN_CACHE_CAP),
+            supergroup_full_infos_order: LruMap::new(SUPERGROUP_FULL_INFOS_CAP),
         }
     }
 }

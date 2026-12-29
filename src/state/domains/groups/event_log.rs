@@ -50,6 +50,9 @@ impl Session {
                             poll: LogPoll::Idle,
                         }),
                     );
+                    if self.groups.event_logs.len() > EVENT_LOGS_CAP {
+                        self.prune_group_caches();
+                    }
                 }
             }
             RequestPurpose::Groups(GroupsPurpose::GetChatEventLog { .. }) => {

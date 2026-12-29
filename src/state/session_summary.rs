@@ -50,17 +50,65 @@ pub enum SummaryPress {
     NeedsPremium,
 }
 
-#[derive(Debug, Default)]
+/// Maximum cached AI message summaries kept in memory.
+pub const SUMMARIES_CAP: usize = 128;
+
+#[derive(Debug)]
 pub struct SummaryState {
     pub entries: HashMap<ChatMessage, MessageSummary>,
     /// Bumped on every change a rendered row could depend on.
     pub revision: u64,
+    order: LruMap<ChatMessage, ()>,
+}
+
+impl Default for SummaryState {
+    fn default() -> Self {
+        Self {
+            entries: HashMap::new(),
+            revision: 0,
+            order: LruMap::new(SUMMARIES_CAP),
+        }
+    }
 }
 
 impl SummaryState {
     fn set(&mut self, key: ChatMessage, summary: MessageSummary) {
         self.entries.insert(key, summary);
+        self.order.record_unbounded(key, ());
+        prune_hash_map_lru(
+            &mut self.entries,
+            &mut self.order,
+            SUMMARIES_CAP,
+            |_, item| !matches!(item, MessageSummary::Asking { .. }),
+        );
         self.revision += 1;
+    }
+
+    /// Evict oldest settled summaries past [`SUMMARIES_CAP`].
+    pub(crate) fn prune_to_cap(&mut self) -> usize {
+        let removed = prune_hash_map_lru(
+            &mut self.entries,
+            &mut self.order,
+            SUMMARIES_CAP,
+            |_, item| !matches!(item, MessageSummary::Asking { .. }),
+        );
+        if removed > 0 {
+            self.revision += 1;
+        }
+        removed
+    }
+
+    /// Drop settled summaries for an unloaded chat; in-flight asks stay until
+    /// their request answers or fails.
+    pub(crate) fn forget_chat(&mut self, chat_id: ChatId) {
+        let before = self.entries.len();
+        self.entries.retain(|key, summary| {
+            key.chat != chat_id || matches!(summary, MessageSummary::Asking { .. })
+        });
+        self.order.retain(|key, _| self.entries.contains_key(key));
+        if self.entries.len() != before {
+            self.revision += 1;
+        }
     }
 }
 
@@ -200,11 +248,9 @@ impl Session {
     /// (an answer still to come finds nothing).
     pub(crate) fn forget_message_summary(&mut self, chat_id: ChatId, message_id: MessageId) {
         let summaries = &mut self.messages.summaries;
-        if summaries
-            .entries
-            .remove(&ChatMessage::new(chat_id, message_id))
-            .is_some()
-        {
+        let key = ChatMessage::new(chat_id, message_id);
+        if summaries.entries.remove(&key).is_some() {
+            summaries.order.remove(&key);
             summaries.revision += 1;
         }
     }

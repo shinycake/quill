@@ -27,6 +27,10 @@ impl Session {
                     is_dark,
                 },
             );
+            self.groups.note_chat_statistics(chat_id.0);
+            if self.groups.chat_statistics.len() > CHAT_STATISTICS_CAP {
+                self.prune_group_caches();
+            }
         }
     }
 

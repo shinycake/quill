@@ -8,6 +8,13 @@ use crate::state::*;
 use crate::story_page::StoryPageOps;
 use std::time::Duration;
 
+/// Maximum cached `ParsedStory` objects kept in memory.
+pub const STORIES_CACHE_CAP: usize = 512;
+/// Maximum per-chat archived-story lists kept in memory.
+pub const ARCHIVED_STORIES_CAP: usize = 512;
+/// Maximum per-chat posted-to-chat-page story lists kept in memory.
+pub const CHAT_PAGE_STORIES_CAP: usize = 512;
+
 /// The close-friends list and the request loading it, in one value so a
 /// failure is matched to the `getCloseFriends` that asked (the viewer's
 /// single story-page op is overwritten by any later op).
@@ -413,6 +420,9 @@ pub struct StoriesState {
     pub live_max_stars: Option<i64>,
     /// The bursts the live story Stars effect plays.
     pub live_bursts: LiveBursts,
+    stories_order: LruMap<(i64, i32), ()>,
+    archived_stories_order: LruMap<i64, ()>,
+    chat_page_stories_order: LruMap<i64, ()>,
 }
 
 impl StoriesState {
@@ -457,6 +467,9 @@ impl StoriesState {
             live_levels: Vec::new(),
             live_max_stars: None,
             live_bursts: LiveBursts::Unasked,
+            stories_order: LruMap::new(STORIES_CACHE_CAP),
+            archived_stories_order: LruMap::new(ARCHIVED_STORIES_CAP),
+            chat_page_stories_order: LruMap::new(CHAT_PAGE_STORIES_CAP),
         }
     }
 }
@@ -522,5 +535,101 @@ impl StoriesState {
         self.main_paging = ActiveStoriesPaging::default();
         self.hidden_paging = ActiveStoriesPaging::default();
         self.story_fetch.forget_outcomes();
+    }
+
+    pub(crate) fn note_story(&mut self, key: (i64, i32)) {
+        self.stories_order.record_unbounded(key, ());
+    }
+
+    pub(crate) fn forget_story(&mut self, key: (i64, i32)) {
+        self.stories_order.remove(&key);
+    }
+
+    pub(crate) fn note_archived_stories(&mut self, chat_id: i64) {
+        self.archived_stories_order.record_unbounded(chat_id, ());
+    }
+
+    pub(crate) fn note_chat_page_stories(&mut self, chat_id: i64) {
+        self.chat_page_stories_order.record_unbounded(chat_id, ());
+    }
+
+    /// Enforce LRU caps on story caches while keeping every story referenced by
+    /// the active tray, open viewers/reports/live/search/uploads, or open chat
+    /// story pages.
+    pub(crate) fn prune_caches(
+        &mut self,
+        extra_protected_stories: &HashSet<(i64, i32)>,
+        protected_chats: &HashSet<i64>,
+    ) {
+        prune_hash_map_lru(
+            &mut self.archived_stories,
+            &mut self.archived_stories_order,
+            ARCHIVED_STORIES_CAP,
+            |chat, entry| {
+                !protected_chats.contains(chat)
+                    && !matches!(entry.page, crate::story_page::StoryPaging::Asking { .. })
+            },
+        );
+        let page_asks = &self.page_asks;
+        prune_hash_map_lru(
+            &mut self.chat_page_stories,
+            &mut self.chat_page_stories_order,
+            CHAT_PAGE_STORIES_CAP,
+            |chat, entry| {
+                !protected_chats.contains(chat)
+                    && !matches!(entry.page, crate::story_page::StoryPaging::Asking { .. })
+                    && !page_asks.any(|asked| *asked == *chat)
+            },
+        );
+        if self.stories.len() > STORIES_CACHE_CAP || self.stories_order.len() != self.stories.len()
+        {
+            let mut protected_stories: HashSet<(i64, i32)> =
+                extra_protected_stories.iter().copied().collect();
+            for entry in self.tray.values() {
+                for info in &entry.stories {
+                    protected_stories.insert((entry.chat_id, info.story_id));
+                }
+            }
+            if let Some(viewers) = self.viewers.as_ref() {
+                protected_stories.insert((viewers.chat_id, viewers.story_id));
+            }
+            if let Some(report) = self.report.as_ref() {
+                protected_stories.insert((report.chat_id, report.story_id));
+            }
+            if let Some(live) = self.live.as_ref() {
+                protected_stories.insert((live.chat_id, live.story_id));
+            }
+            if let Some(search) = self.search.as_ref() {
+                protected_stories.extend(search.stories.iter().copied());
+            }
+            for upload in self.uploads.list() {
+                if let Some(story_id) = upload.uploading_story() {
+                    protected_stories.insert((upload.poster.0, story_id));
+                } else if let UploadStage::Posted { story_id } = upload.stage {
+                    protected_stories.insert((upload.poster.0, story_id));
+                }
+            }
+            for &chat_id in protected_chats {
+                if let Some(page) = self.chat_page_stories.get(&chat_id) {
+                    for &story_id in &page.story_ids {
+                        protected_stories.insert((chat_id, story_id));
+                    }
+                    for &story_id in &page.pinned_story_ids {
+                        protected_stories.insert((chat_id, story_id));
+                    }
+                }
+                if let Some(archived) = self.archived_stories.get(&chat_id) {
+                    for &story_id in &archived.story_ids {
+                        protected_stories.insert((chat_id, story_id));
+                    }
+                }
+            }
+            prune_hash_map_lru(
+                &mut self.stories,
+                &mut self.stories_order,
+                STORIES_CACHE_CAP,
+                |key, _| !protected_stories.contains(key),
+            );
+        }
     }
 }

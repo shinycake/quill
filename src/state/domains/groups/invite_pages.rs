@@ -130,6 +130,7 @@ impl crate::state::GroupsState {
         if waits_for(self.invite_links.get(&chat), request) {
             self.invite_links
                 .insert(chat, crate::state::InviteLinkFetch::Loaded(list));
+            self.note_invite_links(chat);
         }
     }
 
@@ -148,6 +149,7 @@ impl crate::state::GroupsState {
         if waiting {
             self.admin_lists
                 .insert(chat, crate::state::AdminListFetch::Loaded(administrators));
+            self.note_admin_list(chat);
         }
     }
 
@@ -193,6 +195,7 @@ impl crate::state::GroupsState {
         if waiting {
             self.admin_lists
                 .insert(chat, crate::state::AdminListFetch::Failed(line));
+            self.note_admin_list(chat);
         }
     }
 }

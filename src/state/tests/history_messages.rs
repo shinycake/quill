@@ -214,3 +214,153 @@ fn replies_follow_inserts_edits_and_removals() {
     messages.remove(&4);
     assert!(!messages.replies_to(8, 31));
 }
+
+#[test]
+fn changed_since_ring_tracks_64_edits_and_falls_back_on_overflow() {
+    let mut messages = HistoryMessages::default();
+    for id in 1..=120 {
+        messages.insert(id, message(id, "m"));
+    }
+    let rev = messages.revision();
+    for id in 1..=64 {
+        if let Some(m) = messages.get_mut(&id) {
+            m.content = MessageContent::Text("edited".into());
+        }
+    }
+    let exact = messages.try_changed_since(rev);
+    assert_eq!(exact, Some((1..=64).collect()));
+    assert_eq!(messages.changed_since(rev), (1..=64).collect::<Vec<_>>());
+    assert_eq!(
+        messages
+            .changes_since(messages.instance(), rev)
+            .map(|c| c.changed.len()),
+        Some(64),
+        "64 edits stay inside the changed ring buffer"
+    );
+
+    // The 65th edit overflows the ring buffer for `rev`: exact queries return
+    // `None` and `changed_since` safely falls back to all loaded ids.
+    if let Some(m) = messages.get_mut(&65) {
+        m.content = MessageContent::Text("overflow".into());
+    }
+    assert_eq!(messages.try_changed_since(rev), None);
+    assert_eq!(messages.changes_since(messages.instance(), rev), None);
+    assert_eq!(messages.changed_since(rev), (1..=120).collect::<Vec<_>>());
+
+    // A revision taken after the overflow still uses the ring in O(k).
+    let recent = messages.revision();
+    if let Some(m) = messages.get_mut(&10) {
+        m.content = MessageContent::Text("recent".into());
+    }
+    assert_eq!(messages.try_changed_since(recent), Some(vec![10]));
+    assert_eq!(messages.changed_since(recent), vec![10]);
+
+    // `values_mut` over > 64 entries marks the ring as overflowed cleanly.
+    let before_bulk = messages.revision();
+    for m in messages.values_mut() {
+        m.is_pinned = true;
+    }
+    assert_eq!(messages.try_changed_since(before_bulk), None);
+    assert_eq!(
+        messages.changed_since(before_bulk),
+        (1..=120).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn replies_to_skips_rebuild_when_edits_leave_reply_to_unchanged() {
+    use crate::telegram::envelope::{MessageReplyTo, ReplyToMessage};
+
+    let reply = |chat: i64, id: i64| {
+        MessageReplyTo::Message(ReplyToMessage {
+            chat_id: ChatId(chat),
+            message_id: MessageId(id),
+            quote_text: None,
+            quote_entities: Vec::new(),
+            content_preview: None,
+            origin: None,
+            origin_send_date: 0,
+            content: None,
+        })
+    };
+
+    let mut messages = HistoryMessages::default();
+    for id in 1..=1500 {
+        let mut msg = message(id, "m");
+        if id % 10 == 0 {
+            msg.reply_to = Some(reply(8, id));
+        }
+        messages.insert(id, msg);
+    }
+    // Two distinct messages replying to the same target verify ref-counting.
+    let mut dup = message(1501, "dup");
+    dup.reply_to = Some(reply(8, 500));
+    messages.insert(1501, dup);
+
+    assert!(messages.replies_to(8, 10));
+    assert!(messages.replies_to(8, 500));
+    assert!(!messages.replies_to(8, 999_999));
+    assert_eq!(messages.replies_rebuilds(), 1, "initial index build");
+
+    // 500 `get_mut` reaction/pin/text edits without touching `reply_to`.
+    for id in 1..=500 {
+        if let Some(m) = messages.get_mut(&id) {
+            m.is_pinned = !m.is_pinned;
+            m.content = MessageContent::Text("reacted".into());
+        }
+    }
+    // 500 snapshot `insert` replacements preserving `reply_to`.
+    for id in 501..=1000 {
+        let mut msg = message(id, "updated");
+        if id % 10 == 0 {
+            msg.reply_to = Some(reply(8, id));
+        }
+        messages.insert(id, msg);
+    }
+    // Inserting and removing a message without `reply_to`.
+    messages.insert(2000, message(2000, "plain"));
+    messages.remove(&2000);
+
+    assert!(messages.replies_to(8, 10));
+    assert!(messages.replies_to(8, 500));
+    assert!(!messages.replies_to(8, 999_999));
+    assert_eq!(
+        messages.replies_rebuilds(),
+        1,
+        "edits that keep reply_to unchanged must not rebuild the reply index"
+    );
+
+    // 100 `get_mut` edits where 5 actually change `reply_to` (crosses the
+    // 64-entry dirty batch threshold without triggering a full rebuild).
+    for id in 1..=100 {
+        if let Some(m) = messages.get_mut(&id) {
+            if id % 20 == 0 {
+                m.reply_to = Some(reply(8, id + 10_000));
+            } else {
+                m.is_pinned = true;
+            }
+        }
+    }
+    for id in [20, 40, 60, 80, 100] {
+        assert!(!messages.replies_to(8, id), "old target {id} cleared");
+        assert!(
+            messages.replies_to(8, id + 10_000),
+            "new target {} indexed",
+            id + 10_000
+        );
+    }
+    assert_eq!(
+        messages.replies_rebuilds(),
+        1,
+        "in-place dirty reconciliation avoids rebuilding 1,500 messages"
+    );
+
+    // Ref-counted target `(8, 500)` stays present until both repliers leave.
+    messages.remove(&1501);
+    assert!(messages.replies_to(8, 500));
+    messages.remove(&500);
+    assert!(!messages.replies_to(8, 500));
+
+    messages.clear();
+    assert!(!messages.replies_to(8, 10));
+}

@@ -7,6 +7,7 @@ mod boost_level;
 mod boosts;
 mod bot_threads;
 mod bots;
+mod bounded_caches;
 mod bubble_headers;
 mod calls;
 mod chat_appearance;
