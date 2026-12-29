@@ -164,3 +164,8 @@ pub(in crate::ui) mod tests;
 #[cfg(feature = "demo-capture")]
 #[path = "column_resize_search_tests.rs"]
 mod search_tests;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "column_resize_collapse_tests.rs"]
+mod collapse_tests;
