@@ -19,6 +19,21 @@ use quill::folder_picker::PickerMode;
 use quill::ids::ChatId;
 use quill::lang::{keys, tr, tr_with, trn};
 use quill::telegram::envelope::ChatList;
+use std::collections::{BTreeMap, HashMap};
+
+/// Count how many chats belong to each folder in a single O(N) pass over chats.
+fn count_folder_memberships<'a>(
+    folder_maps: impl IntoIterator<Item = &'a BTreeMap<i32, i64>>,
+    folder_hint: usize,
+) -> HashMap<i32, usize> {
+    let mut counts = HashMap::with_capacity(folder_hint);
+    for positions in folder_maps {
+        for &folder_id in positions.keys() {
+            *counts.entry(folder_id).or_insert(0) += 1;
+        }
+    }
+    counts
+}
 
 impl QuillApp {
     /// kit Phase 2 (redo): folder editor hosted in a kit `Dialog` via
@@ -325,15 +340,15 @@ impl QuillApp {
             let folders: Vec<(i32, String, usize, String)> = session
                 .as_ref()
                 .map(|s| {
+                    let counts = count_folder_memberships(
+                        s.chats.values().map(|c| &c.folder_positions),
+                        s.chat_list.chat_folders.len(),
+                    );
                     s.chat_list
                         .chat_folders
                         .iter()
                         .map(|f| {
-                            let count = s
-                                .chats
-                                .values()
-                                .filter(|c| c.folder_positions.contains_key(&f.id))
-                                .count();
+                            let count = counts.get(&f.id).copied().unwrap_or(0);
                             (f.id, f.name.clone(), count, f.icon_name.clone())
                         })
                         .collect()
@@ -896,3 +911,30 @@ mod box_stage_tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 mod menu_tests;
+
+#[cfg(test)]
+mod count_tests {
+    use super::count_folder_memberships;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn counts_chats_across_multiple_folders_in_one_pass() {
+        let mut a = BTreeMap::new();
+        a.insert(1, 100);
+        a.insert(2, 200);
+        let mut b = BTreeMap::new();
+        b.insert(1, 300);
+        let empty = BTreeMap::new();
+
+        let counts = count_folder_memberships([&a, &b, &empty], 3);
+        assert_eq!(counts.get(&1).copied(), Some(2));
+        assert_eq!(counts.get(&2).copied(), Some(1));
+        assert_eq!(counts.get(&3).copied(), None);
+    }
+
+    #[test]
+    fn empty_chat_list_produces_empty_counts() {
+        let counts = count_folder_memberships(std::iter::empty::<&BTreeMap<i32, i64>>(), 0);
+        assert!(counts.is_empty());
+    }
+}

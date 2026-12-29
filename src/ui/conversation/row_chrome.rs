@@ -219,6 +219,63 @@ pub(in crate::ui) struct ChromeMark {
     pub(super) revision: Option<u64>,
 }
 
+/// Which rows need remeasuring after `FileMap::paths_revision` or
+/// `DownloadIntents::requested_count` moved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum MediaRemeasure {
+    /// No row in this chat references the changed files.
+    None,
+    /// Only these row indices reference a changed file.
+    Rows(Vec<usize>),
+    /// Bounded change log overflowed (or session was unavailable): remeasure
+    /// every row in the list.
+    All,
+}
+
+pub(super) fn plan_media_remeasure_for(
+    rows: &[HistoryRow],
+    session: Option<&Session>,
+    prev: (u64, usize),
+    cur: (u64, usize),
+) -> MediaRemeasure {
+    if prev == cur {
+        return MediaRemeasure::None;
+    }
+    let Some(session) = session else {
+        return MediaRemeasure::All;
+    };
+    let changed_ids = if prev.0 != cur.0 {
+        match session.media.files.changed_since(prev.0) {
+            quill::state::ChangedFiles::None => Vec::new(),
+            quill::state::ChangedFiles::Ids(ids) => ids,
+            quill::state::ChangedFiles::Overflow => return MediaRemeasure::All,
+        }
+    } else {
+        Vec::new()
+    };
+    let downloads_moved = prev.1 != cur.1;
+    if changed_ids.is_empty() && !downloads_moved {
+        return MediaRemeasure::None;
+    }
+    let downloads = &session.media.downloads;
+    let affected: Vec<usize> = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| {
+            row.references_file(Some(session), &|fid| {
+                changed_ids.binary_search(&fid).is_ok()
+                    || (downloads_moved && downloads.has_record(fid))
+            })
+        })
+        .map(|(ix, _)| ix)
+        .collect();
+    if affected.is_empty() {
+        MediaRemeasure::None
+    } else {
+        MediaRemeasure::Rows(affected)
+    }
+}
+
 impl QuillApp {
     /// (ready-path revision, files asked for): a change remeasures the rows
     /// (media grew in place).
@@ -316,8 +373,47 @@ impl QuillApp {
         }
     }
 
-    /// Apply this render's patches and chrome to the kept rows and
-    /// remeasure the rows that changed (every row when a file became ready).
+    /// Apply targeted or full height remeasurement to the history scroller.
+    pub(super) fn remeasure_history_rows(
+        &self,
+        plan: MediaRemeasure,
+        mut changed: Vec<usize>,
+        cx: &mut Context<Self>,
+    ) {
+        match plan {
+            MediaRemeasure::All => {
+                self.history.scroller.update(cx, |state, cx| {
+                    let _ = state.remeasure_items(0..state.item_count(), cx);
+                });
+            }
+            MediaRemeasure::Rows(media_rows) => {
+                changed.extend(media_rows);
+                changed.sort_unstable();
+                changed.dedup();
+                if !changed.is_empty() {
+                    self.history.scroller.update(cx, |state, cx| {
+                        for ix in changed {
+                            let _ = state.remeasure_items(ix..ix + 1, cx);
+                        }
+                    });
+                }
+            }
+            MediaRemeasure::None => {
+                if !changed.is_empty() {
+                    changed.sort_unstable();
+                    changed.dedup();
+                    self.history.scroller.update(cx, |state, cx| {
+                        for ix in changed {
+                            let _ = state.remeasure_items(ix..ix + 1, cx);
+                        }
+                    });
+                }
+            }
+        }
+    }
+
+    /// Apply this render's patches and chrome to the kept rows and remeasure
+    /// only the rows that changed (or reference a file whose readiness moved).
     pub(super) fn apply_row_patches(
         &mut self,
         patches: Vec<RowPatch>,
@@ -328,8 +424,8 @@ impl QuillApp {
     ) {
         self.history.chrome_epoch = mark.epoch;
         self.history.chrome_seen = mark.revision;
+        let prev_media = self.history.media_signature;
         let media_signature = self.history_media_signature();
-        let media_changed = media_signature != self.history.media_signature;
         self.history.media_signature = media_signature;
         let checked = patches.len() + fresh.len();
         let patched_messages = !patches.is_empty();
@@ -363,17 +459,13 @@ impl QuillApp {
         if checked > 0 {
             self.history.row_stats.note_patched(changed.len(), started);
         }
-        if media_changed {
-            self.history.scroller.update(cx, |state, cx| {
-                let _ = state.remeasure_items(0..state.item_count(), cx);
-            });
-        } else if !changed.is_empty() {
-            self.history.scroller.update(cx, |state, cx| {
-                for ix in changed {
-                    let _ = state.remeasure_items(ix..ix + 1, cx);
-                }
-            });
-        }
+        let media_plan = plan_media_remeasure_for(
+            &self.history.rows,
+            self.session(),
+            prev_media,
+            media_signature,
+        );
+        self.remeasure_history_rows(media_plan, changed, cx);
         if patched_messages {
             self.history_a11y_rows_changed(cx);
         }
@@ -384,3 +476,190 @@ impl QuillApp {
 #[cfg(feature = "demo-capture")]
 #[path = "row_chrome_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod remeasure_tests {
+    use super::{MediaRemeasure, plan_media_remeasure_for};
+    use crate::ui::history_row::{ChromeSpot, HistoryRow, HistoryRowInputs, RowChrome};
+    use quill::diagnostics::MemorySink;
+    use quill::ids::{AccountKey, ChatId, FileId, MessageId};
+    use quill::state::{
+        CHANGED_FILES_CAP, DownloadOrigin, HistoryMessage, OutboxReceiptView, SendState, Session,
+    };
+    use quill::telegram::envelope::{
+        LocalFileState, MessageContent, ParsedFile, PhotoContent, PhotoSizeView,
+    };
+    use std::sync::Arc;
+
+    fn test_session() -> Session {
+        Session::new(AccountKey::primary(), Arc::new(MemorySink::new()))
+    }
+
+    fn test_file(id: i32, path: &str) -> ParsedFile {
+        ParsedFile {
+            id: FileId(id),
+            size: 100,
+            expected_size: 100,
+            remote_unique_id: String::new(),
+            local: LocalFileState::from_parts(path, true, false, !path.is_empty(), 0),
+        }
+    }
+
+    fn photo_row(msg_id: i64, file_id: i32) -> HistoryRow {
+        HistoryRow::Single(Box::new(HistoryRowInputs {
+            message: HistoryMessage {
+                sender: None,
+                id: MessageId(msg_id),
+                chat_id: ChatId(1),
+                is_outgoing: false,
+                date: 1_700_000_000,
+                content: MessageContent::Photo(PhotoContent {
+                    caption: String::new(),
+                    caption_entities: Vec::new(),
+                    show_caption_above_media: false,
+                    sizes: vec![PhotoSizeView {
+                        type_name: "m".to_string(),
+                        width: 320,
+                        height: 240,
+                        file_id: FileId(file_id),
+                    }],
+                    is_secret: false,
+                    has_spoiler: false,
+                    has_stickers: false,
+                    minithumbnail: None,
+                }),
+                send: SendState::Delivered,
+                reply_to: None,
+                forward_info: None,
+                extras: Default::default(),
+                interaction_info: None,
+                is_pinned: false,
+                media_album_id: 0,
+                reply_markup: None,
+                self_destruct: None,
+                auto_delete: None,
+                author_signature: None,
+                ephemeral: None,
+            },
+            chrome: RowChrome {
+                sender: None,
+                outgoing: false,
+                receipt: OutboxReceiptView::None,
+                sender_avatar: None,
+                reply_header: None,
+                forward_header: None,
+                via_bot: None,
+            },
+            chrome_stamp: 0,
+            spot: ChromeSpot {
+                sender_changed: false,
+                next_same_sender: false,
+                with_headers: true,
+            },
+            highlighted: false,
+            run_start: false,
+            joined_above: false,
+            day_label: None,
+            unread_divider: false,
+            fact_check_expanded: false,
+            is_secret: false,
+            vanishing: false,
+        }))
+    }
+
+    #[test]
+    fn unrelated_file_completion_remeasures_zero_rows() {
+        let mut session = test_session();
+        let rows = vec![photo_row(1, 10), photo_row(2, 20)];
+        let prev = (
+            session.media.files.paths_revision(),
+            session.media.downloads.requested_count(),
+        );
+        session
+            .media
+            .files
+            .insert(test_file(999, "/tmp/avatar.jpg"));
+        let cur = (
+            session.media.files.paths_revision(),
+            session.media.downloads.requested_count(),
+        );
+        assert_eq!(
+            plan_media_remeasure_for(&rows, Some(&session), prev, cur),
+            MediaRemeasure::None
+        );
+    }
+
+    #[test]
+    fn matching_file_completion_remeasures_only_matching_row() {
+        let mut session = test_session();
+        let rows = vec![photo_row(1, 10), photo_row(2, 20), photo_row(3, 30)];
+        let prev = (
+            session.media.files.paths_revision(),
+            session.media.downloads.requested_count(),
+        );
+        session.media.files.insert(test_file(20, "/tmp/20.jpg"));
+        let cur = (
+            session.media.files.paths_revision(),
+            session.media.downloads.requested_count(),
+        );
+        assert_eq!(
+            plan_media_remeasure_for(&rows, Some(&session), prev, cur),
+            MediaRemeasure::Rows(vec![1])
+        );
+    }
+
+    #[test]
+    fn download_intent_change_remeasures_only_rows_with_active_records() {
+        let mut session = test_session();
+        let rows = vec![photo_row(1, 10), photo_row(2, 20)];
+        let prev = (
+            session.media.files.paths_revision(),
+            session.media.downloads.requested_count(),
+        );
+        // Download in another chat leaves open-chat rows untouched.
+        session.media.downloads.begin(999, DownloadOrigin::Auto);
+        let cur_other = (
+            session.media.files.paths_revision(),
+            session.media.downloads.requested_count(),
+        );
+        assert_eq!(
+            plan_media_remeasure_for(&rows, Some(&session), prev, cur_other),
+            MediaRemeasure::None
+        );
+
+        // Download in this chat remeasures only its row.
+        session.media.downloads.begin(20, DownloadOrigin::User);
+        let cur_here = (
+            session.media.files.paths_revision(),
+            session.media.downloads.requested_count(),
+        );
+        assert_eq!(
+            plan_media_remeasure_for(&rows, Some(&session), cur_other, cur_here),
+            MediaRemeasure::Rows(vec![1])
+        );
+    }
+
+    #[test]
+    fn ring_overflow_falls_back_to_all_rows() {
+        let mut session = test_session();
+        let rows = vec![photo_row(1, 10)];
+        let prev = (
+            session.media.files.paths_revision(),
+            session.media.downloads.requested_count(),
+        );
+        for id in 100..=(100 + CHANGED_FILES_CAP as i32) {
+            session
+                .media
+                .files
+                .insert(test_file(id, &format!("/tmp/{id}.jpg")));
+        }
+        let cur = (
+            session.media.files.paths_revision(),
+            session.media.downloads.requested_count(),
+        );
+        assert_eq!(
+            plan_media_remeasure_for(&rows, Some(&session), prev, cur),
+            MediaRemeasure::All
+        );
+    }
+}

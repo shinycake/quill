@@ -682,10 +682,13 @@ impl QuillApp {
             })
             .filter_map(|ghost| {
                 let id = ghost.message.id;
-                self.history
-                    .rows
-                    .iter()
-                    .position(|row| row.first_id() == Some(id))
+                crate::ui::history_row::find_row_by_id(&self.history.rows, id).filter(|&ix| {
+                    self.history
+                        .rows
+                        .get(ix)
+                        .and_then(crate::ui::history_row::HistoryRow::first_id)
+                        == Some(id)
+                })
             })
             .collect()
     }

@@ -616,28 +616,36 @@ impl Asset for SizedAsset {
     }
 }
 
-/// The textures the vendored GPUI atlas allocates for images (`TileClass`
-/// in its backends): pictures up to `SMALL_IMAGE` px a side share
-/// `SMALL_TEXTURE`² textures, larger ones `ATLAS_TEXTURE`² textures, and a
-/// picture larger than that gets a texture of its own size.
+/// The textures the vendored GPUI atlas allocates for images (`TileClass` /
+/// `DEDICATED_TEXTURE_THRESHOLD` in its backends): pictures up to `SMALL_IMAGE`
+/// px a side share `SMALL_TEXTURE`² textures, pictures up to
+/// `DEDICATED_TEXTURE_THRESHOLD` px a side share `ATLAS_TEXTURE`² textures, and
+/// any picture wider or taller than `DEDICATED_TEXTURE_THRESHOLD` gets a
+/// dedicated texture of its own size.
 const SMALL_IMAGE: u32 = 128;
 const SMALL_TEXTURE: u32 = 512;
+const DEDICATED_TEXTURE_THRESHOLD: u32 = 512;
 const ATLAS_TEXTURE: u32 = 1024;
 
-/// What a decoded image costs: its pixels, or, for a small one, the share
-/// of an atlas texture it takes up. A texture holds `cols x rows` tiles of
-/// that size at best, so a 768x576 image uses a whole 4 MB texture for
-/// 1.7 MB of pixels (and the texture only goes once its last tile does).
+/// What a decoded image costs: its pixels for dedicated textures (> 512 px on
+/// either side), or the share of a shared atlas texture it occupies when packed
+/// (512² for ≤ 128 px on both sides, 1024² for 129..=512 px). A shared texture
+/// holds `cols x rows` tiles of that size at best, and only frees once its last
+/// tile is evicted.
 fn atlas_cost(width: u32, height: u32) -> usize {
     let pixels = width as usize * height as usize * 4;
+    if width == 0
+        || height == 0
+        || width > DEDICATED_TEXTURE_THRESHOLD
+        || height > DEDICATED_TEXTURE_THRESHOLD
+    {
+        return pixels;
+    }
     let side = if width <= SMALL_IMAGE && height <= SMALL_IMAGE {
         SMALL_TEXTURE
     } else {
         ATLAS_TEXTURE
     };
-    if width == 0 || height == 0 || width > side || height > side {
-        return pixels;
-    }
     let tiles = (side / width) as usize * (side / height) as usize;
     let texture = side as usize * side as usize * 4;
     pixels.max(texture / tiles)
@@ -1642,18 +1650,25 @@ mod tests {
     #[test]
     fn small_images_cost_their_atlas_share() {
         let texture = 1024 * 1024 * 4;
-        // Larger than a texture: the pixels.
+        // Larger than DEDICATED_TEXTURE_THRESHOLD (512 px) on either side:
+        // dedicated texture of the image's exact pixel size.
         assert_eq!(atlas_cost(2560, 1920), 2560 * 1920 * 4);
         assert_eq!(atlas_cost(1280, 960), 1280 * 960 * 4);
-        // One per texture: the whole texture.
-        assert_eq!(atlas_cost(768, 576), texture);
-        assert_eq!(atlas_cost(1024, 1024), texture);
-        // Two per row, one row.
-        assert_eq!(atlas_cost(512, 576), texture / 2);
+        assert_eq!(atlas_cost(1024, 1024), 1024 * 1024 * 4);
+        assert_eq!(atlas_cost(768, 576), 768 * 576 * 4);
+        assert_eq!(atlas_cost(512, 576), 512 * 576 * 4);
+        assert_eq!(atlas_cost(513, 128), 513 * 128 * 4);
+        // Packed in 1024x1024 atlas (129..=512 on max side).
+        // 512x512: 2 x 2 to a texture (= exact pixels).
+        assert_eq!(atlas_cost(512, 512), texture / 4);
+        // 400x400: 2 x 2 to a texture (1 MB share > 640 KB pixels).
+        assert_eq!(atlas_cost(400, 400), texture / 4);
+        // 300x512: 3 x 2 to a texture.
+        assert_eq!(atlas_cost(300, 512), texture / 6);
         // Just too big to be small: 7 x 7 to a texture.
         assert_eq!(atlas_cost(129, 129), texture / (7 * 7));
-        // Small pictures share 1 MB textures; avatars a little above their
-        // pixels.
+        // Small pictures (<= 128x128) share 512x512 (1 MB) textures; avatars a
+        // little above their pixels.
         let small_texture = 512 * 512 * 4;
         assert_eq!(atlas_cost(128, 128), small_texture / (4 * 4));
         assert_eq!(atlas_cost(92, 92), small_texture / (5 * 5));

@@ -45,7 +45,7 @@ impl QuillApp {
         }
         let items = self
             .history_holding(chat_id, message_id)
-            .map(|messages| collect_media_items(&messages.values().cloned().collect::<Vec<_>>()))
+            .map(|messages| collect_media_items_from_refs(messages.values()))
             .unwrap_or_default();
         if items.is_empty() {
             return;
@@ -110,15 +110,16 @@ impl QuillApp {
             return false;
         };
         // The panel lists newest first; the viewer pages oldest first.
-        let messages: Vec<HistoryMessage> = tab_state
-            .items
-            .iter()
-            .rev()
-            .filter_map(|item| item.message.as_deref().cloned())
-            .collect();
         let loaded = tab_state.items.len();
         let total = tab_state.total_count.max(0) as usize;
-        let items = shared_tab_items(tab, &messages);
+        let items = shared_tab_items(
+            tab,
+            tab_state
+                .items
+                .iter()
+                .rev()
+                .filter_map(|item| item.message.as_deref()),
+        );
         let Some(index) = items.iter().position(|item| item.message_id == message_id) else {
             return false;
         };
@@ -158,17 +159,26 @@ impl QuillApp {
         if !same_chat {
             return;
         }
+        let first_id = self
+            .viewer
+            .state
+            .items()
+            .first()
+            .map(|item| item.message_id);
         let grown = self.session().and_then(|session| {
             let state = session.media.shared_media.tabs.get(tab.index())?;
             (state.items.len() != seen).then(|| {
-                let messages: Vec<HistoryMessage> = state
-                    .items
-                    .iter()
-                    .rev()
-                    .filter_map(|item| item.message.as_deref().cloned())
-                    .collect();
+                let older_items = shared_tab_items(
+                    tab,
+                    state
+                        .items
+                        .iter()
+                        .rev()
+                        .filter(|item| first_id.is_none_or(|first| item.message_id < first))
+                        .filter_map(|item| item.message.as_deref()),
+                );
                 (
-                    shared_tab_items(tab, &messages),
+                    older_items,
                     state.total_count.max(0) as usize,
                     state.items.len(),
                 )
@@ -618,13 +628,29 @@ impl QuillApp {
     }
 }
 
+/// Convert borrowed messages into viewer items without cloning the message slice.
+fn collect_media_items_from_refs<'a>(
+    messages: impl IntoIterator<Item = &'a HistoryMessage>,
+) -> Vec<MediaViewerItem> {
+    messages
+        .into_iter()
+        .flat_map(|message| collect_media_items(std::slice::from_ref(message)))
+        .collect()
+}
+
 /// The viewer items of a Shared Media tab: the files of Files, the photos,
 /// videos and GIFs of the others.
-fn shared_tab_items(tab: SharedMediaTab, messages: &[HistoryMessage]) -> Vec<MediaViewerItem> {
+fn shared_tab_items<'a>(
+    tab: SharedMediaTab,
+    messages: impl IntoIterator<Item = &'a HistoryMessage>,
+) -> Vec<MediaViewerItem> {
     if tab == SharedMediaTab::Files {
-        quill::media_viewer::collect_file_items(messages)
+        messages
+            .into_iter()
+            .filter_map(quill::media_viewer::file_viewer_item)
+            .collect()
     } else {
-        collect_media_items(messages)
+        collect_media_items_from_refs(messages)
     }
 }
 
@@ -670,3 +696,96 @@ mod full_photo_tests;
 #[cfg(feature = "demo-capture")]
 #[path = "own_original_tests.rs"]
 mod own_original_tests;
+
+#[cfg(test)]
+mod ref_collect_tests {
+    use super::{collect_media_items_from_refs, shared_tab_items};
+    use quill::ids::{ChatId, FileId, MessageId};
+    use quill::media_viewer::{collect_file_items, collect_media_items};
+    use quill::state::{HistoryMessage, SendState, SharedMediaTab};
+    use quill::telegram::envelope::{
+        DocumentContent, MessageContent, PhotoContent, PhotoSizeView, TextContent,
+    };
+
+    fn message_with(id: i64, content: MessageContent) -> HistoryMessage {
+        HistoryMessage {
+            sender: None,
+            id: MessageId(id),
+            chat_id: ChatId(1),
+            is_outgoing: false,
+            date: 1_700_000_000,
+            content,
+            send: SendState::Delivered,
+            reply_to: None,
+            forward_info: None,
+            extras: Default::default(),
+            interaction_info: None,
+            is_pinned: false,
+            media_album_id: 0,
+            reply_markup: None,
+            self_destruct: None,
+            auto_delete: None,
+            author_signature: None,
+            ephemeral: None,
+        }
+    }
+
+    #[test]
+    fn collect_from_refs_matches_slice_collectors_for_media_and_files() {
+        let messages = vec![
+            message_with(
+                1,
+                MessageContent::Text(TextContent {
+                    text: "plain".to_string(),
+                    entities: Vec::new(),
+                    link_preview: None,
+                    link_preview_options: None,
+                    animated: None,
+                }),
+            ),
+            message_with(
+                2,
+                MessageContent::Photo(PhotoContent {
+                    caption: String::new(),
+                    caption_entities: Vec::new(),
+                    show_caption_above_media: false,
+                    sizes: vec![PhotoSizeView {
+                        type_name: "x".to_string(),
+                        width: 800,
+                        height: 600,
+                        file_id: FileId(20),
+                    }],
+                    is_secret: false,
+                    has_spoiler: false,
+                    has_stickers: false,
+                    minithumbnail: None,
+                }),
+            ),
+            message_with(
+                3,
+                MessageContent::Document(DocumentContent {
+                    file_name: "report.pdf".to_string(),
+                    mime_type: "application/pdf".to_string(),
+                    caption: String::new(),
+                    caption_entities: Vec::new(),
+                    file_id: FileId(30),
+                    thumbnail: None,
+                    minithumbnail: None,
+                    size: 1024,
+                }),
+            ),
+        ];
+        assert_eq!(
+            collect_media_items_from_refs(messages.iter()),
+            collect_media_items(&messages)
+        );
+        assert_eq!(
+            shared_tab_items(SharedMediaTab::Media, messages.iter()),
+            collect_media_items(&messages)
+        );
+        assert_eq!(
+            shared_tab_items(SharedMediaTab::Files, messages.iter()),
+            collect_file_items(&messages)
+        );
+    }
+}

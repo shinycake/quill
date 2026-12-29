@@ -154,6 +154,11 @@ impl QuillApp {
                 (None, None)
             }
         };
+        let has_vanishing = self
+            .history
+            .vanishing
+            .try_borrow()
+            .is_ok_and(|list| !list.is_empty());
         for (index, (album, len)) in spans.into_iter().enumerate() {
             let next_same_sender = identities
                 .get(index + 1)
@@ -206,7 +211,8 @@ impl QuillApp {
                             .fact_check_expanded
                             .contains(&message.id.0),
                         is_secret: build.is_secret,
-                        vanishing: self.vanish_progress(message.chat_id, message.id).is_some(),
+                        vanishing: has_vanishing
+                            && self.vanish_progress(message.chat_id, message.id).is_some(),
                         message,
                     })));
                 }

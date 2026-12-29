@@ -7,15 +7,50 @@ use super::*;
 use crate::ui::chat_list_keys::SearchRow;
 use crate::ui::chat_row::RowTextStyle;
 use crate::ui::line_room::LineRoom;
+use crate::ui::scroll_bar::BarredList;
 use crate::ui::scroll_load::scrolled_near_end;
 use crate::ui::status_note::StatusNote;
+use gpui_kit::gpui::Size as ItemSize;
 use quill::agent::ui_driver::redact;
 use quill::lang::{keys, tr, tr_with, trn};
 use quill::state::{SearchConfirm, SearchMediaRow, SharedMediaTab, media_month_starts};
 use std::collections::HashSet;
+use std::rc::Rc;
 
 /// tdesktop `kCollapsedChannelsCount`.
 pub(super) const COLLAPSED_CHANNELS: usize = 5;
+/// Above this many expanded joined channels, switch the section to a
+/// virtualized list so large accounts do not build hundreds of off-screen
+/// rows per sidebar paint.
+const EXPANDED_CHANNELS_VIRTUALIZE_FROM: usize = 20;
+/// Viewport cap (in rows) for the virtualized expanded joined-channels list.
+const EXPANDED_CHANNELS_MAX_ROWS: usize = 10;
+
+fn use_virtual_expanded_channels(expanded: bool, count: usize) -> bool {
+    expanded && count > EXPANDED_CHANNELS_VIRTUALIZE_FROM
+}
+
+fn search_channel_row_height(shape: &Shape) -> f32 {
+    let sizes = shape.result_sizes();
+    let lines = sizes.name_line() + sizes.text_gap + sizes.preview_line();
+    lines.max(shape.search_result_photo) + 2. * shape.search_result_vertical_padding
+}
+
+fn expanded_channels_viewport_height(count: usize, row_h: f32, gap: f32) -> Pixels {
+    px((row_h + gap) * count.min(EXPANDED_CHANNELS_MAX_ROWS) as f32)
+}
+
+fn filter_unjoined_channels<'a>(
+    recommended: impl IntoIterator<Item = &'a ChatId>,
+    joined: &[ChatId],
+) -> Vec<ChatId> {
+    let joined_set: HashSet<ChatId> = joined.iter().copied().collect();
+    recommended
+        .into_iter()
+        .copied()
+        .filter(|id| !joined_set.contains(id))
+        .collect()
+}
 
 /// Joined main-list channels ordered like the Channels tab (`order` descending).
 pub(super) fn joined_channel_ids(session: &Session) -> Vec<ChatId> {
@@ -45,6 +80,137 @@ fn list_controls(
 }
 
 impl QuillApp {
+    /// Virtualized "Channels you joined" section used when an expanded list
+    /// exceeds [`EXPANDED_CHANNELS_VIRTUALIZE_FROM`]: pre-registers every row
+    /// in top-to-bottom keyboard order, then builds only visible rows inside
+    /// `v_virtual_list`.
+    fn virtualized_joined_channels_section(
+        &self,
+        ids: Vec<ChatId>,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let heading = tr(keys::Q_CHAT_CHANNELS_YOU_JOINED);
+        let count = ids.len();
+        for &id in &ids {
+            let _ = self.chat_list.keys.register_search_row(SearchRow::Chat(id));
+        }
+        let shape = self.shape();
+        let gap_f = shape.search_result_gap;
+        let row_h = search_channel_row_height(&shape);
+        let stride = row_h + gap_f;
+        let list_h = expanded_channels_viewport_height(count, row_h, gap_f);
+        // Measure an unhighlighted row during request_layout so measuring
+        // row 0 never consumes `claim_search_active_descendant` before prepaint.
+        let measure_ix = if self.chat_list.keys.search_keyboard()
+            == ids.first().copied().map(SearchRow::Chat)
+            && count > 1
+        {
+            1
+        } else {
+            0
+        };
+        let sizes: Rc<Vec<ItemSize<Pixels>>> =
+            Rc::new(vec![ItemSize::new(px(0.), px(stride)); count]);
+        let ids = Rc::new(ids);
+        let virtual_list = BarredList {
+            id: "search-channels-joined-scroll",
+            list: v_virtual_list(
+                cx.entity(),
+                "search-channels-joined-vlist",
+                sizes,
+                move |this: &mut QuillApp, range, window, cx| {
+                    let Some(slice) = ids.get(range.clone()) else {
+                        return Vec::new();
+                    };
+                    let shape = this.shape();
+                    let row_h = search_channel_row_height(&shape);
+                    let gap_f = shape.search_result_gap;
+                    let search_input_focused = this
+                        .search_ui
+                        .input
+                        .read(cx)
+                        .focus_handle(cx)
+                        .is_focused(window);
+                    let keyboard = this.chat_list.keys.search_keyboard();
+                    let menu_open = this.context_menu_open();
+                    slice
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(offset, &chat_id)| {
+                            let (title, preview) = this
+                                .session()
+                                .and_then(|s| s.chats.get(&chat_id.0))
+                                .map(|chat| (chat.title.clone(), chat.sidebar_preview()))?;
+                            let photo = this.chat_photo_for_row(chat_id);
+                            let a11y_label =
+                                this.search_chat_a11y_label(chat_id, &title, &preview, false);
+                            let key = SearchRow::Chat(chat_id);
+                            let highlighted =
+                                keyboard == Some(key) && (search_input_focused || menu_open);
+                            let row = search_result_row(
+                                ("search-channel", chat_id.0 as u64),
+                                title,
+                                preview,
+                                None,
+                                "",
+                                photo,
+                                false,
+                                this.list_row_corners(cx),
+                                &shape,
+                                cx,
+                                move |this, window, cx| {
+                                    this.select_search_chat(chat_id, window, cx);
+                                    this.focus_clicked_chat(chat_id, window, cx);
+                                },
+                            )
+                            .w_full()
+                            .h(px(row_h))
+                            .aria_label(a11y_label)
+                            .a11y_tag(redact::chat_tag(chat_id.0))
+                            .when(highlighted, |row| {
+                                row.bg(crate::ui::pressable::hover_fill(cx.theme()))
+                            });
+                            let row = this.attach_search_row_a11y(
+                                row,
+                                key,
+                                range.start + offset + 1,
+                                highlighted,
+                                window,
+                                cx,
+                            );
+                            Some(div().w_full().pb(px(gap_f)).child(row).into_any_element())
+                        })
+                        .collect()
+                },
+            )
+            .with_item_to_measure_index(measure_ix)
+            .size_full(),
+        };
+        let list = div()
+            .id("search-channels-joined-list")
+            .role(gpui_kit::Role::ListBox)
+            .aria_label(heading)
+            .aria_size_of_set(count)
+            .w_full()
+            .h(list_h)
+            .child(virtual_list);
+        div()
+            .id("search-channels-joined")
+            .flex()
+            .flex_col()
+            .gap(px(gap_f))
+            .child(
+                div()
+                    .id("search-channels-joined-heading")
+                    .role(gpui_kit::Role::Heading)
+                    .aria_label(heading)
+                    .text_xs()
+                    .font_semibold()
+                    .child(heading),
+            )
+            .child(list)
+    }
+
     /// Channels tab on an empty field: the channels you joined (five, then
     /// "Show more") and the recommended ones (`getRecommendedChats`).
     pub(super) fn channels_tab_block(
@@ -62,24 +228,32 @@ impl QuillApp {
         } else {
             total.min(COLLAPSED_CHANNELS)
         };
-        let joined_rows: Vec<(ChatId, String, String)> = joined
+        let joined_ids: Vec<ChatId> = joined
             .iter()
             .take(shown)
-            .filter_map(|id| session.chats.get(&id.0))
-            .filter(|chat| seen.insert(SearchRow::Chat(chat.id)))
-            .map(|chat| (chat.id, chat.title.clone(), chat.sidebar_preview()))
+            .copied()
+            .filter(|id| session.chats.contains_key(&id.0))
+            .filter(|id| seen.insert(SearchRow::Chat(*id)))
             .collect();
         let tabs = &session.search.search.tabs;
-        let recommended: Vec<(ChatId, String, String)> = tabs
-            .recommended
-            .data()
+        let unjoined_recommended =
+            filter_unjoined_channels(tabs.recommended.data().into_iter().flatten(), &joined);
+        let recommended: Vec<(ChatId, String, String)> = unjoined_recommended
             .into_iter()
-            .flatten()
-            .filter(|id| !joined.contains(*id))
             .filter_map(|id| session.chats.get(&id.0))
             .filter(|chat| seen.insert(SearchRow::Chat(chat.id)))
             .map(|chat| (chat.id, chat.title.clone(), chat.sidebar_preview()))
             .collect();
+        let virtualize_joined = use_virtual_expanded_channels(expanded, joined_ids.len());
+        let joined_rows: Vec<(ChatId, String, String)> = if virtualize_joined {
+            Vec::new()
+        } else {
+            joined_ids
+                .iter()
+                .filter_map(|id| session.chats.get(&id.0))
+                .map(|chat| (chat.id, chat.title.clone(), chat.sidebar_preview()))
+                .collect()
+        };
         let loading = tabs.recommended.is_loading();
         let muted = cx.theme().muted_foreground;
         let section = |id: &'static str,
@@ -156,16 +330,20 @@ impl QuillApp {
             .flex()
             .flex_col()
             .gap(px(self.shape().sidebar_gap));
-        if !joined_rows.is_empty() {
-            let mut block = section(
-                "search-channels-joined",
-                "search-channels-joined-heading",
-                "search-channels-joined-list",
-                "search-channel",
-                tr(keys::Q_CHAT_CHANNELS_YOU_JOINED),
-                joined_rows,
-                cx,
-            );
+        if !joined_ids.is_empty() {
+            let mut block = if virtualize_joined {
+                self.virtualized_joined_channels_section(joined_ids, cx)
+            } else {
+                section(
+                    "search-channels-joined",
+                    "search-channels-joined-heading",
+                    "search-channels-joined-list",
+                    "search-channel",
+                    tr(keys::Q_CHAT_CHANNELS_YOU_JOINED),
+                    joined_rows,
+                    cx,
+                )
+            };
             if total > COLLAPSED_CHANNELS && seen.insert(SearchRow::ChannelsToggle) {
                 let label = if expanded {
                     tr(keys::Q_CHAT_SHOW_LESS)
@@ -622,5 +800,47 @@ impl QuillApp {
             )));
         }
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tab_results_tests {
+    use super::{
+        EXPANDED_CHANNELS_MAX_ROWS, EXPANDED_CHANNELS_VIRTUALIZE_FROM,
+        expanded_channels_viewport_height, filter_unjoined_channels, use_virtual_expanded_channels,
+    };
+    use gpui_kit::px;
+    use quill::ids::ChatId;
+
+    #[test]
+    fn filters_out_already_joined_channels_preserving_order() {
+        let joined = [ChatId(2), ChatId(4), ChatId(6)];
+        let recommended = [ChatId(1), ChatId(2), ChatId(3), ChatId(6), ChatId(5)];
+        assert_eq!(
+            filter_unjoined_channels(&recommended, &joined),
+            vec![ChatId(1), ChatId(3), ChatId(5)]
+        );
+    }
+
+    #[test]
+    fn expanded_channels_virtualize_only_above_threshold() {
+        assert!(!use_virtual_expanded_channels(false, 100));
+        assert!(!use_virtual_expanded_channels(
+            true,
+            EXPANDED_CHANNELS_VIRTUALIZE_FROM
+        ));
+        assert!(use_virtual_expanded_channels(
+            true,
+            EXPANDED_CHANNELS_VIRTUALIZE_FROM + 1
+        ));
+    }
+
+    #[test]
+    fn expanded_channels_viewport_caps_at_max_rows() {
+        assert_eq!(expanded_channels_viewport_height(4, 48., 2.), px(200.));
+        assert_eq!(
+            expanded_channels_viewport_height(200, 48., 2.),
+            px(50. * EXPANDED_CHANNELS_MAX_ROWS as f32)
+        );
     }
 }
