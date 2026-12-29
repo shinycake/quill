@@ -43,14 +43,15 @@ impl QuillApp {
         let asked = self.stories.composer.id;
         match StoryMediaKind::detect(&path.to_string_lossy()) {
             StoryMediaKind::Photo => self.run_off_ui_scoped_then(
-                move || super::load_photo(&path),
-                move |this, pixels, cx| {
+                move || super::load_photo(&path).map(|pixels| (pixels, path)),
+                move |this, opened, cx| {
                     if this.stories.composer.id != asked || !this.stories.composer.is_open() {
                         return;
                     }
-                    match pixels {
-                        Some(pixels) => {
-                            this.stories.editor = Some(Box::new(StoryEditor::new(asked, pixels)));
+                    match opened {
+                        Some((pixels, path)) => {
+                            this.stories.editor =
+                                Some(Box::new(StoryEditor::new_photo(asked, pixels, path)));
                         }
                         None => {
                             this.set_note(StatusNote::error(tr(keys::Q_STORY_EDITOR_PHOTO_FAILED)))
@@ -287,20 +288,14 @@ impl QuillApp {
         cx.notify();
     }
 
-    /// Cancel in Transform: ask before dropping changes (tdesktop
-    /// `ShowDiscardStoryPrompt`).
+    /// Cancel in Transform: ask before dropping changes to the scene, the
+    /// caption, the period or the music (tdesktop `ShowDiscardStoryPrompt`).
     pub(in crate::ui) fn story_editor_cancel(&mut self, cx: &mut Context<Self>) {
-        let caption = !self
-            .stories
-            .composer_caption
-            .read(cx)
-            .value()
-            .trim()
-            .is_empty();
+        let around = self.story_words_changed(cx);
         let Some(editor) = self.story_editor_mut() else {
             return;
         };
-        if editor.changed() || caption {
+        if editor.changed() || around {
             editor.panel = Panel::Discard;
             cx.notify();
         } else {

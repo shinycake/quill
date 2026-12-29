@@ -6,11 +6,13 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::StoryEditor;
-use super::post_card::{PostCard, draw_card};
+use super::post_card::{PostCard, PostCards};
 use crate::ui::app::QuillApp;
 use crate::ui::image_decode::{DecodeSize, decode_file};
 use crate::ui::status_note::StatusNote;
-use gpui_kit::component::{ActiveTheme, Icon, StyledExt};
+use gpui_kit::assets::IconName;
+use gpui_kit::component::button::*;
+use gpui_kit::component::{ActiveTheme, Icon, Selectable, StyledExt};
 use gpui_kit::*;
 use image::RgbaImage;
 use quill::ids::{ChatId, MessageId};
@@ -27,6 +29,10 @@ const NO_PHOTO_BACKGROUND: Background = Background {
     bottom: Rgba::rgb(0x04, 0x44, 0x13),
 };
 
+/// The day/night button's diameter (the video lock button's, whose place
+/// beside the canvas it takes: a repost has no video of its own).
+const LOOK_SIZE: f32 = 48.0;
+
 /// What the card is drawn from, read on the UI thread.
 struct CardSource {
     chat_id: ChatId,
@@ -40,21 +46,21 @@ struct CardSource {
 
 impl StoryEditor {
     /// The editor on a clear canvas with the post's card in the middle.
-    fn new_repost(
+    pub(super) fn repost_of(
         composer_id: u64,
         post: MessageItem,
-        card: RgbaImage,
+        cards: PostCards,
         background: Background,
     ) -> Self {
         let clear = RgbaImage::from_pixel(9, 16, image::Rgba([0, 0, 0, 0]));
         let mut editor = Self::new(composer_id, clear);
         editor.scene.background = background;
-        let (w, h) = card.dimensions();
+        let (w, h) = cards.look(false).dimensions();
         let aspect = f64::from(h.max(1)) / f64::from(w.max(1));
         editor
             .assets
             .posts
-            .insert((post.chat_id, post.message_id), Arc::new(card));
+            .insert((post.chat_id, post.message_id), Arc::new(cards));
         let center = (
             quill::story_scene::CANVAS_WIDTH / 2.0,
             quill::story_scene::CANVAS_HEIGHT / 2.0,
@@ -65,6 +71,34 @@ impl StoryEditor {
         });
         editor.opened_as = editor.scene.to_draft().0;
         editor
+    }
+
+    /// Whether the reposted post's bubble is the night one; `None` with no
+    /// post on the canvas.
+    pub(super) fn post_dark(&self) -> Option<bool> {
+        self.scene
+            .items()
+            .into_iter()
+            .rev()
+            .find_map(|(_, item)| match &item.kind {
+                ItemKind::Message(post) => Some(post.dark.unwrap_or(false)),
+                _ => None,
+            })
+    }
+
+    /// Draw every bubble of a reposted post for the day or for the night.
+    /// Like a colour, it changes the item in place with no undo entry.
+    pub(super) fn set_post_dark(&mut self, dark: bool) {
+        let numbers: Vec<_> = self.scene.items().into_iter().map(|(n, _)| n).collect();
+        for number in numbers {
+            if let Some(Item {
+                kind: ItemKind::Message(post),
+                ..
+            }) = self.scene.item_mut(number)
+            {
+                post.dark = Some(dark);
+            }
+        }
     }
 }
 
@@ -146,33 +180,33 @@ impl QuillApp {
                 let photo = source
                     .photo
                     .as_deref()
-                    .and_then(|path| decode_file(path, DecodeSize::FULL).ok());
+                    .and_then(|path| decode_file(path, DecodeSize::FULL).ok())
+                    .map(Arc::new);
                 let background = photo
-                    .as_ref()
+                    .as_deref()
                     .map_or(NO_PHOTO_BACKGROUND, super::enhance::dominant_background);
-                let card = draw_card(&PostCard {
+                let cards = PostCards::draw(PostCard {
                     channel: source.channel,
                     text: source.text,
                     footer: source.footer,
                     photo,
-                    dark: source.dark,
                 })?;
-                Some((source.chat_id, source.message_id, card, background))
+                let post = MessageItem {
+                    chat_id: source.chat_id.0,
+                    message_id: source.message_id.0,
+                    dark: Some(source.dark),
+                    links_back: true,
+                };
+                Some((post, cards, background))
             },
             move |this, drawn, cx| {
                 if this.stories.composer.id != asked || !this.stories.composer.is_open() {
                     return;
                 }
                 match drawn {
-                    Some((chat_id, message_id, card, background)) => {
-                        let post = MessageItem {
-                            chat_id: chat_id.0,
-                            message_id: message_id.0,
-                            dark: None,
-                            links_back: true,
-                        };
-                        this.stories.editor = Some(Box::new(StoryEditor::new_repost(
-                            asked, post, card, background,
+                    Some((post, cards, background)) => {
+                        this.stories.editor = Some(Box::new(StoryEditor::repost_of(
+                            asked, post, cards, background,
                         )));
                     }
                     None => this.set_note(StatusNote::error(tr(keys::Q_MEDIA_COULD_NOT_RENDER))),
@@ -185,6 +219,47 @@ impl QuillApp {
 }
 
 impl QuillApp {
+    /// The day/night button beside the canvas while a reposted post is on
+    /// it, in both modes. `area` is the size the canvas is fitted in.
+    pub(super) fn story_editor_post_look(
+        &self,
+        area: gpui_kit::Size<Pixels>,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let dark = self.stories.editor.as_deref()?.post_dark()?;
+        let canvas = super::canvas::CanvasView::fit(Bounds::new(Point::default(), area)).bounds;
+        let label = tr(keys::MENU_NIGHT_MODE);
+        Some(
+            div()
+                .debug_selector(|| "story-editor-post-look".into())
+                .absolute()
+                .left(super::canvas::beside(canvas, area, px(LOOK_SIZE)))
+                .top(canvas.origin.y)
+                .size(px(LOOK_SIZE))
+                .occlude()
+                .rounded_full()
+                .bg(gpui_kit::black().opacity(0.45))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    Button::new("story-editor-post-look")
+                        .icon(IconName::Moon)
+                        .custom(super::bars::on_layer(cx))
+                        .selected(dark)
+                        .tooltip(label)
+                        .accessibility_label(label)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(editor) = this.stories.editor.as_deref_mut() {
+                                editor.set_post_dark(!dark);
+                            }
+                            cx.notify();
+                        })),
+                )
+                .into_any_element(),
+        )
+    }
+
     /// The share box's first row while it is open for one post that can
     /// go to a story (tdesktop's gradient "Repost to Story" tile).
     pub(in crate::ui) fn story_repost_row(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -218,7 +293,7 @@ impl QuillApp {
                         .items_center()
                         .justify_center()
                         .child(
-                            Icon::new(gpui_kit::assets::IconName::CirclePlus)
+                            Icon::new(IconName::CirclePlus)
                                 .size(px(20.))
                                 .text_color(gpui_kit::white()),
                         ),

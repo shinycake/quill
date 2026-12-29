@@ -114,6 +114,24 @@ items too. The live stroke is a path drawn with `paint_path` until release.
 Text is laid out with cosmic-text (system sans, serif, monospace families, as
 the widget runtime does), background shapes with tiny-skia paths.
 
+### Music and a reposted post's look
+
+The picked track's range and volume are the pick's own
+(`StoryMusicPick::trim`, a `VideoTrim`). A click on the disc beside the
+canvas opens the music card: the track's loudness as bars with the kept
+range between two handles (at least a second, at most a minute), a volume
+slider and Remove Audio. The card opens by itself when a track lands in
+Paint. The mix cuts the track to the range and scales it by the volume; the
+separate `postStory.music` track is cut the same way but keeps its own
+loudness. A track shorter than a silent video no longer cuts the video
+short: silence follows it. The card does not play the track yet.
+
+A repost draws its bubble by day and by night once, off the UI thread
+(`PostCards`), and the Night Mode button beside the canvas picks one, in both modes.
+It starts as the app's theme. The choice is `MessageItem::dark`, so it is
+in the draft, the fingerprint and the posted picture; like a colour, it has
+no undo entry.
+
 ### Output
 
 - Photo: the scene renders at 1080x1920 (720x1280 when the source is smaller

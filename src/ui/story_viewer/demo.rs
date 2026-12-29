@@ -124,12 +124,12 @@ impl QuillApp {
                 }
                 if variant == "composer-music" {
                     self.stories.composer.music = quill::story_music::StoryMusicSlot::Picked(
-                        quill::story_music::StoryMusicPick {
-                            path: "night-drive.mp3".into(),
-                            title: "Night Drive".into(),
-                            performer: "The Midnight Owls".into(),
-                            duration_secs: 214.0,
-                        },
+                        quill::story_music::StoryMusicPick::opening(
+                            "night-drive.mp3".into(),
+                            "Night Drive".into(),
+                            "The Midnight Owls".into(),
+                            214.0,
+                        ),
                     );
                 }
             }

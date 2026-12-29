@@ -1,0 +1,10 @@
+# Story editor: music timeline, day/night for a reposted post, drafts in the
+# visual editor. The last five were declared by claude-project-thread-yjebf1.txt
+# and never applied; audited again here with the visual editor.
+parity:stories-editor-music-timeline
+parity:stories-repost-post-night
+parity:stories-post-drafts
+parity:stories-post-upload-ring
+parity:stories-post-entry-points
+parity:stories-post-channel-and-drop
+parity:stories-post-remembered-privacy

@@ -14,6 +14,7 @@
 use super::app::QuillApp;
 use super::shell::DialogKind;
 use super::status_note::StatusNote;
+use super::story_editor::{DraftPicture, EditorDraft};
 use gpui_kit::*;
 use quill::ids::ChatId;
 use quill::lang::{keys, tr};
@@ -24,6 +25,7 @@ use quill::story_drafts::{
     DraftInput, DraftMedia, PendingSave, StoryDraft, StoryDrafts, delete_files, folder_in,
     store_media,
 };
+use quill::story_music::{StoryMusicPick, StoryMusicSlot};
 use std::path::PathBuf;
 
 /// Who a drafts box lists drafts for, and what picking one does.
@@ -57,19 +59,39 @@ pub(super) enum PostingBox {
 
 /// What the composer held when it opened: closing asks only when it
 /// changed (tdesktop `SetupStoryEditorClose`).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default)]
 struct ComposerContent {
     media: Option<String>,
     caption: String,
     link_url: String,
     reactions: String,
     expiry: StoryExpiry,
-    /// The picked music file (`story_composer_music.rs`).
-    music: Option<PathBuf>,
+    /// The picked music (`story_composer_music.rs`).
+    music: Option<StoryMusicPick>,
+}
+
+impl ComposerContent {
+    /// The caption, the period and the music are the same: what the story
+    /// editor leaves to the composer.
+    fn same_words(&self, other: &Self) -> bool {
+        self.caption == other.caption
+            && self.expiry == other.expiry
+            && match (&self.music, &other.music) {
+                (Some(one), Some(two)) => one.sounds_like(two),
+                (one, two) => one.is_none() && two.is_none(),
+            }
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        self.same_words(other)
+            && self.media == other.media
+            && self.link_url == other.link_url
+            && self.reactions == other.reactions
+    }
 }
 
 /// The composer that is open, as it opened.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 struct Opened {
     composer: u64,
     /// The draft it was opened from: Save becomes Keep Draft, Discard
@@ -172,9 +194,22 @@ impl QuillApp {
         self.stories.posting.drafts.as_mut()
     }
 
+    /// The drafts a box is about to list: one that turned a week old while
+    /// Quill was running goes first.
+    fn fresh_story_drafts(&mut self) -> Option<&StoryDrafts> {
+        let now = super::format_helpers::now_unix_secs();
+        let drafts = self.story_drafts()?;
+        let expired = drafts.remove_expired(now);
+        if !expired.is_empty() {
+            drafts.write_index();
+            delete_files(&expired);
+        }
+        Some(drafts)
+    }
+
     /// Whether `poster` has drafts (`HasDraftsForPeer`).
     pub(super) fn has_story_drafts(&mut self, poster: Option<i64>) -> bool {
-        self.story_drafts()
+        self.fresh_story_drafts()
             .is_some_and(|drafts| drafts.for_poster(poster).next().is_some())
     }
 
@@ -255,7 +290,9 @@ impl QuillApp {
         self.choose_story_media(cx);
     }
 
-    /// A draft picked in the drafts box opens in the composer.
+    /// A draft picked in the drafts box opens in the story editor as it was
+    /// left. One saved from the form (its areas are typed, not placed) opens
+    /// in the form, and so does one whose media the editor can't read.
     pub(super) fn open_story_draft(
         &mut self,
         id: u64,
@@ -265,14 +302,23 @@ impl QuillApp {
         let Some(draft) = self.story_drafts().and_then(|d| d.find(id)).cloned() else {
             return;
         };
-        let media = self.stories.posting.draft_media_path(&draft);
-        if !media.as_ref().is_some_and(|path| path.is_file()) {
+        let media = self
+            .stories
+            .posting
+            .draft_media_path(&draft)
+            .filter(|path| path.is_file());
+        let Some(media) = media else {
             // tdesktop `lng_story_draft_lost`: the draft cannot come back.
             self.remove_story_draft(id);
             self.set_note(StatusNote::error(tr(keys::STORY_DRAFT_LOST)));
             cx.notify();
             return;
-        }
+        };
+        let drafts = self.stories.posting.drafts.as_ref();
+        let music = drafts.and_then(|drafts| drafts.music(&draft));
+        let scene_files = drafts
+            .map(|drafts| drafts.scene_paths(&draft))
+            .unwrap_or_default();
         self.shut_posting_box();
         self.open_story_composer(window, cx);
         if !self.stories.composer.is_open() {
@@ -280,10 +326,15 @@ impl QuillApp {
         }
         let composer = &mut self.stories.composer;
         composer.set_post_as(draft.poster);
-        if let Some(path) = &media {
-            composer.pick_media(path);
-        }
         composer.expiry = expiry_of(draft.period);
+        if let Some(music) = music {
+            composer.music = StoryMusicSlot::Picked(music);
+        }
+        let in_editor =
+            draft.scene.is_some() || (draft.link_url.is_empty() && draft.reactions.is_empty());
+        if !in_editor {
+            composer.pick_media(&media);
+        }
         let set = |input: &Entity<gpui_kit::component::input::TextareaState>,
                    text: &str,
                    window: &mut Window,
@@ -299,7 +350,20 @@ impl QuillApp {
             cx,
         );
         self.note_story_composer_opened(Some(draft.id), cx);
+        if in_editor {
+            self.open_story_draft_editor(media, draft.kind, draft.scene, scene_files, cx);
+        }
         cx.notify();
+    }
+
+    /// The editor could not open the draft's media: the form has it, as it
+    /// opened.
+    pub(super) fn story_draft_to_form(&mut self, media: &std::path::Path) {
+        self.stories.composer.pick_media(media);
+        let picked = self.stories.composer.media.as_ref().map(|m| m.path.clone());
+        if let Some(opened) = &mut self.stories.posting.opened {
+            opened.start.media = picked;
+        }
     }
 
     /// What the composer holds now.
@@ -316,12 +380,7 @@ impl QuillApp {
             link_url,
             reactions,
             expiry: self.stories.composer.expiry,
-            music: self
-                .stories
-                .composer
-                .music
-                .picked()
-                .map(|pick| pick.path.clone()),
+            music: self.stories.composer.music.picked().cloned(),
         }
     }
 
@@ -350,19 +409,34 @@ impl QuillApp {
         });
     }
 
-    /// Close was pressed on a composer with nothing out. `true` when the
-    /// close prompt took over (the composer had changes).
-    pub(super) fn story_composer_asks_to_close(&mut self, cx: &mut Context<Self>) -> bool {
+    /// What the open composer opened with.
+    fn story_composer_start(&self) -> ComposerContent {
         let id = self.stories.composer.id;
-        let start = self
-            .stories
+        self.stories
             .posting
             .opened
             .as_ref()
             .filter(|opened| opened.composer == id)
             .map(|opened| opened.start.clone())
-            .unwrap_or_default();
-        if self.story_composer_content(cx) == start {
+            .unwrap_or_default()
+    }
+
+    /// The caption, the period or the music changed since the composer
+    /// opened (the story editor asks about its scene itself).
+    pub(super) fn story_words_changed(&self, cx: &App) -> bool {
+        !self
+            .story_composer_content(cx)
+            .same_words(&self.story_composer_start())
+    }
+
+    /// Close was pressed on a composer with nothing out. `true` when the
+    /// close prompt took over (the composer had changes).
+    pub(super) fn story_composer_asks_to_close(&mut self, cx: &mut Context<Self>) -> bool {
+        let id = self.stories.composer.id;
+        if self
+            .story_composer_content(cx)
+            .same(&self.story_composer_start())
+        {
             return false;
         }
         self.set_posting_box(PostingBox::Discard { composer: id });
@@ -391,44 +465,64 @@ impl QuillApp {
     }
 
     /// Save Draft / Keep Draft in the close prompt: the composer closes and
-    /// the draft is written once its files are copied.
+    /// the draft is written once its files are copied. The story editor
+    /// gives its own media and scene, not the picture it last rendered.
     pub(super) fn save_story_draft_and_close(&mut self, cx: &mut Context<Self>) {
         self.shut_posting_box();
-        let composer = &self.stories.composer;
-        let Some(media) = composer.media.clone() else {
-            return;
-        };
-        let Some(kind) = DraftMedia::of(media.kind) else {
-            return;
+        let replaces = self.stories.posting.opened_draft(self.stories.composer.id);
+        let edited = match self.stories.editor.as_deref() {
+            Some(editor) => editor.to_draft(),
+            None => {
+                let media = self.stories.composer.media.as_ref();
+                let Some((media, kind)) =
+                    media.and_then(|media| Some((&media.path, DraftMedia::of(media.kind)?)))
+                else {
+                    return;
+                };
+                // The form can't show a draft's scene, and keeps it.
+                let (scene, scene_files) = replaces
+                    .and_then(|id| {
+                        let drafts = self.stories.posting.drafts.as_ref()?;
+                        let draft = drafts.find(id)?;
+                        Some((draft.scene.clone(), drafts.scene_paths(draft)))
+                    })
+                    .unwrap_or_default();
+                EditorDraft {
+                    media: PathBuf::from(media),
+                    kind,
+                    scene,
+                    scene_files,
+                    pictures: Vec::new(),
+                }
+            }
         };
         let (link_url, reactions) = self.story_area_text(cx);
-        let replaces = self.stories.posting.opened_draft(composer.id);
-        // A draft made in the visual editor keeps its scene.
-        let (scene, scene_files) = replaces
-            .and_then(|id| {
-                let drafts = self.stories.posting.drafts.as_ref()?;
-                let draft = drafts.find(id)?;
-                Some((draft.scene.clone(), drafts.scene_paths(draft)))
-            })
-            .unwrap_or_default();
         let composer = &self.stories.composer;
         let input = DraftInput {
             replaces,
             poster: composer.post_as(),
-            media: PathBuf::from(&media.path),
-            kind,
+            media: edited.media,
+            kind: edited.kind,
             caption: self.stories.composer_caption.read(cx).value().to_string(),
             period: composer.expiry.seconds(),
             link_url,
             reactions,
-            scene,
-            scene_files,
+            scene: edited.scene,
+            scene_files: edited.scene_files,
+            music: composer.music.picked().cloned(),
         };
         self.end_story_composer(cx);
-        self.save_story_draft(input, cx);
+        self.save_story_draft(input, edited.pictures, cx);
     }
 
-    fn save_story_draft(&mut self, input: DraftInput, cx: &mut Context<Self>) {
+    /// Save `input`, writing `pictures` (files of it that only the editor's
+    /// memory has) first.
+    fn save_story_draft(
+        &mut self,
+        input: DraftInput,
+        pictures: Vec<DraftPicture>,
+        cx: &mut Context<Self>,
+    ) {
         let named = now_millis().max(self.stories.posting.next_draft);
         let Some(drafts) = self.story_drafts() else {
             self.set_note(StatusNote::error(tr(keys::STORY_DRAFT_FAILED)));
@@ -438,9 +532,10 @@ impl QuillApp {
         let id = pending.draft.id;
         self.stories.posting.next_draft = self.stories.posting.next_draft.max(id + 1);
         let copy = cx.background_executor().spawn(async move {
-            match store_media(&pending) {
-                Ok(()) => Ok(pending),
-                Err(_) => Err(()),
+            let written = pictures.iter().all(DraftPicture::write);
+            match written && store_media(&pending).is_ok() {
+                true => Ok(pending),
+                false => Err(()),
             }
         });
         let task = self.spawn_screen(cx, async move |this, cx| {
@@ -523,7 +618,7 @@ impl QuillApp {
 
     /// Open the drafts box from the own story menu.
     pub(super) fn open_story_drafts(&mut self, cx: &mut Context<Self>) {
-        if self.story_drafts().is_some() {
+        if self.fresh_story_drafts().is_some() {
             self.set_posting_box(PostingBox::Drafts(DraftsFor::Manage));
             cx.notify();
         }

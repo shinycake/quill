@@ -77,8 +77,9 @@ fn drafts_with_one(folder: &Folder, poster: Option<i64>, caption: &str) -> (Stor
             reactions: String::new(),
             scene: None,
             scene_files: Vec::new(),
+            music: None,
         },
-        1_800_000_000,
+        crate::ui::format_helpers::now_unix_secs(),
         42,
     );
     store_media(&pending).expect("copied");
