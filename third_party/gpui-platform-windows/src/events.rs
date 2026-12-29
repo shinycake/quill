@@ -296,8 +296,10 @@ impl WindowsWindowInner {
                 .restore_from_minimized
                 .set(self.state.callbacks.request_frame.take());
             // Quill: without its frame callback a minimized window never runs
-            // the idle decision, so park its vsync invalidations here.
+            // the idle decision, so park its vsync invalidations and release
+            // transient D3D11 VRAM immediately.
             self.park_frames();
+            self.trim_vram_now();
             return Some(0);
         }
 
@@ -380,6 +382,9 @@ impl WindowsWindowInner {
         } else if wparam.0 == DM_CONTACT_TIMER_ID {
             self.poll_touchpad_contact(handle);
             Some(0)
+        } else if wparam.0 == IDLE_VRAM_TRIM_TIMER_ID {
+            self.poll_idle_vram_trim();
+            Some(0)
         } else {
             None
         }
@@ -409,6 +414,7 @@ impl WindowsWindowInner {
     fn handle_destroy_msg(&self) -> Option<isize> {
         self.destroyed.set(true);
         self.state.destroyed.store(true, Ordering::Relaxed);
+        self.disarm_idle_vram();
         // Windows also destroys owned windows when their owner is destroyed.
         self.unregister();
         let callback = { self.state.callbacks.close.take() };
@@ -1440,14 +1446,17 @@ impl WindowsWindowInner {
             // update, where a draw could not reach GPUI and would drop the
             // Direct Manipulation input it drains: invalidate instead, so the
             // message loop draws the window with its next `WM_PAINT`.
+            self.disarm_idle_vram();
             self.resume_frames();
             unsafe {
                 let _ = RedrawWindow(Some(handle), None, None, RDW_INVALIDATE);
             }
         } else {
             // Quill: a hidden window gets no WM_PAINT, so the idle decision
-            // would never run; park it until it is shown.
+            // would never run; park it and release transient D3D11 VRAM until
+            // it is shown.
             self.park_frames();
+            self.trim_vram_now();
         }
         None
     }
@@ -1543,6 +1552,7 @@ impl WindowsWindowInner {
         // from the forced WM_GPUI_FORCE_UPDATE_WINDOW or a stray WM_PAINT in
         // between) is treated as a forced render so it both clears
         // `skip_draws` and bypasses the view cache.
+        self.disarm_idle_vram();
         self.state.force_render_pending.set(true);
         Some(0)
     }
@@ -1601,6 +1611,16 @@ impl WindowsWindowInner {
                 unsafe { KillTimer(Some(handle), DM_CONTACT_TIMER_ID) }.log_err();
             }
         }
+    }
+
+    /// Quill: handles the one-shot idle VRAM trim timer (`idle_vram.rs`).
+    /// Never runs while a draw is in progress (e.g. a nested modal pump).
+    fn poll_idle_vram_trim(&self) {
+        let Some(_guard) = self.state.draw_coordinator.try_begin_draw() else {
+            self.disarm_idle_vram();
+            return;
+        };
+        self.on_idle_vram_timer();
     }
 
     #[inline]

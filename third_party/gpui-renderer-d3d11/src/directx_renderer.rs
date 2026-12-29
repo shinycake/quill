@@ -60,8 +60,8 @@ use windows::{
                 },
                 DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_PRESENT, DXGI_SCALING_NONE, DXGI_SCALING_STRETCH,
                 DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_CHAIN_FLAG, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
-                DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIAdapter1, IDXGIDevice, IDXGIFactory6,
-                IDXGISwapChain1,
+                DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIAdapter1, IDXGIDevice, IDXGIDevice3,
+                IDXGIFactory6, IDXGISwapChain1,
             },
         },
     },
@@ -72,6 +72,7 @@ use crate::FontRenderingParams;
 use crate::directx_atlas::DirectXAtlas;
 use crate::directx_devices::{DirectXDevices, try_to_recover_from_device_lost};
 use crate::directx_renderer::shader_resources::{ShaderModule, ShaderStage, shader_bytes};
+use crate::idle_trim::{self, DepthUnusedTracker};
 use backdrop_glass::{Glass, GlassDrawn, LensState};
 use hdr_surfaces::{HdrSurfaces, OutputMode};
 use yuv_surfaces::YuvSurfaces;
@@ -122,6 +123,10 @@ pub struct D3D11Renderer {
     /// QUILL: snapshot textures lost with the device, for
     /// `PlatformWindow::take_snapshot_losses` (the pool keeps the rest).
     snapshot_losses: gpui::SnapshotLosses,
+    /// QUILL: consecutive frames rendered without depth testing, so switching
+    /// into a depth-free mode (e.g. Floating mode with glass) releases any
+    /// previously allocated `D32_FLOAT` attachment even while active.
+    depth_unused_frames: DepthUnusedTracker,
 }
 
 /// QUILL: what a recording draws into.
@@ -155,13 +160,21 @@ pub(crate) struct DirectXRendererDevices {
     annotation: Option<ID3DUserDefinedAnnotation>,
 }
 
+/// QUILL: lazily allocated `D32_FLOAT` depth attachment owned by a window's
+/// swap-chain resources; dropped when idle, resized, or unused in Floating mode.
+struct DepthBuffer {
+    _texture: ID3D11Texture2D,
+    view: ID3D11DepthStencilView,
+    width: u32,
+    height: u32,
+}
+
 struct DirectXResources {
     // Direct3D rendering objects
     swap_chain: IDXGISwapChain1,
     render_target: Option<ID3D11Texture2D>,
     render_target_view: Option<ID3D11RenderTargetView>,
-    depth_stencil_texture: ID3D11Texture2D,
-    depth_stencil_view: Option<ID3D11DepthStencilView>,
+    depth: Option<DepthBuffer>,
 
     // Cached viewport
     viewport: D3D11_VIEWPORT,
@@ -301,12 +314,62 @@ impl D3D11Renderer {
             height: 1,
             skip_draws: false,
             snapshot_losses: gpui::SnapshotLosses::None,
+            depth_unused_frames: DepthUnusedTracker::default(),
         })
     }
 
     /// Returns the atlas used to store sprites for this renderer.
     pub fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
         self.atlas.clone()
+    }
+
+    /// QUILL: releases transient D3D11 VRAM while the window is idle, hidden,
+    /// or minimized (Windows analogue of macOS `MetalRenderer::release_idle_drawables`).
+    ///
+    /// Drops the lazy depth attachments (main and snapshot), the backdrop-glass
+    /// atlas, any overgrown dynamic structured buffers, and paused NV12 surface
+    /// textures; unbinds them from the shared immediate context without
+    /// clearing its rasterizer state; flushes; and hints DXGI via
+    /// `IDXGIDevice3::Trim()`. Every dropped resource is rebuilt lazily on the
+    /// next active draw.
+    pub fn release_idle_resources(&mut self) {
+        if let Some(devices) = &self.devices {
+            let unbound_srvs: [Option<ID3D11ShaderResourceView>; 4] = [None, None, None, None];
+            // SAFETY: unbinding output-merger targets and shader resources on
+            // the live immediate context between frames releases COM references
+            // to resources being dropped below. Never call `ClearState()`, as
+            // the rasterizer state is set once and shared across windows.
+            unsafe {
+                devices.device_context.OMSetRenderTargets(None, None);
+                devices
+                    .device_context
+                    .VSSetShaderResources(0, Some(&unbound_srvs));
+                devices
+                    .device_context
+                    .PSSetShaderResources(0, Some(&unbound_srvs));
+            }
+        }
+
+        if let Some(resources) = self.resources.as_mut() {
+            resources.release_depth();
+        }
+        self.depth_unused_frames.reset();
+        self.pipelines.release_idle();
+
+        if let Some(devices) = &self.devices {
+            // SAFETY: flushing the live immediate context submits deferred
+            // resource releases before asking DXGI to trim driver memory.
+            unsafe {
+                devices.device_context.Flush();
+            }
+            if let Ok(dxgi_device3) = devices.device.cast::<IDXGIDevice3>() {
+                // SAFETY: `dxgi_device3` was queried from our live D3D11 device;
+                // `Trim` is a documented driver hint to reclaim idle residency.
+                unsafe {
+                    dxgi_device3.Trim();
+                }
+            }
+        }
     }
 
     fn pre_draw(&self, clear_color: &[f32; 4], depth_scale: f32, target: &DrawTarget) -> Result<()> {
@@ -341,17 +404,27 @@ impl D3D11Renderer {
                 output_scale: self.output.scale,
             }],
         )?;
-        let depth = target.depth.as_ref().context("missing depth stencil view")?;
+        let bound_depth = if depth_scale > 0.0 {
+            Some(
+                target
+                    .depth
+                    .as_ref()
+                    .context("missing depth stencil view")?,
+            )
+        } else {
+            None
+        };
+        // SAFETY: `target.target` and optional `bound_depth` are live views
+        // belonging to this renderer's device, cleared and bound for this pass.
         unsafe {
             device_context.ClearRenderTargetView(&target.target, clear_color);
-            device_context.ClearDepthStencilView(depth, D3D11_CLEAR_DEPTH.0, 0.0, 0);
+            if let Some(depth) = bound_depth {
+                device_context.ClearDepthStencilView(depth, D3D11_CLEAR_DEPTH.0, 0.0, 0);
+            }
             // QUILL: no depth view in a frame drawn without the opaque
             // pre-pass (a zero scale): every depth test then passes, as it
             // does after a lens batch rebinds the target alone.
-            device_context.OMSetRenderTargets(
-                Some(&[Some(target.target.clone())]),
-                if depth_scale > 0.0 { Some(depth) } else { None },
-            );
+            device_context.OMSetRenderTargets(Some(&[Some(target.target.clone())]), bound_depth);
             device_context.RSSetViewports(Some(slice::from_ref(&target.viewport)));
             device_context
                 .VSSetConstantBuffers(0, Some(slice::from_ref(&self.globals.global_params_buffer)));
@@ -444,11 +517,12 @@ impl D3D11Renderer {
         self.atlas
             .handle_device_lost(&devices.device, &devices.device_context);
 
+        // SAFETY: binding the fresh render target; depth is allocated lazily
+        // when a frame requires depth testing (`depth_scale > 0.0`).
         unsafe {
-            devices.device_context.OMSetRenderTargets(
-                Some(slice::from_ref(&resources.render_target_view)),
-                resources.depth_stencil_view.as_ref(),
-            );
+            devices
+                .device_context
+                .OMSetRenderTargets(Some(slice::from_ref(&resources.render_target_view)), None);
         }
         self.devices = Some(devices);
         self.resources = Some(resources);
@@ -458,6 +532,7 @@ impl D3D11Renderer {
         // The new swap chain is 8-bit; the next frame switches again if needed.
         self.output = OutputMode::SDR;
         self.skip_draws = true;
+        self.depth_unused_frames.reset();
         Ok(())
     }
 
@@ -490,13 +565,33 @@ impl D3D11Renderer {
         scene: &Scene,
         background_appearance: WindowBackgroundAppearance,
     ) -> Result<()> {
+        let depth_scale = depth_scale_for_scene(scene);
+        let depth = if depth_scale > 0.0 {
+            let device = &self.devices.as_ref().context("devices missing")?.device;
+            let resources = self.resources.as_mut().context("resources missing")?;
+            let view = resources.ensure_depth(device, self.width, self.height)?;
+            self.depth_unused_frames.note_used();
+            Some(view)
+        } else {
+            let has_depth = self
+                .resources
+                .as_ref()
+                .is_some_and(|resources| resources.depth.is_some());
+            if has_depth
+                && self.depth_unused_frames.note_unused()
+                && let Some(resources) = self.resources.as_mut()
+            {
+                resources.release_depth();
+            }
+            None
+        };
         let resources = self.resources.as_ref().context("resources missing")?;
         let target = DrawTarget {
             target: resources
                 .render_target_view
                 .clone()
                 .context("missing render target view")?,
-            depth: resources.depth_stencil_view.clone(),
+            depth,
             viewport: resources.viewport,
             kind: FrameKind::Frame,
         };
@@ -511,15 +606,7 @@ impl D3D11Renderer {
     /// into it: the frame (`render`) or a snapshot (`snapshots.rs`).
     fn record(&mut self, scene: &Scene, clear: &[f32; 4], target: &DrawTarget) -> Result<()> {
         let frame = target.kind == FrameKind::Frame;
-        // QUILL: a frame with lenses draws without the opaque pre-pass and
-        // without depth (`pre_draw`). A lens batch rebinds the target, and
-        // opaque quads drawn ahead would show in the glass's backdrop before
-        // their turn. A zero depth scale keeps the quad pass from culling them.
-        let depth_scale = if scene.lenses.is_empty() {
-            quad_depth_scale(scene.quads.len())
-        } else {
-            0.0
-        };
+        let depth_scale = depth_scale_for_scene(scene);
         self.pre_draw(clear, depth_scale, target)?;
         self.upload_scene_buffers(scene)?;
         // QUILL: the frame's slots, planned before anything is drawn. What
@@ -810,6 +897,8 @@ impl D3D11Renderer {
         let resources = self.resources.as_mut().context("resources missing")?;
         resources.render_target.take();
         resources.render_target_view.take();
+        resources.release_depth();
+        self.depth_unused_frames.reset();
 
         // Resizing the swap chain requires a call to the underlying DXGI adapter, which can return the device removed error.
         // The app might have moved to a monitor that's attached to a different graphics device.
@@ -830,11 +919,12 @@ impl D3D11Renderer {
 
         resources.recreate_resources(devices, width, height)?;
 
+        // SAFETY: rebinds the resized render target; depth is created lazily on
+        // the next frame that needs depth testing (`depth_scale > 0.0`).
         unsafe {
-            devices.device_context.OMSetRenderTargets(
-                Some(slice::from_ref(&resources.render_target_view)),
-                resources.depth_stencil_view.as_ref(),
-            );
+            devices
+                .device_context
+                .OMSetRenderTargets(Some(slice::from_ref(&resources.render_target_view)), None);
         }
 
         Ok(())
@@ -1185,21 +1275,15 @@ impl DirectXResources {
             )?
         };
 
-        let (
-            render_target,
-            render_target_view,
-            depth_stencil_texture,
-            depth_stencil_view,
-            viewport,
-        ) = create_resources(devices, &swap_chain, width, height)?;
+        let (render_target, render_target_view, viewport) =
+            create_resources(devices, &swap_chain, width, height)?;
         set_rasterizer_state(&devices.device, &devices.device_context)?;
 
         Ok(Self {
             swap_chain,
             render_target: Some(render_target),
             render_target_view,
-            depth_stencil_texture,
-            depth_stencil_view,
+            depth: None,
             viewport,
         })
     }
@@ -1211,19 +1295,45 @@ impl DirectXResources {
         width: u32,
         height: u32,
     ) -> Result<()> {
-        let (
-            render_target,
-            render_target_view,
-            depth_stencil_texture,
-            depth_stencil_view,
-            viewport,
-        ) = create_resources(devices, &self.swap_chain, width, height)?;
+        self.depth = None;
+        let (render_target, render_target_view, viewport) =
+            create_resources(devices, &self.swap_chain, width, height)?;
         self.render_target = Some(render_target);
         self.render_target_view = render_target_view;
-        self.depth_stencil_texture = depth_stencil_texture;
-        self.depth_stencil_view = depth_stencil_view;
         self.viewport = viewport;
         Ok(())
+    }
+
+    /// QUILL: returns a `D32_FLOAT` depth stencil view matching `width` × `height`,
+    /// allocating it lazily only when a frame needs depth testing.
+    fn ensure_depth(
+        &mut self,
+        device: &ID3D11Device,
+        width: u32,
+        height: u32,
+    ) -> Result<ID3D11DepthStencilView> {
+        if let Some(depth) = &self.depth
+            && depth.width == width
+            && depth.height == height
+        {
+            return Ok(depth.view.clone());
+        }
+        // Drop any old depth texture first so old and new do not coexist in VRAM.
+        self.depth = None;
+        let (texture, view) = create_depth_stencil_texture_and_view(device, width, height)?;
+        let view = view.context("creating depth stencil view")?;
+        self.depth = Some(DepthBuffer {
+            _texture: texture,
+            view: view.clone(),
+            width,
+            height,
+        });
+        Ok(view)
+    }
+
+    /// QUILL: drops the lazy depth buffer immediately.
+    fn release_depth(&mut self) {
+        self.depth = None;
     }
 }
 
@@ -1309,6 +1419,25 @@ impl DirectXRenderPipelines {
             snapshots: snapshots::Snapshots::new(device),
         })
     }
+
+    /// QUILL: releases transient per-pipeline VRAM when the window is idle,
+    /// hidden, or minimized.
+    fn release_idle(&mut self) {
+        self.shadow_pipeline.trim_idle();
+        self.quad_pipeline.trim_idle();
+        self.path_tile_pipeline.trim_idle();
+        self.path_curves.trim_idle();
+        self.path_paints.trim_idle();
+        self.underline_pipeline.trim_idle();
+        self.mono_sprites.trim_idle();
+        self.subpixel_sprites.trim_idle();
+        self.poly_sprites.trim_idle();
+        self.lenses.release_idle();
+        self.snapshots.release_depth();
+        if let Some(yuv) = self.yuv_surfaces.as_mut() {
+            yuv.release();
+        }
+    }
 }
 
 impl DirectComposition {
@@ -1388,20 +1517,23 @@ struct BatchParams {
 
 struct StructuredBuffer<T> {
     label: &'static str,
-    buffer: ID3D11Buffer,
+    buffer: Option<ID3D11Buffer>,
     capacity: usize,
+    baseline_capacity: usize,
     view: Option<ID3D11ShaderResourceView>,
     _marker: std::marker::PhantomData<T>,
 }
 
 impl<T> StructuredBuffer<T> {
     fn new(device: &ID3D11Device, label: &'static str, capacity: usize) -> Result<Self> {
-        let buffer = create_buffer(device, std::mem::size_of::<T>(), capacity)?;
+        let baseline_capacity = capacity.max(1);
+        let buffer = create_buffer(device, std::mem::size_of::<T>(), baseline_capacity)?;
         let view = create_buffer_view(device, &buffer)?;
         Ok(StructuredBuffer {
             label,
-            buffer,
-            capacity,
+            buffer: Some(buffer),
+            capacity: baseline_capacity,
+            baseline_capacity,
             view,
             _marker: std::marker::PhantomData,
         })
@@ -1413,8 +1545,15 @@ impl<T> StructuredBuffer<T> {
         device_context: &ID3D11DeviceContext,
         data: &[T],
     ) -> Result<()> {
+        if data.is_empty() {
+            return Ok(());
+        }
         self.ensure_capacity(device, data.len())?;
-        update_buffer(device_context, &self.buffer, data)
+        let buffer = self
+            .buffer
+            .as_ref()
+            .context("structured buffer missing after allocation")?;
+        update_buffer(device_context, buffer, data)
     }
 
     /// QUILL: writes `data` and then `rest` in one upload, as `write` would
@@ -1431,27 +1570,34 @@ impl<T> StructuredBuffer<T> {
             .len()
             .checked_add(extra)
             .context("instance count overflows")?;
+        if len == 0 {
+            return Ok(());
+        }
         self.ensure_capacity(device, len)?;
+        let buffer = self
+            .buffer
+            .as_ref()
+            .context("structured buffer missing after allocation")?;
         // SAFETY: the buffer holds at least `len` elements of `T`
         // (`ensure_capacity`), the mapping is written only inside them
         // (`take(extra)` caps a miscounting iterator) and unmapped
         // before the buffer is used again.
         unsafe {
             let mut dest = std::mem::zeroed();
-            device_context.Map(&self.buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&mut dest))?;
+            device_context.Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&mut dest))?;
             let base = dest.pData.cast::<T>();
             std::ptr::copy_nonoverlapping(data.as_ptr(), base, data.len());
             let tail = base.add(data.len());
             for (offset, item) in rest.take(extra).enumerate() {
                 tail.add(offset).write(item);
             }
-            device_context.Unmap(&self.buffer, 0);
+            device_context.Unmap(buffer, 0);
         }
         Ok(())
     }
 
     fn ensure_capacity(&mut self, device: &ID3D11Device, len: usize) -> Result<()> {
-        if self.capacity < len {
+        if self.buffer.is_none() || self.capacity < len {
             let element_size = std::mem::size_of::<T>().max(1);
             let required_size = len.checked_mul(element_size);
             anyhow::ensure!(
@@ -1459,22 +1605,46 @@ impl<T> StructuredBuffer<T> {
                 "{} buffer needs {len} elements of {element_size} bytes, above the maximum of {MAX_INSTANCE_BUFFER_SIZE} bytes",
                 self.label
             );
+            let max_elements = MAX_INSTANCE_BUFFER_SIZE / element_size;
             let new_capacity = len
-                .next_power_of_two()
-                .min(MAX_INSTANCE_BUFFER_SIZE / element_size);
+                .max(self.baseline_capacity)
+                .checked_next_power_of_two()
+                .unwrap_or(max_elements)
+                .min(max_elements);
             log::debug!(
                 "Updating {} buffer size from {} to {}",
                 self.label,
                 self.capacity,
                 new_capacity
             );
+            // Drop any previous buffer before creating the replacement so old
+            // and new allocations do not coexist in VRAM.
+            self.buffer = None;
+            self.view = None;
+            self.capacity = 0;
             let buffer = create_buffer(device, std::mem::size_of::<T>(), new_capacity)?;
             let view = create_buffer_view(device, &buffer)?;
-            self.buffer = buffer;
+            self.buffer = Some(buffer);
             self.view = view;
             self.capacity = new_capacity;
         }
         Ok(())
+    }
+
+    /// QUILL: drops an oversized dynamic structured buffer on idle; the next
+    /// upload lazily allocates it at `max(len, baseline_capacity).next_power_of_two()`.
+    fn trim_idle(&mut self) -> bool {
+        if idle_trim::should_shrink_buffer(
+            self.capacity,
+            self.baseline_capacity,
+            std::mem::size_of::<T>(),
+        ) {
+            self.buffer = None;
+            self.view = None;
+            self.capacity = 0;
+            return true;
+        }
+        false
     }
 }
 
@@ -1512,6 +1682,10 @@ impl<T> PipelineState<T> {
         data: &[T],
     ) -> Result<()> {
         self.instances.write(device, device_context, data)
+    }
+
+    fn trim_idle(&mut self) -> bool {
+        self.instances.trim_idle()
     }
 
     fn draw_range(
@@ -1732,6 +1906,19 @@ fn create_swap_chain(
     Ok(swap_chain)
 }
 
+/// QUILL: depth scale for `scene`. A frame with lenses draws without the
+/// opaque pre-pass and without depth (`pre_draw`): a lens batch rebinds the
+/// target, and opaque quads drawn ahead would show in the glass's backdrop
+/// before their turn. A scene without quads writes nothing to depth, so it
+/// also skips allocating and clearing a `D32_FLOAT` buffer.
+fn depth_scale_for_scene(scene: &Scene) -> f32 {
+    if scene.lenses.is_empty() && !scene.quads.is_empty() {
+        quad_depth_scale(scene.quads.len())
+    } else {
+        0.0
+    }
+}
+
 #[inline]
 fn create_resources(
     devices: &DirectXRendererDevices,
@@ -1741,22 +1928,12 @@ fn create_resources(
 ) -> Result<(
     ID3D11Texture2D,
     Option<ID3D11RenderTargetView>,
-    ID3D11Texture2D,
-    Option<ID3D11DepthStencilView>,
     D3D11_VIEWPORT,
 )> {
     let (render_target, render_target_view) =
         create_render_target_and_its_view(swap_chain, &devices.device)?;
-    let (depth_stencil_texture, depth_stencil_view) =
-        create_depth_stencil_texture_and_view(&devices.device, width, height)?;
     let viewport = set_viewport(&devices.device_context, width as f32, height as f32);
-    Ok((
-        render_target,
-        render_target_view,
-        depth_stencil_texture,
-        depth_stencil_view,
-        viewport,
-    ))
+    Ok((render_target, render_target_view, viewport))
 }
 
 #[inline]
@@ -1790,27 +1967,27 @@ fn create_depth_stencil_texture_and_view(
     width: u32,
     height: u32,
 ) -> Result<(ID3D11Texture2D, Option<ID3D11DepthStencilView>)> {
-    let texture = unsafe {
-        let mut output = None;
-        let desc = D3D11_TEXTURE2D_DESC {
-            Width: width,
-            Height: height,
-            MipLevels: 1,
-            ArraySize: 1,
-            Format: DXGI_FORMAT_D32_FLOAT,
-            SampleDesc: DXGI_SAMPLE_DESC {
-                Count: 1,
-                Quality: 0,
-            },
-            Usage: D3D11_USAGE_DEFAULT,
-            BindFlags: D3D11_BIND_DEPTH_STENCIL.0 as u32,
-            CPUAccessFlags: 0,
-            MiscFlags: 0,
-        };
-        device.CreateTexture2D(&desc, None, Some(&mut output))?;
-        output.unwrap()
+    let desc = D3D11_TEXTURE2D_DESC {
+        Width: width,
+        Height: height,
+        MipLevels: 1,
+        ArraySize: 1,
+        Format: DXGI_FORMAT_D32_FLOAT,
+        SampleDesc: DXGI_SAMPLE_DESC {
+            Count: 1,
+            Quality: 0,
+        },
+        Usage: D3D11_USAGE_DEFAULT,
+        BindFlags: D3D11_BIND_DEPTH_STENCIL.0 as u32,
+        CPUAccessFlags: 0,
+        MiscFlags: 0,
     };
+    let mut output = None;
+    // SAFETY: valid D32_FLOAT descriptor; D3D11 writes the out parameter.
+    unsafe { device.CreateTexture2D(&desc, None, Some(&mut output))? };
+    let texture = output.context("creating depth stencil texture")?;
     let mut view = None;
+    // SAFETY: creates a default depth-stencil view of the texture just made.
     unsafe { device.CreateDepthStencilView(&texture, None, Some(&mut view))? };
     Ok((texture, view))
 }
@@ -2021,8 +2198,9 @@ fn create_buffer(
             .context("structured buffer stride overflows u32")?,
     };
     let mut buffer = None;
+    // SAFETY: valid dynamic structured buffer descriptor; writes out parameter.
     unsafe { device.CreateBuffer(&desc, None, Some(&mut buffer)) }?;
-    Ok(buffer.unwrap())
+    buffer.context("creating structured buffer")
 }
 
 #[inline]

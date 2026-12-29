@@ -687,3 +687,28 @@ and flags show as letters. Everything else, other emoji included, shapes as
 before.
 `docs/decisions/windows-flags.md`; tests in
 `crates/text-conformance/tests/flags.rs`.
+
+## Idle, hide, and minimize D3D11 VRAM trimming
+
+Added by the Quill project in 2026 (`docs/decisions/windows-d3d11-vram-trim.md`),
+mirroring macOS `MetalRenderer::release_idle_drawables` (`DRAWABLE_RELEASE_AFTER = 3 s`):
+
+- `src/idle_vram.rs` (new, std-only): explicit `IdleVramState { Active, Armed { due }, Trimmed }`
+  state machine with `IDLE_TRIM_AFTER = 3 s`, `IDLE_VRAM_TRIM_TIMER_ID = 3`,
+  `timer_delay_ms`, and deterministic unit tests. Kept separate from
+  `src/frame_idle.rs` so the Linux/Windows `frame_idle.rs` copies remain identical
+  (`scripts/test-frame-idle.sh`).
+- `src/window.rs`: adds `idle_vram: Cell<IdleVramState>` to `WindowsWindowState`,
+  arms the one-shot Win32 timer when `frames_after_draw` parks an active window,
+  pushes `due` forward on `draw()` / `capture_image()` / `draw_snapshot()` without
+  re-calling `SetTimer` per caret blink, cancels the timer on resume/unpark, and
+  invokes `D3D11Renderer::release_idle_resources()` via `try_borrow_mut()` (rolling
+  back to `Active` if the renderer is borrowed or `SetTimer` fails).
+- `src/events.rs`: calls `trim_vram_now()` immediately on `WM_SIZE`
+  (`SIZE_MINIMIZED`) and `WM_SHOWWINDOW` hide (`wparam == 0`), dispatches
+  `WM_TIMER` (`IDLE_VRAM_TRIM_TIMER_ID`) guarded by `DrawCoordinator::try_begin_draw()`,
+  and disarms any armed timer on `WM_SHOWWINDOW` show, `WM_DESTROY`, and
+  `handle_device_lost`.
+- `src/graphics.rs`: adds `release_idle_resources` to the `#[cfg(not(feature = "d3d11"))]`
+  `unavailable::GraphicsRenderer` stub.
+- `src/gpui_platform_windows.rs`: declares and re-exports `idle_vram`.

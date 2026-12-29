@@ -18,10 +18,12 @@
 //! New emoji glyphs count as activity, so the idle trim comes after
 //! scrolling through emoji too.
 //!
-//! Text tiles are about a kilobyte, so a sweep costs more in glyphs drawn
-//! again than a few of them are worth, and going to the background leaves them
-//! alone. Past [`KEEP_TEXT`], which only many scripts, sizes or a long session
-//! reach, they go the same way, and their space goes back to the atlas.
+//! Text tiles are about a kilobyte on monochrome atlases (1 B/px `R8_UNORM`),
+//! or four times larger on Windows ClearType subpixel atlases (4 B/px
+//! `R8G8B8A8_UNORM`), so a sweep costs more in glyphs drawn again than a few of
+//! them are worth, and going to the background leaves them alone. Past
+//! [`KEEP_TEXT`], which only many scripts, sizes or a long session reach, they
+//! go the same way, and their space goes back to the atlas.
 
 use gpui_kit::{AnyWindowHandle, App, Window, WindowId};
 use std::cell::RefCell;
@@ -31,6 +33,14 @@ use std::mem;
 /// Emoji glyphs kept without a sweep: about a screen of them.
 const KEEP: usize = 128;
 /// Text glyphs kept without a sweep: several screens of them.
+///
+/// Windows ClearType subpixel glyphs occupy 4 B/px (`R8G8B8A8_UNORM`) instead
+/// of 1 B/px (`R8_UNORM`) on macOS and Linux, so 2,048 glyphs match the same
+/// VRAM budget as 8,192 monochrome glyphs.
+#[cfg(target_os = "windows")]
+const KEEP_TEXT: usize = 2048;
+/// Text glyphs kept without a sweep: several screens of them.
+#[cfg(not(target_os = "windows"))]
 const KEEP_TEXT: usize = 8192;
 
 #[derive(Clone, Copy)]
@@ -399,6 +409,14 @@ mod tests {
         assert!(text_worth_a_sweep(KEEP_TEXT + 1, 0));
         assert!(!text_worth_a_sweep(KEEP_TEXT * 2, KEEP_TEXT));
         assert!(text_worth_a_sweep(KEEP_TEXT * 2 + 1, KEEP_TEXT));
+    }
+
+    #[test]
+    fn keep_text_matches_platform_glyph_format_budget() {
+        #[cfg(target_os = "windows")]
+        assert_eq!(KEEP_TEXT, 2048);
+        #[cfg(not(target_os = "windows"))]
+        assert_eq!(KEEP_TEXT, 8192);
     }
 
     #[test]

@@ -81,6 +81,10 @@ mod unavailable {
             match *self {}
         }
 
+        pub(crate) fn release_idle_resources(&mut self) {
+            match *self {}
+        }
+
         pub(crate) fn draw(
             &mut self,
             _scene: &Scene,

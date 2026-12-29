@@ -4,6 +4,7 @@ mod directx_atlas;
 mod directx_devices;
 mod directx_renderer;
 pub mod hdr_output;
+mod idle_trim;
 mod surface_support;
 
 use std::sync::{
