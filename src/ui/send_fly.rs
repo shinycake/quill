@@ -24,7 +24,7 @@ use quill::clock::Instant;
 use quill::ids::{ChatId, FileId};
 use quill::power_saving;
 use quill::state::HistoryMessage;
-use quill::telegram::envelope::{MessageSender, StickerContent};
+use quill::telegram::envelope::StickerContent;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::time::Duration;
@@ -188,20 +188,14 @@ pub(super) fn is_sent_sticker(
         && (pending || date >= since - DATE_SLACK)
 }
 
-fn matches_fly(fly: &Fly, message: &HistoryMessage, sticker: &StickerContent) -> bool {
-    // Your post in a channel may be drawn as a received one
-    // (`RowChrome::drawn`); it has the channel for its sender.
-    let channel_post = message.sender
-        == Some(MessageSender::Chat {
-            chat_id: message.chat_id.0,
-        });
+fn matches_fly(fly: &Fly, message: &HistoryMessage, yours: bool, sticker: &StickerContent) -> bool {
     is_sent_sticker(
         (fly.chat_id, fly.file),
         fly.since,
         (
             message.chat_id.0,
             sticker.file_id.0,
-            message.is_outgoing || channel_post,
+            yours,
             message.pending(),
             i64::from(message.date),
         ),
@@ -251,8 +245,12 @@ pub(super) fn forget_source() {
 
 /// The row of a message in the chat: the sticker is hidden while it flies
 /// in, and its place is noted. Every other message is returned as it is.
+///
+/// `yours` is not `message`'s own word: a row may draw your post in a channel
+/// as a received one (`history_row::is_yours`).
 pub(super) fn wrap(
     message: &HistoryMessage,
+    yours: bool,
     sticker: &StickerContent,
     attachment: AnyElement,
 ) -> AnyElement {
@@ -260,7 +258,7 @@ pub(super) fn wrap(
     let hidden = with_taken(&FLIGHT, |flight| {
         flight
             .fly()
-            .is_some_and(|fly| matches_fly(fly, message, sticker))
+            .is_some_and(|fly| matches_fly(fly, message, yours, sticker))
     });
     if !hidden {
         return attachment;
@@ -511,10 +509,51 @@ pub(super) fn reset() {
 
 #[cfg(test)]
 mod tests {
-    use super::{Rect, ease_out_quint, fit, flight, is_sent_sticker};
+    use super::{Fly, Rect, ease_out_quint, fit, flight, is_sent_sticker, matches_fly};
+    use gpui_kit::{Bounds, ImageSource};
+    use quill::clock::Instant;
+    use quill::ids::ChatId;
 
     fn rect(cx: f32, cy: f32, w: f32, h: f32) -> Rect {
         Rect { cx, cy, w, h }
+    }
+
+    /// The row draws a post sent under your own name as a received one; the
+    /// flight to it is still taken, and one to somebody else's is not.
+    #[test]
+    fn a_flight_finds_your_post_that_looks_received() {
+        let content = r#"{"@type":"messageSticker","sticker":{"@type":"sticker","id":"1","set_id":"0","width":512,"height":512,"emoji":"","format":{"@type":"stickerFormatWebp"},"sticker":{"@type":"file","id":5}}}"#;
+        let json = format!(
+            r#"{{"@type":"updateNewMessage","message":{{"id":7,"chat_id":13,"sender_id":{{"@type":"messageSenderUser","user_id":77}},"is_outgoing":false,"is_channel_post":true,"date":100,"content":{content}}}}}"#
+        );
+        let sink = std::sync::Arc::new(quill::diagnostics::MemorySink::new());
+        let account = quill::ids::AccountKey::primary();
+        let mut session = quill::state::Session::new(account, sink.clone());
+        let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = sink;
+        let seq = std::sync::atomic::AtomicU64::new(session.last_seq);
+        for json in [
+            r#"{"@type":"updateNewChat","chat":{"id":13,"title":"News","type":{"@type":"chatTypeSupergroup","supergroup_id":3,"is_channel":true},"unread_count":0}}"#,
+            &json,
+        ] {
+            let update = quill::telegram::client::copy_and_parse(json, &seq, &sink);
+            session.apply(update.expect("the update is read"));
+        }
+        let message = session.loaded_message(ChatId(13), quill::ids::MessageId(7));
+        let message = message.expect("the post");
+        let quill::telegram::envelope::MessageContent::Sticker(sticker) = &message.content else {
+            panic!("a sticker");
+        };
+        let fly = Fly {
+            window: None,
+            chat_id: 13,
+            file: 5,
+            since: 100,
+            from: Bounds::default(),
+            image: ImageSource::from(""),
+            armed: Instant::now(),
+        };
+        assert!(matches_fly(&fly, message, true, sticker));
+        assert!(!matches_fly(&fly, message, false, sticker));
     }
 
     #[test]

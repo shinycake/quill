@@ -411,6 +411,18 @@ impl MessageContent {
         self
     }
 
+    /// QUILL: [`Self::bubble`] for a bubble that stands in an element of the
+    /// caller's with other parts: the slots around still know its variant.
+    pub fn bubble_within<E: IntoElement>(
+        mut self,
+        bubble: Bubble,
+        within: impl FnOnce(Bubble) -> E,
+    ) -> Self {
+        self.has_ghost_bubble |= bubble.is_ghost();
+        self.children.push(within(bubble).into_any_element());
+        self
+    }
+
     fn aligned(mut self, alignment: MessageAlignment) -> Self {
         self.alignment = alignment;
         self
@@ -560,6 +572,17 @@ mod tests {
 
         let avatar = MessageAvatar::new().child("ME");
         assert_eq!(avatar.children.len(), 1);
+    }
+
+    #[test]
+    fn test_bubble_within_an_element_keeps_its_variant() {
+        let within = |bubble: Bubble| gpui::div().child(bubble);
+        let ghost = Bubble::new().with_variant(crate::bubble::BubbleVariant::Ghost);
+        let content = MessageContent::new().bubble_within(ghost, within);
+        assert!(content.has_ghost_bubble);
+        assert_eq!(content.children.len(), 1);
+        let content = MessageContent::new().bubble_within(Bubble::new(), within);
+        assert!(!content.has_ghost_bubble);
     }
 
     #[test]

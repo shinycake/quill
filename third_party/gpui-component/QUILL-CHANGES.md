@@ -524,7 +524,9 @@ Re-apply when re-vendoring.
 
 Changed by the Quill project in 2026 (`src/bubble.rs`): `Bubble::outside` takes
 one element drawn beside the bubble's surface and not clipped by it. Quill draws
-a bubble's tail there.
+a bubble's tail there. `MessageContent::bubble_within` (`src/message.rs`) takes a bubble
+that stands in an element with other parts, such as a bot's buttons below it, and still
+tells the message's header and footer that the bubble is a ghost.
 
 Re-apply when re-vendoring.
 

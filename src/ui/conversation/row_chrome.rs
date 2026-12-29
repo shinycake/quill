@@ -58,7 +58,7 @@ impl ChromeInputs<'_> {
         let is_group = self.is_group();
         let outgoing = self.outgoing(message);
         let named_post = self.posts.name == Shown::Shown && self.is_channel();
-        let is_group = is_group || named_post;
+        let named = is_group || named_post;
         let service = matches!(
             message.content,
             MessageContent::ScreenshotTaken | MessageContent::ChatJoinFromCommunity { .. }
@@ -93,9 +93,9 @@ impl ChromeInputs<'_> {
             }
         });
         let sender =
-            (!outgoing && (service || (is_group && spot.sender_changed))).then(|| SenderLabel {
+            (!outgoing && (service || (named && spot.sender_changed))).then(|| SenderLabel {
                 name: name.clone(),
-                accent: accent.filter(|_| is_group),
+                accent: accent.filter(|_| named),
                 status: session.and_then(|s| s.sender_status(message)),
             });
         let receipt = if outgoing {
@@ -379,3 +379,8 @@ impl QuillApp {
         }
     }
 }
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "row_chrome_tests.rs"]
+mod tests;

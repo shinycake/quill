@@ -785,13 +785,16 @@ fn message_bubble_with_quote(
         .content(match below {
             None => component::message::MessageContent::new().bubble(bubble),
             Some(buttons) => component::message::MessageContent::new()
-                .child(with_buttons(bubble, buttons, widest, outer)),
+                .bubble_within(bubble, |bubble| {
+                    with_buttons(bubble, buttons, widest, outer)
+                }),
         });
     if let Some(sender) = sender.filter(|_| look.plain) {
         message = message.header(
             component::message::MessageHeader::new().child(
                 div()
                     .id("sender")
+                    .test_support()
                     .role(Role::Label)
                     .aria_label(sender.clone())
                     .font_weight(FontWeight(look.sizes.name.weight))

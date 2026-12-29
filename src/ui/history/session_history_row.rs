@@ -327,6 +327,7 @@ pub(in crate::ui) fn session_history_row(
         )),
         MessageContent::Sticker(sticker) => Some(crate::ui::send_fly::wrap(
             message,
+            crate::ui::history_row::is_yours(message, session),
             sticker,
             crate::ui::premium_sticker_effect::wrap(
                 message.id.0 as u64,
@@ -457,10 +458,7 @@ pub(in crate::ui) fn session_history_row(
                 .live
                 .is_some_and(|live| {
                     // Yours also where the row looks like a received one.
-                    let mine = message.is_outgoing
-                        || session
-                            .and_then(|s| s.loaded_message(message.chat_id, message.id))
-                            .is_some_and(|message| message.is_outgoing);
+                    let mine = crate::ui::history_row::is_yours(message, session);
                     live.can_stop_at(mine, quill::local_time::now_unix())
                 })
                 .then_some((message.chat_id, message.id)),

@@ -102,6 +102,49 @@ fn a_bot_s_buttons_stand_below_the_bubble_and_share_the_row(cx: &mut TestAppCont
     }
 }
 
+/// Without bubbles a name stands over its text also with the buttons below it.
+#[gpui_kit::test]
+fn a_name_without_a_bubble_lines_up_with_what_is_under_it(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-plain-name");
+    let file = Named::new("plain-name");
+    let (app, mut vcx) = open_demo(cx, "ready-channels-admin", 900.);
+    let vcx = &mut vcx;
+    update(
+        &app,
+        vcx,
+        &format!(
+            r#"{{"@type":"updateDeleteMessages","chat_id":{CHANNEL},"message_ids":[{}],"is_permanent":true,"from_cache":false}}"#,
+            app.read_with(vcx, |app, _| {
+                let ids = app.history.rows.iter().filter_map(|row| row.first_id());
+                ids.map(|id| id.0.to_string()).collect::<Vec<_>>().join(",")
+            })
+        ),
+    );
+    update(
+        &app,
+        vcx,
+        &format!(
+            r#"{{"@type":"updateNewMessage","message":{{"id":811,"chat_id":{CHANNEL},"sender_id":{{"@type":"messageSenderChat","chat_id":{CHANNEL}}},"is_outgoing":false,"is_channel_post":true,"date":1790700000,"content":{TWO_BUTTONS}}}}}"#
+        ),
+    );
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |appearance| appearance.bubbles = false);
+    });
+    for base in BASES {
+        for place in ["in_bubble", "below"] {
+            file.write(&format!(
+                "base: {base}; channel_post.name: shown; message.buttons.place: {place};"
+            ));
+            follow(&app, vcx, &file);
+            to_the_end(&app, vcx);
+            let name = in_row(vcx, 811, "sender").expect("a name");
+            let button = in_row(vcx, 811, "inline-btn-811-0-0").expect("a button");
+            assert_eq!(name.left(), button.left(), "{base} {place}");
+            assert!(name.bottom() < button.top(), "{base} {place}");
+        }
+    }
+}
+
 const KEYBOARD: &str = r#"{"@type":"updateNewMessage","message":{"id":901,"chat_id":21,"is_outgoing":false,"reply_markup":{"@type":"replyMarkupShowKeyboard","rows":[[{"@type":"keyboardButton","text":"Yes","type":{"@type":"keyboardButtonTypeText"}}]],"is_persistent":false,"resize_keyboard":true,"one_time":false,"is_personal":false,"force_reply":false,"input_field_placeholder":""},"content":{"@type":"messageText","text":{"@type":"formattedText","text":"Choose","entities":[]}}}}"#;
 
 #[gpui_kit::test]

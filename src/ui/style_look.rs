@@ -14,6 +14,7 @@ use quill::style::{
     AvatarFill, ButtonsFill, ButtonsPlace, ButtonsWidth, Corner, IconSet, Paddings, ServiceFill,
     Shape, Shown,
 };
+use quill::theme_colorize::{WCAG_AA, contrast};
 use std::cell::Cell;
 
 /// How a bot's buttons are drawn, those under a message and its keyboard's.
@@ -169,7 +170,7 @@ pub(in crate::ui) fn service_fill(own: Hsla) -> Hsla {
 }
 
 /// What a filled button of a bot stands on, which it has to be told from.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(in crate::ui) enum ButtonGround {
     /// The chat's background, or the bar of the message field.
     Chat,
@@ -187,26 +188,57 @@ pub(in crate::ui) fn bot_button(
         return button;
     }
     let theme = cx.theme();
-    let depth = match ground {
-        ButtonGround::Chat => 0.12,
-        ButtonGround::Bubble => 0.22,
-    };
-    let fill = |deeper: f32| {
-        let grey = theme
-            .background
-            .blend(theme.foreground.opacity(depth + deeper));
-        super::chat_palette::service_bg(grey)
-    };
+    let [rest, hover, active] = bot_button_fills(theme.background, theme.foreground, ground);
     // The kit draws a trace of a button's own color at rest: name the fill.
     button
         .custom(
             ButtonCustomVariant::new(cx)
-                .color(fill(0.))
+                .color(rest)
                 .foreground(theme.foreground)
-                .hover(fill(HOVERED))
-                .active(fill(PRESSED)),
+                .hover(hover)
+                .active(active),
         )
-        .bg(fill(0.))
+        .bg(rest)
+}
+
+/// The fills of such a button at rest, under the pointer and pressed: a grey
+/// between the theme's `background` and its `text`, in the tone of the
+/// wallpaper where the button stands on it. The text is read on each
+/// ([`WCAG_AA`]), whatever the wallpaper.
+fn bot_button_fills(background: Hsla, text: Hsla, ground: ButtonGround) -> [Hsla; 3] {
+    [0., HOVERED, PRESSED].map(|deeper| match ground {
+        ButtonGround::Chat => {
+            let grey = background.blend(text.opacity(0.12 + deeper));
+            fill_under(super::chat_palette::service_bg(grey), text)
+        }
+        // In a bubble there is no wallpaper to go with.
+        ButtonGround::Bubble => fill_under(background.blend(text.opacity(0.22 + deeper)), text),
+    })
+}
+
+/// `fill`, or as little darker or lighter as `text` needs to be read on it. It
+/// goes to black or white, whichever is further from the text: one of the two
+/// is far enough from any color.
+fn fill_under(fill: Hsla, text: Hsla) -> Hsla {
+    let text = rgb_of(text);
+    let end = match contrast(text, 0x000000) >= contrast(text, 0xffffff) {
+        true => gpui_kit::black(),
+        false => gpui_kit::white(),
+    };
+    (0..=STEPS)
+        .map(|step| fill.blend(end.opacity(step as f32 / STEPS as f32)))
+        .find(|fill| contrast(rgb_of(*fill), text) >= WCAG_AA)
+        .unwrap_or(end)
+}
+
+/// The steps from a fill to black or white.
+const STEPS: u8 = 50;
+
+/// A color as it is drawn: 0xRRGGBB.
+fn rgb_of(color: Hsla) -> u32 {
+    let color = Rgba::from(color);
+    let byte = |v: f32| (v.clamp(0., 1.) * 255.).round() as u32;
+    (byte(color.r) << 16) | (byte(color.g) << 8) | byte(color.b)
 }
 
 /// How much more of the text's color a filled button takes under the pointer,
@@ -223,13 +255,91 @@ pub(in crate::ui) const BRIGHT: [u32; 12] = [
 
 #[cfg(test)]
 mod tests {
-    use super::BRIGHT;
+    use super::{BRIGHT, ButtonGround, bot_button_fills, rgb_of};
+    use crate::ui::chat_palette::{ChatPalette, with_palette};
+    use gpui_kit::component::theme::ThemeColor;
+    use gpui_kit::{Hsla, rgb};
+    use quill::app_theme::BuiltinTheme;
+    use quill::theme_colorize::{WCAG_AA, contrast};
 
     #[test]
     fn white_letters_are_read_on_every_bright_circle() {
         for color in BRIGHT {
             let contrast = quill::theme_colorize::contrast(color, 0xffffff);
             assert!(contrast >= 3., "{color:06x} {contrast}");
+        }
+    }
+
+    const GROUNDS: [ButtonGround; 2] = [ButtonGround::Chat, ButtonGround::Bubble];
+
+    /// The least contrast of `text` on the three fills over a wallpaper.
+    fn least(background: Hsla, text: Hsla, ground: ButtonGround, tone: Option<u32>) -> f64 {
+        let palette = ChatPalette::build(None, tone, false, 0x0969da, None);
+        let fills = with_palette(palette, false, || {
+            bot_button_fills(background, text, ground)
+        });
+        let on = |fill: Hsla| contrast(rgb_of(fill), rgb_of(text));
+        fills.map(on).into_iter().fold(f64::MAX, f64::min)
+    }
+
+    /// What a window has in `theme`: the kit's own colors, or the palette's.
+    fn drawn(theme: BuiltinTheme) -> ThemeColor {
+        let mut colors = match theme.is_dark() {
+            true => *ThemeColor::dark(),
+            false => *ThemeColor::light(),
+        };
+        if !theme.is_quill() {
+            let palette = theme.palette_with_accent(None);
+            crate::ui::app_theme::kit_colors::apply(&mut colors, &palette);
+        }
+        colors
+    }
+
+    #[test]
+    fn a_filled_button_is_read_on_every_wallpaper() {
+        for name in BuiltinTheme::ALL {
+            let theme = drawn(name);
+            for tone in [
+                None,
+                Some(0xffe600),
+                Some(0x70e000),
+                Some(0x00d4ff),
+                Some(0x88b473),
+            ] {
+                for ground in GROUNDS {
+                    let least = least(theme.background, theme.foreground, ground, tone);
+                    assert!(least >= WCAG_AA, "{name:?} {tone:06x?} {ground:?} {least}");
+                }
+            }
+        }
+    }
+
+    /// A theme's text may be anything between black and white.
+    #[test]
+    fn a_filled_button_is_read_with_any_text() {
+        for text in [0x767676, 0x0000ff, 0xff0000, 0x808000, 0x7f7fff] {
+            for background in [0x000000, 0x777777, 0xffffff] {
+                for ground in GROUNDS {
+                    let (background, text) = (rgb(background).into(), rgb(text).into());
+                    let least = least(background, text, ground, Some(0xffe600));
+                    assert!(least >= WCAG_AA, "{text:?} {background:?} {least}");
+                }
+            }
+        }
+    }
+
+    /// Where nothing is in the way the three states are the plain greys, apart
+    /// from each other.
+    #[test]
+    fn a_plain_filled_button_keeps_its_greys() {
+        for theme in [ThemeColor::light(), ThemeColor::dark()] {
+            for (ground, depth) in GROUNDS.into_iter().zip([0.12, 0.22]) {
+                let fills = bot_button_fills(theme.background, theme.foreground, ground);
+                for (fill, deeper) in fills.into_iter().zip([0., 0.05, 0.1]) {
+                    let grey = theme.foreground.opacity(depth + deeper);
+                    assert_eq!(rgb_of(fill), rgb_of(theme.background.blend(grey)));
+                }
+            }
         }
     }
 }
