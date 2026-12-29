@@ -69,6 +69,15 @@ GPUI's test clock, and the animation only finished in time because the
 unoptimized test was slow. The test now ends the animation itself. Its
 assertions are the same.
 
+`widgets_run_only_after_the_warning_is_accepted` crashed about once in 200
+optimized runs, after it had passed. It left a widget thread running, and the
+process exit freed litehtml's static tables while that thread parsed CSS. The
+optimized test reached the exit sooner. It now accepts and turns off widgets in
+one update, so no widget starts: no crash in 1,500 runs.
+
+The same can happen in the app when it quits while a widget starts. That was so
+before this change, and is not fixed here.
+
 ## Icons are embedded, not read from ~/.cargo
 
 On the first hosted run three `filled_icon_tests` found no icons.
