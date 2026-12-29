@@ -420,6 +420,9 @@ pub(crate) struct ChatListUi {
         super::chat_list::ListTop,
         super::chat_list::pictures::ListForm,
     )>,
+    /// The chat opened since the rows were last built, for the next build to
+    /// scroll to (`chat_list/reveal.rs`). Kept while the rows are off screen.
+    pub(super) reveal: Option<ChatId>,
     /// Floating's folder pages sliding (`chat_list/folder_slide.rs`).
     pub(super) folder_slide: super::page_cross::PageStage<super::folder_tabs::FolderSlotKind>,
     /// Focus handle of `#chat-rows` (single tab-stop for the chat list).
@@ -466,6 +469,7 @@ impl ChatListUi {
             keys: Default::default(),
             keep_top: None,
             left_top: None,
+            reveal: None,
             folder_slide: Default::default(),
             focus_chat_list,
             _focus_chat_list_subs,

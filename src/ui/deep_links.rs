@@ -550,6 +550,7 @@ impl QuillApp {
             }
         }
         self.enter_chat_ui(chat_id, cx);
+        self.reveal_opened_chat(chat_id);
         self.restore_open_draft(window, cx);
         // The inline results button's start goes out right away (the user
         // pressed it); a link's `start=` only prefills `/start <param>`,
