@@ -109,6 +109,11 @@ It cannot say whether a font is on the person's computer; Settings can.
   - Tails: `bubble.tail: last_in_run;`, best with `bubble.small_corner.where: where_joined;`.
   - The size and strength of a shadow count only with `bubble.shadow: soft;`.
   - A larger `menu.row.icon.left` needs a larger `menu.row.text.left`.
+  - For messages like other clients: `message.time.color: muted;` with
+    `message.time.place: in_corner;`, and `message.media.edge: to_edge;` with them.
+  - `message.time.color` sets both kinds of bubble; `message.time.color.outgoing` and
+    `message.time.color.incoming` set one. `message.code.fill` likewise sets blocks too unless
+    `message.code_block.fill` is there, and `message.media.edge` sets `message.album.edge`.
 - `card.` values do something only in Floating.
 - A value may be the name of another one of the same kind: `topic_row.height: chat_row.height;`.
 - `message.text.size` works together with **Message text size** in Settings, and a font chosen
@@ -120,7 +125,8 @@ It cannot say whether a font is on the person's computer; Settings can.
   values choose among the theme's colors, such as `message.checks.color`. Say so when a picture
   shows other colors, and offer a style for the shape alone.
 - **Icons, pictures or fonts of its own.** `icon.set` chooses between two sets that Quill has.
-  `font.family` names a font that is installed, or "Open Sans", which Quill brings along.
+  `font.family` names a font that is installed, or "Open Sans", which Quill brings along, and
+  `message.code.font` one for code.
 - **Give the message field corners of its own,** size the pictures beside messages, or change
   the shape of profile pictures, which are always round.
 - **Move or remove parts,** beyond the few choices in the list. If something is not there, tell

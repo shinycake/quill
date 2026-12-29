@@ -203,17 +203,25 @@ pub(super) fn forward_header_line(
     via_bot: Option<String>,
     original_date: Option<String>,
     on_fill: bool,
+    look: &quill::style::ForwardLook,
+    // The small picture before the name, where the style has one.
+    photo: Option<AnyElement>,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
+    let accented = look.color == quill::style::ForwardColor::Accent;
     let color: Hsla = if on_fill {
         text_on_fill().into()
+    } else if accented {
+        accent().into()
     } else {
         header
             .accent
             .map(super::chat_theme::peer_name_color)
             .unwrap_or_else(|| accent().into())
     };
-    let muted: Hsla = if on_fill {
+    let muted: Hsla = if accented {
+        color
+    } else if on_fill {
         Hsla::from(text_on_fill()).opacity(0.75)
     } else {
         text_muted().into()
@@ -290,11 +298,15 @@ pub(super) fn forward_header_line(
         .flex_wrap()
         .items_baseline()
         .gap_x_1()
-        .text_sm()
+        .map(|line| match look.text {
+            Some(size) => line.text_size(px(size)),
+            None => line.text_sm(),
+        })
         .when(rtl, |this| this.flex_row_reverse())
         .when_some(label, |this, label| {
             this.child(div().text_color(muted).child(label))
         })
+        .when_some(photo, |this, photo| this.child(photo))
         .child(name_el)
         .when_some(via, |this, via| {
             this.child(div().text_color(muted).child(via))

@@ -354,6 +354,53 @@ An album in the chat list shows what Quill has of it: all of it when it came whi
 Quill was running or when you have opened the chat, and the last picture alone
 otherwise. Quill asks Telegram for nothing more.
 
+## Messages, files and media
+
+Values that make messages look more as they do in other clients. Each is on its
+own, and works on either base.
+
+```text
+format: 1;
+name: "Messenger";
+base: classic;
+
+// The time: a soft tint of the bubble, and in the corner where it can
+message.time.color: muted;
+message.time.place: in_corner;
+
+// Pictures to the bubble's edges, their time only under the pointer
+message.media.edge: to_edge;
+message.media.time: on_hover;
+message.album.inner_corner: 0;
+
+// Code, and the font for it when you have it
+message.code.color: soft_accent;
+message.code.fill: none;
+message.code.font: "Cascadia Mono";
+message.code_block.line: shown;
+message.code_block.header: always;
+
+// Forwards, and in Saved Messages who they are from
+message.forward.color: accent;
+message.forward.text.size: 13;
+message.forward.photo: shown;
+message.saved.sender: shown;
+
+// Files, music and voice messages
+message.file.picture: row;
+message.file.name.text.size: 13;
+message.file.name.shorten: middle;
+message.file.status.text.size: 12;
+message.file.details: hidden;
+message.audio.file_size: shown;
+reply.sticker.place: beside;
+```
+
+`in_corner` puts the time at the end of the last line of a caption or of a file,
+music or voice message, or on the picture. A time too wide for that, with a long
+signature for example, keeps its own line, and so does one under a right-to-left
+line. A font named for code that is not installed is left out.
+
 ## Font, presses, shadows and movement
 
 ```text
@@ -606,12 +653,23 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `message.name.text.size` | A number, 10 to 20 | 13.02 | 13.02 | Size of the sender's name in a bubble. It follows Message text size in Settings as the text does. |
 | `message.name.text.weight` | A font weight, 100 to 900 | 600 | 600 | Weight of the sender's name; 400 is regular, 600 semibold, 700 bold. |
 | `message.time.text.size` | A number, 10 to 16 | 12 | 12 | Size of the time in a bubble and of what stands beside it. |
-| `message.time.color` | One of: quiet, text, accent, green | quiet | quiet | Color of the time in a bubble and of what stands beside it. Where a color of the theme could not be read on a bubble it is made darker or lighter. |
-| `message.checks.color` | One of: quiet, text, accent, green | quiet | quiet | Color of the checks that say a message was sent and read; quiet is the time's own. |
-| `message.media.time` | One of: on_picture, beside | on_picture | on_picture | The time of a photo, video or sticker without a bubble: on it, or beside it. |
+| `message.time.color` | One of: quiet, text, accent, green, muted | quiet | quiet | Color of the time in a bubble and of what stands beside it. Where a color of the theme could not be read on a bubble it is made darker or lighter. `muted` is a soft tint of the bubble, such as a light blue on a blue one and grey on a light one. |
+| `message.time.color.outgoing` | One of: quiet, text, accent, green, muted | quiet | quiet | The same in outgoing bubbles alone; as `message.time.color` unless the file sets it. |
+| `message.time.color.incoming` | One of: quiet, text, accent, green, muted | quiet | quiet | The same in incoming bubbles alone; as `message.time.color` unless the file sets it. |
+| `message.time.place` | One of: own_line, in_corner | own_line | own_line | Where the time stands under files, music, voice messages and media, and in a post with views or a signature: on a line of its own, or in the free room at the bottom right or on the picture, so that the bubble is lower. A time too wide for that keeps its line. |
+| `message.checks.color` | One of: quiet, text, accent, green, muted | quiet | quiet | Color of the checks that say a message was sent and read; quiet is the time's own. |
+| `message.media.time` | One of: on_picture, beside, on_hover | on_picture | on_picture | The time of a picture, video or sticker without a bubble: on it, or beside its lower end where there is room. `on_hover` draws a photo's or video's only while the pointer or the keyboard is on it; a screen reader has it all the same. |
 | `message.media.reactions` | One of: under, on_picture | under | under | The reactions to a photo or video: under it, or on it where there is room. |
+| `message.media.edge` | One of: padded, to_edge | padded | padded | Pictures and videos in a bubble that has a reply or a forward over them: inside its paddings, or to its edges. It also sets `message.album.edge` unless the file sets that. |
 | `message.album.edge` | One of: padded, to_edge | padded | padded | An album under a reply or a forward: inside the bubble's paddings, or from edge to edge. |
+| `message.album.inner_corner` | A number, 0 to 12 | 6 | 6 | Corners of the pictures of an album where they meet each other; 0 is square. |
 | `message.code.fill` | One of: filled, none | filled | filled | Code in a message, on a fill of its own or on the bubble. |
+| `message.code.color` | One of: text, accent, soft_accent | text | text | Color of inline code. Where it could not be read on what is behind it, it is made darker or lighter. |
+| `message.code.font` | The name of an installed font in quotes | "" | "" | The font of code in messages, by its name in quotes, one that is installed. "" or a font that is not there is Quill's usual one. |
+| `message.code_block.color` | One of: text, accent, soft_accent | text | text | Color of the text of a code block that its language does not color. |
+| `message.code_block.fill` | One of: filled, none | filled | filled | What is behind a code block; as `message.code.fill` unless the file sets it. |
+| `message.code_block.line` | One of: shown, hidden | hidden | hidden | A line in the accent color at the left of a code block. |
+| `message.code_block.header` | One of: language, always | language | language | The line over a code block: the language where it has one, or always one, with the language or "Copy". A click on it copies. |
 | `message.link_preview.fill` | One of: own, bubble | own | own | What is behind a link's preview: one color for all, or a tint of the bubble. |
 | `bubble.side_padding` | A number, 4 to 24 | 13 | 13 | From the bubble's edge to its text, left and right. |
 | `bubble.vertical_padding` | A number, 3 to 20 | 9 | 9 | From the bubble's edge to its text, above and below. |
@@ -621,6 +679,19 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `bubble.tail` | One of: none, last_in_run | none | none | A tail outside the last bubble of a run, at the sender's side. Pictures and stickers without a bubble have none. |
 | `bubble.tail.width` | A number, 2 to 16 | 6 | 6 | How far the tail reaches out of the bubble. |
 | `bubble.tail.height` | A number, 4 to 20 | 10 | 10 | Height of the tail. |
+| `message.file.picture` | One of: photo, row | photo | photo | A picture sent as a file: framed like a photo, or a file's row with a small picture. |
+| `message.file.name.text.size` | A number, 10 to 18, or auto | auto | auto | Size of a file's name and a song's title; auto is Quill's own. |
+| `message.file.name.shorten` | One of: end, middle | end | end | Where a file name too long for its row is shortened. |
+| `message.file.status.text.size` | A number, 10 to 16, or auto | auto | auto | Size of the line under it: size, length or progress; auto is Quill's own. |
+| `message.file.gap` | A number, 4 to 20, or auto | auto | auto | Space between the circle or picture of a file, music or voice message and its text; auto is Quill's own. |
+| `message.file.top_padding` | A number, 0 to 12, or auto | auto | auto | Space above such a row in its bubble; auto is Quill's own. |
+| `message.file.details` | One of: shown, hidden | shown | shown | The file's type and "Show in folder" under its name. Without them both are in the message's menu and the viewer. |
+| `message.audio.file_size` | One of: shown, hidden | hidden | hidden | The file size under a song or a voice message, beside its length. |
+| `message.forward.color` | One of: name, accent | name | name | "Forwarded from" and the name: muted with the name in its own color, or both in the accent. |
+| `message.forward.text.size` | A number, 10 to 18, or auto | auto | auto | Size of that line's text; auto is Quill's own. |
+| `message.forward.photo` | One of: shown, hidden | hidden | hidden | A small picture of who it is from before the name. |
+| `message.saved.sender` | One of: shown, hidden | hidden | hidden | In Saved Messages, a message forwarded from someone else has their name and picture, as in a group. |
+| `reply.sticker.place` | One of: above, beside | above | above | Where a sticker's reply stands: over it, or beside it where there is room. |
 | `reply.line.width` | A number, 1 to 6 | 2 | 2 | Width of the line at the left of a reply's strip. |
 | `reply.corner` | A number, 0 to 24, or auto or round | 6 | 6 | Corners of a reply's strip; auto is the theme's, round makes its ends half circles. |
 | `reply.padding` | One number for every side or four (top right bottom left), each 0 to 24 | 4 8 4 10 | 4 8 4 10 | From the edge of a reply's strip to its text; the line at its left counts. |

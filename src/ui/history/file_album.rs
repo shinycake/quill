@@ -50,6 +50,7 @@ pub(in crate::ui) fn file_album_history_row(
     let Some(first) = messages.first() else {
         return div().into_any_element();
     };
+    let _bubble = bubble_ink::enter(&look, first.is_outgoing, cx);
     let room = bubble_width::BubbleRoom::of(&look, sender_avatar.is_some());
     let mut stack = div()
         .id(("file-album", album_id as u64))
@@ -59,7 +60,28 @@ pub(in crate::ui) fn file_album_history_row(
         .gap_2();
     let emoji: HashMap<i64, ImageSource> = HashMap::new();
     let layered: HashMap<i64, super::sticker_player::StickerView> = HashMap::new();
-    for (message, seek_bar) in messages.iter().zip(seek_bars.iter()) {
+    let footer_meta = row_footer_meta(first, receipt, session, files, media_roots, &look.sizes)
+        .with_ink(MetaInk::of(&look, first.is_outgoing, cx));
+    // With `message.time.place: in_corner` the last file or its caption takes
+    // the time, unless the reactions carry it or the last caption reads right
+    // to left.
+    let time_room = (look.sizes.time_stand == quill::style::TimeStand::InCorner && first.date > 0)
+        .then(|| {
+            let reacted = album_reactions_owner(messages)
+                .is_some_and(|owner| !owner.reaction_chips().is_empty());
+            let rtl = messages
+                .last()
+                .is_some_and(|last| picture_row::ends_rtl(last));
+            let time = bubble_width::time_width(cx, &footer_meta, first.is_outgoing, &look.sizes);
+            time_corner::room_for(&look, room, time).filter(|_| !reacted && !rtl)
+        })
+        .flatten();
+    let mut corner_footer = time_room.and_then(|_| message_footer_meta(&footer_meta));
+    for (index, (message, seek_bar)) in messages.iter().zip(seek_bars.iter()).enumerate() {
+        let last = index + 1 == messages.len();
+        let captioned = !bubble_width::caption_parts(&message.content).0.is_empty();
+        let row_room = time_room.filter(|_| last && !captioned);
+        let caption_room = time_room.filter(|_| last && captioned);
         let row = match (&message.content, seek_bar) {
             (MessageContent::Document(doc), _) => Some(document_chip(
                 message.id.0 as u64,
@@ -77,6 +99,7 @@ pub(in crate::ui) fn file_album_history_row(
                 can_preview
                     && !session.is_some_and(|s| s.chat_has_protected_content(message.chat_id)),
                 upload_ui(message, session),
+                row_room,
                 cx,
             )),
             (MessageContent::Audio(audio), Some(seek_bar)) => Some(audio_row(
@@ -88,13 +111,19 @@ pub(in crate::ui) fn file_album_history_row(
                 seek_bar,
                 room,
                 upload_ui(message, session),
+                row_room,
                 cx,
             )),
             _ => None,
         };
-        let Some(row) = row else {
+        let Some(mut row) = row else {
             continue;
         };
+        if row_room.is_some()
+            && let Some(footer) = corner_footer.take()
+        {
+            row = time_corner::in_corner(row, footer);
+        }
         let caption = match &message.content {
             MessageContent::Document(doc) => Some((&doc.caption, &doc.caption_entities)),
             MessageContent::Audio(audio) => Some((&audio.caption, &audio.caption_entities)),
@@ -111,10 +140,17 @@ pub(in crate::ui) fn file_album_history_row(
                 look.font,
                 &emoji,
                 &layered,
-                None,
+                caption_room.map(|room| room.width),
                 cx,
             )
         });
+        let caption = match caption {
+            Some(caption) if caption_room.is_some() => Some(match corner_footer.take() {
+                Some(footer) => time_corner::in_corner(caption, footer),
+                None => caption,
+            }),
+            caption => caption,
+        };
         let id = message.id.0;
         let tile = select.tile(message.id);
         let ground = if message.is_outgoing && !look.plain {
@@ -155,8 +191,10 @@ pub(in crate::ui) fn file_album_history_row(
     }
     chrome.sender_status = sender_status;
     // Reactions close the bubble and carry its time.
-    let footer_meta = row_footer_meta(first, receipt, session, files, media_roots, &look.sizes);
-    chrome.footer = message_footer_meta(&footer_meta);
+    chrome.footer = match time_room.is_some() && corner_footer.is_none() {
+        true => None,
+        false => message_footer_meta(&footer_meta),
+    };
     let chip_row = album_reactions_owner(messages).and_then(|owner| {
         message_reactions_row(
             owner,

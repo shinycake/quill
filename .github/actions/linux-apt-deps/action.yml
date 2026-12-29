@@ -1,0 +1,45 @@
+name: linux-apt-deps
+description: >-
+  Install apt packages from a cache of their .deb files, or from the Ubuntu
+  mirrors when the cache is missing or no longer fits
+  (docs/decisions/claude-ci-linux-apt-cache.md).
+inputs:
+  packages:
+    description: Package names, separated by spaces or newlines
+    required: true
+  save:
+    description: "'true' lets this job write the cache. One job per package list, on main only"
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: cache key
+      id: key
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: bash "$GITHUB_ACTION_PATH/linux-apt-deps.sh" key
+    - name: restore .deb files
+      id: restore
+      uses: actions/cache/restore@v6
+      env:
+        # A stuck download gives way to the mirrors (the default is 10).
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: '2'
+      with:
+        path: ~/.cache/linux-apt-deps
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ inputs.save != 'true' && steps.key.outputs.prefix || '' }}
+    - name: install
+      id: install
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+        # A writer without its exact entry downloads a fresh set to save.
+        REFRESH: ${{ inputs.save == 'true' && steps.restore.outputs.cache-hit != 'true' }}
+      run: bash "$GITHUB_ACTION_PATH/linux-apt-deps.sh" install
+    - name: save .deb files
+      if: inputs.save == 'true' && steps.restore.outputs.cache-hit != 'true' && steps.install.outputs.debs != '0'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.cache/linux-apt-deps
+        key: ${{ steps.key.outputs.key }}

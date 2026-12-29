@@ -494,3 +494,58 @@ fn a_style_file_sets_the_inset_above_as_below(cx: &mut TestAppContext) {
         }
     }
 }
+
+/// With the time in the corner and media to the edges under a reply, a caption
+/// above keeps its inset and leaves the time to the pictures.
+#[gpui_kit::test]
+fn a_caption_above_leaves_the_corner_time_to_the_pictures(cx: &mut TestAppContext) {
+    use crate::ui::appearance::test_window::{Named, follow};
+    let _prefs = own_appearance_prefs("quill-caption-above-corner");
+    let (app, mut vcx) = new_app(cx, "ready-chats");
+    let vcx = &mut vcx;
+    let mut updates = vec![message(
+        300,
+        None,
+        &content(Kind::Photo, 300, "One", Place::Above),
+        REPLY,
+    )];
+    updates.extend(album([302, 303], ALBUM, None, "Two", Place::Above, REPLY));
+    updates.extend(album(
+        [304, 305],
+        ALBUM + 1,
+        None,
+        "Two",
+        Place::Below,
+        REPLY,
+    ));
+    show(&app, vcx, &updates);
+    let file = Named::new("caption-above-corner");
+    for base in ["classic", "floating"] {
+        file.write(&format!(
+            "base: {base}; message.time.place: in_corner; message.media.edge: to_edge;
+            message.album.edge: to_edge;"
+        ));
+        follow(&app, vcx, &file);
+        frames(vcx);
+        let photo = vcx.debug_bounds("photo-300").expect("the photo");
+        for (row, id, pictures) in [(300, 300, photo), (ALBUM, 303, mosaic(vcx, ALBUM))] {
+            let caption = caption_of(vcx, row, id).expect("a caption");
+            let found = insets(caption, pictures, px(0.), pictures.top());
+            assert_eq!(
+                [found[0], found[1], found[3]],
+                [8., 8., 4.],
+                "{base}: {row}"
+            );
+            // No line of the time under the pictures, nor one in the caption.
+            assert_eq!(pictures.bottom(), inside(&app, vcx, row).1, "{base}: {row}");
+            assert!(try_part(vcx, row, "time-place").is_none(), "{base}: {row}");
+        }
+        // Below, the caption takes the time on its last line.
+        let caption = caption_of(vcx, ALBUM + 1, 305).expect("a caption");
+        let time = part(vcx, ALBUM + 1, "time-place");
+        assert!(
+            caption.contains(&time.center()),
+            "{base}: {time:?} {caption:?}"
+        );
+    }
+}

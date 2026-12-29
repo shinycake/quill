@@ -61,6 +61,16 @@ impl QuillApp {
                     self.tick_media_spoiler(message, cx);
                 }
                 let refs: Vec<&HistoryMessage> = messages.iter().collect();
+                let saved = refs.first().and_then(|first| {
+                    crate::ui::history::saved_sender::saved_chrome(
+                        chrome,
+                        first,
+                        &look.sizes.forward,
+                        session,
+                        &shared.media_roots,
+                    )
+                });
+                let chrome = saved.as_ref().map_or(&**chrome, |(chrome, _)| chrome);
                 let sender_status = refs.first().and_then(|first| {
                     self.sender_status_element(
                         chrome.sender.as_ref(),
@@ -70,7 +80,10 @@ impl QuillApp {
                 });
                 let avatar = self.history_sender_avatar(
                     chrome,
-                    refs.first().and_then(|first| first.sender),
+                    match &saved {
+                        Some((_, sender)) => *sender,
+                        None => refs.first().and_then(|first| first.sender),
+                    },
                     cx,
                 );
                 // The first item's headers open the album, as its
@@ -166,7 +179,14 @@ impl QuillApp {
             }
             HistoryRow::Single(inputs) => {
                 let message = &inputs.message;
-                let chrome = &inputs.chrome;
+                let saved = crate::ui::history::saved_sender::saved_chrome(
+                    &inputs.chrome,
+                    message,
+                    &look.sizes.forward,
+                    self.session(),
+                    &shared.media_roots,
+                );
+                let chrome = saved.as_ref().map_or(&inputs.chrome, |(chrome, _)| chrome);
                 let inline = self
                     .inline_frame(message, Some(chrome), cx)
                     .map(|frame| self.with_speed_pill(frame, cx));
@@ -188,7 +208,11 @@ impl QuillApp {
                     quill::ids::ChatMessage::new(message.chat_id, message.id),
                     cx,
                 );
-                let avatar = self.history_sender_avatar(chrome, message.sender, cx);
+                let sender = match &saved {
+                    Some((_, sender)) => *sender,
+                    None => message.sender,
+                };
+                let avatar = self.history_sender_avatar(chrome, sender, cx);
                 // A widget fills its bubble edge to edge, inside the
                 // border, as wide as the bubble gets (Telegram Desktop
                 // `HtmlWidget::countCurrentSize`).

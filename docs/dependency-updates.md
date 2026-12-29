@@ -25,7 +25,7 @@ Updates are found by a weekly watch, filed as issues, and integrated in small PR
 | `native:ffmpeg` | FFmpeg release tags | `TAG` in `scripts/build-ffmpeg.sh` |
 | `native:thorvg` | thorvg/thorvg releases | `tag` in `third_party/thorvg/VERSION` |
 | `native:rust` | rust-lang/rust releases | `rust-toolchain.toml` |
-| `actions` | latest release of every action in `.github/workflows` | `uses:` refs |
+| `actions` | latest release of every action in `.github/workflows` and `.github/actions` | `uses:` refs |
 
 Why a custom check and no Dependabot: one inbox and one format for everything, no PR
 noise, and no bot that could bump the pinned or vendored GPUI family on its own.

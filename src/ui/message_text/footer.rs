@@ -47,7 +47,11 @@ pub(in crate::ui) fn message_footer(
     let accessible = format!("{time} {status}");
     let footer = div()
         .id("message-time")
-        .debug_selector(|| "message-footer-time".into())
+        // Tests tell a time in a style's own color apart.
+        .debug_selector(move || match ink.time {
+            Some(_) => "message-footer-time-inked".into(),
+            None => "message-footer-time".into(),
+        })
         .role(Role::Label)
         .aria_label(accessible)
         .flex()

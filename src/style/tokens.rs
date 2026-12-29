@@ -122,6 +122,8 @@ pub(super) const CONTROLS: &str = "2026.1228.7571";
 /// commits), so what is not in one yet names the last release without it, which
 /// stays true.
 pub(super) const MOTION: &str = "after 2026.1228.7571";
+/// What makes messages, files and media look as they do elsewhere.
+pub(super) const MESSAGES: &str = "after 2026.1228.7576";
 
 tokens! {
     /// The finished values of a style for one [`Situation`](super::Situation):
@@ -454,24 +456,57 @@ tokens! {
     /// Size of the time in a bubble and of what stands beside it.
     message_time_size: f32 = "message.time.text.size", length(10., 16.), since FIRST,
         classic 12., 12.; floating 12., 12.;
-    /// Color of the time in a bubble and of what stands beside it. Where a color of the theme could not be read on a bubble it is made darker or lighter.
+    /// Color of the time in a bubble and of what stands beside it. Where a color of the theme could not be read on a bubble it is made darker or lighter. `muted` is a soft tint of the bubble, such as a light blue on a blue one and grey on a light one.
     message_time_color: MetaColor = "message.time.color", Kind::Choice(MetaColor::NAMES), since CONTROLS,
         classic MetaColor::Quiet, MetaColor::Quiet; floating MetaColor::Quiet, MetaColor::Quiet;
+    /// The same in outgoing bubbles alone; as `message.time.color` unless the file sets it.
+    message_time_outgoing_color: MetaColor = "message.time.color.outgoing", Kind::Choice(MetaColor::NAMES), since MESSAGES,
+        classic MetaColor::Quiet, MetaColor::Quiet; floating MetaColor::Quiet, MetaColor::Quiet;
+    /// The same in incoming bubbles alone; as `message.time.color` unless the file sets it.
+    message_time_incoming_color: MetaColor = "message.time.color.incoming", Kind::Choice(MetaColor::NAMES), since MESSAGES,
+        classic MetaColor::Quiet, MetaColor::Quiet; floating MetaColor::Quiet, MetaColor::Quiet;
+    /// Where the time stands under files, music, voice messages and media, and in a post with views or a signature: on a line of its own, or in the free room at the bottom right or on the picture, so that the bubble is lower. A time too wide for that keeps its line.
+    message_time_place: TimeStand = "message.time.place", Kind::Choice(TimeStand::NAMES), since MESSAGES,
+        classic TimeStand::OwnLine, TimeStand::OwnLine; floating TimeStand::OwnLine, TimeStand::OwnLine;
     /// Color of the checks that say a message was sent and read; quiet is the time's own.
     message_checks_color: MetaColor = "message.checks.color", Kind::Choice(MetaColor::NAMES), since CONTROLS,
         classic MetaColor::Quiet, MetaColor::Quiet; floating MetaColor::Quiet, MetaColor::Quiet;
-    /// The time of a photo, video or sticker without a bubble: on it, or beside it.
+    /// The time of a picture, video or sticker without a bubble: on it, or beside its lower end where there is room. `on_hover` draws a photo's or video's only while the pointer or the keyboard is on it; a screen reader has it all the same.
     message_media_time: TimePlace = "message.media.time", Kind::Choice(TimePlace::NAMES), since CONTROLS,
         classic TimePlace::OnPicture, TimePlace::OnPicture; floating TimePlace::OnPicture, TimePlace::OnPicture;
     /// The reactions to a photo or video: under it, or on it where there is room.
     message_media_reactions: ReactionPlace = "message.media.reactions", Kind::Choice(ReactionPlace::NAMES), since CONTROLS,
         classic ReactionPlace::Under, ReactionPlace::Under; floating ReactionPlace::Under, ReactionPlace::Under;
+    /// Pictures and videos in a bubble that has a reply or a forward over them: inside its paddings, or to its edges. It also sets `message.album.edge` unless the file sets that.
+    message_media_edge: AlbumEdge = "message.media.edge", Kind::Choice(AlbumEdge::NAMES), since MESSAGES,
+        classic AlbumEdge::Padded, AlbumEdge::Padded; floating AlbumEdge::Padded, AlbumEdge::Padded;
     /// An album under a reply or a forward: inside the bubble's paddings, or from edge to edge.
     message_album_edge: AlbumEdge = "message.album.edge", Kind::Choice(AlbumEdge::NAMES), since CONTROLS,
         classic AlbumEdge::Padded, AlbumEdge::Padded; floating AlbumEdge::Padded, AlbumEdge::Padded;
+    /// Corners of the pictures of an album where they meet each other; 0 is square.
+    album_inner_corner: f32 = "message.album.inner_corner", length(0., 12.), since MESSAGES,
+        classic 6., 6.; floating 6., 6.;
     /// Code in a message, on a fill of its own or on the bubble.
     message_code_fill: CodeFill = "message.code.fill", Kind::Choice(CodeFill::NAMES), since CONTROLS,
         classic CodeFill::Filled, CodeFill::Filled; floating CodeFill::Filled, CodeFill::Filled;
+    /// Color of inline code. Where it could not be read on what is behind it, it is made darker or lighter.
+    message_code_color: CodeColor = "message.code.color", Kind::Choice(CodeColor::NAMES), since MESSAGES,
+        classic CodeColor::Text, CodeColor::Text; floating CodeColor::Text, CodeColor::Text;
+    /// The font of code in messages, by its name in quotes, one that is installed. "" or a font that is not there is Quill's usual one.
+    message_code_font: FontName = "message.code.font", Kind::Font, since MESSAGES,
+        classic FontName::default(), FontName::default(); floating FontName::default(), FontName::default();
+    /// Color of the text of a code block that its language does not color.
+    message_code_block_color: CodeColor = "message.code_block.color", Kind::Choice(CodeColor::NAMES), since MESSAGES,
+        classic CodeColor::Text, CodeColor::Text; floating CodeColor::Text, CodeColor::Text;
+    /// What is behind a code block; as `message.code.fill` unless the file sets it.
+    message_code_block_fill: CodeFill = "message.code_block.fill", Kind::Choice(CodeFill::NAMES), since MESSAGES,
+        classic CodeFill::Filled, CodeFill::Filled; floating CodeFill::Filled, CodeFill::Filled;
+    /// A line in the accent color at the left of a code block.
+    message_code_block_line: Shown = "message.code_block.line", Kind::Choice(Shown::NAMES), since MESSAGES,
+        classic Shown::Hidden, Shown::Hidden; floating Shown::Hidden, Shown::Hidden;
+    /// The line over a code block: the language where it has one, or always one, with the language or "Copy". A click on it copies.
+    message_code_block_header: CodeHeader = "message.code_block.header", Kind::Choice(CodeHeader::NAMES), since MESSAGES,
+        classic CodeHeader::Language, CodeHeader::Language; floating CodeHeader::Language, CodeHeader::Language;
     /// What is behind a link's preview: one color for all, or a tint of the bubble.
     message_preview_fill: PreviewFill = "message.link_preview.fill", Kind::Choice(PreviewFill::NAMES), since CONTROLS,
         classic PreviewFill::Own, PreviewFill::Own; floating PreviewFill::Own, PreviewFill::Own;
@@ -501,6 +536,46 @@ tokens! {
     bubble_tail_height: f32 = "bubble.tail.height", length(4., 20.), since FIRST,
         classic 10., 10.; floating 10., 10.;
 
+    /// A picture sent as a file: framed like a photo, or a file's row with a small picture.
+    file_picture: FilePicture = "message.file.picture", Kind::Choice(FilePicture::NAMES), since MESSAGES,
+        classic FilePicture::Photo, FilePicture::Photo; floating FilePicture::Photo, FilePicture::Photo;
+    /// Size of a file's name and a song's title; auto is Quill's own.
+    file_name_size: Option<f32> = "message.file.name.text.size", line_height(10., 18.), since MESSAGES,
+        classic None, None; floating None, None;
+    /// Where a file name too long for its row is shortened.
+    file_name_shorten: Shorten = "message.file.name.shorten", Kind::Choice(Shorten::NAMES), since MESSAGES,
+        classic Shorten::End, Shorten::End; floating Shorten::End, Shorten::End;
+    /// Size of the line under it: size, length or progress; auto is Quill's own.
+    file_status_size: Option<f32> = "message.file.status.text.size", line_height(10., 16.), since MESSAGES,
+        classic None, None; floating None, None;
+    /// Space between the circle or picture of a file, music or voice message and its text; auto is Quill's own.
+    file_gap: Option<f32> = "message.file.gap", line_height(4., 20.), since MESSAGES,
+        classic None, None; floating None, None;
+    /// Space above such a row in its bubble; auto is Quill's own.
+    file_top_padding: Option<f32> = "message.file.top_padding", line_height(0., 12.), since MESSAGES,
+        classic None, None; floating None, None;
+    /// The file's type and "Show in folder" under its name. Without them both are in the message's menu and the viewer.
+    file_details: Shown = "message.file.details", Kind::Choice(Shown::NAMES), since MESSAGES,
+        classic Shown::Shown, Shown::Shown; floating Shown::Shown, Shown::Shown;
+    /// The file size under a song or a voice message, beside its length.
+    audio_file_size: Shown = "message.audio.file_size", Kind::Choice(Shown::NAMES), since MESSAGES,
+        classic Shown::Hidden, Shown::Hidden; floating Shown::Hidden, Shown::Hidden;
+    /// "Forwarded from" and the name: muted with the name in its own color, or both in the accent.
+    forward_color: ForwardColor = "message.forward.color", Kind::Choice(ForwardColor::NAMES), since MESSAGES,
+        classic ForwardColor::Name, ForwardColor::Name; floating ForwardColor::Name, ForwardColor::Name;
+    /// Size of that line's text; auto is Quill's own.
+    forward_text_size: Option<f32> = "message.forward.text.size", line_height(10., 18.), since MESSAGES,
+        classic None, None; floating None, None;
+    /// A small picture of who it is from before the name.
+    forward_photo: Shown = "message.forward.photo", Kind::Choice(Shown::NAMES), since MESSAGES,
+        classic Shown::Hidden, Shown::Hidden; floating Shown::Hidden, Shown::Hidden;
+    /// In Saved Messages, a message forwarded from someone else has their name and picture, as in a group.
+    forward_saved_sender: Shown = "message.saved.sender", Kind::Choice(Shown::NAMES), since MESSAGES,
+        classic Shown::Hidden, Shown::Hidden; floating Shown::Hidden, Shown::Hidden;
+
+    /// Where a sticker's reply stands: over it, or beside it where there is room.
+    reply_sticker: ReplyPlace = "reply.sticker.place", Kind::Choice(ReplyPlace::NAMES), since MESSAGES,
+        classic ReplyPlace::Above, ReplyPlace::Above; floating ReplyPlace::Above, ReplyPlace::Above;
     /// Width of the line at the left of a reply's strip.
     reply_line_width: f32 = "reply.line.width", length(1., 6.), since FIRST,
         classic 2., 2.; floating 2., 2.;

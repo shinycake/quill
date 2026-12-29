@@ -14,7 +14,7 @@ Sources (KEY):
   native:ffmpeg    scripts/build-ffmpeg.sh TAG vs FFmpeg tags
   native:thorvg    third_party/thorvg/VERSION tag vs thorvg/thorvg releases
   native:rust      rust-toolchain.toml vs rust-lang/rust latest release
-  actions          `uses:` refs in .github/workflows vs each action's latest release
+  actions          `uses:` refs in .github/workflows and .github/actions vs each action's latest release
 
 Usage:
   scripts/deps-watch.py --dry-run [--only KEY ...]   print what would be filed
@@ -24,6 +24,7 @@ Usage:
 fetch is reported and skipped; its issue is neither updated nor closed.
 """
 import argparse
+import glob
 import importlib.util
 import json
 import os
@@ -404,16 +405,22 @@ def used_major(ref: str, comment: str):
     return None
 
 
+def action_files(root: str) -> list:
+    """Every workflow, and every local action's action.yml."""
+    found = []
+    for pattern in ("workflows/*.yml", "workflows/*.yaml", "actions/*/action.yml", "actions/*/action.yaml"):
+        found += glob.glob(os.path.join(root, ".github", pattern))
+    return sorted(found)
+
+
 def src_actions():
     seen = {}
-    wf_dir = os.path.join(ROOT, ".github", "workflows")
-    for name in sorted(os.listdir(wf_dir)):
-        if name.endswith((".yml", ".yaml")):
-            with open(os.path.join(wf_dir, name), encoding="utf-8") as f:
-                for repo, ref, comment in parse_uses(f.read()):
-                    major = used_major(ref, comment)
-                    if major is not None:
-                        seen.setdefault(repo, major)
+    for path in action_files(ROOT):
+        with open(path, encoding="utf-8") as f:
+            for repo, ref, comment in parse_uses(f.read()):
+                major = used_major(ref, comment)
+                if major is not None:
+                    seen[repo] = min(seen.get(repo, major), major)
     rows = []
     for repo, major in sorted(seen.items()):
         rel = newest_release(repo)
@@ -423,7 +430,7 @@ def src_actions():
         print("actions: all on the latest major")
         return None
     body = (
-        "Actions used in `.github/workflows/` with a newer major release. SHA-pinned actions "
+        "Actions used in `.github/workflows/` and `.github/actions/` with a newer major release. SHA-pinned actions "
         "(`# vN` comment) must have their SHA updated along with the comment.\n\n"
         + table(["action", "used", "latest", "release"], rows)
     )
