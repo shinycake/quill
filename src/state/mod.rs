@@ -155,6 +155,7 @@ mod supergroup_facts;
 mod tombstones;
 mod topic_history;
 mod unread_revision;
+mod user_sweep;
 mod view_book;
 pub use session_forum::{FORUM_COLUMN_COLLAPSE_BELOW, ForumColumn};
 mod session_forward;
@@ -328,6 +329,7 @@ pub use thread_types::*;
 pub use tombstones::{TOMBSTONES_MAX, TombstoneSet};
 pub use topic_history::*;
 pub use updates_sync::*;
+pub use user_sweep::USERS_SWEEP_THRESHOLD;
 pub use view_book::{HistoryViewId, ViewBook, ViewStage};
 pub use web_app_types::*;
 

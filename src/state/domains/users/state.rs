@@ -10,10 +10,15 @@ pub const USER_FULL_INFOS_CAP: usize = 512;
 pub const USER_PROFILE_PHOTOS_CAP: usize = 512;
 /// Maximum cached chat photo history galleries kept in memory.
 pub const CHAT_PHOTO_HISTORY_CAP: usize = 512;
+/// Recently arrived `updateUser` ids shielded from `Session::sweep_users` so a
+/// settle boundary between `updateUser` and its enclosing response never evicts
+/// a freshly delivered user record.
+pub const RECENT_USERS_KEEP: usize = 256;
 
 struct UsersCacheOrders {
     profile_photos: LruMap<i64, ()>,
     chat_photo_history: LruMap<i64, ()>,
+    recent_users: LruMap<i64, ()>,
 }
 
 impl UsersCacheOrders {
@@ -21,6 +26,7 @@ impl UsersCacheOrders {
         Self {
             profile_photos: LruMap::new(USER_PROFILE_PHOTOS_CAP),
             chat_photo_history: LruMap::new(CHAT_PHOTO_HISTORY_CAP),
+            recent_users: LruMap::new(RECENT_USERS_KEEP),
         }
     }
 }
@@ -376,6 +382,14 @@ impl UsersState {
         {
             self.replies_bot_chat_id = Some(*id);
         }
+    }
+
+    pub(crate) fn note_recent_user(&mut self, user_id: i64) {
+        self.cache_orders.recent_users.insert(user_id, ());
+    }
+
+    pub(crate) fn recent_users(&self) -> impl Iterator<Item = i64> + '_ {
+        self.cache_orders.recent_users.keys().copied()
     }
 
     pub(crate) fn note_user_profile_photos(&mut self, user_id: i64) {

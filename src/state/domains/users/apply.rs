@@ -33,7 +33,7 @@ impl Session {
                     self.bots.bot_user_ids.remove(&user_id.0);
                     self.bots.bot_info.remove(&user_id.0);
                 }
-                self.maybe_sweep_users();
+                self.users_state.note_recent_user(user_id.0);
             }
             UsersPayload::UpdateUserStatus {
                 user_id,

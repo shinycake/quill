@@ -30,6 +30,10 @@ impl UserFullInfos {
         self.by_user.is_empty()
     }
 
+    pub fn keys(&self) -> impl Iterator<Item = &i64> {
+        self.by_user.keys()
+    }
+
     pub fn get(&self, user_id: &i64) -> Option<&UserFullInfoData> {
         self.by_user.get(user_id)?.data()
     }

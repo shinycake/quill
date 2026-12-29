@@ -6,8 +6,9 @@ use crate::state::fetch::Fetch;
 use crate::state::paged::Paged;
 use crate::story_page::{ArchivedStories, ChatPageStories};
 use crate::telegram::envelope::{
-    CallState, MessageSender, ParsedStory, ParsedUser, StoryContentView, StoryInteractionKind,
-    StoryInteractionView,
+    CallState, CommunityAdminRights, ContactContent, MemberStatus, MessageSender, ParsedChatMember,
+    ParsedCommunityAdmin, ParsedCommunityBannedMember, ParsedStory, ParsedUser, ServiceAction,
+    StoryContentView, StoryInteractionKind, StoryInteractionView,
 };
 
 fn msg_with_sender(chat: i64, id: i64, sender_user: Option<i64>) -> ParsedMessage {
@@ -114,9 +115,9 @@ fn shared_media_tab_enforces_cap_hysteresis_and_drops_old_full_messages() {
 
     let third_req = RequestId(3);
     assert!(gallery.begin_fetch_more(SharedMediaTab::Media, third_req));
-    // Crossing SHARED_MEDIA_CAP (1500) trims with hysteresis back to SHARED_MEDIA_TRIM_TO (1200),
-    // preserving the active tail at the paging boundary (`next_from`).
-    let third_page: Vec<SharedMediaItem> = (1..=501).rev().map(media_item).collect();
+    // Crossing SHARED_MEDIA_CAP (1500) truncates the oldest tail back to
+    // SHARED_MEDIA_TRIM_TO (1200) while keeping the newest items at the top.
+    let third_page: Vec<SharedMediaItem> = (0..=500).rev().map(media_item).collect();
     gallery.accept_more(
         chat,
         SharedMediaTab::Media,
@@ -132,32 +133,37 @@ fn shared_media_tab_enforces_cap_hysteresis_and_drops_old_full_messages() {
         assert_eq!(tab.items.len(), SHARED_MEDIA_TRIM_TO);
         assert_eq!(
             tab.items.first().map(|i| i.message_id),
-            Some(MessageId(1200)),
-            "hysteresis trim drops off-screen front rows above the active window"
+            Some(MessageId(1500)),
+            "newest item stays at the top of the panel"
         );
         assert_eq!(
             tab.items.last().map(|i| i.message_id),
-            Some(MessageId(1)),
-            "paging tail remains contiguous with next_from"
+            Some(MessageId(301)),
+            "oldest tail past 1200 is truncated"
         );
-        let dropped_count = SHARED_MEDIA_TRIM_TO - SHARED_MEDIA_MESSAGES_KEEP;
-        let dropped_full = tab
-            .items
-            .iter()
-            .take(dropped_count)
-            .all(|item| item.message.is_none() && !item.label.is_empty());
+        assert_eq!(
+            tab.next_from,
+            MessageId(0),
+            "paging stops once the cap trims the oldest tail"
+        );
+        assert!(!tab.has_more);
         let kept_full = tab
             .items
             .iter()
-            .skip(dropped_count)
+            .take(SHARED_MEDIA_MESSAGES_KEEP)
             .all(|item| item.message.is_some());
-        assert!(
-            dropped_full,
-            "items beyond the newest 250 active tail drop Box<HistoryMessage> while keeping metadata"
-        );
+        let dropped_full = tab
+            .items
+            .iter()
+            .skip(SHARED_MEDIA_MESSAGES_KEEP)
+            .all(|item| item.message.is_none() && !item.label.is_empty());
         assert!(
             kept_full,
-            "most recently loaded 250 items keep Box<HistoryMessage> for in-place viewer paging"
+            "newest 250 items at the top keep Box<HistoryMessage> for in-place viewer paging"
+        );
+        assert!(
+            dropped_full,
+            "older items past 250 drop Box<HistoryMessage> while keeping lightweight metadata"
         );
     }
 }
@@ -591,5 +597,181 @@ fn long_session_100_chats_15000_users_bounds_every_cache_and_keeps_active_entrie
         Some(&ChatKind::Private {
             user_id: UserId(10)
         })
+    );
+}
+
+#[test]
+fn update_user_above_threshold_does_not_self_evict_and_sweep_preserves_live_references() {
+    let (mut session, sink) = session();
+    let seq = AtomicU64::new(1);
+
+    // Fill Session::users past USERS_SWEEP_THRESHOLD before a fresh updateUser lands.
+    let initial_total = USERS_SWEEP_THRESHOLD as i64 + 500;
+    for uid in 1..=initial_total {
+        session.users.insert(
+            uid,
+            ParsedUser {
+                id: uid,
+                first_name: format!("U{uid}"),
+                ..Default::default()
+            },
+        );
+    }
+    assert_eq!(session.users.len(), initial_total as usize);
+
+    // TDLib sends `updateUser` before the enclosing message/member envelope.
+    // It must NEVER self-evict mid-batch even when users.len() > USERS_SWEEP_THRESHOLD.
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateUser","user":{"id":99001,"first_name":"Fresh","type":{"@type":"userTypeRegular"},"is_contact":false}}"#,
+    );
+    assert!(
+        session.users.contains_key(&99_001),
+        "fresh updateUser must survive mid-batch without synchronous sweep"
+    );
+    assert_eq!(
+        session.users.len(),
+        initial_total as usize + 1,
+        "UpdateUser must not run synchronous sweep mid-batch"
+    );
+
+    // Seed every live reference category in Session.
+    session.settings.blocked_senders = Fetch::Ready(vec![301]);
+    session.groups.supergroup_members.insert(
+        (700, MemberListFilter::Recent),
+        MemberList::of(
+            "",
+            SupergroupMembersFetch::Loaded {
+                members: vec![ParsedChatMember {
+                    member_id: MessageSender::User { user_id: 302 },
+                    standing: MemberStatus::Member,
+                    tag: String::new(),
+                    inviter_user_id: 303,
+                    joined_chat_date: 1,
+                }],
+                total_count: 1,
+            },
+        ),
+    );
+    session.groups.basic_group_members.insert(
+        701,
+        SupergroupMembersFetch::Stale {
+            last: Some(MembersPage {
+                members: vec![ParsedChatMember {
+                    member_id: MessageSender::User { user_id: 304 },
+                    standing: MemberStatus::Banned,
+                    tag: String::new(),
+                    inviter_user_id: 305,
+                    joined_chat_date: 1,
+                }],
+                total_count: 1,
+            }),
+        },
+    );
+    session.communities.administrators.insert(
+        800,
+        Fetch::Ready(vec![ParsedCommunityAdmin {
+            user_id: 306,
+            is_creator: false,
+            can_be_edited: true,
+            rights: CommunityAdminRights::ALL,
+        }]),
+    );
+    let mut banned = CommunityBannedState::default();
+    banned.list = Fetch::Ready(BannedMemberList {
+        members: vec![ParsedCommunityBannedMember {
+            member: MessageSender::User { user_id: 307 },
+            banned_by_user_id: 308,
+            ban_date: 1,
+        }],
+        total_count: 1,
+    });
+    session.communities.banned_members.insert(800, banned);
+    session.messages.poll_voters.insert(
+        (700, 10, 0),
+        PollVotersFetch::Loaded {
+            voters: vec![MessageSender::User { user_id: 309 }],
+            total_count: 1,
+            more: VotersMore::Ready,
+        },
+    );
+    session.messages.composer_reply_fetch.insert(
+        (700, 11),
+        ComposerReplyFetch::Loaded(Box::new(history_message(
+            msg_with_sender(700, 11, Some(310)),
+            false,
+        ))),
+    );
+    session
+        .users_state
+        .user_full_infos
+        .insert(311, UserFullInfoData::default());
+
+    // Loaded chat messages referencing a contact card user and a service-action member.
+    session.open_chat(ChatId(700));
+    let mut contact_msg = msg_with_sender(700, 20, None);
+    contact_msg.content = MessageContent::Contact(ContactContent {
+        phone_number: "+15550312".into(),
+        first_name: "Con".into(),
+        last_name: "Tact".into(),
+        vcard: String::new(),
+        user_id: 312,
+    });
+    session.upsert_message(contact_msg, false);
+    let mut action_msg = msg_with_sender(700, 21, None);
+    action_msg.content =
+        MessageContent::Action(Box::new(ServiceAction::AddMembers { users: vec![313] }));
+    session.upsert_message(action_msg, false);
+
+    // Run sweep at a safe settle boundary.
+    let swept = session.sweep_users();
+    assert!(swept > 0);
+    for &must_keep in &[
+        301_i64, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 99_001,
+    ] {
+        assert!(
+            session.users.contains_key(&must_keep),
+            "live referenced or freshly received user {must_keep} must survive sweep"
+        );
+    }
+    assert!(
+        !session.users.contains_key(&5_000),
+        "unreferenced user must be evicted by sweep"
+    );
+
+    // Verify the recent-users protection ring is itself bounded at RECENT_USERS_KEEP.
+    for offset in 1..=(RECENT_USERS_KEEP as i64 + 50) {
+        let uid = 100_000 + offset;
+        apply_json(
+            &mut session,
+            &seq,
+            &sink,
+            &format!(
+                r#"{{"@type":"updateUser","user":{{"id":{uid},"first_name":"R{uid}","type":{{"@type":"userTypeRegular"}}}}}}"#
+            ),
+        );
+    }
+    for uid in 200_000..=(200_000 + USERS_SWEEP_THRESHOLD as i64) {
+        session.users.insert(
+            uid,
+            ParsedUser {
+                id: uid,
+                first_name: format!("Bulk{uid}"),
+                ..Default::default()
+            },
+        );
+    }
+    session.sweep_users();
+    assert!(
+        !session.users.contains_key(&100_001),
+        "user pushed past RECENT_USERS_KEEP is eligible for eviction"
+    );
+    assert!(
+        session
+            .users
+            .contains_key(&(100_000 + RECENT_USERS_KEEP as i64 + 50)),
+        "newest updateUser inside RECENT_USERS_KEEP survives sweep"
     );
 }
