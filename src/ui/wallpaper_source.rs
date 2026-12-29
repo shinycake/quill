@@ -4,7 +4,7 @@
 //! pixel maths lives in `quill::wallpaper_raster`.
 #![deny(clippy::indexing_slicing)]
 
-use super::image_decode::{DecodeSize, decode_file};
+use super::image_decode::{DecodeSize, decode_file, svg_tree};
 use super::wallpaper::Wallpaper;
 use quill::wallpaper_raster::{
     BLUR_RADIUS, BLUR_SIDE, FillSampler, MAX_IMAGE_SIDE, Mask, MixTable, PatternMix, Raster, blur,
@@ -76,15 +76,7 @@ impl Pattern {
         if data.starts_with(&[0x89, b'P', b'N', b'G']) {
             return Some(Self::Png(image::load_from_memory(&data).ok()?.to_rgba8()));
         }
-        // `Tree::from_data` unzips TGV itself (resvg feature `svgz`).
-        const MAX_SVG_DEPTH: u32 = 128;
-        let options = resvg::usvg::Options {
-            max_depth: MAX_SVG_DEPTH,
-            ..resvg::usvg::Options::default()
-        };
-        let mut resolvers = resvg::usvg::Resolvers::default();
-        resolvers.image_href.resolve_string = Box::new(|_, _, _| None);
-        let tree = resvg::usvg::Tree::from_data(&data, &options, &resolvers).ok()?;
+        let tree = svg_tree(&data).ok()?;
         let size = tree.size();
         (size.width() > 0.0 && size.height() > 0.0).then(|| Self::Svg(Box::new(tree)))
     }
@@ -381,6 +373,33 @@ mod tests {
         let tgv = Pattern::read(&scratch("p.tgv", &gz.finish().unwrap())).expect("tgv");
         assert_eq!(tgv.mask(8, 16), svg.mask(8, 16));
         assert!(Pattern::read(&scratch("bad.tgv", b"not a pattern")).is_none());
+    }
+
+    /// A few kilobytes of TGV must not unpack to gigabytes, in the file or in
+    /// a picture inside it.
+    #[test]
+    fn a_pattern_that_unpacks_past_the_file_limit_is_refused() {
+        use base64::Engine as _;
+        use flate2::{Compression, write::GzEncoder};
+        use std::io::Write;
+        let limit = usize::try_from(crate::ui::image_decode::READ_BYTES_LIMIT).unwrap();
+        let mut gz = GzEncoder::new(Vec::new(), Compression::fast());
+        gz.write_all(SVG.as_bytes()).unwrap();
+        gz.write_all(&vec![b' '; limit]).unwrap();
+        let bomb = gz.finish().unwrap();
+        assert!(Pattern::read(&scratch("bomb.tgv", &bomb)).is_none());
+
+        let covered = |name: &str, picture: &[u8]| {
+            let data = base64::engine::general_purpose::STANDARD.encode(picture);
+            let outer = format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="20"><image width="10" height="20" href="data:image/svg+xml;base64,{data}"/></svg>"#
+            );
+            let pattern = Pattern::read(&scratch(name, outer.as_bytes())).expect("svg");
+            let mask = pattern.mask(10, 20).unwrap();
+            mask.alpha.iter().any(|alpha| *alpha > 0)
+        };
+        assert!(covered("holds-picture.svg", SVG.as_bytes()));
+        assert!(!covered("holds-bomb.svg", &bomb), "left out");
     }
 
     #[test]

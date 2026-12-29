@@ -57,9 +57,10 @@ tgcalls engine has no device output, see docs/decisions/tgcalls-engine.md):
   per join;
 - the output device stops with an error, or did not open. This counts every
   time: on Windows each new default device ends the stream, so one call can
-  lose its output any number of times. A new output that fails within 5 s
-  counts as a failed reopen: three in a row, 5 s apart, and the watch
-  gives up.
+  lose its output any number of times. A new output that never opens,
+  however long that takes, or fails within 5 s of opening counts as a
+  failed reopen: three in a row, at least 5 s apart, and the watch gives
+  up. A speaker picked meanwhile that plays ends the wait.
 
 A voice chat's sound plays on the same output, so it follows the second
 rule too. Silence is normal there, so the first does not apply.

@@ -71,3 +71,22 @@ fn a_damaged_or_twice_compressed_svg_is_refused() {
     let twice = twice.finish().unwrap();
     assert!(matches!(decode(&twice), Err(DecodeError::Failed(_))));
 }
+
+/// gzip checks its trailer after it handed everything over, so a damaged
+/// picture costs the memory of a sound one and must count like one.
+#[test]
+fn damaged_pictures_inside_an_svg_count_against_the_limit() {
+    let half = svgz(RED, READ_BYTES_LIMIT as usize / 2);
+    let cut = &half[..half.len() - 8];
+    let mut bad_crc = half.clone();
+    bad_crc[half.len() - 8] ^= 0xFF;
+    let red = svgz(RED, 0);
+    for damaged in [cut, &bad_crc[..]] {
+        // One leaves room for the next picture, two leave none.
+        assert_eq!(decode(holding(&[damaged, &red]).as_bytes()), IS_RED);
+        assert_eq!(
+            decode(holding(&[damaged, damaged, &red]).as_bytes()),
+            IS_EMPTY
+        );
+    }
+}

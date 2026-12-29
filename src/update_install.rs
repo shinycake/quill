@@ -364,10 +364,12 @@ fn installable(exe: &Path) -> Result<(), Unavailable> {
     // the directory itself, so its parent must be writable too; macOS swaps
     // the bundle (its folder must be writable) with the staged one in the
     // private update folder, which is created on first use.
-    let stage_writable = if fs::symlink_metadata(&layout.stage_root).is_ok() {
-        swap::dir_writable(&layout.stage_root)
-    } else {
-        layout.stage_root.parent().is_some_and(swap::dir_writable)
+    let stage_writable = match fs::symlink_metadata(&layout.stage_root) {
+        // A link (or a file) there is never trusted, and the probe would
+        // write through it.
+        Ok(meta) if !meta.is_dir() => return Err(Unavailable::OwnedByAnother),
+        Ok(_) => swap::dir_writable(&layout.stage_root),
+        Err(_) => layout.stage_root.parent().is_some_and(swap::dir_writable),
     };
     let writable = stage_writable
         && (layout.install == layout.stage_root || swap::dir_writable(&layout.install))

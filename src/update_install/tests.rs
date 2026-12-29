@@ -511,6 +511,26 @@ fn only_a_writable_unmanaged_package_can_self_update() {
     fs::remove_dir_all(fx.root).unwrap();
 }
 
+/// The write probe creates a file, so it must not run through a link someone
+/// put where the stage folder goes.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_linked_stage_folder_is_refused_without_writing_through_it() {
+    let fx = bundle_fixture("bundle-linked-stage", App::Old, App::New);
+    let real = fx.root.join("opt");
+    let link = fx.root.join("linked");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let exe = link.join(fx.target.strip_prefix(&real).unwrap());
+    assert_eq!(Layout::of(&exe).unwrap().stage_root, link);
+    // A file made and removed in the folder would move this.
+    let long_ago = std::time::UNIX_EPOCH + Duration::from_secs(1_000_000);
+    let folder = fs::File::open(&real).unwrap();
+    folder.set_modified(long_ago).unwrap();
+    assert_eq!(installable(&exe), Err(Unavailable::OwnedByAnother));
+    assert_eq!(fs::metadata(&real).unwrap().modified().unwrap(), long_ago);
+    fs::remove_dir_all(fx.root).unwrap();
+}
+
 fn layout_of(fx: &Fixture) -> Layout {
     Layout::of(&fx.target).unwrap()
 }

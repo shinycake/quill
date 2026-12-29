@@ -38,6 +38,7 @@ mod jxl_boxes;
 mod rust_codecs;
 #[cfg(target_os = "macos")]
 pub(crate) use complete::file_cut_short;
+pub(crate) use rust_codecs::svg_tree;
 #[cfg(target_arch = "wasm32")]
 mod wasm_fixtures;
 #[cfg(any(windows, test))]
