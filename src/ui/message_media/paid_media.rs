@@ -149,6 +149,7 @@ pub(in crate::ui) fn paid_media_card(
     let corners = MediaCorners::small();
     let mut tile = div()
         .id(("paid-media", row_id))
+        .test_support()
         .relative()
         .w(width)
         .h(height)
@@ -188,13 +189,24 @@ pub(in crate::ui) fn paid_media_card(
         tile = tile.child(part);
     }
     tile = tile.child(unlock_overlay(stars));
+    captioned(message_id, tile, caption)
+}
+
+/// The pictures of a paid-media card with their caption.
+fn captioned(message_id: MessageId, pictures: impl IntoElement, caption: &str) -> AnyElement {
     div()
         .flex()
         .flex_col()
         .gap_1()
-        .child(tile)
+        .child(pictures)
         .when(!caption.is_empty(), |this| {
-            this.child(div().text_sm().child(caption.to_string()))
+            this.child(
+                div()
+                    .id(("paid-caption", message_id.0 as u64))
+                    .test_support()
+                    .text_sm()
+                    .child(caption.to_string()),
+            )
         })
         .into_any_element()
 }
@@ -216,6 +228,7 @@ pub(in crate::ui) fn paid_album_card(
     let (layout, (box_w, box_h)) = paid_album_layout(&sizes, width_max);
     let mut mosaic = div()
         .id(("paid-album", message.id.0 as u64))
+        .test_support()
         .relative()
         .w(px(box_w as f32))
         .h(px(box_h as f32))
@@ -242,15 +255,7 @@ pub(in crate::ui) fn paid_album_card(
             cx,
         ));
     }
-    div()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .child(mosaic)
-        .when(!caption.is_empty(), |this| {
-            this.child(div().text_sm().child(caption.to_string()))
-        })
-        .into_any_element()
+    captioned(message.id, mosaic, caption)
 }
 
 #[cfg(test)]

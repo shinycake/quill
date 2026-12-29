@@ -189,6 +189,7 @@ fn text_at(
             "msg-rich-text",
             msg_key.1.wrapping_mul(2).wrapping_add(is_caption as u64),
         ))
+        .test_support()
         .text_size(font)
         .flex()
         .flex_col()
