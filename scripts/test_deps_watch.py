@@ -1,6 +1,7 @@
 """Offline unit tests for scripts/deps-watch.py (run: python3 -m unittest discover -s scripts -p 'test_deps_watch.py')."""
 import importlib.util
 import os
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -151,6 +152,17 @@ class Cargo(unittest.TestCase):
              ("actions/checkout", "11d5960a326750d5838078e36cf38b85af677262", "v4, SHA-pinned"),
              ("actions/cache", "v4", "")],
         )
+
+    def test_action_files_cover_workflows_and_local_actions(self):
+        with tempfile.TemporaryDirectory() as root:
+            for path in ("workflows/ci.yml", "actions/apt/action.yml", "actions/apt/run.sh"):
+                full = os.path.join(root, ".github", path)
+                os.makedirs(os.path.dirname(full), exist_ok=True)
+                open(full, "w").close()
+            self.assertEqual(
+                [os.path.relpath(p, os.path.join(root, ".github")) for p in dw.action_files(root)],
+                ["actions/apt/action.yml", "workflows/ci.yml"],
+            )
 
     def test_used_major(self):
         self.assertEqual(dw.used_major("v4", ""), 4)

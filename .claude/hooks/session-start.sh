@@ -10,7 +10,7 @@ fi
 
 cd "${CLAUDE_PROJECT_DIR:-$(dirname "$0")/../..}"
 
-# Keep this list in sync with the "apt dependencies (UI build)" step in ci.yml.
+# Keep this list in sync with UI_APT_PACKAGES in ci.yml.
 APT_PACKAGES=(
   build-essential cmake pkg-config nasm
   zlib1g-dev libssl-dev libgtk-3-dev libxkbcommon-dev libxkbcommon-x11-dev
