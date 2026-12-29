@@ -35,7 +35,7 @@ struct PillLook {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Look {
+struct Parts {
     buttons: ButtonsLook,
     pill: PillLook,
     star_zero: Shown,
@@ -45,7 +45,7 @@ struct Look {
     icons: IconSet,
 }
 
-impl Look {
+impl Parts {
     fn of(shape: &Shape) -> Self {
         Self {
             buttons: ButtonsLook {
@@ -69,17 +69,18 @@ impl Look {
 }
 
 thread_local! {
-    static LOOK: Cell<Option<Look>> = const { Cell::new(None) };
+    static PARTS: Cell<Option<Parts>> = const { Cell::new(None) };
 }
 
-fn look() -> Look {
-    LOOK.with(Cell::get)
-        .unwrap_or_else(|| Look::of(quill::style::classic(quill::density::Density::Standard)))
+fn look() -> Parts {
+    PARTS
+        .with(Cell::get)
+        .unwrap_or_else(|| Parts::of(quill::style::classic(quill::density::Density::Standard)))
 }
 
 /// Draw these parts as `shape` says from now on.
 pub(in crate::ui) fn apply(shape: &Shape) {
-    LOOK.with(|look| look.set(Some(Look::of(shape))));
+    PARTS.with(|look| look.set(Some(Parts::of(shape))));
 }
 
 /// The buttons under a message.
@@ -108,13 +109,13 @@ pub(in crate::ui) fn bright_avatars() -> bool {
 /// (`chat_list.icon.set`). The app's hook draws every other icon, and leaves
 /// these paths alone.
 pub(in crate::ui) fn row_icon(name: IconName) -> Icon {
-    let Look {
+    let Parts {
         row_icons, icons, ..
     } = look();
     if row_icons == icons {
         return Icon::new(name);
     }
-    let path = name.clone().path();
+    let path = name.path();
     match row_icons {
         IconSet::Filled => match quill::filled_icons::path_for(&path) {
             Some(filled) => Icon::empty().path(filled),
@@ -196,13 +197,16 @@ pub(in crate::ui) fn bot_button(
             .blend(theme.foreground.opacity(depth + deeper));
         super::chat_palette::service_bg(grey)
     };
-    button.custom(
-        ButtonCustomVariant::new(cx)
-            .color(fill(0.))
-            .foreground(theme.foreground)
-            .hover(fill(HOVERED))
-            .active(fill(PRESSED)),
-    )
+    // The kit draws a trace of a button's own color at rest: name the fill.
+    button
+        .custom(
+            ButtonCustomVariant::new(cx)
+                .color(fill(0.))
+                .foreground(theme.foreground)
+                .hover(fill(HOVERED))
+                .active(fill(PRESSED)),
+        )
+        .bg(fill(0.))
 }
 
 /// How much more of the text's color a filled button takes under the pointer,

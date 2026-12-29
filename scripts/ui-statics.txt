@@ -12,6 +12,7 @@ src/ui/selectable_text.rs VIEWPORT | set and restored around one history's paint
 src/ui/image_budget.rs SCOPE,SCOPED | set and restored around one slice's draw; SCOPED carries its window
 src/ui/agent_driver_shot.rs CAPTURING | set around the agent's filtered draw only
 src/ui/chat_theme.rs DARK,HIGH_CONTRAST,LAST | the app theme, the same in every window
+src/ui/style_look.rs PARTS | what the style says about parts drawn without a window at hand; one style draws every window
 
 # Keyed by something that is in one window at a time, or that carries it.
 src/ui/image_budget.rs WHOLE | keyed by window scope (None: the main window)

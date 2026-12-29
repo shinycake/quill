@@ -326,6 +326,11 @@ base: classic;
 // The chat list
 sidebar.bottom_padding: 0;
 avatar.line: hidden;
+avatar.fill: bright;
+chat_list.icon.set: filled;
+chat_row.album.label: count;
+chat_row.sticker.label: word;
+chat_row.forward.arrow: shown;
 chat_row.label.color: accent;
 chat_row.album: three;
 chat_row.muted.bell: hidden;
@@ -345,6 +350,30 @@ message.link_preview.fill: bubble;
 pinned_bar.picture: shown;
 pinned_bar.preview.color: muted;
 header.narrow_photo: shown;
+
+// Bots and channels
+message.buttons.place: below;
+message.buttons.width: equal;
+message.buttons.fill: filled;
+bot_keyboard.place: below_field;
+bot_keyboard.fill: filled;
+channel_post.own: incoming;
+channel_post.name: shown;
+channel_bar.posting_as: hidden;
+reaction.star.zero: hidden;
+
+// Dates and notices, and the menu of a message
+service.text.size: 13;
+service.text.weight: 600;
+service.padding: 3 12 4 12;
+service.fill: neutral;
+menu.icon.color: muted;
+menu.delete.color: text;
+menu.date.divider: band;
+
+// A low title bar
+title_bar.height: 24;
+title_bar.buttons: fit;
 ```
 
 Where a picture has no room for its reactions, or no room beside it for the time, they
@@ -352,7 +381,15 @@ stay where they usually are.
 
 An album in the chat list shows what Quill has of it: all of it when it came while
 Quill was running or when you have opened the chat, and the last picture alone
-otherwise. Quill asks Telegram for nothing more.
+otherwise. Quill asks Telegram for nothing more. The number in `chat_row.album.label: count;`
+is of the same pictures, and the word for the last one stands there while Quill knows only that.
+
+Your posts in a channel stay yours where they look like the others: their menu, and what you may
+do with them, does not change. Without the bar that says who you post as, you still choose that
+with the picture beside the message field, where Telegram gives you a choice.
+
+A title bar lower than its buttons grows to hold them, unless `title_bar.buttons: fit;` takes
+them down with it.
 
 ## Font, presses, shadows and movement
 
@@ -397,6 +434,9 @@ base: floating;
 
 icon.set: filled;
 ```
+
+The rows of the chat list can have the other set: with `chat_list.icon.set: filled;` alone the
+icons of groups, channels and bots are filled there, and all others stay drawn in lines.
 
 `outlined` are Quill's usual icons, drawn in lines. `filled` are solid ones, from Google's
 Material Symbols. They mean the same, are as large and stand in the same places, in all of

@@ -221,6 +221,7 @@ fn preview_style_for_text_keeps_icon_empty_and_entities() {
         ChatPreviewStyle {
             service: false,
             icon: None,
+            sticker_emoji: false,
             entities: vec![TextEntity {
                 utf8_start: 6,
                 utf8_end: 10,
