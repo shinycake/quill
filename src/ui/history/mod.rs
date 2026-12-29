@@ -788,6 +788,9 @@ mod hover_reaction_tests;
 mod menu_beside_tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
+mod preview_photo_tests;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
 mod reaction_around_tests;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]

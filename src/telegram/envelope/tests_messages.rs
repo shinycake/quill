@@ -305,6 +305,52 @@ fn link_preview_parses_album_kind() {
     assert_eq!(files.len(), 2);
 }
 
+/// Every `linkPreviewType*` with a picture keeps all of its sizes. (The
+/// schema gives `ExternalVideo` and `ExternalAudio` none.)
+#[test]
+fn a_link_preview_picture_keeps_every_size() {
+    let size = |kind: &str, id: i32, width: i32, height: i32| {
+        serde_json::json!({
+            "@type": "photoSize", "type": kind, "width": width, "height": height,
+            "progressive_sizes": [], "photo": {"@type": "file", "id": id}
+        })
+    };
+    let sizes = [
+        size("m", 1, 320, 168),
+        size("x", 2, 800, 420),
+        size("y", 3, 1280, 672),
+        size("w", 4, 2560, 1344),
+    ];
+    for (kind, key, photo) in [
+        ("linkPreviewTypePhoto", "photo", "photo"),
+        ("linkPreviewTypeArticle", "photo", "photo"),
+        ("linkPreviewTypeApp", "photo", "photo"),
+        ("linkPreviewTypeWebApp", "photo", "photo"),
+        ("linkPreviewTypeVideo", "cover", "photo"),
+        ("linkPreviewTypeEmbeddedVideoPlayer", "thumbnail", "photo"),
+        ("linkPreviewTypeEmbeddedAudioPlayer", "thumbnail", "photo"),
+        (
+            "linkPreviewTypeEmbeddedAnimationPlayer",
+            "thumbnail",
+            "photo",
+        ),
+        ("linkPreviewTypeChat", "photo", "chatPhoto"),
+        ("linkPreviewTypeUser", "photo", "chatPhoto"),
+    ] {
+        let mut preview_type = serde_json::json!({"@type": kind});
+        preview_type[key] = serde_json::json!({"@type": photo, "sizes": sizes.clone()});
+        let (preview, files) = parse_link_preview(Some(&serde_json::json!({
+            "@type": "linkPreview", "url": "https://example.org/a", "type": preview_type
+        })));
+        let photo = preview.and_then(|preview| preview.photo).expect(kind);
+        let kept: Vec<_> = photo.sizes.iter().map(|s| s.type_name.as_str()).collect();
+        assert_eq!(kept, ["m", "x", "y", "w"], "{kind}");
+        assert_eq!(files.len(), 4, "{kind}");
+        let largest = photo.largest_size().map(|size| (size.file_id, size.width));
+        assert_eq!(largest, Some((FileId(4), 2560)), "{kind}");
+    }
+}
+
 #[test]
 fn message_reply_to_message_is_typed() {
     let env = parse_envelope(

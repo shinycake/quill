@@ -64,11 +64,13 @@ pub(in crate::ui) use profile_picture::{PictureEdge, profile_picture};
 #[cfg(feature = "demo-capture")]
 mod gif_still_tests;
 mod retired;
+mod stand_in;
 #[cfg(test)]
 pub(in crate::ui) use retired::take_unshowable;
 pub(in crate::ui) use retired::{
     begin_main_frame, drop_images_off_ui_thread, retire_all, start_sweeper,
 };
+pub(in crate::ui) use stand_in::sized_media_over;
 
 /// What the cache keeps beyond the screen: while the user scrolls (the
 /// next rows are probably the ones just seen), and once idle.
@@ -433,17 +435,26 @@ fn sized_image_with(
             source: source.clone(),
             edge: edge(window.scale_factor(), cx),
         };
-        match read_cell(&SCOPED, |scoped| {
-            scoped.last().map(|(cache, _)| cache.clone())
-        })
-        .flatten()
-        {
-            Some(cache) => cache.update(cx, |cache, cx| {
-                cache.load_sized(&key, sharpness, window, cx)
-            }),
-            None => window.use_asset::<SizedAsset>(&key, cx),
-        }
+        load_scoped(&key, sharpness, window, cx)
     }))
+}
+
+/// Load through the cache of the `CacheScope` being drawn, or GPUI's asset
+/// cache outside one.
+fn load_scoped(
+    key: &SizedKey,
+    sharpness: Sharpness,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<LoadResult> {
+    match read_cell(&SCOPED, |scoped| {
+        scoped.last().map(|(cache, _)| cache.clone())
+    })
+    .flatten()
+    {
+        Some(cache) => cache.update(cx, |cache, cx| cache.load_sized(key, sharpness, window, cx)),
+        None => window.use_asset::<SizedAsset>(key, cx),
+    }
 }
 
 /// Device pixels for a logical size.

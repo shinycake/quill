@@ -52,7 +52,8 @@ pub fn is_desktop_theme_document(file_name: &str, mime_type: &str) -> bool {
 impl LinkPreviewKind {
     /// The files a wallpaper or theme card paints from: a photo's small
     /// preview (its file when it has none), a pattern's file, a theme's
-    /// preview. Fills have none.
+    /// preview; and an album strip's, the small size of each item. Fills
+    /// have none.
     pub fn picture_files(&self) -> Vec<FileId> {
         match self {
             LinkPreviewKind::Background(wallpaper) => {
@@ -71,6 +72,11 @@ impl LinkPreviewKind {
                 .as_ref()
                 .map(|file| file.id)
                 .into_iter()
+                .collect(),
+            LinkPreviewKind::Album { thumbnails } => thumbnails
+                .iter()
+                .filter_map(|photo| photo.thumb_size())
+                .map(|size| size.file_id)
                 .collect(),
             _ => Vec::new(),
         }
