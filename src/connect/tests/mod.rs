@@ -38,6 +38,7 @@ mod desktop_switch;
 mod direct_messages;
 mod drafts_everywhere;
 mod drafts_polls;
+mod driver_scale_pacing;
 mod earn;
 mod email_login;
 mod emoji_autoplay;

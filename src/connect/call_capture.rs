@@ -106,6 +106,10 @@ impl CallCapture {
         }
     }
 
+    pub(crate) fn is_idle(&self) -> bool {
+        matches!(self.mic, Mic::Off) && self.system_audio.is_none()
+    }
+
     /// Why the microphone could not be opened or stopped, for the call
     /// window's note.
     pub fn error(&self) -> Option<&str> {
@@ -343,9 +347,25 @@ impl<S: JsonSender> ConnectDriver<S> {
             .map(|device| device.name.clone())
     }
 
+    /// True when no 1:1 or group call is active and every call media helper
+    /// (microphone capture, screen share, device listing, pending group offers,
+    /// unkeyed stream calls) is idle, so `pump_call_media` is a no-op.
+    pub(crate) fn call_media_idle(&self) -> bool {
+        self.session.calls.active_call.is_none()
+            && self.session.calls.active_group_call.is_none()
+            && self.call_capture.is_idle()
+            && self.call_screen.is_idle()
+            && !matches!(self.call_devices_listing, DeviceListing::Listing(_))
+            && self.group_offers.is_empty()
+            && !self.group_call_streams.has_unkeyed_chats()
+    }
+
     /// Per poll: the call's devices and what they reported. Returns whether
     /// the UI should redraw.
     pub(crate) fn pump_call_media(&mut self, now: Instant) -> bool {
+        if self.call_media_idle() {
+            return false;
+        }
         let shown = |driver: &Self| {
             (
                 driver.call_capture.target(),

@@ -18,7 +18,7 @@ use crate::locks::lock_or_recover;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::task::{Context, Poll, Waker};
 use std::thread::ThreadId;
 
@@ -87,6 +87,11 @@ mod poked_here {
 /// An epoch counter with a list of waiting tasks.
 pub struct Signal {
     epoch: AtomicU64,
+    /// Fast-path flag mirrored under `wakers`: true iff `wakers` is non-empty.
+    /// Synchronized with `epoch` via `SeqCst` (Dekker pattern) so `poke()`
+    /// skips locking `wakers` when nobody is parked without ever losing a
+    /// wake-up.
+    has_waiters: AtomicBool,
     wakers: Mutex<Vec<(Waker, Option<ThreadId>)>>,
 }
 
@@ -94,24 +99,31 @@ impl Signal {
     pub const fn new() -> Self {
         Self {
             epoch: AtomicU64::new(0),
+            has_waiters: AtomicBool::new(false),
             wakers: Mutex::new(Vec::new()),
         }
     }
 
     /// The current epoch; pass it to [`Signal::wait_since`] later.
     pub fn epoch(&self) -> u64 {
-        self.epoch.load(Ordering::Acquire)
+        self.epoch.load(Ordering::SeqCst)
     }
 
     /// Wake every waiter. Cheap and safe from any thread.
     pub fn poke(&self) {
-        self.epoch.fetch_add(1, Ordering::AcqRel);
+        self.epoch.fetch_add(1, Ordering::SeqCst);
         #[cfg(any(test, feature = "test-support"))]
         poked_here::count(self);
+        // Fast path: when no task is parked, avoid taking the wakers lock.
+        // Paired with `SeqCst` store of `has_waiters = true` followed by
+        // `SeqCst` load of `epoch` in `WaitSince::poll`.
+        if !self.has_waiters.load(Ordering::SeqCst) {
+            return;
+        }
         let me = isolated_thread();
         let woken = {
             let mut wakers = lock_or_recover(&self.wakers);
-            match me {
+            let woken = match me {
                 // Production: nothing is marked, so everything wakes.
                 None => std::mem::take(&mut *wakers),
                 // Partition under one lock so no waiter is ever absent.
@@ -122,7 +134,9 @@ impl Signal {
                     *wakers = others;
                     mine
                 }
-            }
+            };
+            self.has_waiters.store(!wakers.is_empty(), Ordering::SeqCst);
+            woken
         };
         for (waker, _) in woken {
             waker.wake();
@@ -189,9 +203,11 @@ impl Future for WaitSince<'_> {
             if !wakers.iter().any(|(w, _)| w.will_wake(cx.waker())) {
                 wakers.push((cx.waker().clone(), isolated_thread()));
             }
+            self.signal.has_waiters.store(true, Ordering::SeqCst);
         }
         // A poke between the check above and the registration would have
-        // drained a list without us in it.
+        // drained a list without us in it (or skipped locking via
+        // `has_waiters == false`); `SeqCst` ensures we see its epoch bump.
         let now = self.signal.epoch();
         if now != self.seen {
             Poll::Ready(now)
@@ -368,5 +384,36 @@ mod tests {
         SIGNAL.poke();
         assert!(woken(&marked_flag));
         assert!(woken(&plain));
+    }
+
+    #[test]
+    fn has_waiters_tracks_parked_and_drained_waiters() {
+        let signal = Signal::new();
+        assert!(!signal.has_waiters.load(Ordering::SeqCst));
+        // Poke with no waiters skips the mutex and still advances the epoch.
+        let before = signal.epoch();
+        signal.poke();
+        assert_eq!(signal.epoch(), before + 1);
+        assert!(!signal.has_waiters.load(Ordering::SeqCst));
+        // Parking sets has_waiters; poking wakes and clears it.
+        let flag = park_waiter(&signal);
+        assert!(signal.has_waiters.load(Ordering::SeqCst));
+        signal.poke();
+        assert!(woken(&flag));
+        assert!(!signal.has_waiters.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn concurrent_pokes_and_waits_never_miss_a_wakeup() {
+        static SIGNAL: Signal = Signal::new();
+        for _ in 0..200 {
+            let seen = SIGNAL.epoch();
+            let poker = std::thread::spawn(|| {
+                SIGNAL.poke();
+            });
+            let next = SIGNAL.block_since(seen);
+            assert_ne!(next, seen);
+            poker.join().unwrap();
+        }
     }
 }

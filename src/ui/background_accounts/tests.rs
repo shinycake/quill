@@ -250,7 +250,9 @@ fn the_main_menu_counts_the_other_accounts(cx: &mut TestAppContext) {
     assert_eq!(idle.description, None);
     app.update_in(&mut vcx, |app, _, cx| {
         assert!(app.other_accounts_unread().is_none());
-        app.background.clients.push(client(Down::SignedOut, 4));
+        app.background
+            .clients_mut()
+            .push(client(Down::SignedOut, 4));
         assert_eq!(app.other_accounts_unread().map(|u| u.count), Some(4));
         // Not signed in on screen (demo): no account name in the title.
         assert!(app.title_account_name().is_none());
@@ -348,7 +350,9 @@ fn mark_as_read_on_another_account_never_switches(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let before = app.read_with(&vcx, |app, _| app.session().unwrap().account.clone());
     app.update_in(&mut vcx, |app, _, cx| {
-        app.background.clients.push(client(Down::SignedOut, 1));
+        app.background
+            .clients_mut()
+            .push(client(Down::SignedOut, 1));
         app.background.clicks.lock().unwrap().push(ChatClick::new(
             other_account(),
             ChatId(7),

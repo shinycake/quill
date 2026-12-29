@@ -117,6 +117,7 @@ impl<S: JsonSender> ConnectDriver<S> {
         // Group calls: the "You are on mute" hint.
         changed |= self.tick_muted_speech_hint(now);
         self.watch_call_sound(now);
+        let mut dropped_pending = false;
         if !self.flood_retries.is_empty() {
             let (due, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.flood_retries)
                 .into_iter()
@@ -134,6 +135,7 @@ impl<S: JsonSender> ConnectDriver<S> {
                     self.flood_attempts.remove(&retry.extra.0);
                     if let Some(pending) = self.session.requests.take(retry.extra) {
                         self.session.settle_lost_request(pending);
+                        dropped_pending = true;
                     }
                     changed = true;
                 }
@@ -154,13 +156,19 @@ impl<S: JsonSender> ConnectDriver<S> {
         let sweep_due = self
             .last_request_sweep
             .is_none_or(|last| now.saturating_duration_since(last) >= SWEEP_EVERY);
+        let mut swept = false;
         if sweep_due {
             self.last_request_sweep = Some(now);
             let waiting: Vec<RequestId> = self.flood_retries.iter().map(|r| r.extra).collect();
-            changed |= self
+            swept = self
                 .session
                 .sweep_stale_requests(now, PENDING_REQUEST_TTL, |id| waiting.contains(&id));
+            changed |= swept;
             self.forget_flood_attempts_of_gone_requests();
+        }
+        if (swept || dropped_pending) && !self.is_background() {
+            self.drain_forum_preloads();
+            let _ = self.maybe_download_chat_list_photos();
         }
         changed
     }

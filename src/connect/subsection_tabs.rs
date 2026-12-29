@@ -78,44 +78,150 @@ impl<S: JsonSender> ConnectDriver<S> {
     /// Load the topic list of a forum (or a bot with topics) as soon as it
     /// is known, so its chat row can list the titles before the chat is
     /// opened (tdesktop `Forum::preloadTopics`). The private chat id of a
-    /// bot equals the bot's user id.
+    /// bot equals the bot's user id. Off-screen preloads are bounded by
+    /// [`MAX_IN_FLIGHT_FORUM_PRELOADS`].
     pub(crate) fn maybe_preload_topics(&mut self, chat: Option<ChatId>, supergroup: Option<i64>) {
         // A supergroup's chat id is derived from its id (the bot API id).
         let from_supergroup = supergroup.map(ChatId::from_supergroup);
+        let mut enqueued = false;
         for chat_id in chat.into_iter().chain(from_supergroup) {
-            self.preload_topics(chat_id);
+            self.maybe_preload_direct_topics(chat_id);
+            if self.wants_forum_preload(chat_id) {
+                self.queued_forum_preloads.insert(chat_id);
+                enqueued = true;
+            }
+        }
+        if enqueued {
+            self.drain_forum_preloads();
         }
     }
 
     /// Every forum already known, once the account is ready: updates that
-    /// came before are asked for then.
+    /// came before are queued and drained in priority order (shown forums,
+    /// then main-list forums, then folders, then archived forums).
     pub(crate) fn preload_known_forums(&mut self) {
         let ids: Vec<ChatId> = self.session.chats.keys().map(|id| ChatId(*id)).collect();
         for chat_id in ids {
-            self.preload_topics(chat_id);
+            self.maybe_preload_direct_topics(chat_id);
+            if self.wants_forum_preload(chat_id) {
+                self.queued_forum_preloads.insert(chat_id);
+            }
         }
+        self.drain_forum_preloads();
     }
 
-    /// Each forum is asked once, and only after a request went out (or one is
-    /// already on its way). Not ready yet: it is asked later. A TDLib error
-    /// is final (tdesktop does not retry either).
-    fn preload_topics(&mut self, chat_id: ChatId) {
-        self.maybe_preload_direct_topics(chat_id);
-        // Forums, and bots with topics, whose topics also fill their row: the
-        // chats in a chat list (`history->inChatList()`), and the ones a
-        // window shows (a forum not joined yet, or not listed yet).
+    fn wants_forum_preload(&self, chat_id: ChatId) -> bool {
+        if !self.chats_path_active() || self.session.threads.forum_row_asked(chat_id.0) {
+            return false;
+        }
         let shown = self.session.chat_is_shown(chat_id);
-        let wanted = self.session.chats.get(&chat_id.0).is_some_and(|chat| {
+        self.session.chats.get(&chat_id.0).is_some_and(|chat| {
             (chat.is_forum_chat() || self.session.bot_topics(chat_id).is_some())
                 && (shown
                     || chat.in_main_list()
                     || chat.in_archive()
                     || !chat.folder_positions.is_empty())
+        })
+    }
+
+    /// Launch queued forum preloads up to [`MAX_IN_FLIGHT_FORUM_PRELOADS`],
+    /// prioritizing shown chats and main-list forums ahead of archived forums.
+    /// Shown forums always fetch immediately without waiting behind off-screen
+    /// preloads.
+    pub(crate) fn drain_forum_preloads(&mut self) {
+        self.active_forum_preloads.retain(|chat_id| {
+            self.session
+                .requests
+                .has_purpose_for_chat(RequestPurpose::GetForumTopics, *chat_id)
         });
-        if !wanted || !self.chats_path_active() || self.session.threads.forum_row_asked(chat_id.0) {
+        if !self.chats_path_active()
+            || self.is_background()
+            || self.queued_forum_preloads.is_empty()
+        {
             return;
         }
+        if self.active_forum_preloads.len() >= MAX_IN_FLIGHT_FORUM_PRELOADS {
+            // At capacity for off-screen preloads: only shown forums bypass
+            // the cap, so avoid building `main_rank` or sorting off-screen
+            // candidates until a slot opens.
+            let mut shown_candidates = Vec::new();
+            for &chat_id in &self.queued_forum_preloads {
+                if self.session.chat_is_shown(chat_id) {
+                    shown_candidates.push(chat_id);
+                }
+            }
+            for chat_id in shown_candidates {
+                self.queued_forum_preloads.remove(&chat_id);
+                if self.wants_forum_preload(chat_id) {
+                    self.launch_forum_preload(chat_id);
+                }
+            }
+            return;
+        }
+        let mut candidates: Vec<ChatId> = Vec::with_capacity(self.queued_forum_preloads.len());
+        let mut drop_ids: Vec<ChatId> = Vec::new();
+        for &chat_id in &self.queued_forum_preloads {
+            if self.wants_forum_preload(chat_id) {
+                candidates.push(chat_id);
+            } else {
+                drop_ids.push(chat_id);
+            }
+        }
+        for chat_id in drop_ids {
+            self.queued_forum_preloads.remove(&chat_id);
+        }
+        if candidates.is_empty() {
+            return;
+        }
+        use std::cmp::Reverse;
+        let main_rank: std::collections::HashMap<ChatId, usize> = self
+            .session
+            .main_order
+            .iter()
+            .enumerate()
+            .map(|(pos, chat_id)| (*chat_id, pos))
+            .collect();
+        candidates.sort_by_key(|chat_id| {
+            let shown = self.session.chat_is_shown(*chat_id);
+            let Some(chat) = self.session.chats.get(&chat_id.0) else {
+                return (4u8, usize::MAX, Reverse(0i64), chat_id.0);
+            };
+            let tier = if shown {
+                0
+            } else if chat.in_main_list() {
+                1
+            } else if !chat.folder_positions.is_empty() {
+                2
+            } else {
+                3
+            };
+            let pos = main_rank.get(chat_id).copied().unwrap_or(usize::MAX);
+            let order = if chat.in_main_list() {
+                chat.order()
+            } else {
+                chat.archive_order()
+            };
+            (tier, pos, Reverse(order), chat_id.0)
+        });
+        for chat_id in candidates {
+            let shown = self.session.chat_is_shown(chat_id);
+            if !shown && self.active_forum_preloads.len() >= MAX_IN_FLIGHT_FORUM_PRELOADS {
+                break;
+            }
+            self.queued_forum_preloads.remove(&chat_id);
+            self.launch_forum_preload(chat_id);
+        }
+    }
+
+    fn launch_forum_preload(&mut self, chat_id: ChatId) {
         let _ = self.maybe_fetch_forum_topics(chat_id);
+        if self
+            .session
+            .requests
+            .has_purpose_for_chat(RequestPurpose::GetForumTopics, chat_id)
+        {
+            self.active_forum_preloads.insert(chat_id);
+        }
     }
 
     /// The topics an update leaves stale, checked before `apply` (deleted
@@ -285,12 +391,32 @@ impl<S: JsonSender> ConnectDriver<S> {
 
     /// `getForumTopic` for one topic of a loaded topic list, so its unread
     /// count and read position come from TDLib (deduped while in flight).
+    /// While in [`DriverMode::Background`], changes on already-preloaded
+    /// forums are recorded as owed so [`Self::ask_owed_topics`] refreshes
+    /// them when the account returns to [`DriverMode::OnScreen`].
     pub(crate) fn maybe_refresh_forum_topic(&mut self, target: Option<(ChatId, i32, TopicChange)>) {
         let Some((chat_id, forum_topic_id, change)) = target else {
             return;
         };
-        if !self.chats_path_active() || !self.session.threads.forum_topics.contains_key(&chat_id.0)
-        {
+        if !self.chats_path_active() {
+            return;
+        }
+        if self.is_background() {
+            if self.session.threads.forum_row_asked(chat_id.0)
+                && !self.session.threads.forum_topics_failed(chat_id.0)
+            {
+                let deferred = match change {
+                    TopicChange::Unlisted => TopicChange::Message,
+                    other => other,
+                };
+                self.session
+                    .threads
+                    .forum_topics
+                    .owe_refresh(chat_id.0, forum_topic_id, deferred);
+            }
+            return;
+        }
+        if !self.session.threads.forum_topics.contains_key(&chat_id.0) {
             return;
         }
         let purpose = RequestPurpose::Threads(ThreadsPurpose::GetForumTopic { forum_topic_id });

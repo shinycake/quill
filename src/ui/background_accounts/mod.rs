@@ -30,7 +30,6 @@ use quill::lang::{keys, tr};
 use quill::notify::NotificationAction;
 use quill::notify_accounts::{
     AccountUnread, BackgroundStatus, ChatClick, NotifyDrain, background_status, drain_background,
-    set_other_accounts_unread,
 };
 use quill::settings::{
     AccountPaths, active_account, list_accounts, pending_deletes, safe_app_root,
@@ -45,6 +44,7 @@ pub(super) mod chrome;
 mod clicks;
 pub(super) mod closing;
 pub(in crate::ui) mod deleting;
+mod poll;
 mod prepare;
 mod restart;
 mod switch;
@@ -55,11 +55,6 @@ mod switch;
 /// account on screen to `notify.notify_clicks` and runs the rest on their
 /// own account.
 pub(crate) type AccountClicks = Arc<Mutex<Vec<ChatClick>>>;
-
-/// Most time one background poll spends applying one account's updates;
-/// the rest waits for the next poll (a reconnect burst must not stall the
-/// window).
-const INGEST_BUDGET: Duration = Duration::from_millis(4);
 
 /// The background poll's pace, slower than the screen's (the updates only
 /// feed notifications and counters). Updates do not wait for the ceiling.
@@ -225,7 +220,7 @@ pub(super) enum LocalData {
 pub(crate) struct BackgroundAccounts {
     /// Every change goes through [`Self::clients_mut`], which publishes the
     /// combined unread when it ends: the only writer of the badge.
-    clients: Vec<BackgroundClient>,
+    clients: poll::BackgroundClients,
     /// Accounts whose client is wanted once its database key is read on a
     /// worker, and the preparations still running (`prepare_connect`
     /// creates the account's folders: nothing may delete those until they
@@ -270,7 +265,7 @@ pub(crate) struct BackgroundAccounts {
 impl BackgroundAccounts {
     pub(super) fn new() -> Self {
         Self {
-            clients: Vec::new(),
+            clients: poll::BackgroundClients::default(),
             prepare: prepare::PrepareSet::default(),
             screen_workers: Default::default(),
             poll: None,
@@ -299,7 +294,7 @@ impl BackgroundAccounts {
 
     /// The clients, running or not.
     pub(super) fn clients(&self) -> &[BackgroundClient] {
-        &self.clients
+        &self.clients.list
     }
 
     /// The clients, to change: the combined unread is published when the
@@ -309,11 +304,14 @@ impl BackgroundAccounts {
     }
 
     pub(super) fn client(&self, key: &AccountKey) -> Option<&BackgroundClient> {
-        self.clients.iter().find(|client| &client.key == key)
+        self.clients.list.iter().find(|client| &client.key == key)
     }
 
     pub(super) fn client_mut(&mut self, key: &AccountKey) -> Option<&mut BackgroundClient> {
-        self.clients.iter_mut().find(|client| &client.key == key)
+        self.clients
+            .list
+            .iter_mut()
+            .find(|client| &client.key == key)
     }
 
     /// The running client of `key`, for work that was asked on that account.
@@ -324,6 +322,7 @@ impl BackgroundAccounts {
 
     pub(super) fn keys(&self) -> Vec<AccountKey> {
         self.clients
+            .list
             .iter()
             .map(|client| client.key.clone())
             .collect()
@@ -344,14 +343,19 @@ impl BackgroundAccounts {
     fn has_work(&self) -> bool {
         self.prepare.any_wanted()
             || !self.closing.is_empty()
-            || self.clients.iter().any(|client| client.live().is_some())
-            || self.clients.iter().any(BackgroundClient::retryable)
+            || self
+                .clients
+                .list
+                .iter()
+                .any(|client| client.live().is_some())
+            || self.clients.list.iter().any(BackgroundClient::retryable)
     }
 
     /// How long until the soonest failed client may start again: `Some`
     /// while one waits, zero when one may start now.
     pub(super) fn next_restart(&self, now: Instant) -> Option<Duration> {
         self.clients
+            .list
             .iter()
             .filter(|client| client.retryable())
             .map(|client| self.restarts.due_in(&client.key, now))
@@ -362,7 +366,7 @@ impl BackgroundAccounts {
     /// start wait the first delay again, so a due client never makes
     /// every poll pass run the start pass.
     fn put_off_unstarted(&mut self, now: Instant) {
-        for client in self.clients.iter().filter(|client| client.retryable()) {
+        for client in self.clients.list.iter().filter(|client| client.retryable()) {
             if self.restarts.due_in(&client.key, now).is_zero() {
                 self.restarts.put_off(&client.key, now);
             }
@@ -372,7 +376,7 @@ impl BackgroundAccounts {
     /// Every background account's unread, combined (tdesktop
     /// `OtherAccountsUnreadState`).
     pub(super) fn total_unread(&self) -> AccountUnread {
-        total_unread_of(&self.clients)
+        total_unread_of(&self.clients.list)
     }
 }
 
@@ -387,25 +391,25 @@ fn total_unread_of(clients: &[BackgroundClient]) -> AccountUnread {
 /// The clients to change. The tray, the app icon badge and the window
 /// title add their combined unread to the account on screen, so it is
 /// published when the change is over: nothing else writes it.
-pub(super) struct ClientsMut<'a>(&'a mut Vec<BackgroundClient>);
+pub(super) struct ClientsMut<'a>(&'a mut poll::BackgroundClients);
 
 impl std::ops::Deref for ClientsMut<'_> {
     type Target = Vec<BackgroundClient>;
 
     fn deref(&self) -> &Self::Target {
-        self.0
+        &self.0.list
     }
 }
 
 impl std::ops::DerefMut for ClientsMut<'_> {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        self.0
+        &mut self.0.list
     }
 }
 
 impl Drop for ClientsMut<'_> {
     fn drop(&mut self) {
-        set_other_accounts_unread(total_unread_of(self.0));
+        self.0.prune_and_publish();
     }
 }
 
@@ -618,7 +622,7 @@ impl QuillApp {
         self.background.closing.cancel_restart(key);
         if let Some(index) = self
             .background
-            .clients
+            .clients()
             .iter()
             .position(|client| &client.key == key)
         {
@@ -721,8 +725,12 @@ impl QuillApp {
         // has the focus still rings. (`looked_at` is for the account on screen.)
         let app_active = false;
         let now = Instant::now();
+        let total_before = self.background.total_unread();
+        let dot_before = poll::unread_dot(total_before);
+        let accounts_ui_open = self.account.accounts.dialog.is_open() || self.main_menu_grid_open();
         let mut backlog = false;
-        let mut changed = false;
+        let mut ui_changed = false;
+        let mut unread_changed = false;
         let mut drained: Vec<(AccountKey, NotifyDrain)> = Vec::new();
         let proxy_target = self.app_proxy_list();
         // Clients on their way out: one non-blocking drain each.
@@ -739,20 +747,32 @@ impl QuillApp {
             .filter_map(|client| client.stage.live())
             .any(|live| live.driver.storage_cleanup_wants_files())
             .then(|| self.files_in_use());
-        let mut clients = self.background.clients_mut();
-        for client in clients.iter_mut() {
+        let poll_started = Instant::now();
+        let clients = self.background.clients_mut();
+        let len = clients.0.list.len();
+        let start = clients.0.start_index();
+        let mut stopped_at: Option<usize> = None;
+        for offset in 0..len {
+            let idx = (start + offset) % len;
+            if offset > 0 && poll_started.elapsed() >= poll::BACKGROUND_POLL_BUDGET {
+                backlog = true;
+                stopped_at = Some(idx);
+                break;
+            }
+            let Some(client) = clients.0.list.get_mut(idx) else {
+                continue;
+            };
             let before = client.stage.status();
             let Some(live) = client.stage.live_mut() else {
                 continue;
             };
             live.driver.session.app_active = app_active;
-            let started = Instant::now();
             let mut ingested = false;
             live.driver.begin_batch();
             while let Some(owned) = live.bridge.next_timeout(Duration::ZERO) {
                 let _ = live.driver.ingest(owned);
                 ingested = true;
-                if started.elapsed() >= INGEST_BUDGET {
+                if poll_started.elapsed() >= poll::BACKGROUND_POLL_BUDGET {
                     backlog = true;
                     break;
                 }
@@ -789,9 +809,16 @@ impl QuillApp {
                 );
             }
             if ingested {
-                let unread = AccountUnread::of(&live.driver.session);
-                changed |= unread != client.unread;
-                client.unread = unread;
+                let unread = clients
+                    .0
+                    .unread_memos
+                    .entry(client.key.clone())
+                    .or_default()
+                    .get(&live.driver.session);
+                if unread != client.unread {
+                    unread_changed = true;
+                    client.unread = unread;
+                }
                 drained.push((
                     client.key.clone(),
                     drain_background(&mut live.driver.session, notify_from_all),
@@ -806,7 +833,7 @@ impl QuillApp {
                 let _ = live.driver.set_online(false);
             }
             if status != before {
-                changed = true;
+                ui_changed = true;
             }
             if matches!(
                 status,
@@ -820,11 +847,26 @@ impl QuillApp {
                     failed.push(client.key.clone());
                 }
                 stopped.push((client.key.clone(), live));
-                client.unread = AccountUnread::default();
-                changed = true;
+                if client.unread != AccountUnread::default() {
+                    unread_changed = true;
+                    client.unread = AccountUnread::default();
+                }
+                ui_changed = true;
+            }
+            if backlog {
+                stopped_at = Some(idx + 1);
+                break;
             }
         }
+        clients
+            .0
+            .set_next_index(poll::next_round_robin_cursor(len, start, stopped_at));
         drop(clients);
+        let total_after = self.background.total_unread();
+        let dot_after = poll::unread_dot(total_after);
+        if unread_changed || total_after != total_before {
+            quill::wake::CHROME.poke();
+        }
         for key in &ready {
             self.background.restarts.forget(key);
         }
@@ -844,14 +886,24 @@ impl QuillApp {
         }
         for note in export_notes {
             self.set_note(note);
-            changed = true;
+            ui_changed = true;
         }
         self.drain_account_clicks(cx);
         // A photo a background account's notification waits for may have landed.
         self.settle_preview_waits(cx);
         self.sync_background_calls(cx);
         self.restart_due(now, cx);
-        if changed {
+        let changes = poll::PollChanges {
+            ui_changed,
+            unread_changed,
+            unread_total_changed: total_before.count != total_after.count,
+            dot_flipped: dot_before != dot_after,
+            accounts_ui_open,
+        };
+        if changes.dot_flipped {
+            self.notify_sidebar(cx);
+        }
+        if changes.needs_redraw() {
             cx.notify();
         }
         backlog

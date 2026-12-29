@@ -39,6 +39,14 @@ pub const HISTORY_PAGE_SIZE: i32 = 50;
 /// `downloadFile.priority` for chat-list avatars, fetched for every chat
 /// whether or not the list shows it (schema: 1–32).
 pub const CHAT_LIST_PHOTO_PRIORITY: i32 = 1;
+/// Maximum automatic chat-list avatar downloads kept in flight at once.
+/// Higher-ranked chats in `main_order` drain first; remaining due avatars
+/// start as active downloads finish or settle.
+pub const MAX_IN_FLIGHT_AVATARS: usize = 8;
+/// Maximum automatic off-screen `getForumTopics` preloads kept in flight at
+/// once. Shown forums bypass the cap; main-list forums run before archived
+/// forums.
+pub const MAX_IN_FLIGHT_FORUM_PRELOADS: usize = 4;
 /// `downloadFile.priority` for automatic photo thumbs and the avatars a
 /// view is showing: above the chat-list avatars.
 pub const THUMB_DOWNLOAD_PRIORITY: i32 = 2;
@@ -341,6 +349,17 @@ pub struct ConnectDriver<S: JsonSender> {
     pub(crate) sender: S,
     /// Poll-batch state (`begin_batch` / `end_batch`).
     pub(crate) batch: super::core::batch::BatchState,
+    /// Whether this driver serves the on-screen account or a background account.
+    pub(crate) driver_mode: super::core::mode::DriverMode,
+    /// Automatic chat-list avatar file ids currently in flight, bounded by
+    /// [`MAX_IN_FLIGHT_AVATARS`] and pruned against `session.media.downloads`.
+    pub(crate) active_avatar_downloads: std::collections::HashSet<i32>,
+    /// Off-screen forum/bot chats waiting for a preload slot behind
+    /// [`MAX_IN_FLIGHT_FORUM_PRELOADS`].
+    pub(crate) queued_forum_preloads: std::collections::HashSet<ChatId>,
+    /// Automatic `getForumTopics` preload chats currently in flight, pruned
+    /// against `session.requests`.
+    pub(crate) active_forum_preloads: std::collections::HashSet<ChatId>,
     pub(crate) call_engine: CallEngineSlot,
     pub(crate) signaling_outbox: SignalingOutbox,
     pub(crate) transport_outbox: TransportOutbox,

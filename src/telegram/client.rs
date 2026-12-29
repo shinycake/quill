@@ -213,13 +213,15 @@ pub fn copy_and_parse(
     let next = seq.fetch_add(1, Ordering::SeqCst) + 1;
     match parse_envelope(json) {
         Ok(envelope) => {
-            sink.record(Diagnostic {
-                category: "td-receive",
-                type_name: Some(envelope.type_name.clone()),
-                extra: envelope.extra.map(|id| id.0),
-                seq: Some(next),
-                note: "ok",
-            });
+            if sink.is_enabled() {
+                sink.record(Diagnostic {
+                    category: "td-receive",
+                    type_name: Some(envelope.type_name.clone()),
+                    extra: envelope.extra.map(|id| id.0),
+                    seq: Some(next),
+                    note: "ok",
+                });
+            }
             Some(OwnedEnvelope {
                 seq: next,
                 client_id: envelope.client_id,
@@ -227,29 +229,33 @@ pub fn copy_and_parse(
             })
         }
         Err(err) => {
-            let note = if err == ParseError::InvalidJson {
-                "invalid-json"
-            } else {
-                "parse-error"
-            };
-            sink.record(Diagnostic {
-                category: "td-receive",
-                type_name: None,
-                extra: None,
-                seq: Some(next),
-                note,
-            });
+            if sink.is_enabled() {
+                let note = if err == ParseError::InvalidJson {
+                    "invalid-json"
+                } else {
+                    "parse-error"
+                };
+                sink.record(Diagnostic {
+                    category: "td-receive",
+                    type_name: None,
+                    extra: None,
+                    seq: Some(next),
+                    note,
+                });
+            }
             // A response nobody can parse would leave its request pending
             // forever. When the `@extra` survives, deliver a synthetic
             // error so the UI shows a failure instead of a spinner.
             let envelope = recover_failed_response(json)?;
-            sink.record(Diagnostic {
-                category: "td-receive",
-                type_name: None,
-                extra: envelope.extra.map(|id| id.0),
-                seq: Some(next),
-                note: "unparsable-response-failed",
-            });
+            if sink.is_enabled() {
+                sink.record(Diagnostic {
+                    category: "td-receive",
+                    type_name: None,
+                    extra: envelope.extra.map(|id| id.0),
+                    seq: Some(next),
+                    note: "unparsable-response-failed",
+                });
+            }
             Some(OwnedEnvelope {
                 seq: next,
                 client_id: envelope.client_id,
@@ -467,5 +473,30 @@ mod tests {
         assert!(matches!(after.envelope.payload, EnvelopePayload::Ok));
         assert!(!bridge.stopped_unexpectedly());
         bridge.shutdown();
+    }
+
+    #[test]
+    fn disabled_diagnostic_sink_skips_record_calls_in_copy_and_parse() {
+        use std::sync::atomic::AtomicUsize;
+
+        struct DisabledCountingSink(AtomicUsize);
+        impl DiagnosticSink for DisabledCountingSink {
+            fn is_enabled(&self) -> bool {
+                false
+            }
+            fn record(&self, _event: Diagnostic) {
+                self.0.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+
+        let counter = Arc::new(DisabledCountingSink(AtomicUsize::new(0)));
+        let sink: Arc<dyn DiagnosticSink> = counter.clone();
+        let seq = AtomicU64::new(0);
+        assert!(copy_and_parse(r#"{"@type":"ok","@extra":1}"#, &seq, &sink).is_some());
+        assert!(copy_and_parse("not json", &seq, &sink).is_none());
+        assert!(
+            copy_and_parse(r#"{"@type":"updateNewMessage","@extra":"41"}"#, &seq, &sink).is_some()
+        );
+        assert_eq!(counter.0.load(Ordering::SeqCst), 0);
     }
 }

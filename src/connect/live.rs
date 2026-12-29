@@ -173,6 +173,7 @@ pub fn start_background_live_connect(
     diagnostics: Arc<dyn DiagnosticSink>,
 ) -> Result<LiveConnect, ConnectBlocker> {
     let mut live = open_prepared_client(credentials, prepared, diagnostics)?;
+    live.driver.set_driver_mode(DriverMode::Background);
     live.driver
         .kickoff()
         .map_err(|_| ConnectBlocker::TdjsonLoad)?;

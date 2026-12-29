@@ -24,6 +24,8 @@ impl QuillApp {
             .retain(|client| client.key != key);
         if !status.stops_client() && !in_call && !live.bridge.stopped_unexpectedly() {
             let _ = live.driver.leave_for_background();
+            live.driver
+                .set_driver_mode(quill::connect::DriverMode::Background);
             let _ = live.driver.set_online(false);
             live.bridge.wake_with(&quill::wake::BACKGROUND_UPDATES);
             let unread = AccountUnread::of(&live.driver.session);
@@ -58,7 +60,7 @@ impl QuillApp {
         self.background.prepare.cancel(key);
         let index = self
             .background
-            .clients
+            .clients()
             .iter()
             .position(|client| &client.key == key)?;
         let client = self.background.clients_mut().remove(index);
@@ -93,6 +95,8 @@ impl QuillApp {
         // is not installed over the one shown.
         let _ = live.driver.adopt_saved_language();
         live.driver.set_stream_volume(self.players.volume());
+        live.driver
+            .set_driver_mode(quill::connect::DriverMode::OnScreen);
         live.bridge.wake_with(&quill::wake::UPDATES);
         self.put_on_screen(live);
         self.reload_account_keybindings(cx);

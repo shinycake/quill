@@ -26,7 +26,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -195,7 +195,42 @@ impl CryptoLink for RefusingLink {
 type Answer = Option<Vec<u8>>;
 
 static PENDING: Mutex<Option<HashMap<u64, SyncSender<Answer>>>> = Mutex::new(None);
+static PENDING_WAITERS: AtomicUsize = AtomicUsize::new(0);
+/// Set once the first frame request is registered in this process. Until then,
+/// [`intercept`] returns `false` in O(1) without scanning any JSON. Once set,
+/// late TDLib replies after `PENDING_WAITERS` returns to `0` (timeout,
+/// `unbind`, or `Drop`) are still intercepted and dropped without locking
+/// `PENDING` so they can never leak into the UI `Session`.
+static EVER_REGISTERED: AtomicBool = AtomicBool::new(false);
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+
+fn insert_pending(id: u64, tx: SyncSender<Answer>) {
+    let mut guard = crate::locks::lock_or_recover(&PENDING);
+    let map = guard.get_or_insert_with(HashMap::new);
+    map.insert(id, tx);
+    PENDING_WAITERS.store(map.len(), Ordering::Release);
+    EVER_REGISTERED.store(true, Ordering::Release);
+}
+
+fn remove_pending(id: u64) -> Option<SyncSender<Answer>> {
+    let mut guard = crate::locks::lock_or_recover(&PENDING);
+    let map = guard.as_mut()?;
+    let removed = map.remove(&id);
+    PENDING_WAITERS.store(map.len(), Ordering::Release);
+    removed
+}
+
+fn remove_pending_many(ids: impl IntoIterator<Item = u64>) {
+    let mut guard = crate::locks::lock_or_recover(&PENDING);
+    let Some(map) = guard.as_mut() else {
+        return;
+    };
+    for id in ids {
+        // Dropping the sender wakes its media thread.
+        map.remove(&id);
+    }
+    PENDING_WAITERS.store(map.len(), Ordering::Release);
+}
 
 /// A call's round trips to TDLib, for the calls log.
 #[derive(Default)]
@@ -338,11 +373,8 @@ impl GroupCallCrypto {
         let waiting: Vec<u64> = crate::locks::lock_or_recover(&self.in_flight)
             .drain()
             .collect();
-        if let Some(pending) = crate::locks::lock_or_recover(&PENDING).as_mut() {
-            for id in waiting {
-                // Dropping the sender wakes its media thread.
-                pending.remove(&id);
-            }
+        if !waiting.is_empty() {
+            remove_pending_many(waiting);
         }
         if let CryptoStage::Bound { group_call_id } = was {
             self.link.hide_request_log(false);
@@ -378,9 +410,7 @@ impl GroupCallCrypto {
             Value::String(format!("{EXTRA_PREFIX}{id}")),
         );
         let (tx, rx) = mpsc::sync_channel(1);
-        crate::locks::lock_or_recover(&PENDING)
-            .get_or_insert_with(HashMap::new)
-            .insert(id, tx);
+        insert_pending(id, tx);
         crate::locks::lock_or_recover(&self.in_flight).insert(id);
         // Unbound meanwhile: `unbind` may have swept before the insert.
         if self.group_call_id().is_none() {
@@ -415,6 +445,12 @@ impl GroupCallCrypto {
 
 impl Drop for GroupCallCrypto {
     fn drop(&mut self) {
+        let waiting: Vec<u64> = crate::locks::lock_or_recover(&self.in_flight)
+            .drain()
+            .collect();
+        if !waiting.is_empty() {
+            remove_pending_many(waiting);
+        }
         let stage = *crate::locks::lock_or_recover(&self.stage);
         if let CryptoStage::Bound { .. } = stage {
             self.link.hide_request_log(false);
@@ -457,9 +493,7 @@ impl FrameCrypto for GroupCallCrypto {
 }
 
 fn forget(id: u64) {
-    if let Some(pending) = crate::locks::lock_or_recover(&PENDING).as_mut() {
-        pending.remove(&id);
-    }
+    let _ = remove_pending(id);
 }
 
 fn request_id(envelope: &Value) -> Option<u64> {
@@ -480,9 +514,13 @@ fn frame_of(envelope: &Value) -> Answer {
 }
 
 /// Take `json` when it answers a frame request. True means the envelope is
-/// a frame's (delivered, or late after its media thread gave up) and must
-/// not reach the UI.
+/// a frame's (delivered, or late after its media thread gave up or unbound)
+/// and must not reach the UI. Returns `false` in O(1) without scanning `json`
+/// until this process has registered at least one frame request.
 pub fn intercept(json: &str) -> bool {
+    if !EVER_REGISTERED.load(Ordering::Acquire) {
+        return false;
+    }
     if !json.contains(EXTRA_PREFIX) {
         return false;
     }
@@ -492,9 +530,10 @@ pub fn intercept(json: &str) -> bool {
     let Some(id) = request_id(&envelope) else {
         return false;
     };
-    let waiter = crate::locks::lock_or_recover(&PENDING)
-        .as_mut()
-        .and_then(|pending| pending.remove(&id));
+    if PENDING_WAITERS.load(Ordering::Acquire) == 0 {
+        return true;
+    }
+    let waiter = remove_pending(id);
     if let Some(tx) = waiter {
         let _ = tx.try_send(frame_of(&envelope));
     }

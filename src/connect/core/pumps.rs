@@ -21,10 +21,29 @@ impl<S: JsonSender> ConnectDriver<S> {
         group_calls_before: [Option<i32>; 2],
     ) -> Result<(), ConnectSendError> {
         let now = crate::clock::Instant::now();
-        let call = self.pump_call_engine(active_call_before, bridge_signaling, now);
-        let group_call = self.pump_group_call_transport(group_calls_before, now);
-        let _ = self.pump_call_packet_recovery_model();
-        self.pump_call_media(now);
+        let call = if active_call_before.is_some()
+            || self.session.calls.active_call.is_some()
+            || bridge_signaling.is_some()
+            || self.session.calls.hang_up().is_some()
+            || self.call_engine.as_ref().is_some()
+        {
+            self.pump_call_engine(active_call_before, bridge_signaling, now)
+        } else {
+            Ok(())
+        };
+        let group_call = if group_calls_before != [None, None]
+            || self.session.calls.group_call_ids() != [None, None]
+        {
+            self.pump_group_call_transport(group_calls_before, now)
+        } else {
+            Ok(())
+        };
+        if self.call_engine.as_ref().is_some() {
+            let _ = self.pump_call_packet_recovery_model();
+        }
+        if !self.call_media_idle() {
+            self.pump_call_media(now);
+        }
         let parameters = self.maybe_send_parameters();
         let membership = self.probe_membership_everywhere();
         self.claim_account_owner(now);

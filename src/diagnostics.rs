@@ -33,6 +33,12 @@ impl Diagnostic {
 }
 
 pub trait DiagnosticSink: Send + Sync {
+    /// Whether `record` retains diagnostics. Callers can skip building
+    /// owned diagnostic payloads when this returns `false`.
+    fn is_enabled(&self) -> bool {
+        true
+    }
+
     fn record(&self, event: Diagnostic);
 }
 
@@ -42,6 +48,10 @@ pub trait DiagnosticSink: Send + Sync {
 pub struct DiscardSink;
 
 impl DiagnosticSink for DiscardSink {
+    fn is_enabled(&self) -> bool {
+        false
+    }
+
     fn record(&self, _event: Diagnostic) {}
 }
 
@@ -82,5 +92,16 @@ pub fn native_log_note(verbosity: i32) -> &'static str {
         "native-log-fatal-level"
     } else {
         "native-log-redacted"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn discard_sink_reports_disabled_while_memory_sink_is_enabled() {
+        assert!(!DiscardSink.is_enabled());
+        assert!(MemorySink::new().is_enabled());
     }
 }

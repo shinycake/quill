@@ -79,10 +79,12 @@ impl QuillApp {
                 Some(SavedScroll { anchor, offset })
             });
         self.history.scroll_memory.record(key, saved);
-        if let Some(session) = self.session_mut() {
-            let reader = saved.map_or(ReaderPosition::Tail, |scroll| ReaderPosition::Away {
-                top: scroll.anchor,
-            });
+        let reader = saved.map_or(ReaderPosition::Tail, |scroll| ReaderPosition::Away {
+            top: scroll.anchor,
+        });
+        if let Some(live) = self.live.as_mut() {
+            live.driver.note_history_reader(key, reader);
+        } else if let Some(session) = self.session_mut() {
             session.note_history_reader(key, reader);
         }
     }

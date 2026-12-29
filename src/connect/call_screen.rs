@@ -248,6 +248,10 @@ impl CallScreen {
         };
     }
 
+    pub(crate) fn is_idle(&self) -> bool {
+        matches!(self.share, Share::Idle)
+    }
+
     /// Why the share stopped or could not start, for the call window.
     pub fn error(&self) -> Option<&str> {
         match &self.share {

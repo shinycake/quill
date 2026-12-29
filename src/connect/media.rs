@@ -140,23 +140,120 @@ impl<S: JsonSender> ConnectDriver<S> {
         Ok(extras)
     }
 
+    /// Record where the reader is positioned in `key`'s history and, when the
+    /// reader moved inside a large viewport-scoped history, kick off thumbnail
+    /// and automatic media downloads for the newly-in-window messages without
+    /// waiting for another TDLib update.
+    pub fn note_history_reader(
+        &mut self,
+        key: crate::state::ScrollKey,
+        position: crate::state::ReaderPosition,
+    ) {
+        let previous = self.session.scoped_history_reader(key);
+        self.session.note_history_reader(key, position);
+        if previous.is_some_and(|old| old != position)
+            && self.chats_path_active()
+            && !self.is_background()
+        {
+            let _ = self.maybe_download_open_thumbs();
+            let _ = self.maybe_download_open_chat_media();
+        }
+    }
+
+    /// Drop finished, stalled, cancelled, errored, or reset avatar downloads
+    /// from [`ConnectDriver::active_avatar_downloads`].
+    fn prune_active_avatar_downloads(&mut self) {
+        let session = &self.session;
+        self.active_avatar_downloads.retain(|id| {
+            session.media.downloads.is_requested(*id)
+                && !session
+                    .media
+                    .files
+                    .get(id)
+                    .is_some_and(|file| file.local.is_downloading_completed())
+        });
+    }
+
+    /// Order due chat-list avatar file ids so chats near the top of the main
+    /// list download first (using `main_order`, falling back to `chat.order()`
+    /// while a poll batch has not yet rebuilt `main_order`).
+    fn prioritize_avatar_file_ids(&self, ids: &mut [FileId]) {
+        use std::cmp::Reverse;
+        let mut rank: std::collections::HashMap<i32, (u8, usize, Reverse<i64>)> =
+            std::collections::HashMap::with_capacity(self.session.chats.len());
+        for (pos, chat_id) in self.session.main_order.iter().enumerate() {
+            if let Some(photo_id) = self
+                .session
+                .chats
+                .get(&chat_id.0)
+                .and_then(|chat| chat.photo_file_id)
+            {
+                rank.entry(photo_id).or_insert((0, pos, Reverse(0)));
+            }
+        }
+        for chat in self.session.chats.values() {
+            let Some(photo_id) = chat.photo_file_id else {
+                continue;
+            };
+            let candidate = if chat.in_main_list() {
+                (1, 0, Reverse(chat.order()))
+            } else {
+                (2, 0, Reverse(chat.archive_order()))
+            };
+            rank.entry(photo_id)
+                .and_modify(|best| {
+                    if candidate < *best {
+                        *best = candidate;
+                    }
+                })
+                .or_insert(candidate);
+        }
+        ids.sort_by_key(|file_id| {
+            let key = rank
+                .get(&file_id.0)
+                .copied()
+                .unwrap_or((3, usize::MAX, Reverse(0)));
+            (key, file_id.0)
+        });
+    }
+
     /// Parity slice: auto-download chat-list avatar photos
-    /// (`chat.photo.small`, the cheap 160px thumbnail, for every chat type).
-    /// Runs on every ingest but only looks at avatars that became due
-    /// (`Session::take_due_chat_list_photos`); `should_download` dedupes
-    /// in-flight and completed files, so each photo is requested at most
-    /// once until it lands, and `updateChatPhoto` re-arms the new file id.
+    /// (`chat.photo.small`, the cheap 160px thumbnail, for every chat type),
+    /// bounded to [`MAX_IN_FLIGHT_AVATARS`] concurrent downloads with chats
+    /// at the top of `main_order` prioritized first. Remaining due avatars
+    /// stay in `avatar_due` and drain as active downloads finish or settle.
     pub fn maybe_download_chat_list_photos(&mut self) -> Result<Vec<RequestId>, ConnectSendError> {
         if !self.chats_path_active() {
             return Ok(Vec::new());
         }
+        self.prune_active_avatar_downloads();
+        let slots = MAX_IN_FLIGHT_AVATARS.saturating_sub(self.active_avatar_downloads.len());
+        if slots == 0 {
+            return Ok(Vec::new());
+        }
         // Avatars are display chrome: "Download media automatically" (data
         // saver) governs message media only and never holds them back.
-        let ids = self.session.take_due_chat_list_photos();
+        let mut ids = self.session.take_due_chat_list_photos();
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        if ids.len() > slots {
+            self.prioritize_avatar_file_ids(&mut ids);
+        }
         let mut extras = Vec::new();
         for (index, file_id) in ids.iter().enumerate() {
+            if self.active_avatar_downloads.len() >= MAX_IN_FLIGHT_AVATARS {
+                self.session
+                    .media
+                    .avatar_due
+                    .extend(ids.get(index..).unwrap_or_default().iter().map(|id| id.0));
+                break;
+            }
             match self.download_file(*file_id, CHAT_LIST_PHOTO_PRIORITY) {
-                Ok(Some(extra)) => extras.push(extra),
+                Ok(Some(extra)) => {
+                    self.active_avatar_downloads.insert(file_id.0);
+                    extras.push(extra);
+                }
                 Ok(None) => {}
                 Err(err) => {
                     // Not sent: keep this and the rest due for the next ingest.

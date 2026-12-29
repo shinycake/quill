@@ -6,6 +6,50 @@ use crate::text::TextEntityKind;
 /// the largest one.
 const INLINE_CLIPS_PREFETCH: usize = 24;
 const INLINE_CLIP_MAX: i64 = 5 * 1024 * 1024;
+/// Loaded histories up to this size are scanned in full for thumbnails and
+/// automatic media downloads. Larger histories scope downloads around the
+/// reader anchor so updates in a long chat do not rescan every old message.
+const VIEWPORT_MEDIA_FULL_SCAN_LIMIT: usize = 120;
+/// Messages scanned on each side of `ReaderPosition::Away { top }`.
+const VIEWPORT_MEDIA_ANCHOR_RADIUS: usize = 40;
+/// Newest messages scanned when `ReaderPosition::Tail` is active on a
+/// history larger than [`VIEWPORT_MEDIA_FULL_SCAN_LIMIT`].
+const VIEWPORT_MEDIA_TAIL_WINDOW: usize = 80;
+
+fn visit_scoped_messages(
+    messages: &HistoryMessages,
+    reader: ReaderPosition,
+    mut visit: impl FnMut(&HistoryMessage),
+) {
+    if messages.len() <= VIEWPORT_MEDIA_FULL_SCAN_LIMIT {
+        for message in messages.values() {
+            visit(message);
+        }
+        return;
+    }
+    match reader {
+        ReaderPosition::Tail => {
+            for message in messages.values().rev().take(VIEWPORT_MEDIA_TAIL_WINDOW) {
+                visit(message);
+            }
+        }
+        ReaderPosition::Away { top } => {
+            for (_, message) in messages
+                .range(..top.0)
+                .rev()
+                .take(VIEWPORT_MEDIA_ANCHOR_RADIUS)
+            {
+                visit(message);
+            }
+            for (_, message) in messages
+                .range(top.0..)
+                .take(VIEWPORT_MEDIA_ANCHOR_RADIUS + 1)
+            {
+                visit(message);
+            }
+        }
+    }
+}
 
 impl Session {
     pub(crate) fn upsert_file(&mut self, mut file: ParsedFile, from_file_update: bool) {
@@ -378,10 +422,71 @@ impl Session {
         ids
     }
 
+    /// Whether the history identified by `key` is large enough that
+    /// automatic media/thumbnail downloads are viewport-scoped around
+    /// `reader`, and its current [`ReaderPosition`]. Returns `None` for small
+    /// histories and for views whose scroll position is not tracked by
+    /// [`Self::note_history_reader`] (such as Saved Messages sublists and tag
+    /// filters).
+    pub fn scoped_history_reader(
+        &self,
+        (chat, topic, thread): ScrollKey,
+    ) -> Option<ReaderPosition> {
+        let (len, reader) = if thread != 0 {
+            let view = self
+                .threads
+                .thread
+                .as_ref()
+                .filter(|view| view.chat_id.0 == chat && view.thread_id == thread)?;
+            (view.history.messages.len(), view.history.reader)
+        } else if let Some(topic) = topic {
+            let history = self.threads.topic_histories.get(&(chat, topic))?;
+            (history.messages.len(), history.reader)
+        } else {
+            let history = self.histories.get(&chat)?;
+            (history.messages.len(), history.reader)
+        };
+        (len > VIEWPORT_MEDIA_FULL_SCAN_LIMIT).then_some(reader)
+    }
+
+    /// Visit every message of the open view eligible for automatic media /
+    /// thumbnail download. Small histories (`<= 120` messages) are scanned in
+    /// full; larger main, forum-topic, and comment-thread histories are scoped
+    /// around the reader's position. Saved Messages sublists and tag filters
+    /// are left unscoped because `note_history_reader` does not track their
+    /// negative-thread scroll keys.
+    fn for_each_view_media_message(&self, mut visit: impl FnMut(&HistoryMessage)) {
+        let chat = self.open_chat_id();
+        if let Some(history) = chat.and_then(|chat| self.histories.get(&chat.0)) {
+            visit_scoped_messages(&history.messages, history.reader, &mut visit);
+        }
+        if let Some(history) = chat
+            .zip(self.open_forum_topic())
+            .and_then(|(chat, topic)| self.threads.topic_histories.get(&(chat.0, topic)))
+        {
+            visit_scoped_messages(&history.messages, history.reader, &mut visit);
+        }
+        if let Some(thread) = chat.and_then(|chat| self.thread_for_chat(chat)) {
+            visit_scoped_messages(&thread.history.messages, thread.history.reader, &mut visit);
+        }
+        if chat.is_some_and(|chat| self.is_saved_messages(chat)) {
+            if let Some(sublist) = self.threads.saved.sublist.as_ref() {
+                for message in sublist.history.messages.values() {
+                    visit(message);
+                }
+            }
+            if let Some(search) = self.threads.saved.tag_view.search() {
+                for message in search.history.messages.values() {
+                    visit(message);
+                }
+            }
+        }
+    }
+
     /// Photo thumbs in the open view that are not secret/spoiler and still need a download.
     pub fn thumb_file_ids_to_download(&self) -> Vec<FileId> {
         let mut ids = Vec::new();
-        for message in self.view_messages() {
+        self.for_each_view_media_message(|message| {
             // The effect badge on a message sent with an effect, and the
             // effect itself, ready to play when the message shows
             // (tdesktop `preloadEffectImageFor` and `preloadEffect`).
@@ -396,7 +501,7 @@ impl Session {
             match &message.content {
                 MessageContent::Photo(photo) => {
                     if photo.is_secret || photo.has_spoiler {
-                        continue;
+                        return;
                     }
                     if let Some(size) = photo.thumb_size()
                         && self.should_download(size.file_id)
@@ -490,7 +595,7 @@ impl Session {
                 }
                 MessageContent::Animation(animation) => {
                     if animation.is_secret || animation.has_spoiler {
-                        continue;
+                        return;
                     }
                     if let Some(file_id) = animation.thumb_file_id()
                         && self.should_download(file_id)
@@ -500,7 +605,7 @@ impl Session {
                 }
                 MessageContent::Video(video) => {
                     if video.is_secret || video.has_spoiler {
-                        continue;
+                        return;
                     }
                     if let Some(file_id) = video.thumb_file_id()
                         && self.should_download(file_id)
@@ -510,7 +615,7 @@ impl Session {
                 }
                 MessageContent::VideoNote(note) => {
                     if note.is_secret {
-                        continue;
+                        return;
                     }
                     if let Some(file_id) = note.thumb_file_id()
                         && self.should_download(file_id)
@@ -552,7 +657,7 @@ impl Session {
                 }
                 _ => {}
             }
-        }
+        });
         // The received-gifts dialog shows each gift's sticker.
         if self.payments.hub.received.is_open() {
             for gift in &self.payments.hub.received.rows {
@@ -639,14 +744,14 @@ impl Session {
             return Vec::new();
         }
         let mut ids = Vec::new();
-        for message in self.view_messages() {
+        self.for_each_view_media_message(|message| {
             if let Some((kind, file_id)) = auto_download_target(&message.content)
                 && self.auto_download_file_allowed(chat_id, kind, file_id)
                 && self.should_download(file_id)
             {
                 ids.push(file_id);
             }
-        }
+        });
         ids.sort_by_key(|id| id.0);
         ids.dedup();
         ids
@@ -746,5 +851,315 @@ pub(super) fn auto_download_target(content: &MessageContent) -> Option<(AutoDown
         MessageContent::VoiceNote(voice) => Some((AutoDownloadKind::Voice, voice.file_id)),
         MessageContent::Audio(audio) => Some((AutoDownloadKind::Music, audio.file_id)),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod viewport_media_tests {
+    use super::*;
+    use crate::diagnostics::{DiagnosticSink, DiscardSink};
+    use crate::ids::AccountKey;
+    use crate::telegram::client::copy_and_parse;
+    use serde_json::json;
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicU64;
+
+    fn photo_message_json(
+        chat_id: i64,
+        msg_id: i64,
+        thumb_file_id: i32,
+        full_file_id: i32,
+    ) -> String {
+        let file = |id: i32| {
+            json!({
+                "@type": "file",
+                "id": id,
+                "size": 1024,
+                "expected_size": 1024,
+                "local": {
+                    "@type": "localFile",
+                    "path": "",
+                    "can_be_downloaded": true,
+                    "is_downloading_active": false,
+                    "is_downloading_completed": false
+                },
+                "remote": {
+                    "@type": "remoteFile",
+                    "id": format!("r{id}"),
+                    "unique_id": format!("u{id}"),
+                    "is_uploading_active": false,
+                    "is_uploading_completed": true,
+                    "uploaded_size": 1024
+                }
+            })
+        };
+        json!({
+            "@type": "updateNewMessage",
+            "message": {
+                "@type": "message",
+                "id": msg_id,
+                "chat_id": chat_id,
+                "is_outgoing": false,
+                "date": msg_id,
+                "content": {
+                    "@type": "messagePhoto",
+                    "photo": {
+                        "@type": "photo",
+                        "has_stickers": false,
+                        "sizes": [
+                            {"@type": "photoSize", "type": "m", "photo": file(thumb_file_id), "width": 320, "height": 240},
+                            {"@type": "photoSize", "type": "x", "photo": file(full_file_id), "width": 1280, "height": 960}
+                        ]
+                    },
+                    "caption": {"@type": "formattedText", "text": "", "entities": []},
+                    "has_spoiler": false,
+                    "is_secret": false
+                }
+            }
+        })
+        .to_string()
+    }
+
+    fn session_with_photo_messages(chat_id: i64, count: i64) -> Session {
+        let sink: Arc<dyn DiagnosticSink> = Arc::new(DiscardSink);
+        let seq = AtomicU64::new(0);
+        let mut session = Session::new(AccountKey::primary(), sink.clone());
+        let chat = json!({
+            "@type": "updateNewChat",
+            "chat": {
+                "id": chat_id,
+                "title": "Media Chat",
+                "unread_count": 0,
+                "type": {"@type": "chatTypePrivate", "user_id": chat_id}
+            }
+        })
+        .to_string();
+        session.apply(copy_and_parse(&chat, &seq, &sink).unwrap());
+        session.open_chat(ChatId(chat_id));
+        for i in 1..=count {
+            let thumb = i as i32;
+            let full = 10_000 + i as i32;
+            let raw = photo_message_json(chat_id, i, thumb, full);
+            session.apply(copy_and_parse(&raw, &seq, &sink).unwrap());
+        }
+        session
+    }
+
+    #[test]
+    fn small_history_scans_every_message_for_thumbs_and_media() {
+        let session = session_with_photo_messages(77, VIEWPORT_MEDIA_FULL_SCAN_LIMIT as i64);
+        let thumbs = session.thumb_file_ids_to_download();
+        let media = session.auto_download_media_file_ids();
+        assert_eq!(thumbs.len(), VIEWPORT_MEDIA_FULL_SCAN_LIMIT);
+        assert_eq!(media.len(), VIEWPORT_MEDIA_FULL_SCAN_LIMIT);
+        assert_eq!(thumbs.first(), Some(&FileId(1)));
+        assert_eq!(
+            thumbs.last(),
+            Some(&FileId(VIEWPORT_MEDIA_FULL_SCAN_LIMIT as i32))
+        );
+    }
+
+    #[test]
+    fn large_history_at_tail_scopes_to_newest_window() {
+        let session = session_with_photo_messages(77, 250);
+        assert_eq!(
+            session.histories.get(&77).map(|h| h.reader),
+            Some(ReaderPosition::Tail)
+        );
+        let thumbs = session.thumb_file_ids_to_download();
+        let media = session.auto_download_media_file_ids();
+        assert_eq!(thumbs.len(), VIEWPORT_MEDIA_TAIL_WINDOW);
+        assert_eq!(media.len(), VIEWPORT_MEDIA_TAIL_WINDOW);
+        // Messages 171..=250 (80 newest) are included; older messages are skipped.
+        assert_eq!(thumbs.first(), Some(&FileId(171)));
+        assert_eq!(thumbs.last(), Some(&FileId(250)));
+        assert_eq!(media.first(), Some(&FileId(10_171)));
+        assert_eq!(media.last(), Some(&FileId(10_250)));
+    }
+
+    #[test]
+    fn large_history_away_from_tail_scopes_around_reader_anchor() {
+        let mut session = session_with_photo_messages(77, 250);
+        session.note_history_reader(
+            (77, None, 0),
+            ReaderPosition::Away {
+                top: MessageId(100),
+            },
+        );
+        let thumbs = session.thumb_file_ids_to_download();
+        let media = session.auto_download_media_file_ids();
+        // Anchor 100 +- 40 => messages 60..=140 (81 messages total).
+        assert_eq!(thumbs.len(), VIEWPORT_MEDIA_ANCHOR_RADIUS * 2 + 1);
+        assert_eq!(media.len(), VIEWPORT_MEDIA_ANCHOR_RADIUS * 2 + 1);
+        assert_eq!(thumbs.first(), Some(&FileId(60)));
+        assert_eq!(thumbs.last(), Some(&FileId(140)));
+        assert_eq!(media.first(), Some(&FileId(10_060)));
+        assert_eq!(media.last(), Some(&FileId(10_140)));
+    }
+
+    #[test]
+    fn large_topic_history_away_from_tail_scopes_around_reader_anchor() {
+        let sink: Arc<dyn DiagnosticSink> = Arc::new(DiscardSink);
+        let seq = AtomicU64::new(0);
+        let mut session = Session::new(AccountKey::primary(), sink.clone());
+        let chat_id = -1_000_000_000_042i64;
+        let topic_id = 7i32;
+        let chat = json!({
+            "@type": "updateNewChat",
+            "chat": {
+                "id": chat_id,
+                "title": "Forum",
+                "view_as_topics": true,
+                "unread_count": 0,
+                "type": {"@type": "chatTypeSupergroup", "supergroup_id": 42, "is_channel": false}
+            }
+        })
+        .to_string();
+        session.apply(copy_and_parse(&chat, &seq, &sink).unwrap());
+        session.open_chat(ChatId(chat_id));
+        session.select_topic(ChatId(chat_id), topic_id);
+        session
+            .threads
+            .topic_histories
+            .entry((chat_id, topic_id))
+            .or_default();
+        for i in 1..=200i64 {
+            let thumb = i as i32;
+            let full = 20_000 + i as i32;
+            let file = |id: i32| {
+                json!({
+                    "@type": "file",
+                    "id": id,
+                    "size": 1024,
+                    "expected_size": 1024,
+                    "local": {
+                        "@type": "localFile",
+                        "path": "",
+                        "can_be_downloaded": true,
+                        "is_downloading_active": false,
+                        "is_downloading_completed": false
+                    },
+                    "remote": {
+                        "@type": "remoteFile",
+                        "id": format!("r{id}"),
+                        "unique_id": format!("u{id}"),
+                        "is_uploading_active": false,
+                        "is_uploading_completed": true,
+                        "uploaded_size": 1024
+                    }
+                })
+            };
+            let raw = json!({
+                "@type": "updateNewMessage",
+                "message": {
+                    "@type": "message",
+                    "id": i,
+                    "chat_id": chat_id,
+                    "is_outgoing": false,
+                    "date": i,
+                    "topic_id": {"@type": "messageTopicForum", "forum_topic_id": topic_id},
+                    "content": {
+                        "@type": "messagePhoto",
+                        "photo": {
+                            "@type": "photo",
+                            "has_stickers": false,
+                            "sizes": [
+                                {"@type": "photoSize", "type": "m", "photo": file(thumb), "width": 320, "height": 240},
+                                {"@type": "photoSize", "type": "x", "photo": file(full), "width": 1280, "height": 960}
+                            ]
+                        },
+                        "caption": {"@type": "formattedText", "text": "", "entities": []},
+                        "has_spoiler": false,
+                        "is_secret": false
+                    }
+                }
+            })
+            .to_string();
+            session.apply(copy_and_parse(&raw, &seq, &sink).unwrap());
+        }
+        // Drop main history so this test proves topic_histories scoping directly.
+        session.histories.remove(&chat_id);
+        assert_eq!(
+            session
+                .threads
+                .topic_histories
+                .get(&(chat_id, topic_id))
+                .map(|h| h.messages.len()),
+            Some(200)
+        );
+        session.note_history_reader(
+            (chat_id, Some(topic_id), 0),
+            ReaderPosition::Away { top: MessageId(90) },
+        );
+        let thumbs = session.thumb_file_ids_to_download();
+        let media = session.auto_download_media_file_ids();
+        assert_eq!(thumbs.len(), VIEWPORT_MEDIA_ANCHOR_RADIUS * 2 + 1);
+        assert_eq!(media.len(), VIEWPORT_MEDIA_ANCHOR_RADIUS * 2 + 1);
+        assert_eq!(thumbs.first(), Some(&FileId(50)));
+        assert_eq!(thumbs.last(), Some(&FileId(130)));
+        assert_eq!(media.first(), Some(&FileId(20_050)));
+        assert_eq!(media.last(), Some(&FileId(20_130)));
+    }
+
+    #[test]
+    fn saved_messages_sublist_and_tag_filter_are_not_cut_off_at_tail_window() {
+        let my_id = 77i64;
+        let mut session = session_with_photo_messages(my_id, 200);
+        session.my_user_id = Some(my_id);
+        let messages = session
+            .histories
+            .remove(&my_id)
+            .expect("populated main history")
+            .messages;
+
+        // 1. Saved Messages sublist (> 120 messages) must scan all 200 rows.
+        session.threads.saved.sublist = Some(SavedSublistView {
+            topic_id: 99,
+            history: TopicHistory {
+                messages,
+                ..TopicHistory::default()
+            },
+        });
+        assert_eq!(
+            session.scoped_history_reader((my_id, None, -99)),
+            None,
+            "negative-thread Saved Messages sublist key is not viewport-scoped"
+        );
+        let sublist_thumbs = session.thumb_file_ids_to_download();
+        let sublist_media = session.auto_download_media_file_ids();
+        assert_eq!(sublist_thumbs.len(), 200);
+        assert_eq!(sublist_thumbs.first(), Some(&FileId(1)));
+        assert_eq!(sublist_thumbs.last(), Some(&FileId(200)));
+        assert_eq!(sublist_media.len(), 200);
+        assert_eq!(sublist_media.first(), Some(&FileId(10_001)));
+        assert_eq!(sublist_media.last(), Some(&FileId(10_200)));
+
+        // 2. Saved Messages tag filter (> 120 messages) must also scan all 200 rows.
+        let messages = session
+            .threads
+            .saved
+            .sublist
+            .take()
+            .expect("sublist present")
+            .history
+            .messages;
+        session.threads.saved.tag_view = TagView::Filtering(Box::new(SavedTagSearch {
+            topic_id: 0,
+            tag: crate::telegram::envelope::ReactionType::emoji("🔥"),
+            history: TopicHistory {
+                messages,
+                ..TopicHistory::default()
+            },
+            untagged: 0,
+            left: BTreeMap::new(),
+        }));
+        let tag_thumbs = session.thumb_file_ids_to_download();
+        let tag_media = session.auto_download_media_file_ids();
+        assert_eq!(tag_thumbs.len(), 200);
+        assert_eq!(tag_thumbs.first(), Some(&FileId(1)));
+        assert_eq!(tag_thumbs.last(), Some(&FileId(200)));
+        assert_eq!(tag_media.len(), 200);
+        assert_eq!(tag_media.first(), Some(&FileId(10_001)));
+        assert_eq!(tag_media.last(), Some(&FileId(10_200)));
     }
 }

@@ -11,7 +11,7 @@ use crate::telegram::ffi::TdJson;
 use crate::telegram::hub::TdHub;
 use serde_json::Value;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -53,7 +53,49 @@ static CLIENTS: Mutex<Vec<(AccountKey, Client)>> = Mutex::new(Vec::new());
 /// Waiting agent requests: request id → (the client it went to, its waiter).
 type Waiting = HashMap<u64, (i32, SyncSender<Value>)>;
 static PENDING: Mutex<Option<Waiting>> = Mutex::new(None);
+static PENDING_WAITERS: AtomicUsize = AtomicUsize::new(0);
+/// Set once the first agent TDLib request is registered in this process. Until
+/// then, [`intercept`] returns `false` in O(1) without scanning any JSON. Once
+/// set, late agent responses arriving after `PENDING_WAITERS` returns to `0`
+/// (timeout or `client_closed`) are still intercepted and dropped without
+/// locking `PENDING` so they can never leak into the UI `Session`.
+static EVER_REGISTERED: AtomicBool = AtomicBool::new(false);
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+
+fn insert_pending(id: u64, client_id: i32, tx: SyncSender<Value>) {
+    let mut guard = crate::locks::lock_or_recover(&PENDING);
+    let map = guard.get_or_insert_with(HashMap::new);
+    map.insert(id, (client_id, tx));
+    PENDING_WAITERS.store(map.len(), Ordering::Release);
+    EVER_REGISTERED.store(true, Ordering::Release);
+}
+
+fn remove_pending(id: u64) -> Option<(i32, SyncSender<Value>)> {
+    let mut guard = crate::locks::lock_or_recover(&PENDING);
+    let map = guard.as_mut()?;
+    let removed = map.remove(&id);
+    PENDING_WAITERS.store(map.len(), Ordering::Release);
+    removed
+}
+
+fn remove_pending_for_client(client_id: i32) -> Vec<SyncSender<Value>> {
+    let mut guard = crate::locks::lock_or_recover(&PENDING);
+    let Some(pending) = guard.as_mut() else {
+        return Vec::new();
+    };
+    let ids: Vec<u64> = pending
+        .iter()
+        .filter(|(_, (client, _))| *client == client_id)
+        .map(|(id, _)| *id)
+        .collect();
+    let ended: Vec<SyncSender<Value>> = ids
+        .iter()
+        .filter_map(|id| pending.remove(id))
+        .map(|(_, tx)| tx)
+        .collect();
+    PENDING_WAITERS.store(pending.len(), Ordering::Release);
+    ended
+}
 
 /// Make `live` the client agents use for `account`. Called when the
 /// account's client opens, before its first request.
@@ -97,9 +139,7 @@ pub fn call_waiting(
         Value::String(format!("{EXTRA_PREFIX}{id}")),
     );
     let (tx, rx) = mpsc::sync_channel(1);
-    crate::locks::lock_or_recover(&PENDING)
-        .get_or_insert_with(HashMap::new)
-        .insert(id, (client.client_id, tx));
+    insert_pending(id, client.client_id, tx);
     // The route may have closed before the request was filed: nothing would
     // wake the waiter then.
     if !client.alive() {
@@ -134,31 +174,13 @@ pub fn call_waiting(
 }
 
 fn forget(id: u64) {
-    if let Some(pending) = crate::locks::lock_or_recover(&PENDING).as_mut() {
-        pending.remove(&id);
-    }
+    let _ = remove_pending(id);
 }
 
 /// The client's route closed (log-out, account removed): end its waiting
 /// requests now, as a send failure, instead of at their timeout.
 pub fn client_closed(client_id: i32) {
-    let ended: Vec<SyncSender<Value>> = {
-        let mut guard = crate::locks::lock_or_recover(&PENDING);
-        guard
-            .as_mut()
-            .map(|pending| {
-                let ids: Vec<u64> = pending
-                    .iter()
-                    .filter(|(_, (client, _))| *client == client_id)
-                    .map(|(id, _)| *id)
-                    .collect();
-                ids.iter()
-                    .filter_map(|id| pending.remove(id))
-                    .map(|(_, tx)| tx)
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
+    let ended = remove_pending_for_client(client_id);
     crate::locks::lock_or_recover(&CLIENTS).retain(|(_, client)| client.client_id != client_id);
     super::events::forget_client(client_id);
     super::tools::forget_client(client_id);
@@ -176,9 +198,13 @@ fn agent_request_id(envelope: &Value) -> Option<u64> {
 }
 
 /// Take `json` when it answers an agent request. True means the envelope is
-/// the agent's (delivered, or late after its caller gave up) and must not
-/// reach the UI.
+/// the agent's (delivered, or late after its caller gave up or its client
+/// closed) and must not reach the UI. Returns `false` in O(1) without scanning
+/// `json` until this process has registered at least one agent request.
 pub fn intercept(json: &str) -> bool {
+    if !EVER_REGISTERED.load(Ordering::Acquire) {
+        return false;
+    }
     if !json.contains(EXTRA_PREFIX) {
         return false;
     }
@@ -188,9 +214,10 @@ pub fn intercept(json: &str) -> bool {
     let Some(id) = agent_request_id(&envelope) else {
         return false;
     };
-    let waiter = crate::locks::lock_or_recover(&PENDING)
-        .as_mut()
-        .and_then(|pending| pending.remove(&id));
+    if PENDING_WAITERS.load(Ordering::Acquire) == 0 {
+        return true;
+    }
+    let waiter = remove_pending(id);
     if let Some((_, tx)) = waiter {
         let _ = tx.try_send(envelope);
     }
@@ -199,17 +226,32 @@ pub fn intercept(json: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{PENDING, client_closed, intercept};
+    use super::{
+        EVER_REGISTERED, PENDING_WAITERS, client_closed, forget, insert_pending, intercept,
+    };
     use serde_json::json;
-    use std::collections::HashMap;
+    use std::sync::Mutex;
+    use std::sync::atomic::Ordering;
     use std::sync::mpsc;
+
+    static TEST_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
     fn agent_answers_are_taken_and_ui_envelopes_pass() {
+        let _guard = crate::locks::lock_or_recover(&TEST_LOCK);
+        assert_eq!(PENDING_WAITERS.load(Ordering::Acquire), 0);
+        // Simulate a fresh process before any agent request: O(1) fast-path
+        // skips JSON scanning completely.
+        EVER_REGISTERED.store(false, Ordering::Release);
+        assert!(!intercept(
+            r#"{"@type":"ok","@extra":"quill-agent:9000002"}"#
+        ));
         let (tx, rx) = mpsc::sync_channel(1);
-        crate::locks::lock_or_recover(&PENDING)
-            .get_or_insert_with(HashMap::new)
-            .insert(9_000_001, (1, tx));
+        let (keep_tx, _keep_rx) = mpsc::sync_channel(1);
+        insert_pending(9_000_001, 1, tx);
+        insert_pending(9_000_003, 1, keep_tx);
+        assert_eq!(PENDING_WAITERS.load(Ordering::Acquire), 2);
+        assert!(EVER_REGISTERED.load(Ordering::Acquire));
         assert!(intercept(
             r#"{"@type":"ok","@extra":"quill-agent:9000001","@client_id":1}"#
         ));
@@ -217,7 +259,8 @@ mod tests {
             rx.try_recv().ok(),
             Some(json!({"@type":"ok","@extra":"quill-agent:9000001","@client_id":1}))
         );
-        // A late answer is still the agent's.
+        assert_eq!(PENDING_WAITERS.load(Ordering::Acquire), 1);
+        // While another waiter is active, a late answer is still taken.
         assert!(intercept(
             r#"{"@type":"ok","@extra":"quill-agent:9000002"}"#
         ));
@@ -226,23 +269,35 @@ mod tests {
         assert!(!intercept(
             r#"{"@type":"updateNewMessage","message":{"content":{"text":{"text":"quill-agent:5"}}}}"#
         ));
+        forget(9_000_003);
+        assert_eq!(PENDING_WAITERS.load(Ordering::Acquire), 0);
+        // After PENDING_WAITERS drops to 0 (timeout / forget / client_closed),
+        // late agent responses are still intercepted and dropped so they never
+        // leak into the UI Session, while normal UI envelopes still pass.
+        assert!(intercept(
+            r#"{"@type":"ok","@extra":"quill-agent:9000002"}"#
+        ));
+        assert!(!intercept(r#"{"@type":"ok","@extra":17}"#));
+        assert!(!intercept(
+            r#"{"@type":"updateNewMessage","message":{"content":{"text":{"text":"quill-agent:5"}}}}"#
+        ));
     }
 
     #[test]
     fn a_closed_client_ends_only_its_own_waiting_requests() {
+        let _guard = crate::locks::lock_or_recover(&TEST_LOCK);
         use std::sync::mpsc::TryRecvError;
         let (mine, mine_rx) = mpsc::sync_channel::<serde_json::Value>(1);
         let (other, other_rx) = mpsc::sync_channel::<serde_json::Value>(1);
-        {
-            let mut pending = crate::locks::lock_or_recover(&PENDING);
-            let map = pending.get_or_insert_with(HashMap::new);
-            map.insert(9_100_001, (71, mine));
-            map.insert(9_100_002, (72, other));
-        }
+        insert_pending(9_100_001, 71, mine);
+        insert_pending(9_100_002, 72, other);
+        assert_eq!(PENDING_WAITERS.load(Ordering::Acquire), 2);
         client_closed(71);
+        assert_eq!(PENDING_WAITERS.load(Ordering::Acquire), 1);
         assert_eq!(mine_rx.try_recv(), Err(TryRecvError::Disconnected));
         assert_eq!(other_rx.try_recv(), Err(TryRecvError::Empty));
         client_closed(72);
+        assert_eq!(PENDING_WAITERS.load(Ordering::Acquire), 0);
         assert_eq!(other_rx.try_recv(), Err(TryRecvError::Disconnected));
     }
 }

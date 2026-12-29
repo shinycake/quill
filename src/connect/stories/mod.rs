@@ -67,6 +67,9 @@ impl<S: JsonSender> ConnectDriver<S> {
 
     /// Story lists waiting out a failed page go on once the wait is over.
     pub(crate) fn active_stories_tick(&mut self, now: Instant) -> bool {
+        if self.is_background() {
+            return false;
+        }
         let mut sent = false;
         for list in [StoryListView::Main, StoryListView::Archive] {
             let paging = self.session.stories.paging(list);

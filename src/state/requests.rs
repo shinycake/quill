@@ -128,6 +128,7 @@ impl RequestPurpose {
                 | RequestPurpose::GetSavedMessagesTopicHistory { .. }
                 | RequestPurpose::GetTopicHistory
                 | RequestPurpose::GetTopicHistoryNewer
+                | RequestPurpose::GetForumTopics
                 | RequestPurpose::GetMessageThreadHistory { .. }
                 | RequestPurpose::SearchMessages
                 | RequestPurpose::SearchChatMessages

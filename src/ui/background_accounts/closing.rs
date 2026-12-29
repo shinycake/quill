@@ -94,6 +94,7 @@ impl BackgroundAccounts {
 
     pub(in crate::ui) fn live_clients_mut(&mut self) -> impl Iterator<Item = &mut LiveConnect> {
         self.clients
+            .list
             .iter_mut()
             .filter_map(|client| client.live_mut())
     }

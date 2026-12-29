@@ -1,8 +1,10 @@
 //! Poll batches: work that only needs to run once after a burst of
 //! envelopes (the UI redraws once per batch too) waits for `end_batch`.
+pub(crate) use super::emoji_filter::adds_no_custom_emoji;
 use super::*;
 use crate::telegram::envelope::{
-    ChatListPayload, ChatsPayload, EnvelopePayload, MediaPayload, UsersPayload,
+    BotsPayload, ChatsPayload, Envelope, EnvelopePayload, MediaPayload, MessageSender,
+    MessagesPayload, StickersPayload,
 };
 
 /// The passes a batch postponed.
@@ -100,6 +102,16 @@ pub(super) fn changes_chat_look(payload: &EnvelopePayload) -> bool {
             ChatsPayload::UpdateChatBackground { .. }
                 | ChatsPayload::UpdateChatTheme { .. }
                 | ChatsPayload::UpdateEmojiChatThemes(_)
+        )
+    )
+}
+
+/// Whether the envelope can add or change an attachment-menu bot icon.
+pub(crate) fn changes_attach_bots(payload: &EnvelopePayload) -> bool {
+    matches!(
+        payload,
+        EnvelopePayload::Bots(
+            BotsPayload::UpdateAttachmentMenuBots(_) | BotsPayload::AttachmentMenuBot(_)
         )
     )
 }
@@ -232,38 +244,160 @@ impl<S: JsonSender> ConnectDriver<S> {
         Ok(())
     }
 
-    /// `payload` reports a file the open chat's custom emoji wait on that
-    /// stopped without completing.
-    pub(super) fn stops_waiting_emoji_file(&self, payload: &EnvelopePayload) -> bool {
-        matches!(
-            payload,
-            EnvelopePayload::Media(MediaPayload::UpdateFile(file) | MediaPayload::File(file))
-                if file.local.is_idle_incomplete()
-                    && self.batch.emoji_waiting_files.contains(&file.id)
-        )
+    /// Capture `(recent_emoji_packs, recent_custom_emoji_ids)` only when this
+    /// envelope can mutate them (an outgoing custom-emoji send, an emoji-status
+    /// mutation `ok`, or a `stickers` answer while recent custom emoji ids are
+    /// tracked). Avoids cloning both vectors on every incoming envelope.
+    pub(super) fn snapshot_recent_emoji_prefs(
+        &self,
+        payload: &EnvelopePayload,
+        answered: Option<RequestPurpose>,
+        has_used_emoji: bool,
+    ) -> Option<(Vec<i64>, Vec<i64>)> {
+        let may_change = has_used_emoji
+            || (matches!(payload, EnvelopePayload::Ok)
+                && matches!(
+                    answered,
+                    Some(RequestPurpose::SetEmojiStatus | RequestPurpose::ClearRecentEmojiStatuses)
+                ))
+            || (!self
+                .session
+                .settings
+                .media_prefs
+                .recent_custom_emoji_ids
+                .is_empty()
+                && matches!(
+                    payload,
+                    EnvelopePayload::Stickers(StickersPayload::Stickers { .. })
+                ));
+        may_change.then(|| {
+            (
+                self.session.settings.media_prefs.recent_emoji_packs.clone(),
+                self.session
+                    .settings
+                    .media_prefs
+                    .recent_custom_emoji_ids
+                    .clone(),
+            )
+        })
     }
-}
 
-/// Frequent payloads that never bring a custom emoji id into view, so the
-/// open chat's custom emoji need no second look. Anything not listed still
-/// counts: a missed kind costs time, not a missing emoji. A file update
-/// still counts when `stops_waiting_emoji_file` says the emoji wait on it.
-pub(super) fn adds_no_custom_emoji(payload: &EnvelopePayload) -> bool {
-    matches!(
-        payload,
-        EnvelopePayload::Media(MediaPayload::UpdateFile(_) | MediaPayload::File(_))
-            | EnvelopePayload::Users(UsersPayload::UpdateUserStatus { .. })
-            | EnvelopePayload::Chats(
-                ChatsPayload::UpdateChatAction { .. }
-                    | ChatsPayload::UpdateChatReadInbox { .. }
-                    | ChatsPayload::UpdateChatReadOutbox { .. }
-                    | ChatsPayload::UpdateChatOnlineMemberCount { .. }
-            )
-            | EnvelopePayload::ChatList(
-                ChatListPayload::UpdateUnreadMessageCount { .. }
-                    | ChatListPayload::UpdateUnreadChatCount { .. }
-            )
-    )
+    /// Update and persist recent emoji pack preferences when
+    /// [`Self::snapshot_recent_emoji_prefs`] flagged this envelope.
+    pub(super) fn sync_recent_emoji_prefs(
+        &mut self,
+        snapshot: Option<(Vec<i64>, Vec<i64>)>,
+        previous_seq: u64,
+        used_emoji: &[i64],
+    ) {
+        let Some((recent_packs, recent_emoji)) = snapshot else {
+            return;
+        };
+        if self.session.last_seq != previous_seq {
+            if !used_emoji.is_empty() {
+                self.session.remember_emoji_pack_usage(used_emoji);
+            } else if !self
+                .session
+                .settings
+                .media_prefs
+                .recent_custom_emoji_ids
+                .is_empty()
+            {
+                self.session.remember_emoji_pack_usage(&[]);
+            }
+        }
+        if recent_packs != self.session.settings.media_prefs.recent_emoji_packs
+            || recent_emoji != self.session.settings.media_prefs.recent_custom_emoji_ids
+        {
+            self.save_media_prefs();
+        }
+    }
+
+    /// `envelope` reports a file the open chat's custom emoji wait on that
+    /// stopped without completing (or failed its `downloadFile` request).
+    pub(super) fn stops_waiting_emoji_file(&self, envelope: &Envelope) -> bool {
+        if self.batch.emoji_waiting_files.is_empty() {
+            return false;
+        }
+        match &envelope.payload {
+            EnvelopePayload::Media(MediaPayload::UpdateFile(file) | MediaPayload::File(file)) => {
+                file.local.is_idle_incomplete() && self.batch.emoji_waiting_files.contains(&file.id)
+            }
+            EnvelopePayload::Error(_) => envelope
+                .extra
+                .and_then(|id| self.session.requests.get(id))
+                .filter(|pending| pending.purpose == RequestPurpose::DownloadFile)
+                .and_then(|pending| pending.file_id())
+                .is_some_and(|file_id| {
+                    self.batch
+                        .emoji_waiting_files
+                        .contains(&crate::ids::FileId(file_id))
+                }),
+            _ => false,
+        }
+    }
+
+    /// Whether `envelope` may introduce a custom emoji or shown-message
+    /// reaction sticker that requires running `sync_open_chat_custom_emoji`.
+    pub(super) fn needs_custom_emoji_pass(&self, envelope: &Envelope) -> bool {
+        if self.stops_waiting_emoji_file(envelope) {
+            return true;
+        }
+        match &envelope.payload {
+            EnvelopePayload::Ok => {
+                if envelope
+                    .extra
+                    .and_then(|id| self.session.requests.get(id))
+                    .is_some_and(|pending| {
+                        matches!(
+                            pending.purpose,
+                            RequestPurpose::SetDefaultReactionType | RequestPurpose::SetEmojiStatus
+                        )
+                    })
+                {
+                    return true;
+                }
+            }
+            EnvelopePayload::Messages(MessagesPayload::UpdateNewMessage(message))
+                if self.session.chat_drawn(message.chat_id) =>
+            {
+                if message.reply_to.is_some() {
+                    return true;
+                }
+                if self.session.paid_reactions_enabled(message.chat_id)
+                    && self
+                        .session
+                        .stickers
+                        .reaction_art
+                        .needs_generic(|request| self.session.requests.get(request).is_some())
+                {
+                    return true;
+                }
+                if let Some(MessageSender::User { user_id }) = message.sender
+                    && let Some(user) = self.session.user(user_id)
+                    && user.is_premium
+                    && user.emoji_status_id != 0
+                    && self
+                        .session
+                        .custom_emoji_needs_resolving(user.emoji_status_id)
+                {
+                    return true;
+                }
+            }
+            // Off-screen `updateMessageInteractionInfo` never enters
+            // `shown_messages()`, so even with reactions it adds nothing to view.
+            // Use `chat_drawn` (not `chat_is_shown`) so open comment threads
+            // whose discussion group is not the open chat still resolve reactions.
+            EnvelopePayload::Messages(MessagesPayload::UpdateMessageInteractionInfo {
+                chat_id,
+                ..
+            }) if !self.session.chat_drawn(*chat_id) => {
+                return false;
+            }
+            _ => {}
+        }
+        !adds_no_custom_emoji(&envelope.payload)
+    }
 }
 
 #[cfg(test)]

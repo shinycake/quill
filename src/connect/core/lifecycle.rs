@@ -41,6 +41,10 @@ impl<S: JsonSender> ConnectDriver<S> {
             session,
             sender,
             batch: Default::default(),
+            driver_mode: Default::default(),
+            active_avatar_downloads: Default::default(),
+            queued_forum_preloads: Default::default(),
+            active_forum_preloads: Default::default(),
             call_engine: CallEngineSlot::default(),
             signaling_outbox: Arc::new(Mutex::new(VecDeque::new())),
             transport_outbox: Arc::new(Mutex::new(VecDeque::new())),
@@ -173,7 +177,7 @@ impl<S: JsonSender> ConnectDriver<S> {
         if self.session.chat_list.main_paging.retry_due(now) {
             sent |= matches!(self.maybe_load_main_chats(), Ok(Some(_)));
         }
-        if self.session.chat_list.archive_paging.retry_due(now) {
+        if !self.is_background() && self.session.chat_list.archive_paging.retry_due(now) {
             sent |= matches!(self.maybe_load_archive_chats(), Ok(Some(_)));
         }
         let due: Vec<i32> = self

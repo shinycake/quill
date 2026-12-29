@@ -65,6 +65,10 @@ impl Default for GroupCallStreams {
 }
 
 impl GroupCallStreams {
+    pub(crate) fn has_unkeyed_chats(&self) -> bool {
+        !self.no_chat.is_empty()
+    }
+
     fn next_event(&self) -> Option<EngineEvent> {
         self.events_rx.lock_or_recover().try_recv().ok()
     }

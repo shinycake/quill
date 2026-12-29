@@ -1,6 +1,11 @@
 #![allow(clippy::indexing_slicing)]
 use super::*;
 
+/// Serialize tests that inspect or mutate the process-wide `PENDING` /
+/// `PENDING_WAITERS` state so zero-waiter assertions cannot race with
+/// sibling tests in the same binary.
+static TEST_LOCK: Mutex<()> = Mutex::new(());
+
 /// A client that answers each request at once, on the sending thread, the
 /// way the receive loop would hand the answer over: by [`intercept`].
 struct Answering {
@@ -63,6 +68,7 @@ fn frames_are_dropped_until_the_call_is_joined() {
 
 #[test]
 fn a_joined_call_encrypts_and_decrypts_through_tdlib() {
+    let _guard = crate::locks::lock_or_recover(&TEST_LOCK);
     let link = Answering::new(false, false);
     let crypto = GroupCallCrypto::new(link.clone());
     crypto.bind(77);
@@ -92,6 +98,7 @@ fn a_joined_call_encrypts_and_decrypts_through_tdlib() {
 
 #[test]
 fn an_error_or_a_failed_send_drops_the_frame() {
+    let _guard = crate::locks::lock_or_recover(&TEST_LOCK);
     let crypto = GroupCallCrypto::new(Answering::new(true, false));
     crypto.bind(77);
     assert_eq!(crypto.encrypt(&[1], 0), None);
@@ -104,12 +111,40 @@ fn an_error_or_a_failed_send_drops_the_frame() {
 
 #[test]
 fn frame_answers_are_taken_and_ui_envelopes_pass() {
-    // An answer whose media thread already gave up is still taken.
+    let _guard = crate::locks::lock_or_recover(&TEST_LOCK);
+    assert_eq!(PENDING_WAITERS.load(Ordering::Acquire), 0);
+    // Reset to simulate a fresh process that has never joined an E2E call:
+    // `intercept` returns false in O(1) without scanning JSON.
+    EVER_REGISTERED.store(false, Ordering::Release);
+    assert!(!intercept(
+        r#"{"@type":"data","data":"AQI=","@extra":"quill-e2e:18446744073709551615"}"#
+    ));
+    let (tx, rx) = mpsc::sync_channel(1);
+    insert_pending(700_001, tx);
+    assert_eq!(PENDING_WAITERS.load(Ordering::Acquire), 1);
+    assert!(EVER_REGISTERED.load(Ordering::Acquire));
+    // While a waiter is active, a late answer for another id is still taken.
     assert!(intercept(
         r#"{"@type":"data","data":"AQI=","@extra":"quill-e2e:18446744073709551615"}"#
     ));
     assert!(!intercept(r#"{"@type":"ok","@extra":17}"#));
     assert!(!intercept(r#"{"@type":"ok","@extra":"quill-agent:5"}"#));
+    assert!(!intercept(
+        r#"{"@type":"updateNewMessage","message":{"content":{"text":{"text":"quill-e2e:5"}}}}"#
+    ));
+    // Delivering the active waiter decrements the counter back to zero.
+    assert!(intercept(
+        r#"{"@type":"data","data":"AQI=","@extra":"quill-e2e:700001"}"#
+    ));
+    assert_eq!(rx.try_recv().ok(), Some(Some(vec![1, 2])));
+    assert_eq!(PENDING_WAITERS.load(Ordering::Acquire), 0);
+    // Even after PENDING_WAITERS drops to 0 (timeout / unbind / drop), late
+    // frame responses are still intercepted and dropped so they never leak into
+    // the UI Session, while normal UI envelopes still pass.
+    assert!(intercept(
+        r#"{"@type":"data","data":"AQI=","@extra":"quill-e2e:999"}"#
+    ));
+    assert!(!intercept(r#"{"@type":"ok","@extra":17}"#));
     assert!(!intercept(
         r#"{"@type":"updateNewMessage","message":{"content":{"text":{"text":"quill-e2e:5"}}}}"#
     ));
@@ -150,6 +185,7 @@ impl CryptoLink for Silent {
 
 #[test]
 fn unbinding_wakes_a_frame_waiting_on_tdlib() {
+    let _guard = crate::locks::lock_or_recover(&TEST_LOCK);
     let link = Silent::new();
     let (sent_tx, sent_rx) = mpsc::channel();
     *crate::locks::lock_or_recover(&link.sent) = Some(sent_tx);
@@ -168,10 +204,12 @@ fn unbinding_wakes_a_frame_waiting_on_tdlib() {
     assert_eq!(waiting.join().expect("media thread"), None);
     // Woken by the call's end: neither an answer nor a timeout.
     assert_eq!(crypto.take_stats().round_trips, 0);
+    assert_eq!(PENDING_WAITERS.load(Ordering::Acquire), 0);
 }
 
 #[test]
 fn round_trips_timeouts_and_errors_are_counted() {
+    let _guard = crate::locks::lock_or_recover(&TEST_LOCK);
     let crypto = GroupCallCrypto::new(Answering::new(false, false));
     crypto.bind(77);
     crypto.encrypt(&[1], 0);
@@ -258,4 +296,16 @@ fn the_request_log_level_comes_back_once_no_call_hides_it() {
         crate::locks::lock_or_recover(&set).last().copied(),
         Some(DEFAULT_REQUEST_LOG_LEVEL)
     );
+}
+
+#[test]
+fn dropping_with_in_flight_clears_pending_waiters() {
+    let _guard = crate::locks::lock_or_recover(&TEST_LOCK);
+    let crypto = GroupCallCrypto::new(Silent::new());
+    let (tx, _rx) = mpsc::sync_channel(1);
+    insert_pending(700_777, tx);
+    crate::locks::lock_or_recover(&crypto.in_flight).insert(700_777);
+    assert_eq!(PENDING_WAITERS.load(Ordering::Acquire), 1);
+    drop(crypto);
+    assert_eq!(PENDING_WAITERS.load(Ordering::Acquire), 0);
 }

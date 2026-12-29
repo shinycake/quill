@@ -353,22 +353,136 @@ pub fn system_locale() -> Option<String> {
         .find(|value| !value.is_empty() && value != "C" && value != "POSIX")
 }
 
+fn visit_entities_custom_emoji(
+    entities: &[crate::text::TextEntity],
+    visit: &mut impl FnMut(i64) -> std::ops::ControlFlow<()>,
+) -> std::ops::ControlFlow<()> {
+    for entity in entities {
+        if let TextEntityKind::CustomEmoji { custom_emoji_id } = entity.kind
+            && custom_emoji_id > 0
+        {
+            visit(custom_emoji_id)?;
+        }
+    }
+    std::ops::ControlFlow::Continue(())
+}
+
+/// Visit every custom-emoji id referenced directly by `content`. Exhaustive
+/// over [`MessageContent`] and [`crate::rich::RichBlock`] so any new content
+/// variant fails to compile until classified for both
+/// [`Session::open_chat_custom_emoji_ids`] and the driver's custom-emoji
+/// skip filter.
+fn visit_content_custom_emoji_ids(
+    content: &MessageContent,
+    visit: &mut impl FnMut(i64) -> std::ops::ControlFlow<()>,
+) -> std::ops::ControlFlow<()> {
+    use crate::rich::RichBlock;
+    use crate::telegram::envelope::LinkPreviewKind;
+    use std::ops::ControlFlow;
+    match content {
+        MessageContent::Text(text) => {
+            visit_entities_custom_emoji(&text.entities, visit)?;
+            if let Some(LinkPreviewKind::TextCompositionStyle { custom_emoji_id }) =
+                text.link_preview.as_ref().map(|preview| &preview.kind)
+                && *custom_emoji_id > 0
+            {
+                visit(*custom_emoji_id)?;
+            }
+            ControlFlow::Continue(())
+        }
+        MessageContent::Photo(photo) => visit_entities_custom_emoji(&photo.caption_entities, visit),
+        MessageContent::Document(doc) => visit_entities_custom_emoji(&doc.caption_entities, visit),
+        MessageContent::Animation(animation) => {
+            visit_entities_custom_emoji(&animation.caption_entities, visit)
+        }
+        MessageContent::Video(video) => visit_entities_custom_emoji(&video.caption_entities, visit),
+        MessageContent::VoiceNote(note) => {
+            visit_entities_custom_emoji(&note.caption_entities, visit)
+        }
+        MessageContent::Audio(audio) => visit_entities_custom_emoji(&audio.caption_entities, visit),
+        MessageContent::Widget(widget) => {
+            visit_entities_custom_emoji(&widget.caption_entities, visit)
+        }
+        MessageContent::Poll(poll) => {
+            for option in &poll.poll.options {
+                visit_entities_custom_emoji(&option.entities, visit)?;
+            }
+            ControlFlow::Continue(())
+        }
+        MessageContent::Game(game) => visit_entities_custom_emoji(&game.text.entities, visit),
+        MessageContent::RichMessage(rich) => {
+            for block in &rich.blocks {
+                match block {
+                    RichBlock::Paragraph { entities, .. } | RichBlock::Heading { entities, .. } => {
+                        visit_entities_custom_emoji(entities, visit)?;
+                    }
+                    RichBlock::List { items, .. } => {
+                        for item in items {
+                            visit_entities_custom_emoji(&item.entities, visit)?;
+                        }
+                    }
+                    RichBlock::Collapsible {
+                        header_entities,
+                        body_entities,
+                        ..
+                    } => {
+                        visit_entities_custom_emoji(header_entities, visit)?;
+                        visit_entities_custom_emoji(body_entities, visit)?;
+                    }
+                    RichBlock::Document { .. }
+                    | RichBlock::Photo { .. }
+                    | RichBlock::Video { .. }
+                    | RichBlock::Table { .. }
+                    | RichBlock::ButtonRow { .. }
+                    | RichBlock::Divider
+                    | RichBlock::Empty
+                    | RichBlock::Unsupported { .. } => {}
+                }
+            }
+            ControlFlow::Continue(())
+        }
+        MessageContent::Action(_)
+        | MessageContent::Sticker(_)
+        | MessageContent::VideoNote(_)
+        | MessageContent::Checklist(_)
+        | MessageContent::Location(_)
+        | MessageContent::Venue(_)
+        | MessageContent::Contact(_)
+        | MessageContent::Dice(_)
+        | MessageContent::ChatTtlChanged { .. }
+        | MessageContent::GroupCallInvitation { .. }
+        | MessageContent::Call { .. }
+        | MessageContent::ScreenshotTaken
+        | MessageContent::ChatAddedToCommunity { .. }
+        | MessageContent::ChatRemovedFromCommunity
+        | MessageContent::ChatJoinFromCommunity { .. }
+        | MessageContent::Invoice(_)
+        | MessageContent::PaymentSuccessful(_)
+        | MessageContent::PaymentReceived(_)
+        | MessageContent::Unsupported { .. } => ControlFlow::Continue(()),
+    }
+}
+
+/// Append every custom-emoji id referenced directly by `content` to `out`.
+pub fn content_custom_emoji_ids(content: &MessageContent, out: &mut Vec<i64>) {
+    let _ = visit_content_custom_emoji_ids(content, &mut |id| {
+        out.push(id);
+        std::ops::ControlFlow::Continue(())
+    });
+}
+
+/// Whether `content` directly references at least one custom-emoji id.
+pub fn content_has_custom_emoji(content: &MessageContent) -> bool {
+    visit_content_custom_emoji_ids(content, &mut |_| std::ops::ControlFlow::Break(())).is_break()
+}
+
 /// Custom emoji ids in the caption of a photo, video or animation: the
 /// media viewer renders captions with them.
+#[cfg(test)]
 fn viewer_caption_custom_emoji(content: &MessageContent) -> Vec<i64> {
-    let entities = match content {
-        MessageContent::Photo(photo) => &photo.caption_entities,
-        MessageContent::Video(video) => &video.caption_entities,
-        MessageContent::Animation(animation) => &animation.caption_entities,
-        _ => return Vec::new(),
-    };
-    entities
-        .iter()
-        .filter_map(|entity| match entity.kind {
-            TextEntityKind::CustomEmoji { custom_emoji_id } => Some(custom_emoji_id),
-            _ => None,
-        })
-        .collect()
+    let mut ids = Vec::new();
+    content_custom_emoji_ids(content, &mut ids);
+    ids
 }
 
 impl Session {
@@ -675,7 +789,7 @@ impl Session {
     /// messages, and those the open reaction picker offers. Sorted and
     /// deduplicated.
     pub fn open_chat_custom_emoji_ids(&self) -> Vec<i64> {
-        use crate::telegram::envelope::{LinkPreviewKind, ReactionType};
+        use crate::telegram::envelope::ReactionType;
         let mut ids = Vec::new();
         for message in self.shown_messages() {
             if let Some(reactions) = message
@@ -690,35 +804,10 @@ impl Session {
                     }
                 }));
             }
-            if let MessageContent::Text(text) = &message.content {
-                ids.extend(text.entities.iter().filter_map(|entity| match entity.kind {
-                    TextEntityKind::CustomEmoji { custom_emoji_id } => Some(custom_emoji_id),
-                    _ => None,
-                }));
-                if let Some(LinkPreviewKind::TextCompositionStyle { custom_emoji_id }) =
-                    text.link_preview.as_ref().map(|preview| &preview.kind)
-                    && *custom_emoji_id != 0
-                {
-                    ids.push(*custom_emoji_id);
-                }
+            content_custom_emoji_ids(&message.content, &mut ids);
+            if let Some(ephemeral) = &message.ephemeral {
+                content_custom_emoji_ids(&ephemeral.content, &mut ids);
             }
-            // The custom emoji in the text of a poll's options.
-            if let MessageContent::Poll(poll) = &message.content {
-                for option in &poll.poll.options {
-                    ids.extend(
-                        option
-                            .entities
-                            .iter()
-                            .filter_map(|entity| match entity.kind {
-                                TextEntityKind::CustomEmoji { custom_emoji_id } => {
-                                    Some(custom_emoji_id)
-                                }
-                                _ => None,
-                            }),
-                    );
-                }
-            }
-            ids.extend(viewer_caption_custom_emoji(&message.content));
             // The status after a sender's name in a group.
             ids.extend(self.sender_status_id(message));
         }
@@ -740,7 +829,7 @@ impl Session {
             .flat_map(|tab| tab.items.iter())
         {
             if let Some(message) = &item.message {
-                ids.extend(viewer_caption_custom_emoji(&message.content));
+                content_custom_emoji_ids(&message.content, &mut ids);
             }
         }
         // Custom emoji in chat-list previews.
