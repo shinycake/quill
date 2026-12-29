@@ -78,11 +78,30 @@ pub(super) fn in_bubble(fills: &[Rgba], text: Hsla, outgoing: bool) -> OnSurface
     OnSurface(SURFACE.with(|now| now.replace(Some(surface))))
 }
 
-/// The color of the text built now: the bubble's, or the theme's outside one.
-pub(super) fn text() -> Hsla {
+/// The ink of text on `fill`, a fill of its own on the surface around (a
+/// quote, a code block). The bubble's text color is no use there: an outgoing
+/// one is white, and the fill of a light theme nearly so. The theme's bright
+/// text where it reads, else black or white.
+pub(super) fn ink_on(fill: Hsla) -> Hsla {
+    let under = SURFACE
+        .with(Cell::get)
+        .map_or_else(bg_canvas, |surface| surface.fills[0]);
+    let fill = over(under, fill.into());
+    let usual = text_bright();
+    if ratio(over(fill, usual), fill) >= LINK_READABLE {
+        return usual.into();
+    }
+    [gpui_kit::black(), gpui_kit::white()]
+        .into_iter()
+        .max_by(|a, b| ratio((*a).into(), fill).total_cmp(&ratio((*b).into(), fill)))
+        .unwrap_or_else(|| usual.into())
+}
+
+/// Whether what is built now is in an outgoing bubble.
+pub(super) fn outgoing() -> bool {
     SURFACE
         .with(Cell::get)
-        .map_or_else(|| text_bright().into(), |surface| surface.text)
+        .is_some_and(|surface| surface.outgoing)
 }
 
 /// What is built until the result is dropped is on `fill`, itself over the
@@ -259,24 +278,33 @@ fn highlight(fills: &[Rgba], text: Rgba, preferred: Rgba) -> Rgba {
     best.0
 }
 
-/// Tests: what each selectable text drawn on this thread would be selected
-/// in.
+/// Tests: the colors each selectable text drawn on this thread was drawn in.
 #[cfg(test)]
 pub(in crate::ui) mod drawn {
     use gpui_kit::Hsla;
     use std::cell::Cell;
 
-    thread_local! {
-        static DRAWN: Cell<Vec<(String, Hsla)>> = const { Cell::new(Vec::new()) };
+    #[derive(Clone, Debug)]
+    pub(in crate::ui) struct Drawn {
+        pub(in crate::ui) id: String,
+        pub(in crate::ui) selection: Hsla,
+        /// The text's own color, as it inherits it.
+        pub(in crate::ui) ink: Hsla,
+        /// Of its links.
+        pub(in crate::ui) link: Hsla,
     }
 
-    pub(in crate::ui) fn note(id: String, color: Hsla) {
+    thread_local! {
+        static DRAWN: Cell<Vec<Drawn>> = const { Cell::new(Vec::new()) };
+    }
+
+    pub(in crate::ui) fn note(entry: Drawn) {
         let mut drawn = DRAWN.take();
-        drawn.push((id, color));
+        drawn.push(entry);
         DRAWN.set(drawn);
     }
 
-    pub(in crate::ui) fn take() -> Vec<(String, Hsla)> {
+    pub(in crate::ui) fn take() -> Vec<Drawn> {
         DRAWN.take()
     }
 }
@@ -285,3 +313,8 @@ pub(in crate::ui) mod drawn {
 #[cfg(feature = "demo-capture")]
 #[path = "selection_ink_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "quote_code_ink_tests.rs"]
+mod quote_code_tests;

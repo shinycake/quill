@@ -626,9 +626,10 @@ fn pre_block(
         }
     };
     // Code with a fill of its own is selected on that fill.
-    let _on_code = on_bubble
+    let ink = on_bubble
         .is_none()
-        .then(|| selection_ink::on_fill(background.into(), text_bright().into()));
+        .then(|| selection_ink::ink_on(background.into()));
+    let _on_code = ink.map(|ink| selection_ink::on_fill(background.into(), ink));
     // The code takes part in the text selection like any paragraph.
     let body = super::selectable_text::SelectableRichText::new(
         format!("{id}-text"),
@@ -647,7 +648,7 @@ fn pre_block(
         })
         .relative()
         .w_full()
-        .when(on_bubble.is_none(), |this| this.bg(background))
+        .when_some(ink, |this, ink| this.bg(background).text_color(ink))
         .rounded_md()
         .px_2()
         .py_1()
@@ -738,9 +739,11 @@ fn quote_block(
     } else {
         group.to_vec()
     };
-    // The quote's words are selected on its own fill, in the bubble's text
-    // color, which they inherit.
-    let _on_quote = selection_ink::on_fill(bg_canvas().into(), selection_ink::text());
+    // The quote has a fill of its own, and an ink that reads on it: its words,
+    // links, code and selection all go by that.
+    let ink = selection_ink::ink_on(bg_canvas().into());
+    let outgoing = selection_ink::outgoing();
+    let _on_quote = selection_ink::on_fill(bg_canvas().into(), ink);
     let runs_row = inline_paragraph(
         order,
         breaks,
@@ -768,6 +771,7 @@ fn quote_block(
         .when(!quote_rtl, |this| this.border_l_2())
         .border_color(accent())
         .bg(bg_canvas())
+        .text_color(ink)
         .child(runs_row);
     if collapsible {
         let label = if expanded {
@@ -775,10 +779,22 @@ fn quote_block(
         } else {
             tr(keys::Q_MISC_SHOW_MORE)
         };
+        let id = format!("msg-quote-toggle-{}-{start}", msg_key.1);
+        #[cfg(test)]
+        if outgoing {
+            selection_ink::drawn::note(selection_ink::drawn::Drawn {
+                id: id.clone(),
+                selection: gpui_kit::transparent_black(),
+                ink,
+                link: ink,
+            });
+        }
         block = block.child(
-            Button::new(format!("msg-quote-toggle-{}-{start}", msg_key.1))
+            Button::new(id)
                 .label(label)
                 .ghost()
+                // In an outgoing bubble the label takes the quote's ink.
+                .when(outgoing, |button| button.text_color(ink))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.message_ui.revealed.toggle_quote(key);
                     cx.notify();

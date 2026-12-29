@@ -115,6 +115,16 @@ fn check_links_and_chips(what: &str, outgoing: bool) {
             "{what}: selection across the chip {across:.2}"
         );
     }
+    // A quote's and a code block's own ink reads on its fill, and so does a
+    // link there.
+    for (name, fill) in [("quote", bg_canvas()), ("code", bg_code())] {
+        let ink = super::ink_on(fill.into());
+        let read = ratio(over(fill, ink.into()), fill);
+        assert!(read >= 4.5, "{what}, {name}: its ink reads {read:.2}");
+        let _on = super::on_fill(fill.into(), ink);
+        let link = ratio(over(fill, super::link().color.into()), fill);
+        assert!(link >= 4.5, "{what}, {name}: a link reads {link:.2}");
+    }
     // A link in a quote or a card keeps the usual color where that reads.
     for (name, fill, text) in [
         ("card", bg_canvas(), text_primary()),
@@ -308,6 +318,9 @@ fn drawn_after(
     vcx.run_until_parked();
     vcx.update(|window, cx| window.render_frame(cx));
     drawn::take()
+        .into_iter()
+        .map(|drawn| (drawn.id, drawn.selection))
+        .collect()
 }
 
 fn assert_seen(colors: &[(String, Hsla)], piece: &str, under: Rgba) {

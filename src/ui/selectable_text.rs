@@ -713,8 +713,12 @@ impl Element for SelectableRichText {
         });
         #[cfg(test)]
         super::message_text::selection_ink::drawn::note(
-            format!("{:?}", self.id),
-            self.selection_color,
+            super::message_text::selection_ink::drawn::Drawn {
+                id: format!("{:?}", self.id),
+                selection: self.selection_color,
+                ink: window.text_style().color,
+                link: self.underline_color,
+            },
         );
         let selected: Vec<Bounds<Pixels>> = projection
             .ranges()
