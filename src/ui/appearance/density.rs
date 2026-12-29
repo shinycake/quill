@@ -64,6 +64,15 @@ impl QuillApp {
         }
     }
 
+    /// The same for the title bar: all of a bar that is lower than these where
+    /// the style's buttons go down with it (`title_bar.buttons`).
+    pub(in crate::ui) fn title_control_size(&self) -> Size {
+        match self.shape().low_title_button() {
+            Some(side) => Size::Size(px(side)),
+            None => self.control_size(),
+        }
+    }
+
     /// The kit draws its own parts for all windows alike: the title bar's
     /// height (dialogs, sheets and notifications keep clear of it), and the
     /// buttons, fields, dialogs and the rest (`part_shape`).

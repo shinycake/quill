@@ -57,11 +57,12 @@ impl QuillApp {
                     joined_above: joined_above(false),
                     ..look
                 };
+                let drawn = chrome.drawn(messages);
+                let messages: &[HistoryMessage] = &drawn;
                 for message in messages {
                     self.tick_media_spoiler(message, cx);
                 }
-                let drawn: Vec<_> = messages.iter().map(|m| chrome.drawn(m)).collect();
-                let refs: Vec<&HistoryMessage> = drawn.iter().map(|m| &**m).collect();
+                let refs: Vec<&HistoryMessage> = messages.iter().collect();
                 let sender_status = refs.first().and_then(|first| {
                     self.sender_status_element(
                         chrome.sender.as_ref(),
@@ -166,12 +167,13 @@ impl QuillApp {
                 }
             }
             HistoryRow::Single(inputs) => {
-                let drawn = inputs.chrome.drawn(&inputs.message);
-                let message: &HistoryMessage = &drawn;
+                let message = &inputs.message;
                 let chrome = &inputs.chrome;
                 let inline = self
                     .inline_frame(message, Some(chrome), cx)
                     .map(|frame| self.with_speed_pill(frame, cx));
+                let drawn = inputs.chrome.drawn(std::slice::from_ref(message));
+                let message = drawn.first().unwrap_or(message);
                 let animation_playing = self.gif_playing(message.chat_id, message.id);
                 let animation = animation_playing
                     .then(|| self.playback.gif_play())

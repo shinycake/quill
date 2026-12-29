@@ -72,7 +72,7 @@ pub(super) fn main_title_bar(
                 .children(update)
                 .when(mode == PaneMode::Ready || show_cycle, |row| {
                     row.child(strip_buttons(
-                        mode, search, show_cycle, actions, control, cx,
+                        strip, mode, search, show_cycle, actions, control, cx,
                     ))
                 }),
         )
@@ -108,6 +108,7 @@ pub(super) fn menu_bar_peek_strip(
 /// Floating's pill (`StripActions::frame`), a size down there
 /// (`frames::strip_action_fit`).
 fn strip_buttons(
+    strip: Look,
     mode: PaneMode,
     search: TitleBarSearch,
     show_cycle: bool,
@@ -115,7 +116,10 @@ fn strip_buttons(
     control: Size,
     cx: &mut Context<QuillApp>,
 ) -> Div {
-    let (button, side) = (actions.button_size(control), actions.low_side());
+    let (button, side) = (
+        actions.button_size(control),
+        super::chrome::frames::low_strip_button(strip, control),
+    );
     actions
         .frame(
             div()

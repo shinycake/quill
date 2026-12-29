@@ -37,21 +37,22 @@ pub(crate) struct HistoryRowInputs {
 }
 
 impl RowChrome {
-    /// `message` as its row draws it: a post of yours that looks like the
+    /// `messages` as their row draws them: a post of yours that looks like the
     /// others (`channel_post.own`) is a received one there and nowhere else.
     /// A notice has no side and keeps its words.
-    pub(crate) fn drawn<'a>(&self, message: &'a HistoryMessage) -> Cow<'a, HistoryMessage> {
-        if message.is_outgoing
-            && !self.outgoing
-            && !super::service_row::has_no_bubble(&message.content)
-        {
-            Cow::Owned(HistoryMessage {
-                is_outgoing: false,
-                ..message.clone()
-            })
-        } else {
-            Cow::Borrowed(message)
+    pub(crate) fn drawn<'a>(&self, messages: &'a [HistoryMessage]) -> Cow<'a, [HistoryMessage]> {
+        let turned = !self.outgoing
+            && messages.iter().any(|message| {
+                message.is_outgoing && !super::service_row::has_no_bubble(&message.content)
+            });
+        if !turned {
+            return Cow::Borrowed(messages);
         }
+        let as_received = |message: &HistoryMessage| HistoryMessage {
+            is_outgoing: false,
+            ..message.clone()
+        };
+        Cow::Owned(messages.iter().map(as_received).collect())
     }
 }
 

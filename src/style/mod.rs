@@ -29,7 +29,7 @@ mod value;
 mod words;
 mod write;
 
-pub use bars::{BarButton, CounterSizes, HeaderSizes, PinnedSizes, PostLook, RailSizes, TabSizes};
+pub use bars::{BarButton, CounterSizes, HeaderSizes, PinnedSizes, RailSizes, TabSizes};
 pub use bubble::{BubbleShadow, BubbleSizes, LARGEST_SETTING, MenuSizes, ReplySizes, TailSize};
 pub use choices::*;
 pub use controls::ControlSizes;
@@ -42,6 +42,8 @@ pub use resolve::{Qualifier, Table};
 pub use rows::{RowSizes, RowText};
 pub use tokens::Shape;
 pub use value::{Corner, FontName, Paddings};
+
+pub use bars::PostLook;
 
 use crate::density::Density;
 use crate::layout_style::{LayoutStyle, Look};

@@ -105,12 +105,12 @@ It cannot say whether a font is on the person's computer; Settings can.
   - A row's height with its picture and text: `chat_row.height`, `chat_row.photo`,
     `chat_row.name.text.size`, `chat_row.preview.text.size`. Topics have their own
     `topic_row.height` and `topic_row.photo`.
+  - A title bar under 32 needs `title_bar.buttons: fit;`, or it grows to hold its buttons.
+  - `chat_list.icon.set` is as `icon.set` unless the file has it.
   - `chat_row.name.top` and `chat_row.preview.top` count only with `chat_row.lines: fixed;`.
   - Tails: `bubble.tail: last_in_run;`, best with `bubble.small_corner.where: where_joined;`.
   - The size and strength of a shadow count only with `bubble.shadow: soft;`.
   - A larger `menu.row.icon.left` needs a larger `menu.row.text.left`.
-  - A title bar under 32 needs `title_bar.buttons: fit;`, or it grows to hold its buttons.
-  - `chat_list.icon.set` is as `icon.set` unless the file has it.
 - `card.` values do something only in Floating.
 - A value may be the name of another one of the same kind: `topic_row.height: chat_row.height;`.
 - `message.text.size` works together with **Message text size** in Settings, and a font chosen

@@ -708,7 +708,7 @@ impl QuillApp {
         let search_open = self.search_is_open();
         main_title_bar(
             self.pane_mode(),
-            self.control_size(),
+            self.title_control_size(),
             super::main_title_bar::TitleBarSearch {
                 open: search_open,
                 tab_stop: self.title_bar_search_tab_stop(search_open),
