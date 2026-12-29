@@ -20,6 +20,48 @@ pub struct SavedTagSearch {
     pub topic_id: i64,
     pub tag: ReactionType,
     pub history: TopicHistory,
+    /// Messages that lost the tag while the filter showed them, so a view
+    /// can tell that one left.
+    pub untagged: u32,
+    /// Those messages, to put back if Telegram refuses the change.
+    pub left: BTreeMap<i64, HistoryMessage>,
+}
+
+/// The tag filter of one window's view.
+#[derive(Debug, Default)]
+pub enum TagView {
+    #[default]
+    Off,
+    Filtering(Box<SavedTagSearch>),
+    /// The filter closed because this message was sent from it: the view
+    /// shows the latest once it next places its rows, not where the filter
+    /// was opened.
+    SentOut(crate::ids::MessageId),
+}
+
+impl TagView {
+    pub fn search(&self) -> Option<&SavedTagSearch> {
+        match self {
+            Self::Filtering(search) => Some(search),
+            Self::Off | Self::SentOut(_) => None,
+        }
+    }
+
+    pub fn search_mut(&mut self) -> Option<&mut SavedTagSearch> {
+        match self {
+            Self::Filtering(search) => Some(search),
+            Self::Off | Self::SentOut(_) => None,
+        }
+    }
+
+    /// Take the note that a send closed the filter.
+    pub fn take_sent(&mut self) -> Option<crate::ids::MessageId> {
+        let Self::SentOut(sent) = *self else {
+            return None;
+        };
+        *self = Self::Off;
+        Some(sent)
+    }
 }
 
 /// Everything the Saved Messages sublist / tag UI needs.
@@ -37,7 +79,7 @@ pub struct SavedMessagesState {
     /// Tags of one sublist, by sublist id, each under its own request.
     pub topic_tags: HashMap<i64, Fetch<Vec<SavedMessagesTag>>>,
     pub sublist: Option<SavedSublistView>,
-    pub tag_search: Option<SavedTagSearch>,
+    pub tag_view: TagView,
     /// A one-shot line for the status bar (a refused action).
     pub note: Option<String>,
 }
@@ -135,7 +177,7 @@ impl SavedMessagesState {
     /// Drop the open sublist and tag filter (leaving the Saved chat).
     pub fn close_views(&mut self) {
         self.sublist = None;
-        self.tag_search = None;
+        self.tag_view = TagView::Off;
     }
 }
 

@@ -9,6 +9,8 @@
 #[cfg(feature = "demo-capture")]
 #[path = "list_wheel_tests.rs"]
 mod list_wheel_tests;
+mod selector_drag;
+mod selector_fit;
 
 use super::app::QuillApp;
 use crate::ui::recording_leave::MoveTo;
@@ -117,21 +119,14 @@ pub(super) struct PanelKey {
     emoji_cells: usize,
 }
 
-/// The message the panel is choosing a reaction for (Telegram Desktop's
-/// expanded reaction selector), and where its menu was.
-#[derive(Clone, Copy, PartialEq)]
-pub(super) struct ReactionTarget {
-    pub chat_id: ChatId,
-    pub message_id: MessageId,
-    pub position: Point<Pixels>,
-}
-
 pub(super) struct MediaPanel {
     /// Closed, composing, or a selector; written through
     /// [`QuillApp::set_media_panel_mode`] only. Private to `media_panel`, so
     /// no other module can write it (scripts/single-writers.txt checks the
     /// module itself).
     panel_mode: PanelMode,
+    /// Where the reaction selector was last drawn, for its drag.
+    selector_drawn: std::rc::Rc<std::cell::Cell<Bounds<Pixels>>>,
     /// The "Set Status for..." box, once a status asked for a custom time.
     pub until: Option<status_time_box::StatusUntil>,
     tab: PanelTab,
@@ -175,6 +170,7 @@ impl Default for MediaPanel {
     fn default() -> Self {
         Self {
             panel_mode: PanelMode::Closed,
+            selector_drawn: Default::default(),
             until: None,
             tab: PanelTab::default(),
             list: ListState::new(0, ListAlignment::Top, px(400.)),
@@ -978,6 +974,7 @@ mod mode;
 mod react;
 pub(in crate::ui) use mode::PanelMode;
 use mode::PanelUse;
+pub(in crate::ui) use mode::ReactionTarget;
 mod reaction_packs_demo;
 mod reaction_rows;
 mod reveal;

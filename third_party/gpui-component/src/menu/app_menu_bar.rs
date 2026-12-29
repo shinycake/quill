@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use crate::beyond_window::ExtendBeyondWindow as _;
 use crate::{
-    InteractiveElementExt as _, Selectable, Sizable,
+    InteractiveElementExt as _, Selectable, Sizable, Size,
     actions::{Cancel, SelectLeft, SelectRight},
     button::{Button, ButtonVariants},
     global_state::GlobalState,
@@ -72,6 +72,7 @@ enum MenuBarStage {
 pub struct AppMenuBar {
     menus: Vec<Entity<AppMenu>>,
     stage: MenuBarStage,
+    item_size: Option<Size>,
     scroll_handle: ScrollHandle,
     #[cfg(not(target_os = "macos"))]
     allow_activation: Option<Rc<dyn Fn(&Window, &App) -> bool>>,
@@ -137,6 +138,7 @@ impl AppMenuBar {
             let mut this = Self {
                 menus: Vec::new(),
                 stage: MenuBarStage::Inactive,
+                item_size: None,
                 scroll_handle: ScrollHandle::new(),
                 #[cfg(not(target_os = "macos"))]
                 allow_activation: None,
@@ -154,6 +156,16 @@ impl AppMenuBar {
     /// Whether the menu bar is currently focused or has a menu expanded.
     pub fn is_active(&self) -> bool {
         !matches!(self.stage, MenuBarStage::Inactive)
+    }
+
+    /// QUILL: how tall the items are: as a button of `size`, with the same
+    /// words. `None` (the default) keeps the items' own height. An app that
+    /// frames the bar beside its own buttons gives it their size.
+    pub fn set_item_size(&mut self, size: Option<Size>, cx: &mut Context<Self>) {
+        if self.item_size != size {
+            self.item_size = size;
+            cx.notify();
+        }
     }
 
     /// Dismiss the menu bar and any open dropdown without changing focus.
@@ -670,9 +682,13 @@ impl Render for AppMenu {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let menu_bar = self.menu_bar.clone();
         let ix = self.ix;
-        let (is_bar_focused, expanded_popup) = {
+        let (is_bar_focused, expanded_popup, item_size) = {
             let bar = menu_bar.read(cx);
-            (bar.is_focused_item(ix), bar.expanded_popup_for(ix))
+            (
+                bar.is_focused_item(ix),
+                bar.expanded_popup_for(ix),
+                bar.item_size,
+            )
         };
         let is_open = expanded_popup.is_some();
 
@@ -703,6 +719,11 @@ impl Render for AppMenu {
                     .py_0p5()
                     .compact()
                     .ghost()
+                    .when_some(item_size, |this, size| match size {
+                        Size::XSmall => this.h_5(),
+                        Size::Small => this.h_6(),
+                        _ => this.h_8(),
+                    })
                     .label(self.name.clone())
                     .track_focus(&self.focus_handle)
                     .tab_stop(false)

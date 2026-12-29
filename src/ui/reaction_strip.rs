@@ -46,6 +46,15 @@ const GRID_COLS: usize = 8;
 const GRID_ROWS: usize = 7;
 /// The quick reactions shown collapsed.
 const QUICK: usize = 7;
+
+/// What of a reaction is put in the middle of its cell.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Centering {
+    /// Its box, as the text and the picture come.
+    Box,
+    /// Its visible pixels (the hover button).
+    Ink,
+}
 /// Cells that can play: past this a strip's pictures stay still.
 const ART_CELLS: usize = 64;
 
@@ -321,6 +330,7 @@ impl QuillApp {
         choice: &ReactionChoice,
         (art_side, glyph_side): (f32, f32),
         shrink: f32,
+        centering: Centering,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let still = self.strip_still(cx);
@@ -399,25 +409,56 @@ impl QuillApp {
                 .size(side)
                 .flex_none()
         };
+        // What the picture is centred by: the clips start on the still.
+        let shape = rest.clone().filter(|_| centering == Centering::Ink);
+        // Centred by its pixels, the picture is laid out in the whole cell:
+        // a box of its own size would be rounded to the pixel grid first.
+        let framed = |name: &str, picture: AnyElement| match centering {
+            Centering::Box => frame(name).child(picture),
+            Centering::Ink => frame(name)
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    super::ink_center::centered_picture(div(), shape.as_ref(), side)
+                        .size(side)
+                        .flex_none()
+                        .child(picture),
+                ),
+        };
         if let Some(view) = moving {
             let name = match play.map(|play| play.get()) {
                 Some(CellPlay::Appear) => "appear",
                 _ => "select",
             };
-            return frame(name).child(moving_picture(view)).into_any_element();
+            return framed(name, moving_picture(view).into_any_element()).into_any_element();
         }
         if opening {
             return frame("opening").into_any_element();
         }
+        // A glyph centred by its pixels takes the whole cell: a smaller box
+        // in it is rounded to the pixel grid and would carry that along.
+        let glyph_frame = || match centering {
+            Centering::Box => frame("glyph"),
+            Centering::Ink => frame("glyph").size_full(),
+        };
         match rest {
-            Some(picture) => frame("still")
-                .child(img(ImageSource::Render(picture)).size_full())
-                .into_any_element(),
-            None => frame("glyph")
+            Some(picture) => framed(
+                "still",
+                img(ImageSource::Render(picture))
+                    .size_full()
+                    .into_any_element(),
+            )
+            .into_any_element(),
+            None => glyph_frame()
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(self.reaction_glyph(choice, glyph_side * scale * shrink))
+                .child(match centering {
+                    Centering::Box => self.reaction_glyph(choice, glyph_side * scale * shrink),
+                    Centering::Ink => self.centered_glyph(choice, glyph_side * scale * shrink),
+                })
                 .into_any_element(),
         }
     }
@@ -489,7 +530,7 @@ impl QuillApp {
         let probe = crate::ui::history::press_probe(&pressed);
         let picture = match (art, &choice) {
             (CellPicture::Strip(ix), _) => {
-                self.strip_picture(strip, ix, &choice, (ART, GLYPH), 1., cx)
+                self.strip_picture(strip, ix, &choice, (ART, GLYPH), 1., Centering::Box, cx)
             }
             (CellPicture::Grid(view), ReactionChoice::Emoji(emoji)) => {
                 let fallback = self.reaction_glyph(&choice, GLYPH);

@@ -605,7 +605,9 @@ impl Render for QuillApp {
                 self.pickers.media_panel.selector_anchor(),
                 |this, position| {
                     let panel = self.media_panel(cx);
+                    let panel = self.movable_selector(panel, cx);
                     let panel = self.selector_panel(panel);
+                    let at = self.pickers.media_panel.selector_stands_at();
                     this.child(
                         DismissLayer::menu(
                             "reaction-selector-layer",
@@ -613,7 +615,7 @@ impl Render for QuillApp {
                                 this.close_media_panel(cx);
                             }),
                         )
-                        .anchored(position, panel, self.look(), cx)
+                        .anchored_at(position, at.unwrap_or(position), panel, self.look(), cx)
                         .decorations(self.panel_painter()),
                     )
                 },
@@ -704,6 +706,11 @@ impl QuillApp {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
+    fn strip_actions(&self, cx: &App) -> crate::ui::chrome::frames::StripActions {
+        crate::ui::chrome::frames::StripActions::new(self.chrome(), self.card_glass(cx))
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
     fn main_title_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let search_open = self.search_is_open();
         main_title_bar(
@@ -720,7 +727,7 @@ impl QuillApp {
             (cfg!(not(target_os = "macos")) && self.appearance.show_menu_bar)
                 .then(|| self.menu_bar.clone()),
             self.look(),
-            crate::ui::chrome::frames::StripActions::new(self.chrome(), self.card_glass(cx)),
+            self.strip_actions(cx),
             cx,
         )
     }
@@ -733,7 +740,16 @@ impl QuillApp {
             && self.appearance.show_menu_bar
             && self.menu_bar.read(cx).is_active()
         {
-            Some(menu_bar_peek_strip(self.menu_bar.clone(), self.look(), cx).into_any_element())
+            Some(
+                menu_bar_peek_strip(
+                    self.menu_bar.clone(),
+                    self.control_size(),
+                    self.look(),
+                    self.strip_actions(cx),
+                    cx,
+                )
+                .into_any_element(),
+            )
         } else {
             None
         }

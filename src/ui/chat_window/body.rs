@@ -145,7 +145,9 @@ impl QuillApp {
             // The expanded reaction selector, where the menu was.
             .when_some(self.pickers.media_panel.reaction(), |this, target| {
                 let panel = self.media_panel(cx);
+                let panel = self.movable_selector(panel, cx);
                 let panel = self.selector_panel(panel);
+                let at = self.pickers.media_panel.selector_stands_at();
                 this.child(
                     DismissLayer::menu(
                         "reaction-selector-layer",
@@ -153,7 +155,13 @@ impl QuillApp {
                             this.close_media_panel(cx);
                         }),
                     )
-                    .anchored(target.position, panel, self.look(), cx)
+                    .anchored_at(
+                        target.position,
+                        at.unwrap_or(target.position),
+                        panel,
+                        self.look(),
+                        cx,
+                    )
                     .decorations(self.panel_painter()),
                 )
             })

@@ -436,40 +436,43 @@ impl QuillApp {
                     }))
             }),
         );
-        let header = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .px_2()
-            .pt_2()
-            .child(if self.pickers.media_panel.status().is_some() {
-                div()
-                    .px_1()
-                    .text_sm()
-                    .font_semibold()
-                    .child(tr(keys::Q_EMOJI_STATUS_SELECTOR))
-                    .into_any_element()
-            } else if self.pickers.media_panel.picks_reaction() {
-                div()
-                    .px_1()
-                    .text_sm()
-                    .font_semibold()
-                    .child(tr(keys::Q_MEDIA_REACTIONS))
-                    .into_any_element()
-            } else {
-                tabs.into_any_element()
-            })
-            .child(
-                Button::new("media-panel-close")
-                    .icon(gpui_kit::assets::IconName::X)
-                    .ghost()
-                    .small()
-                    .tooltip(tr(keys::CLOSE))
-                    .accessibility_label(tr(keys::CLOSE))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.close_media_panel(cx);
-                    })),
-            );
+        let close = Button::new("media-panel-close")
+            .icon(gpui_kit::assets::IconName::X)
+            .ghost()
+            .small()
+            .tooltip(tr(keys::CLOSE))
+            .accessibility_label(tr(keys::CLOSE))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.close_media_panel(cx);
+            }));
+        let header = if self.pickers.media_panel.reaction().is_some() {
+            self.selector_drag_header(close, cx)
+        } else {
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .px_2()
+                .pt_2()
+                .child(if self.pickers.media_panel.status().is_some() {
+                    div()
+                        .px_1()
+                        .text_sm()
+                        .font_semibold()
+                        .child(tr(keys::Q_EMOJI_STATUS_SELECTOR))
+                        .into_any_element()
+                } else if self.pickers.media_panel.picks_reaction() {
+                    div()
+                        .px_1()
+                        .text_sm()
+                        .font_semibold()
+                        .child(tr(keys::Q_MEDIA_REACTIONS))
+                        .into_any_element()
+                } else {
+                    tabs.into_any_element()
+                })
+                .child(close)
+        };
         let body: AnyElement = if tab == PanelTab::Gifs {
             self.gif_picker_panel(cx)
         } else {
@@ -632,7 +635,11 @@ impl QuillApp {
             .occlude()
             .a11y_tag(quill::agent::ui_driver::redact::REGION_CHAT)
             .w(px(self.media_panel_width()))
-            .h(px(PANEL_HEIGHT))
+            .h(self
+                .pickers
+                .media_panel
+                .fitted_height()
+                .unwrap_or(px(PANEL_HEIGHT)))
             .flex()
             .flex_col()
             .map(|this| crate::ui::chrome::dropdown::corners(this, &metrics))

@@ -16,7 +16,7 @@ const LENS_LEVELS: i32 = 5;
 // QUILL: instance layouts, in bytes: each struct's size and the offset of
 // its `content_mask`. src/ui/rounded_mask_tests.rs checks these lines
 // against the Rust structs, so a struct changed on one side fails a test.
-// QUILL-LAYOUT BackdropLens size=328 mask=24
+// QUILL-LAYOUT BackdropLens size=336 mask=24
 
 // `gpui::BackdropLens`, field for field (`lens.rs` asserts the size and
 // the offsets the vec2 alignment of `Bounds` could move).
@@ -78,6 +78,9 @@ struct BackdropLens {
     neck_x: f32,
     neck_w: f32,
     tune_frost_edge: f32,
+    // QUILL (adaptive glass).
+    legible_side: f32,
+    legible_level: f32,
 }
 
 // Where one lens's backdrop lies in the frame and in the atlas, device
@@ -276,6 +279,41 @@ fn lens_bent(s: LensShape, slot: LensSlot, atlas_size: vec2<f32>, p: vec2<f32>, 
     return vec3<f32>(r, g, b);
 }
 
+// QUILL (adaptive glass): what is behind the glass around `p`, averaged over
+// some 32 device pixels: four taps half a texel around the point smooth the
+// coarsest level's grid. The frost is picked from this, not from the pixel
+// itself, so detail behind the glass keeps its contrast and the glass has
+// one thickness across it.
+fn lens_around(s: LensShape, slot: LensSlot, atlas_size: vec2<f32>, p: vec2<f32>) -> vec3<f32> {
+    let lod = f32(LENS_LEVELS - 1);
+    let r = 0.5 * exp2(lod) / s.unit_dev;
+    return (lens_back(s, slot, atlas_size, p + vec2<f32>(r, r), lod)
+        + lens_back(s, slot, atlas_size, p + vec2<f32>(-r, r), lod)
+        + lens_back(s, slot, atlas_size, p + vec2<f32>(r, -r), lod)
+        + lens_back(s, slot, atlas_size, p + vec2<f32>(-r, -r), lod)) * 0.25;
+}
+
+// QUILL (adaptive glass): the sRGB grey as bright as `c` (WCAG luminance).
+fn lens_lightness(c: vec3<f32>) -> f32 {
+    let y = dot(srgb_to_linear(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0))), vec3<f32>(0.2126, 0.7152, 0.0722));
+    return linear_to_srgb(vec3<f32>(y)).x;
+}
+
+// QUILL (adaptive glass): `frost`, or the least more of it that settles the
+// glass over `seen` on the legible side of the lens's level
+// (`LensStyle::frost_over` is the CPU's copy). Continuous in `seen` and with
+// no memory: a backdrop that moves never makes the glass jump.
+fn lens_legible_frost(lens: BackdropLens, seen: vec3<f32>, tint: vec3<f32>, frost: f32) -> f32 {
+    let room = max(lens.legible_side * (lens_lightness(tint) - lens.legible_level), 0.0);
+    var f = frost;
+    for (var i = 0; i < 3; i++) {
+        let settled = lens_lightness(mix(seen, tint, f));
+        let short_by = min(lens.legible_side * (settled - lens.legible_level), 0.0);
+        f += (1.0 - f) * short_by / min(short_by - room, -1e-5);
+    }
+    return f;
+}
+
 fn lens_radial_bend(s: LensShape, lens: BackdropLens, q: vec2<f32>, amount: f32) -> vec2<f32> {
     let d = lens_sdf(s, q);
     let len = max(length(q), 1e-4);
@@ -349,11 +387,13 @@ fn fs_lens(input: LensVarying) -> @location(0) vec4<f32> {
     // rounding of `mix(bent, frost, 1.0)`).
     let frosted_through = frost_sigma > 0.0 && lens.blur_mix == 1.0;
     var glass = vec3<f32>(0.0);
+    var look = local;
     if (!clear) {
         glass = mix(surface.rgb, color.rgb, 1.0 - edge * lens.edge_clear);
     } else if (lens.bend == 1u) {
         let amount = lens.radial_amount / max(lens.unit, 1e-3);
         let bend = lens_radial_bend(s, lens, local, amount);
+        look = local + bend;
         if (!frosted_through) {
             glass = lens_bent(s, slot, atlas_size, local, bend, 0.0, max(s.blur_shift, 0.0));
         }
@@ -378,6 +418,7 @@ fn fs_lens(input: LensVarying) -> @location(0) vec4<f32> {
         let at = local / mag;
         let k = lens.refract * pow(bend_edge, lens.tune_bend_curve);
         let bend = -bend_dir * k;
+        look = at + bend;
         let split = lens.dispersion * 0.35;
         // QUILL (glass stage 5): the blur is measured where it shows, so a
         // magnified middle reads its backdrop that much finer.
@@ -400,12 +441,19 @@ fn fs_lens(input: LensVarying) -> @location(0) vec4<f32> {
     let top_refl = 0.3 * strength * lens.tune_reflection;
     let top_base = 0.02 * strength * lens.tune_reflection;
     let top = (1.0 - lens_step(-0.05, 0.75, ny)) * (1.0 - nx * 0.12) * top_refl * 0.6 + top_base;
-    glass *= vec3<f32>(lens_dim(1.0 - top), lens_dim(1.0 - top), lens_dim(1.0 - 0.72 * top));
+    let sheen = vec3<f32>(lens_dim(1.0 - top), lens_dim(1.0 - top), lens_dim(1.0 - 0.72 * top));
+    glass *= sheen;
 
     // Frosted resting state. QUILL (glass effects): `edge_clear` thins the
     // frost across the rim band (`LensTune::rim_frost`).
     if (clear) {
-        glass = mix(glass, color.rgb, lens.frost * (1.0 - edge * lens.edge_clear));
+        var frost = lens.frost * (1.0 - edge * lens.edge_clear);
+        // QUILL (adaptive glass): thicker where its labels could not be read.
+        if (lens.legible_side != 0.0) {
+            let seen = lens_saturate(lens_around(s, slot, atlas_size, look), lens.tune_saturation) * sheen;
+            frost = lens_legible_frost(lens, seen, color.rgb, frost);
+        }
+        glass = mix(glass, color.rgb, frost);
     }
 
     // Inner shading: just inside the rim, a wide band on the left, a deep ring.

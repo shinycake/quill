@@ -2374,3 +2374,59 @@ fn cancel_pending_modifier_and_capslock_block_alt_tap_activation(cx: &mut TestAp
     draw_frames(&mut vcx);
     assert!(menu_bar.read_with(&vcx, |bar, _| bar.is_active()));
 }
+
+/// Floating: the menu words lie on the pill Search has, as tall and on the
+/// same line, at either density and with glass, inside it and clear of
+/// Search in a narrow window; the peek strip's words lie on it too.
+/// Classic's words stay bare.
+#[gpui_kit::test]
+fn floating_menu_words_lie_on_the_search_pill(cx: &mut TestAppContext) {
+    use quill::density::Density;
+    use quill::glass::{GlassCoverage, Glassiness, Material};
+    use quill::layout_style::LayoutStyle;
+    let _prefs = crate::ui::appearance::own_appearance_prefs("quill-menu-pill");
+    let (app, mut vcx) = open_quill_demo(cx);
+    let vcx = &mut vcx;
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| a.layout = LayoutStyle::Classic);
+    });
+    draw_frames(vcx);
+    assert!(vcx.debug_bounds("title-strip-menu").is_none());
+    // 640: the narrowest Floating goes is just above its one-column width.
+    for width in [1100., 640.] {
+        vcx.simulate_resize(size(px(width), px(760.)));
+        for density in [Density::Standard, Density::Compact] {
+            for material in [Material::Solid, Material::Glass] {
+                app.update(vcx, |app, cx| {
+                    app.set_appearance(cx, |a| {
+                        a.layout = LayoutStyle::Floating;
+                        a.density = density;
+                        a.material = material;
+                        a.glassiness = GlassCoverage::Notch(Glassiness::Full);
+                    });
+                });
+                draw_frames(vcx);
+                let case = format!("{density:?} {material:?} at {width}");
+                let menu = vcx.debug_bounds("title-strip-menu").expect("menu pill");
+                let search = vcx.debug_bounds("title-strip-buttons").expect("search");
+                assert_eq!(menu.size.height, search.size.height, "{case}: height");
+                assert_eq!(menu.top(), search.top(), "{case}: line");
+                assert!(menu.right() <= search.left(), "{case}: beside Search");
+                let file = find_a11y_node(vcx, Role::MenuItem, Some("File"))
+                    .and_then(|node| node.bounds)
+                    .expect("File has bounds");
+                assert!(file.left() >= menu.left(), "{case}: File inside");
+                assert!(file.right() <= menu.right(), "{case}: File inside");
+                assert!(file.top() >= menu.top(), "{case}: File inside");
+                assert!(file.bottom() <= menu.bottom(), "{case}: File inside");
+            }
+        }
+    }
+    app.update(vcx, |app, cx| {
+        app.set_appearance(cx, |a| a.show_title_bar = false);
+    });
+    draw_frames(vcx);
+    assert!(vcx.debug_bounds("title-strip-menu").is_none());
+    send_alt_tap(vcx);
+    assert!(vcx.debug_bounds("title-strip-menu").is_some());
+}

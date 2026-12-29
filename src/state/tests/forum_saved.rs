@@ -270,10 +270,10 @@ fn leaving_the_saved_chat_closes_sublist_and_tag_filter() {
     let (mut session, _sink, _seq) = saved_session();
     session.open_saved_sublist(77);
     session.begin_saved_tag_search(77, ReactionType::emoji("\u{2764}"));
-    assert!(session.threads.saved.tag_search.is_some());
+    assert!(session.threads.saved.tag_view.search().is_some());
     session.open_chat(ChatId(5));
     assert!(session.threads.saved.sublist.is_none());
-    assert!(session.threads.saved.tag_search.is_none());
+    assert!(session.threads.saved.tag_view.search().is_none());
 }
 
 #[test]
@@ -369,7 +369,7 @@ fn tag_search_pages_land_in_the_filter() {
     let tag = ReactionType::emoji("\u{2764}");
     session.begin_saved_tag_search(0, tag.clone());
     let extra = session.request(RequestPurpose::SearchSavedMessages { topic_id: 0 }, None);
-    if let Some(search) = session.threads.saved.tag_search.as_mut() {
+    if let Some(search) = session.threads.saved.tag_view.search_mut() {
         search.history.ask_older(extra);
     }
     apply_json(
@@ -383,12 +383,12 @@ fn tag_search_pages_land_in_the_filter() {
             message_json(8, "b")
         ),
     );
-    let search = session.threads.saved.tag_search.as_ref().unwrap();
+    let search = session.threads.saved.tag_view.search().unwrap();
     assert_eq!(search.tag, tag);
     assert_eq!(search.history.messages.len(), 2);
     assert!(search.history.loaded_complete());
     session.clear_saved_tag_search();
-    assert!(session.threads.saved.tag_search.is_none());
+    assert!(session.threads.saved.tag_view.search().is_none());
 }
 
 #[test]
@@ -706,4 +706,87 @@ fn an_older_page_cannot_settle_the_page_now_out() {
         &format!(r#"{{"@type":"ok","@extra":"{}"}}"#, second.0),
     );
     assert_eq!(session.threads.saved.topics_load, SavedTopicsLoad::Loaded);
+}
+
+const TAG: &str = "\u{2764}";
+
+fn tagged_json(id: i64) -> String {
+    format!(
+        r#"{{"id":{id},"chat_id":{ME},"date":1700000000,"is_outgoing":true,"content":{{"@type":"messageText","text":{{"@type":"formattedText","text":"n{id}","entities":[]}}}},"interaction_info":{{"@type":"messageInteractionInfo","reactions":{{"@type":"messageReactions","are_tags":true,"reactions":[{{"@type":"messageReaction","type":{{"@type":"reactionTypeEmoji","emoji":"{TAG}"}},"total_count":1,"is_chosen":true,"recent_sender_ids":[]}}]}}}}}}"#
+    )
+}
+
+/// The filter by [`TAG`] with `ids` loaded and `next` the next page's start.
+fn filtered(ids: &[i64], next: i64) -> (Session, Arc<MemorySink>, AtomicU64) {
+    let (mut session, sink, seq) = saved_session();
+    session.open_chat(ChatId(ME));
+    session.begin_saved_tag_search(0, ReactionType::emoji(TAG));
+    let extra = session.request(RequestPurpose::SearchSavedMessages { topic_id: 0 }, None);
+    if let Some(search) = session.threads.saved.tag_view.search_mut() {
+        search.history.ask_older(extra);
+    }
+    let messages: Vec<_> = ids.iter().map(|id| tagged_json(*id)).collect();
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        &format!(
+            r#"{{"@type":"foundChatMessages","@extra":"{}","total_count":{},"messages":[{}],"next_from_message_id":{next}}}"#,
+            extra.0,
+            ids.len(),
+            messages.join(",")
+        ),
+    );
+    (session, sink, seq)
+}
+
+fn filtered_ids(session: &Session) -> Option<Vec<i64>> {
+    let search = session.threads.saved.tag_view.search()?;
+    Some(search.history.messages.keys().copied().collect())
+}
+
+/// Older tagged messages may still be on the server.
+#[test]
+fn a_filter_emptied_before_it_is_complete_stays_open() {
+    let (mut session, _, _) = filtered(&[9], 9);
+    session.set_own_reaction(ChatId(ME), MessageId(9), &ReactionType::emoji(TAG), false);
+    assert_eq!(filtered_ids(&session), Some(Vec::new()));
+}
+
+#[test]
+fn a_refused_tag_removal_puts_the_message_back_in_the_filter() {
+    let (mut session, _, _) = filtered(&[8, 9], 0);
+    let extra = RequestId(900);
+    let tag = ReactionType::emoji(TAG);
+    session.set_own_reaction_for(extra, ChatId(ME), MessageId(8), &tag, false);
+    assert_eq!(filtered_ids(&session), Some(vec![9]));
+    session.settle_own_reaction(Some(extra), true);
+    assert_eq!(filtered_ids(&session), Some(vec![8, 9]));
+    let search = session.threads.saved.tag_view.search().unwrap();
+    assert_eq!(search.history.total_count, 2);
+    assert_eq!(search.history.messages[&8].reaction_chips().len(), 1);
+}
+
+/// Up in the empty composer edits what the filter shows.
+#[test]
+fn up_under_a_filter_edits_the_newest_message_it_shows() {
+    let (mut session, sink, seq) = filtered(&[8], 0);
+    // A newer message without the tag, in all of Saved Messages only.
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        &format!(
+            r#"{{"@type":"updateNewMessage","message":{}}}"#,
+            message_json(20, "untagged")
+        ),
+    );
+    let edited = |session: &Session| {
+        session
+            .last_editable_message(ChatId(ME))
+            .map(|edit| edit.message_id.0)
+    };
+    assert_eq!(edited(&session), Some(8));
+    session.clear_saved_tag_search();
+    assert_eq!(edited(&session), Some(20));
 }

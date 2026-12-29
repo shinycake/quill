@@ -118,6 +118,7 @@ fn lens_style() -> gpui_kit::LensStyle {
         droplet: None,
         blob: None,
         detail: gpui_kit::LensDetail::Copied,
+        legible: None,
     }
 }
 

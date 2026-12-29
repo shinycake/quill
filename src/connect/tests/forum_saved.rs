@@ -341,7 +341,7 @@ fn tag_label_needs_premium_and_filter_searches_saved_messages() {
             r#"{{"@type":"foundChatMessages","@extra":"EXTRA","total_count":1,"messages":[{{"id":9,"chat_id":{ME},"date":1,"is_outgoing":true,"content":{{"@type":"messageText","text":{{"@type":"formattedText","text":"tagged","entities":[]}}}}}}],"next_from_message_id":0}}"#
         ),
     );
-    let found = f.driver.session.threads.saved.tag_search.as_ref().unwrap();
+    let found = f.driver.session.threads.saved.tag_view.search().unwrap();
     assert_eq!(found.history.messages.len(), 1);
     assert!(found.history.loaded_complete());
     // Inside a sublist the same filter is scoped to that sublist.
@@ -373,14 +373,14 @@ fn a_second_tag_asks_at_once_and_the_first_tags_page_is_dropped() {
         )
     };
     f.ingest(&page(first, 9));
-    let search = f.driver.session.threads.saved.tag_search.as_ref().unwrap();
+    let search = f.driver.session.threads.saved.tag_view.search().unwrap();
     assert_eq!(search.tag, like);
     assert!(
         search.history.messages.is_empty(),
         "the first tag's page does not fill the chip"
     );
     f.ingest(&page(second, 5));
-    let search = f.driver.session.threads.saved.tag_search.as_ref().unwrap();
+    let search = f.driver.session.threads.saved.tag_view.search().unwrap();
     assert!(search.history.messages.contains_key(&5));
     assert!(!search.history.messages.contains_key(&9));
 }
@@ -402,7 +402,7 @@ fn a_failed_tag_page_stops_paging_and_retry_asks_again() {
     let tag = ReactionType::emoji("\u{2764}");
     let first = f.driver.filter_saved_by_tag(tag).unwrap().unwrap();
     f.ingest(&error_for(first));
-    let search = f.driver.session.threads.saved.tag_search.as_ref().unwrap();
+    let search = f.driver.session.threads.saved.tag_view.search().unwrap();
     assert!(!search.history.loaded_complete(), "not complete: it failed");
     assert_eq!(search.history.older, OlderEnd::Failed);
     assert_eq!(f.driver.fetch_saved_tag_page().unwrap(), None, "no re-ask");
@@ -451,4 +451,31 @@ fn a_reentered_sublist_takes_only_its_own_page() {
     let view = f.driver.session.threads.saved.sublist.as_ref().unwrap();
     assert_eq!(view.history.messages.len(), 1);
     assert!(!view.history.loaded_complete());
+}
+
+/// A filter whose loaded rows all lost the tag asks for the older ones,
+/// and closes when there are none.
+#[test]
+fn an_emptied_tag_filter_loads_on_until_it_is_known_to_be_empty() {
+    let mut f = Fixture::new();
+    f.saved_chat();
+    let tag = ReactionType::emoji("\u{2764}");
+    let page = |messages: &str, next: i64| {
+        format!(
+            r#"{{"@type":"foundChatMessages","@extra":"EXTRA","total_count":2,"messages":[{messages}],"next_from_message_id":{next}}}"#
+        )
+    };
+    f.driver.filter_saved_by_tag(tag.clone()).unwrap();
+    let message = format!(
+        r#"{{"id":9,"chat_id":{ME},"date":1,"is_outgoing":true,"content":{{"@type":"messageText","text":{{"@type":"formattedText","text":"tagged","entities":[]}}}},"interaction_info":{{"@type":"messageInteractionInfo","reactions":{{"@type":"messageReactions","are_tags":true,"reactions":[{{"@type":"messageReaction","type":{{"@type":"reactionTypeEmoji","emoji":"❤"}},"total_count":1,"is_chosen":true,"recent_sender_ids":[]}}]}}}}}}"#
+    );
+    f.answer("searchSavedMessages", &page(&message, 9));
+    assert_eq!(f.driver.refill_saved_tag_filter().unwrap(), None);
+    f.driver
+        .session
+        .set_own_reaction(ChatId(ME), crate::ids::MessageId(9), &tag, false);
+    assert!(f.driver.refill_saved_tag_filter().unwrap().is_some());
+    assert_eq!(f.sent("searchSavedMessages")[1]["from_message_id"], 9);
+    f.answer("searchSavedMessages", &page("", 0));
+    assert!(f.driver.session.threads.saved.tag_view.search().is_none());
 }
