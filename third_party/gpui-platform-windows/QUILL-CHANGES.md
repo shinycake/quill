@@ -702,13 +702,15 @@ mirroring macOS `MetalRenderer::release_idle_drawables` (`DRAWABLE_RELEASE_AFTER
   arms the one-shot Win32 timer when `frames_after_draw` parks an active window,
   pushes `due` forward on `draw()` / `capture_image()` / `draw_snapshot()` without
   re-calling `SetTimer` per caret blink, cancels the timer on resume/unpark, and
-  invokes `D3D11Renderer::release_idle_resources()` via `try_borrow_mut()` (rolling
-  back to `Active` if the renderer is borrowed or `SetTimer` fails).
-- `src/events.rs`: calls `trim_vram_now()` immediately on `WM_SIZE`
-  (`SIZE_MINIMIZED`) and `WM_SHOWWINDOW` hide (`wparam == 0`), dispatches
-  `WM_TIMER` (`IDLE_VRAM_TRIM_TIMER_ID`) guarded by `DrawCoordinator::try_begin_draw()`,
-  and disarms any armed timer on `WM_SHOWWINDOW` show, `WM_DESTROY`, and
-  `handle_device_lost`.
+  invokes `D3D11Renderer::release_idle_resources()` guarded by
+  `DrawCoordinator::try_begin_draw()` and `renderer.try_borrow_mut()` (deferring
+  via the one-shot timer if another window is drawing on the shared D3D11
+  context or the renderer is busy).
+- `src/events.rs`: calls `trim_vram_now()` on `WM_SIZE` (`SIZE_MINIMIZED`) and
+  `WM_SHOWWINDOW` hide (`wparam == 0`), dispatches `WM_TIMER`
+  (`IDLE_VRAM_TRIM_TIMER_ID`) guarded by `DrawCoordinator::try_begin_draw()`
+  (deferring if still parked while another draw runs), and disarms any armed
+  timer on `WM_SHOWWINDOW` show, `WM_DESTROY`, and at entry of `handle_device_lost`.
 - `src/graphics.rs`: adds `release_idle_resources` to the `#[cfg(not(feature = "d3d11"))]`
   `unavailable::GraphicsRenderer` stub.
 - `src/gpui_platform_windows.rs`: declares and re-exports `idle_vram`.

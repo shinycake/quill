@@ -52,7 +52,7 @@ five persistent VRAM leaks remained:
      30 consecutive frames where allocated area is ≥ 4× the rounded target atlas area.
    - `D3D11Renderer::release_idle_resources(&mut self)` unbinds RTV/DSV and SRV
      slots 0..4, drops main and snapshot depth attachments, releases `LensState` and
-     paused NV12 surface textures, trims overgrown structured buffers, calls
+     cached HDR/NV12 surface textures, trims overgrown structured buffers, calls
      `device_context.Flush()`, and invokes `IDXGIDevice3::Trim()` (queried from
      `ID3D11Device`, so it works both with and without DirectComposition).
 3. **Explicit idle/minimize/hide wiring (`gpui_platform_windows`):**
@@ -60,12 +60,16 @@ five persistent VRAM leaks remained:
      `IdleVramState { Active, Armed { due }, Trimmed }` with `IDLE_TRIM_AFTER = 3 s`
      and `IDLE_VRAM_TRIM_TIMER_ID = 3`.
    - Minimizing (`WM_SIZE` `SIZE_MINIMIZED`) or hiding (`WM_SHOWWINDOW` `wparam == 0`)
-     trims immediately via `try_borrow_mut()`.
+     acquires `DrawCoordinator::try_begin_draw()` and trims immediately via
+     `try_borrow_mut()`; if another window is mid-draw on the shared
+     `ID3D11DeviceContext` (or the renderer is borrowed), it defers via the
+     one-shot timer so the hidden/minimized window still trims once the draw ends.
    - Parking (`frames_after_draw`) transitions `Active -> Armed` and arms a single
      Win32 `SetTimer`; caret blinks push `due` forward without re-calling `SetTimer`;
      firing at `due` kills the timer, trims once under `DrawCoordinator::try_begin_draw()`,
      and enters `Trimmed` with zero timers and zero wakeups while parked.
-   - Resuming active frames, device-loss recovery, or `WM_DESTROY` disarms the timer.
+   - Resuming active frames, device-loss recovery (at entry before early returns),
+     or `WM_DESTROY` disarms the timer.
 4. **512² `Polychrome` emoji slabs (`directx_atlas.rs`):**
    - Non-image `Polychrome` slabs allocate `512×512` (1 MiB) via
      `idle_trim::atlas_slab_dimensions`, matching macOS `4978409a6`. Glyphs `> 512 px`
@@ -95,4 +99,4 @@ five persistent VRAM leaks remained:
 - Deterministic pure-Rust unit tests in `third_party/gpui-renderer-d3d11/src/idle_trim.rs`,
   `third_party/gpui-platform-windows/src/idle_vram.rs`, and `src/ui/glyph_sweep.rs`,
   plus a WARP D3D11 atlas test in `third_party/gpui-renderer-d3d11/src/directx_atlas.rs`.
-- Full Windows build, clippy, and test suite verified on PRINCIPAL1 after commit.
+- Full Windows build, clippy, and test suite verified on Windows 11 after commit.

@@ -327,8 +327,8 @@ impl D3D11Renderer {
     /// or minimized (Windows analogue of macOS `MetalRenderer::release_idle_drawables`).
     ///
     /// Drops the lazy depth attachments (main and snapshot), the backdrop-glass
-    /// atlas, any overgrown dynamic structured buffers, and paused NV12 surface
-    /// textures; unbinds them from the shared immediate context without
+    /// atlas, any overgrown dynamic structured buffers, and cached HDR/NV12
+    /// surface textures; unbinds them from the shared immediate context without
     /// clearing its rasterizer state; flushes; and hints DXGI via
     /// `IDXGIDevice3::Trim()`. Every dropped resource is rebuilt lazily on the
     /// next active draw.
@@ -1434,6 +1434,7 @@ impl DirectXRenderPipelines {
         self.poly_sprites.trim_idle();
         self.lenses.release_idle();
         self.snapshots.release_depth();
+        self.hdr_surfaces.release();
         if let Some(yuv) = self.yuv_surfaces.as_mut() {
             yuv.release();
         }

@@ -127,6 +127,30 @@ impl IdleVramState {
         }
     }
 
+    /// A hide/minimize or timer callback tried to trim VRAM while a draw was
+    /// in progress on the shared D3D11 device context (or while this window's
+    /// renderer was borrowed). Leaves `Trimmed` alone and otherwise ensures a
+    /// one-shot timer is armed so the parked/hidden window still trims once
+    /// the active draw completes.
+    pub(crate) fn on_trim_deferred(&mut self, now: Instant) -> IdleVramAction {
+        match self {
+            Self::Trimmed => IdleVramAction::None,
+            Self::Active => {
+                let due = now.checked_add(IDLE_TRIM_AFTER).unwrap_or(now);
+                *self = Self::Armed { due };
+                IdleVramAction::SetTimer(IDLE_TRIM_AFTER)
+            }
+            Self::Armed { due } => {
+                if due.saturating_duration_since(now).is_zero() {
+                    *due = now.checked_add(IDLE_TRIM_AFTER).unwrap_or(now);
+                    IdleVramAction::SetTimer(IDLE_TRIM_AFTER)
+                } else {
+                    IdleVramAction::None
+                }
+            }
+        }
+    }
+
     /// Rollback when `SetTimer` failed or `renderer.try_borrow_mut()` was busy
     /// so the state machine never claims a timer is armed or VRAM is trimmed
     /// when it is not.
@@ -274,10 +298,74 @@ mod tests {
     }
 
     #[test]
-    fn rollback_recovers_from_failed_timer_or_busy_renderer() {
-        let mut state = IdleVramState::Trimmed;
+    fn deferred_trim_on_busy_draw_coordinator_arms_or_keeps_timer_until_free() {
+        let t0 = Instant::now();
+
+        // Active window hiding while another window draws defers via timer.
+        let mut active = IdleVramState::Active;
+        assert_eq!(
+            active.on_trim_deferred(t0),
+            IdleVramAction::SetTimer(IDLE_TRIM_AFTER)
+        );
+        assert_eq!(
+            active,
+            IdleVramState::Armed {
+                due: t0 + IDLE_TRIM_AFTER
+            }
+        );
+
+        // Already armed with time remaining keeps the existing timer.
+        assert_eq!(active.on_trim_deferred(t0 + ms(500)), IdleVramAction::None);
+
+        // Timer fired at deadline while draw coordinator was busy -> re-arms.
+        assert_eq!(
+            active.on_trim_deferred(t0 + IDLE_TRIM_AFTER),
+            IdleVramAction::SetTimer(IDLE_TRIM_AFTER)
+        );
+        assert_eq!(
+            active,
+            IdleVramState::Armed {
+                due: t0 + IDLE_TRIM_AFTER + IDLE_TRIM_AFTER
+            }
+        );
+
+        // Once the draw finishes and the deferred timer fires, it trims cleanly.
+        assert_eq!(
+            active.on_timer(t0 + IDLE_TRIM_AFTER + IDLE_TRIM_AFTER, true),
+            IdleVramAction::TrimNow { kill_timer: true }
+        );
+        assert_eq!(active, IdleVramState::Trimmed);
+
+        // Already trimmed stays trimmed with zero timers.
+        assert_eq!(
+            active.on_trim_deferred(t0 + ms(10_000)),
+            IdleVramAction::None
+        );
+        assert_eq!(active, IdleVramState::Trimmed);
+    }
+
+    #[test]
+    fn rollback_then_arm_retries_after_busy_renderer() {
+        let t0 = Instant::now();
+        let mut state = IdleVramState::Active;
+        assert_eq!(
+            state.on_hide_or_minimize(),
+            IdleVramAction::TrimNow { kill_timer: false }
+        );
+        assert_eq!(state, IdleVramState::Trimmed);
+
+        // Busy `renderer.try_borrow_mut()` rolls back and arms a retry timer.
         state.rollback_to_active();
         assert_eq!(state, IdleVramState::Active);
+        assert_eq!(
+            state.on_parked(t0),
+            IdleVramAction::SetTimer(IDLE_TRIM_AFTER)
+        );
+        assert_eq!(
+            state.on_timer(t0 + IDLE_TRIM_AFTER, true),
+            IdleVramAction::TrimNow { kill_timer: true }
+        );
+        assert_eq!(state, IdleVramState::Trimmed);
     }
 
     #[test]

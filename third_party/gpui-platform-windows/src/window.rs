@@ -430,6 +430,7 @@ impl WindowsWindowInner {
                     let mut state = self.state.idle_vram.get();
                     state.rollback_to_active();
                     self.state.idle_vram.set(state);
+                    self.arm_idle_vram(Instant::now());
                 }
             }
         }
@@ -460,17 +461,41 @@ impl WindowsWindowInner {
         self.apply_idle_vram_action(action);
     }
 
-    /// Quill: releases transient D3D11 VRAM immediately on minimize or hide.
+    /// Quill: defers a VRAM trim when the shared D3D11 immediate context is
+    /// currently held by an active draw on this or another window.
+    pub(crate) fn defer_idle_vram_trim(&self) {
+        let mut state = self.state.idle_vram.get();
+        let action = state.on_trim_deferred(Instant::now());
+        self.state.idle_vram.set(state);
+        self.apply_idle_vram_action(action);
+    }
+
+    /// Quill: releases transient D3D11 VRAM immediately on minimize or hide,
+    /// deferring via timer if any window is currently drawing on the shared
+    /// `ID3D11DeviceContext`.
     pub(crate) fn trim_vram_now(&self) {
+        let Some(_draw_guard) = self.state.draw_coordinator.try_begin_draw() else {
+            self.defer_idle_vram_trim();
+            return;
+        };
         let mut state = self.state.idle_vram.get();
         let action = state.on_hide_or_minimize();
         self.state.idle_vram.set(state);
         self.apply_idle_vram_action(action);
     }
 
-    /// Quill: handles `WM_TIMER` for `IDLE_VRAM_TRIM_TIMER_ID` after the caller
-    /// verified no draw is currently in progress.
+    /// Quill: handles `WM_TIMER` for `IDLE_VRAM_TRIM_TIMER_ID`. Never touches
+    /// the shared D3D11 immediate context while a draw is in progress (e.g. a
+    /// nested modal pump or another window drawing).
     pub(crate) fn on_idle_vram_timer(&self) {
+        let Some(_draw_guard) = self.state.draw_coordinator.try_begin_draw() else {
+            if self.state.frame_idle.get().is_parked() {
+                self.defer_idle_vram_trim();
+            } else {
+                self.disarm_idle_vram();
+            }
+            return;
+        };
         let parked = self.state.frame_idle.get().is_parked();
         let mut state = self.state.idle_vram.get();
         let action = state.on_timer(Instant::now(), parked);

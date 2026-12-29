@@ -113,7 +113,7 @@ impl DrawCoordinator {
         }
     }
 
-    fn try_begin_draw(&self) -> Option<DrawWindowGuard<'_>> {
+    pub(crate) fn try_begin_draw(&self) -> Option<DrawWindowGuard<'_>> {
         // This only covers the `draw_window` span (which extends past the GPUI
         // draw, through presentation and IME updates). Requests that arrive
         // re-entrantly during GPUI-initiated draws (e.g. key dispatch or
@@ -128,7 +128,7 @@ impl DrawCoordinator {
     }
 }
 
-struct DrawWindowGuard<'a> {
+pub(crate) struct DrawWindowGuard<'a> {
     coordinator: &'a DrawCoordinator,
 }
 
@@ -499,8 +499,7 @@ impl WindowsWindowInner {
         }
 
         let virtual_key = VIRTUAL_KEY(wparam.loword());
-        let suppress_system_menu =
-            matches!(virtual_key, VK_MENU | VK_LMENU | VK_RMENU | VK_F10);
+        let suppress_system_menu = matches!(virtual_key, VK_MENU | VK_LMENU | VK_RMENU | VK_F10);
 
         let Some(input) = handle_key_event(wparam, lparam, &self.state, |keystroke, _| {
             PlatformInput::KeyUp(KeyUpEvent { keystroke })
@@ -1518,6 +1517,9 @@ impl WindowsWindowInner {
     }
 
     fn handle_device_lost(&self, handle: HWND, lparam: LPARAM) -> Option<isize> {
+        // Quill: cancel any armed idle VRAM trim timer before recovery or
+        // early error returns so it cannot fire against a lost device.
+        self.disarm_idle_vram();
         if lparam.0 == 0 {
             return None;
         }
@@ -1552,7 +1554,6 @@ impl WindowsWindowInner {
         // from the forced WM_GPUI_FORCE_UPDATE_WINDOW or a stray WM_PAINT in
         // between) is treated as a forced render so it both clears
         // `skip_draws` and bypasses the view cache.
-        self.disarm_idle_vram();
         self.state.force_render_pending.set(true);
         Some(0)
     }
@@ -1614,12 +1615,7 @@ impl WindowsWindowInner {
     }
 
     /// Quill: handles the one-shot idle VRAM trim timer (`idle_vram.rs`).
-    /// Never runs while a draw is in progress (e.g. a nested modal pump).
     fn poll_idle_vram_trim(&self) {
-        let Some(_guard) = self.state.draw_coordinator.try_begin_draw() else {
-            self.disarm_idle_vram();
-            return;
-        };
         self.on_idle_vram_timer();
     }
 

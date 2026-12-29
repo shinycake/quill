@@ -75,7 +75,7 @@ and commit `4978409a6`:
   - `D3D11Renderer::release_idle_resources(&mut self)`: unbinds RTV/DSV and
     SRV slots 0..4 (without `ClearState()`, preserving the shared rasterizer
     state), drops the main and snapshot depth attachments, releases `LensState`
-    and paused NV12 surface textures, trims all 9 pipeline `StructuredBuffer`s,
+    and cached HDR/NV12 surface textures, trims all 9 pipeline `StructuredBuffer`s,
     flushes the immediate context, and calls `IDXGIDevice3::Trim()`.
 - `src/backdrop_glass.rs`: `LensState::release_idle()` drops `LensAtlas`,
   resets reuse/shrink state, and trims glass buffers (`lens`, `downsample`,
