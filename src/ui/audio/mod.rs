@@ -15,6 +15,7 @@ pub(super) mod engine;
 mod engine_build;
 mod opus;
 mod output;
+mod output_open;
 mod tempo;
 
 use std::cell::RefCell;

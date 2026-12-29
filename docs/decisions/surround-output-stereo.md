@@ -22,7 +22,7 @@ notifications) goes through that one mixer.
 
 ## Fix
 
-`open_device` in `src/ui/audio/output.rs` asks for a 2-channel stream when the
+`open_device` in `src/ui/audio/output_open.rs` asks for a 2-channel stream when the
 device's default configuration has more than two channels; rate and sample
 format stay the device's own. cpal's WASAPI output already uses
 `AUTOCONVERTPCM`, so Windows upmixes stereo to the device's own 7.1 layout
