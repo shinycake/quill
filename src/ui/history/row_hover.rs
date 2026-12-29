@@ -10,6 +10,9 @@ use std::rc::Rc;
 #[derive(Clone, Default)]
 pub(in crate::ui) struct RowHover {
     under: Rc<Cell<Option<MessageId>>>,
+    /// The row whose reaction button the pointer is at: the button lies
+    /// over the row or just off it, and the row stays hovered meanwhile.
+    kept: Rc<Cell<Option<MessageId>>>,
     painted: Rc<Cell<Vec<(MessageId, Hitbox)>>>,
 }
 
@@ -46,7 +49,7 @@ impl RowHover {
         row: Option<MessageId>,
         tree_wanted: bool,
     ) -> CornerActions {
-        if row.is_some() && self.under.get() == row {
+        if row.is_some() && self.under() == row {
             CornerActions::Shown
         } else if tree_wanted {
             CornerActions::TreeOnly
@@ -55,9 +58,17 @@ impl RowHover {
         }
     }
 
-    /// The row the pointer is on.
+    /// The hovered row: the one the pointer is on, or whose button it is
+    /// at. The corner buttons and the reaction button both follow it.
     pub(in crate::ui) fn under(&self) -> Option<MessageId> {
-        self.under.get()
+        self.kept.get().or(self.under.get())
+    }
+
+    /// Hold `row` hovered, or let go; `true` when the hovered row changed.
+    pub(in crate::ui) fn keep(&self, row: Option<MessageId>) -> bool {
+        let before = self.under();
+        self.kept.set(row);
+        before != self.under()
     }
 
     pub(in crate::ui) fn area(&self, id: MessageId, row: AnyElement) -> AnyElement {

@@ -123,8 +123,22 @@ impl DismissLayer {
         look: quill::layout_style::Look,
         cx: &App,
     ) -> Self {
+        self.anchored_at(position, position, content, look, cx)
+    }
+
+    /// As [`Self::anchored`], standing at `at`: a popup of `position` that
+    /// was dragged away from it. It still pops in from `position`, so a move
+    /// does not start that again.
+    pub(super) fn anchored_at(
+        self,
+        position: Point<Pixels>,
+        at: Point<Pixels>,
+        content: impl IntoElement,
+        look: quill::layout_style::Look,
+        cx: &App,
+    ) -> Self {
         let content = div().occlude().child(content).into_any_element();
-        self.place(position, content, look, cx)
+        self.place(position, at, content, look, cx)
     }
 
     /// As [`Self::anchored`], for a popup of several surfaces one above
@@ -148,19 +162,20 @@ impl DismissLayer {
             .gap_1()
             .children(surfaces.into_iter().map(InteractiveElement::occlude))
             .into_any_element();
-        self.place(position, stack, look, cx)
+        self.place(position, position, stack, look, cx)
     }
 
     fn place(
         mut self,
         position: Point<Pixels>,
+        at: Point<Pixels>,
         content: AnyElement,
         look: quill::layout_style::Look,
         cx: &App,
     ) -> Self {
         self.children.push(
             anchored()
-                .position(position)
+                .position(at)
                 .snap_to_window_with_margin(px(8.))
                 .child(super::chrome::menu_pop::menu_pop(
                     content, position, look, cx,

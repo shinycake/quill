@@ -312,7 +312,7 @@ pub struct SessionView {
     pub open: OpenView,
     pub thread: Option<ThreadView>,
     pub saved_sublist: Option<SavedSublistView>,
-    pub saved_tag_search: Option<SavedTagSearch>,
+    pub saved_tag_view: TagView,
     pub chat_search: ChatSearchState,
     pub shared_media: SharedMediaState,
     /// The Instant View reader opened in this window
@@ -337,10 +337,7 @@ impl Session {
         std::mem::swap(&mut self.open, &mut view.open);
         std::mem::swap(&mut self.threads.thread, &mut view.thread);
         std::mem::swap(&mut self.threads.saved.sublist, &mut view.saved_sublist);
-        std::mem::swap(
-            &mut self.threads.saved.tag_search,
-            &mut view.saved_tag_search,
-        );
+        std::mem::swap(&mut self.threads.saved.tag_view, &mut view.saved_tag_view);
         std::mem::swap(&mut self.search.chat_search, &mut view.chat_search);
         std::mem::swap(&mut self.media.shared_media, &mut view.shared_media);
         std::mem::swap(&mut self.messages.instant_view, &mut view.instant_view);

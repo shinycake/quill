@@ -435,7 +435,6 @@
 "qll_people_switch_this_on_to_let" = "開啟後，訂閱者就能用 Telegram 星星對貼文做出反應。";
 "qll_people_tag" = "標籤 {name}";
 "qll_people_tag_2" = "標籤";
-"qll_people_tag_3" = "標籤 {label} · {total_count}";
 "qll_people_tag_name" = "標籤名稱";
 "qll_people_tag_name_saved" = "標籤名稱已儲存";
 "qll_people_tags" = "標籤";

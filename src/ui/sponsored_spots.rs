@@ -308,7 +308,7 @@ impl QuillApp {
             && session.open_forum_topic().is_none()
             && !self.thread_active()
             && session.threads.saved.sublist.is_none()
-            && session.threads.saved.tag_search.is_none()
+            && session.threads.saved.tag_view.search().is_none()
     }
 }
 

@@ -435,7 +435,6 @@
 "qll_people_switch_this_on_to_let" = "打开这个，订阅者就能用 Telegram 星星回应帖子。";
 "qll_people_tag" = "标签 {name}";
 "qll_people_tag_2" = "标签";
-"qll_people_tag_3" = "标签 {label} · {total_count}";
 "qll_people_tag_name" = "标签名称";
 "qll_people_tag_name_saved" = "标签名称已保存";
 "qll_people_tags" = "标签";

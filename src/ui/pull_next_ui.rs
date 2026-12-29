@@ -165,7 +165,7 @@ impl QuillApp {
         let session = self.session()?;
         if self.thread_active()
             || session.threads.saved.sublist.is_some()
-            || session.threads.saved.tag_search.is_some()
+            || session.threads.saved.tag_view.search().is_some()
         {
             return None;
         }

@@ -12,6 +12,7 @@
 #![deny(clippy::indexing_slicing)]
 
 mod glassiness;
+mod legible;
 mod preview_drag;
 mod preview_scene;
 pub(crate) mod probe;
