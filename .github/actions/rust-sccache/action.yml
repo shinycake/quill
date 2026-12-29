@@ -1,0 +1,64 @@
+name: rust-sccache
+description: >-
+  Compile through sccache, with its store in the GitHub cache
+  (docs/decisions/claude-ci-ui-build-once.md). rust-cache keeps the registry
+  crates but drops everything built from this repository, so without this each
+  job recompiles the vendored crates and the C++ of build.rs. Run it after
+  rust-cache, whose key covers RUSTC_WRAPPER.
+inputs:
+  name:
+    description: Name of the store. One job writes each
+    required: true
+  save:
+    description: "'true' lets this job write the store. On main only"
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: taiki-e/install-action@v2
+      with:
+        tool: sccache@0.23.0
+    # sccache looks entries up by the content of everything that went in, so an
+    # older store only misses; it can not give a stale object.
+    - name: store key
+      id: key
+      shell: bash
+      env:
+        PREFIX: sccache-v1-${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-
+        SOURCES: ${{ hashFiles('third_party/**', 'native/**', 'crates/**', 'build.rs', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml') }}
+      run: |
+        echo "prefix=$PREFIX" >> "$GITHUB_OUTPUT"
+        echo "key=$PREFIX$SOURCES" >> "$GITHUB_OUTPUT"
+    - name: restore the store
+      if: inputs.save != 'true'
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ runner.temp }}/sccache
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
+    # Saves after the job, when it passed and had no entry with this key.
+    - name: restore the store, save it after the job
+      if: inputs.save == 'true'
+      uses: actions/cache@v6
+      with:
+        path: ${{ runner.temp }}/sccache
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
+    # The server starts here and stays: one started by the first compile would
+    # hold that step's output open on Windows.
+    - name: start sccache
+      shell: bash
+      env:
+        SCCACHE_DIR: ${{ runner.temp }}/sccache
+        SCCACHE_CACHE_SIZE: 300M
+        SCCACHE_IDLE_TIMEOUT: '0'
+      run: |
+        sccache --start-server
+        {
+          echo "RUSTC_WRAPPER=sccache"
+          echo "SCCACHE_DIR=$SCCACHE_DIR"
+          echo "SCCACHE_CACHE_SIZE=$SCCACHE_CACHE_SIZE"
+          echo "SCCACHE_IDLE_TIMEOUT=$SCCACHE_IDLE_TIMEOUT"
+          # A dead server means a normal compile, not a failed job.
+          echo "SCCACHE_IGNORE_SERVER_IO_ERROR=1"
+        } >> "$GITHUB_ENV"
