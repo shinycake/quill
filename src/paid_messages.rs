@@ -477,6 +477,8 @@ pub struct PaidMessages {
     pub can_set_privacy: Option<bool>,
     /// Where each user's `canSendMessageToUser` stands.
     gates: HashMap<i64, GateFetch>,
+    /// Users to ask `canSendMessageToUser` for again.
+    price_changes: Vec<i64>,
     /// The prices the user agreed to; changed only through
     /// [`Self::remember_trust`] and friends, which keep `trust_file` behind.
     trust: PaidTrust,
@@ -775,6 +777,19 @@ impl PaidMessages {
                 before,
             },
         );
+    }
+
+    /// What `user_id` charges changed (a link's token was applied): the
+    /// answer held is dropped, and one on its way was asked before the
+    /// change. The driver asks again ([`Self::take_price_changes`]).
+    pub fn price_changed(&mut self, user_id: i64) {
+        self.gates.remove(&user_id);
+        self.price_changes.push(user_id);
+    }
+
+    /// The users whose price is to be asked for again, once.
+    pub fn take_price_changes(&mut self) -> Vec<i64> {
+        std::mem::take(&mut self.price_changes)
     }
 
     /// The latest answer known for `user_id`, through asks and failures.

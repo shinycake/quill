@@ -95,8 +95,6 @@
 "qll_chatlist_no_unread_chats" = "Нет непрочитанных чатов";
 "qll_chatlist_not_now" = "Не сейчас";
 "qll_chatlist_open_the_chat_to_mark" = "Откройте чат, чтобы отметить его прочитанным";
-"qll_chatlist_open_the_direct_messages_and_drop" = "Откройте личные сообщения и выберите чат, чтобы отправить туда файлы.";
-"qll_chatlist_open_the_direct_messages_and_forward" = "Откройте личные сообщения и выберите чат, чтобы переслать туда сообщения.";
 "qll_chatlist_phone" = "Телефон";
 "qll_chatlist_phone_number" = "Номер телефона";
 "qll_chatlist_pin_request_already_in_flight" = "Закрепление прошлого чата ещё выполняется…";

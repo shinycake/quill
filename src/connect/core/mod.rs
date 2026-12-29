@@ -791,6 +791,8 @@ impl<S: JsonSender> ConnectDriver<S> {
         self.after_passkeys_ingest();
         // OAuth: turn incoming `updateNewOauthRequest` into `getOauthLinkInfo` and resolve bot info.
         self.after_oauth_ingest();
+        // A free messages link: apply its token before its chat opens.
+        self.continue_unpaid_token();
         // "Hide new chats?" waits for a fresh copy of the setting, as
         // tdesktop reloads the global privacy settings on the suggestion.
         if archive_mute_suggested {

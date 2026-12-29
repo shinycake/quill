@@ -196,8 +196,6 @@
 "qll_chatlist_no_unread_chats" = "No unread chats";
 "qll_chatlist_not_now" = "Not now";
 "qll_chatlist_open_the_chat_to_mark" = "Open the chat to mark it as read";
-"qll_chatlist_open_the_direct_messages_and_drop" = "Open the direct messages and choose a conversation to send files there.";
-"qll_chatlist_open_the_direct_messages_and_forward" = "Open the direct messages and choose a conversation to forward messages there.";
 "qll_chatlist_phone" = "Phone";
 "qll_chatlist_phone_number" = "Phone number";
 "qll_chatlist_pin_request_already_in_flight" = "Still pinning the last chat…";

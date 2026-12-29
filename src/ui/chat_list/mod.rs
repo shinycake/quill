@@ -273,9 +273,7 @@ impl QuillApp {
                 None => self.close_info_panel(cx),
             }
         }
-        if let Some(topic) = topic {
-            self.select_topic_ui(topic, cx);
-        }
+        self.select_conversation_ui(chat_id, topic, cx);
         self.apply_open_carry(chat_id, carry, Some(window), cx);
         cx.notify();
         true

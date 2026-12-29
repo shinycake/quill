@@ -1,6 +1,6 @@
 # Topic chooser for drops on a forum row
 
-README: `parity:chatlist-drop-forum-topic` (forum half only, see Deviations).
+README: `parity:chatlist-drop-forum-topic` (the forum half).
 Builds on `drag-forward-to-chat-row.md` and `drag-media-to-chat-row.md`.
 
 ## What Telegram Desktop does
@@ -52,11 +52,9 @@ administrator gets the same box over its sublists (`ChooseSublistBoxController`)
 
 ## Deviations
 
-- Direct messages groups: Quill has no sublist (conversation) model for the
-  administrator's view, so a drop there still gets the earlier note, not a
-  chooser. A member's direct messages group is an ordinary chat and now takes
-  the drop like one (before it also got the note). The parity row says
-  "forum (or direct messages)", so it stays unchecked.
+- Direct messages groups: the administrator's chooser came later, in
+  `claude-swarm-parity-forum-paid-links.md`. A member's direct messages group
+  is an ordinary chat and takes the drop like one.
 - The box is a dialog with ghost buttons, not tdesktop's userpic rows; topic
   icons and unread counts are not drawn.
 - A topic list that has not arrived shows "Loading…" and, once it has, "No

@@ -1225,3 +1225,14 @@ descendant while keyboard focus stays on their dedicated owner handle:
   view frames.
 
 Tests: `src/ui/search_ui/a11y_tests.rs`.
+
+## File drags count as pointer input
+
+`src/window.rs`, `dispatch_event`: `FileDrop` `Entered`, `Pending` and
+`Submit` set the input modality to `Mouse`. A window sees no mouse move
+while a file is dragged in from another app, so after a key press the
+modality stayed `Keyboard`, no hitbox was hovered and the drop reached no
+`on_drop`.
+
+Test: `a_file_dropped_right_after_a_key_press_still_lands` in
+`src/ui/chat_list/drop_topic_tests.rs`.

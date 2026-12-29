@@ -1,4 +1,5 @@
 //! Failed requests for chat-level look and actions: backgrounds, themes, deep links, action bar.
+use crate::lang::{keys, tr};
 use crate::state::*;
 
 impl Session {
@@ -103,6 +104,9 @@ impl Session {
                     err.code
                 ));
             }
+            Some(RequestPurpose::Chats(ChatsPurpose::ApplyUnpaidMessagesToken)) => {
+                self.unpaid_token_failed(pending.map(|p| p.id), err);
+            }
             // `parity:platform-deep-links`: a failed deep-link request
             // surfaces TDLib's error as a dialog; stale failures (a newer
             // flow is already in flight) are ignored via the generation
@@ -199,6 +203,10 @@ pub(crate) fn deep_link_error_text(flow: Option<&DeepLinkState>, code: i32) -> S
             action: DeepLinkAction::UserPhone { phone, .. },
             ..
         }) if not_found => format!("The phone number +{phone} is not on Telegram yet."),
+        Some(DeepLinkState::ResolvingChat {
+            action: DeepLinkAction::UserToken { .. },
+            ..
+        }) if not_found => tr(keys::CONTACT_LINK_INVALID).to_string(),
         Some(DeepLinkState::ResolvingChat {
             action: DeepLinkAction::StickerSet { .. },
             ..

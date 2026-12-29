@@ -1,0 +1,3 @@
+# Free messages links, and the topic chooser on direct messages rows
+parity:paid-messages-free-links
+parity:chatlist-drop-forum-topic

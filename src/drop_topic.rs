@@ -1,5 +1,5 @@
-//! The topic chooser a drop on a forum row opens (tdesktop
-//! `ChooseTopicBoxController` shown by `ShowDropMediaBox`): which topics it
+//! The topic chooser a drop on a forum or direct messages row opens
+//! (tdesktop `ShowDropMediaBox`): which topics it
 //! lists for what was typed in its search field.
 #![deny(clippy::indexing_slicing)]
 

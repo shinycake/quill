@@ -166,16 +166,32 @@ impl Session {
                     .filter(|p| p.purpose == RequestPurpose::Chats(ChatsPurpose::DeepLinkResolve))
                     .map(|p| p.id)
                     && let Some(DeepLinkState::ResolvingChat {
-                        action: DeepLinkAction::UserPhone { draft, .. },
+                        action,
                         request: slot,
                     }) = self.chats_state.deep_link_stage().cloned()
                     && slot == request
+                    && let Some((draft, unpaid_token)) = match action {
+                        DeepLinkAction::UserPhone {
+                            draft,
+                            unpaid_token,
+                            ..
+                        } => Some((draft, unpaid_token)),
+                        DeepLinkAction::UserToken { unpaid_token, .. } => {
+                            Some((String::new(), unpaid_token))
+                        }
+                        _ => None,
+                    }
                 {
-                    // `searchUserByPhoneNumber` answer: open the private chat.
+                    // `searchUserByPhoneNumber` / `searchUserByToken`
+                    // answer: open the private chat.
                     self.chats_state.enter_deep_link_stage(DeepLinkState::Info {
                         text: String::new(),
                         need_update: false,
-                        action: Some(DeepLinkAction::OpenUserDraft { user_id, draft }),
+                        action: Some(DeepLinkAction::OpenUserDraft {
+                            user_id,
+                            draft,
+                            unpaid_token,
+                        }),
                         request,
                     });
                 }

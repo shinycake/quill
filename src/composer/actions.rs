@@ -72,9 +72,10 @@ pub struct ForwardDraft {
     /// M1: `forwardMessages.remove_caption` — strip captions on the copies
     /// (ignored by TDLib unless `send_copy` is true).
     pub remove_caption: bool,
-    /// The forum topic of the destination chosen when the drop picked it
-    /// (`forwardMessages.topic_id`); `None` sends to the chat itself.
-    pub topic_id: Option<i32>,
+    /// The forum topic, or the conversation of a channel's direct messages,
+    /// chosen in the destination when the drop picked it
+    /// (`forwardMessages.topic_id`); `TopicId::None` sends to the chat itself.
+    pub topic_id: TopicId,
     /// The row a Shift+click or Shift+arrow range runs from: the last one
     /// clicked or stepped to while selecting. It is the selection's, so it
     /// ends with it.
@@ -98,7 +99,7 @@ impl ForwardDraft {
             message_ids: vec![message_id],
             send_copy: false,
             remove_caption: false,
-            topic_id: None,
+            topic_id: TopicId::None,
             range_anchor: None,
         })
     }

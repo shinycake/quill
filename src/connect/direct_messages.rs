@@ -74,6 +74,23 @@ impl<S: JsonSender> ConnectDriver<S> {
         }
     }
 
+    /// The first page of conversations for a list about to show them (the
+    /// topic chooser of a drop), unless it is held or on its way. A send
+    /// that never left ends as a failed load, which the list shows with a
+    /// Retry.
+    pub fn ensure_direct_topics(&mut self, chat_id: ChatId) {
+        if self.session.threads.direct.preloaded(chat_id.0) {
+            return;
+        }
+        if self.load_more_direct_topics(chat_id).is_err() {
+            self.session
+                .threads
+                .direct
+                .loads
+                .insert(chat_id.0, crate::state::TopicsLoad::Failed);
+        }
+    }
+
     /// The next page of conversations (the tabs scrolled to their end).
     pub fn load_more_direct_topics(
         &mut self,

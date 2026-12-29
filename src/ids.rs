@@ -207,6 +207,13 @@ impl TopicId {
             _ => None,
         }
     }
+
+    /// One person's conversation in a channel's direct messages.
+    pub fn direct_messages(direct_messages_chat_topic_id: i64) -> Self {
+        Self::DirectMessages {
+            direct_messages_chat_topic_id,
+        }
+    }
 }
 
 /// Conversation identity including optional topic.

@@ -552,6 +552,13 @@ pub fn render_action(action: &ServiceAction, ctx: &ServiceCtx<'_>) -> ServiceTex
                 phrase_plural(keys::ACTION_DIRECT_MESSAGES_PAID, *stars, &[]).done()
             }
         }
+        A::UnpaidMessagesAllowedByLink => {
+            if ctx.is_outgoing {
+                say(keys::ACTION_YOU_NO_PAID_TOKEN_USED)
+            } else {
+                phrase(keys::ACTION_NO_PAID_TOKEN_USED, &[("from", from())]).done()
+            }
+        }
         A::ChecklistDone { done, not_done, .. } => {
             let tasks = |n: usize| B::from(trn(keys::ACTION_TODO_TASKS_FALLBACK, n as i64));
             let (key, self_key, parts) = if *done > 0 && *not_done == 0 {

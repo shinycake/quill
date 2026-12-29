@@ -188,6 +188,18 @@ wording!(
     "Messages are now free in this group."
 );
 wording!(
+    free_messages_link_used,
+    BY_DANA,
+    r#"{"@type":"messageUnpaidMessagesAllowedByLink"}"#,
+    "Dana Cole started a chat via your free messages link"
+);
+wording!(
+    free_messages_link_used_by_you,
+    BY_ME,
+    r#"{"@type":"messageUnpaidMessagesAllowedByLink"}"#,
+    "You started a chat via a free messages link"
+);
+wording!(
     direct_messages_paid,
     IN_CHANNEL,
     r#"{"@type":"messageDirectMessagePriceChanged","is_enabled":true,"paid_message_star_count":10}"#,

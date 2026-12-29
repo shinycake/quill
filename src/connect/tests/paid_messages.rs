@@ -359,3 +359,216 @@ fn new_chat_settings_save_the_price_and_roll_it_back_on_failure() {
     ));
     cleanup(f);
 }
+
+/// Opens `link`, whose `getInternalLinkType` answer is `kind`, and follows it
+/// as the UI does (`pump_deep_link`) until a request waits for its answer.
+fn follow_link(f: &mut Fixture, link: &str, kind: &str) {
+    f.1.request_deep_link_info(link).unwrap();
+    let ask = requests(f, "getInternalLinkType")
+        .pop()
+        .expect("TDLib reads a link with a token");
+    ingest(f, &kind.replace("EXTRA", &extra_of(&ask)));
+    follow_info(f);
+}
+
+/// The UI's half of an `Info` step: its follow-up request goes out.
+fn follow_info(f: &mut Fixture) {
+    let step = f.1.session.chats_state.take_deep_link_step();
+    let Some(crate::state::DeepLinkState::Info {
+        action: Some(action),
+        ..
+    }) = step.map(|flow| flow.stage)
+    else {
+        panic!("the link has a next step");
+    };
+    f.1.continue_deep_link(action, false).unwrap();
+}
+
+/// The chat of user `user_id` answers the last `asked` request.
+fn answer_with_chat(f: &mut Fixture, asked: &str, chat_id: i64, user_id: i64) {
+    let ask = requests(f, asked).pop().expect("the chat is asked for");
+    ingest(
+        f,
+        &format!(
+            r#"{{"@type":"chat","@extra":"{}","id":{chat_id},"title":"Ann","type":{{"@type":"chatTypePrivate","user_id":{user_id}}},"unread_count":0}}"#,
+            extra_of(&ask)
+        ),
+    );
+}
+
+fn ready_chat(f: &Fixture) -> Option<ChatId> {
+    match f.1.session.chats_state.deep_link_stage() {
+        Some(crate::state::DeepLinkState::ChatReady { chat_id, .. }) => Some(*chat_id),
+        _ => None,
+    }
+}
+
+const PUBLIC_LINK: &str = r#"{"@type":"internalLinkTypePublicChat","@extra":"EXTRA","chat_username":"ann","draft_text":"","open_profile":false,"unpaid_messages_token":"tok"}"#;
+
+fn user(f: &mut Fixture, id: i64, kind: &str) {
+    ingest(
+        f,
+        &format!(
+            r#"{{"@type":"updateUser","user":{{"@type":"user","id":{id},"first_name":"Ann","last_name":"Lee","is_contact":false,"type":{{"@type":"{kind}"}}}}}}"#
+        ),
+    );
+}
+
+#[test]
+fn a_free_link_applies_its_token_then_opens_the_chat_for_free() {
+    let mut f = fixture();
+    open_private(&mut f, 700, 700, false, false);
+    f.1.maybe_fetch_paid_messages_info().unwrap();
+    let ask = requests(&f, "canSendMessageToUser").remove(0);
+    ingest(
+        &mut f,
+        &format!(
+            r#"{{"@type":"canSendMessageToUserResultUserHasPaidMessages","outgoing_paid_message_star_count":25,"@extra":"{}"}}"#,
+            extra_of(&ask)
+        ),
+    );
+    follow_link(&mut f, "https://t.me/ann?free=tok", PUBLIC_LINK);
+    answer_with_chat(&mut f, "searchPublicChat", 700, 700);
+    let apply = requests(&f, "applyUnpaidMessagesToken");
+    assert_eq!(apply.len(), 1);
+    assert_eq!(apply[0]["user_id"], 700);
+    assert_eq!(apply[0]["token"], "tok");
+    assert_eq!(ready_chat(&f), None, "the chat waits for the token");
+    assert!(f.1.session.chats_state.take_deep_link_step().is_none());
+    ingest(
+        &mut f,
+        &format!(r#"{{"@type":"ok","@extra":"{}"}}"#, extra_of(&apply[0])),
+    );
+    assert_eq!(ready_chat(&f), Some(ChatId(700)));
+    assert_eq!(f.1.session.send_gate(ChatId(700)), SendGate::Free);
+    assert_eq!(
+        requests(&f, "canSendMessageToUser").len(),
+        2,
+        "the price is asked for again"
+    );
+    assert_eq!(
+        f.1.session.messages.message_action_note.take_all(),
+        vec!["You can now message Ann for free.".to_string()]
+    );
+    assert_eq!(requests(&f, "applyUnpaidMessagesToken").len(), 1);
+    cleanup(f);
+}
+
+#[test]
+fn a_refused_token_says_why_and_still_opens_the_chat() {
+    for (message, line) in [
+        (
+            "NO_PAID_MESSAGES_TOKEN_INVALID",
+            "This free messages link is invalid or has expired.",
+        ),
+        ("USER_ID_INVALID", "This free messages link can't be used."),
+    ] {
+        let mut f = fixture();
+        user(&mut f, 700, "userTypeRegular");
+        follow_link(&mut f, "https://t.me/ann?free=tok", PUBLIC_LINK);
+        answer_with_chat(&mut f, "searchPublicChat", 700, 700);
+        let apply = requests(&f, "applyUnpaidMessagesToken").remove(0);
+        ingest(
+            &mut f,
+            &format!(
+                r#"{{"@type":"error","code":400,"message":"{message}","@extra":"{}"}}"#,
+                extra_of(&apply)
+            ),
+        );
+        assert_eq!(ready_chat(&f), Some(ChatId(700)));
+        assert_eq!(
+            f.1.session.chats_state.chat_action_error.take_all(),
+            vec![line.to_string()]
+        );
+        cleanup(f);
+    }
+}
+
+#[test]
+fn a_contact_link_finds_its_user_and_applies_the_token() {
+    let mut f = fixture();
+    follow_link(
+        &mut f,
+        "https://t.me/contact/abc?free=tok",
+        r#"{"@type":"internalLinkTypeUserToken","@extra":"EXTRA","token":"abc","unpaid_messages_token":"tok"}"#,
+    );
+    let search = requests(&f, "searchUserByToken").remove(0);
+    assert_eq!(search["token"], "abc");
+    ingest(
+        &mut f,
+        &format!(
+            r#"{{"@type":"user","@extra":"{}","id":710,"first_name":"Ann","last_name":"","type":{{"@type":"userTypeRegular"}}}}"#,
+            extra_of(&search)
+        ),
+    );
+    follow_info(&mut f);
+    answer_with_chat(&mut f, "createPrivateChat", 710, 710);
+    let apply = requests(&f, "applyUnpaidMessagesToken");
+    assert_eq!(apply.len(), 1);
+    assert_eq!(apply[0]["user_id"], 710);
+    cleanup(f);
+}
+
+#[test]
+fn a_contact_link_that_expired_says_so() {
+    let mut f = fixture();
+    follow_link(
+        &mut f,
+        "tg://contact?token=abc",
+        r#"{"@type":"internalLinkTypeUserToken","@extra":"EXTRA","token":"abc","unpaid_messages_token":""}"#,
+    );
+    let search = requests(&f, "searchUserByToken").remove(0);
+    ingest(
+        &mut f,
+        &format!(
+            r#"{{"@type":"error","code":400,"message":"IMPORT_TOKEN_INVALID","@extra":"{}"}}"#,
+            extra_of(&search)
+        ),
+    );
+    assert_eq!(
+        f.1.session.chats_state.deep_link_stage(),
+        Some(&crate::state::DeepLinkState::ShowText(
+            "This link is invalid or has expired.".into()
+        ))
+    );
+    cleanup(f);
+}
+
+#[test]
+fn a_token_on_a_bots_link_or_an_agents_step_is_not_applied() {
+    let mut f = fixture();
+    user(&mut f, 720, "userTypeBot");
+    follow_link(&mut f, "https://t.me/ann?free=tok", PUBLIC_LINK);
+    answer_with_chat(&mut f, "searchPublicChat", 720, 720);
+    assert_eq!(ready_chat(&f), Some(ChatId(720)));
+    user(&mut f, 721, "userTypeRegular");
+    f.1.continue_deep_link(
+        crate::state::DeepLinkAction::OpenPublicChatDraft {
+            domain: "ann".into(),
+            draft: String::new(),
+            unpaid_token: Some("tok".into()),
+        },
+        true,
+    )
+    .unwrap();
+    answer_with_chat(&mut f, "searchPublicChat", 721, 721);
+    assert_eq!(ready_chat(&f), Some(ChatId(721)));
+    assert!(requests(&f, "applyUnpaidMessagesToken").is_empty());
+    cleanup(f);
+}
+
+#[test]
+fn a_token_answered_after_the_flow_ended_opens_nothing() {
+    let mut f = fixture();
+    user(&mut f, 730, "userTypeRegular");
+    follow_link(&mut f, "https://t.me/ann?free=tok", PUBLIC_LINK);
+    answer_with_chat(&mut f, "searchPublicChat", 730, 730);
+    let apply = requests(&f, "applyUnpaidMessagesToken").remove(0);
+    f.1.session.chats_state.end_deep_link_flow();
+    ingest(
+        &mut f,
+        &format!(r#"{{"@type":"ok","@extra":"{}"}}"#, extra_of(&apply)),
+    );
+    assert_eq!(f.1.session.chats_state.deep_link_stage(), None);
+    cleanup(f);
+}
