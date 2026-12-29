@@ -520,6 +520,7 @@
 "qll_ops_quick_reply_message" = "快速回复消息";
 "qll_ops_quill" = "Quill {quill_version_app}";
 "qll_ops_quill_updates" = "Quill 更新";
+"qll_ops_update_automatically_about" = "下载新版本，并在下次启动 Quill 时安装。";
 "qll_ops_restart_to_update" = "重启以更新";
 "qll_ops_update_quill" = "更新 Quill";
 "qll_ops_downloading_update" = "正在下载更新 {progress}…";

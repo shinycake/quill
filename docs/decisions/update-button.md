@@ -12,6 +12,17 @@ Owner, 2026-10-23: the in-app update was annoying. A found update showed a banne
 - Quill never restarts by itself. A downloaded update also installs at the next start (`update_install::apply_on_start`).
 - A copy that a package manager owns, or a source build, only shows that a release exists and why it cannot install it. A copy on a disk image or in a read-only folder links the release page.
 
+## Update automatically (#1790)
+
+Settings > System > Quill updates has one switch, "Update automatically", on by default like tdesktop's `cAutoUpdate`. It is app-wide: `<app root>/app/update_prefs.json` (`settings/update_prefs.rs`), and a missing or unreadable file reads as on. The old `auto_update.json` stays ignored.
+
+With the switch off:
+
+- There is no launch check and no four-hour timer, and a found release is not downloaded. Check for updates still works, and its find waits behind Update Quill.
+- A staged update does not install at the next start. tdesktop installs it anyway. Restart to update still does.
+
+Turning it off stops a download Quill started, which goes back to Update Quill and keeps its bytes. A download the user clicked goes on (`updater::DownloadOrigin`); tdesktop stops both. Turning it on arms the timer, checks when idle and downloads a release already found.
+
 ## What was removed
 
 - All three switches and their stored files (`auto_update.json`, `update_channel.json`, the `check_updates_on_launch` appearance field). Old files are ignored.

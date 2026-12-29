@@ -17,6 +17,7 @@ mod deferred;
 mod first_run;
 mod media;
 mod settings_search;
+mod update_prefs;
 mod video_pip;
 mod window_save;
 pub use accounts::*;
@@ -31,6 +32,7 @@ pub use deferred::{flush_deferred_writes, take_deferred_write_failure};
 pub use first_run::*;
 pub use media::*;
 pub use settings_search::*;
+pub use update_prefs::*;
 pub use video_pip::*;
 pub use window_save::*;
 
