@@ -119,7 +119,6 @@ fn chat_prefs_roundtrip_and_missing_file() {
         birthday_suggestion_hidden: true,
         show_newsfeed: false,
         newsfeed_hide_hint_shown: true,
-        newsfeed_view_mode: quill::settings::NewsfeedViewMode::Expanded,
         send_large_photos: true,
     };
     save_chat_prefs(&paths, &prefs);

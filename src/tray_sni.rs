@@ -6,7 +6,7 @@
 //! GPUI drives its own Wayland/X11 loop. Telegram Desktop's Linux tray
 //! (`platform/linux/tray_linux.cpp`, `StatusNotifierItem` via DBusMenu)
 //! speaks the same protocol, so does this module, in pure Rust on the
-//! zbus/async-io stack GPUI already links.
+//! zbus 6 stack Quill's `ashpd` already links.
 //!
 //! Registration happens on a short-lived worker thread so a slow or hung
 //! session bus can never stall the UI thread; [`TrayState::poll`] (called
@@ -54,6 +54,13 @@ static ACTIONS: Mutex<Vec<TrayAction>> = Mutex::new(Vec::new());
 fn push_action(action: TrayAction) {
     ACTIONS.lock_or_recover().push(action);
     crate::wake::CHROME.poke();
+}
+
+/// Bring Quill's window up. It goes through the inbox a second launch uses,
+/// which hands the compositor the click's token: Wayland lets an application
+/// raise its own window only with one.
+fn open_quill(xdg_token: Option<String>) {
+    crate::deep_link_inbox::request_activation_with_token(xdg_token);
 }
 
 /// Drain pending tray menu / click actions.
@@ -108,8 +115,8 @@ impl ksni::Tray for SniTray {
     }
 
     /// Primary click on the icon: show the window, like tdesktop.
-    fn activate(&mut self, _x: i32, _y: i32) {
-        push_action(TrayAction::Open);
+    fn activate(&mut self, _x: i32, _y: i32, xdg_token: Option<String>) {
+        open_quill(xdg_token);
     }
 
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
@@ -118,7 +125,7 @@ impl ksni::Tray for SniTray {
         let mut items: Vec<ksni::MenuItem<Self>> = vec![
             StandardItem {
                 label: texts.open.into(),
-                activate: Box::new(|_| push_action(TrayAction::Open)),
+                activate: Box::new(|_, xdg_token| open_quill(xdg_token)),
                 ..Default::default()
             }
             .into(),
@@ -127,7 +134,7 @@ impl ksni::Tray for SniTray {
             items.push(
                 StandardItem {
                     label: toggles.notifications.into(),
-                    activate: Box::new(|_| push_action(TrayAction::ToggleNotifications)),
+                    activate: Box::new(|_, _| push_action(TrayAction::ToggleNotifications)),
                     ..Default::default()
                 }
                 .into(),
@@ -135,7 +142,7 @@ impl ksni::Tray for SniTray {
             items.push(
                 StandardItem {
                     label: toggles.sounds.into(),
-                    activate: Box::new(|_| push_action(TrayAction::ToggleSounds)),
+                    activate: Box::new(|_, _| push_action(TrayAction::ToggleSounds)),
                     ..Default::default()
                 }
                 .into(),
@@ -144,14 +151,14 @@ impl ksni::Tray for SniTray {
         items.extend([
             StandardItem {
                 label: texts.lock.into(),
-                activate: Box::new(|_| push_action(TrayAction::Lock)),
+                activate: Box::new(|_, _| push_action(TrayAction::Lock)),
                 ..Default::default()
             }
             .into(),
             ksni::MenuItem::Separator,
             StandardItem {
                 label: texts.quit.into(),
-                activate: Box::new(|_| push_action(TrayAction::Quit)),
+                activate: Box::new(|_, _| push_action(TrayAction::Quit)),
                 ..Default::default()
             }
             .into(),
@@ -289,7 +296,7 @@ impl TrayState {
 
     /// Whether a tray icon is registered and visible to the desktop.
     pub fn available(&self) -> bool {
-        matches!(&self.phase, Phase::Ready { handle, .. } if !handle.is_closed())
+        matches!(&self.phase, Phase::Ready { handle, .. } if !handle.is_stopped())
     }
 
     /// "Show tray icon" turned off: unregister the item and stay idle. The
@@ -345,7 +352,7 @@ impl TrayState {
                 shown,
                 picture,
             } => {
-                if handle.is_closed() {
+                if handle.is_stopped() {
                     // The watcher went away (shell restart): register again.
                     self.phase = Phase::Idle(Instant::now());
                 } else if publisher.stopped() {
@@ -398,7 +405,8 @@ fn start_registration(unread: u32, texts: TrayMenuTexts) -> Receiver<Option<Hand
     receiver
 }
 
-/// The zbus this tray, the media keys and the rest of the zbus 5 users share.
+/// The zbus 5 the media keys and Quill's other D-Bus services share (the tray
+/// is on ksni's zbus 6).
 #[cfg(test)]
 #[path = "dbus_header_tests.rs"]
 mod dbus_header_tests;
@@ -448,6 +456,31 @@ mod tests {
             next_publish(&mut shown, &mut picture, (1, russian), 8),
             None
         );
+    }
+
+    /// A click on the icon and "Open Quill" both ask for the window with the
+    /// token the tray host gave for that click.
+    #[test]
+    fn opening_from_the_tray_carries_the_activation_token() {
+        use crate::deep_link_inbox::{INBOX_TEST, take_activation_ask};
+        use ksni::Tray;
+        let _inbox = INBOX_TEST.lock_or_recover();
+        let token = || take_activation_ask().map(|ask| ask.token);
+        let _ = token();
+        let mut tray = SniTray {
+            unread: 0,
+            texts: texts(true),
+        };
+        tray.activate(0, 0, Some("icon".into()));
+        assert_eq!(token(), Some(Some("icon".into())));
+        tray.activate(0, 0, None);
+        assert_eq!(token(), Some(None), "a host without tokens still opens it");
+        let Some(ksni::MenuItem::Standard(open)) = tray.menu().into_iter().next() else {
+            panic!("the menu starts with an item");
+        };
+        assert_eq!(open.label, tray.texts.open);
+        (open.activate)(&mut tray, Some("menu".into()));
+        assert_eq!(token(), Some(Some("menu".into())));
     }
 
     /// A registration that finishes after the tray was hidden shuts its own

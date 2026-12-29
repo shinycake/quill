@@ -2,7 +2,7 @@
 name = "quill-text-conformance"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.100"
+rust-version = "1.101"
 license = "MIT"
 description = "What every platform text system must do with right-to-left and mixed text, checked against the real CoreText, DirectWrite and cosmic-text backends"
 repository = "https://github.com/shinycake/quill"

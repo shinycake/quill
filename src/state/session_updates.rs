@@ -56,6 +56,7 @@ impl Session {
             self.messages.draft_saves.clear();
             self.messages.own_draft_dates.clear();
             self.newsfeed.reset();
+            self.sync.sim_binding = Default::default();
             self.auth_state.login_email_requirement = LoginEmailRequirement::Unknown;
             self.auth_state.incoming_oauth = None;
             self.auth_state.oauth.clear();
@@ -63,6 +64,7 @@ impl Session {
         if matches!(state, AuthorizationState::LoggingOut) {
             self.settle_account_requests();
             self.media.folder_saves.clear_persisted();
+            self.sync.sim_binding = Default::default();
             self.calls.add_people_search = ShareSearch::default();
             self.calls.clear_invite_results();
             self.calls.packet_recovery_model.reset();

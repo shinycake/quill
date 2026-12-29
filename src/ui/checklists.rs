@@ -547,10 +547,8 @@ impl QuillApp {
                         .ghost()
                         .tooltip(tr(keys::Q_MEDIA_REMOVE_TASK))
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(dialog) = this.chat_ui.checklist_dialog.as_mut()
-                                && index < dialog.task_rows.len()
-                            {
-                                dialog.task_rows.remove(index);
+                            if let Some(dialog) = this.chat_ui.checklist_dialog.as_mut() {
+                                dialog.task_rows.try_remove(index);
                             }
                             cx.notify();
                         })),

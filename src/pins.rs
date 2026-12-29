@@ -1,30 +1,30 @@
 //! Exact pins for this checkout. Recheck together; never refresh one layer alone.
 #![deny(clippy::indexing_slicing)]
 
-/// crates.io `gpui-kit` version (`=1.1.0` in Cargo.toml, 2026-12-21). The
+/// crates.io `gpui-kit` version (`=1.2.0` in Cargo.toml, 2026-12-28). The
 /// whole UI family is this Kit release, with GPUI from the official standalone
 /// `gpui` 0.3.0 crates; `gpui-base`, `gpui-component`, `gpui`,
 /// `gpui_platform_{apple,macos,linux,windows}` and
 /// `gpui_renderer_{wgpu,d3d11}` are patched copies in `third_party/`
-/// (docs/decisions/gpui-kit-1-1-0.md).
-pub const GPUI_KIT_VERSION: &str = "1.1.0";
+/// (docs/decisions/gpui-kit-1-2-0.md).
+pub const GPUI_KIT_VERSION: &str = "1.2.0";
 
 /// Official TDLib git commit used as the schema/runtime baseline.
-pub const TDLIB_GIT_COMMIT: &str = "ba53e6aefe05047ca11c476bfad519c5d580e7d5";
+pub const TDLIB_GIT_COMMIT: &str = "61f2c63ee8aa0020f00d1d937b3eefb47a466767";
 
 /// CMake `project(TDLib VERSION …)` at [`TDLIB_GIT_COMMIT`].
-pub const TDLIB_CMAKE_VERSION: &str = "1.8.72";
+pub const TDLIB_CMAKE_VERSION: &str = "1.8.73";
 
 /// Official `td/generate/scheme/td_api.tl` at [`TDLIB_GIT_COMMIT`].
 /// SHA-256 of the **upstream** file (not of a locally truncated copy).
 pub const TD_API_TL_SHA256: &str =
-    "c162f299bafd9e1ef43e33894b7be641e00d4a5c850aa839d4f9feb7c4d00a6d";
+    "e5ed1166212d392919ea4832de240484dd80b3c36324044abfd27b9863e716b9";
 
 /// Byte length of that official schema file.
-pub const TD_API_TL_BYTES: usize = 1_301_111;
+pub const TD_API_TL_BYTES: usize = 1_313_034;
 
 /// Raw GitHub URL for the official schema at [`TDLIB_GIT_COMMIT`].
-pub const TD_API_TL_UPSTREAM_URL: &str = "https://raw.githubusercontent.com/tdlib/td/ba53e6aefe05047ca11c476bfad519c5d580e7d5/td/generate/scheme/td_api.tl";
+pub const TD_API_TL_UPSTREAM_URL: &str = "https://raw.githubusercontent.com/tdlib/td/61f2c63ee8aa0020f00d1d937b3eefb47a466767/td/generate/scheme/td_api.tl";
 
 /// Relative path of the vendored schema.
 pub const TD_API_TL_PATH: &str = "schema/td_api.tl";

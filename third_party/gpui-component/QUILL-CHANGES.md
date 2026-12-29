@@ -1,19 +1,63 @@
 # Changes made by the Quill project
 
-This directory is gpui-component 1.1.0 from crates.io (Apache-2.0,
+This directory is gpui-component 1.2.0 from crates.io (Apache-2.0,
 `LICENSE-APACHE`), used through `[patch.crates-io]` in Quill's
-`Cargo.toml`. The commit `cfc626e87d535eb90099e9d22b5ea86d4941eab5`
-("Vendor the unmodified gpui-component 1.1.0 registry copy of gpui-component") added the
+`Cargo.toml`. The commit `2ade95494d62437db03c98d2dcf105e34f35f5ea`
+("Vendor the unmodified gpui-component 1.2.0 registry copy of gpui-component") added the
 unmodified registry copy (without the registry's `.cargo-ok`,
 `.cargo_vcs_info.json`, `Cargo.toml.orig` and `Cargo.lock`), so
-`git diff cfc626e87d535eb90099e9d22b5ea86d4941eab5 -- third_party/gpui-component`
+`git diff 2ade95494d62437db03c98d2dcf105e34f35f5ea -- third_party/gpui-component`
 shows every change. (First vendored at 0.7.3 in `255bf944`; carried to 0.8.0 in
 `docs/decisions/gpui-kit-0-8-0.md`, to 0.8.1 in `docs/decisions/gpui-kit-0-8-1.md`,
 to 0.10.0 in `docs/decisions/gpui-kit-0-10-0.md`, to 0.11.0 in
 `docs/decisions/gpui-kit-0-11-0.md`, where the patch applied unchanged, to
 0.12.0 in `docs/decisions/gpui-kit-0-12-0.md`, to 0.13.0 in
 `docs/decisions/gpui-kit-0-13-0.md`, to 1.0.0 in `docs/decisions/gpui-kit-1-0-0.md`,
-and to 1.1.0 in `docs/decisions/gpui-kit-1-1-0.md`.)
+to 1.1.0 in `docs/decisions/gpui-kit-1-1-0.md`, and to 1.2.0 in
+`docs/decisions/gpui-kit-1-2-0.md`.)
+
+1.2.0 note (`docs/decisions/gpui-kit-1-2-0.md`): every patch group is kept.
+
+- `src/root.rs`: 1.2.0 puts the window's id in `DialogId` and compares a window
+  handle in the new Escape hook that hides a tooltip. Both compare through
+  `App::replacing_window_id`, so they still answer after a GPU reset
+  (`Window::take_over`). Covered by
+  `a_reset_keeps_the_open_chat_the_dialog_and_the_session`
+  (`src/ui/startup_failure/device_loss_tests.rs`). The per-render
+  `dismiss_removed_tooltip` is gone upstream (#5171).
+- `src/menu/app_menu_bar.rs`: stays Quill's `MenuBarStage`. Upstream's own
+  keyboard bar (#5239) covers part of the same ground, and its workaround for an
+  Alt held for the mouse is not needed: Quill's gpui sends a lone Alt only for a
+  tap. Taken from upstream: an item that nothing handles from where the focus
+  was is disabled (#5238), asked through `Window::is_action_available_in`
+  instead of moving the focus first.
+- `src/menu/popup_menu.rs`: Home and End (#5004), type-ahead (#4987, #5251),
+  Space (#5025), opening on the checked item (#4986) and scrolling a menu taller
+  than the window (#5128) sit beside `SubmenuAim`, `on_cancel_action` and
+  `PartShape`. In the menu bar's menus Space stays absorbed by the bar, as before.
+- Positions: 1.2.0 passes AccessKit's 0-based value (#5043) in `list`, `menu`,
+  `carousel` and `stepper`. Quill's gpui converts from the 1-based value, so
+  these pass that, as `gpui-base`'s radio and tabs do.
+- `src/tab/tab_bar.rs`: the indicator is placed from the start edge of the first
+  tab and drawn behind every tab in right-to-left bars (#5169,
+  `RtlIndicatorPart`), with Quill's jump counter, label-wide underline, glass
+  and external indicator on top. A disabled selection fades from Quill's
+  `selection_fill`.
+- `src/switch.rs`: upstream's track and thumb are in rems (#5013); the app's own
+  sizes (`PartShape`, pixels) are converted. `src/slider.rs`,
+  `src/checkbox.rs`, `src/radio.rs`: `PartShape` sizes beside upstream's new
+  disabled look.
+- `src/notification.rs`: a glass toast draws no shadow while it fades, unless
+  the caller set one (#5183).
+- `src/theme/registry.rs`: the built-in themes, which 1.2.0 loads again when an
+  override goes away (#5160), come from the one parse too.
+- `src/avatar/avatar.rs`: initials split at any whitespace (#4954), with the
+  whole flag on Windows.
+- `src/kbd.rs`: `Kbd::text` reads every keystroke of a chord (#4819).
+- `src/chart/candlestick_chart.rs`: `ContentMask::rect`.
+- `src/input/popovers/{rename,signature_help}_popover.rs`: pass the window to
+  `editor_popover`.
+- `Button::active_descendant` (used only by upstream's menu bar) is left out.
 
 1.1.0 note (`docs/decisions/gpui-kit-1-1-0.md`): all 15 Quill patch groups
 rebased onto 1.1.0; none dropped.

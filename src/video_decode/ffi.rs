@@ -520,9 +520,10 @@ pub(super) struct FfiDemuxer {
 // owns the demuxer); the shim keeps no thread-affine state.
 unsafe impl Send for FfiDemuxer {}
 
-fn codec_name(raw: &[u8; 24]) -> String {
-    let end = raw.iter().position(|b| *b == 0).unwrap_or(raw.len());
-    String::from_utf8_lossy(raw.get(..end).unwrap_or_default()).into_owned()
+/// The text the shim wrote into `raw`, up to its NUL.
+fn c_text(raw: &[u8]) -> String {
+    let text = raw.split_once(|b| *b == 0).map_or(raw, |(text, _)| text);
+    String::from_utf8_lossy(text).into_owned()
 }
 
 impl FfiDemuxer {
@@ -582,8 +583,7 @@ impl FfiDemuxer {
         if ctx.is_null() {
             // SAFETY: `qv_open_stream` failed and no longer references `io_ptr`.
             unsafe { drop(Box::from_raw(io_ptr)) };
-            let end = err.iter().position(|b| *b == 0).unwrap_or(err.len());
-            let message = String::from_utf8_lossy(err.get(..end).unwrap_or_default()).into_owned();
+            let message = c_text(&err);
             return Err(if message.is_empty() {
                 "This video can't be played.".into()
             } else {
@@ -629,8 +629,7 @@ impl FfiDemuxer {
             )
         };
         if ctx.is_null() {
-            let end = err.iter().position(|b| *b == 0).unwrap_or(err.len());
-            let message = String::from_utf8_lossy(err.get(..end).unwrap_or_default()).into_owned();
+            let message = c_text(&err);
             return Err(if message.is_empty() {
                 "This video can't be played.".into()
             } else {
@@ -667,8 +666,8 @@ impl FfiDemuxer {
             has_audio: raw.has_audio != 0 && raw.sample_rate > 0 && raw.channels > 0,
             sample_rate: raw.sample_rate.max(0) as u32,
             channels: raw.channels.clamp(0, 2) as u16,
-            video_codec: codec_name(&raw.video_codec),
-            audio_codec: codec_name(&raw.audio_codec),
+            video_codec: c_text(&raw.video_codec),
+            audio_codec: c_text(&raw.audio_codec),
             hardware: raw.hw != 0,
         };
         trace_decoder(&info, "opened");

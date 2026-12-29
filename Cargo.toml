@@ -28,7 +28,7 @@ indexing_slicing = "deny"
 name = "quill"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.100"
+rust-version = "1.101"
 license = "MIT"
 description = "Quill, an independent, unofficial Telegram desktop client built on GPUI and TDLib"
 repository = "https://github.com/shinycake/quill"
@@ -157,7 +157,7 @@ quill-panic-guard = { path = "crates/panic-guard" }
 inventory = { version = "0.3", optional = true }
 # Animated sticker frame store (docs/decisions/sticker-player.md): one LZ4
 # block per frame.
-lz4_flex = { version = "0.14", default-features = false, features = ["std", "checked-decode"] }
+lz4_flex = { version = "1.0", default-features = false, features = ["std"] }
 thiserror = "2"
 unicode-segmentation = "1.13"
 unicode-bidi = "0.3"
@@ -192,7 +192,7 @@ icu_provider = { version = "2", default-features = false, features = ["sync"] }
 gpui_shared_string = "=0.3.0"
 
 [dependencies.gpui-kit]
-version = "=1.1.0"
+version = "=1.2.0"
 optional = true
 default-features = false
 features = ["gpui-pre", "component", "assets", "syntect", "x11"]
@@ -200,7 +200,7 @@ features = ["gpui-pre", "component", "assets", "syntect", "x11"]
 # The input engine under gpui-kit (patched below), named directly for the
 # composer's formatting spans (docs/decisions/codex-composer-input.md).
 [dependencies.gpui-base]
-version = "=1.1.0"
+version = "=1.2.0"
 optional = true
 
 # Desktop-only native/network/IPC dependencies excluded from wasm32-unknown-unknown.
@@ -238,14 +238,16 @@ tar = { version = "0.4", default-features = false }
 # loop, neither of which a GPUI process has; Linux and FreeBSD use ksni (pure-Rust
 # StatusNotifierItem over D-Bus, same zbus/async-io stack as GPUI) instead.
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
-tray-icon = { version = "0.28", optional = true, default-features = false }
+tray-icon = { version = "0.29", optional = true, default-features = false }
 
 # The Linux and FreeBSD desktop stack: tray (ksni), D-Bus services, portals and
 # the wgpu GPUI renderer — the same backend gpui_platform_linux ships for both.
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
-ksni = { version = "0.3.8", optional = true, default-features = false, features = ["async-io", "ayatana"] }
-# MPRIS (org.mpris.MediaPlayer2) on the session bus; same zbus GPUI and ksni already link.
-zbus = { version = "5", optional = true }
+ksni = { version = "0.4", optional = true, default-features = false, features = ["zruntime", "ayatana"] }
+# MPRIS (org.mpris.MediaPlayer2) and the other D-Bus services; the zbus 5 GPUI
+# links (ksni and Quill's ashpd are on zbus 6). 5.19.1 is the first 5.x that
+# ignores unknown header fields and flags (RUSTSEC-2026-0724).
+zbus = { version = "5.19.1", optional = true }
 # Passkeys from a phone: the BlueZ scan (src/webauthn/hybrid/ble_linux.rs)
 # waits on D-Bus signals with a timeout. Both already in the lockfile via zbus.
 async-io = { version = "2", optional = true }
@@ -337,6 +339,8 @@ path = "src/cli_shim.rs"
 lto = "thin"
 codegen-units = 1
 strip = "debuginfo"
+# No build machine paths (home folder, Cargo registry) in what users download.
+trim-paths = "object"
 
 # Local iteration: keep only line tables in the top crate and strip debuginfo
 # from external dependencies entirely (workspace path deps like
@@ -386,11 +390,11 @@ windows-future = "0.3"
 gpui_platform_windows = { version = "=0.3.0", optional = true, default-features = false }
 
 # Right-to-left composer typing (docs/decisions/codex-rtl-composer.md): gpui-base
-# 1.1.0 with a bidi-aware input engine. Each patched crate's QUILL-CHANGES.md names
+# 1.2.0 with a bidi-aware input engine. Each patched crate's QUILL-CHANGES.md names
 # the commit holding its pristine registry copy; a diff against it isolates the patch.
 [patch.crates-io]
 gpui-base = { path = "third_party/gpui-base" }
-# gpui-component 1.1.0. Folder tabs: the TabBar indicator jumps instead of
+# gpui-component 1.2.0. Folder tabs: the TabBar indicator jumps instead of
 # springing when only the selected tab bounds change
 # (docs/decisions/folder-tabs-no-badge-spring.md).
 gpui-component = { path = "third_party/gpui-component" }
@@ -422,9 +426,3 @@ opus-decoder = { path = "third_party/opus-decoder" }
 # Linux idle wakeups (sweep bundle B13, N49): blocking 1.7.0, whose idle pool
 # threads woke every 500 ms forever instead of exiting.
 blocking = { path = "third_party/blocking" }
-# RUSTSEC-2026-0724: zbus 5.19.0, reading messages whose header has fields or
-# flags that it does not know instead of closing the connection. No 5.x release
-# has the fix. This goes away when ksni, accesskit_unix, atspi, ashpd 0.13 and
-# Quill itself are on zbus 6, or when a fixed 5.x exists
-# (third_party/zbus/QUILL-CHANGES.md).
-zbus = { path = "third_party/zbus" }

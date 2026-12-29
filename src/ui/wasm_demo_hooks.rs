@@ -228,13 +228,10 @@ pub(crate) fn seed_wasm_website_session(sink: Arc<MemorySink>) -> Session {
         recommendation_id: 77,
         items: rec_items,
     }]);
-    session.newsfeed.feeds.insert(
-        0,
-        ChannelFeed {
-            items: posts,
-            page: Fetch::Ready(FeedCursor::default()),
-        },
-    );
+    session.newsfeed.feed = ChannelFeed {
+        items: posts,
+        page: Fetch::Ready(FeedCursor::default()),
+    };
 
     session.open_chat(ChatId(HIKERS));
     session
@@ -246,7 +243,7 @@ impl QuillApp {
     /// poster, and ensures an unfiltered chat list.
     pub(crate) fn setup_wasm_website_demo(&mut self, cx: &mut Context<Self>) {
         self.chat_prefs.show_newsfeed = true;
-        self.chat_prefs.newsfeed_view_mode = NewsfeedViewMode::Collapsed;
+        self.set_newsfeed_view_mode(NewsfeedViewMode::Collapsed);
         self.frame.sidebar_width = px(WASM_DEMO_SIDEBAR_WIDTH);
         self.apply_wasm_hero_look(cx);
         self.open_folder_tab(None, cx);
@@ -411,7 +408,7 @@ impl QuillApp {
         self.close_pinned_messages_view(cx);
         self.close_settings();
         self.open_folder_tab(None, cx);
-        self.chat_prefs.newsfeed_view_mode = NewsfeedViewMode::Collapsed;
+        self.set_newsfeed_view_mode(NewsfeedViewMode::Collapsed);
         self.open_newsfeed(cx);
         self.connection.clear_note();
         cx.notify();
@@ -430,7 +427,7 @@ impl QuillApp {
         self.close_settings();
         self.open_folder_tab(None, cx);
         self.open_newsfeed(cx);
-        if self.chat_prefs.newsfeed_view_mode != NewsfeedViewMode::Expanded {
+        if self.newsfeed_view_mode() != NewsfeedViewMode::Expanded {
             self.toggle_newsfeed_view_mode(cx);
         }
         self.connection.clear_note();

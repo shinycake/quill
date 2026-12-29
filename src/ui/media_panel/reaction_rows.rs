@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::ui::reaction_picture::CellView;
+use gpui_kit::component::button::ButtonVariant;
 
 /// `st::reactStripImage`, the side of a reaction's picture in the selector.
 const REACTION_PICTURE: f32 = 26.;
@@ -302,6 +303,7 @@ impl QuillApp {
                 .title(tr(keys::Q_MEDIA_CLEAR_RECENT_REACTIONS))
                 .description(tr(keys::Q_MEDIA_CLEAR_RECENT_REACTIONS_CONFIRM))
                 .ok_text(tr(keys::LOCAL_STORAGE_CLEAR_SOME))
+                .ok_variant(ButtonVariant::Danger)
                 .cancel_text(tr(keys::CANCEL))
                 .show_cancel(true)
                 .on_ok(move |_, _, cx| {

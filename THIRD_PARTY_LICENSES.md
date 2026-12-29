@@ -13,7 +13,7 @@ under `licenses/`.
 
 ## Overview
 
-- MIT License: 663
+- MIT License: 662
 - Apache License 2.0: 42
 - Unicode License v3: 27
 - ISC License: 22
@@ -383,7 +383,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 Used by:
 - [moxcms 0.8.2](https://github.com/awxkee/moxcms.git)
-- [pxfm 0.2.2](https://github.com/awxkee/pxfm)
+- [pxfm 0.2.4](https://github.com/awxkee/pxfm)
 
 ````text
                                  Apache License
@@ -1442,8 +1442,8 @@ Apache License
 Used by:
 - [constant_time_eq 0.6.2](https://codeberg.org/cesarb/constant_time_eq)
 - [dunce 1.0.5](https://gitlab.com/kornelski/dunce)
-- [gpui-kit-assets 1.1.0](https://github.com/longbridge/gpui-kit)
-- [gpui-kit 1.1.0](https://github.com/longbridge/gpui-kit)
+- [gpui-kit-assets 1.2.0](https://github.com/longbridge/gpui-kit)
+- [gpui-kit 1.2.0](https://github.com/longbridge/gpui-kit)
 - [interprocess 2.4.11](https://github.com/kotauskas/interprocess)
 - [ryu 1.0.23](https://github.com/dtolnay/ryu)
 - [spirv 0.4.0+sdk-1.4.341.0](https://github.com/gfx-rs/rspirv)
@@ -1775,9 +1775,9 @@ Apache License
 ### Apache License 2.0
 
 Used by:
-- [gpui-base 1.1.0](https://github.com/longbridge/gpui-kit)
-- [gpui-component 1.1.0](https://github.com/longbridge/gpui-kit)
-- [gpui-component-macros 1.1.0](https://crates.io/crates/gpui-component-macros)
+- [gpui-base 1.2.0](https://github.com/longbridge/gpui-kit)
+- [gpui-component 1.2.0](https://github.com/longbridge/gpui-kit)
+- [gpui-component-macros 1.2.0](https://crates.io/crates/gpui-component-macros)
 
 ````text
 Copyright 2024 - 2026 Longbridge <https://longbridge.com>
@@ -2075,7 +2075,7 @@ pub(crate) static GB18030_2022_OVERRIDE_BYTES: [[u8; 2]; 18] = [
 ### BSD 3-Clause "New" or "Revised" License
 
 Used by:
-- [rusty-opus 1.2.1](https://github.com/Remade-With-Rust/rusty-opus)
+- [rusty-opus 1.2.2](https://github.com/Remade-With-Rust/rusty-opus)
 
 ````text
 BSD 3-Clause License
@@ -2421,7 +2421,7 @@ DEALINGS IN THE SOFTWARE.
 ### Creative Commons Zero v1.0 Universal
 
 Used by:
-- [notify 9.0.0](https://github.com/notify-rs/notify.git)
+- [notify 9.0.1](https://github.com/notify-rs/notify.git)
 
 ````text
 Creative Commons CC0 1.0 Universal
@@ -5357,7 +5357,7 @@ DEALINGS IN THE SOFTWARE.
 ### MIT License
 
 Used by:
-- [uuid 1.29.3](https://github.com/uuid-rs/uuid)
+- [uuid 1.30.0](https://github.com/uuid-rs/uuid)
 
 ````text
 Copyright (c) 2014 The Rust Project Developers
@@ -5592,7 +5592,7 @@ THE SOFTWARE.
 ### MIT License
 
 Used by:
-- [base62 2.2.6](https://github.com/fbernier/base62)
+- [base62 2.3.0](https://github.com/fbernier/base62)
 
 ````text
 Copyright (c) 2015 François Bernier
@@ -6574,7 +6574,7 @@ DEALINGS IN THE SOFTWARE.
 ### MIT License
 
 Used by:
-- [cipher 0.5.2](https://github.com/RustCrypto/traits)
+- [cipher 0.5.3](https://github.com/RustCrypto/traits)
 
 ````text
 Copyright (c) 2016-2025 RustCrypto Developers
@@ -7272,7 +7272,7 @@ DEALINGS IN THE SOFTWARE.
 ### MIT License
 
 Used by:
-- [fearless_simd 1.3.0](https://github.com/linebender/fearless_simd)
+- [fearless_simd 1.4.0](https://github.com/linebender/fearless_simd)
 - [kurbo 0.13.2](https://github.com/linebender/kurbo)
 - [polycool 0.4.0](https://github.com/linebender/kurbo)
 
@@ -7308,7 +7308,7 @@ DEALINGS IN THE SOFTWARE.
 ### MIT License
 
 Used by:
-- [smallvec 1.16.6](https://github.com/smallvec/smallvec)
+- [smallvec 1.16.7](https://github.com/smallvec/smallvec)
 
 ````text
 Copyright (c) 2018 The Servo Project Developers
@@ -9115,10 +9115,9 @@ SOFTWARE.
 ### MIT License
 
 Used by:
-- [quill 0.1.0](https://github.com/shinycake/quill)
-- [zbus 5.19.0](https://github.com/z-galaxy/zbus/)
+- [zbus 5.19.1](https://github.com/z-galaxy/zbus/)
 - [zbus 6.9.0](https://github.com/z-galaxy/zbus/)
-- [zbus_macros 5.19.0](https://github.com/z-galaxy/zbus/)
+- [zbus_macros 5.19.1](https://github.com/z-galaxy/zbus/)
 - [zbus_macros 6.9.0](https://github.com/z-galaxy/zbus/)
 - [zbus_names 4.3.5](https://github.com/z-galaxy/zbus/)
 - [zbus_utils 6.2.0](https://github.com/z-galaxy/zbus/)
@@ -9532,7 +9531,7 @@ DEALINGS IN THE SOFTWARE.
 ### MIT License
 
 Used by:
-- [libc 0.2.191](https://github.com/rust-lang/libc)
+- [libc 0.2.192](https://github.com/rust-lang/libc)
 
 ````text
 Copyright (c) The Rust Project Developers
@@ -9803,7 +9802,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 ### MIT License
 
 Used by:
-- [rangemap 1.9.0](https://github.com/jeffparsons/rangemap)
+- [rangemap 1.10.0](https://github.com/jeffparsons/rangemap)
 
 ````text
 Copyright 2019 Jeffrey Parsons
@@ -10203,7 +10202,7 @@ SOFTWARE.
 ### MIT License
 
 Used by:
-- [notify-rust 4.19.0](https://github.com/hoodie/notify-rust)
+- [notify-rust 4.19.1](https://github.com/hoodie/notify-rust)
 
 ````text
 MIT License
@@ -11012,7 +11011,7 @@ SOFTWARE.
 
 Used by:
 - [muda 0.22.3](https://github.com/tauri-apps/muda)
-- [tray-icon 0.28.0](https://github.com/tauri-apps/tray-icon)
+- [tray-icon 0.29.0](https://github.com/tauri-apps/tray-icon)
 
 ````text
 MIT License
@@ -11521,9 +11520,9 @@ SOFTWARE.
 ### MIT License
 
 Used by:
-- [zune-core 0.5.5](https://github.com/etemesi254/zune-image)
-- [zune-inflate 0.2.55](https://github.com/etemesi254/zune-image/tree/dev/crates/zune-inflate)
-- [zune-jpeg 0.5.17](https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg)
+- [zune-core 0.5.6](https://github.com/etemesi254/zune-image)
+- [zune-inflate 0.2.56](https://github.com/etemesi254/zune-image/tree/dev/crates/zune-inflate)
+- [zune-jpeg 0.5.19](https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg)
 
 ````text
 MIT License
@@ -11867,7 +11866,7 @@ Used by:
 - [fastrand 2.5.0](https://github.com/smol-rs/fastrand)
 - [futures-lite 2.7.0](https://github.com/smol-rs/futures-lite)
 - [group 0.14.0](https://github.com/zkcrypto/group)
-- [inventory 0.3.27](https://github.com/dtolnay/inventory)
+- [inventory 0.3.29](https://github.com/dtolnay/inventory)
 - [itoa 1.0.19](https://github.com/dtolnay/itoa)
 - [jxl-bitstream 1.1.0](https://github.com/tirr-c/jxl-oxide.git)
 - [jxl-coding 1.0.1](https://github.com/tirr-c/jxl-oxide.git)
@@ -11886,10 +11885,10 @@ Used by:
 - [lazy_static 1.5.1](https://github.com/rust-lang-nursery/lazy-static.rs)
 - [linux-raw-sys 0.12.1](https://github.com/sunfishcode/linux-raw-sys)
 - [once_cell 1.21.4](https://github.com/matklad/once_cell)
-- [ordered-stream 0.2.0](https://github.com/danieldg/ordered-stream)
+- [ordered-stream 0.2.1](https://github.com/z-galaxy/ordered-stream)
 - [parking 2.2.1](https://github.com/smol-rs/parking)
 - [paste 1.0.15](https://github.com/dtolnay/paste)
-- [pastey 0.2.3](https://github.com/as1100k/pastey)
+- [pastey 0.2.4](https://github.com/as1100k/pastey)
 - [pin-project-internal 1.2.0](https://github.com/taiki-e/pin-project)
 - [pin-project-lite 0.2.19](https://github.com/taiki-e/pin-project-lite)
 - [pin-project 1.2.0](https://github.com/taiki-e/pin-project)
@@ -11901,7 +11900,7 @@ Used by:
 - [ref-cast-impl 1.0.27](https://github.com/dtolnay/ref-cast)
 - [ref-cast 1.0.27](https://github.com/dtolnay/ref-cast)
 - [rustc-hash 1.1.0](https://github.com/rust-lang-nursery/rustc-hash)
-- [rustix 1.1.6](https://github.com/bytecodealliance/rustix)
+- [rustix 1.1.7](https://github.com/bytecodealliance/rustix)
 - [rustversion 1.0.23](https://github.com/dtolnay/rustversion)
 - [semver 1.0.28](https://github.com/dtolnay/semver)
 - [serde-saphyr 1.3.0](https://github.com/bourumir-wyngs/serde-saphyr)
@@ -11917,9 +11916,9 @@ Used by:
 - [syn 2.0.119](https://github.com/dtolnay/syn)
 - [syn 3.0.10](https://github.com/dtolnay/syn)
 - [thiserror-impl 1.0.69](https://github.com/dtolnay/thiserror)
-- [thiserror-impl 2.0.21](https://github.com/dtolnay/thiserror)
+- [thiserror-impl 2.0.24](https://github.com/dtolnay/thiserror)
 - [thiserror 1.0.69](https://github.com/dtolnay/thiserror)
-- [thiserror 2.0.21](https://github.com/dtolnay/thiserror)
+- [thiserror 2.0.24](https://github.com/dtolnay/thiserror)
 - [typed-path 0.13.0](https://github.com/chipsenkbeil/typed-path)
 - [unicode-ident 1.0.27](https://github.com/dtolnay/unicode-ident)
 - [utf-8 0.7.6](https://github.com/SimonSapin/rust-utf8)
@@ -12053,7 +12052,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 Used by:
 - [raw-window-metal 1.1.0](https://github.com/rust-windowing/raw-window-metal)
-- [siphasher 1.0.5](https://github.com/jedisct1/rust-siphash)
+- [siphasher 1.0.6](https://github.com/jedisct1/rust-siphash)
 
 ````text
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -12169,7 +12168,7 @@ SOFTWARE.
 
 Used by:
 - [tracing-core 0.1.37](https://github.com/tokio-rs/tracing)
-- [zip 9.10.0](https://github.com/zip-rs/zip2)
+- [zip 9.10.1](https://github.com/zip-rs/zip2)
 
 ````text
 The MIT License (MIT)
@@ -12926,7 +12925,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ### MIT License
 
 Used by:
-- [lz4_flex 0.14.2](https://github.com/pseitz/lz4_flex)
+- [lz4_flex 1.0.1](https://github.com/pseitz/lz4_flex)
 
 ````text
 The MIT License (MIT)
@@ -14316,7 +14315,7 @@ ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation a
 ### The Unlicense
 
 Used by:
-- [ksni 0.3.9](https://github.com/iovxw/ksni)
+- [ksni 0.4.0](https://github.com/iovxw/ksni)
 
 ````text
 This is free and unencumbered software released into the public domain.

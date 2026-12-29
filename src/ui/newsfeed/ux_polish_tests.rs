@@ -61,7 +61,7 @@ fn new_app_sized(
     app.update(&mut vcx, |app, _| {
         app.chat_prefs.show_newsfeed = true;
         app.chat_prefs.newsfeed_hide_hint_shown = false;
-        app.chat_prefs.newsfeed_view_mode = NewsfeedViewMode::Collapsed;
+        app.set_newsfeed_view_mode(NewsfeedViewMode::Collapsed);
     });
     (app, vcx)
 }
@@ -163,20 +163,10 @@ fn seed_rich_newsfeed(app: &mut QuillApp, post_count: usize) {
         recommendation_id: 501,
         items: rec_items,
     }]);
-    session.newsfeed.feeds.insert(
-        0,
-        ChannelFeed {
-            items: feed_items.clone(),
-            page: Fetch::Ready(FeedCursor::default()),
-        },
-    );
-    session.newsfeed.feeds.insert(
-        2,
-        ChannelFeed {
-            items: feed_items,
-            page: Fetch::Ready(FeedCursor::default()),
-        },
-    );
+    session.newsfeed.feed = ChannelFeed {
+        items: feed_items,
+        page: Fetch::Ready(FeedCursor::default()),
+    };
 }
 
 #[test]
@@ -470,10 +460,7 @@ fn newsfeed_view_mode_animation_interpolates_height_preserves_anchor_and_honors_
     vcx.update(|window, cx| window.click("newsfeed-view-mode-toggle", cx));
     app.read_with(vcx, |app, _| {
         assert!(!app.newsfeed.view_transition.is_animating());
-        assert_eq!(
-            app.chat_prefs.newsfeed_view_mode,
-            NewsfeedViewMode::Collapsed
-        );
+        assert_eq!(app.newsfeed_view_mode(), NewsfeedViewMode::Collapsed);
     });
     frames(vcx);
     app.read_with(vcx, |app, _| {
@@ -516,7 +503,7 @@ fn newsfeed_return_point_restores_folder_view_mode_search_and_scroll_across_all_
         seed_rich_newsfeed(app, 6);
         app.open_newsfeed(cx);
         app.select_newsfeed_folder(2, cx);
-        app.chat_prefs.newsfeed_view_mode = NewsfeedViewMode::Expanded;
+        app.set_newsfeed_view_mode(NewsfeedViewMode::Expanded);
         app.expand_newsfeed_post(13, 1004, cx);
         cx.notify();
     });
@@ -556,10 +543,7 @@ fn newsfeed_return_point_restores_folder_view_mode_search_and_scroll_across_all_
     frames(vcx);
     app.read_with(vcx, |app, _| {
         assert!(app.newsfeed.is_open());
-        assert_eq!(
-            app.newsfeed.active_tab(),
-            NewsfeedTab::Channels { folder_id: 2 }
-        );
+        assert_eq!(app.newsfeed.active_tab(), NewsfeedTab::Channels);
         assert_eq!(app.newsfeed_view_mode(), NewsfeedViewMode::Expanded);
         assert!(app.newsfeed.expanded_posts.contains(&(13, 1004)));
         assert!(!app.has_newsfeed_return());
@@ -584,7 +568,7 @@ fn newsfeed_return_point_restores_folder_view_mode_search_and_scroll_across_all_
     vcx.update(|window, cx| {
         app.update(cx, |app, cx| {
             app.switch_newsfeed_tab(NewsfeedTab::ForYou, cx);
-            app.chat_prefs.newsfeed_view_mode = NewsfeedViewMode::Collapsed;
+            app.set_newsfeed_view_mode(NewsfeedViewMode::Collapsed);
             app.newsfeed
                 .search_input
                 .update(cx, |input, cx| input.set_value("Post 3", window, cx));

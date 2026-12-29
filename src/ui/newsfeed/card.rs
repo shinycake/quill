@@ -8,8 +8,8 @@ use super::super::chat_row::chat_avatar;
 use super::super::newsfeed_state::{HiddenChannelEntry, NewsfeedItemKey};
 use super::media::{
     clamp_collapsed_preview, collect_post_media, format_compact_count, format_newsfeed_time,
-    post_body_text, post_body_with_entities, render_collapsed_media_thumb,
-    render_expanded_media_preview, truncate_expanded_post_with_entities,
+    render_collapsed_media_thumb, render_expanded_media_preview,
+    truncate_expanded_post_with_entities,
 };
 use super::transition::{TransitionSample, lerp};
 use gpui_kit::assets::IconName;
@@ -56,7 +56,11 @@ impl QuillApp {
             chat_id: chat_id.0,
             message_id: primary.id.0,
         };
-        if let Some(hidden) = self.newsfeed.hidden_channels.get(&chat_id.0) {
+        // Only recommended posts carry a recommendation; the chronological
+        // feed keeps the channels hidden from the recommended one.
+        if recommendation.is_some()
+            && let Some(hidden) = self.newsfeed.hidden_channels.get(&chat_id.0)
+        {
             let card = self.render_hidden_channel_card(hidden, cx);
             return Some(self.wrap_animated_newsfeed_card(key, sample.target, sample, card));
         }
@@ -131,8 +135,8 @@ impl QuillApp {
         let first_media = previews.first();
         let has_media = first_media.is_some();
 
-        let body_raw = post_body_text(messages);
-        let snippet = clamp_collapsed_preview(&body_raw, has_media);
+        let body = self.newsfeed_post_body(messages, recommendation);
+        let snippet = clamp_collapsed_preview(&body.text, has_media);
 
         // Top line: small avatar, channel name, timestamp, optional views.
         let mut header_line = div().flex().items_center().gap_1p5().min_w_0().child(
@@ -216,6 +220,8 @@ impl QuillApp {
                     .child(super::super::bidi_line::aligned_block(snippet).w_full()),
             );
         }
+
+        left_col = left_col.children(self.newsfeed_translation_line(&body, cx));
 
         let mut right_side = div().flex().items_center().gap_1p5().flex_none();
         let m = self.shape();
@@ -356,7 +362,9 @@ impl QuillApp {
 
         // Post / album text with "Show more" cutoff for long posts.
         let mut content_col = div().flex().flex_col().w_full().min_w_0().gap_2();
-        let (body_text, body_entities) = post_body_with_entities(messages);
+        let body = self.newsfeed_post_body(messages, recommendation);
+        let translation_line = self.newsfeed_translation_line(&body, cx);
+        let (body_text, body_entities) = (body.text, body.entities);
         if !body_text.is_empty() {
             let is_expanded_text = self
                 .newsfeed
@@ -413,6 +421,8 @@ impl QuillApp {
                 );
             }
         }
+
+        content_col = content_col.children(translation_line);
 
         // Large inline media / album preview when the post carries media.
         let media_roots = self.media_display_roots();
@@ -764,21 +774,23 @@ impl QuillApp {
                         });
                     }));
                 }
+                if recommendation.is_some() {
+                    menu = menu.item(PopupMenuItem::new(hide_label.clone()).on_click(
+                        move |_, _, cx| {
+                            let title = hide_title.clone();
+                            let _ = w3.update(cx, |this, cx| {
+                                this.newsfeed_hide_channel(
+                                    chat_id.0,
+                                    title,
+                                    message_id.0,
+                                    recommendation,
+                                    cx,
+                                );
+                            });
+                        },
+                    ));
+                }
                 menu.item(
-                    PopupMenuItem::new(hide_label.clone()).on_click(move |_, _, cx| {
-                        let title = hide_title.clone();
-                        let _ = w3.update(cx, |this, cx| {
-                            this.newsfeed_hide_channel(
-                                chat_id.0,
-                                title,
-                                message_id.0,
-                                recommendation,
-                                cx,
-                            );
-                        });
-                    }),
-                )
-                .item(
                     PopupMenuItem::new(tr(keys::Q_NEWSFEED_OPEN_MESSAGE)).on_click(
                         move |_, window, cx| {
                             let _ = w4.update(cx, |this, cx| {

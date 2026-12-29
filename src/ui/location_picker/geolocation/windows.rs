@@ -7,7 +7,7 @@
 use super::{Receiver, channel};
 use quill::location_picker::{GeoOutcome, GeoPoint};
 use std::future::Future;
-use std::pin::Pin;
+use std::pin::{Pin, pin};
 use std::sync::Arc;
 use std::task::{Context, Poll, Wake, Waker};
 use windows::Devices::Geolocation::{
@@ -31,7 +31,7 @@ fn position_unless_dropped(
     operation: IAsyncOperation<Geoposition>,
     cancelled: &mut futures_channel::oneshot::Receiver<()>,
 ) -> Option<windows::core::Result<Geoposition>> {
-    let mut answer = Box::pin(operation.clone().into_future());
+    let mut answer = pin!(operation.clone().into_future());
     let waker = Waker::from(Arc::new(Unpark(std::thread::current())));
     let mut context = Context::from_waker(&waker);
     loop {

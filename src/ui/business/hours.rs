@@ -356,9 +356,8 @@ impl QuillApp {
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     if let Some(d) = this.business_mut()
                                         && let Some(rows) = d.screen.day_rows_mut()
-                                        && index < rows.len()
                                     {
-                                        rows.remove(index);
+                                        rows.try_remove(index);
                                     }
                                     cx.notify();
                                 })),

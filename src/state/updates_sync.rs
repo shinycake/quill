@@ -8,7 +8,7 @@ use crate::ids::{ChatId, MessageId};
 use crate::lang::{keys, tr, tr_with};
 use crate::local_time::{civil_at, day_label};
 use crate::telegram::envelope::{
-    ActiveLiveShare, AgeVerificationParams, FreezeStateUpdate, ParsedFileDownload,
+    ActiveLiveShare, AgeVerificationParams, FreezeStateUpdate, ParsedFileDownload, SimBindingState,
     SpeechTrialUpdate,
 };
 
@@ -50,6 +50,8 @@ pub struct UpdatesSync {
     pub download_names: HashMap<i32, String>,
     pub dice_emojis: Vec<String>,
     pub freeze: Option<FreezeInfo>,
+    /// `updateSimBindingState`; the account's, so it goes at sign-out.
+    pub sim_binding: SimBindingState,
     pub speech_trial: Option<SpeechTrialUpdate>,
     pub live_shares: Vec<LiveShare>,
     /// The age verification the server asks for. It lives as long as the
@@ -431,6 +433,12 @@ impl Session {
         self.media.downloads.forget(file_id);
         self.media.downloads.drop_finished(file_id);
         self.sync.download_names.remove(&file_id);
+    }
+
+    /// Whether Telegram keeps this session from working until the SIM card is
+    /// verified on the account's main device.
+    pub fn sim_restricted(&self) -> bool {
+        self.auth == AuthorizationState::Ready && self.sync.sim_binding.is_restricted
     }
 
     /// Whether sends should be refused locally: a frozen account is read-only.

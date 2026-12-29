@@ -41,6 +41,9 @@ impl QuillApp {
                 .child(self.lock_overlay(cx))
                 .into_any_element();
         }
+        if self.sim_restricted() {
+            return self.sim_binding_page(false, cx);
+        }
         // Rows this window painted last frame are what the user saw.
         self.report_visible_history(window.is_window_active(), cx);
         self.report_visible_sponsored(window.is_window_active());

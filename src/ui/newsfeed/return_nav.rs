@@ -18,12 +18,11 @@ use quill::state::RecommendedSearch;
 use quill::style::ControlSize;
 
 impl QuillApp {
-    /// Captures the exact active Newsfeed feed, folder, search query/results,
-    /// view mode, expanded posts, and reading scroll anchor before navigating to
+    /// Captures the exact active Newsfeed feed, search query/results,
+    /// expanded posts, and reading scroll anchor before navigating to
     /// a channel or post.
     pub(super) fn capture_newsfeed_return_point(&self, cx: &App) -> NewsfeedReturnPoint {
         let tab = self.newsfeed.active_tab();
-        let view_mode = self.newsfeed_view_mode();
         let (anchor, scroll_offset_y) = self.capture_newsfeed_top_anchor();
         let expanded_posts = self.newsfeed.expanded_posts.clone();
         let input_text = self.newsfeed.search_input.read(cx).value().to_string();
@@ -53,7 +52,6 @@ impl QuillApp {
         NewsfeedReturnPoint {
             tab,
             search,
-            view_mode,
             anchor,
             scroll_offset_y,
             expanded_posts,
@@ -73,8 +71,8 @@ impl QuillApp {
             && self.direct_messages_channel().is_none()
     }
 
-    /// Returns from the open channel/chat to the exact Newsfeed feed, folder,
-    /// search query, view mode, and preserved scroll anchor.
+    /// Returns from the open channel/chat to the exact Newsfeed feed, search
+    /// query, and preserved scroll anchor.
     pub(in crate::ui) fn return_to_newsfeed(
         &mut self,
         window: &mut Window,
@@ -93,11 +91,6 @@ impl QuillApp {
             return;
         }
         self.leave_open_chat(window, cx);
-        if self.chat_prefs.newsfeed_view_mode != ret.view_mode {
-            self.set_chat_prefs(cx, |prefs| {
-                prefs.newsfeed_view_mode = ret.view_mode;
-            });
-        }
         self.newsfeed.view_transition = ViewModeTransition::Idle;
         self.newsfeed.screen = NewsfeedScreen::Open { tab: ret.tab };
         self.newsfeed.expanded_posts = ret.expanded_posts;

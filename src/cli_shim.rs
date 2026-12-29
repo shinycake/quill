@@ -12,7 +12,7 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{Command, ExitCode, ExitStatus, Stdio};
 
 /// The exit code when Quill's executable can't be run (`quill agent`'s
 /// "local file" code).
@@ -57,14 +57,28 @@ fn main() -> ExitCode {
         let _ = pump.join();
     }
     match status {
-        Ok(status) => ExitCode::from(
-            status
-                .code()
-                .and_then(|code| u8::try_from(code).ok())
-                .unwrap_or(1),
-        ),
+        Ok(status) => exit_code(status),
         Err(e) => fail(&format!("lost {} ({e})", quill.display())),
     }
+}
+
+/// Quill's own exit code. Windows codes are 32 bits wide, and a crash (such as
+/// 0xC0000005) only shows in the upper ones.
+#[cfg(windows)]
+fn exit_code(status: ExitStatus) -> ExitCode {
+    use std::os::windows::process::ExitCodeExt;
+    status.code().map_or(ExitCode::FAILURE, |code| {
+        ExitCode::from_raw(code.cast_unsigned())
+    })
+}
+
+/// Quill's own exit code; 1 when a signal ended it.
+#[cfg(not(windows))]
+fn exit_code(status: ExitStatus) -> ExitCode {
+    status
+        .code()
+        .and_then(|code| u8::try_from(code).ok())
+        .map_or(ExitCode::FAILURE, ExitCode::from)
 }
 
 fn fail(what: &str) -> ExitCode {
@@ -77,13 +91,35 @@ fn fail(what: &str) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::sibling;
+    use super::{exit_code, sibling};
     use std::path::Path;
+    use std::process::{ExitCode, ExitStatus};
 
     #[test]
     fn runs_the_quill_beside_it() {
         let quill = sibling(Path::new("/opt/Quill/quill-cli"));
         let want = if cfg!(windows) { "quill.exe" } else { "quill" };
         assert_eq!(quill, Path::new("/opt/Quill").join(want));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn exits_with_quills_code() {
+        use std::os::unix::process::ExitStatusExt;
+        // Wait statuses: exit code 3, then ended by signal 9.
+        assert_eq!(exit_code(ExitStatus::from_raw(3 << 8)), ExitCode::from(3));
+        assert_eq!(exit_code(ExitStatus::from_raw(9)), ExitCode::FAILURE);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn exits_with_quills_whole_code() {
+        use std::os::windows::process::{ExitCodeExt, ExitStatusExt};
+        for code in [0, 3, 0xC000_0005] {
+            assert_eq!(
+                exit_code(ExitStatus::from_raw(code)),
+                ExitCode::from_raw(code)
+            );
+        }
     }
 }

@@ -1,6 +1,7 @@
 //! Join requests: the bar above the chat and the requests dialog.
 use super::*;
 use crate::ui::status_note::StatusNote;
+use gpui_kit::component::button::ButtonVariant;
 
 impl QuillApp {
     pub(super) fn join_requests_bar(
@@ -189,6 +190,11 @@ impl QuillApp {
                 .title(title)
                 .description(text.clone())
                 .ok_text(ok)
+                .ok_variant(if approve {
+                    ButtonVariant::Primary
+                } else {
+                    ButtonVariant::Danger
+                })
                 .cancel_text(tr(keys::CANCEL))
                 .show_cancel(true)
                 .on_ok(move |_, _, cx| {

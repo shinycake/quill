@@ -167,15 +167,9 @@ fn tour_cleans_user_sidebar_chaos_clears_header_and_resets_loop(cx: &mut TestApp
         assert!(!app.pinned_view_open_for(ChatId(HIKERS)));
         app.wasm_tour_open_newsfeed(window, cx);
         assert!(app.newsfeed.is_open());
-        assert_eq!(
-            app.chat_prefs.newsfeed_view_mode,
-            NewsfeedViewMode::Collapsed
-        );
+        assert_eq!(app.newsfeed_view_mode(), NewsfeedViewMode::Collapsed);
         app.wasm_tour_toggle_newsfeed_expanded(window, cx);
-        assert_eq!(
-            app.chat_prefs.newsfeed_view_mode,
-            NewsfeedViewMode::Expanded
-        );
+        assert_eq!(app.newsfeed_view_mode(), NewsfeedViewMode::Expanded);
         app.wasm_tour_toggle_layout(window, cx);
         assert!(!app.newsfeed.is_open());
         assert_eq!(app.appearance.layout, LayoutStyle::Classic);

@@ -204,6 +204,25 @@ pub fn has_type(value: &Value, kind: &str) -> bool {
     }
 }
 
+/// Whether the request hands over anything of the TON wallet or TON Connect:
+/// a `ton_connect…` field that is not null (`acceptOauthRequest`'s
+/// `ton_connect_connect_data`), or an object of theirs, at any depth. Any
+/// value but null counts, whatever its type.
+pub fn carries_ton_wallet(value: &Value) -> bool {
+    match value {
+        Value::Object(fields) => fields.iter().any(|(key, value)| {
+            (key.starts_with("ton_connect") && !value.is_null())
+                || (key == "@type"
+                    && value
+                        .as_str()
+                        .is_some_and(super::td_policy::names_ton_wallet))
+                || carries_ton_wallet(value)
+        }),
+        Value::Array(items) => items.iter().any(carries_ton_wallet),
+        _ => false,
+    }
+}
+
 /// Whether anything inside the request can spend money: a nested type
 /// named for Stars, TON or payments (`reactionTypePaid`,
 /// `inputMessageStakeDice`, `suggestedPostPriceGram`), or a price.
@@ -231,7 +250,7 @@ pub fn spends(request: &Value) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{chats_named, local_paths, pin_uploads, sanitize, spends};
+    use super::{carries_ton_wallet, chats_named, local_paths, pin_uploads, sanitize, spends};
     use crate::agent::tools::td_schema;
     use serde_json::json;
 
@@ -245,6 +264,24 @@ mod tests {
             json!({"@type": "joinChatByInviteLink", "invite_link": "x"})
         );
         assert!(chats_named(&join).is_empty());
+    }
+
+    #[test]
+    fn every_ton_wallet_type_is_found_however_deep() {
+        for kind in [
+            "onRampPaymentQuote",
+            "onRampProvider",
+            "walletBotBalance",
+            "tonWalletState",
+            "tonConnectConnectData",
+            "tonCenterStreamingApiUrl",
+        ] {
+            let request = json!({"@type": "getOption", "list": [{"inner": {"@type": kind}}]});
+            assert!(carries_ton_wallet(&request), "{kind}");
+        }
+        for kind in ["formattedText", "onlineStatus", "wallpaper", "tonality"] {
+            assert!(!carries_ton_wallet(&json!({"@type": kind})), "{kind}");
+        }
     }
 
     #[test]

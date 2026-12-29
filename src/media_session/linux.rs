@@ -1,6 +1,6 @@
 //! Linux: MPRIS (`org.mpris.MediaPlayer2`) on the session bus, the interface
-//! desktop environments, `playerctl` and media keys use. Same zbus stack GPUI
-//! and the tray (`ksni`) already link.
+//! desktop environments, `playerctl` and media keys use. The zbus 5 GPUI
+//! already links.
 //!
 //! Everything touching the bus happens on one worker thread, so a missing or
 //! slow session bus can never stall the UI: [`set`] only sends the new state

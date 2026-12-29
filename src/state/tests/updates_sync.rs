@@ -118,6 +118,39 @@ fn freeze_state_sets_and_clears_the_restriction() {
     assert!(!session.is_frozen());
 }
 
+/// The restriction stands only while the account is signed in and TDLib says
+/// so: the update that lifts it, a sign-out and a broken update.
+#[test]
+fn sim_binding_restricts_a_signed_in_session_until_it_is_lifted() {
+    let state = |restricted: bool| {
+        format!(
+            r#"{{"@type":"updateSimBindingState","state":{{"@type":"simBindingState","is_required":true,"is_bound":true,"is_current_session_primary":false,"is_weak":false,"expiration_date":1800000000,"is_restricted":{restricted}}}}}"#
+        )
+    };
+    let auth = |kind: &str| {
+        format!(
+            r#"{{"@type":"updateAuthorizationState","authorization_state":{{"@type":"authorizationState{kind}"}}}}"#
+        )
+    };
+    let (mut session, _sink) = session();
+    apply(&mut session, &state(true));
+    apply(&mut session, &auth("WaitPhoneNumber"));
+    assert!(!session.sim_restricted(), "not signed in");
+    apply(&mut session, &auth("Ready"));
+    assert!(session.sim_restricted());
+    assert_eq!(session.sync.sim_binding.expiration_date, 1_800_000_000);
+    apply(&mut session, &state(false));
+    assert!(!session.sim_restricted());
+    assert!(session.sync.sim_binding.is_required, "still bound");
+    apply(&mut session, &state(true));
+    apply(&mut session, &auth("LoggingOut"));
+    apply(&mut session, &auth("Ready"));
+    assert!(!session.sim_restricted(), "the next sign-in starts clean");
+
+    let broken = r#"{"@type":"updateSimBindingState","state":null}"#;
+    assert!(crate::telegram::envelope::parse_envelope(broken).is_err());
+}
+
 #[test]
 fn speech_trial_hint_counts_and_runs_out() {
     let (mut session, _sink) = session();

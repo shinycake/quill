@@ -49,7 +49,7 @@ fn new_rtl_app(cx: &mut TestAppContext, tag: &str) -> (Entity<QuillApp>, VisualT
     app.update(&mut vcx, |app, _| {
         app.chat_prefs.show_newsfeed = true;
         app.chat_prefs.newsfeed_hide_hint_shown = false;
-        app.chat_prefs.newsfeed_view_mode = NewsfeedViewMode::Collapsed;
+        app.set_newsfeed_view_mode(NewsfeedViewMode::Collapsed);
     });
     (app, vcx)
 }
@@ -278,13 +278,10 @@ fn collapsed_rtl_and_ltr_cards_align_and_clear_thumbnails(cx: &mut TestAppContex
                 })
                 .collect(),
         }]);
-        session.newsfeed.feeds.insert(
-            0,
-            ChannelFeed {
+        session.newsfeed.feed = ChannelFeed {
                 items: msgs,
                 page: Fetch::Ready(FeedCursor::default()),
-            },
-        );
+            };
         session.newsfeed.sponsored_recommended = NewsfeedSponsored::Ready(NewsfeedAds {
             messages: vec![SponsoredMessage {
                 message_id: 9901,
@@ -432,14 +429,11 @@ fn expanded_rtl_mixed_bidi_quotes_and_show_more_layout(cx: &mut TestAppContext) 
                 })
                 .collect(),
         }]);
-        session.newsfeed.feeds.insert(
-            0,
-            ChannelFeed {
+        session.newsfeed.feed = ChannelFeed {
                 items: msgs,
                 page: Fetch::Ready(FeedCursor::default()),
-            },
-        );
-        app.chat_prefs.newsfeed_view_mode = NewsfeedViewMode::Expanded;
+            };
+        app.set_newsfeed_view_mode(NewsfeedViewMode::Expanded);
         app.open_newsfeed(cx);
         app.newsfeed.screen = crate::ui::newsfeed_state::NewsfeedScreen::Open {
             tab: NewsfeedTab::ForYou,
@@ -517,14 +511,11 @@ fn expanded_mixed_bidi_blockquote_fills_width_in_newsfeed(cx: &mut TestAppContex
                 recommendation_rank: 1,
             }],
         }]);
-        session.newsfeed.feeds.insert(
-            0,
-            ChannelFeed {
+        session.newsfeed.feed = ChannelFeed {
                 items: msgs,
                 page: Fetch::Ready(FeedCursor::default()),
-            },
-        );
-        app.chat_prefs.newsfeed_view_mode = NewsfeedViewMode::Expanded;
+            };
+        app.set_newsfeed_view_mode(NewsfeedViewMode::Expanded);
         app.open_newsfeed(cx);
         app.newsfeed.screen = crate::ui::newsfeed_state::NewsfeedScreen::Open {
             tab: NewsfeedTab::ForYou,

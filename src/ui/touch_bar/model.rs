@@ -326,10 +326,10 @@ pub(crate) fn reordered_ids(pins: &[Pin], from: usize, to: usize) -> Option<Vec<
         return None;
     }
     let mut order: Vec<&Pin> = pins.iter().collect();
-    if from >= order.len() || to >= order.len() {
+    if to >= order.len() {
         return None;
     }
-    let moved = order.remove(from);
+    let moved = order.try_remove(from)?;
     order.insert(to, moved);
     Some(
         order

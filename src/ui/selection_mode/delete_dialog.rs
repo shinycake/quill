@@ -5,6 +5,7 @@
 
 use crate::ui::app::QuillApp;
 use crate::ui::status_note::StatusNote;
+use gpui_kit::component::button::ButtonVariant;
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -252,6 +253,7 @@ impl QuillApp {
                 } else {
                     tr(keys::BOX_DELETE)
                 })
+                .ok_variant(ButtonVariant::Danger)
                 .cancel_text(tr(keys::CANCEL))
                 .show_cancel(true)
                 .on_ok(move |_, window, cx| {

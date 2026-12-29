@@ -1,7 +1,6 @@
-//! Header fields and flags zbus does not know (RUSTSEC-2026-0724, the patch in
-//! third_party/zbus): a peer at the other end of a socket pair, without a bus,
-//! sends messages byte for byte and reads the answers. They are Quill's own
-//! tests, so they also fail when the patched copy is no longer the one in use.
+//! Header fields and flags zbus 5 does not know (RUSTSEC-2026-0724, fixed in
+//! 5.19.1): a peer at the other end of a socket pair, without a bus, sends
+//! messages byte for byte and reads the answers.
 
 use async_io::Async;
 use futures_lite::{StreamExt, future::block_on};
@@ -209,6 +208,14 @@ fn an_unknown_field_of_32_arrays_is_ignored() {
     assert_ignored(BIG, arrays(BIG, 32));
 }
 
+/// A string that is not UTF-8 and a boolean of 2: zbus does not look into the
+/// value of a field it ignores, so neither ends the connection.
+#[test]
+fn a_bad_value_in_an_unknown_field_is_ignored() {
+    assert_ignored(LITTLE, vec![UNKNOWN, 1, b's', 0, 1, 0, 0, 0, 0xff, 0]);
+    assert_ignored(LITTLE, number(LITTLE, UNKNOWN, b'b', 2));
+}
+
 /// 64 containers around a value, with the list of fields and the field.
 #[test]
 fn a_value_in_more_than_64_containers_is_an_error() {
@@ -281,14 +288,12 @@ fn a_malformed_field_is_still_an_error() {
         // Unknown ones: a string and an array past the end of the fields.
         vec![UNKNOWN, 1, b's', 0, 0xff, 0, 0, 0, b'a', 0],
         vec![UNKNOWN, 2, b'a', b'y', 0, 0, 0, 0, 0xff, 0, 0, 0, 1],
-        // No type, half a type, a string that is not UTF-8, a boolean of 2.
+        // No type, half a type.
         vec![UNKNOWN, 0, 0],
         vec![UNKNOWN, 1, b'(', 0, 0, 0, 0, 0],
         // GVariant's "maybe", which zvariant only reads with its `gvariant`.
         vec![UNKNOWN, 2, b'm', b'y', 0, 0, 0, 0, 1],
         vec![UNKNOWN, 3, b'a', b'm', b'y', 0, 0, 0, 0, 0, 0, 0],
-        vec![UNKNOWN, 1, b's', 0, 1, 0, 0, 0, 0xff, 0],
-        number(LITTLE, UNKNOWN, b'b', 2),
     ] {
         // The last one, so that nothing after it can be taken for its end.
         let bytes = message(

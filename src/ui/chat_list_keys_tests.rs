@@ -238,6 +238,23 @@ fn escape_from_the_composer_closes_the_chat_and_focuses_the_list(cx: &mut TestAp
     assert_eq!(highlighted(&app, vcx), ids.get(2).copied());
 }
 
+/// gpui-kit 1.2 binds Alt+Up and Alt+Down in every input, for a code
+/// editor's signature help. In the composer they still switch chats.
+#[gpui_kit::test]
+fn alt_arrows_in_the_composer_switch_chats(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx, "ready-chats", 800.);
+    let vcx = &mut vcx;
+    let ids = listed(&app, vcx);
+    focus_list(&app, vcx);
+    press(vcx, "enter");
+    assert_eq!(open_chat(&app, vcx), ids.first().copied());
+    assert!(composer_focused(&app, vcx));
+    press(vcx, "alt-down");
+    assert_eq!(open_chat(&app, vcx), ids.get(1).copied());
+    press(vcx, "alt-up");
+    assert_eq!(open_chat(&app, vcx), ids.first().copied());
+}
+
 #[gpui_kit::test]
 fn escape_then_down_then_enter_from_a_mouse_opened_chat(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, "ready-chats-composer", 800.);

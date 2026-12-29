@@ -49,6 +49,7 @@ pub const NOT_DRAWN: &[&str] = &[
     "panel-right-close",
     "panel-right-open",
     "redo",
+    "regex",
     "resize-corner",
     "square",
     "square-terminal",

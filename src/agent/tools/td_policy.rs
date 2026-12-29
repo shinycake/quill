@@ -88,6 +88,10 @@ const BLOCKED: &[(&str, &str)] = &[
         "getLanguagePackString",
         "It opens a database at any path; Quill handles languages.",
     ),
+    (
+        "reportSimBindingDiagnostics",
+        "Only Telegram's official mobile apps report SIM diagnostics.",
+    ),
     ("openChat", "Quill tracks which chats are open."),
     ("closeChat", "Quill tracks which chats are open."),
     ("logOut", "Only the user signs out, in Quill's Settings."),
@@ -294,6 +298,23 @@ pub fn names_money(name: &str) -> bool {
     MONEY_WORDS.iter().any(|word| has_word(name, word))
 }
 
+/// Whether a method or type belongs to the TON wallet, TON Connect, TON
+/// Center or an on-ramp. Types start in lower case (`tonConnectConnectData`).
+pub fn names_ton_wallet(name: &str) -> bool {
+    TON_WALLET.iter().any(|word| {
+        name.contains(word)
+            || name
+                .strip_prefix(|c: char| {
+                    c.is_ascii_lowercase() && word.starts_with(c.to_ascii_uppercase())
+                })
+                .zip(word.get(1..))
+                .is_some_and(|(name, word)| name.starts_with(word))
+    })
+}
+
+/// Why nothing of the TON wallet runs for an agent.
+pub const NO_TON_WALLET: &str = "Quill never handles the TON wallet; use Telegram's official apps.";
+
 /// What the schema says about a method's top-level fields.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Shape {
@@ -313,8 +334,8 @@ pub fn classify(method: &str, shape: Shape) -> Class {
     if SIGN_IN_PREFIXES.iter().any(|p| method.starts_with(p)) {
         return Class::Blocked("Quill's own screens handle signing in.");
     }
-    if TON_WALLET.iter().any(|word| method.contains(word)) {
-        return Class::Blocked("Quill never handles the TON wallet; use Telegram's official apps.");
+    if names_ton_wallet(method) {
+        return Class::Blocked(NO_TON_WALLET);
     }
     if shape.takes_file {
         return Class::Blocked("Use download_file, which checks the chat a file came from.");
@@ -409,6 +430,86 @@ mod tests {
         ] {
             assert!(
                 matches!(classify(method, false, false), Class::Blocked(_)),
+                "{method}"
+            );
+        }
+    }
+
+    /// The class `td_call` gives a method of the vendored schema.
+    fn classify_from_schema(method: &str) -> Class {
+        let entry = crate::agent::tools::td_schema::get()
+            .functions
+            .get(method)
+            .unwrap_or_else(|| panic!("{method} is not in the schema"));
+        super::classify(
+            method,
+            Shape {
+                takes_file: entry.has("file_id"),
+                chat_scoped: entry.type_of("chat_id") == Some("int53"),
+                group_call: entry.has("group_call_id"),
+            },
+        )
+    }
+
+    /// Every method of the pinned schema that names the TON wallet, TON
+    /// Connect or an on-ramp, or takes one of their objects, is blocked, but
+    /// for the website sign-in: a new one cannot arrive with a schema bump
+    /// unnoticed.
+    #[test]
+    fn every_ton_wallet_method_of_the_schema_is_blocked() {
+        let schema = crate::agent::tools::td_schema::get();
+        let marks = ["tonwallet", "tonconnect", "toncenter", "onramp"];
+        let marked = |text: &str| {
+            let text = text.to_ascii_lowercase();
+            marks.iter().any(|mark| text.contains(mark))
+        };
+        let mut wallet: Vec<&String> = schema
+            .functions
+            .iter()
+            .filter(|(name, entry)| {
+                marked(name) || entry.fields.iter().any(|(_, kind)| marked(kind))
+            })
+            .map(|(name, _)| name)
+            .collect();
+        wallet.sort();
+        assert!(wallet.len() > 20, "{wallet:?}");
+        // Signs in to a website; its TON Connect data is optional, and a
+        // request that carries it is blocked (`td_call::class_of`).
+        let sign_in = "acceptOauthRequest";
+        assert_eq!(classify_from_schema(sign_in), Class::Ask(Risk::Account));
+        for method in wallet.into_iter().filter(|name| *name != sign_in) {
+            assert!(
+                matches!(classify_from_schema(method), Class::Blocked(_)),
+                "{method}"
+            );
+        }
+    }
+
+    /// The methods TDLib 1.8.73 added.
+    #[test]
+    fn tdlib_1_8_73_methods_are_classed() {
+        assert!(matches!(
+            classify_from_schema("reportSimBindingDiagnostics"),
+            Class::Blocked(_)
+        ));
+        assert_eq!(
+            classify_from_schema("getNewsfeedHiddenChats"),
+            Class::Granted(Scope::Read)
+        );
+        assert_eq!(
+            classify_from_schema("setNewsfeedChatIsHidden"),
+            Class::Granted(Scope::ReadWrite)
+        );
+        for method in [
+            "setNewsfeedSources",
+            "setNewsfeedRecommendedTabSelected",
+            "setNewsfeedExpandedView",
+            "setRecommendedNewsfeedTranslationSettings",
+            "translateNewsfeedMessages",
+        ] {
+            assert_eq!(
+                classify_from_schema(method),
+                Class::Ask(Risk::Account),
                 "{method}"
             );
         }

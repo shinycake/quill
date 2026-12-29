@@ -237,6 +237,7 @@ impl Session {
             }
             CommonPayload::UpdateDiceEmojis { emojis } => self.sync.set_dice_emojis(emojis),
             CommonPayload::UpdateFreezeState(state) => self.sync.set_freeze(state),
+            CommonPayload::UpdateSimBindingState(state) => self.sync.sim_binding = state,
             CommonPayload::UpdateSpeechRecognitionTrial(trial) => self.sync.set_speech_trial(trial),
             CommonPayload::UpdateAgeVerificationParameters { parameters } => {
                 self.sync.set_age_verification(parameters)

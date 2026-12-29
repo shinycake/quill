@@ -159,7 +159,7 @@ mod platform {
         // SAFETY: the out-pointers are live locals; a monitor that is gone
         // makes the call fail.
         let result = unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut x, &mut y) };
-        (result >= 0 && x > 0).then(|| x as f32 / USER_DEFAULT_SCREEN_DPI as f32)
+        (result >= 0 && x > 0).then_some(x as f32 / USER_DEFAULT_SCREEN_DPI as f32)
     }
 
     fn on_screen(spot: Spot, scale: f32) -> Target {
