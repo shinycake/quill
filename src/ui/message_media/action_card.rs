@@ -5,12 +5,12 @@ use super::paid_media::{paid_album_card, paid_media_card};
 use super::story_card::story_card;
 use super::*;
 use quill::state::{HistoryMessage, message_story_key};
-use quill::telegram::envelope::{MessageContent, PaidMediaPreview, ServiceAction};
+use quill::telegram::envelope::{MessageContent, PaidCaption, PaidMediaPreview, ServiceAction};
 
 /// A locked `messagePaidMedia`: price, locked previews, caption.
 pub(in crate::ui) fn locked_paid_media(
     content: &MessageContent,
-) -> Option<(i64, &[PaidMediaPreview], &str)> {
+) -> Option<(i64, &[PaidMediaPreview], &PaidCaption)> {
     match content {
         MessageContent::Action(action) => match action.as_ref() {
             ServiceAction::PaidMedia {
@@ -18,7 +18,7 @@ pub(in crate::ui) fn locked_paid_media(
                 locked,
                 caption,
                 ..
-            } if !locked.is_empty() => Some((*stars, locked.as_slice(), caption.as_str())),
+            } if !locked.is_empty() => Some((*stars, locked.as_slice(), caption)),
             _ => None,
         },
         _ => None,
@@ -28,12 +28,12 @@ pub(in crate::ui) fn locked_paid_media(
 /// A bought paid-media album: its items and caption.
 pub(in crate::ui) fn bought_paid_album(
     content: &MessageContent,
-) -> Option<(&[MessageContent], &str)> {
+) -> Option<(&[MessageContent], &PaidCaption)> {
     match content {
         MessageContent::Action(action) => match action.as_ref() {
             ServiceAction::PaidMedia {
                 unlocked, caption, ..
-            } if !unlocked.is_empty() => Some((unlocked.as_slice(), caption.as_str())),
+            } if !unlocked.is_empty() => Some((unlocked.as_slice(), caption)),
             _ => None,
         },
         _ => None,
@@ -105,7 +105,7 @@ pub(in crate::ui) fn action_card(
 #[cfg(test)]
 mod tests {
     use super::{forwarded_story, is_bubble_card, locked_paid_media};
-    use quill::telegram::envelope::{MessageContent, PaidMediaPreview, ServiceAction};
+    use quill::telegram::envelope::{MessageContent, PaidCaption, PaidMediaPreview, ServiceAction};
 
     fn action(action: ServiceAction) -> MessageContent {
         MessageContent::Action(Box::new(action))
@@ -124,7 +124,7 @@ mod tests {
             stars: 10,
             locked,
             unlocked: Vec::new(),
-            caption: String::new(),
+            caption: PaidCaption::default(),
         })
     }
 
@@ -146,13 +146,16 @@ mod tests {
             stars: 5,
             locked: Vec::new(),
             unlocked: items,
-            caption: "Pair".into(),
+            caption: PaidCaption {
+                text: "Pair".into(),
+                above_media: false,
+            },
         });
         assert!(is_bubble_card(&album));
         assert!(locked_paid_media(&album).is_none());
         let (unlocked, caption) = super::bought_paid_album(&album).expect("album");
         assert_eq!(unlocked.len(), 2);
-        assert_eq!(caption, "Pair");
+        assert_eq!(caption.text, "Pair");
     }
 
     #[test]

@@ -17,7 +17,7 @@ use quill::album::{
 use quill::lang::{keys, tr_with};
 use quill::payment_invoice::InputInvoice;
 use quill::state::HistoryMessage;
-use quill::telegram::envelope::{MessageContent, PaidMediaPreview};
+use quill::telegram::envelope::{MessageContent, PaidCaption, PaidMediaPreview};
 
 /// The checkout a press on a locked card opens.
 pub(in crate::ui) fn paid_media_invoice(chat_id: ChatId, message_id: MessageId) -> InputInvoice {
@@ -115,7 +115,7 @@ pub(in crate::ui) fn paid_media_card(
     message_id: MessageId,
     stars: i64,
     locked: &[PaidMediaPreview],
-    caption: &str,
+    caption: &PaidCaption,
     width_max: i32,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
@@ -192,22 +192,30 @@ pub(in crate::ui) fn paid_media_card(
     captioned(message_id, tile, caption)
 }
 
-/// The pictures of a paid-media card with their caption.
-fn captioned(message_id: MessageId, pictures: impl IntoElement, caption: &str) -> AnyElement {
+/// The pictures of a paid-media card with their caption over or under them.
+fn captioned(
+    message_id: MessageId,
+    pictures: impl IntoElement,
+    caption: &PaidCaption,
+) -> AnyElement {
+    let text = (!caption.text.is_empty()).then(|| {
+        div()
+            .id(("paid-caption", message_id.0 as u64))
+            .test_support()
+            .text_sm()
+            .child(caption.text.clone())
+    });
+    let (above, below) = match caption.above_media {
+        true => (text, None),
+        false => (None, text),
+    };
     div()
         .flex()
         .flex_col()
         .gap_1()
+        .children(above)
         .child(pictures)
-        .when(!caption.is_empty(), |this| {
-            this.child(
-                div()
-                    .id(("paid-caption", message_id.0 as u64))
-                    .test_support()
-                    .text_sm()
-                    .child(caption.to_string()),
-            )
-        })
+        .children(below)
         .into_any_element()
 }
 
@@ -217,7 +225,7 @@ pub(in crate::ui) fn paid_album_card(
     message: &HistoryMessage,
     session: Option<&Session>,
     unlocked: &[MessageContent],
-    caption: &str,
+    caption: &PaidCaption,
     files: &quill::state::FileMap,
     downloading: &quill::state::DownloadIntents,
     media_roots: &[PathBuf],

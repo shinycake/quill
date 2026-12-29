@@ -367,7 +367,7 @@ pub enum ServiceAction {
         stars: i64,
         locked: Vec<PaidMediaPreview>,
         unlocked: Vec<MessageContent>,
-        caption: String,
+        caption: PaidCaption,
     },
     /// `messageTonWalletTransfer`: a service line with a transfer card
     /// under it (`crate::ton_wallet`, read-only).
@@ -980,12 +980,7 @@ impl ServiceAction {
                 stars: i(value, "star_count"),
                 locked: paid_media_previews(value),
                 unlocked: Vec::new(),
-                caption: value
-                    .get("caption")
-                    .and_then(|caption| caption.get("text"))
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string(),
+                caption: PaidCaption::from_td(value),
             },
             "messageTonWalletTransfer" => A::TonWalletTransfer(Box::new(
                 crate::ton_wallet::TonWalletTransfer::from_td(value),

@@ -9,6 +9,32 @@ use super::message_media::parse_message_photo;
 use super::*;
 use serde_json::{Value, json};
 
+/// The caption of a paid-media card.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PaidCaption {
+    pub text: String,
+    /// `show_caption_above_media`: over the pictures, not under them.
+    pub above_media: bool,
+}
+
+impl PaidCaption {
+    /// Of a `messagePaidMedia`.
+    pub(super) fn from_td(value: &Value) -> Self {
+        Self {
+            text: value
+                .get("caption")
+                .and_then(|caption| caption.get("text"))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            above_media: value
+                .get("show_caption_above_media")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        }
+    }
+}
+
 /// A `messagePaidMedia`: while locked a `ServiceAction::PaidMedia`; once
 /// bought, a single item is a photo or video message and an album is a
 /// `ServiceAction::PaidMedia` carrying every bought item.
@@ -42,17 +68,12 @@ pub(crate) fn parse_paid_media(value: &Value) -> (MessageContent, Vec<ParsedFile
                 content
             })
             .collect();
-        let caption_text = caption
-            .get("text")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
         return (
             MessageContent::Action(Box::new(ServiceAction::PaidMedia {
                 stars: value.get("star_count").and_then(Value::as_i64).unwrap_or(0),
                 locked: Vec::new(),
                 unlocked,
-                caption: caption_text,
+                caption: PaidCaption::from_td(value),
             })),
             files,
         );
@@ -132,6 +153,7 @@ mod tests {
     fn a_bought_album_keeps_every_item() {
         let value = json!({"@type": "messagePaidMedia", "star_count": 5,
             "caption": {"@type": "formattedText", "text": "Pair", "entities": []},
+            "show_caption_above_media": true,
             "media": [{"@type": "paidMediaPhoto", "photo": photo_json()},
                       {"@type": "paidMediaPhoto", "photo": photo_json()}]});
         let (content, files) = parse_paid_media(&value);
@@ -154,7 +176,8 @@ mod tests {
                 .iter()
                 .all(|c| matches!(c, MessageContent::Photo(p) if p.caption.is_empty()))
         );
-        assert_eq!(caption, "Pair");
+        assert_eq!(caption.text, "Pair");
+        assert!(caption.above_media);
         assert_eq!(files.len(), 2);
     }
 

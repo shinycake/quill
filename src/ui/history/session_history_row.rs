@@ -703,17 +703,16 @@ pub(in crate::ui) fn session_history_row(
         ));
     let footer_overlay = media_led && time_on_picture;
     let beside_picture = px(look.sizes.beside_picture());
-    let caption_below_el = caption_below_el.map(|caption| {
-        if media_led {
-            div()
-                .px(beside_picture)
-                .py_1()
-                .child(caption)
-                .into_any_element()
-        } else {
-            caption
-        }
-    });
+    let off_the_picture = |caption: AnyElement| match media_led {
+        true => div()
+            .px(beside_picture)
+            .py_1()
+            .child(caption)
+            .into_any_element(),
+        false => caption,
+    };
+    let caption_above_el = caption_above_el.map(off_the_picture);
+    let caption_below_el = caption_below_el.map(off_the_picture);
     let extra_media = extra_media.map(|media| {
         crate::ui::forward_drag_source::media_block(session, message, media, media_led)
     });

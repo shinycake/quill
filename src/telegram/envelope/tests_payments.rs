@@ -375,7 +375,8 @@ fn paid_media_keeps_locked_previews_and_caption() {
         panic!("{action:?}");
     };
     assert_eq!(*stars, 25);
-    assert_eq!(caption, "Behind the scenes");
+    assert_eq!(caption.text, "Behind the scenes");
+    assert!(!caption.above_media);
     assert_eq!(locked.len(), 2);
     assert_eq!((locked[0].width, locked[0].height), (800, 600));
     assert_eq!(*locked[0].minithumbnail.as_ref().unwrap().data, [1, 2, 3]);
