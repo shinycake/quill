@@ -505,6 +505,8 @@ impl<S: JsonSender> ConnectDriver<S> {
             orphaned_presentation = false;
         }
         self.drop_group_offer(GroupOfferKey::Screen(group_call_id));
+        // What the old instance had applied says nothing about the new one.
+        self.group_engine.remove(&group_call_id);
         if let Some(call) = self.session.calls.group_call_mut(group_call_id) {
             call.rejoin = GroupCallRejoin::InFlight {
                 request: extra,

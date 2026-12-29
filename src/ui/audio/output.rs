@@ -213,7 +213,8 @@ struct AppMixer {
 struct Device {
     /// The open stream; `None` only for a test's stand-in ([`Gate`]).
     _sink: Option<MixerDeviceSink>,
-    /// Set from cpal's audio thread when the stream ended.
+    /// Set from cpal's audio thread when the stream ended, and by the watch
+    /// that closes the device: its [`Feed`] then takes no more sound.
     stale: Arc<AtomicBool>,
     /// Tests: tells the gate when the device is dropped.
     #[cfg(test)]
@@ -553,7 +554,7 @@ impl OutputState {
         for parked in self.parked.drain(..) {
             app.mixer.add(parked.queue);
         }
-        let feed = Feed::new(app.sound.clone(), output.pulled.clone());
+        let feed = Feed::new(&app.sound, &output.pulled, &sink.stale);
         self.link = DeviceLink::Up {
             device: sink.play(feed),
             watch: Watch::Unstarted,
@@ -757,6 +758,10 @@ fn look(output: &Arc<Output>, stop: &WatchStop, quiet: &mut Quiet, now: Instant)
         return true;
     }
     let closed = state.link.take_device();
+    // The stream still runs while it stops, and the next one may be up first.
+    if let Some(device) = &closed {
+        device.stale.store(true, Ordering::Relaxed);
+    }
     drop(state);
     // Dropped unlocked, as stopping a stream takes a while.
     drop(closed);
@@ -838,6 +843,7 @@ impl<S: Source> Source for Heard<S> {
 struct Feed {
     sound: Arc<Mutex<MixerSource>>,
     pulled: Arc<AtomicBool>,
+    stale: Arc<AtomicBool>,
     channels: ChannelCount,
     rate: SampleRate,
     block: Vec<f32>,
@@ -845,15 +851,20 @@ struct Feed {
 }
 
 impl Feed {
-    fn new(sound: Arc<Mutex<MixerSource>>, pulled: Arc<AtomicBool>) -> Self {
+    fn new(
+        sound: &Arc<Mutex<MixerSource>>,
+        pulled: &Arc<AtomicBool>,
+        stale: &Arc<AtomicBool>,
+    ) -> Self {
         let (channels, rate) = {
             let sound = sound.lock().unwrap_or_else(PoisonError::into_inner);
             (sound.channels(), sound.sample_rate())
         };
         let len = FEED_FRAMES * usize::from(channels.get());
         Self {
-            sound,
-            pulled,
+            sound: sound.clone(),
+            pulled: pulled.clone(),
+            stale: stale.clone(),
             channels,
             rate,
             block: vec![0.0; len],
@@ -866,6 +877,9 @@ impl Iterator for Feed {
     type Item = f32;
 
     fn next(&mut self) -> Option<f32> {
+        if self.stale.load(Ordering::Relaxed) {
+            return Some(0.0);
+        }
         if self.at >= self.block.len() {
             let mut sound = self.sound.lock().unwrap_or_else(PoisonError::into_inner);
             for slot in &mut self.block {
@@ -1141,6 +1155,11 @@ mod gate {
                     .wait(state)
                     .unwrap_or_else(PoisonError::into_inner);
             }
+        }
+
+        /// The open device's side, for a test that pulls it itself.
+        pub(super) fn take_feed(&self) -> Option<Feed> {
+            self.lock().feed.take()
         }
 
         /// The open device takes `samples` from the app mixer (none with
@@ -1426,6 +1445,41 @@ mod tests {
         assert!(gate.pull(9600).iter().any(|s| *s > 0.4), "plays on");
     }
 
+    /// Stopping a stream takes longer than opening one, so a sound that
+    /// starts as the silent device closes plays on the new device while the
+    /// old one still asks for sound: the old one gets none of it.
+    #[test]
+    fn a_closing_device_takes_no_sound_from_the_next() {
+        let (channels, rate) = mono(48_000);
+        let (output, gate) = SharedOutput::gated();
+        let first = output.outlet().unwrap().player();
+        gate.answer_device(1, 48_000);
+        output.settle_device();
+        let mut closing = gate.take_feed().unwrap();
+        gate.hold_drops(true);
+        let watched = output.0.clone();
+        let closer = std::thread::spawn(move || {
+            watched.pulled.store(true, Ordering::Relaxed);
+            watched.heard.store(false, Ordering::Relaxed);
+            let mut quiet = Quiet {
+                since: Instant::now().checked_sub(QUIET_FOR),
+            };
+            look(&watched, &WatchStop::default(), &mut quiet, Instant::now())
+        });
+        gate.wait_dropped(1);
+        drop(first);
+
+        let ramp: Vec<f32> = (1..=2048u16).map(|i| f32::from(i) / 4096.0).collect();
+        let player = output.outlet().unwrap().player();
+        player.append(SamplesBuffer::new(channels, rate, ramp.clone()));
+        gate.answer_device(1, 48_000);
+        output.settle_device();
+        assert!(closing.by_ref().take(1024).all(|sample| sample == 0.0));
+        assert_eq!(gate.pull(ramp.len()), ramp);
+        gate.hold_drops(false);
+        assert!(!closer.join().unwrap());
+    }
+
     #[test]
     fn a_watch_that_panics_lets_a_new_one_start() {
         let (output, gate) = SharedOutput::gated();
@@ -1544,7 +1598,7 @@ mod tests {
         let (channels, rate) = mono(8000);
         let (mixer, sound) = mixer(channels, rate);
         let pulled = Arc::new(AtomicBool::new(false));
-        let mut feed = Feed::new(Arc::new(Mutex::new(sound)), pulled.clone());
+        let mut feed = Feed::new(&Arc::new(Mutex::new(sound)), &pulled, &Arc::default());
         assert_eq!(feed.channels(), channels);
         assert_eq!(feed.sample_rate(), rate);
         mixer.add(SamplesBuffer::new(channels, rate, vec![0.25; 300]));

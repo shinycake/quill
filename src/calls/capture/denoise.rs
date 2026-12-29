@@ -98,6 +98,10 @@ impl MicProcessor {
         }
         let mut scaled = [0.0_f32; FRAME];
         for (out, sample) in scaled.iter_mut().zip(input) {
+            // `clamp` keeps NaN, and RNNoise must never see one: its inverse
+            // FFT (easyfft) skips the check that would refuse it, which is
+            // undefined behavior.
+            let sample = if sample.is_nan() { 0.0 } else { *sample };
             *out = sample.clamp(-1.0, 1.0) * I16_SCALE;
         }
         let processed = if controls.noise_suppression() {
@@ -169,6 +173,40 @@ mod tests {
     #[test]
     fn rnnoise_frame_is_one_external_frame() {
         assert_eq!(DenoiseState::FRAME_SIZE, EXTERNAL_AUDIO_FRAME_SAMPLES);
+    }
+
+    /// One NaN from a float driver crashed the app inside RNNoise.
+    #[test]
+    fn a_bad_sample_does_not_silence_the_microphone() {
+        let controls = controls(true);
+        let mut processor = MicProcessor::new();
+        let voice = |from: usize| -> Vec<f32> {
+            (from..from + FRAME * 50)
+                .map(|i| {
+                    let t = i as f32 / 48_000.0;
+                    let pitch = (std::f32::consts::TAU * 150.0 * t).sin();
+                    let formant = (std::f32::consts::TAU * 900.0 * t).sin();
+                    0.4 * pitch * (0.6 + 0.4 * formant)
+                })
+                .collect()
+        };
+        let peak = |frames: &[AudioFrame]| {
+            frames
+                .iter()
+                .flat_map(|frame| frame.pcm.iter())
+                .map(|sample| sample.unsigned_abs())
+                .max()
+                .unwrap_or(0)
+        };
+        let before = peak(&collect(&mut processor, &voice(0), &controls));
+        assert!(before > 1000, "the denoiser passes this voice: {before}");
+        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            let mut glitch = vec![0.0; FRAME];
+            glitch[7] = bad;
+            collect(&mut processor, &glitch, &controls);
+            let after = peak(&collect(&mut processor, &voice(FRAME * 51), &controls));
+            assert!(after > 1000, "{bad} silenced it: {after}");
+        }
     }
 
     #[test]

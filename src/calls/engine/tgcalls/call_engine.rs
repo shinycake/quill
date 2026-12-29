@@ -374,18 +374,12 @@ impl CallEngine for TgcallsEngine {
     }
 
     fn call_sound_health(&self, call_id: i32) -> Option<PlaybackHealth> {
-        self.calls
-            .get(&call_id)?
-            .context
-            .sound
-            .audio()
-            .as_ref()
-            .map(|audio| audio.health())
+        self.calls.get(&call_id)?.context.sound.health()
     }
 
     fn reopen_call_sound(&mut self, call_id: i32) -> Result<(), EngineError> {
         // There is no device output inside the library: reopen Quill's. A
-        // failed open leaves no output, so `call_sound_health` is `None`.
+        // failed open shows in `call_sound_health`.
         self.open_sound(call_id)
     }
 

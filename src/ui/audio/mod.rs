@@ -108,6 +108,15 @@ impl fmt::Display for AudioError {
     }
 }
 
+/// The highest sample rate played. The stretcher's buffers hold a fixed time
+/// of sound, so their size follows the rate, and a header may name any `u32`;
+/// real files end at 768 kHz.
+const MAX_RATE: u32 = 768_000;
+
+fn rate_is_playable(source: &impl Source) -> bool {
+    source.sample_rate().get() <= MAX_RATE
+}
+
 /// Open `path` as a rodio source, stretched to the shared speed.
 fn open_source(path: &Path, speed: &SharedSpeed) -> Result<Box<dyn Source + Send>, AudioError> {
     Ok(Box::new(Tempo::new(
@@ -138,7 +147,11 @@ fn open_decoded(path: &Path, cancelled: &AtomicBool) -> Result<Box<dyn Source + 
             if let Some(hint) = format_hint(extension, None) {
                 builder = builder.with_hint(hint);
             }
-            Box::new(builder.build().map_err(|_| AudioError::Unsupported)?)
+            let decoder = builder.build().map_err(|_| AudioError::Unsupported)?;
+            if !rate_is_playable(&decoder) {
+                return Err(AudioError::Unsupported);
+            }
+            Box::new(decoder)
         }
     })
 }
@@ -199,8 +212,9 @@ pub(super) struct StreamSound {
 }
 
 impl StreamSound {
-    /// `None` when there is no output device (the tap is dropped, and the
-    /// video falls back to its wall clock).
+    /// `None` when there is no output device, or for a sample rate no real
+    /// file has (the tap is dropped, and the video falls back to its wall
+    /// clock).
     pub(super) fn start(
         tap: quill::video_decode::AudioTap,
         volume: f32,
@@ -214,6 +228,9 @@ impl StreamSound {
     where
         S: Source + Send + 'static,
     {
+        if !rate_is_playable(&source) {
+            return None;
+        }
         let outlet = shared_video_output()?.outlet()?;
         let speed = SharedSpeed::new(speed);
         let flush = Arc::new(AtomicBool::new(false));
@@ -482,6 +499,33 @@ mod tests {
         let path = dir.join(name);
         std::fs::write(&path, bytes).unwrap();
         path
+    }
+
+    /// The stretcher's window and overlap buffers grow with the rate the file
+    /// names, so a header that says 4 GHz asked for gigabytes.
+    #[test]
+    fn a_file_with_an_absurd_sample_rate_is_refused() {
+        let speed = SharedSpeed::new(1.0);
+        for rate in [u32::MAX, 100_000_000, 768_001] {
+            // The byte rate of the header wraps; decoders ignore it.
+            let mut file = wav(8000, 1, &[100; 64]);
+            file[24..28].copy_from_slice(&rate.to_le_bytes());
+            let path = scratch(&format!("rate-{rate}.wav"), &file);
+            assert_eq!(
+                open_source(&path, &speed).err(),
+                Some(super::AudioError::Unsupported),
+                "{rate} Hz"
+            );
+        }
+        for rate in [8000, 44_100, 192_000, 768_000] {
+            let path = scratch(&format!("rate-{rate}.wav"), &wav(rate, 1, &[100; 64]));
+            assert!(open_source(&path, &speed).is_ok(), "{rate} Hz");
+        }
+        let (mixer, _device) = rodio::mixer::mixer(NonZero::<u16>::MIN, NonZero::<u32>::MAX);
+        share_output_with_video(&SharedOutput::for_test(Some(mixer)));
+        let clip = |rate| StreamSound::start_with(buffer(rate, vec![0.1; 64]), 1.0, 1.0, false);
+        assert!(clip(u32::MAX).is_none(), "a video's soundtrack too");
+        assert!(clip(48_000).is_some());
     }
 
     #[test]

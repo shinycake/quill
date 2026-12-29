@@ -81,3 +81,23 @@ fn a_stopped_output_is_reopened_at_once() {
     assert_eq!(handle.call_sound_reopens(), vec![77]);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn an_output_that_stops_again_later_in_the_call_is_reopened_again() {
+    let (dir, mut driver, handle) = connected_call();
+    let playing = |output| PlaybackHealth {
+        frames: 500,
+        peak: 9_000,
+        output,
+    };
+    let start = Instant::now();
+    for minute in 0..3 {
+        let lost = start + Duration::from_secs(60 * minute);
+        handle.set_call_sound(77, playing(OutputState::Failed));
+        driver.request_tick(lost);
+        handle.set_call_sound(77, playing(OutputState::Open));
+        driver.request_tick(lost + Duration::from_secs(1));
+    }
+    assert_eq!(handle.call_sound_reopens(), vec![77, 77, 77]);
+    let _ = std::fs::remove_dir_all(&dir);
+}

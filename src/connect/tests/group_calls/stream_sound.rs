@@ -100,3 +100,56 @@ fn a_stream_with_sound_stays_on_quills_output() {
     assert!(driver.stream_has_volume(555));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn joined_voice_chat() -> GroupCallDriverHarness {
+    let (dir, mut driver, recorder, handle, sink, seq) = ready_group_call_driver();
+    let extra = driver.join_video_chat(555).expect("join tracked call");
+    ingest_call_json(
+        &mut driver,
+        &seq,
+        &sink,
+        &format!(
+            r#"{{"@type":"text","text":"join-answer","@extra":{}}}"#,
+            extra.0
+        ),
+    );
+    (dir, driver, recorder, handle, sink, seq)
+}
+
+/// A voice chat's sound plays on the same output as a stream's: an output
+/// that stops (headphones unplugged, a new default device on Windows) left
+/// the rest of the voice chat silent.
+#[test]
+fn a_voice_chat_reopens_an_output_that_stopped() {
+    let (dir, mut driver, _recorder, handle, ..) = joined_voice_chat();
+    handle.set_stream_sound(555, SILENT);
+    let start = Instant::now();
+    driver.request_tick(start);
+    // A quiet room is no failure: nobody may speak for minutes.
+    driver.request_tick(start + Duration::from_secs(120));
+    assert!(handle.stream_sound_reopens().is_empty());
+    handle.set_stream_sound(
+        555,
+        PlaybackHealth {
+            output: OutputState::Failed,
+            ..SILENT
+        },
+    );
+    driver.request_tick(start + Duration::from_secs(121));
+    assert_eq!(handle.stream_sound_reopens(), vec![555]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_stream_whose_output_did_not_open_has_no_volume() {
+    let (dir, driver, _recorder, handle, ..) = joined_stream();
+    handle.set_stream_sound(
+        555,
+        PlaybackHealth {
+            output: OutputState::Failed,
+            ..SILENT
+        },
+    );
+    assert!(!driver.stream_has_volume(555), "mute only");
+    let _ = std::fs::remove_dir_all(&dir);
+}
