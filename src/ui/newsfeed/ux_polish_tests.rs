@@ -1021,7 +1021,7 @@ fn no_folder_tab_is_cut_to_a_stump_over_glass(cx: &mut TestAppContext) {
         app.open_newsfeed(cx);
     });
     let mut cut = 0;
-    crate::ui::every_look::in_every_look(&app, vcx, 860., |vcx, look| {
+    crate::ui::every_look_tests::in_every_look(&app, vcx, 860., |vcx, look| {
         let glass = look.material == Material::Glass;
         app.update(vcx, |app, cx| {
             let count = app.folder_slots().len();

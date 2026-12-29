@@ -155,10 +155,10 @@ fn the_menu_of_the_filtering_tag_leads_back(cx: &mut TestAppContext) {
 fn the_hint_of_a_tag_leaves_the_reaction_button_free(cx: &mut TestAppContext) {
     let _prefs = crate::ui::appearance::own_appearance_prefs("quill-tag-hint");
     let (app, mut vcx) = open(cx);
-    let paired = |look: &crate::ui::every_look::Look| {
+    let paired = |look: &crate::ui::every_look_tests::Look| {
         (look.folders == quill::folder_icons::FolderTabsView::Left) == look.mode.is_dark()
     };
-    crate::ui::every_look::in_looks(&app, &mut vcx, 800., paired, |vcx, look| {
+    crate::ui::every_look_tests::in_looks(&app, &mut vcx, 800., paired, |vcx, look| {
         settle(vcx);
         let (id, chip) = chip(&app, vcx);
         app.update(vcx, |app, cx| {

@@ -710,7 +710,7 @@ fn the_schedule_field_is_a_date_field_with_room_for_its_ring(cx: &mut TestAppCon
         .debug_bounds("group-call-schedule-picker")
         .expect("the field");
     assert_eq!(field.size, usual);
-    crate::ui::every_look::in_every_look(&app, &mut main, 800., |vcx, look| {
+    crate::ui::every_look_tests::in_every_look(&app, &mut main, 800., |vcx, look| {
         let field = vcx
             .debug_bounds("group-call-schedule-picker")
             .expect("the field");

@@ -156,7 +156,7 @@ fn it_opens_clear_of_the_message_in_every_look(cx: &mut TestAppContext) {
     arrive(&app, &mut vcx, false, "See you at the station at nine.");
     // The demo has a menu of its own open.
     app.update(&mut vcx, |app, _| app.close_message_menu());
-    crate::ui::every_look::in_every_look(&app, &mut vcx, 800., |vcx, look| {
+    crate::ui::every_look_tests::in_every_look(&app, &mut vcx, 800., |vcx, look| {
         let message = bubble(vcx);
         let panel = all_reactions_at(&app, vcx, message.center());
         assert!(
