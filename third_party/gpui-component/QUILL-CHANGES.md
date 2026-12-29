@@ -616,3 +616,11 @@ changes nothing. Read by:
   line.
 
 Re-apply when re-vendoring.
+
+## Weekday names in the dark calendar
+
+Changed by the Quill project in 2026: `src/time/calendar.rs` draws the names of the
+weekdays in the full muted colour in dark themes. They are disabled items, which are drawn
+at half opacity (about 2.9:1 on the dark popover). Light themes are as upstream.
+
+Re-apply when re-vendoring.

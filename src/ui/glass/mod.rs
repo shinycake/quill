@@ -87,7 +87,10 @@ pub(crate) fn draws(role: GlassRole, cx: &App) -> bool {
 /// role's Glassiness notch.
 pub(crate) fn lens(role: GlassRole, cx: &App) -> Option<LensStyle> {
     let state = cx.try_global::<GlassState>()?;
-    draws(role, cx).then(|| recipes::recipe(role, &cx.theme().colors, &state.tuning))
+    draws(role, cx).then(|| {
+        let own_grey = crate::ui::chat_theme::text_muted().into();
+        recipes::recipe(role, &cx.theme().colors, own_grey, &state.tuning)
+    })
 }
 
 /// The kit's popovers and toasts ask through this.

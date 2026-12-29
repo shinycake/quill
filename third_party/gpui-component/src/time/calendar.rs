@@ -174,7 +174,10 @@ impl RenderOnce for Calendar {
                 )
                 .when(state.is_muted(), |this| {
                     this.text_color(cx.theme().muted_foreground)
-                        .when(state.is_disabled(), |this| this.opacity(0.5))
+                        .when(
+                            state.is_disabled() && !full_strength(state.kind(), cx.theme().is_dark()),
+                            |this| this.opacity(0.5),
+                        )
                 })
                 .when(state.is_in_range(), |this| {
                     this.bg(cx.theme().accent)
@@ -215,6 +218,12 @@ impl RenderOnce for Calendar {
     }
 }
 
+/// QUILL: the names of the weekdays are disabled items, but not days that
+/// cannot be picked; at half strength they hardly show on a dark popover.
+fn full_strength(kind: CalendarItemKind, dark: bool) -> bool {
+    dark && kind == CalendarItemKind::Weekday
+}
+
 fn start_chevron(cx: &App) -> IconName {
     if LayoutDirection::global(cx).is_rtl() {
         IconName::ChevronRight
@@ -233,7 +242,7 @@ fn end_chevron(cx: &App) -> IconName {
 
 #[cfg(test)]
 mod tests {
-    use super::{CalendarItemKind, Date, uses_compact_text, year_first};
+    use super::{CalendarItemKind, Date, full_strength, uses_compact_text, year_first};
 
     #[test]
     fn date_display_is_stable() {
@@ -242,6 +251,13 @@ mod tests {
             "2024-08-03"
         );
         assert_eq!(Date::Single(None).to_string(), "nil");
+    }
+
+    #[test]
+    fn weekday_names_are_not_dimmed_in_the_dark() {
+        assert!(full_strength(CalendarItemKind::Weekday, true));
+        assert!(!full_strength(CalendarItemKind::Weekday, false));
+        assert!(!full_strength(CalendarItemKind::Day, true));
     }
 
     #[test]

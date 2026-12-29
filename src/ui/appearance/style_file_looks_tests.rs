@@ -569,3 +569,60 @@ fn a_file_album_takes_the_time_and_code_styles(cx: &mut TestAppContext) {
         assert_eq!(drawn(vcx), (0, true), "{base}");
     }
 }
+
+/// A picture file's row has one download control: the disc on the picture.
+/// Without the style, a file with a cover keeps its link beside the disc.
+#[gpui_kit::test]
+fn a_picture_file_s_row_has_one_download_control(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-one-download");
+    let style = Named::new("one-download");
+    let (app, mut vcx) = open(cx, 1100.);
+    let vcx = &mut vcx;
+    let sent = |id: u64, name: &str, mime: &str, here: bool| {
+        let thumb = file(id + 50);
+        let whole = match here {
+            true => file(id).replace(
+                r#""is_downloading_completed":false"#,
+                r#""is_downloading_completed":true"#,
+            ),
+            false => file(id),
+        };
+        format!(
+            r#"{{"@type":"messageDocument","document":{{"@type":"document","file_name":"{name}","mime_type":"{mime}","thumbnail":{{"@type":"thumbnail","format":{{"@type":"thumbnailFormatJpeg"}},"width":320,"height":240,"file":{thumb}}},"document":{whole}}},{}}}"#,
+            caption("")
+        )
+    };
+    let rows = [
+        (5700, true, "ours.png", "image/png"),
+        (5701, false, "theirs.png", "image/png"),
+        (5702, true, "cover.pdf", "application/pdf"),
+    ];
+    for (id, ours, name, mime) in rows {
+        send(&app, vcx, id, ours, &sent(id + 4000, name, mime, false));
+    }
+    for base in BASES {
+        style.write(&format!("base: {base};"));
+        follow(&app, vcx, &style);
+        for width in [1100., 380.] {
+            vcx.simulate_resize(size(px(width), px(1400.)));
+            for density in [Density::Standard, Density::Compact] {
+                style.write(&format!("base: {base};"));
+                follow(&app, vcx, &style);
+                set(&app, vcx, density, 14);
+                to_the_end(&app, vcx);
+                assert!(named(vcx, "doc-thumb-5702".into()).is_some(), "{base}");
+                assert!(named(vcx, "doc-action-5702".into()).is_some(), "{base}");
+                style.write(&format!("base: {base}; message.file.picture: row;"));
+                follow(&app, vcx, &style);
+                to_the_end(&app, vcx);
+                for (id, ..) in rows {
+                    let what = format!("{base} {width} {density:?} {id}");
+                    let disc = named(vcx, format!("doc-thumb-{id}"));
+                    assert!(disc.is_some(), "{what}: the disc's picture");
+                    let link = named(vcx, format!("doc-action-{id}"));
+                    assert!(link.is_none(), "{what}: a second control");
+                }
+            }
+        }
+    }
+}

@@ -392,6 +392,7 @@ mod event_log_demo;
 mod event_log_filter_box;
 mod event_log_rows;
 mod event_log_text;
+mod every_look_tests;
 mod export_box;
 mod export_progress;
 pub(crate) mod export_quit;

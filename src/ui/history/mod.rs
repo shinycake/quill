@@ -417,7 +417,10 @@ pub(super) fn album_history_row(
     } else if chrome.footer_overlay {
         message_footer_meta(&footer_meta.on_picture())
     } else {
-        message_footer_meta(&footer_meta)
+        message_footer_meta(&footer_meta).map(|time| match caption_below && chrome.media_led {
+            true => off_the_edge(time, album_id, &look),
+            false => time,
+        })
     };
     let mosaic = match chips_on_mosaic.zip(copies) {
         Some((chips, copies)) => around_picture::with_reactions_on(
@@ -525,6 +528,23 @@ pub(super) fn album_history_row(
         look,
         cx,
     )
+}
+
+/// The time under an album's caption, as far from the bubble's right edge as
+/// a single photo has it at the end of its caption.
+fn off_the_edge(time: AnyElement, album_id: i64, look: &BubbleLook) -> AnyElement {
+    let (right, _) = look.sizes.time_place(look.plain);
+    // What the bubble keeps by itself under a picture.
+    let (kept, _) = look.sizes.time_place_under_picture(look.plain);
+    let inset = if look.plain { 0. } else { right - kept };
+    div()
+        .pr(px(inset))
+        .child(
+            div()
+                .debug_selector(move || format!("album-time-{album_id}"))
+                .child(time),
+        )
+        .into_any_element()
 }
 
 /// A round button shown beside a bubble on hover. It is built and turned

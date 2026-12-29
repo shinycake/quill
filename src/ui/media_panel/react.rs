@@ -63,7 +63,7 @@ impl QuillApp {
     }
 
     /// The box of a message's bubble as last painted: a whole album's, for
-    /// one of its items.
+    /// one of its items, and the row of a message without a bubble.
     fn painted_message(&self, chat_id: ChatId, message_id: MessageId) -> Option<Bounds<Pixels>> {
         let album = self.album_of(chat_id, message_id);
         let grouped = self
@@ -72,7 +72,9 @@ impl QuillApp {
             .map(|m| m.media_album_id)
             .filter(|id| *id != 0 && album.len() > 1);
         let bubble = grouped.map_or(message_id, MessageId);
-        crate::ui::vanish::painted_now(ChatMessage::new(chat_id, bubble))?.1
+        let (row, bubble) = crate::ui::vanish::painted_now(ChatMessage::new(chat_id, bubble))?;
+        // A service message has no bubble: its row is kept clear.
+        Some(bubble.unwrap_or(row))
     }
 
     /// Settings, "Quick reaction": the full selector, for Premium.

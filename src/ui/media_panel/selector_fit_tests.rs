@@ -172,3 +172,19 @@ fn the_panel_and_the_message_never_overlap_whenever_a_free_place_exists() {
     }
     assert!(with_room > 100, "{with_room}");
 }
+
+/// With under 300 px on every side the panel is made lower still before it
+/// covers the message, and a larger place wins over that.
+#[test]
+fn a_small_window_squeezes_it_before_it_covers_the_message() {
+    let mut small = fit(bounds(20., 250., 300., 90.), (100., 290.));
+    small.window = size(px(460.), px(580.));
+    small.chat = bounds(0., 50., 460., 480.);
+    let at = place(small).expect("placed");
+    assert!(clear(at, &small) && in_window(at, &small), "{at:?}");
+    assert!(at.size.height < px(MIN_HEIGHT), "{at:?}");
+    small.window.height = px(720.);
+    let at = place(small).expect("placed");
+    assert!(clear(at, &small), "{at:?}");
+    assert!(at.size.height >= px(MIN_HEIGHT), "{at:?}");
+}
