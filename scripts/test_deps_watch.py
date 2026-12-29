@@ -3,6 +3,7 @@ import importlib.util
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("deps_watch", os.path.join(HERE, "deps-watch.py"))
@@ -163,6 +164,20 @@ class Cargo(unittest.TestCase):
                 [os.path.relpath(p, os.path.join(root, ".github")) for p in dw.action_files(root)],
                 ["actions/apt/action.yml", "workflows/ci.yml"],
             )
+
+    def test_oldest_major_in_use_is_reported(self):
+        with tempfile.TemporaryDirectory() as root:
+            for path, ref in (("actions/apt/action.yml", "v6"), ("workflows/ci.yml", "v5")):
+                full = os.path.join(root, ".github", path)
+                os.makedirs(os.path.dirname(full))
+                with open(full, "w", encoding="utf-8") as f:
+                    f.write(f"      - uses: actions/cache/restore@{ref}\n")
+            with mock.patch.object(dw, "ROOT", root), mock.patch.object(
+                dw, "newest_release", return_value=("v6.1.0", "2026-06-26")
+            ):
+                issue = dw.src_actions()
+        self.assertIsNotNone(issue)
+        self.assertIn("| `actions/cache` | v5 | v6.1.0 |", issue.body)
 
     def test_used_major(self):
         self.assertEqual(dw.used_major("v4", ""), 4)

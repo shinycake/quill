@@ -64,7 +64,7 @@ from_mirrors() {
   sudo rm -rf "$deb_dir/partial" "$deb_dir/lock"
 }
 
-count_debs() { find "$deb_dir" -name '*.deb' 2>/dev/null | wc -l | tr -d ' '; }
+count_debs() { find "$deb_dir" -maxdepth 1 -name '*.deb' 2>/dev/null | wc -l | tr -d ' '; }
 
 install() {
   local source=mirrors

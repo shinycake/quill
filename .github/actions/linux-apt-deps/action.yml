@@ -28,7 +28,7 @@ runs:
       with:
         path: ~/.cache/linux-apt-deps
         key: ${{ steps.key.outputs.key }}
-        restore-keys: ${{ steps.key.outputs.prefix }}
+        restore-keys: ${{ inputs.save != 'true' && steps.key.outputs.prefix || '' }}
     - name: install
       id: install
       shell: bash

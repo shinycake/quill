@@ -420,7 +420,7 @@ def src_actions():
             for repo, ref, comment in parse_uses(f.read()):
                 major = used_major(ref, comment)
                 if major is not None:
-                    seen.setdefault(repo, major)
+                    seen[repo] = min(seen.get(repo, major), major)
     rows = []
     for repo, major in sorted(seen.items()):
         rel = newest_release(repo)
