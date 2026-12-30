@@ -10,7 +10,7 @@
 "qll_style_prompt_copied" = "Setup prompt copied. Paste it into your AI agent.";
 "qll_style_prompt_hint" = "Paste it into an AI agent and it helps you make a style.";
 "qll_style_back_to_chats" = "Back to chats";
-"qll_style_experimental" = "They change sizes, spacing and corners, so any color theme goes with any style. A later Quill may read a file differently.";
+"qll_style_experimental" = "Style files change sizes, spacing and corners, so any color theme goes with any style. A later Quill may read a file differently.";
 "qll_style_based_on" = "Based on {layout}";
 "qll_style_unusable" = "Cannot be used";
 "qll_style_edit_hint" = "To change this style, edit its file and come back to Quill.";
