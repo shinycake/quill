@@ -162,7 +162,7 @@ fn check(
                 let b = point(end.left(), end.center().y);
                 assert_eq!(
                     selection_range_for_run(&run, a, b),
-                    Some(expected.clone()),
+                    Some(expected),
                     "{kind} {clicks} clicks on row {ix} of {text:?}"
                 );
             }

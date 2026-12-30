@@ -51,12 +51,23 @@ const ALL: [i64; 10] = [
     LAST_OURS,
 ];
 
+#[path = "corner_column_placement_tests.rs"]
+mod placement;
+
 fn open(cx: &mut TestAppContext, width: f32) -> (Entity<QuillApp>, VisualTestContext) {
+    open_sized(cx, width, 1100.)
+}
+
+fn open_sized(
+    cx: &mut TestAppContext,
+    width: f32,
+    height: f32,
+) -> (Entity<QuillApp>, VisualTestContext) {
     cx.update(gpui_kit::init);
     let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
     let slot_in = slot.clone();
     let demo = ScreenshotDemo::named("ready-post-summary");
-    let handle = cx.open_window(size(px(width), px(1100.)), move |window, cx| {
+    let handle = cx.open_window(size(px(width), px(height)), move |window, cx| {
         let view = cx.new(|cx| QuillApp::new_with_demo(window, cx, None, Some(demo)));
         *slot_in.borrow_mut() = Some(view.clone());
         let shell = cx.new(|_| QuillShell::new(view));
@@ -156,16 +167,45 @@ fn rows(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> Vec<(i64, Point<Pixe
 }
 
 /// Point at every row in sight and check its buttons; how many were seen.
-fn check_rows(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, look: &str) -> usize {
+/// Each button is whole, clear of the bubble, and there are none only where
+/// the gutter beside the bubble cannot hold one.
+fn check_rows(
+    app: &Entity<QuillApp>,
+    vcx: &mut VisualTestContext,
+    chat: ChatId,
+    look: &str,
+) -> usize {
     let mut seen = 0;
     for (id, at) in rows(app, vcx) {
         point_at(vcx, at);
         let all = buttons(vcx, id);
-        assert!(!all.is_empty(), "{look}: {id} has none at {at:?}");
         let (view, room) = vcx.update(|_, cx| {
             let view = app.read(cx).history.viewport.get().expect("a history");
             (view, scrollbar_room(cx))
         });
+        let bubble = vcx.update(|_, _| {
+            let at = ChatMessage::new(chat, MessageId(id));
+            crate::ui::vanish::painted_now(at).and_then(|painted| painted.1)
+        });
+        let bubble = bubble.unwrap_or_else(|| panic!("{look}: {id} has no bubble"));
+        if all.is_empty() {
+            let right = view.readable.right().min(view.full.right() - room);
+            let gutter = (right - bubble.right()).max(bubble.left() - view.readable.left());
+            assert!(gutter < px(36.), "{look}: {id} has none, {gutter:?} free");
+            continue;
+        }
+        if let Some(reaction) = vcx.debug_bounds("hover-reaction") {
+            assert!(
+                !reaction.intersects(&bubble),
+                "{look}: {id} {reaction:?} {bubble:?}"
+            );
+            for button in &all {
+                assert!(
+                    !reaction.intersects(button),
+                    "{look}: {id} {reaction:?} {all:?}"
+                );
+            }
+        }
         for (ix, button) in all.iter().enumerate() {
             let here = format!("{look}: {id}, {ix} of {all:?} in {view:?}");
             assert!(button.size.width >= px(28.), "{here}");
@@ -175,6 +215,7 @@ fn check_rows(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, look: &str) -
             assert!(button.right() <= view.full.right() - room, "{here}");
             assert!(button.top() >= view.readable.top(), "{here}");
             assert!(button.bottom() <= view.readable.bottom(), "{here}");
+            assert!(!button.intersects(&bubble), "{here} on {bubble:?}");
             for other in all.iter().skip(ix + 1) {
                 assert!(!button.intersects(other), "{here}");
             }
@@ -211,7 +252,13 @@ fn check_look(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, look: &str) {
             vcx.executor().advance_clock(Duration::from_secs(1));
             frames(vcx);
             let look = format!("{look}, bubbles {bubbles}, chat {}", chat.0);
-            assert!(check_rows(app, vcx, &look) > 2, "{look}: rows in sight");
+            let seen = check_rows(app, vcx, chat, &look);
+            // Without bubbles a channel's posts take the whole row of a
+            // narrow chat: no gutter, so no buttons.
+            assert!(
+                seen > 2 || !bubbles && chat == CHANNEL,
+                "{look}: rows in sight"
+            );
         }
     }
 }
@@ -409,7 +456,8 @@ fn an_album_s_button_keeps_off_its_reaction_button(cx: &mut TestAppContext) {
             vcx.debug_bounds("hover-reaction").is_some(),
             "{album} has a reaction button"
         );
-        let reaction = crate::ui::hover_reaction::resting_box(bubble, view, ours, false);
+        let reaction = crate::ui::hover_reaction::resting_box(bubble, view, ours)
+            .expect("room for the reaction button");
         let clear = match ours {
             true => more.right() <= reaction.left(),
             false => more.left() >= reaction.right(),

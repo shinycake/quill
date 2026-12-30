@@ -54,15 +54,15 @@ const FADE: f32 = 24.;
 /// The scale of a button the pointer is not near.
 const SMALL: f32 = 2. / 3.;
 
-/// Where the button of a `bubble` rests, for what keeps clear of it;
-/// `readable` is what a reader sees of the history.
+/// Where the button of a `bubble` rests, for what keeps clear of it; `safe`
+/// is what a reader sees of the history less its scrollbar, `left` the side
+/// of the bubble. `None` where there is no room for it.
 pub(super) fn resting_box(
     bubble: Bounds<Pixels>,
-    readable: Bounds<Pixels>,
-    right: bool,
-    fast_share: bool,
-) -> Bounds<Pixels> {
-    Geometry::new(bubble, readable, right, fast_share, 1).base
+    safe: Bounds<Pixels>,
+    left: bool,
+) -> Option<Bounds<Pixels>> {
+    Geometry::new(bubble, safe, left, 1).map(|geometry| geometry.base)
 }
 
 /// What the button holds, in the order shown.
@@ -261,13 +261,20 @@ impl QuillApp {
         })
     }
 
-    fn hover_reaction_geometry(&self, button: &HoverButton, count: usize) -> Option<Geometry> {
-        let view = self.history.viewport.get()?.readable;
+    fn hover_reaction_geometry(
+        &self,
+        button: &HoverButton,
+        count: usize,
+        cx: &App,
+    ) -> Option<Geometry> {
+        let view = self.history.viewport.get()?;
+        let safe = crate::ui::history::clear_of_scrollbar(view.readable, view.full, cx);
         let session = self.session()?;
         let message = session.loaded_message(button.target.chat, button.target.message)?;
         let right = quill::chat_wide::has_right_layout(message.is_outgoing, self.chat_wide());
-        let fast_share = crate::ui::history::fast_share_shown(message, session);
-        Some(Geometry::new(button.at, view, right, fast_share, count))
+        // The bubbles are mirrored in a right-to-left interface.
+        let left = right != gpui_kit::base::LayoutDirection::global(cx).is_rtl();
+        Geometry::new(button.at, safe, left, count)
     }
 
     /// Whether the pointer is off the button's own hitbox: elsewhere, or
@@ -297,7 +304,7 @@ impl QuillApp {
             HoverReaction::Shown(button) => {
                 let count = self.hover_reaction_items(button.target).len();
                 let area = self
-                    .hover_reaction_geometry(button, count)
+                    .hover_reaction_geometry(button, count, cx)
                     .filter(|_| count > 0)
                     .map(|g| g.open_box(button.open(now).0));
                 let inflated = area.map(|area| area.dilate(px(NEAR)));
@@ -554,7 +561,7 @@ impl QuillApp {
         let count = self.hover_reaction_items(button.target).len();
         let open = button.open(cx.background_executor().now()).0;
         let near = self
-            .hover_reaction_geometry(button, count)
+            .hover_reaction_geometry(button, count, cx)
             .is_some_and(|g| g.open_box(open).dilate(px(NEAR)).contains(&pointer));
         if near {
             return;
@@ -665,7 +672,7 @@ impl QuillApp {
         if items.is_empty() {
             return None;
         }
-        let geometry = self.hover_reaction_geometry(button, items.len())?;
+        let geometry = self.hover_reaction_geometry(button, items.len(), cx)?;
         let view = self.history.viewport.get()?.readable;
         let still = cx.reduce_motion()
             || quill::power_saving::on(quill::power_saving::Flag::EmojiChat)

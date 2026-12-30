@@ -28,14 +28,9 @@ pub(in crate::ui) struct CornerButtons {
     pub shown: Vec<AnyElement>,
     /// For screen readers alone: over the last one, taking no room.
     pub unseen: Option<AnyElement>,
-    /// The bubble has the reaction button on its lower corner.
-    pub reaction: Option<ReactionCorner>,
-}
-
-/// The message's reaction button (`hover_reaction`).
-#[derive(Clone, Copy)]
-pub(in crate::ui) struct ReactionCorner {
-    pub fast_share: bool,
+    /// The bubble has the reaction button by its lower corner
+    /// (`hover_reaction`).
+    pub reaction: bool,
 }
 
 /// Whose buttons they are and what they keep clear of.
@@ -109,7 +104,7 @@ fn untabbed(button: AnyElement, seen: bool) -> AnyElement {
 pub(in crate::ui) struct CornerElement {
     buttons: Vec<AnyElement>,
     unseen: Option<AnyElement>,
-    reaction: Option<ReactionCorner>,
+    reaction: bool,
     /// Draws the videos and animated stickers the buttons may lie over.
     layer: Option<anim_layer::Layer>,
     place: CornerPlace,
@@ -143,27 +138,32 @@ fn scrollbar_room(cx: &App) -> Pixels {
     (width + thumb.inset.unwrap_or(px(4.))).max(gpui_kit::base::Scrollbar::width())
 }
 
+/// `readable` of the history `list`, clear of the list's scrollbar too.
+pub(in crate::ui) fn clear_of_scrollbar(
+    readable: Bounds<Pixels>,
+    list: Bounds<Pixels>,
+    cx: &App,
+) -> Bounds<Pixels> {
+    let right = readable.right().min(list.right() - scrollbar_room(cx));
+    Bounds::from_corners(readable.origin, point(right, readable.bottom()))
+}
+
 impl CornerElement {
-    fn placement(&self, bubble: Bounds<Pixels>, window: &Window, cx: &App) -> Placement {
+    /// `None` when there is no room beside the bubble: nothing shows.
+    fn placement(&self, bubble: Bounds<Pixels>, window: &Window, cx: &App) -> Option<Placement> {
         let list = window.content_mask().bounds;
-        let readable = self.place.insets.inside(list);
-        let mut safe = area(readable);
-        safe.right = safe.right.min((list.right() - scrollbar_room(cx)).into());
-        let reaction = self.reaction.map(|corner| {
-            area(crate::ui::hover_reaction::resting_box(
-                bubble,
-                readable,
-                self.on == Side::Left,
-                corner.fast_share,
-            ))
-        });
+        let safe = clear_of_scrollbar(self.place.insets.inside(list), list, cx);
+        let reaction = self
+            .reaction
+            .then(|| crate::ui::hover_reaction::resting_box(bubble, safe, self.on == Side::Left))
+            .flatten();
         place(
             self.buttons.len(),
             Beside {
                 bubble: area(bubble),
-                safe,
+                safe: area(safe),
                 side: self.on,
-                reaction,
+                reaction: reaction.map(area),
             },
         )
     }
@@ -208,7 +208,20 @@ impl Element for CornerElement {
         let Some(bubble) = self.surface.get() else {
             return Vec::new();
         };
-        let placed = self.placement(bubble, window, cx);
+        let room = size(px(SIZE), px(SIZE)).map(AvailableSpace::Definite);
+        let Some(placed) = self.placement(bubble, window, cx) else {
+            // The unseen buttons stay in the accessibility tree: they paint
+            // nothing and take no pointer.
+            if self.place.hover.is_none() {
+                for button in self.unseen.iter_mut().chain(&mut self.buttons) {
+                    button.prepaint_as_root(bubble.origin, room, window, cx);
+                }
+            } else {
+                self.unseen = None;
+                self.buttons.clear();
+            }
+            return Vec::new();
+        };
         // Over another row the buttons take the pointer from it, and theirs
         // stays the hovered row (`RowHover`).
         let over = match self.place.hover {
@@ -231,7 +244,6 @@ impl Element for CornerElement {
         let unseen = self.unseen.iter_mut().map(|button| (last, button));
         for (ix, button) in unseen.chain(self.buttons.iter_mut().enumerate()) {
             let (x, y) = placed.button(ix);
-            let room = size(px(SIZE), px(SIZE)).map(AvailableSpace::Definite);
             button.prepaint_as_root(point(px(x), px(y)), room, window, cx);
         }
         over

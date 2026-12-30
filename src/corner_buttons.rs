@@ -40,6 +40,7 @@ pub struct Area {
 }
 
 impl Area {
+    #[cfg(test)]
     fn holds(&self, inner: &Self) -> bool {
         inner.left >= self.left
             && inner.right <= self.right
@@ -69,7 +70,7 @@ pub struct Beside {
     /// What a reader sees of the history, less its scrollbar.
     pub safe: Area,
     pub side: Side,
-    /// The reaction button on the bubble's lower corner, when it has one:
+    /// The reaction button by the bubble's lower corner, when it has one:
     /// the buttons step past it.
     pub reaction: Option<Area>,
 }
@@ -97,9 +98,9 @@ fn fitting(room: f32) -> usize {
 /// too short for the column gets as many columns as it takes to stay within
 /// its height, so that the buttons keep off the messages above and below,
 /// while there is room beside it. Out of that room they reach up over the
-/// row above, and with none left there either, in over the bubble. They
-/// never leave `safe`.
-pub fn place(count: usize, beside: Beside) -> Placement {
+/// row above. They never lie on the bubble or leave `safe`: `None` when the
+/// gutter beside the bubble (past the reaction button) holds no column.
+pub fn place(count: usize, beside: Beside) -> Option<Placement> {
     let Beside {
         bubble,
         safe,
@@ -116,14 +117,16 @@ pub fn place(count: usize, beside: Beside) -> Placement {
         Side::Right => safe.right - EDGE - near,
         Side::Left => near - safe.left - EDGE,
     };
+    if beside_it < SIZE {
+        return None;
+    }
     let (safe_top, safe_bottom) = (safe.top + EDGE, safe.bottom - EDGE);
     // The part of the bubble in sight.
     let top = bubble.top.max(safe_top);
     let bottom = bubble.bottom.min(safe_bottom);
     let within = count.div_ceil(fitting(bottom - top + SLACK));
-    let columns = within.min(fitting(beside_it));
     let above = fitting(bottom + SLACK / 2. - safe_top);
-    let columns = columns.max(count.div_ceil(above));
+    let columns = within.max(count.div_ceil(above)).min(fitting(beside_it));
     let (width, height) = (extent(columns), extent(count.div_ceil(columns)));
 
     let y = if height > bottom - top + SLACK {
@@ -136,37 +139,17 @@ pub fn place(count: usize, beside: Beside) -> Placement {
         Side::Right => near,
         Side::Left => near - width,
     };
-    let x = x.min(safe.right - EDGE - width).max(safe.left + EDGE);
-    let at = |x: f32, y: f32| Area {
-        left: x,
-        top: y,
-        right: x + width,
-        bottom: y + height,
-    };
-    let mut area = at(x, y);
-    // Held in by the edge, they would lie on the reaction button: they go
-    // on its inner side, or in a pane too narrow for that above or below it.
-    if let Some(reaction) = reaction.filter(|r| r.overlaps(&area)) {
-        let inner = match side {
-            Side::Right => reaction.left - GAP - width,
-            Side::Left => reaction.right + GAP,
-        };
-        let clear = [
-            at(inner, y),
-            at(x, reaction.top - GAP - height),
-            at(x, reaction.bottom + GAP),
-        ];
-        area = clear
-            .into_iter()
-            .find(|area| safe.holds(area))
-            .unwrap_or(area);
-    }
-    Placement {
-        area,
+    Some(Placement {
+        area: Area {
+            left: x,
+            top: y,
+            right: x + width,
+            bottom: y + height,
+        },
         count,
         columns,
         side,
-    }
+    })
 }
 
 impl Placement {
@@ -399,14 +382,16 @@ mod tests {
         area(0., 0., width - 16., 600.)
     }
 
-    /// The reaction button of a bubble, as `hover_reaction` puts it.
-    fn reaction(bubble: Area, side: Side, view: Area) -> Area {
+    /// The reaction button of a bubble, as `hover_reaction` puts it: outside
+    /// it, when the gutter holds it and a column of buttons beyond it.
+    fn reaction(bubble: Area, side: Side, safe: Area) -> Option<Area> {
         let x = match side {
-            Side::Right => bubble.right + 7.,
-            Side::Left => bubble.left - 7.,
+            Side::Right => bubble.right + 4.,
+            Side::Left => bubble.left - 4. - 36.,
         };
-        let x = x.min(view.right + 16. - 22.).max(view.left + 22.);
-        area(x - 18., bubble.bottom - 25., 36., 32.)
+        let fits = x - if side == Side::Left { GAP + SIZE } else { 0. } >= safe.left + 2.
+            && x + 36. + if side == Side::Right { GAP + SIZE } else { 0. } <= safe.right - 2.;
+        fits.then(|| area(x, bubble.bottom - 32., 36., 32.))
     }
 
     fn buttons(placed: &Placement, count: usize) -> Vec<Area> {
@@ -433,7 +418,8 @@ mod tests {
                     side,
                     reaction: None,
                 },
-            );
+            )
+            .expect("room");
             let all = buttons(&placed, 5);
             let first = all.first().expect("five");
             assert_eq!(first.top, 102.);
@@ -460,9 +446,10 @@ mod tests {
                         bubble,
                         safe: safe(900.),
                         side,
-                        reaction: Some(reaction(bubble, side, safe(900.))),
+                        reaction: reaction(bubble, side, safe(900.)),
                     },
-                );
+                )
+                .expect("room");
                 assert_eq!(placed.over_rows(bubble.top, bubble.bottom), [None, None]);
                 // Centred on the line.
                 assert!((placed.area.top + placed.area.bottom - 633.).abs() <= 1.);
@@ -483,7 +470,8 @@ mod tests {
                     side,
                     reaction: None,
                 },
-            );
+            )
+            .expect("room");
             let all = buttons(&placed, 5);
             let last = all.get(3..).expect("a second row");
             let nearest = match side {
@@ -500,8 +488,9 @@ mod tests {
         }
     }
 
-    /// Whatever the bubble: every button is whole and in sight, clear of the
-    /// scrollbar, of the other buttons and of the reaction button.
+    /// Whatever the bubble: a button shows exactly when the gutter holds one,
+    /// whole and in sight, clear of the scrollbar, of the bubble, of the
+    /// other buttons and of the reaction button.
     #[test]
     fn buttons_stay_in_sight_beside_any_bubble() {
         for pane in [260_f32, 380., 500., 900., 1600.] {
@@ -520,7 +509,7 @@ mod tests {
                             if bubble.bottom <= safe.top || bubble.top >= safe.bottom {
                                 continue;
                             }
-                            for corner in [None, Some(reaction(bubble, side, safe))] {
+                            for corner in [None, reaction(bubble, side, safe)] {
                                 for count in 1..=5 {
                                     let placed = place(
                                         count,
@@ -531,11 +520,21 @@ mod tests {
                                             reaction: corner,
                                         },
                                     );
+                                    let gutter = match side {
+                                        Side::Right => safe.right - bubble.right,
+                                        Side::Left => bubble.left - safe.left,
+                                    };
+                                    let Some(placed) = placed else {
+                                        assert!(corner.is_none(), "{bubble:?} {side:?}");
+                                        assert!(gutter < 6. + SIZE + 2., "{bubble:?} {side:?}");
+                                        continue;
+                                    };
                                     let all = buttons(&placed, count);
                                     let at = format!("{count} {bubble:?} {side:?} {all:?}");
                                     for (ix, button) in all.iter().enumerate() {
                                         assert!(safe.holds(button), "{at}");
                                         assert!(placed.area.holds(button), "{at}");
+                                        assert!(!button.overlaps(&bubble), "{at}");
                                         assert!(
                                             all.iter().skip(ix + 1).all(|b| !b.overlaps(button)),
                                             "{at}"
@@ -568,7 +567,8 @@ mod tests {
                     side: Side::Right,
                     reaction: None,
                 },
-            );
+            )
+            .expect("room");
             let [above, below] = placed.over_rows(bubble.top, bubble.bottom);
             let (above, below) = (above.expect("above"), below.expect("below"));
             assert_eq!((above.top, above.bottom), (placed.area.top, bubble.top));
@@ -592,7 +592,8 @@ mod tests {
                 side: Side::Right,
                 reaction: None,
             },
-        );
+        )
+        .expect("room");
         let [above, below] = placed.over_rows(bubble.top, bubble.bottom);
         assert!(above.is_some_and(|part| part.bottom == bubble.top));
         assert_eq!(below, None);
