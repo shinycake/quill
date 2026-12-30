@@ -4,6 +4,8 @@
 #![cfg(feature = "demo-capture")]
 
 use crate::ui::forum_rig_tests::*;
+use crate::ui::recording_leave_tests::{assert_asks, click};
+use crate::ui::task_rig_tests::record;
 use crate::ui::topic_jump_tests::{FORUM, Forum, TALK};
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;
@@ -188,4 +190,148 @@ fn a_scheduled_forward_stays_put(cx: &mut TestAppContext) {
     );
     assert_eq!(requests(&mut forum, "forwardMessages").len(), 1);
     assert_eq!(shown(&mut forum), (Some(ChatId(SOURCE)), None));
+}
+
+fn draw(forum: &mut Forum) {
+    forum.vcx.run_until_parked();
+    forum.vcx.update(|window, cx| window.render_frame(cx));
+}
+
+fn has(forum: &mut Forum, id: &'static str) -> bool {
+    draw(forum);
+    forum.vcx.update(|window, _| window.try_find(id).is_some())
+}
+
+fn escape(forum: &mut Forum) {
+    draw(forum);
+    forum.vcx.simulate_keystrokes("escape");
+    draw(forum);
+    forum.serve();
+}
+
+/// (box open, asking for a topic, ticked chats, comment)
+fn box_state(forum: &mut Forum) -> (bool, bool, usize, String) {
+    forum.app.read_with(&forum.vcx, |app, cx| {
+        (
+            app.share.forward.picker_open(),
+            app.forward_topic_step().is_some(),
+            app.share.tick_count(),
+            app.share.comment_input.read(cx).value().to_string(),
+        )
+    })
+}
+
+#[gpui_kit::test]
+fn the_topic_step_has_no_send_or_more(cx: &mut TestAppContext) {
+    let mut forum = boxed(cx);
+    tick(&mut forum, OTHER);
+    assert!(has(&mut forum, "share-send"));
+    assert!(has(&mut forum, "forward-box-more"));
+    tick(&mut forum, FORUM.0);
+    assert!(!has(&mut forum, "share-send"));
+    assert!(!has(&mut forum, "forward-box-more"));
+    act(&mut forum, |app, window, cx| {
+        app.leave_forward_topic_step(window, cx)
+    });
+    assert!(has(&mut forum, "share-send"), "back on the chats");
+}
+
+#[gpui_kit::test]
+fn escape_leaves_the_topic_list_then_closes_the_box(cx: &mut TestAppContext) {
+    let mut forum = boxed(cx);
+    tick(&mut forum, OTHER);
+    act(&mut forum, |app, window, cx| {
+        app.share
+            .comment_input
+            .update(cx, |input, cx| input.set_value("look", window, cx));
+    });
+    tick(&mut forum, FORUM.0);
+    escape(&mut forum);
+    assert_eq!(box_state(&mut forum), (true, false, 1, "look".to_string()));
+    escape(&mut forum);
+    let (open, ..) = box_state(&mut forum);
+    assert!(!open, "the second Escape closes the box");
+}
+
+/// The box sends to `dest` while a voice message records in the source chat.
+fn forward_while_recording(cx: &mut TestAppContext, dest: i64) -> Forum {
+    let mut forum = boxed(cx);
+    record(&forum.app.clone(), &mut forum.vcx);
+    tick(&mut forum, dest);
+    if dest == FORUM.0 {
+        forum
+            .vcx
+            .update(|window, cx| window.click(("forward-topic", TALK as u64), cx));
+        forum.serve();
+    }
+    draw(&mut forum);
+    click(&mut forum.vcx, "share-send");
+    forum.serve();
+    assert_eq!(requests(&mut forum, "forwardMessages").len(), 1);
+    let app = forum.app.clone();
+    assert_asks(&app, &mut forum.vcx);
+    assert_eq!(shown(&mut forum), (Some(ChatId(SOURCE)), None), "held");
+    forum
+}
+
+fn recording(forum: &mut Forum) -> bool {
+    forum
+        .app
+        .read_with(&forum.vcx, |app, _| app.recording_active())
+}
+
+#[gpui_kit::test]
+fn keeping_the_recording_stays_after_the_forward(cx: &mut TestAppContext) {
+    let mut forum = forward_while_recording(cx, OTHER);
+    click(&mut forum.vcx, "keep-recording");
+    forum.serve();
+    assert!(recording(&mut forum));
+    assert_eq!(shown(&mut forum), (Some(ChatId(SOURCE)), None));
+    assert!(!box_state(&mut forum).0, "the forward already went");
+}
+
+#[gpui_kit::test]
+fn discarding_the_recording_opens_the_forwarded_chat(cx: &mut TestAppContext) {
+    let mut forum = forward_while_recording(cx, OTHER);
+    click(&mut forum.vcx, "discard-record-confirm");
+    forum.serve();
+    assert!(!recording(&mut forum));
+    assert_eq!(shown(&mut forum), (Some(ChatId(OTHER)), None));
+}
+
+#[gpui_kit::test]
+fn discarding_the_recording_opens_the_forwarded_topic(cx: &mut TestAppContext) {
+    let mut forum = forward_while_recording(cx, FORUM.0);
+    click(&mut forum.vcx, "discard-record-confirm");
+    forum.serve();
+    assert!(!recording(&mut forum));
+    assert_eq!(shown(&mut forum), (Some(FORUM), Some(TALK)));
+}
+
+/// Only Escape steps back: the close button still closes from the topic list.
+#[gpui_kit::test]
+fn the_close_button_closes_the_box_from_the_topic_list(cx: &mut TestAppContext) {
+    let mut forum = boxed(cx);
+    tick(&mut forum, FORUM.0);
+    draw(&mut forum);
+    click(&mut forum.vcx, "close");
+    forum.serve();
+    assert!(!box_state(&mut forum).0);
+}
+
+/// The `esc_stack` layer steps back the same way, for an Escape that does not
+/// reach the dialog.
+#[gpui_kit::test]
+fn the_escape_layer_leaves_the_topic_list_first(cx: &mut TestAppContext) {
+    let mut forum = boxed(cx);
+    tick(&mut forum, OTHER);
+    tick(&mut forum, FORUM.0);
+    act(&mut forum, |app, window, cx| {
+        assert!(app.dismiss_topmost_layer(window, cx));
+    });
+    assert_eq!(box_state(&mut forum), (true, false, 1, String::new()));
+    act(&mut forum, |app, window, cx| {
+        assert!(app.dismiss_topmost_layer(window, cx));
+    });
+    assert!(!box_state(&mut forum).0);
 }

@@ -280,6 +280,17 @@ impl QuillApp {
         if self.session().is_some_and(|s| s.is_saved_messages(dest)) {
             return;
         }
+        // Leaving a chat that is recording asks first; "Discard" comes back
+        // here (`hold_queued_move` would drop the open instead).
+        let to = match topic {
+            TopicId::None => MoveTo::Chat(dest),
+            topic => MoveTo::Topic(dest, topic),
+        };
+        if self.hold_move(to, cx, move |this, window, cx| {
+            this.show_forward_destination(dest, topic, window, cx)
+        }) {
+            return;
+        }
         let open = super::chat_window::ChatOpen::new(dest).in_conversation(topic);
         self.select_chat_request(open, window, cx);
     }

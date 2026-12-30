@@ -7,6 +7,7 @@ use super::app::QuillApp;
 use super::chat_list::drop_on_row::needs_topic;
 use super::chat_list::{ListedTopics, TopicChoice};
 use super::forward_stage::BoxStep;
+use crate::ui::scroll_bar::ScrollBarred as _;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::component::button::*;
 use gpui_kit::component::*;
@@ -153,7 +154,8 @@ impl QuillApp {
             .flex_col()
             .gap_1()
             .max_h(px(280.))
-            .overflow_y_scroll();
+            .overflow_y_scroll()
+            .with_scrollbar();
         if choices.is_empty() {
             let text = match listed {
                 ListedTopics::Failed => tr(keys::Q_CHATLIST_TOPICS_COULD_NOT_LOAD),

@@ -180,3 +180,23 @@ fn muting_the_forum_moves_what_tdlib_counted_as_unmuted() {
     let pair = UnreadPair { all: 2, unmuted: 1 };
     assert_eq!(badge(&session, pair, false), count(2));
 }
+
+/// A community mute or a notification change can mute the forum before
+/// TDLib's own pair follows: what is left must not read as unmuted unread.
+#[test]
+fn a_muted_read_forum_never_leaves_more_unmuted_than_counted() {
+    let mut session = session();
+    topics(&mut session, 0, false, 0);
+    apply(
+        &mut session,
+        &format!(
+            r#"{{"@type":"updateChatNotificationSettings","chat_id":{FORUM},"notification_settings":{{"@type":"chatNotificationSettings","use_default_mute_for":false,"mute_for":3600}}}}"#
+        ),
+    );
+    let stale = UnreadPair { all: 1, unmuted: 1 };
+    assert_eq!(
+        session.tab_unread_pair(Some(1), stale),
+        UnreadPair { all: 0, unmuted: 0 }
+    );
+    assert_eq!(badge(&session, stale, false), None);
+}

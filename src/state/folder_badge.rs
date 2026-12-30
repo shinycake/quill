@@ -43,6 +43,9 @@ impl Session {
             } else if !counted_unmuted && shown_unmuted {
                 pair.unmuted = pair.unmuted.saturating_add(1).min(pair.all);
             }
+            // TDLib's pair can predate a mute, leaving `unmuted` above a
+            // shrunken `all`.
+            pair.unmuted = pair.unmuted.min(pair.all);
         }
         pair
     }

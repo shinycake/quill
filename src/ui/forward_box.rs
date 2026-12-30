@@ -693,9 +693,12 @@ impl QuillApp {
             .schedule_picker
             .as_ref()
             .is_some_and(|picker| picker.target == ScheduleTarget::Share);
-        let footer = (!scheduling)
+        // Asking for a topic, nothing may act on the chats already ticked.
+        let asking = app.read(cx).forward_topic_step().is_some();
+        let footer = (!scheduling && !asking)
             .then(|| app.update(cx, |this, cx| this.forward_box_footer(owner.clone(), cx)));
         let body_app = app.clone();
+        let cancel_app = app.clone();
         let dialog = dialog
             .overlay(true)
             .w(px(BOX_WIDTH))
@@ -717,7 +720,23 @@ impl QuillApp {
             Some(footer) => dialog.footer(footer),
             None => dialog,
         };
-        dialog.on_close(on_close)
+        // Escape steps back from the topic list and keeps the box; the close
+        // button and the backdrop still close it. The kit sends all three
+        // here, so the last input tells them apart.
+        dialog
+            .on_cancel(move |_, window, cx| {
+                if !window.last_input_was_keyboard() {
+                    return true;
+                }
+                cancel_app.update(cx, |this, cx| {
+                    let asking = this.forward_topic_step().is_some();
+                    if asking {
+                        this.leave_forward_topic_step(window, cx);
+                    }
+                    !asking
+                })
+            })
+            .on_close(on_close)
     }
 }
 
