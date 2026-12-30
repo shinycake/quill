@@ -12,6 +12,17 @@ choices! {
 }
 
 choices! {
+    /// How the Chats / Contacts / Calls bar is drawn.
+    pub enum SidebarTabsMode {
+        /// Labels, or icons where the labels do not fit.
+        Auto = "auto",
+        Icons = "icons",
+        /// No bar; the main menu stands beside the search field.
+        Hidden = "hidden",
+    }
+}
+
+choices! {
     /// The fill of the open chat's row.
     pub enum OpenFill {
         /// The accent over the list, thin enough for the list's own text.

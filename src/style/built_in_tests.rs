@@ -305,6 +305,8 @@ fn classic_and_floating_keep_every_value_they_had() {
             press_effect: _,
             motion_length: _,
             sidebar_bottom_padding: _,
+            sidebar_tabs_mode: _,
+            sidebar_tabs_corner: _,
             avatar_line: _,
             chat_row_name_emoji: _,
             chat_row_muted_bell: _,

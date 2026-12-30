@@ -34,7 +34,7 @@ fn open(cx: &mut TestAppContext, width: f32) -> (Entity<QuillApp>, VisualTestCon
     let slot_in = slot.clone();
     let demo = ScreenshotDemo::named("ready-chats");
     let handle = cx.open_window(
-        size(px(width), px(if width < 600. { 9000. } else { 3200. })),
+        size(px(width), px(if width < 600. { 12000. } else { 5000. })),
         move |window, cx| {
             let view = cx.new(|cx| QuillApp::new_with_demo(window, cx, None, Some(demo)));
             *slot_in.borrow_mut() = Some(view.clone());
@@ -46,6 +46,7 @@ fn open(cx: &mut TestAppContext, width: f32) -> (Entity<QuillApp>, VisualTestCon
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     frames(&mut vcx);
     app.update(&mut vcx, |app, cx| {
+        app.set_custom_style(true, cx);
         app.open_settings(Some(Page::Appearance), cx);
     });
     frames(&mut vcx);
@@ -439,6 +440,7 @@ fn the_keyboard_reaches_every_control_in_order(cx: &mut TestAppContext) {
         "style-import",
         "style-new-classic",
         "style-new-floating",
+        "style-copy-prompt",
     ] {
         tab(vcx);
         assert!(focused(vcx, next), "{next}");

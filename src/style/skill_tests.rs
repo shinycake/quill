@@ -14,7 +14,10 @@ fn skill() -> String {
 fn it_is_an_agent_skill_that_points_at_the_guide() {
     let skill = skill();
     assert!(skill.starts_with("---\nname: quill-style\ndescription: "));
-    // The guide of the person's version, never the newest one.
+    // The guide of the person's version: the one Quill writes beside it, or
+    // else that version's on the web, never the newest one.
+    assert!(skill.contains("](style-files.md)"));
+    assert!(skill.contains("quill agent install-style-skill"));
     assert!(skill.contains("/quill/blob/v<version>/docs/style-files.md"));
     assert!(!skill.contains("/blob/main/"));
     assert!(skill.contains(&crate::settings_account::version_line("2026.")));
@@ -33,7 +36,7 @@ fn its_examples_load_without_a_note() {
     let skill = skill();
     let blocks = skill.split("```text\n").skip(1);
     let examples: Vec<&str> = blocks.filter_map(|rest| rest.split("```").next()).collect();
-    assert_eq!(examples.len(), 3);
+    assert_eq!(examples.len(), 4);
     for example in examples {
         let loaded = Style::parse(example.as_bytes()).expect("the example is used");
         assert_eq!(loaded.notes, [], "{example}");
@@ -69,4 +72,20 @@ fn every_value_it_names_exists() {
         }
     }
     assert!(named > 20, "{named} names");
+}
+
+/// The bar values are asked about, and every value the table has is in the
+/// guide that ships with the skill.
+#[test]
+fn it_asks_about_the_bars_and_ships_every_value() {
+    let skill = skill();
+    for name in ["sidebar_tabs.mode", "sidebar_tabs.corner"] {
+        assert!(skill.contains(name), "{name}");
+    }
+    let [(_, shipped), (_, guide)] = crate::agent::cli::STYLE_SKILL_FILES;
+    assert_eq!(shipped.replace("\r\n", "\n"), skill);
+    for token in Shape::TOKENS {
+        let row = format!("| `{}` |", token.name);
+        assert!(guide.contains(&row), "{} is not in the guide", token.name);
+    }
 }

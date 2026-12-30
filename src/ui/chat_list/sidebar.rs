@@ -138,10 +138,12 @@ impl QuillApp {
             .flex()
             .flex_col()
             .gap(px(m.sidebar_gap))
-            .child(if self.list_is_pictures() {
-                self.pictures_header(cx)
-            } else {
-                self.sidebar_header(mode, cx)
+            .when(!self.menu_in_search_row(), |this| {
+                this.child(if self.list_is_pictures() {
+                    self.pictures_header(cx)
+                } else {
+                    self.sidebar_header(mode, cx)
+                })
             })
             .when_some(
                 (self.chat_list.tab == SidebarTab::Chats && !self.list_is_pictures())
@@ -211,6 +213,19 @@ impl QuillApp {
             self.refresh_story_tiles();
             return self.sidebar_chats(list, focus_visible, window, cx);
         }
+        // Without the tabs the search field leads the column, with the menu
+        // beside it.
+        let menu_in_search_row = self.menu_in_search_row();
+        if menu_in_search_row {
+            // The stack and the field are built here, above the folder strip.
+            self.refresh_story_tiles();
+            self.follow_story_pull(window, cx);
+            let story_stack = self.story_search_slot(cx);
+            let search = self
+                .sidebar_search_field(story_stack, motion, cx)
+                .into_any_element();
+            list = list.child(self.search_row_with_menu(search, cx));
+        }
         if motion.open < 1. {
             let strip = div()
                 .flex()
@@ -225,15 +240,12 @@ impl QuillApp {
         // Stories strip: its tiles, and the collapsed stack that takes its
         // place beside the search field once the list scrolls the strip
         // away.
-        self.refresh_story_tiles();
-        self.follow_story_pull(window, cx);
-        let story_stack = if self.search_is_open() {
-            None
-        } else {
-            self.story_compact_stack(cx)
-                .or_else(|| self.add_story_search_button(cx))
-        };
-        list = list.child(self.sidebar_search_field(story_stack, motion, cx));
+        if !menu_in_search_row {
+            self.refresh_story_tiles();
+            self.follow_story_pull(window, cx);
+            let story_stack = self.story_search_slot(cx);
+            list = list.child(self.sidebar_search_field(story_stack, motion, cx));
+        }
         if self.search_is_open() {
             let results = self.search_results(window, cx);
             // The results fade in as the folder strip folds away.
@@ -250,6 +262,15 @@ impl QuillApp {
         }
         self.search_ui.tabs_revealed.set(None);
         self.sidebar_chats(list, focus_visible, window, cx)
+    }
+
+    /// What stands beside the search field for stories.
+    fn story_search_slot(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.search_is_open() {
+            return None;
+        }
+        self.story_compact_stack(cx)
+            .or_else(|| self.add_story_search_button(cx))
     }
 
     /// The rows' own space at the sides: they may reach further out than the

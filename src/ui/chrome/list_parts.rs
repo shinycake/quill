@@ -58,11 +58,13 @@ pub(in crate::ui) fn folder_tabs(bar: TabBar, shape: &Shape) -> TabBar {
 
 /// The Chats / Contacts / Calls bar (a segmented `TabBar`): Classic's
 /// rounded rectangle, or a capsule like Floating's search field and folder
-/// pills. The kit keeps its selected pill concentric with either.
+/// pills, unless the style sets corners (`sidebar_tabs.corner`). The kit keeps
+/// its selected pill concentric with either.
 pub(in crate::ui) fn segmented_tabs(bar: TabBar, shape: &Shape, theme: &Theme) -> TabBar {
-    match shape.at.look {
-        Look::Lines => bar,
-        Look::Cards => bar.bar_radius(theme.radius_full()),
+    match (shape.sidebar_tabs_corner, shape.at.look) {
+        (Corner::Auto, Look::Lines) => bar,
+        (Corner::Auto, Look::Cards) | (Corner::Round, _) => bar.bar_radius(theme.radius_full()),
+        (Corner::Pixels(corner), _) => bar.bar_radius(px(corner)),
     }
 }
 

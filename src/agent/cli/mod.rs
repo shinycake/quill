@@ -37,11 +37,15 @@ mod files;
 mod flags;
 mod setup_prompt;
 mod skill;
+mod style_prompt;
 
 use serde_json::{Value, json};
 use std::io::Write;
 
 pub use setup_prompt::setup_prompt;
+#[cfg(test)]
+pub(crate) use skill::STYLE_FILES as STYLE_SKILL_FILES;
+pub use style_prompt::style_setup_prompt;
 
 /// The setup lines the Agent access page shows, built like the ones
 /// `quill agent connect` prints. Each is `(shell label, line)`; the label is
@@ -257,6 +261,7 @@ fn dispatch(global: &Global, rest: &[String]) -> Result<Output, Failure> {
         "guide" => Ok(Output::Text(crate::agent::guide::GUIDE.to_string())),
         "check-style" => check_style::run(global, tail),
         "install-skill" => skill::run(global, tail),
+        "install-style-skill" => skill::run_style(global, tail),
         "install-command" => command::run(global, tail),
         "setup-prompt" => Ok(Output::Text(setup_prompt())),
         "connect" => connect::run(global, tail),

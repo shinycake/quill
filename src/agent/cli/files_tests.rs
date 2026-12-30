@@ -294,14 +294,16 @@ fn a_quoted_path_run_as_the_command_gets_the_call_operator_in_powershell() {
 #[test]
 fn a_second_force_keeps_the_first_backup() {
     let dir = fresh("quill-skill-backups").join("quill");
-    assert!(skill::install(&dir, false).is_ok());
+    assert!(skill::install(&skill::FILES, &dir, false).is_ok());
     let [(_, bundled), _] = skill::FILES;
     let mut replaced = Vec::new();
     for edit in ["first edit", "second edit"] {
         std::fs::write(dir.join("SKILL.md"), format!("{bundled}\n{edit}\n")).unwrap_or_default();
-        let kept = skill::install(&dir, false).err().map(|f| f.exit);
+        let kept = skill::install(&skill::FILES, &dir, false)
+            .err()
+            .map(|f| f.exit);
         assert_eq!(kept, Some(Exit::LocalFile));
-        let forced = skill::install(&dir, true).map_err(|f| f.message);
+        let forced = skill::install(&skill::FILES, &dir, true).map_err(|f| f.message);
         replaced.extend(forced.map(|r| r.replaced).unwrap_or_default());
     }
     assert_eq!(

@@ -874,5 +874,8 @@ mod view;
 pub(in crate::ui) use view::ChatListView;
 mod select_bar;
 mod sidebar;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod sidebar_tabs_tests;
 mod step_open;
 mod toggle_chat_pin;
