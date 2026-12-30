@@ -191,6 +191,7 @@
 "qll_av_repeat_all_tracks" = "循环：全部";
 "qll_av_repeat_off" = "循环：关";
 "qll_av_repeat_this_track" = "循环：只放这一首";
+"qll_av_repeat_video" = "循环播放视频";
 "qll_av_reset" = "重置";
 "qll_av_controls_snap_back" = "把控件移回去";
 "qll_av_retry" = "重试";

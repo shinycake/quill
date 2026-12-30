@@ -95,6 +95,7 @@ fn controls(h: &mut Harness) -> Vec<(&'static str, Bounds<Pixels>)> {
         "media-viewer-play",
         "media-viewer-speed",
         "media-viewer-quality-button",
+        "media-viewer-repeat",
         "media-viewer-pip",
         "media-viewer-fullscreen",
         "media-viewer-snap-back",
@@ -164,10 +165,11 @@ fn faults(h: &mut Harness, width: f32, expected: &[&str]) -> Vec<String> {
     faults
 }
 
-const ALWAYS: [&str; 9] = [
+const ALWAYS: [&str; 10] = [
     "media-viewer-mute",
     "media-viewer-play",
     "media-viewer-speed",
+    "media-viewer-repeat",
     "media-viewer-pip",
     "media-viewer-fullscreen",
     "viewer-volume-slider",

@@ -235,6 +235,10 @@ impl QuillApp {
             .viewer
             .pending_seek
             .take_if(|(key, _)| Some(*key) != current);
+        let _ = self
+            .viewer
+            .pending_repeat
+            .take_if(|key| Some(*key) != current);
         // What TDLib allows for this message (Delete in the toolbar).
         // Profile photos and poll option media are not messages; an
         // earlier group or channel photo has its service message.

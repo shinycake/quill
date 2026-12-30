@@ -191,6 +191,7 @@
 "qll_av_repeat_all_tracks" = "Ripeti: tutte le tracce";
 "qll_av_repeat_off" = "Ripeti: no";
 "qll_av_repeat_this_track" = "Ripeti: questa traccia";
+"qll_av_repeat_video" = "Ripeti video";
 "qll_av_reset" = "Ripristina";
 "qll_av_controls_snap_back" = "Riporta i controlli";
 "qll_av_retry" = "Riprova";
