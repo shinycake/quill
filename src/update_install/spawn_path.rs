@@ -12,9 +12,17 @@ use std::path::Path;
 /// Windows' limit for a plain path, in UTF-16 units, its NUL included.
 const MAX_PATH: usize = 260;
 
-/// `path` without its `\\?\` prefix when the plain spelling names the same
-/// file, else `path` as it is.
+/// On Windows, `path` without its `\\?\` prefix when the plain spelling names
+/// the same file; else, and everywhere else, `path` as it is.
 pub(super) fn plain(path: &Path) -> &Path {
+    if !cfg!(windows) {
+        return path;
+    }
+    plain_windows(path)
+}
+
+/// Windows' rules, compiled everywhere so every platform's tests run them.
+fn plain_windows(path: &Path) -> &Path {
     path.to_str()
         .and_then(strip_verbatim_drive)
         .map_or(path, Path::new)
@@ -35,11 +43,12 @@ fn strip_verbatim_drive(path: &str) -> Option<&str> {
     below_root.split('\\').all(reads_the_same).then_some(plain)
 }
 
-/// Whether a plain path keeps this component. Windows drops trailing dots and
-/// spaces (and resolves `.` and `..`, which end in a dot), and turns a DOS
-/// device name, with or without an extension, into the device.
+/// Whether a plain path keeps this component. Windows collapses an empty one,
+/// drops trailing dots and spaces (and resolves `.` and `..`, which end in a
+/// dot), turns a DOS device name, with or without an extension, into the
+/// device, and reads `:` as the end of a device name or the start of a stream.
 fn reads_the_same(name: &str) -> bool {
-    if name.ends_with([' ', '.']) {
+    if name.is_empty() || name.ends_with([' ', '.']) || name.contains(':') {
         return false;
     }
     let stem = name.split_once('.').map_or(name, |(stem, _)| stem);
@@ -61,7 +70,7 @@ mod tests {
     use super::*;
 
     fn spawned(path: &str) -> &str {
-        plain(Path::new(path)).to_str().unwrap()
+        plain_windows(Path::new(path)).to_str().unwrap()
     }
 
     fn assert_stripped(plain_path: &str) {
@@ -74,7 +83,7 @@ mod tests {
 
     #[test]
     fn a_verbatim_drive_path_is_spawned_plain() {
-        assert_stripped(r"C:\Users\xsmas\AppData\Local\Programs\Quill\quill.exe");
+        assert_stripped(r"C:\Users\alice\AppData\Local\Programs\Quill\quill.exe");
         assert_stripped(r"d:\Quill\quill.exe");
         assert_stripped(r"C:\Program Files\Qüill 漢字 🪶\quill.exe");
     }
@@ -117,6 +126,14 @@ mod tests {
             r"\\?\C:\dir.\quill.exe",
             r"\\?\C:\dir\quill.exe ",
             r"\\?\C:\dir\quill.exe.",
+            r"\\?\C:\dir\CON:",
+            r"\\?\C:\dir\NUL:",
+            r"\\?\C:\dir\COM1:",
+            r"\\?\C:\dir\NUL :foo",
+            r"\\?\C:\dir\quill.exe:stream",
+            r"\\?\C:\",
+            r"\\?\C:\a\\quill.exe",
+            r"\\?\C:\dir\",
         ] {
             assert_kept(path);
         }
@@ -161,12 +178,26 @@ mod tests {
         assert_kept("quill.exe");
     }
 
+    #[cfg(not(windows))]
+    #[test]
+    fn other_platforms_spawn_the_path_as_it_is() {
+        let path = Path::new(r"\\?\C:\Quill\quill.exe");
+        assert_eq!(plain(path), path);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_spawns_the_plain_path() {
+        let path = Path::new(r"\\?\C:\Quill\quill.exe");
+        assert_eq!(plain(path), Path::new(r"C:\Quill\quill.exe"));
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_path_that_is_not_unicode_is_untouched() {
         use std::os::unix::ffi::OsStrExt;
         let path = Path::new(std::ffi::OsStr::from_bytes(b"\\\\?\\C:\\\xff\\quill.exe"));
-        assert_eq!(plain(path), path);
+        assert_eq!(plain_windows(path), path);
     }
 
     #[cfg(windows)]
@@ -176,6 +207,6 @@ mod tests {
         let mut wide: Vec<u16> = r"\\?\C:\".encode_utf16().collect();
         wide.push(0xD800);
         let path = std::path::PathBuf::from(std::ffi::OsString::from_wide(&wide));
-        assert_eq!(plain(&path), path);
+        assert_eq!(plain_windows(&path), path);
     }
 }
