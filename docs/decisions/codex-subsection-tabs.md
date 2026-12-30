@@ -79,11 +79,20 @@
 
 ## Live-test follow-up
 
-- Unread counts now come from TDLib only. `updateForumTopic`, `updateForumTopicInfo` and a
-  new topic message trigger `getForumTopic` (schema 1.8.67 line 12679) for that topic, and
-  its `forumTopic` answer replaces the cached entry. The local "+1 per incoming message"
+- Unread counts now come from TDLib only. `getForumTopic` (schema 1.8.67 line 12679) is
+  sent for a topic on a new message in it, on an `updateForumTopic` whose read position is
+  past the held one, and for a topic the loaded list does not hold; its `forumTopic` answer
+  replaces the cached entry. The local "+1 per incoming message"
   guess is gone: own messages, pending sends (temporary ids) and messages read in another
   client skewed it (a topic showed 16 while Telegram Desktop showed none).
+- #1810: TDLib sends `updateForumTopic` (and `updateForumTopicInfo` for info it did not
+  hold) from inside every `getForumTopic`, before the answer
+  (`ForumTopicManager::on_get_forum_topic_impl`). Asking on every such update never
+  stopped. While an ask is out, `TopicChange` records what its answer still owes: a new
+  message (asked once more), or a read position (asked again only if the answer is behind
+  it). A pin, mute, draft, rename or close is applied from the update and asks nothing, so
+  a draft written on another device no longer reorders its topic until the topic is next
+  fetched.
 - Tabs activate on press (`on_mouse_down`) as well as on click (keyboard). `select_topic`
   also accepts any topic in the loaded list. The click path was verified with synthesized
   input in the demo build (scrolled history, a frame between press and release) and by

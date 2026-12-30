@@ -524,6 +524,11 @@ impl Session {
         if !self.threads.forum_topics.contains_key(&chat_id.0) {
             return;
         }
+        self.threads.forum_topics.answer_read_up_to(
+            chat_id.0,
+            topic.forum_topic_id,
+            topic.last_read_inbox_message_id,
+        );
         self.keep_local_topic_drafts(chat_id, std::slice::from_mut(&mut topic));
         // A read position only moves forward, so an answer behind the one
         // held was asked before that read: its count is of messages since

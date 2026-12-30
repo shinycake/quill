@@ -3,7 +3,7 @@
 use super::*;
 use crate::ids::{ChatId, MessageId, RequestId};
 use crate::state::ThreadsPurpose;
-use crate::state::{RequestPurpose, RequestRollback};
+use crate::state::{RequestPurpose, RequestRollback, TopicChange};
 use crate::subsection_tabs::SubsectionTabsMode;
 use crate::telegram::envelope::{
     ChatListPayload, ChatsPayload, GroupsPayload, MessagesPayload, ThreadsPayload, UsersPayload,
@@ -118,20 +118,45 @@ impl<S: JsonSender> ConnectDriver<S> {
         let _ = self.maybe_fetch_forum_topics(chat_id);
     }
 
-    /// A topic whose TDLib state may have changed: its read position or
-    /// settings (`updateForumTopic`), its info (`updateForumTopicInfo`, e.g.
-    /// a new topic) or a new message in it. Checked before `apply`.
-    pub(crate) fn possible_topic_refresh(payload: &EnvelopePayload) -> Option<(ChatId, i32)> {
+    /// The topic an update leaves stale, checked before `apply`: a new
+    /// message in it, a read position past the held one (`updateForumTopic`),
+    /// or a topic the loaded list does not hold yet. Every other field those
+    /// updates carry is applied as it is, and neither carries an unread
+    /// count. TDLib sends both topic updates from inside every
+    /// `getForumTopic`, so an update that changes nothing must not ask.
+    pub(crate) fn possible_topic_refresh(
+        &self,
+        payload: &EnvelopePayload,
+    ) -> Option<(ChatId, i32, TopicChange)> {
+        let held = |chat_id: i64, forum_topic_id: i32| {
+            self.session
+                .threads
+                .forum_topics
+                .topic(chat_id, forum_topic_id)
+        };
         match payload {
             EnvelopePayload::Threads(ThreadsPayload::UpdateForumTopic(update)) => {
-                Some((ChatId(update.chat_id), update.forum_topic_id))
+                let read = update.last_read_inbox_message_id;
+                held(update.chat_id, update.forum_topic_id)
+                    .is_none_or(|topic| read > topic.last_read_inbox_message_id)
+                    .then_some((
+                        ChatId(update.chat_id),
+                        update.forum_topic_id,
+                        TopicChange::ReadUpTo(read),
+                    ))
             }
             EnvelopePayload::Threads(ThreadsPayload::UpdateForumTopicInfo(info)) => {
-                Some((ChatId(info.chat_id), info.forum_topic_id))
+                held(info.chat_id, info.forum_topic_id)
+                    .is_none()
+                    .then_some((
+                        ChatId(info.chat_id),
+                        info.forum_topic_id,
+                        TopicChange::Unlisted,
+                    ))
             }
-            EnvelopePayload::Messages(MessagesPayload::UpdateNewMessage(message)) => {
-                message.topic_id().map(|topic| (message.chat_id, topic))
-            }
+            EnvelopePayload::Messages(MessagesPayload::UpdateNewMessage(message)) => message
+                .topic_id()
+                .map(|topic| (message.chat_id, topic, TopicChange::Message)),
             _ => None,
         }
     }
@@ -151,8 +176,8 @@ impl<S: JsonSender> ConnectDriver<S> {
                     .is_some_and(|list| list.iter().all(|t| t.forum_topic_id != *topic))
             })
             .collect();
-        for target in unlisted {
-            self.maybe_refresh_forum_topic(Some(target));
+        for (chat_id, topic) in unlisted {
+            self.maybe_refresh_forum_topic(Some((chat_id, topic, TopicChange::Unlisted)));
         }
     }
 
@@ -172,14 +197,18 @@ impl<S: JsonSender> ConnectDriver<S> {
                 .threads
                 .forum_topics
                 .settle_owed(chat_id, forum_topic_id);
-            self.maybe_refresh_forum_topic(Some((ChatId(chat_id), forum_topic_id)));
+            self.maybe_refresh_forum_topic(Some((
+                ChatId(chat_id),
+                forum_topic_id,
+                TopicChange::Unlisted,
+            )));
         }
     }
 
     /// `getForumTopic` for one topic of a loaded topic list, so its unread
     /// count and read position come from TDLib (deduped while in flight).
-    pub(crate) fn maybe_refresh_forum_topic(&mut self, target: Option<(ChatId, i32)>) {
-        let Some((chat_id, forum_topic_id)) = target else {
+    pub(crate) fn maybe_refresh_forum_topic(&mut self, target: Option<(ChatId, i32, TopicChange)>) {
+        let Some((chat_id, forum_topic_id, change)) = target else {
             return;
         };
         if !self.chats_path_active() || !self.session.threads.forum_topics.contains_key(&chat_id.0)
@@ -188,11 +217,10 @@ impl<S: JsonSender> ConnectDriver<S> {
         }
         let purpose = RequestPurpose::Threads(ThreadsPurpose::GetForumTopic { forum_topic_id });
         if self.session.requests.has_purpose_for_chat(purpose, chat_id) {
-            // The answer on its way may predate what changed.
             self.session
                 .threads
                 .forum_topics
-                .owe_refresh(chat_id.0, forum_topic_id);
+                .owe_refresh(chat_id.0, forum_topic_id, change);
             return;
         }
         let extra = self.session.request(purpose, Some(chat_id));
