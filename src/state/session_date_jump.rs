@@ -426,7 +426,7 @@ impl Session {
     /// administrators' messages are sent as the group (tdesktop
     /// `SearchFromController::prepare` appends the megagroup). Not for a
     /// channel's direct messages, whose replies are sent as the channel.
-    fn from_picker_group_row(&self, query: &str) -> Option<MessageSender> {
+    fn picker_group_row(&self, query: &str) -> Option<MessageSender> {
         let chat_id = self.search.chat_search.chat_id().or(self.open_chat_id())?;
         let chat = self.chats.get(&chat_id.0)?;
         let group = matches!(
@@ -447,7 +447,7 @@ impl Session {
             .search
             .chat_search
             .from_picker()
-            .and_then(|picker| self.from_picker_group_row(&picker.query));
+            .and_then(|picker| self.picker_group_row(&picker.query));
         let Some(picker) = self
             .search
             .chat_search

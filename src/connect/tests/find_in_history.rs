@@ -248,7 +248,7 @@ fn from_picker_offers_the_supergroup_but_no_other_chat_kind_does() {
     fx.feed(
         r#"{"@type":"updateSupergroup","supergroup":{"@type":"supergroup","id":22,"is_forum":true}}"#,
     );
-    let mut listed = |fx: &mut Fixture, chat: i64, query: &str| {
+    let listed = |fx: &mut Fixture, chat: i64, query: &str| {
         fx.driver.session.open = crate::state::OpenView::of(Some(ChatId(chat)));
         fx.driver.session.close_chat_search();
         assert!(fx.driver.session.open_chat_search());

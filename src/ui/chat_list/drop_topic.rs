@@ -259,6 +259,7 @@ impl QuillApp {
     }
 
     /// The topics could not be asked for or TDLib answered with an error.
+    #[cfg(test)]
     pub(in crate::ui) fn drop_topic_failed(&self) -> bool {
         let Some(waiting) = self.chat_list.drop_topic.as_ref() else {
             return false;
