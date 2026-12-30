@@ -130,6 +130,7 @@ fn from_member_search_filters_by_sender_and_pages_with_total() {
     assert_eq!(
         picker.members(),
         vec![
+            MessageSender::Chat { chat_id: GROUP },
             MessageSender::User { user_id: 5 },
             MessageSender::User { user_id: 6 }
         ]
@@ -151,7 +152,7 @@ fn from_member_search_filters_by_sender_and_pages_with_total() {
             .unwrap()
             .members()
             .len(),
-        2
+        3
     );
     // So is a late error: the newer query's answer still lands.
     let zed = fx.last_request("searchChatMembers");
@@ -221,6 +222,66 @@ fn from_member_search_filters_by_sender_and_pages_with_total() {
     fx.driver.set_chat_search_sender(None).unwrap();
     assert!(fx.driver.session.search.chat_search.hits().is_empty());
     assert!(!fx.driver.session.search.chat_search.has_criteria());
+}
+
+/// Which chats offer "From:", and what the picker lists, across chat kinds
+/// (tdesktop `HasChooseFrom`: basic groups and supergroups only; the
+/// supergroup itself is a row, for its anonymous administrators).
+#[test]
+fn from_picker_offers_the_supergroup_but_no_other_chat_kind_does() {
+    let mut fx = Fixture::new();
+    for (id, kind) in [
+        (20, r#"{"@type":"chatTypeBasicGroup","basic_group_id":20}"#),
+        (
+            21,
+            r#"{"@type":"chatTypeSupergroup","supergroup_id":21,"is_channel":false}"#,
+        ),
+        (
+            22,
+            r#"{"@type":"chatTypeSupergroup","supergroup_id":22,"is_channel":false}"#,
+        ),
+    ] {
+        fx.feed(&format!(
+            r#"{{"@type":"updateNewChat","chat":{{"id":{id},"title":"Chat {id}","type":{kind},"unread_count":0}}}}"#
+        ));
+    }
+    fx.feed(
+        r#"{"@type":"updateSupergroup","supergroup":{"@type":"supergroup","id":22,"is_forum":true}}"#,
+    );
+    let listed = |fx: &mut Fixture, chat: i64, query: &str| {
+        fx.driver.session.open = crate::state::OpenView::of(Some(ChatId(chat)));
+        fx.driver.session.close_chat_search();
+        assert!(fx.driver.session.open_chat_search());
+        fx.driver.open_chat_search_from_picker().unwrap();
+        if !query.is_empty() {
+            fx.driver.search_from_members(query).unwrap();
+        }
+        let request = fx.last_request("searchChatMembers");
+        fx.feed(&format!(
+            r#"{{"@type":"chatMembers","@extra":"{}","total_count":1,"members":[{{"@type":"chatMember","member_id":{{"@type":"messageSenderUser","user_id":5}},"status":{{"@type":"chatMemberStatusMember"}}}}]}}"#,
+            extra_of(&request)
+        ));
+        fx.driver
+            .session
+            .search
+            .chat_search
+            .from_picker()
+            .unwrap()
+            .members()
+            .to_vec()
+    };
+    let member = MessageSender::User { user_id: 5 };
+    let group = |chat_id| MessageSender::Chat { chat_id };
+    assert_eq!(listed(&mut fx, 20, ""), [member], "basic group");
+    assert_eq!(listed(&mut fx, 21, ""), [group(21), member]);
+    assert_eq!(listed(&mut fx, 22, ""), [group(22), member], "forum");
+    assert_eq!(listed(&mut fx, 21, "chat"), [group(21), member]);
+    assert_eq!(listed(&mut fx, 21, "zed"), [member]);
+    // Picking the group filters by it.
+    fx.driver.set_chat_search_sender(Some(group(21))).unwrap();
+    let request = fx.last_request("searchChatMessages");
+    assert_eq!(request["sender_id"]["@type"], "messageSenderChat");
+    assert_eq!(request["sender_id"]["chat_id"], 21);
 }
 
 #[test]

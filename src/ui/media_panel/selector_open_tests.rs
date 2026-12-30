@@ -147,3 +147,23 @@ fn a_very_tall_message_keeps_the_clicked_part_visible(cx: &mut TestAppContext) {
     assert!(panel.left() >= px(8.) && panel.right() <= px(1292.));
     assert!(panel.top() >= px(8.) && panel.bottom() <= px(892.));
 }
+
+/// From the menu, in every look, the panel leaves the message in sight.
+#[gpui_kit::test]
+fn it_opens_clear_of_the_message_in_every_look(cx: &mut TestAppContext) {
+    let _prefs = crate::ui::appearance::own_appearance_prefs("quill-selector-looks");
+    let (app, mut vcx) = open(cx);
+    arrive(&app, &mut vcx, false, "See you at the station at nine.");
+    // The demo has a menu of its own open.
+    app.update(&mut vcx, |app, _| app.close_message_menu());
+    crate::ui::every_look_tests::in_every_look(&app, &mut vcx, 800., |vcx, look| {
+        let message = bubble(vcx);
+        let panel = all_reactions_at(&app, vcx, message.center());
+        assert!(
+            !panel.intersects(&message),
+            "{look:?}: {panel:?} {message:?}"
+        );
+        app.update(vcx, |app, cx| app.close_media_panel(cx));
+        frames(vcx);
+    });
+}

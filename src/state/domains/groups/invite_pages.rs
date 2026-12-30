@@ -128,8 +128,7 @@ impl crate::state::GroupsState {
         list: crate::state::InviteLinkList,
     ) {
         if waits_for(self.invite_links.get(&chat), request) {
-            self.invite_links
-                .insert(chat, crate::state::InviteLinkFetch::Loaded(list));
+            self.set_invite_links(chat, crate::state::InviteLinkFetch::Loaded(list));
         }
     }
 

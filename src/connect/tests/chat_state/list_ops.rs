@@ -1,5 +1,6 @@
 //! Driver tests: mark read, pinned order, recent chats, archive settings and private chats.
 use super::*;
+use crate::telegram::envelope::ChatList;
 
 #[test]
 fn cl1_mark_chat_as_read_sends_view_plus_untoggle() {
@@ -116,7 +117,7 @@ fn cl2_set_pinned_chat_order_sends_full_list_and_rolls_back() {
     }
 
     let sent = driver
-        .set_pinned_chat_order(false, vec![9, 7])
+        .set_pinned_chat_order(ChatList::Main, vec![9, 7])
         .expect("send");
     assert!(sent.is_some(), "order actually changed");
     let snapshot = recorder.snapshot();
@@ -173,7 +174,7 @@ fn cl2_set_pinned_chat_order_id_mismatch_is_noop() {
 
     assert_eq!(
         driver
-            .set_pinned_chat_order(false, vec![7, 999])
+            .set_pinned_chat_order(ChatList::Main, vec![7, 999])
             .expect("send"),
         None
     );
@@ -1285,9 +1286,13 @@ fn a_pin_counts_for_the_next_chats_limit_check_as_soon_as_it_is_sent() {
             chat.main.get_or_insert_with(Default::default);
         }
     }
-    driver.toggle_chat_pin(ChatId(7), true).unwrap();
+    driver
+        .toggle_chat_pin(ChatId(7), ChatList::Main, true)
+        .unwrap();
     assert_eq!(pinned(&driver), 1);
-    driver.toggle_chat_pin(ChatId(8), true).unwrap();
+    driver
+        .toggle_chat_pin(ChatId(8), ChatList::Main, true)
+        .unwrap();
     assert_eq!(pinned(&driver), 2, "both count before any answer");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -1320,5 +1325,60 @@ fn r2_35_a_second_window_gets_its_own_bot_thread_request() {
         .expect("send")
         .expect("the second window's own request, not a refusal");
     assert_ne!(first, second);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn folder_pins_go_to_the_folder_list_and_roll_back() {
+    let store = MemorySecretStore::new();
+    let (dir, prepared) = prepared_tmp(&store);
+    let sink = Arc::new(MemorySink::new());
+    let dyn_sink: Arc<dyn DiagnosticSink> = sink.clone();
+    let recorder = ViewCtlSender::new();
+    let session = Session::new(AccountKey::primary(), dyn_sink.clone());
+    let mut driver = ConnectDriver::new(session, recorder.clone(), test_credentials(), prepared);
+    let seq = AtomicU64::new(0);
+    ready_private_chat(&mut driver, &seq, &dyn_sink);
+    let folder = ChatList::Folder(3);
+    let chat = driver.session.chats.get_mut(&7).expect("chat");
+    chat.main.get_or_insert_with(Default::default);
+    chat.folder_positions.insert(3, Default::default());
+    let pins = |driver: &ConnectDriver<Arc<ViewCtlSender>>| {
+        let chat = driver.session.chats.get(&7).expect("chat");
+        (chat.is_pinned_in(folder), chat.is_pinned())
+    };
+
+    let sent = driver
+        .toggle_chat_pin(ChatId(7), folder, true)
+        .expect("send")
+        .expect("request");
+    let last: Value =
+        serde_json::from_str(recorder.snapshot().last().expect("sent")).expect("json");
+    assert_eq!(last["@type"], "toggleChatIsPinned");
+    assert_eq!(
+        last["chat_list"],
+        serde_json::json!({"@type": "chatListFolder", "chat_folder_id": 3})
+    );
+    assert_eq!(pins(&driver), (true, false));
+
+    driver
+        .ingest(
+            copy_and_parse(
+                &format!(
+                    r#"{{"@type":"error","@extra":"{}","code":400,"message":"The maximum number of pinned chats exceeded"}}"#,
+                    sent.0
+                ),
+                &seq,
+                &dyn_sink,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+    assert_eq!(pins(&driver), (false, false));
+    // The main list's Premium box would quote the wrong limit: a line says it.
+    assert_eq!(
+        driver.session.chats_state.chat_action_error.last(),
+        Some("could not pin the chat (error 400)")
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

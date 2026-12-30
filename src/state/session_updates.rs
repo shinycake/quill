@@ -154,9 +154,17 @@ impl Session {
                 let previous = if pos.order == 0 {
                     chat.folder_positions.remove(&folder_id)
                 } else {
-                    chat.folder_positions.insert(folder_id, pos.order)
+                    chat.folder_positions.insert(
+                        folder_id,
+                        ListPosition {
+                            order: pos.order,
+                            is_pinned: pos.is_pinned,
+                        },
+                    )
                 };
-                if previous != Some(pos.order).filter(|order| *order != 0) {
+                if previous.map(|position| position.order)
+                    != Some(pos.order).filter(|order| *order != 0)
+                {
                     self.chat_order_sync.folder_orders.invalidate(folder_id);
                 }
             }
@@ -199,27 +207,30 @@ impl Session {
             }
         }
         // Folder positions are a full set too: drop folder ids that are no
-        // longer present, then apply the ones that are.
-        let folder_ids: HashSet<i32> = positions
+        // longer present, then apply the ones that are, without allocating.
+        let has_incoming_folders = positions
             .iter()
-            .filter_map(|pos| match pos.list {
-                ChatList::Folder(id) => Some(id),
-                _ => None,
-            })
-            .collect();
-        if let Some(chat) = self.chats.get_mut(&chat_id.0) {
+            .any(|pos| matches!(pos.list, ChatList::Folder(_)));
+        if let Some(chat) = self.chats.get_mut(&chat_id.0)
+            && !chat.folder_positions.is_empty()
+        {
             let folder_orders = &mut self.chat_order_sync.folder_orders;
             chat.folder_positions.retain(|id, _| {
-                let kept = folder_ids.contains(id);
+                let kept = has_incoming_folders
+                    && positions
+                        .iter()
+                        .any(|pos| pos.list == ChatList::Folder(*id));
                 if !kept {
                     folder_orders.invalidate(*id);
                 }
                 kept
             });
         }
-        for pos in positions {
-            if matches!(pos.list, ChatList::Folder(_)) {
-                self.apply_position_fields(pos.clone());
+        if has_incoming_folders {
+            for pos in positions {
+                if matches!(pos.list, ChatList::Folder(_)) {
+                    self.apply_position_fields(pos.clone());
+                }
             }
         }
     }

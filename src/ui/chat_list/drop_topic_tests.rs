@@ -1,6 +1,7 @@
 #![cfg(test)]
 #![cfg(feature = "demo-capture")]
-//! A file or message drop on a forum row asks for a topic first (tdesktop
+//! A file or message drop on a forum row, or on an administrator's direct
+//! messages, asks for a topic first (tdesktop
 //! `ShowDropMediaBox`): the chooser lists the forum's topics, a pick opens
 //! the chat in that topic with the files attached or the messages waiting
 //! in the forward bar, and Cancel changes nothing.
@@ -15,7 +16,8 @@ use gpui_kit::{
     AppContext, Entity, ExternalPaths, FileDropEvent, Modifiers, MouseButton, PlatformInput, Point,
     TestAppContext, VisualTestContext, point, px, size,
 };
-use quill::ids::{ChatId, MessageId};
+use quill::ids::{ChatId, MessageId, TopicId};
+use quill::state::TopicsLoad;
 use quill::suggested_posts::DirectMessagesRole;
 use std::path::PathBuf;
 
@@ -329,7 +331,10 @@ fn a_forward_drop_on_a_forum_row_asks_for_a_topic_then_waits_in_its_bar(cx: &mut
         let ids = app.share.forward.draft().map(|d| d.message_ids.clone());
         assert_eq!(ids, Some(vec![MessageId(101), MessageId(102)]));
         // The topic is bound when it is picked, not when Send runs.
-        assert_eq!(app.share.forward.draft().and_then(|d| d.topic_id), Some(2));
+        assert_eq!(
+            app.share.forward.draft().map(|d| d.topic_id),
+            Some(TopicId::forum(2))
+        );
     });
 }
 
@@ -369,17 +374,269 @@ fn direct_messages_of_13(
     frames(vcx);
 }
 
+/// Chat 13 as the direct messages an administrator reads, with the
+/// conversations of Maya and Sam (Maya's is the newer one).
+fn admin_direct_messages_of_13(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
+    direct_messages_of_13(app, vcx, DirectMessagesRole::Admin);
+    app.update(vcx, |app, _| {
+        apply(
+            app,
+            r#"{"@type":"updateUser","user":{"id":501,"first_name":"Maya","last_name":"Chen","type":{"@type":"userTypeRegular"}}}"#,
+        );
+        apply(
+            app,
+            r#"{"@type":"updateUser","user":{"id":502,"first_name":"Sam","last_name":"Ortiz","type":{"@type":"userTypeRegular"}}}"#,
+        );
+        for (id, order) in [(SAM, 100), (MAYA, 300)] {
+            apply(
+                app,
+                &format!(
+                    r#"{{"@type":"updateDirectMessagesChatTopic","topic":{{"@type":"directMessagesChatTopic","chat_id":13,"id":{id},"sender_id":{{"@type":"messageSenderUser","user_id":{id}}},"order":"{order}","can_send_unpaid_messages":false,"is_marked_as_unread":false,"unread_count":0,"last_read_inbox_message_id":0,"last_read_outbox_message_id":0,"unread_reaction_count":0,"last_message":null,"draft_message":null}}}}"#
+                ),
+            );
+        }
+    });
+    set_direct_load(app, vcx, TopicsLoad::Exhausted);
+}
+
+const MAYA: i64 = 501;
+const SAM: i64 = 502;
+
+fn set_direct_load(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, load: TopicsLoad) {
+    app.update(vcx, |app, cx| {
+        if let Some(session) = app.demo_session.as_mut() {
+            session.threads.direct.loads.insert(13, load);
+        }
+        cx.notify();
+    });
+    frames(vcx);
+}
+
+fn apply(app: &mut QuillApp, json: &str) {
+    let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
+    let Some(session) = app.demo_session.as_mut() else {
+        return;
+    };
+    app.demo_ui
+        .seq
+        .store(session.last_seq, std::sync::atomic::Ordering::SeqCst);
+    if let Some(parsed) = quill::telegram::client::copy_and_parse(json, &app.demo_ui.seq, &sink) {
+        session.apply(parsed);
+    }
+}
+
+fn open_direct(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<i64> {
+    app.read_with(vcx, |app, _| {
+        app.session().and_then(|s| s.open_direct_topic(ChatId(13)))
+    })
+}
+
+fn forward_dest(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<ChatId> {
+    app.read_with(vcx, |app, _| app.share.forward.bar_dest())
+}
+
+/// Clears the demo's selection, so the chat list takes a file drag.
+fn end_selection(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
+    app.update(vcx, |app, cx| {
+        app.share.forward = crate::ui::forward_stage::ForwardStage::None;
+        cx.notify();
+    });
+    frames(vcx);
+}
+
 #[gpui_kit::test]
-fn an_administrators_direct_messages_keep_the_note_instead_of_a_chooser(cx: &mut TestAppContext) {
+fn a_file_drop_on_an_administrators_direct_messages_lists_who_writes(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, "ready-selection");
     let vcx = &mut vcx;
-    direct_messages_of_13(&app, vcx, DirectMessagesRole::Admin);
-    drop_selection_on_13(&app, vcx);
+    end_selection(&app, vcx);
+    admin_direct_messages_of_13(&app, vcx);
+    let chat = open_chat(&app, vcx);
+    drop_file_on(vcx, 13);
+    assert!(chooser_open(&app, vcx));
+    assert_eq!(listed(&app, vcx), vec!["Maya Chen", "Sam Ortiz"]);
+    assert_eq!(open_chat(&app, vcx), chat, "nothing opened yet");
+    assert_eq!(attached(&app, vcx), 0);
+    pick(vcx, 502);
     assert!(!chooser_open(&app, vcx));
-    assert_eq!(
-        app.read_with(vcx, |app, _| app.share.forward.bar_dest()),
-        None
-    );
+    assert_eq!(open_chat(&app, vcx), Some(ChatId(13)));
+    assert_eq!(open_direct(&app, vcx), Some(SAM));
+    assert_eq!(attached(&app, vcx), 1);
+    // What the composer sends now goes to the person picked.
+    let to = app.read_with(vcx, |app, _| {
+        app.session().and_then(|s| s.send_topic(ChatId(13)))
+    });
+    assert_eq!(to, Some(TopicId::direct_messages(SAM)));
+}
+
+#[gpui_kit::test]
+fn a_forward_drop_on_an_administrators_direct_messages_waits_for_the_person_picked(
+    cx: &mut TestAppContext,
+) {
+    let (app, mut vcx) = open(cx, "ready-selection");
+    let vcx = &mut vcx;
+    admin_direct_messages_of_13(&app, vcx);
+    drop_selection_on_13(&app, vcx);
+    assert!(chooser_open(&app, vcx));
+    assert_eq!(forward_dest(&app, vcx), None);
+    pick(vcx, 501);
+    assert_eq!(open_chat(&app, vcx), Some(ChatId(13)));
+    assert_eq!(open_direct(&app, vcx), Some(MAYA));
+    assert_eq!(forward_dest(&app, vcx), Some(ChatId(13)));
+    app.read_with(vcx, |app, _| {
+        let draft = app.share.forward.draft();
+        assert_eq!(
+            draft.map(|d| d.message_ids.clone()),
+            Some(vec![MessageId(101), MessageId(102)])
+        );
+        assert_eq!(
+            draft.map(|d| d.topic_id),
+            Some(TopicId::direct_messages(MAYA))
+        );
+    });
+}
+
+#[gpui_kit::test]
+fn picking_another_person_leaves_the_conversation_that_was_open(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx, "ready-selection");
+    let vcx = &mut vcx;
+    end_selection(&app, vcx);
+    admin_direct_messages_of_13(&app, vcx);
+    app.update(vcx, |app, _| {
+        if let Some(session) = app.demo_session.as_mut() {
+            session.select_direct_topic(ChatId(13), Some(MAYA));
+        }
+    });
+    drop_file_on(vcx, 13);
+    pick(vcx, 502);
+    assert_eq!(open_direct(&app, vcx), Some(SAM));
+    assert_eq!(attached(&app, vcx), 1);
+}
+
+/// The window sees no mouse move while a file is dragged in from another
+/// app: a key pressed just before must not swallow the drop.
+#[gpui_kit::test]
+fn a_file_dropped_right_after_a_key_press_still_lands(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx, "ready-forum-row-topics");
+    let vcx = &mut vcx;
+    vcx.simulate_keystrokes("shift-a");
+    frames(vcx);
+    drop_file_on(vcx, 71);
+    assert!(chooser_open(&app, vcx));
+}
+
+/// Leaves the chooser with `leave` and checks that neither a file drop nor
+/// a forward drop on chat 13 left anything behind.
+fn leaving_changes_nothing(
+    app: &Entity<QuillApp>,
+    vcx: &mut VisualTestContext,
+    leave: fn(&mut VisualTestContext),
+) {
+    let chat = open_chat(app, vcx);
+    drop_selection_on_13(app, vcx);
+    assert!(chooser_open(app, vcx));
+    leave(vcx);
+    assert!(!chooser_open(app, vcx));
+    assert_eq!(open_chat(app, vcx), chat);
+    assert_eq!(forward_dest(app, vcx), None);
+    end_selection(app, vcx);
+    drop_file_on(vcx, 13);
+    assert!(chooser_open(app, vcx));
+    leave(vcx);
+    assert!(!chooser_open(app, vcx));
+    assert_eq!(open_chat(app, vcx), chat);
+    assert_eq!(attached(app, vcx), 0);
+}
+
+fn press_cancel(vcx: &mut VisualTestContext) {
+    vcx.update(|window, cx| window.click("drop-topic-cancel", cx));
+    frames(vcx);
+}
+
+fn press_escape(vcx: &mut VisualTestContext) {
+    vcx.simulate_keystrokes("escape");
+    frames(vcx);
+}
+
+#[gpui_kit::test]
+fn cancel_leaves_a_forum_drop_behind(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx, "ready-selection");
+    forum_of_13(&app, &mut vcx);
+    leaving_changes_nothing(&app, &mut vcx, press_cancel);
+}
+
+#[gpui_kit::test]
+fn escape_leaves_a_forum_drop_behind(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx, "ready-selection");
+    forum_of_13(&app, &mut vcx);
+    leaving_changes_nothing(&app, &mut vcx, press_escape);
+}
+
+#[gpui_kit::test]
+fn cancel_leaves_a_direct_messages_drop_behind(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx, "ready-selection");
+    admin_direct_messages_of_13(&app, &mut vcx);
+    leaving_changes_nothing(&app, &mut vcx, press_cancel);
+    assert_eq!(open_direct(&app, &mut vcx), None);
+}
+
+#[gpui_kit::test]
+fn escape_leaves_a_direct_messages_drop_behind(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx, "ready-selection");
+    admin_direct_messages_of_13(&app, &mut vcx);
+    leaving_changes_nothing(&app, &mut vcx, press_escape);
+    assert_eq!(open_direct(&app, &mut vcx), None);
+}
+
+#[gpui_kit::test]
+fn a_person_whose_conversation_is_gone_keeps_the_chooser_open(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx, "ready-selection");
+    let vcx = &mut vcx;
+    end_selection(&app, vcx);
+    admin_direct_messages_of_13(&app, vcx);
+    let chat = open_chat(&app, vcx);
+    drop_file_on(vcx, 13);
+    app.update(vcx, |app, _| {
+        if let Some(topics) = app
+            .demo_session
+            .as_mut()
+            .and_then(|s| s.threads.direct.topics.get_mut(&13))
+        {
+            topics.remove(&SAM);
+        }
+    });
+    choose_in(&app, vcx, TopicId::direct_messages(SAM));
+    assert!(chooser_open(&app, vcx));
+    assert_eq!(open_chat(&app, vcx), chat);
+    assert_eq!(attached(&app, vcx), 0);
+}
+
+#[gpui_kit::test]
+fn direct_messages_that_could_not_load_offer_a_retry(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx, "ready-selection");
+    let vcx = &mut vcx;
+    end_selection(&app, vcx);
+    direct_messages_of_13(&app, vcx, DirectMessagesRole::Admin);
+    drop_file_on(vcx, 13);
+    assert!(chooser_open(&app, vcx));
+    assert!(listed(&app, vcx).is_empty());
+    let retry =
+        |vcx: &mut VisualTestContext| vcx.update(|w, _| w.try_find("drop-topic-retry").is_some());
+    assert!(!retry(vcx), "still loading");
+    set_direct_load(&app, vcx, TopicsLoad::Failed);
+    assert!(retry(vcx));
+}
+
+#[gpui_kit::test]
+fn a_chooser_closes_when_the_direct_messages_are_no_longer_ours_to_answer(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx, "ready-selection");
+    let vcx = &mut vcx;
+    end_selection(&app, vcx);
+    admin_direct_messages_of_13(&app, vcx);
+    drop_file_on(vcx, 13);
+    assert!(chooser_open(&app, vcx));
+    direct_messages_of_13(&app, vcx, DirectMessagesRole::Member);
+    app.update(vcx, |app, _| app.prune_drop_topic());
+    assert!(!chooser_open(&app, vcx));
 }
 
 #[gpui_kit::test]
@@ -396,6 +653,10 @@ fn a_members_direct_messages_take_the_drop_like_any_chat(cx: &mut TestAppContext
 }
 
 fn choose(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, topic: Option<i32>) {
+    choose_in(app, vcx, topic.map_or(TopicId::None, TopicId::forum));
+}
+
+fn choose_in(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, topic: TopicId) {
     vcx.update(|window, cx| {
         app.update(cx, |app, cx| app.choose_drop_topic(topic, window, cx));
     });

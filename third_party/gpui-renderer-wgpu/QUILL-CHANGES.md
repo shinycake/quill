@@ -315,6 +315,14 @@ the lens layout asserts.
 subpixel sprite vertex shaders pass a flat `rounded` flag, and the
 fragment loads the instance's mask only when it is set.
 
+## Corner radii of a surface
+
+Changed by the Quill project in 2026 (#1818). `src/yuv_surfaces.rs`: the NV12
+surface parameters end with `corner_bounds` and `corner_radii`
+(`PaintSurface::corner_mask`; 144 bytes). `src/shaders.wgsl`: `fs_surface`
+multiplies that shape's coverage with the content mask's. Tests: the headless
+pixel tests in `src/yuv_surfaces.rs`, over a two-colour ground.
+
 ## Snapshots
 
 Changed by the Quill project in 2026 (docs/decisions/snapshot-transitions.md).

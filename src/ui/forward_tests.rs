@@ -56,10 +56,10 @@ fn enter_toggles_the_first_match_and_does_not_send(cx: &mut TestAppContext) {
             );
         app.open_forward_picker(window, cx);
         assert_eq!(app.share.tick_count(), 0);
-        app.activate_first_forward_destination(cx);
+        app.activate_first_forward_destination(window, cx);
         assert_eq!(app.share.tick_count(), 1);
         // A second Enter unticks it again (selectActive toggles); it never sends.
-        app.activate_first_forward_destination(cx);
+        app.activate_first_forward_destination(window, cx);
         assert_eq!(app.share.tick_count(), 0);
         assert!(app.share.forward.picker_open());
         // Ctrl+Enter with nothing ticked does nothing.
@@ -171,7 +171,7 @@ fn forward_picker_shows_archived_chats_and_preserves_ticks_across_folders_and_se
         assert!(all_rows.iter().any(|r| r.id == ChatId(62) && !r.archived));
 
         // Tick a Main chat in All.
-        app.toggle_share_destination(ChatId(62), cx);
+        app.toggle_share_destination(ChatId(62), window, cx);
         assert_eq!(app.share.tick_count(), 1);
 
         // Switch to folder 1 ("Work"): contains 61, 63, 68, 67 (not 62).
@@ -193,7 +193,7 @@ fn forward_picker_shows_archived_chats_and_preserves_ticks_across_folders_and_se
         let filtered = app.chooser_rows_in_folder("Archived", Some(1));
         assert_eq!(filtered.len(), 1);
         assert_eq!(filtered[0].id, ChatId(68));
-        app.activate_first_forward_destination(cx);
+        app.activate_first_forward_destination(window, cx);
         assert_eq!(app.share.tick_count(), 2);
 
         // Clear search and switch back to All: both selections stay ticked.
@@ -245,7 +245,7 @@ fn deleted_active_folder_falls_back_to_all_destinations(cx: &mut TestAppContext)
 
         // Enter activates the first destination from the "All" list.
         let first_id = rows.first().expect("non-empty All list").id;
-        app.activate_first_forward_destination(cx);
+        app.activate_first_forward_destination(window, cx);
         assert_eq!(app.share.tick_count(), 1);
         assert!(app.share.is_ticked(first_id));
     });

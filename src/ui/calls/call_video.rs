@@ -227,10 +227,7 @@ impl Render for CallPictureView {
         }
         .child(match picture {
             CallPicture::Remote => video,
-            // An image rounds itself (the preview is never a surface).
-            CallPicture::Local => {
-                video.corner_radii(Corners::all(px(PREVIEW_RADIUS)), call_chrome::surface())
-            }
+            CallPicture::Local => video.corner_radii(Corners::all(px(PREVIEW_RADIUS))),
         })
     }
 }

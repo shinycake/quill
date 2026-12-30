@@ -6,13 +6,13 @@ use super::*;
 use crate::ids::{ChatId, RequestId};
 use crate::paid_messages::PaidTarget;
 use crate::paid_messages_guard::{HeldSend, PaidOutcome};
-use crate::state::{RequestPurpose, unix_ms_now};
+use crate::state::{ChatsPurpose, RequestPurpose, unix_ms_now};
 use crate::telegram::envelope::CommonPayload;
 use crate::telegram::envelope::{EnvelopePayload, GroupsPayload, SettingsPayload};
 use crate::telegram::requests::{get_chat, get_supergroup};
 use crate::telegram::requests_paid_messages::{
-    allow_unpaid_messages_from_user, can_send_message_to_user, get_paid_message_revenue,
-    set_chat_direct_messages_group,
+    allow_unpaid_messages_from_user, apply_unpaid_messages_token, can_send_message_to_user,
+    get_paid_message_revenue, set_chat_direct_messages_group,
 };
 
 /// Where the trusted prices live, per account.
@@ -195,6 +195,13 @@ impl<S: JsonSender> ConnectDriver<S> {
         {
             return Ok(());
         }
+        self.ask_can_send_to_user(user_id)
+    }
+
+    /// `canSendMessageToUser` for `user_id`, now.
+    fn ask_can_send_to_user(&mut self, user_id: i64) -> Result<(), ConnectSendError> {
+        let now = unix_ms_now();
+        let premium = self.session.my_is_premium();
         let extra = self
             .session
             .request_for_user(RequestPurpose::CanSendMessageToUser, user_id);
@@ -214,6 +221,31 @@ impl<S: JsonSender> ConnectDriver<S> {
             return Err(err);
         }
         Ok(())
+    }
+
+    /// After each ingest: a link that lets the account write for free
+    /// resolved to its user's chat, so its token goes out before the chat
+    /// opens; and a user whose price a token changed is asked about again.
+    pub(crate) fn continue_unpaid_token(&mut self) {
+        for user_id in self.session.payments.paid_messages.take_price_changes() {
+            self.sync_paid_guard();
+            let _ = self.ask_can_send_to_user(user_id);
+        }
+        let Some(ask) = self.session.take_unpaid_token() else {
+            return;
+        };
+        let purpose = RequestPurpose::Chats(ChatsPurpose::ApplyUnpaidMessagesToken);
+        let extra = self.session.request_for_user(purpose, ask.user_id);
+        let json = apply_unpaid_messages_token(extra, ask.user_id, &ask.token);
+        match self.send_json_request(extra, &json) {
+            Ok(request) => self.session.unpaid_token_sent(ask.user_id, request),
+            // The chat opens without it; the person can open the link again.
+            Err(err) => self
+                .session
+                .chats_state
+                .chat_action_error
+                .push(err.stage_line()),
+        }
     }
 
     /// The price of a channel's direct messages group, when the channel

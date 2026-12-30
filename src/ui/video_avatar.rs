@@ -19,13 +19,10 @@
 use super::app::QuillApp;
 use super::shell_layout::PanelPane;
 use super::video_player::{Purpose, VideoPlayer, WeakVideoPlayer, video_frame};
-use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
 use quill::ids::FileId;
 use quill::state::PhotoOwner;
 use quill::telegram::envelope::ChatPhotoAnimation;
-use std::cell::Cell;
-use std::rc::Rc;
 
 /// The cover avatar's side in points (user, group and channel panels).
 pub(super) const COVER_SIZE: f32 = 96.;
@@ -55,14 +52,11 @@ struct CoverClip {
     file_id: FileId,
     player: VideoPlayer,
     view: Entity<CoverVideo>,
-    /// The color the cover sits on, painted over a GPU surface's corners.
-    behind: Rc<Cell<Hsla>>,
 }
 
 /// Draws the cover player's picture, cut to a circle.
 pub(super) struct CoverVideo {
     player: WeakVideoPlayer,
-    behind: Rc<Cell<Hsla>>,
 }
 
 impl Render for CoverVideo {
@@ -70,7 +64,7 @@ impl Render for CoverVideo {
         let frame = self.player.upgrade().map(|player| {
             video_frame(&player)
                 .object_fit(ObjectFit::Cover)
-                .corner_radii(Corners::all(px(COVER_SIZE / 2.)), self.behind.get())
+                .corner_radii(Corners::all(px(COVER_SIZE / 2.)))
         });
         div().id("info-cover-video").size_full().children(frame)
     }
@@ -191,44 +185,25 @@ impl QuillApp {
         if animation.start_ms > 0 {
             player.seek(animation.start_secs());
         }
-        let behind = Rc::new(Cell::new(Hsla::default()));
         let view = cx.new(|_| CoverVideo {
             player: player.downgrade(),
-            behind: behind.clone(),
         });
         Cover::Playing(CoverClip {
             owner,
             file_id: animation.file_id,
             player,
             view,
-            behind,
         })
     }
 
-    /// What the cover sits on: the profile modal's card or the right
-    /// column.
-    pub(super) fn info_cover_behind(&self, cx: &App) -> Hsla {
-        if self.profile_modal_active() {
-            super::chat_theme::bg_canvas().into()
-        } else {
-            cx.theme().sidebar
-        }
-    }
-
     /// The cover avatar of `owner`: `still`, with the playing clip over
-    /// it when there is one. `behind` is the panel's background.
-    pub(super) fn info_cover_avatar(
-        &self,
-        owner: PhotoOwner,
-        still: AnyElement,
-        behind: Hsla,
-    ) -> AnyElement {
+    /// it when there is one.
+    pub(super) fn info_cover_avatar(&self, owner: PhotoOwner, still: AnyElement) -> AnyElement {
         let playing = match &self.video_avatar.cover {
             Cover::Playing(clip) => Some(clip),
             _ => None,
         };
         let video = playing.filter(|clip| clip.owner == owner).map(|clip| {
-            clip.behind.set(behind);
             div()
                 .absolute()
                 .top_0()

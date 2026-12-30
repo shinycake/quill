@@ -703,7 +703,7 @@ pub fn forward_messages_with_options(
 ) -> String {
     forward_messages_to_topic(
         extra,
-        (chat_id, None),
+        (chat_id, TopicId::None),
         from_chat_id,
         message_ids,
         send_copy,
@@ -712,12 +712,13 @@ pub fn forward_messages_with_options(
     )
 }
 
-/// `forwardMessages` into a forum topic of `target.0`
-/// (`topic_id = messageTopicForum{forum_topic_id}`, `target.1`); `None`
-/// forwards to the chat itself (the General topic of a forum).
+/// `forwardMessages` into the topic `target.1` of `target.0`: a forum topic
+/// (`messageTopicForum`) or a conversation of a channel's direct messages
+/// (`messageTopicDirectMessages`); `TopicId::None` forwards to the chat
+/// itself (the General topic of a forum).
 pub fn forward_messages_to_topic(
     extra: RequestId,
-    target: (ChatId, Option<i32>),
+    target: (ChatId, TopicId),
     from_chat_id: ChatId,
     message_ids: &[MessageId],
     send_copy: bool,
@@ -739,7 +740,7 @@ pub fn forward_messages_to_topic(
         "@type": "forwardMessages",
         "@extra": extra.as_extra(),
         "chat_id": chat_id.0,
-        "topic_id": message_topic_value(topic_id.map(TopicId::forum)),
+        "topic_id": super::topic_id_json(&topic_id),
         "from_chat_id": from_chat_id.0,
         "message_ids": message_ids.iter().map(|id| id.0).collect::<Vec<_>>(),
         "options": if plain { Value::Null } else { message_send_options(options) },

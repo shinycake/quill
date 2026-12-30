@@ -169,6 +169,14 @@ pub(in crate::ui) fn service_fill(own: Hsla) -> Hsla {
     }
 }
 
+/// The fill of a reply strip that lies on the wallpaper: the date pills'
+/// (`msgServiceBg`, toned by the wallpaper), opaque over `background`, and
+/// moved as far as `text` needs to be read on it.
+pub(in crate::ui) fn reply_pill(background: Hsla, secondary: Hsla, text: Hsla) -> Hsla {
+    let pill = service_fill(super::chat_palette::service_bg(secondary));
+    fill_under(background.blend(pill), text)
+}
+
 /// What a filled button of a bot stands on, which it has to be told from.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::ui) enum ButtonGround {
@@ -255,7 +263,7 @@ pub(in crate::ui) const BRIGHT: [u32; 12] = [
 
 #[cfg(test)]
 mod tests {
-    use super::{BRIGHT, ButtonGround, bot_button_fills, rgb_of};
+    use super::{BRIGHT, ButtonGround, bot_button_fills, reply_pill, rgb_of};
     use crate::ui::chat_palette::{ChatPalette, with_palette};
     use gpui_kit::component::theme::ThemeColor;
     use gpui_kit::{Hsla, rgb};
@@ -293,6 +301,35 @@ mod tests {
             crate::ui::app_theme::kit_colors::apply(&mut colors, &palette);
         }
         colors
+    }
+
+    #[test]
+    fn a_reply_pill_is_solid_and_read_on_every_theme_and_wallpaper() {
+        let mut themes: Vec<ThemeColor> = BuiltinTheme::ALL.into_iter().map(drawn).collect();
+        // High contrast draws the dark kit under white text.
+        themes.push(*ThemeColor::dark());
+        // A theme file whose greys are too close to its text.
+        let mut washed = *ThemeColor::light();
+        washed.secondary = Hsla::from(rgb(0x777777)).opacity(0.3);
+        washed.foreground = rgb(0x666666).into();
+        themes.push(washed);
+        for colors in themes {
+            for tone in [
+                None,
+                Some(0x000000),
+                Some(0xffffff),
+                Some(0x2e7d32),
+                Some(0xf06292),
+            ] {
+                let palette = ChatPalette::build(None, tone, false, 0x0969da, None);
+                let fill = with_palette(palette, false, || {
+                    reply_pill(colors.background, colors.secondary, colors.foreground)
+                });
+                assert_eq!(fill.a, 1., "nothing of the wallpaper shows through");
+                let read = contrast(rgb_of(fill), rgb_of(colors.foreground));
+                assert!(read >= WCAG_AA, "{tone:?} {read}");
+            }
+        }
     }
 
     #[test]

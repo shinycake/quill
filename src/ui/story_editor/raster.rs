@@ -6,6 +6,7 @@
 //! the item's look or turn changes; moving an item only moves the image.
 #![deny(clippy::indexing_slicing)]
 
+use super::post_card::PostCards;
 use super::text_draw::{draw_text, push_rounded, straight_to_pixmap};
 use crate::ui::owned_image::OwnedImage;
 use gpui_kit::RenderImage;
@@ -39,7 +40,7 @@ pub(super) struct Assets {
     pub(super) stickers: HashMap<i64, Arc<RgbaImage>>,
     pub(super) clips: HashMap<SceneFile, Arc<LoopFrames>>,
     /// Reposted posts' cards, by chat and message.
-    pub(super) posts: HashMap<(i64, i64), Arc<RgbaImage>>,
+    pub(super) posts: HashMap<(i64, i64), Arc<PostCards>>,
     /// Where the loops are, in ms since the editor opened.
     pub(super) clock_ms: i64,
 }
@@ -71,7 +72,7 @@ impl Assets {
             ItemKind::Message(message) => self
                 .posts
                 .get(&(message.chat_id, message.message_id))
-                .map(|image| &**image),
+                .map(|cards| cards.look(message.dark.unwrap_or(false))),
             _ => None,
         }
     }

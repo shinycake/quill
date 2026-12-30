@@ -15,6 +15,14 @@ carried to 0.7.1 in `docs/decisions/codex-gpui-kit-0.7.1.md`, to 0.7.3 in
 `docs/decisions/gpui-kit-0-13-0.md`, to 1.0.0 in `docs/decisions/gpui-kit-1-0-0.md`, to 1.1.0 in `docs/decisions/gpui-kit-1-1-0.md`, and to 1.2.0 in
 `docs/decisions/gpui-kit-1-2-0.md`.)
 
+The first letter of every wrapped row is selectable (#1822), in
+`src/text_selection.rs`: a run whose own geometry is a `TextLayout`
+(`RunGeometry::text_layout`) is projected by the glyph walk over its rows, as a plain
+run is. The per-character path asked `position_for_index` for each character, which
+answers for a byte at a soft wrap with the end of the row above, so a drag on the second
+or a later row started at its second letter, and one that ran past a row's end took the
+next row's first. Tests: `text_selection/wrapped_row_tests.rs`.
+
 1.2.0 note (`docs/decisions/gpui-kit-1-2-0.md`): one patch is dropped, the rest are kept.
 
 - Dropped, upstream absorbed: Ctrl+N, Ctrl+P and Ctrl+D on macOS (#5200), the

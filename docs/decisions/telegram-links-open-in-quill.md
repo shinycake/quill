@@ -66,7 +66,6 @@ Still without a Quill screen, so they open their web page (or say so for
 | `GiftCollection` | opens the profile's gift collection | resolve, then the collection |
 | `Theme` (`t.me/addtheme/<slug>`) | the theme preview | a cloud theme preview (today a message) |
 | `UpgradedGift` (`t.me/nft/<slug>`) | the unique gift box | `getUpgradedGift` |
-| `UserToken` (`t.me/contact/<token>`) | opens the contact's chat | `searchUserByToken` |
 | `StarPurchase` | the Stars purchase box | Star packs box |
 | `PremiumGiftPurchase` | the gift Premium box | gift Premium box |
 | `NewPrivateChat`, `ChatSelection`, `Search`, `NewStory` | the matching screen | navigation |

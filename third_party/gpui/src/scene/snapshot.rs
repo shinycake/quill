@@ -454,6 +454,7 @@ fn map_primitive(space: &SlotSpace, primitive: &Primitive) -> Option<Primitive> 
         Primitive::Surface(surface) => Primitive::Surface(PaintSurface {
             bounds: space.bounds(surface.bounds),
             content_mask: space.mask(surface.content_mask),
+            corner_mask: space.rounded(surface.corner_mask),
             ..surface.clone()
         }),
         Primitive::Snapshot(quad) => Primitive::Snapshot(SnapshotQuad {

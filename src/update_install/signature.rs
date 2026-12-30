@@ -9,6 +9,7 @@
 
 use base64::Engine as _;
 use std::io::Read;
+use std::path::Path;
 
 /// The public half of the release workflow's `UPDATE_SIGNING_KEY`.
 const RELEASE_KEY: &str = "mbSyw41GEifwnhD1cD08fqr5u6BFeCHMGm9OLdu+5a8=";
@@ -16,8 +17,31 @@ const RELEASE_KEY: &str = "mbSyw41GEifwnhD1cD08fqr5u6BFeCHMGm9OLdu+5a8=";
 /// A signature file is one line of base64; anything bigger is not one.
 const MAX_SIGNATURE_BYTES: u64 = 1024;
 
-pub(super) const UNSIGNED: &str =
-    "The update is not signed by Quill's release key. Nothing was installed.";
+const UNSIGNED: &str = "The update is not signed by Quill's release key. Nothing was installed.";
+
+/// Why a downloaded package is not unpacked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Refused {
+    /// The release has no signature file, or it does not sign this package.
+    Unsigned,
+    /// The signature file could not be fetched, which says nothing about the
+    /// package.
+    Unreachable,
+}
+
+impl Refused {
+    /// Deletes the package at `archive` unless only the connection failed
+    /// (the retry then downloads the signature alone), and says why.
+    pub(super) fn settle(self, archive: &Path) -> &'static str {
+        match self {
+            Self::Unsigned => {
+                let _ = std::fs::remove_file(archive);
+                UNSIGNED
+            }
+            Self::Unreachable => super::fetch::FAILED,
+        }
+    }
+}
 
 /// The signed text, also built by `scripts/release-sign-updates.sh`.
 pub(super) fn message(version: &str, asset_name: &str, sha256: &str) -> String {
@@ -60,27 +84,37 @@ fn trusted_key() -> String {
 
 /// Downloads `<asset url>.sig` and checks it signs the package the caller
 /// already checked against `sha256`.
-pub(super) fn check(asset_url: &str, version: &str, sha256: &str) -> Result<(), &'static str> {
+pub(super) fn check(asset_url: &str, version: &str, sha256: &str) -> Result<(), Refused> {
     let asset_name = asset_url.rsplit('/').next().unwrap_or_default();
     let source = crate::updater::download_source(&format!("{asset_url}.sig"));
     let agent = super::fetch::agent(source.https_only, source.redirects);
+    let signature = download(&agent, &source.url)?;
+    if verifies(&trusted_key(), version, asset_name, sha256, &signature) {
+        Ok(())
+    } else {
+        Err(Refused::Unsigned)
+    }
+}
+
+/// The signature file at `url`. Only a server that says there is none makes
+/// the package unsigned.
+fn download(agent: &ureq::Agent, url: &str) -> Result<Vec<u8>, Refused> {
     let mut response = agent
-        .get(&source.url)
+        .get(url)
         .header("User-Agent", "Quill-updater")
         .call()
-        .map_err(|_| UNSIGNED)?;
+        .map_err(|error| match error {
+            ureq::Error::StatusCode(404 | 410) => Refused::Unsigned,
+            _ => Refused::Unreachable,
+        })?;
     let mut signature = Vec::new();
     response
         .body_mut()
         .as_reader()
         .take(MAX_SIGNATURE_BYTES)
         .read_to_end(&mut signature)
-        .map_err(|_| UNSIGNED)?;
-    if verifies(&trusted_key(), version, asset_name, sha256, &signature) {
-        Ok(())
-    } else {
-        Err(UNSIGNED)
-    }
+        .map_err(|_| Refused::Unreachable)?;
+    Ok(signature)
 }
 
 #[cfg(test)]
@@ -102,6 +136,32 @@ mod tests {
             engine.encode(pair.public_key().as_ref()),
             format!("{}\n", engine.encode(signature.as_ref())).into_bytes(),
         )
+    }
+
+    #[test]
+    fn a_dropped_connection_is_not_a_missing_signature() {
+        use crate::update_install::fetch::{self, tests::http, tests::serve};
+        let archive = crate::scratch::unique_dir("quill-update-signature").join("package");
+        std::fs::write(&archive, b"package").unwrap();
+        // The server is down, busy, or hangs up in the middle of the file.
+        for answer in [
+            http("503 Service Unavailable", "", 0, b""),
+            http("429 Too Many Requests", "", 0, b""),
+            http("200 OK", "", 89, b"n/Axys"),
+        ] {
+            let (url, server) = serve(vec![answer]);
+            let refused = download(&fetch::agent(false, 0), &url).unwrap_err();
+            server.join().unwrap();
+            assert_eq!(refused, Refused::Unreachable);
+            assert_eq!(refused.settle(&archive), fetch::FAILED);
+            assert!(archive.exists(), "the checked package waits for the retry");
+        }
+        // The release has none: the package goes.
+        let (url, server) = serve(vec![http("404 Not Found", "", 0, b"")]);
+        let refused = download(&fetch::agent(false, 0), &url).unwrap_err();
+        server.join().unwrap();
+        assert_eq!(refused.settle(&archive), UNSIGNED);
+        assert!(!archive.exists());
     }
 
     const SHA: &str = "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12";

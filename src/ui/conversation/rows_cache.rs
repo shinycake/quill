@@ -169,7 +169,7 @@ impl QuillApp {
         changed
             .into_iter()
             .map(|message| {
-                let ix = rows.iter().position(|row| row.contains(message.id))?;
+                let ix = crate::ui::history_row::find_row_by_id(rows, message.id)?;
                 let old = rows.get(ix)?.message(message.id)?;
                 same_place(old, &message).then_some((ix, message))
             })

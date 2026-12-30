@@ -203,6 +203,8 @@
 "qll_money_enter_current_password" = "Inserisci la password attuale";
 "qll_money_exceptions_remove_fee" = "Eccezioni · Rimuovi costo";
 "qll_money_exceptions_remove_fee_2" = "Eccezioni: rimuovi costo";
+"qll_money_free_messages_link" = "Link per messaggi gratuiti";
+"qll_money_free_messages_link_about" = "Condividi un link o un codice QR che permette di scriverti senza pagare. Reimpostalo per disattivare quello precedente.";
 "qll_money_existing_boosts" = "Potenziamenti esistenti";
 "qll_money_expired" = "Scaduto il {date}";
 "qll_money_expiring" = "Scade il {date}";

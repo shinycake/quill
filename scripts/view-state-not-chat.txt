@@ -35,6 +35,7 @@ ShareUi.forward.Picking.bar | the forward bar the share box was opened over, whi
 ViewerUi.clip.Playing.item | the media viewer's clip, which outlives a chat change (the viewer is the screen's)
 ViewerUi.clip.Gif.item | the media viewer's GIF clip, as ViewerUi.clip.Playing.item
 ViewerUi.pending_seek | a media-timestamp link's seek for the viewer's clip, as ViewerUi.clip.Playing.item
+ViewerUi.pending_repeat | Repeat video carried over a quality change, as ViewerUi.clip.Playing.item
 
 ViewerUi.pending_seek | a media-timestamp link's seek for the viewer's clip, as ViewerUi.video
 ComposerUi.suggest.stickers_dismissed | carries its chat and text: another chat never matches
@@ -47,6 +48,7 @@ HistoryUi.row_hover.painted | the rows' hitboxes, rebuilt by every paint
 HistoryUi.stream_reveal.Finishing.message | the bot reply finishing its reveal: the reveal names its chat and starts over in another
 ShareUi.forward.Picking.share_at.chat_id | the viewer message the share box was opened at a position for; it lives as long as the box and `take_share_at` hands it out only for that very chat and message
 ShareUi.forward.Picking.share_at.message_id | as `ShareUi.forward.Picking.share_at.chat_id`
+ShareUi.forward.Picking.step.Topics.0 | the destination forum the share box is asking a topic of: a destination, not the chat shown; it goes with the box, and `forward_topic_step` ignores a chat that no longer has topics
 # Round 7: walked through `Option`, `Vec`, map values and enums. Each of
 # these carries the chat it acts on, or holds no chat's ids at all (a time,
 # a sticker set, an effect).

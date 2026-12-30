@@ -15,10 +15,10 @@
 
 use super::Session;
 use crate::ids::{ChatId, MessageId, UserId};
-use crate::telegram::envelope::{ChatKind, Envelope, EnvelopePayload, ParsedFile};
+use crate::telegram::envelope::{ChatKind, ChatList, Envelope, EnvelopePayload, ParsedFile};
 use crate::telegram::envelope::{
     ChatListPayload, ChatsPayload, CommonPayload, GroupsPayload, MediaPayload, MessagesPayload,
-    SettingsPayload, UsersPayload,
+    SettingsPayload, ThreadsPayload, UsersPayload,
 };
 use std::collections::HashSet;
 
@@ -145,16 +145,41 @@ pub fn redraw_need(session: &Session, envelope: &Envelope) -> RedrawNeed {
         if id == crate::proxy_carrier::CARRIER_RELAY_EXTRA {
             return RedrawNeed::Nothing;
         }
-        return match session.requests.purpose(id) {
-            Some(super::RequestPurpose::ViewMessages | super::RequestPurpose::SetOnline)
+        let Some(pending) = session.requests.get(id) else {
+            return RedrawNeed::Now;
+        };
+        return match pending.purpose {
+            super::RequestPurpose::ViewMessages | super::RequestPurpose::SetOnline
                 if matches!(envelope.payload, P::Ok) =>
             {
                 RedrawNeed::Nothing
             }
             // A web proxy carrier's failure report: nothing waits on it.
-            Some(super::RequestPurpose::Settings(
-                super::SettingsPurpose::ReportWebProxyCarrier,
-            )) => RedrawNeed::Nothing,
+            super::RequestPurpose::Settings(super::SettingsPurpose::ReportWebProxyCarrier) => {
+                RedrawNeed::Nothing
+            }
+            // Initial `downloadFile` reply carries a `file`; grade it the
+            // same way as `updateFile` so off-screen avatars do not force a
+            // full redraw.
+            super::RequestPurpose::DownloadFile => match &envelope.payload {
+                P::Media(MediaPayload::File(file)) => file_need(session, file),
+                _ => RedrawNeed::Now,
+            },
+            super::RequestPurpose::GetForumTopics
+            | super::RequestPurpose::Threads(super::ThreadsPurpose::GetForumTopic { .. })
+                if !matches!(envelope.payload, P::Error(_)) =>
+            {
+                pending.chat_id.map_or(RedrawNeed::ChatList, |chat_id| {
+                    list_unless_shown(session, chat_id)
+                })
+            }
+            super::RequestPurpose::LoadChats
+            | super::RequestPurpose::LoadArchiveChats
+            | super::RequestPurpose::LoadFolderChats
+                if matches!(envelope.payload, P::Ok) =>
+            {
+                RedrawNeed::ChatList
+            }
             _ => RedrawNeed::Now,
         };
     }
@@ -164,9 +189,16 @@ pub fn redraw_need(session: &Session, envelope: &Envelope) -> RedrawNeed {
         // A web proxy's relay traffic; nothing on screen shows it.
         P::Settings(SettingsPayload::WebProxyCarrierData { .. }) => RedrawNeed::Nothing,
         // Unread totals feed the tray and the dock badge, which sync on
-        // their own timer; no pane draws them.
-        P::ChatList(ChatListPayload::UpdateUnreadMessageCount { .. })
-        | P::ChatList(ChatListPayload::UpdateUnreadChatCount { .. }) => RedrawNeed::Nothing,
+        // their own timer; the archive chat count also feeds the archive
+        // row's badge in the chat list.
+        P::ChatList(ChatListPayload::UpdateUnreadMessageCount { .. }) => RedrawNeed::Nothing,
+        P::ChatList(ChatListPayload::UpdateUnreadChatCount { list, .. }) => {
+            if *list == ChatList::Archive {
+                RedrawNeed::ChatList
+            } else {
+                RedrawNeed::Nothing
+            }
+        }
         // Our own id (which chat is Saved Messages) and Premium change
         // what is drawn; other options are limits and flags read when the
         // user acts.
@@ -260,6 +292,83 @@ pub fn redraw_need(session: &Session, envelope: &Envelope) -> RedrawNeed {
             session,
             |kind| matches!(kind, ChatKind::BasicGroup { basic_group_id: id } if id == basic_group_id),
         ),
+        P::Messages(MessagesPayload::UpdateDeleteMessages {
+            chat_id,
+            message_ids,
+            from_cache,
+            is_permanent,
+        }) => {
+            if *from_cache && !*is_permanent {
+                RedrawNeed::Nothing
+            } else if shows_chat(session, *chat_id)
+                || message_ids
+                    .iter()
+                    .any(|&message_id| shows_reply_target(session, *chat_id, message_id))
+            {
+                RedrawNeed::Now
+            } else {
+                RedrawNeed::Nothing
+            }
+        }
+        P::Messages(MessagesPayload::UpdateMessageEdited {
+            chat_id,
+            message_id,
+            ..
+        }) => {
+            if shows_chat(session, *chat_id) || shows_reply_target(session, *chat_id, *message_id) {
+                RedrawNeed::Now
+            } else {
+                RedrawNeed::Nothing
+            }
+        }
+        P::Messages(MessagesPayload::UpdateMessageIsPinned { chat_id, .. }) => {
+            if shows_chat(session, *chat_id) {
+                RedrawNeed::Now
+            } else {
+                RedrawNeed::Nothing
+            }
+        }
+        P::Messages(MessagesPayload::UpdateMessageContent {
+            chat_id,
+            message_id,
+            ..
+        }) => {
+            if shows_chat(session, *chat_id) || shows_reply_target(session, *chat_id, *message_id) {
+                RedrawNeed::Now
+            } else if session
+                .chats
+                .get(&chat_id.0)
+                .and_then(|chat| chat.last_message())
+                .is_some_and(|last| last.id == *message_id)
+            {
+                RedrawNeed::ChatList
+            } else {
+                RedrawNeed::Nothing
+            }
+        }
+        P::Messages(MessagesPayload::UpdatePoll { poll, .. }) => {
+            if session
+                .messages
+                .poll_messages
+                .get(&poll.id)
+                .is_some_and(|rows| {
+                    rows.iter()
+                        .any(|&(chat_id, _)| shows_chat(session, ChatId(chat_id)))
+                })
+            {
+                RedrawNeed::Now
+            } else {
+                RedrawNeed::Nothing
+            }
+        }
+        P::Threads(ThreadsPayload::UpdateForumTopic(update)) => {
+            list_unless_shown(session, ChatId(update.chat_id))
+        }
+        P::Threads(ThreadsPayload::UpdateForumTopicInfo(info)) => {
+            list_unless_shown(session, ChatId(info.chat_id))
+        }
+        // Active stories also feed `ProfileCover` and `SliceKind::Story`,
+        // so they fall through to `Now`.
         _ => RedrawNeed::Now,
     }
 }
@@ -307,6 +416,42 @@ fn list_unless_shown(session: &Session, chat_id: ChatId) -> RedrawNeed {
     }
 }
 
+/// Whether a shown view or held UI surface displays `chat_id`/`message_id`:
+/// a cross-chat reply quote in a shown chat, a fetched composer reply bar
+/// target, or a loaded message in a held closed chat (such as "Reply in
+/// Another Chat" or a pending forward whose source history stays held).
+fn shows_reply_target(session: &Session, chat_id: ChatId, message_id: MessageId) -> bool {
+    let in_reply_strip = session
+        .messages
+        .reply_targets
+        .iter()
+        .any(|(&(reply_chat, _), target)| {
+            matches!(
+                target,
+                super::ReplyTarget::Loaded(message)
+                    if message.chat_id == chat_id && message.id == message_id
+            ) && shows_chat(session, ChatId(reply_chat))
+        });
+    let in_composer_fetch = matches!(
+        session
+            .messages
+            .composer_reply_fetch
+            .get(&(chat_id.0, message_id.0)),
+        Some(super::ComposerReplyFetch::Loaded(_))
+    );
+    let in_held_history = (session.chat_history_in_use(chat_id)
+        || session.history_pruning.release_pending(chat_id))
+        && (session.loaded_message(chat_id, message_id).is_some()
+            || session
+                .threads
+                .topic_histories
+                .iter()
+                .any(|((c, _), history)| {
+                    *c == chat_id.0 && history.messages.contains_key(&message_id.0)
+                }));
+    in_reply_strip || in_composer_fetch || in_held_history
+}
+
 /// Only the main window reports which rows are on screen, so a chat
 /// window that draws the chat always redraws.
 fn interaction_need(session: &Session, chat_id: ChatId, message_id: MessageId) -> RedrawNeed {
@@ -315,9 +460,13 @@ fn interaction_need(session: &Session, chat_id: ChatId, message_id: MessageId) -
             .views_shown()
             .any(|view| view.window.is_none() == main && view.draws_chat(chat_id))
     };
-    let on_screen =
-        drawn_in(true) && session.row_on_screen(|rows| rows.messages.contains(&message_id));
-    if drawn_in(false) || on_screen {
+    let in_main = drawn_in(true);
+    let in_window = drawn_in(false);
+    if !in_main && !in_window {
+        return RedrawNeed::Nothing;
+    }
+    let on_screen = in_main && session.row_on_screen(|rows| rows.messages.contains(&message_id));
+    if in_window || on_screen {
         RedrawNeed::Conversation
     } else {
         RedrawNeed::Later
@@ -328,20 +477,28 @@ fn interaction_need(session: &Session, chat_id: ChatId, message_id: MessageId) -
 /// panel too); the open chat's automatic media downloads show it in their
 /// row, so only one on screen redraws at once. Other automatic downloads
 /// (avatars, thumbnails, stickers) draw nothing while in flight, so their
-/// progress redraws in batches; the update that completes one redraws at
-/// once, as the picture appears wherever it is shown. A file Quill is not
-/// downloading at all (an upload, a generated file) redraws at once.
+/// progress redraws in batches; completions and local file evictions redraw
+/// at once because avatars and files are shared across panels, senders, and
+/// stories. Untracked non-uploading updates that neither complete nor evict
+/// change nothing drawn.
 fn file_need(session: &Session, file: &ParsedFile) -> RedrawNeed {
     let id = file.id.0;
+    let known = session.media.files.get(&id);
     let completes = file.local.is_downloading_completed()
-        && !session
-            .media
-            .files
-            .get(&id)
-            .is_some_and(|known| known.local.is_downloading_completed());
+        && !known.is_some_and(|known| known.local.is_downloading_completed());
+    let evicted = known.is_some_and(|known| {
+        (known.local.is_downloading_completed() && !file.local.is_downloading_completed())
+            || (known.usable_path().is_some() && file.usable_path().is_none())
+    });
+    let upload_ended =
+        !file.local.is_uploading() && known.is_some_and(|known| known.local.is_uploading());
     // An upload's progress moves a ring in the conversation and nothing else.
-    if file.local.is_uploading() && upload_drawn(session, id) {
-        return RedrawNeed::Conversation;
+    if file.local.is_uploading() || upload_ended {
+        return if upload_drawn(session, id) {
+            RedrawNeed::Conversation
+        } else {
+            RedrawNeed::Later
+        };
     }
     let asked_by = session.media.downloads.asked_by_chat(id);
     let open_chat = asked_by.is_some();
@@ -352,18 +509,15 @@ fn file_need(session: &Session, file: &ParsedFile) -> RedrawNeed {
             .views_shown()
             .any(|view| view.window.is_some() && view.draws_chat(chat))
     });
-    if completes || session.media.downloads.is_user(id) {
+    if session.media.downloads.is_user(id) || completes || evicted {
         RedrawNeed::Now
     } else if in_chat_window
         || (open_chat && session.row_on_screen(|rows| rows.auto_download_files.contains(&id)))
     {
         RedrawNeed::Conversation
-    } else if open_chat
-        || session.media.downloads.is_requested(id)
-        || file.local.is_downloading_completed()
-    {
+    } else if open_chat || session.media.downloads.is_requested(id) {
         RedrawNeed::Later
     } else {
-        RedrawNeed::Now
+        RedrawNeed::Nothing
     }
 }

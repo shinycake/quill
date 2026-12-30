@@ -162,6 +162,8 @@ pub(crate) struct SendBoxUi {
     pub(super) price: Option<PriceDialog>,
     /// The video editor opened from the tray or the edit box.
     pub(super) video_editor: Option<VideoEditorDialog>,
+    /// The photo or video being dragged to another place in the album.
+    pub(super) tile_drag: super::send_card::TileDrag,
 }
 
 impl SendBoxUi {
@@ -169,6 +171,7 @@ impl SendBoxUi {
         Self {
             price: None,
             video_editor: None,
+            tile_drag: Default::default(),
         }
     }
 }

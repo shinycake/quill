@@ -14,15 +14,16 @@
 //! (`ChatWindowView::images`), which counts that window's frames.
 
 use super::app::QuillApp;
-use super::image_budget::CacheScope;
+use super::image_budget::{BoundedImageCache, CacheScope};
 use gpui_kit::component::dialog::Dialog;
 use gpui_kit::*;
 
-/// `dialog`, drawing its surface through the cache of the window it opens
-/// in: the main window's or a chat window's.
-pub(super) fn cover(dialog: Dialog, app: &QuillApp, window: &Window) -> Dialog {
+/// The bounded image cache of `window`: the main window's or a chat
+/// window's. For pictures GPUI draws outside every scope (a dialog, what a
+/// drag carries).
+pub(super) fn of_window(app: &QuillApp, window: &Window) -> Option<Entity<BoundedImageCache>> {
     let id = window.window_handle().window_id();
-    let cache = if app
+    if app
         .main_window
         .handle
         .is_some_and(|main| main.window_id() == id)
@@ -30,8 +31,13 @@ pub(super) fn cover(dialog: Dialog, app: &QuillApp, window: &Window) -> Dialog {
         app.slices.image_cache()
     } else {
         app.windows.image_cache_for(id)
-    };
-    match cache {
+    }
+}
+
+/// `dialog`, drawing its surface through the cache of the window it opens
+/// in.
+pub(super) fn cover(dialog: Dialog, app: &QuillApp, window: &Window) -> Dialog {
+    match of_window(app, window) {
         Some(cache) => {
             dialog.wrap_surface(move |surface| CacheScope::new(cache, surface).into_any_element())
         }

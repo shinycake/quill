@@ -203,6 +203,8 @@
 "qll_money_enter_current_password" = "Введите текущий пароль";
 "qll_money_exceptions_remove_fee" = "Исключения · без комиссии";
 "qll_money_exceptions_remove_fee_2" = "Исключения: без комиссии";
+"qll_money_free_messages_link" = "Ссылка для бесплатных сообщений";
+"qll_money_free_messages_link_about" = "Поделитесь ссылкой или QR-кодом, чтобы вам могли писать бесплатно. Сбросьте код, чтобы старая ссылка перестала работать.";
 "qll_money_existing_boosts" = "Существующие бусты";
 "qll_money_expired" = "Истекло {date}";
 "qll_money_expiring" = "Истекает {date}";

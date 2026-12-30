@@ -359,6 +359,15 @@ and a headless pixel test of the coverage.
 `src/shaders.metal`: the monochrome sprite vertex passes a flat `rounded`
 flag, and the fragment reads the instance's mask only when it is set.
 
+## Corner radii of a surface
+
+Changed by the Quill project in 2026 (#1818). `src/metal_renderer.rs`:
+`SurfaceBounds` gains `corner_mask` (`PaintSurface::corner_mask`; none for a
+native view), which `build.rs` exports with the struct. `src/shaders.metal`:
+`surface_vertex` passes it as two more flat values, and `surface_coverage`,
+used by the NV12 and the HDR fragment, multiplies its coverage with the content
+mask's. Test: `a_surface_with_corner_radii_shows_what_is_under_its_corners`.
+
 ## Drawing a scene into a texture
 
 Changed by the Quill project in 2026. `src/metal_renderer/scene_target.rs`

@@ -7,6 +7,8 @@ use super::*;
 use quill::lang::{keys, tr, tr_with};
 use quill::telegram::envelope::ChatKind;
 use quill::telegram::envelope::MessageReaction;
+use std::cell::Cell;
+use std::rc::Rc;
 
 /// Whether `message` shows reaction chips (or a paid reaction).
 pub(in crate::ui) fn has_reactions(message: &HistoryMessage) -> bool {
@@ -35,6 +37,28 @@ pub(in crate::ui) fn under_media(
     sizes: &quill::style::BubbleSizes,
 ) -> Stateful<Div> {
     chips.px(px(sizes.beside_picture())).pb_2()
+}
+
+/// From a message's tags to their hint: with the hint's own margin it clears
+/// the reaction button on the bubble's lower corner, which reaches 7 px under
+/// the bubble.
+const UNDER_TAGS: f32 = 8.;
+
+/// A hover hint with its upper left corner at `at` instead of under the
+/// pointer.
+struct HintUnder {
+    hint: AnyView,
+    at: Point<Pixels>,
+}
+
+impl Render for HintUnder {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        anchored()
+            .anchor(Anchor::TopLeft)
+            .position(self.at)
+            .snap_to_window()
+            .child(self.hint.clone())
+    }
 }
 
 /// Where a reaction row stands.
@@ -168,8 +192,13 @@ fn reaction_chip_row(
     };
     let message_id = message.id;
     let chat_id = message.chat_id;
+    // Where the tags are drawn, for the hint under them.
+    let tags = are_tags.then(|| Rc::new(Cell::new(Bounds::<Pixels>::default())));
     let mut row = div()
         .id(("reaction-chips", message_id.0 as u64))
+        .when_some(tags.clone(), |row, tags| {
+            row.on_prepaint(move |bounds, _, _| tags.set(bounds))
+        })
         .debug_selector(move || format!("reaction-chips-{}", message_id.0))
         .flex()
         .flex_wrap()
@@ -264,6 +293,7 @@ fn reaction_chip_row(
             quill::reaction_who::tooltip_text(&names, count)
         });
         let hover_text = hover_text.or_else(|| tag_hint.map(str::to_owned));
+        let tags = tags.clone();
         let list_type = quill::reaction_who::chip_opens_list(can_list_reactors, are_tags)
             .then(|| chip.reaction_type.clone());
         let chip_el = div()
@@ -284,12 +314,20 @@ fn reaction_chip_row(
                         return cx.new(|_| gpui_kit::Empty).into();
                     }
                     let text = text.clone();
-                    gpui_kit::component::tooltip::Tooltip::element(move |_, _| {
+                    let hint = gpui_kit::component::tooltip::Tooltip::element(move |_, _| {
                         div()
                             .debug_selector(|| "tag-hint".into())
                             .child(text.clone())
                     })
-                    .build(window, cx)
+                    .build(window, cx);
+                    match &tags {
+                        Some(tags) => {
+                            let under = tags.get().bottom() + px(UNDER_TAGS);
+                            let at = point(window.mouse_position().x, under);
+                            cx.new(|_| HintUnder { hint, at }).into()
+                        }
+                        None => hint,
+                    }
                 })
             })
             .when_some(list_type, |this, reaction| {

@@ -277,14 +277,42 @@ fn the_connection_still_answers_after_such_messages() {
     }
 }
 
+/// A message without a body, whose last field is `field`, so that nothing
+/// after it can be taken for its end.
+fn ending_in(field: Vec<u8>) -> Vec<u8> {
+    let path = text(LITTLE, 1, b'o', "/");
+    let member = text(LITTLE, 3, b's', "Ping");
+    message(LITTLE, CALL, 0, &[path, member, field])
+}
+
+/// Since 5.19.2 (RUSTSEC-2026-0740) a connection to a bus drops an invalid
+/// message and stays up. Without zbus's `p2p`, every connection counts as one.
 #[test]
-fn a_malformed_field_is_still_an_error() {
+fn a_message_with_an_invalid_known_field_is_dropped() {
     for field in [
         // The code that is never valid.
         text(LITTLE, 0, b's', "zero"),
         // A known field of another type, and a name that is none.
         number(LITTLE, 6, b'u', 7),
         text(LITTLE, 6, b's', "not a name"),
+    ] {
+        let bytes = ending_in(field);
+        let (_connection, mut stream, mut peer) = connect();
+        peer.write_all(&bytes).expect("sent");
+        peer.write_all(&ping(LITTLE, 0, &[])).expect("sent");
+        let read = block_on(stream.next()).expect("a message or an error");
+        let message = read.unwrap_or_else(|e| panic!("{bytes:?}: {e}"));
+        // The ping's interface: the dropped message has none.
+        let header = message.header();
+        let interface = header.interface().map(|name| name.as_str());
+        assert_eq!(interface, Some("org.freedesktop.DBus.Peer"), "{bytes:?}");
+        assert_eq!(receive(&mut peer)[1], RETURN);
+    }
+}
+
+#[test]
+fn a_field_that_cannot_be_read_is_still_an_error() {
+    for field in [
         // Unknown ones: a string and an array past the end of the fields.
         vec![UNKNOWN, 1, b's', 0, 0xff, 0, 0, 0, b'a', 0],
         vec![UNKNOWN, 2, b'a', b'y', 0, 0, 0, 0, 0xff, 0, 0, 0, 1],
@@ -295,17 +323,7 @@ fn a_malformed_field_is_still_an_error() {
         vec![UNKNOWN, 2, b'm', b'y', 0, 0, 0, 0, 1],
         vec![UNKNOWN, 3, b'a', b'm', b'y', 0, 0, 0, 0, 0, 0, 0],
     ] {
-        // The last one, so that nothing after it can be taken for its end.
-        let bytes = message(
-            LITTLE,
-            CALL,
-            0,
-            &[
-                text(LITTLE, 1, b'o', "/"),
-                text(LITTLE, 3, b's', "Ping"),
-                field,
-            ],
-        );
+        let bytes = ending_in(field);
         assert!(read(&bytes).is_err(), "{bytes:?}");
     }
 }

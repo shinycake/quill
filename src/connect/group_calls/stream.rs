@@ -11,7 +11,7 @@ use crate::calls::engine::{
 };
 use crate::calls::speaker_levels::LevelGate;
 use crate::calls::stream_audio::gain::clamp_volume;
-use crate::calls::stream_audio::watch::PlaybackWatch;
+use crate::calls::stream_audio::watch::{OutputState, PlaybackWatch};
 use crate::clock::Instant;
 use crate::state::Session;
 use crate::telegram::envelope::{
@@ -210,29 +210,34 @@ impl<S: JsonSender> ConnectDriver<S> {
     pub fn stream_has_volume(&self, group_call_id: i32) -> bool {
         self.call_engine
             .as_deref()
-            .is_some_and(|engine| engine.stream_sound_health(group_call_id).is_some())
+            .and_then(|engine| engine.stream_sound_health(group_call_id))
+            .is_some_and(|health| health.output == OutputState::Open)
+            && self
+                .group_call_streams
+                .feeders
+                .values()
+                .any(|feeder| feeder.group_call_id() == group_call_id)
     }
 
-    fn watch_stream_sound(&mut self, now: Instant) {
+    /// Every connected group call plays on Quill's output, a voice chat like
+    /// a stream. Only a stream that is live owes any sound: a voice chat may
+    /// be quiet, so there only an output that stopped counts.
+    fn watch_group_sound(&mut self, now: Instant) {
         let Some(engine) = self.call_engine.as_deref_mut() else {
             return;
         };
-        let calls: Vec<i32> = self
-            .group_call_streams
-            .feeders
-            .values()
-            .map(StreamFeeder::group_call_id)
-            .collect();
-        for group_call_id in calls {
+        let calls = &self.session.calls;
+        for group_call_id in calls.group_call_ids().into_iter().flatten() {
+            let Some(call) = calls
+                .group_call(group_call_id)
+                .filter(|call| call.transport.is_connected())
+            else {
+                continue;
+            };
             let Some(health) = engine.stream_sound_health(group_call_id) else {
                 continue;
             };
-            let state = self
-                .session
-                .calls
-                .group_call(group_call_id)
-                .map(|call| call.media.stream_state())
-                .unwrap_or_default();
+            let state = call.media.stream_state();
             let watch = self
                 .group_call_streams
                 .sound_watch
@@ -242,14 +247,14 @@ impl<S: JsonSender> ConnectDriver<S> {
                 continue;
             };
             let line = format!(
-                "stream sound: reopening the output for group call {group_call_id} ({reason:?})"
+                "group call sound: reopening the output for group call {group_call_id} ({reason:?})"
             );
             eprintln!("quill: warning: {line}");
             crate::advanced::debug_mode::debug_log(&line);
             if let Err(err) = engine.reopen_stream_sound(group_call_id) {
                 watch.reopen_failed(now);
                 eprintln!(
-                    "quill: reopening the stream sound output for group call {group_call_id} failed: {err}"
+                    "quill: reopening the sound output for group call {group_call_id} failed: {err}"
                 );
             }
         }
@@ -343,6 +348,7 @@ impl<S: JsonSender> ConnectDriver<S> {
     /// pending parts ResyncNeeded before the native call stops, and drop
     /// its picture.
     pub(super) fn drain_stream_feeder(&mut self, group_call_id: i32) {
+        self.group_call_streams.sound_watch.remove(&group_call_id);
         let chats: Vec<i64> = self
             .group_call_streams
             .feeders
@@ -361,7 +367,6 @@ impl<S: JsonSender> ConnectDriver<S> {
                 server_offset_ms: self.group_call_streams.server_offset_ms,
             };
             feeder.drain(&mut port);
-            self.group_call_streams.sound_watch.remove(&group_call_id);
             self.close_stream_feed(chat_id);
         }
     }
@@ -398,7 +403,7 @@ impl<S: JsonSender> ConnectDriver<S> {
         if handled {
             self.sync_stream_state();
         }
-        self.watch_stream_sound(now);
+        self.watch_group_sound(now);
         levels_changed |= self.tick_group_levels(now);
         handled || levels_changed
     }

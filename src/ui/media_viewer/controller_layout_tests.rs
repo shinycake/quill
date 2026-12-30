@@ -95,6 +95,7 @@ fn controls(h: &mut Harness) -> Vec<(&'static str, Bounds<Pixels>)> {
         "media-viewer-play",
         "media-viewer-speed",
         "media-viewer-quality-button",
+        "media-viewer-repeat",
         "media-viewer-pip",
         "media-viewer-fullscreen",
         "media-viewer-snap-back",
@@ -164,10 +165,11 @@ fn faults(h: &mut Harness, width: f32, expected: &[&str]) -> Vec<String> {
     faults
 }
 
-const ALWAYS: [&str; 9] = [
+const ALWAYS: [&str; 10] = [
     "media-viewer-mute",
     "media-viewer-play",
     "media-viewer-speed",
+    "media-viewer-repeat",
     "media-viewer-pip",
     "media-viewer-fullscreen",
     "viewer-volume-slider",
@@ -233,6 +235,21 @@ fn the_fullest_controller_fits_every_window_width(cx: &mut TestAppContext) {
         found.extend(faults(&mut h, width, &expected));
     }
     assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+/// A quality picker with the panel at home: not crowded, so the buttons
+/// keep their size and still fit the narrowest window.
+#[gpui_kit::test]
+fn a_quality_picker_fits_the_narrowest_controller(cx: &mut TestAppContext) {
+    let mut h = open(cx, true);
+    resize(&mut h, WINDOW_MIN_WIDTH);
+    let mut expected = ALWAYS.to_vec();
+    expected.push("media-viewer-quality-button");
+    let found = faults(&mut h, WINDOW_MIN_WIDTH, &expected);
+    assert!(found.is_empty(), "{}", found.join("\n"));
+    assert!(find(&mut h, "media-viewer-snap-back").is_none());
+    let width = find(&mut h, "media-viewer-repeat").map(|bounds| bounds.size.width);
+    assert_eq!(width, Some(px(32.)));
 }
 
 #[gpui_kit::test]

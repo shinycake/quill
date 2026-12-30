@@ -49,6 +49,9 @@ impl Session {
         if from_file_update && !file.local.is_downloading_active() {
             self.media.downloads.confirm_cancel(id);
         }
+        if from_file_update && file.local.is_downloading_active() {
+            self.media.downloads.resume_stalled(id);
+        }
         let paused = self.media.downloads.is_paused(id);
         if from_file_update
             && idle_incomplete
@@ -60,7 +63,7 @@ impl Session {
             // not fail the request, or a stall): a user download offers
             // Retry, an automatic one is not re-sent per ingest. Explicit
             // cancels are no longer requested.
-            self.media.downloads.end(id);
+            self.media.downloads.stall(id);
         }
         if file.local.is_downloading_completed()
             || !file.local.can_be_downloaded()
@@ -438,7 +441,8 @@ impl Session {
                     {
                         ids.push(size.file_id);
                     }
-                    // Wallpaper and theme cards paint from their document.
+                    // Wallpaper and theme cards paint from their document,
+                    // an album's strip from its items' small sizes.
                     if let Some(preview) = &text.link_preview {
                         ids.extend(
                             preview
@@ -711,6 +715,17 @@ impl Session {
 pub(super) fn auto_download_target(content: &MessageContent) -> Option<(AutoDownloadKind, FileId)> {
     match content {
         MessageContent::Photo(photo) if !photo.is_secret && !photo.has_spoiler => {
+            Some((AutoDownloadKind::Photo, photo.largest_size()?.file_id))
+        }
+        // A link preview's large picture is a photo (tdesktop
+        // `WebPage::_attach`); an article's small one only wants the small
+        // size, which the thumbnail pass fetches.
+        MessageContent::Text(text) => {
+            let preview = text.link_preview.as_ref()?;
+            let photo = preview
+                .photo
+                .as_ref()
+                .filter(|_| preview.show_large_media)?;
             Some((AutoDownloadKind::Photo, photo.largest_size()?.file_id))
         }
         // A picture file that shows as a photo loads like one.

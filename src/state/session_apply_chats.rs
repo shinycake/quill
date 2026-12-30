@@ -36,9 +36,18 @@ impl Session {
         let name = crate::lang::tr(crate::lang::keys::DELETED);
         user.first_name = name.to_string();
         user.last_name.clear();
-        for chat in self.chats.values_mut() {
-            if peer_user(&chat.kind) == Some(user_id) {
-                chat.title = name.to_string();
+        if let Some(chat) = self.chats.get_mut(&user_id)
+            && peer_user(&chat.kind) == Some(user_id)
+        {
+            chat.title = name.to_string();
+        }
+        if let Some(peer_chats) = self.chat_order_sync.peer_chats_by_user.get(&user_id) {
+            for chat_id in peer_chats {
+                if let Some(chat) = self.chats.get_mut(chat_id)
+                    && peer_user(&chat.kind) == Some(user_id)
+                {
+                    chat.title = name.to_string();
+                }
             }
         }
     }
@@ -233,6 +242,18 @@ impl Session {
             self.groups
                 .supergroup_chat_ids
                 .insert(supergroup_id, chat_id.0);
+        }
+        if let Some(peer) = peer_user(&kind)
+            && peer != chat_id.0
+        {
+            let list = self
+                .chat_order_sync
+                .peer_chats_by_user
+                .entry(peer)
+                .or_default();
+            if !list.contains(&chat_id.0) {
+                list.push(chat_id.0);
+            }
         }
         // A `chat` object asked before a notification save and answered after
         // it carries the old settings: while a save is out, the save's own
@@ -442,43 +463,43 @@ impl Session {
             && let Some(chat_id) = pending.chat_id
         {
             let is_create = pending.purpose == RequestPurpose::CreateChatInviteLink;
-            match self.groups.invite_links.entry(chat_id.0) {
-                std::collections::hash_map::Entry::Occupied(mut entry) => {
-                    match entry.get_mut() {
-                        InviteLinkFetch::Loaded(list) => {
-                            if pending.purpose == RequestPurpose::ReplacePrimaryChatInviteLink {
-                                // Slice G1: the old primary was
-                                // revoked server-side; drop it so
-                                // the list shows only the new one.
-                                list.links
-                                    .retain(|e| !e.is_primary || e.invite_link == link.invite_link);
-                            }
-                            if let Some(existing) = list
-                                .links
-                                .iter_mut()
-                                .find(|e| e.invite_link == link.invite_link)
-                            {
-                                *existing = link;
-                            } else {
-                                list.links.push(link);
-                                if is_create {
-                                    list.total_count = list.total_count.saturating_add(1);
-                                }
-                            }
+            let mut drop_failed = false;
+            if let Some(slot) = self.groups.invite_links.get_mut(&chat_id.0) {
+                match slot {
+                    InviteLinkFetch::Loaded(list) => {
+                        if pending.purpose == RequestPurpose::ReplacePrimaryChatInviteLink {
+                            // Slice G1: the old primary was
+                            // revoked server-side; drop it so
+                            // the list shows only the new one.
+                            list.links
+                                .retain(|e| !e.is_primary || e.invite_link == link.invite_link);
                         }
-                        // The list is still on its way: its answer is the
-                        // whole list, this link included once the server
-                        // has it. Nothing is invented from one entry.
-                        InviteLinkFetch::NeedsOwnId | InviteLinkFetch::Loading(_) => {}
-                        // A failed list is dropped so the next fetch asks
-                        // again, instead of showing one link as the list.
-                        InviteLinkFetch::Failed(_) => {
-                            entry.remove();
+                        if let Some(existing) = list
+                            .links
+                            .iter_mut()
+                            .find(|e| e.invite_link == link.invite_link)
+                        {
+                            *existing = link;
+                        } else {
+                            list.links.push(link);
+                            if is_create {
+                                list.total_count = list.total_count.saturating_add(1);
+                            }
                         }
                     }
+                    // The list is still on its way: its answer is the
+                    // whole list, this link included once the server
+                    // has it. Nothing is invented from one entry.
+                    InviteLinkFetch::NeedsOwnId | InviteLinkFetch::Loading(_) => {}
+                    // A failed list is dropped so the next fetch asks
+                    // again, instead of showing one link as the list.
+                    InviteLinkFetch::Failed(_) => {
+                        drop_failed = true;
+                    }
                 }
-                // Never fetched: the first fetch gets the whole list.
-                std::collections::hash_map::Entry::Vacant(_) => {}
+            }
+            if drop_failed {
+                self.groups.invite_links.remove(&chat_id.0);
             }
         }
     }

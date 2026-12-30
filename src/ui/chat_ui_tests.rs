@@ -119,6 +119,7 @@ fn another_chat_drops_a_round_video_waiting_to_play(cx: &mut TestAppContext) {
     let park = |app: &gpui_kit::Entity<QuillApp>, vcx: &mut VisualTestContext| {
         app.update(vcx, |app, _| {
             app.playback.intent = Some(PlayIntent {
+                wait: Default::default(),
                 file: quill::ids::FileId(9001),
                 target: PlayTarget::Inline {
                     chat: CHAT,

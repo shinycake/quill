@@ -14,6 +14,7 @@ impl ChatsPurpose {
             | Self::SearchBackground
             | Self::GetBackgroundUrl => RequestKind::Lookup,
             Self::DeepLinkJoin
+            | Self::ApplyUnpaidMessagesToken
             | Self::ReportChat
             | Self::RemoveChatActionBar
             | Self::MarkChatAsNotSpam

@@ -511,15 +511,6 @@ impl QuillApp {
             },
         }
     }
-
-    /// The solid color video masks should blend into.
-    pub(super) fn wallpaper_backdrop(&self, cx: &App) -> Hsla {
-        use gpui_kit::component::theme::ActiveTheme;
-        let chat = self.open_chat_id().map(|c| c.0);
-        self.chat_look(chat, cx)
-            .wallpaper
-            .map_or(cx.theme().background, |w| rgb(w.backdrop()).into())
-    }
 }
 
 #[cfg(test)]

@@ -158,6 +158,7 @@ fn demo_drafts() -> StoryDrafts {
                 reactions: String::new(),
                 scene: None,
                 scene_files: Vec::new(),
+                music: None,
             },
             now - age,
             index as u64 + 1,

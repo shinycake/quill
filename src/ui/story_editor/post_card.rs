@@ -8,6 +8,7 @@ use super::raster::{pixmap_to_rgba, rgba_to_pixmap, skia};
 use super::text_draw::{Paragraph, push_rounded};
 use image::RgbaImage;
 use quill::story_scene::{CANVAS_HEIGHT, CANVAS_WIDTH, Rgba};
+use std::sync::Arc;
 use tiny_skia::{
     FillRule, FilterQuality, Mask, Paint, PathBuilder, Pixmap, PixmapPaint, Transform,
 };
@@ -27,13 +28,35 @@ const FOOTER_SIZE: f32 = 11.0 * K;
 const GAP: f32 = 4.0 * K;
 
 /// What the card shows.
+#[derive(Clone)]
 pub(super) struct PostCard {
     pub(super) channel: String,
     pub(super) text: String,
     /// Views and time, as the bubble's corner shows them.
     pub(super) footer: String,
-    pub(super) photo: Option<RgbaImage>,
-    pub(super) dark: bool,
+    pub(super) photo: Option<Arc<RgbaImage>>,
+}
+
+/// A post's card in both looks, so the day/night switch only picks one.
+pub(super) struct PostCards {
+    /// What they are drawn from, for a draft to keep.
+    pub(super) card: PostCard,
+    day: RgbaImage,
+    night: RgbaImage,
+}
+
+impl PostCards {
+    pub(super) fn draw(card: PostCard) -> Option<Self> {
+        Some(Self {
+            day: draw_card(&card, false)?,
+            night: draw_card(&card, true)?,
+            card,
+        })
+    }
+
+    pub(super) fn look(&self, dark: bool) -> &RgbaImage {
+        if dark { &self.night } else { &self.day }
+    }
 }
 
 struct Look {
@@ -62,8 +85,8 @@ fn look(dark: bool) -> Look {
 }
 
 /// The card, one canvas pixel to a pixel.
-pub(super) fn draw_card(card: &PostCard) -> Option<RgbaImage> {
-    let look = look(card.dark);
+fn draw_card(card: &PostCard, dark: bool) -> Option<RgbaImage> {
+    let look = look(dark);
     let inner_max = BUBBLE_WIDTH - 2.0 * PAD;
     let name = Paragraph::lay_out(&card.channel, NAME_SIZE, true, inner_max, 1);
     let footer = Paragraph::lay_out(&card.footer, FOOTER_SIZE, false, inner_max, 1);
@@ -103,7 +126,7 @@ pub(super) fn draw_card(card: &PostCard) -> Option<RgbaImage> {
         Transform::identity(),
         None,
     );
-    if let Some(photo) = card.photo.as_ref().and_then(rgba_to_pixmap) {
+    if let Some(photo) = card.photo.as_deref().and_then(rgba_to_pixmap) {
         let mut mask = Mask::new(pixmap.width(), pixmap.height())?;
         mask.fill_path(&shape, FillRule::Winding, true, Transform::identity());
         // Cover the photo's box, centred.
@@ -164,15 +187,14 @@ mod tests {
             channel: "Quill News".into(),
             text: text.into(),
             footer: "1.2K · 12:30".into(),
-            photo,
-            dark: false,
+            photo: photo.map(Arc::new),
         }
     }
 
     #[test]
     fn a_long_post_is_cut_to_fit_the_story() {
         let long = "word ".repeat(4_000);
-        let drawn = draw_card(&card(&long, None)).expect("drawn");
+        let drawn = draw_card(&card(&long, None), false).expect("drawn");
         assert!(drawn.height() as f32 <= MAX_HEIGHT + 1.0);
         assert!(drawn.width() as f32 <= BUBBLE_WIDTH + 1.0);
     }
@@ -180,10 +202,24 @@ mod tests {
     #[test]
     fn a_post_with_a_picture_is_as_wide_as_the_bubble() {
         let photo = RgbaImage::from_pixel(400, 300, image::Rgba([200, 30, 30, 255]));
-        let drawn = draw_card(&card("Hi", Some(photo))).expect("drawn");
+        let drawn = draw_card(&card("Hi", Some(photo)), false).expect("drawn");
         assert_eq!(drawn.width(), BUBBLE_WIDTH.ceil() as u32);
         // The picture fills the top, under the rounded corner.
         let pixel = drawn.get_pixel_checked(drawn.width() / 2, 20).map(|p| p.0);
         assert_eq!(pixel, Some([200, 30, 30, 255]));
+    }
+
+    #[test]
+    fn day_and_night_differ_only_in_colour() {
+        let cards = PostCards::draw(card("Hello", None)).expect("drawn");
+        let (day, night) = (cards.look(false), cards.look(true));
+        assert_eq!(day.dimensions(), night.dimensions());
+        let middle = |image: &RgbaImage| {
+            image
+                .get_pixel_checked(image.width() / 2, 6)
+                .map(|pixel| pixel.0)
+        };
+        assert_eq!(middle(day), Some([255, 255, 255, 255]));
+        assert_eq!(middle(night), Some([0x18, 0x25, 0x33, 255]));
     }
 }

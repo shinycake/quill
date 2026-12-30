@@ -39,7 +39,13 @@ fn marking_a_folder_read_drops_its_chats_from_the_title_badge(cx: &mut TestAppCo
             .values_mut()
             .find(|chat| chat.unread_count > 0 && chat.notification_settings.mute_for == 0)
             .expect("an unread chat in the demo");
-        chat.folder_positions.insert(FOLDER, 1);
+        chat.folder_positions.insert(
+            FOLDER,
+            quill::state::ListPosition {
+                order: 1,
+                is_pinned: false,
+            },
+        );
         session.revision = session.revision.wrapping_add(1);
         badge(app)
     });

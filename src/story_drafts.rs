@@ -19,6 +19,8 @@
 #![deny(clippy::indexing_slicing)]
 
 use crate::story_composer::StoryMediaKind;
+use crate::story_music::StoryMusicPick;
+use crate::story_video::VideoTrim;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -38,6 +40,15 @@ pub const MAX_DRAFTS: usize = 50;
 pub enum DraftMedia {
     Photo,
     Video,
+}
+
+impl StoryDraft {
+    /// The channel whose post the draft reposts: its media is the clear
+    /// canvas under the post, with nothing to show in a list.
+    pub fn reposted_channel(&self) -> Option<String> {
+        let assets = crate::story_scene::draft_assets::DraftAssets::read(self.scene.as_ref()?, &[]);
+        assets.posts.into_iter().next().map(|post| post.channel)
+    }
 }
 
 impl DraftMedia {
@@ -86,6 +97,23 @@ pub struct StoryDraft {
     /// Files the scene needs, file names in the drafts folder.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scene_files: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music: Option<DraftMusic>,
+}
+
+/// The story's music, with the range and volume chosen for it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DraftMusic {
+    /// The copy of the track, a file name in the drafts folder.
+    pub file: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub performer: String,
+    pub duration: f64,
+    pub from: i64,
+    pub till: i64,
+    pub vol: f64,
 }
 
 /// What the composer holds when Save Draft is pressed.
@@ -105,6 +133,7 @@ pub struct DraftInput {
     /// (`StoryScene::to_draft`).
     pub scene: Option<Value>,
     pub scene_files: Vec<PathBuf>,
+    pub music: Option<StoryMusicPick>,
 }
 
 /// A save on its way: make each copy (source, target), then
@@ -113,7 +142,7 @@ pub struct DraftInput {
 pub struct PendingSave {
     pub draft: StoryDraft,
     /// The media first, when it is not the draft's own copy already, then
-    /// the scene files that are not.
+    /// the scene files and the music that are not.
     pub copies: Vec<(PathBuf, PathBuf)>,
 }
 
@@ -205,7 +234,6 @@ impl StoryDrafts {
                 (id, now)
             }
         };
-        let own = |path: &Path| path.parent() == Some(self.folder.as_path());
         let new_name = |index: &str, source: &Path, fallback: &str| {
             let ext = source
                 .extension()
@@ -232,12 +260,8 @@ impl StoryDrafts {
         });
         let mut scene_files = Vec::new();
         for (index, source) in input.scene_files.iter().enumerate() {
-            let kept = own(source)
-                .then(|| source.file_name().and_then(|n| n.to_str()))
-                .flatten()
-                .and_then(safe_name);
-            let name = match kept {
-                Some(name) => name.to_string(),
+            let name = match self.own_name(source) {
+                Some(name) => name,
                 None => {
                     let name = new_name(&format!("_scene{index}"), source, "png");
                     copies.push((source.clone(), self.folder.join(&name)));
@@ -246,6 +270,23 @@ impl StoryDrafts {
             };
             scene_files.push(name);
         }
+        let music = input.music.map(|music| {
+            let file = self.own_name(&music.path).unwrap_or_else(|| {
+                let name = new_name("_music", &music.path, "mp3");
+                copies.push((music.path.clone(), self.folder.join(&name)));
+                name
+            });
+            let kept = music.kept();
+            DraftMusic {
+                file,
+                title: music.title,
+                performer: music.performer,
+                duration: music.duration_secs,
+                from: kept.from_ms,
+                till: kept.till_ms,
+                vol: kept.volume,
+            }
+        });
         PendingSave {
             draft: StoryDraft {
                 id,
@@ -259,9 +300,42 @@ impl StoryDrafts {
                 reactions: input.reactions,
                 scene: input.scene,
                 scene_files,
+                music,
             },
             copies,
         }
+    }
+
+    /// `path`'s name when it is a file of the drafts folder already.
+    fn own_name(&self, path: &Path) -> Option<String> {
+        (path.parent() == Some(self.folder.as_path()))
+            .then(|| path.file_name().and_then(|name| name.to_str()))
+            .flatten()
+            .and_then(safe_name)
+            .map(str::to_string)
+    }
+
+    /// The music of `draft` as it was picked; `None` with none, or once its
+    /// copy is gone.
+    pub fn music(&self, draft: &StoryDraft) -> Option<StoryMusicPick> {
+        let music = draft.music.as_ref()?;
+        let path = self.folder.join(safe_name(&music.file)?);
+        if !path.is_file() {
+            return None;
+        }
+        let mut pick = StoryMusicPick::opening(
+            path,
+            music.title.clone(),
+            music.performer.clone(),
+            music.duration,
+        );
+        pick.trim = VideoTrim {
+            from_ms: music.from,
+            till_ms: music.till,
+            volume: music.vol,
+        };
+        pick.trim = pick.kept();
+        Some(pick)
     }
 
     /// The scene files of `draft`, as absolute paths in their order (for
@@ -282,15 +356,9 @@ impl StoryDrafts {
         let mut dropped = Vec::new();
         if let Some(at) = self.list.iter().position(|old| old.id == draft.id) {
             let old = self.list.remove(at);
-            if old.media != draft.media {
-                dropped.push(self.folder.join(&old.media));
-            }
-            dropped.extend(
-                old.scene_files
-                    .iter()
-                    .filter(|name| !draft.scene_files.contains(name))
-                    .map(|name| self.folder.join(name)),
-            );
+            let kept = self.files_of(&draft);
+            dropped = self.files_of(&old);
+            dropped.retain(|file| !kept.contains(file));
         }
         self.list.insert(0, draft);
         while self.list.len() > MAX_DRAFTS {
@@ -335,6 +403,7 @@ impl StoryDrafts {
     fn files_of(&self, draft: &StoryDraft) -> Vec<PathBuf> {
         std::iter::once(&draft.media)
             .chain(draft.scene_files.iter())
+            .chain(draft.music.iter().map(|music| &music.file))
             .filter_map(|name| safe_name(name))
             .map(|name| self.folder.join(name))
             .collect()

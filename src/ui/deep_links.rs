@@ -29,9 +29,12 @@ use quill::telegram::envelope::AuthorizationState;
 /// flow's request) change nothing.
 fn deep_link_step_redraws(state: Option<&DeepLinkState>, shown_invite: Option<RequestId>) -> bool {
     match state {
-        None | Some(DeepLinkState::ResolvingInfo { .. } | DeepLinkState::ResolvingChat { .. }) => {
-            false
-        }
+        None
+        | Some(
+            DeepLinkState::ResolvingInfo { .. }
+            | DeepLinkState::ResolvingChat { .. }
+            | DeepLinkState::ApplyingUnpaidToken { .. },
+        ) => false,
         Some(DeepLinkState::InvitePreview { request, .. }) => shown_invite != Some(*request),
         Some(_) => true,
     }
@@ -165,7 +168,9 @@ impl QuillApp {
         };
         match stage {
             // `take_deep_link_step` leaves a request in flight in place.
-            DeepLinkState::ResolvingInfo { .. } | DeepLinkState::ResolvingChat { .. } => {}
+            DeepLinkState::ResolvingInfo { .. }
+            | DeepLinkState::ResolvingChat { .. }
+            | DeepLinkState::ApplyingUnpaidToken { .. } => {}
             DeepLinkState::Info {
                 text,
                 need_update,
@@ -550,6 +555,7 @@ impl QuillApp {
             }
         }
         self.enter_chat_ui(chat_id, cx);
+        self.reveal_opened_chat(chat_id);
         self.restore_open_draft(window, cx);
         // The inline results button's start goes out right away (the user
         // pressed it); a link's `start=` only prefills `/start <param>`,

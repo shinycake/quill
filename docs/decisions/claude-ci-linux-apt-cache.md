@@ -10,8 +10,8 @@ at most a few seconds.
 ## What changed
 
 `.github/actions/linux-apt-deps` restores the `.deb` files from the GitHub
-cache and installs them without contacting a mirror. Five jobs in `ci.yml` use
-it: `linux-ui-clippy`, `linux-ui-lib-tests`, `linux-ui-tests`,
+cache and installs them without contacting a mirror. Six jobs in `ci.yml` use
+it: `linux-ui-clippy`, `linux-ui-lib-tests`, `linux-ui-build`, `linux-ui-tests`,
 `linux-launch-smoke` and `carrier-live-linux` (the WebKitGTK job). The shared
 UI list (21 packages) is `UI_APT_PACKAGES` at the top of `ci.yml`.
 
@@ -29,7 +29,7 @@ UI list (21 packages) is `UI_APT_PACKAGES` at the top of `ci.yml`.
 
 ## Who writes
 
-Only `main` saves, and one job per list: shard 1 of `linux-ui-tests` for the
+Only `main` saves, and one job per list: `linux-ui-build` for the
 UI list, `linux-launch-smoke` and `carrier-live-linux` for their own. A writer
 with no exact entry ignores what it restored and downloads a fresh set, so an
 entry always matches its image. Pull requests only read.

@@ -399,3 +399,32 @@ fn a_draft_saves_only_what_was_edited() {
     assert_eq!(draft.left_alone, ["xx"]);
     assert!(draft.edited_rules(&was).is_some());
 }
+
+/// The search of a page inside the box has room for its focus ring: the
+/// region that clips reaches past it.
+#[gpui_kit::test]
+fn a_page_s_search_has_room_for_its_ring(cx: &mut TestAppContext) {
+    let mut rig = newsfeed(cx, settings(false, &[], "", &[]));
+    open(&mut rig);
+    for (page, selector) in [
+        (
+            super::SettingsPage::LeftAlone,
+            "newsfeed-settings-languages",
+        ),
+        (super::SettingsPage::Hidden, "newsfeed-settings-hidden-page"),
+    ] {
+        rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+            app.show_newsfeed_settings_page(page, window, cx);
+        });
+        frames(&mut rig.vcx);
+        // The search is the first of the page and as wide.
+        let field = rig.vcx.debug_bounds(selector).expect("the page");
+        let clip = rig
+            .vcx
+            .update(|window, _| window.find("dialog-body-scroll").bounds());
+        let ring = gpui_kit::px(3.);
+        assert_eq!(field.left() - clip.left(), ring, "{selector}");
+        assert_eq!(clip.right() - field.right(), ring, "{selector}");
+        assert_eq!(field.top() - clip.top(), ring, "{selector}");
+    }
+}

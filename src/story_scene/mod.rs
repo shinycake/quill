@@ -11,6 +11,7 @@
 
 pub mod areas;
 pub mod draft;
+pub mod draft_assets;
 pub mod geometry;
 pub mod item;
 

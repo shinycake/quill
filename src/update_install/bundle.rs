@@ -157,6 +157,11 @@ fn extract_zip(
         }
         // Compress-Archive may write backslash separators.
         let name = entry.name().map_err(io::Error::other)?.replace('\\', "/");
+        // Windows reads `C:` in any component as a drive (joining it drops
+        // the staging root) and `file:x` as an alternate stream.
+        if name.contains(':') {
+            return Err(bad("Unsafe path in update package"));
+        }
         let Some(relative) = strip_root(Path::new(&name), root)? else {
             continue;
         };
@@ -287,6 +292,30 @@ mod tests {
         let evil = root.join("b.zip");
         write_zip(&evil, &["pkg/quill.exe", "pkg/../../evil"]);
         assert!(extract(&evil, ArchiveKind::Zip, &root.join("o3")).is_err());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn zip_rejects_drive_prefixes_and_stream_names_inside_a_path() {
+        // Mid-path, `C:` is an ordinary component to `Path::components`, but
+        // on Windows `PathBuf::push("C:")` replaces the whole path, and
+        // `quill.exe:x` names an alternate stream. Refused on every platform.
+        let root = scratch("zip-drive");
+        for (index, name) in ["pkg/C:/evil.dll", "pkg\\C:evil.dll", "pkg/quill.exe:x"]
+            .into_iter()
+            .enumerate()
+        {
+            let archive = root.join(format!("{index}.zip"));
+            let mut writer = zip::ZipWriter::new(fs::File::create(&archive).unwrap());
+            writer
+                .start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(b"data").unwrap();
+            writer.finish().unwrap();
+            let out = root.join(format!("out{index}"));
+            assert!(extract(&archive, ArchiveKind::Zip, &out).is_err(), "{name}");
+            assert_eq!(fs::read_dir(&out).unwrap().count(), 0, "{name}");
+        }
         fs::remove_dir_all(root).unwrap();
     }
 

@@ -22,10 +22,11 @@ mod compose;
 mod compose_video;
 #[cfg(feature = "demo-capture")]
 mod demo;
+mod drafts;
 pub(super) mod enhance;
 mod flow;
 mod input;
-mod music;
+pub(super) mod music;
 mod paint;
 mod picks;
 mod post_card;
@@ -38,6 +39,9 @@ mod video;
 mod video_strip;
 mod view;
 
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod app_tests;
 #[cfg(test)]
 mod tests;
 
@@ -53,6 +57,7 @@ use quill::story_scene::{
 use std::path::PathBuf;
 use std::sync::Arc;
 
+pub(super) use self::drafts::{DraftPicture, EditorDraft};
 pub(super) use self::text_edit::TextPrefs;
 
 /// The photo the story is made from, and its screen copy with the
@@ -183,6 +188,8 @@ pub(super) enum Panel {
     Reaction(EntryNumber),
     /// The link box: a new link pill, or the one it edits.
     Link(Option<EntryNumber>),
+    /// The picked track's timeline and volume.
+    Music,
 }
 
 impl Panel {
@@ -203,6 +210,9 @@ pub(super) struct StoryEditor {
     /// The composer opening this editor belongs to: a render that lands
     /// after another composer opened is dropped.
     pub(super) composer_id: u64,
+    /// The file the photo was read from, for a draft to copy; `None` for a
+    /// picture made here (a repost's clear canvas).
+    source: Option<PathBuf>,
     /// The picture under everything: the photo, or a video's still frame.
     pub(super) photo: Photo,
     /// A video story: the clip, its loop and its trim strip.
@@ -243,6 +253,8 @@ pub(super) struct StoryEditor {
     opened_at: quill::clock::Instant,
     /// A GIF picked before its file was here.
     gif_wait: clips::GifWait,
+    /// The drag on the music card's timeline.
+    music_drag: video::StripDrag,
 }
 
 impl StoryEditor {
@@ -253,6 +265,7 @@ impl StoryEditor {
         let (opened_as, _) = scene.to_draft();
         Self {
             composer_id,
+            source: None,
             photo: Photo {
                 pixels: Arc::new(pixels),
                 preview,
@@ -282,6 +295,15 @@ impl StoryEditor {
             note: None,
             opened_at: quill::clock::Instant::now(),
             gif_wait: clips::GifWait::Idle,
+            music_drag: video::StripDrag::Idle,
+        }
+    }
+
+    /// A photo story, from the file at `path`.
+    fn new_photo(composer_id: u64, pixels: RgbaImage, path: PathBuf) -> Self {
+        Self {
+            source: Some(path),
+            ..Self::new(composer_id, pixels)
         }
     }
 

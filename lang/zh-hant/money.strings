@@ -204,6 +204,8 @@
 "qll_money_enter_current_password" = "請輸入目前的密碼";
 "qll_money_exceptions_remove_fee" = "例外 · 不收費";
 "qll_money_exceptions_remove_fee_2" = "例外：不收費";
+"qll_money_free_messages_link" = "免費訊息連結";
+"qll_money_free_messages_link_about" = "分享連結或 QR Code，讓別人免費傳訊息給你。重設後，舊連結就會失效。";
 "qll_money_existing_boosts" = "已生效的助推";
 "qll_money_expired" = "{date} 已過期";
 "qll_money_expiring" = "{date} 到期";

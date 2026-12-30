@@ -360,6 +360,8 @@ pub(crate) struct StoryUi {
     /// The story editor's link box: the URL and the custom pill text.
     pub(super) editor_link_url: Entity<TextareaState>,
     pub(super) editor_link_name: Entity<TextareaState>,
+    /// The music card's volume.
+    pub(super) editor_music_volume: Entity<gpui_kit::component::slider::SliderState>,
     pub(super) privacy_user_search: Entity<TextareaState>,
     /// B14: the current video story's clip: waiting for it, its player
     /// (`Purpose::Story`, drawn by `video_frame` in the story frame), or
@@ -598,6 +600,7 @@ impl StoryUi {
             editor_text: story_editor_text,
             editor_link_url: story_editor_link_url,
             editor_link_name: story_editor_link_name,
+            editor_music_volume: super::story_editor::music::volume_slider(cx),
             privacy_user_search: story_privacy_user_search,
             video: Default::default(),
             muted: false,

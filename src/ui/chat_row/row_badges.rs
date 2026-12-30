@@ -34,9 +34,12 @@ pub(in crate::ui) fn row_badges(
             Some((count, dot)) => {
                 this.child(unread_pill(id, count, dot, muted, ink, badge_scale, m, cx))
             }
-            None if pinned && !has_mentions && !has_reactions => {
-                this.child(row_glyph(IconName::Pin, muted_fg))
-            }
+            None if pinned && !has_mentions && !has_reactions => this.child(
+                div()
+                    .flex_none()
+                    .debug_selector(|| "row-pin-mark".into())
+                    .child(row_glyph(IconName::Pin, muted_fg)),
+            ),
             None => this,
         })
 }

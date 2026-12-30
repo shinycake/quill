@@ -193,6 +193,7 @@
 "qll_av_repeat_all_tracks" = "Повтор: все треки";
 "qll_av_repeat_off" = "Повтор: выключен";
 "qll_av_repeat_this_track" = "Повтор: этот трек";
+"qll_av_repeat_video" = "Повторять видео";
 "qll_av_reset" = "Сбросить";
 "qll_av_controls_snap_back" = "Вернуть элементы управления";
 "qll_av_retry" = "Повторить";

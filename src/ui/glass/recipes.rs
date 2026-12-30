@@ -149,13 +149,33 @@ fn frost_of(role: GlassRole, dark: bool, (light, dark_share): (f32, f32), t: &Gl
 /// into muddy gray where primary and muted labels lose contrast (#1652).
 const LIGHT_OVERLAY_FROST_FLOOR: f32 = 0.83;
 
+/// The contrast `role` keeps for its secondary text (`legible.rs`).
+fn text_floor(role: GlassRole, dark: bool) -> f32 {
+    match role {
+        GlassRole::Bar | GlassRole::Card => legible::SMALL_TEXT_FLOOR,
+        // Light ones have a frost of their own (`LIGHT_OVERLAY_FROST_FLOOR`).
+        GlassRole::Menu | GlassRole::Panel if dark => legible::SMALL_TEXT_FLOOR,
+        _ => legible::SECONDARY_FLOOR,
+    }
+}
+
 /// The look of `role` in a theme, with the person's dials, thickening where
-/// its secondary text would be hard to read. Media glass keeps the whole
-/// floor instead, so it reads over anything as it is.
-pub(crate) fn recipe(role: GlassRole, colors: &ThemeColor, t: &GlassTuning) -> LensStyle {
+/// its secondary text would be hard to read. That is the kit's grey or
+/// `own_grey`, Quill's (`chat_theme::text_muted`), whichever is fainter: a
+/// surface may hold both. Media glass keeps the whole floor instead, so it
+/// reads over anything as it is.
+pub(crate) fn recipe(
+    role: GlassRole,
+    colors: &ThemeColor,
+    own_grey: Hsla,
+    t: &GlassTuning,
+) -> LensStyle {
     let style = resting(role, colors, t);
     LensStyle {
-        legible: (!is_media(role)).then(|| legible::for_text(colors.muted_foreground, style.color)),
+        legible: (!is_media(role)).then(|| {
+            let text = legible::fainter(colors.muted_foreground, own_grey, style.color);
+            legible::for_text(text, style.color, text_floor(role, is_dark(colors)))
+        }),
         ..style
     }
 }

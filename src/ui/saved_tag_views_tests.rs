@@ -147,3 +147,71 @@ fn the_menu_of_the_filtering_tag_leads_back(cx: &mut TestAppContext) {
     settle(&mut vcx);
     assert_eq!(mode(&app, &mut vcx), None);
 }
+
+/// The menu stands inside its message's row, so the history's navigation
+/// keys must leave it open and reach it.
+#[gpui_kit::test]
+fn history_keys_stay_with_a_menu_inside_a_row(cx: &mut TestAppContext) {
+    let (app, mut vcx) = open(cx);
+    let (_, chip) = chip(&app, &mut vcx);
+    click(&mut vcx, chip);
+    let at = vcx.debug_bounds(chip).expect("the chip").center();
+    vcx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+    vcx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+    frames(&mut vcx);
+    let in_menu = |vcx: &mut VisualTestContext| {
+        vcx.update(|window, _| {
+            window
+                .context_stack()
+                .iter()
+                .any(|context| context.contains("PopupMenu"))
+        })
+    };
+    assert!(in_menu(&mut vcx), "the menu has the keys");
+    for key in ["pageup", "pagedown", "home", "end", "up", "down"] {
+        vcx.simulate_keystrokes(key);
+        frames(&mut vcx);
+        assert!(in_menu(&mut vcx), "{key} left the menu open");
+    }
+}
+
+/// The hint stands clear of the tag and of the reaction button on the
+/// bubble's corner. The folders' place and the theme go together: neither
+/// moves a message.
+#[gpui_kit::test]
+fn the_hint_of_a_tag_leaves_the_reaction_button_free(cx: &mut TestAppContext) {
+    let _prefs = crate::ui::appearance::own_appearance_prefs("quill-tag-hint");
+    let (app, mut vcx) = open(cx);
+    let paired = |look: &crate::ui::every_look_tests::Look| {
+        (look.folders == quill::folder_icons::FolderTabsView::Left) == look.mode.is_dark()
+    };
+    crate::ui::every_look_tests::in_looks(&app, &mut vcx, 800., paired, |vcx, look| {
+        settle(vcx);
+        let (id, chip) = chip(&app, vcx);
+        app.update(vcx, |app, cx| {
+            let session = app.demo_session.as_mut().expect("demo session");
+            crate::ui::demos::reaction_fixtures::seed_reaction_options(
+                session,
+                CHAT,
+                MessageId(id),
+            );
+            cx.notify();
+        });
+        frames(vcx);
+        let at = vcx.debug_bounds(chip).expect("the chip").center();
+        for step in [2., 0.] {
+            let to = at + gpui_kit::point(px(step), px(0.));
+            vcx.simulate_mouse_move(to, None, Modifiers::default());
+            frames(vcx);
+        }
+        vcx.executor().advance_clock(Duration::from_secs(1));
+        frames(vcx);
+        let hint = vcx.debug_bounds("tag-hint").expect("the hint");
+        let button = vcx.debug_bounds("hover-reaction").expect("the button");
+        let tag = vcx.debug_bounds(chip).expect("the chip");
+        assert!(!hint.intersects(&button), "{look:?}: {hint:?} {button:?}");
+        assert!(!hint.intersects(&tag), "{look:?}: {hint:?} {tag:?}");
+        vcx.simulate_mouse_move(gpui_kit::point(px(1.), px(1.)), None, Modifiers::default());
+        frames(vcx);
+    });
+}

@@ -862,6 +862,7 @@ impl QuillApp {
             return;
         };
         self.close_send_box_emoji();
+        self.cancel_tile_drag();
         if let Some(sent) = self.composer_sends.finish(&slot) {
             self.forget_tray_checks(&sent.attachments);
         }
@@ -879,6 +880,7 @@ impl QuillApp {
     /// and link preview choice stay.
     pub(super) fn clear_pending_attachments(&mut self) {
         self.close_send_box_emoji();
+        self.cancel_tile_drag();
         let dropped = self
             .update_pending_send(|send| {
                 let dropped = std::mem::take(&mut send.attachments);

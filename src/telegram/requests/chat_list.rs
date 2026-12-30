@@ -1,4 +1,5 @@
 use crate::ids::{ChatId, MessageId, RequestId, TopicId};
+use crate::telegram::envelope::ChatList;
 use serde_json::{Value, json};
 
 pub fn load_chats(extra: RequestId, limit: i32) -> String {
@@ -248,13 +249,12 @@ pub struct ArchiveChatListSettings {
 /// Slice CL2: `setPinnedChats chat_list:ChatList chat_ids:vector<int53> = Ok;`
 /// (schema 1.8.67, line 13681). `chat_ids` is the **full new order** of
 /// pinned chats in the list (TGX `ChatsAdapter.movePinnedChat` sends the
-/// reordered array the same way); `archived` selects `chatListArchive`,
-/// otherwise `chatListMain`.
-pub fn set_pinned_chats(extra: RequestId, archived: bool, chat_ids: &[i64]) -> String {
+/// reordered array the same way) of `list`.
+pub fn set_pinned_chats(extra: RequestId, list: ChatList, chat_ids: &[i64]) -> String {
     json!({
         "@type": "setPinnedChats",
         "@extra": extra.as_extra(),
-        "chat_list": { "@type": if archived { "chatListArchive" } else { "chatListMain" } },
+        "chat_list": super::chats::pin_chat_list(list),
         "chat_ids": chat_ids,
     })
     .to_string()
@@ -382,6 +382,16 @@ pub fn search_user_by_phone_number(extra: RequestId, phone: &str) -> String {
         "@extra": extra.as_extra(),
         "phone_number": phone,
         "only_local": false,
+    })
+    .to_string()
+}
+
+/// `searchUserByToken token:string = User;`, for `t.me/contact/<token>`.
+pub fn search_user_by_token(extra: RequestId, token: &str) -> String {
+    json!({
+        "@type": "searchUserByToken",
+        "@extra": extra.as_extra(),
+        "token": token,
     })
     .to_string()
 }

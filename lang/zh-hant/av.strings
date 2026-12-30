@@ -191,6 +191,7 @@
 "qll_av_repeat_all_tracks" = "重複：全部曲目";
 "qll_av_repeat_off" = "重複：關閉";
 "qll_av_repeat_this_track" = "重複：這首";
+"qll_av_repeat_video" = "重複播放影片";
 "qll_av_reset" = "重設";
 "qll_av_controls_snap_back" = "把控制列移回去";
 "qll_av_retry" = "重試";

@@ -204,6 +204,8 @@
 "qll_money_enter_current_password" = "请输入当前密码";
 "qll_money_exceptions_remove_fee" = "例外 · 免收费用";
 "qll_money_exceptions_remove_fee_2" = "例外：免收费用";
+"qll_money_free_messages_link" = "免费消息链接";
+"qll_money_free_messages_link_about" = "分享链接或二维码，让别人免费给你发消息。重置后，旧链接将失效。";
 "qll_money_existing_boosts" = "活跃助推";
 "qll_money_expired" = "{date} 已过期";
 "qll_money_expiring" = "{date} 到期";

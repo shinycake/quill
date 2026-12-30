@@ -11,6 +11,16 @@ shows every change. (The patch was first made on 0.3.7, carried to 0.3.8 in
 `docs/decisions/codex-gpui-kit-0.7.1.md` and to 0.3.9 in `docs/decisions/gpui-kit-0-7-3.md`, to 0.3.10 in `docs/decisions/gpui-kit-0-8-1.md`, to 0.3.11 in `docs/decisions/gpui-kit-0-9-0.md`, to 0.3.12 in `docs/decisions/gpui-pre-0-3-12.md`, to 0.3.14 in `docs/decisions/gpui-kit-0-11-0.md`, to 0.3.15 in
 `docs/decisions/gpui-kit-0-12-0.md`, to 0.3.16 in `docs/decisions/gpui-kit-0-13-0.md`, and to the official `gpui_platform_windows` 0.3.0, which replaces `gpui-pre-windows`, in `docs/decisions/gpui-kit-1-0-0.md`.)
 
+Notification popups never take the keyboard (#1798), in `src/window.rs` and
+`src/events.rs`. `resize` passes `SWP_NOACTIVATE | SWP_NOZORDER`
+(`RESIZE_FLAGS`): upstream's `SetWindowPos` without them activated the window it
+resized, so a notification sized right after opening took the keyboard from the
+composer. `WM_MOUSEACTIVATE` answers `MA_NOACTIVATE` for a `PopUp` opened with
+`focus: false` (`activates_on_click`), so its close button and "Hide all" leave
+the keyboard where it is; `activate` still activates it (inline reply). Every
+other window answers `MA_ACTIVATE` as before. Tests:
+`window::non_activating_tests` (Windows only). Not tried by hand on Windows.
+
 Alt codes stay Windows' (#1765): Alt and a digit of the number pad, with no
 other modifier, is never dispatched as a key (`is_alt_code_digit`, in
 `handle_keydown_msg`, `src/events.rs`), so `TranslateMessage` can build the
@@ -677,3 +687,49 @@ and flags show as letters. Everything else, other emoji included, shapes as
 before.
 `docs/decisions/windows-flags.md`; tests in
 `crates/text-conformance/tests/flags.rs`.
+
+## Idle, hide, and minimize D3D11 VRAM trimming
+
+Added by the Quill project in 2026 (`docs/decisions/windows-d3d11-vram-trim.md`),
+mirroring macOS `MetalRenderer::release_idle_drawables` (`DRAWABLE_RELEASE_AFTER = 3 s`):
+
+- `src/idle_vram.rs` (new, std-only): explicit per-window
+  `IdleVramState { Active, Armed { due }, VisibleTrimmed, HiddenTrimmed }` with
+  `TrimScope { VisibleIdle, Hidden }`, `IDLE_TRIM_AFTER = 3 s`,
+  `IDLE_VRAM_TRIM_TIMER_ID = 3`, `timer_delay_ms`, plus session-wide
+  `SessionVramTracker` (`SessionWindowState { Active, VisibleTrimmed, HiddenTrimmed }`)
+  and deterministic single-window and multi-window unit tests. Kept separate
+  from `src/frame_idle.rs` so the Linux/Windows `frame_idle.rs` copies remain
+  identical (`scripts/test-frame-idle.sh`).
+- `src/platform.rs`: adds `session_vram: RefCell<SessionVramTracker>` to
+  `WindowsPlatformState`, registers opened windows (`Active` or initially
+  `HiddenTrimmed`), tracks per-window active/trimmed transitions, calls
+  `D3D11Session::trim_dxgi_device()` (under `DrawWindowGuard`) only when every
+  open window sharing the session is hidden, minimized, or parked-and-trimmed
+  (never repeating redundant `Trim()` calls while already device-trimmed),
+  unregisters closing windows cleanly without leaking IDs (and trims if all
+  remaining windows are idle/hidden), and resets session trim state on GPU
+  detach / device loss.
+- `src/window.rs`: adds `idle_vram: Cell<IdleVramState>` and
+  `vram_reported_idle: Cell<bool>` to `WindowsWindowState`, arms the one-shot
+  Win32 timer when `frames_after_draw` parks an active window, pushes `due`
+  forward and notifies the session tracker on `draw()` / `capture_image()` /
+  `draw_snapshot()` without re-calling `SetTimer` per caret blink, disarms the
+  timer inside `resume_frames()` (covering `WM_SIZE` restore from minimized as
+  well as `WM_SHOWWINDOW` show) and on `Drop`/`WM_NCDESTROY`, and invokes
+  `D3D11Renderer::release_visible_idle_resources()` (3 s visible idle: unused
+  depth + burst buffers only) or `D3D11Renderer::release_hidden_resources()`
+  (hidden/minimized: also drops `LensAtlas`, HDR, and NV12 surfaces) guarded by
+  `DrawCoordinator::try_begin_draw()` and `renderer.try_borrow_mut()` (deferring
+  via the one-shot timer if another window is drawing on the shared D3D11
+  context or the renderer is busy).
+- `src/events.rs`: calls `trim_vram_now()` on `WM_SIZE` (`SIZE_MINIMIZED`) and
+  `WM_SHOWWINDOW` hide (`wparam == 0`), dispatches `WM_TIMER`
+  (`IDLE_VRAM_TRIM_TIMER_ID`) guarded by `DrawCoordinator::try_begin_draw()`
+  (deferring if still parked while another draw runs), and disarms any armed
+  timer on `WM_DESTROY` and at entry of `handle_device_lost` (`WM_SHOWWINDOW`
+  show and `WM_SIZE` restore disarm via `resume_frames()`).
+- `src/graphics.rs`: adds `trim_dxgi_device` to `unavailable::GraphicsSession`
+  and `release_visible_idle_resources` / `release_hidden_resources` to
+  `unavailable::GraphicsRenderer` under `#[cfg(not(feature = "d3d11"))]`.
+- `src/gpui_platform_windows.rs`: declares and re-exports `idle_vram`.

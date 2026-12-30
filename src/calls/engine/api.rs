@@ -194,9 +194,10 @@ pub trait CallEngine {
         let _ = volume;
     }
 
-    /// How the stream in group call `group_call_id` plays through Quill's
-    /// output; `None` when nothing plays it (not a stream, no output), so
-    /// it has no volume.
+    /// How group call `group_call_id`'s sound (a stream's or a voice
+    /// chat's) plays through Quill's output; `None` when nothing plays it
+    /// or its output is still opening. An output that did not open reads
+    /// as failed.
     fn stream_sound_health(
         &self,
         group_call_id: i32,
@@ -205,15 +206,16 @@ pub trait CallEngine {
         None
     }
 
-    /// app -> engine; the self-healing step: reopen the output the stream
-    /// in `group_call_id` plays on.
+    /// app -> engine; the self-healing step: reopen the output group call
+    /// `group_call_id` plays on.
     fn reopen_stream_sound(&mut self, group_call_id: i32) -> Result<(), EngineError> {
         let _ = group_call_id;
         Ok(())
     }
 
     /// How 1:1 call `call_id`'s sound plays through Quill's output;
-    /// `None` when no output is open.
+    /// `None` when none is wanted or it is still opening. An output that
+    /// did not open reads as failed.
     fn call_sound_health(
         &self,
         call_id: i32,

@@ -92,6 +92,13 @@ impl StoryInsightsSet {
             .find(|state| state.chat_id == chat_id && state.story_id == story_id)
     }
 
+    /// Keys of every story whose insights are currently kept.
+    pub(crate) fn keys(&self) -> impl Iterator<Item = (i64, i32)> + '_ {
+        self.stories
+            .iter()
+            .map(|state| (state.chat_id, state.story_id))
+    }
+
     fn get_mut(&mut self, chat_id: i64, story_id: i32) -> Option<&mut StoryInsightsState> {
         self.stories
             .iter_mut()

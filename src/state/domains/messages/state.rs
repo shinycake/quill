@@ -4,6 +4,20 @@
 use crate::composer::{DraftKey, DraftTopic};
 use crate::state::*;
 
+/// Maximum cached `getPollVoters` results kept in memory.
+pub const POLL_VOTERS_CAP: usize = 128;
+
+fn poll_voters_in_flight(fetch: &PollVotersFetch) -> bool {
+    matches!(
+        fetch,
+        PollVotersFetch::Loading(_)
+            | PollVotersFetch::Loaded {
+                more: VotersMore::Asking(_),
+                ..
+            }
+    )
+}
+
 /// One optimistic reaction change, kept until TDLib answers its request.
 /// A refusal puts `before` back only while the chips still show `after`;
 /// once another change landed on top, it takes back just this one.
@@ -163,7 +177,7 @@ pub struct MessagesState {
         HashMap<(i64, crate::ids::TopicId), crate::state::fetch::Fetch<PinnedMessagesData>>,
     /// B4: `getPollVoters` fetch state for the poll-voters dialog, keyed
     /// by (chat id, message id, 0-based option index). One page per key.
-    pub poll_voters: HashMap<(i64, i64, i32), PollVotersFetch>,
+    pub poll_voters: LruMap<(i64, i64, i32), PollVotersFetch>,
     /// B15: `getPollVoteStatistics` fetch state, keyed by (chat id,
     /// message id).
     pub poll_stats: HashMap<(i64, i64), PollStatsFetch>,
@@ -280,6 +294,15 @@ impl MessagesState {
             .map(|((_, topic), fetch)| (*topic, fetch))
     }
 
+    pub(crate) fn forget_chat_poll_voters(&mut self, chat_id: i64) {
+        self.poll_voters
+            .retain(|(chat, _, _), fetch| *chat != chat_id || poll_voters_in_flight(fetch));
+    }
+
+    pub(crate) fn prune_poll_voters(&mut self) -> usize {
+        self.poll_voters.evict_excess(|_, _| true)
+    }
+
     pub(crate) fn new() -> Self {
         Self {
             mention_search: None,
@@ -316,7 +339,9 @@ impl MessagesState {
             forwards: Forwards::default(),
             share_search: ShareSearch::default(),
             pinned_messages: HashMap::new(),
-            poll_voters: HashMap::new(),
+            poll_voters: LruMap::with_evict_guard(POLL_VOTERS_CAP, |fetch| {
+                !poll_voters_in_flight(fetch)
+            }),
             poll_stats: HashMap::new(),
             draft_dirty: HashSet::new(),
             draft_saves: HashMap::new(),

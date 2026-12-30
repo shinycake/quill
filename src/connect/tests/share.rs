@@ -331,11 +331,11 @@ fn a_forward_goes_to_the_topic_its_draft_picked_and_not_to_the_open_one() {
     driver.select_chat(ChatId(8)).unwrap();
     // Another topic is open when Send runs.
     driver.session.open = driver.session.open.with_topic(6);
-    draft.topic_id = Some(5);
+    draft.topic_id = crate::ids::TopicId::forum(5);
     driver
         .forward_messages_with_options(ChatId(8), &draft, &SendOptions::default())
         .unwrap();
-    draft.topic_id = None;
+    draft.topic_id = crate::ids::TopicId::None;
     driver
         .forward_messages_with_options(ChatId(9), &draft, &SendOptions::default())
         .unwrap();
@@ -354,6 +354,14 @@ fn a_forward_goes_to_the_topic_its_draft_picked_and_not_to_the_open_one() {
     assert_eq!(topic_of(8).unwrap()["forum_topic_id"], 5);
     assert_eq!(topic_of(8).unwrap()["@type"], "messageTopicForum");
     assert!(topic_of(9).unwrap().is_null());
+    draft.topic_id = crate::ids::TopicId::direct_messages(501);
+    driver
+        .forward_messages_with_options(ChatId(9), &draft, &SendOptions::default())
+        .unwrap();
+    let last: Value = serde_json::from_str(recorder.snapshot().last().unwrap()).unwrap();
+    assert_eq!(last["@type"], "forwardMessages");
+    assert_eq!(last["topic_id"]["@type"], "messageTopicDirectMessages");
+    assert_eq!(last["topic_id"]["direct_messages_chat_topic_id"], 501);
 }
 
 #[test]

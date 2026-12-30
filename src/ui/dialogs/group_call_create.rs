@@ -24,7 +24,7 @@ use gpui_kit::component::button::{Button, ButtonVariants};
 use gpui_kit::component::date_picker::DatePicker;
 use gpui_kit::component::dialog::Dialog;
 use gpui_kit::component::notification::Notification;
-use gpui_kit::component::{ActiveTheme, Sizable, WindowExt};
+use gpui_kit::component::{ActiveTheme, WindowExt};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use quill::calls::group_call_create::{
@@ -826,11 +826,7 @@ fn schedule_body(step: &ScheduleStep, channel: bool, cx: &mut Context<QuillApp>)
         .child(
             div()
                 .debug_selector(|| "group-call-schedule-picker".into())
-                .child(
-                    DatePicker::new(&step.picker.state)
-                        .accessibility_label(picker_label)
-                        .small(),
-                ),
+                .child(DatePicker::new(&step.picker.state).accessibility_label(picker_label)),
         )
         .when_some(shown_error, |this, error| {
             this.child(

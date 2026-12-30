@@ -136,7 +136,7 @@ theme, at the shipped dials, the reference dials and with Frost at 0:
 | Backdrop | Primary text | Secondary text and icons |
 | --- | --- | --- |
 | Mid grey (mixed content behind the labels) | 4.5:1 at the reference dials | 3:1 |
-| Any flat colour, from pure black to pure white | 3:1 | 3:1 |
+| Any flat colour, from pure black to pure white | 3:1 | 3:1; 3.5:1 on cards, the bar and dark menus |
 | Media glass over any flat colour | 4.5:1 (icons 3:1) | 3:1 |
 
 Until 2026-12-28 secondary text was held at 2.4:1 over mid grey and not at
@@ -155,8 +155,14 @@ Where the text reads, glass looks exactly as before; where it would not,
 the glass gets just thick enough.
 
 - **The floor is 3:1 for secondary text** (`glass/legible.rs`,
-  `SECONDARY_FLOOR`). Light menus and media glass already held it, and it
-  is WCAG's floor for large text and controls. AA (4.5:1) is about what the
+  `SECONDARY_FLOOR`), and since 2026-12-29 3.5:1 on the cards, the chat
+  list's bar and dark menus and panels (`SMALL_TEXT_FLOOR`): on a Mac the
+  previews and a menu's last line were still faint over a strong wallpaper.
+  It is measured for the fainter of the two greys a surface may hold, the
+  kit's and Quill's own `text_muted`, which in the dark is dimmer (it had
+  2.5:1 where the kit's had 3:1). At 4:1 light cards would get thicker over
+  their own light wallpapers too. 3:1 is what light menus and media glass
+  already held, and it is WCAG's floor for large text and controls. AA (4.5:1) is about what the
   grey has on the solid card (4.5:1 to 5:1 in most themes), so asking for
   it would turn glass solid over anything but the theme's own brightness.
   A floor never asks for more than 85% of the solid surface's own contrast,

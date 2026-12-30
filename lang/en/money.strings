@@ -549,6 +549,8 @@
 "qll_money_enter_current_password" = "Enter current password";
 "qll_money_exceptions_remove_fee" = "Exceptions · Remove fee";
 "qll_money_exceptions_remove_fee_2" = "Exceptions: remove fee";
+"qll_money_free_messages_link" = "Free messages link";
+"qll_money_free_messages_link_about" = "Share a link or QR code that lets people message you without paying. Reset it to stop the old one from working.";
 "qll_money_existing_boosts" = "Existing boosts";
 "qll_money_expired" = "Expired {date}";
 "qll_money_expiring" = "Expiring {date}";

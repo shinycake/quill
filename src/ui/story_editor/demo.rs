@@ -4,7 +4,10 @@
 //! a little; `text` is typing a new text; `shapes` has the shapes menu open;
 //! `video` opens a clip instead, in Paint, unlocked with its trim strip and
 //! a text over it; `gif` has two looping GIFs on the photo, one turned;
-//! `round` has a recorded round video at the top right.
+//! `round` has a recorded round video at the top right; `music` has a track
+//! and the stickers panel; `timeline` has the track's card open, trimmed;
+//! `repost` and `repost-night` have a reposted channel post by day and by
+//! night; `discard` asks what to do with the changes.
 #![deny(clippy::indexing_slicing)]
 
 use super::input::Pointer;
@@ -64,13 +67,40 @@ impl QuillApp {
                 editor.enter_paint();
                 editor.panel = Panel::Media;
                 self.stories.composer.music = quill::story_music::StoryMusicSlot::Picked(
-                    quill::story_music::StoryMusicPick {
-                        path: "night-drive.mp3".into(),
-                        title: "Night Drive".into(),
-                        performer: "The Midnight Owls".into(),
-                        duration_secs: 214.0,
-                    },
+                    quill::story_music::StoryMusicPick::opening(
+                        "night-drive.mp3".into(),
+                        "Night Drive".into(),
+                        "The Midnight Owls".into(),
+                        214.0,
+                    ),
                 );
+            }
+            "timeline" => {
+                editor.enter_paint();
+                editor.panel = Panel::Music;
+                let mut music = quill::story_music::StoryMusicPick::opening(
+                    "night-drive.mp3".into(),
+                    "Night Drive".into(),
+                    "The Midnight Owls".into(),
+                    214.0,
+                );
+                music.trim.from_ms = 48_000;
+                music.trim.till_ms = 92_000;
+                music.trim.volume = 0.65;
+                music.peaks = (0..quill::story_music::PEAKS)
+                    .map(|part| (110.0 + 100.0 * (part as f32 * 0.7).sin() * 0.9) as u8)
+                    .collect();
+                self.stories.composer.music = quill::story_music::StoryMusicSlot::Picked(music);
+            }
+            "repost" | "repost-night" => {
+                let id = self.stories.composer.id;
+                if let Some(repost) = demo_repost(id, variant == "repost-night") {
+                    editor = repost;
+                }
+            }
+            "discard" => {
+                editor.flip();
+                editor.panel = Panel::Discard;
             }
             "shapes" => {
                 editor.enter_paint();
@@ -106,6 +136,26 @@ impl QuillApp {
         self.story_strip_reload(cx);
         cx.notify();
     }
+}
+
+/// A channel's photo post on its own colours, by day or by night.
+fn demo_repost(composer_id: u64, dark: bool) -> Option<StoryEditor> {
+    use super::post_card::{PostCard, PostCards};
+    let photo = load_photo(&demo_media_allowlist().join("showcase").join("p1.jpg"))?;
+    let background = super::enhance::dominant_background(&photo);
+    let cards = PostCards::draw(PostCard {
+        channel: "Trail Notes".into(),
+        text: "First light on the ridge. The path is clear up to the pass.".into(),
+        footer: "2.4K \u{b7} 07:15".into(),
+        photo: Some(std::sync::Arc::new(photo)),
+    })?;
+    let post = quill::story_scene::MessageItem {
+        chat_id: -1,
+        message_id: 1,
+        dark: Some(dark),
+        links_back: true,
+    };
+    Some(StoryEditor::repost_of(composer_id, post, cards, background))
 }
 
 fn demo_gifs(editor: &mut StoryEditor) {

@@ -98,6 +98,7 @@ impl QuillApp {
     /// the field, which is the composer's again and takes the focus.
     pub(in crate::ui) fn cancel_send_box(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_send_menu(cx);
+        self.stop_tile_drag(window, cx);
         self.clear_attachment(cx);
         self.focus_caption(window, cx);
     }
@@ -105,6 +106,9 @@ impl QuillApp {
     /// Escape closes what is open over the box first. `true` when the box
     /// itself may close.
     fn send_box_escape(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.stop_tile_drag(window, cx) {
+            return false;
+        }
         if self.send_box_emoji_shown() {
             self.close_media_panel(cx);
             self.focus_caption(window, cx);
@@ -452,7 +456,8 @@ impl QuillApp {
                 let can_preview = window.can_preview_files();
                 let (body, lines) = body_app
                     .update(cx, |this, cx| {
-                        this.in_window_of(window, cx, |this, _, cx| {
+                        this.in_window_of(window, cx, |this, window, cx| {
+                            this.settle_tile_drag(window, cx);
                             (
                                 this.send_box_body(box_max, can_preview, cx),
                                 this.caption_lines(cx),

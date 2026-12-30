@@ -8,6 +8,7 @@ use super::{
     shell_layout,
 };
 use crate::ui::app::{PaneMode, QuillApp};
+use crate::ui::chat_list::pictures::ListForm;
 use crate::ui::column_resize::ColumnEdge;
 use crate::ui::panel_reveal::PanelSet;
 use gpui_kit::component::button::*;
@@ -190,13 +191,25 @@ impl QuillApp {
         .into_iter()
         .flatten()
         .collect();
+        let is_floating = matches!(
+            self.conversation_frame(),
+            crate::ui::chrome::frame::ConversationFrame::Floating(_)
+        );
         let row = div()
             .id("side-panels")
             .role(gpui_kit::Role::Group)
             .a11y_tag(quill::agent::ui_driver::redact::REGION_PANELS)
             .flex()
             .h_full()
-            .children(panels);
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_w_0()
+                    .size_full()
+                    .when(is_floating, |d| d.tab_group().tab_index(1))
+                    .children(panels),
+            );
         let gutter = layout.gutter();
         let panels = match layout.panels {
             PanelPane::Hidden => None,
@@ -240,7 +253,11 @@ impl QuillApp {
             )
             .when_some(list, |this, (_, column)| {
                 this.child(column).when(layout.resize_handle(), |this| {
-                    this.child(self.column_resize_handle(ColumnEdge::ChatList, cx))
+                    let from = match self.list_is_pictures() {
+                        true => ListForm::Pictures,
+                        false => ListForm::Full,
+                    };
+                    this.child(self.column_resize_handle(ColumnEdge::ChatList { from }, cx))
                 })
             })
             .children(forum)

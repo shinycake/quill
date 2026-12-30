@@ -3,7 +3,8 @@
 //! the download, Restart to update. It sits in Settings and, while there is
 //! an update to act on, in the title bar beside search (`update_pill`). Quill checks at launch and every few hours, and downloads a
 //! new release without a click; a downloaded update also installs the next
-//! time Quill starts (`update_install::apply_on_start`). Quill never
+//! time Quill starts (`update_install::apply_on_start`). "Update
+//! automatically" turns all of that off and leaves the button. Quill never
 //! restarts itself.
 #![deny(clippy::indexing_slicing)]
 use super::QuillApp;
@@ -12,12 +13,14 @@ use crate::ui::status_note::StatusNote;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
 use gpui_kit::component::progress::Progress as ProgressBar;
+use gpui_kit::component::switch::Switch;
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use quill::lang::{keys, tr, tr_with};
 use quill::updater::{
-    ChangelogBanner, DownloadProgress, Job, UpdateControl, UpdateState, check_latest_release,
+    ChangelogBanner, DownloadOrigin, DownloadProgress, Job, UpdateControl, UpdateState,
+    check_latest_release,
 };
 use std::time::Duration;
 
@@ -79,6 +82,9 @@ impl QuillApp {
     /// latest, the found update's own start downloads it again
     /// (`auto_download_update`).
     pub(super) fn recheck_for_updates(&mut self, cx: &mut Context<Self>) {
+        if !self.preferences.updates.auto_update {
+            return;
+        }
         match &self.preferences.update_state {
             UpdateState::Idle
             | UpdateState::UpToDate
@@ -95,12 +101,43 @@ impl QuillApp {
     /// Checks at launch, then every few hours while Quill runs (tdesktop's
     /// updater rechecks on a timer too). There is no launch check when the
     /// session opens on "Updated to Quill X"; a check only starts when
-    /// nothing is in flight (`check_for_updates`).
+    /// nothing is in flight (`check_for_updates`). With "Update
+    /// automatically" off only the button checks.
     pub(super) fn start_update_checks(&mut self, cx: &mut Context<Self>) {
+        if !self.preferences.updates.auto_update {
+            return;
+        }
         if self.preferences.update_state == UpdateState::Idle {
             self.check_for_updates(cx);
         }
         self.arm_update_recheck(cx);
+    }
+
+    /// The "Update automatically" switch (tdesktop `settings_advanced.cpp`:
+    /// `cSetAutoUpdate`, then the checker starts or stops). Off ends the
+    /// recheck timer and stops a download Quill started, which goes back to
+    /// available and keeps its bytes (`finish_update_download`); a download
+    /// the user asked for, a staged update and "Updated to Quill X" stay. On
+    /// does what a launch does, for the state it finds.
+    pub(super) fn set_auto_update(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.preferences.updates.auto_update == on {
+            return;
+        }
+        self.preferences.updates.auto_update = on;
+        quill::settings::save_update_prefs(&Self::appearance_paths(), &self.preferences.updates);
+        if on {
+            self.recheck_for_updates(cx);
+            self.auto_download_update(cx);
+            self.arm_update_recheck(cx);
+        } else {
+            self.preferences.update_recheck = None;
+            if let UpdateState::Downloading(_, progress, DownloadOrigin::Automatic, _) =
+                &self.preferences.update_state
+            {
+                progress.hold();
+            }
+        }
+        cx.notify();
     }
 
     /// The next recheck, one timer at a time: the app holds its task, so
@@ -125,24 +162,25 @@ impl QuillApp {
         cx.notify();
     }
 
-    /// Starts the found release's download, unless the disk bar says
-    /// automatic downloads wait: then the disk's return to healthy starts it.
+    /// Starts the found release's download, unless "Update automatically"
+    /// is off (the button offers it) or the disk bar says automatic
+    /// downloads wait: then the disk's return to healthy starts it.
     pub(super) fn auto_download_update(&mut self, cx: &mut Context<Self>) {
-        if self.disk.holds_auto_downloads() {
+        if !self.preferences.updates.auto_update || self.disk.holds_auto_downloads() {
             return;
         }
         if let Some(release) = UpdateControl::auto_download(
             &self.preferences.update_state,
             quill::update_install::self_update_availability(),
         ) {
-            self.download_update(release, cx);
+            self.download_update(release, DownloadOrigin::Automatic, cx);
         }
     }
 
-    /// The update download ended. One the disk held goes back to
-    /// available, and starts again at once when the disk is healthy by now,
-    /// else at the disk's return to healthy, from the bytes it kept
-    /// (`auto_download_update`).
+    /// The update download ended. One the disk or the "Update automatically"
+    /// switch held goes back to available, and starts again at once when
+    /// neither holds it by now, else when the disk is healthy or the switch
+    /// is on again, from the bytes it kept (`auto_download_update`).
     pub(super) fn finish_update_download(
         &mut self,
         release: quill::updater::ReleaseInfo,
@@ -156,9 +194,9 @@ impl QuillApp {
             Err(_) if held => UpdateState::Available(release),
             Err(message) => UpdateState::DownloadFailed(release, message),
         };
-        // The disk may have recovered while the download was still noticing
-        // the hold: its return to healthy found the download running and
-        // started nothing, so this is where it starts again.
+        // The disk may have recovered, or the switch gone back on, while the
+        // download was still noticing the hold: that found the download
+        // running and started nothing, so this is where it starts again.
         if held {
             self.auto_download_update(cx);
         }
@@ -168,7 +206,7 @@ impl QuillApp {
     /// The disk went low or full: an update download already running stops,
     /// as one about to start waits (`auto_download_update`).
     pub(super) fn hold_update_download(&mut self) {
-        if let UpdateState::Downloading(_, progress, _) = &self.preferences.update_state {
+        if let UpdateState::Downloading(_, progress, ..) = &self.preferences.update_state {
             progress.hold();
         }
     }
@@ -185,7 +223,9 @@ impl QuillApp {
     pub(super) fn press_update_control(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.update_control() {
             UpdateControl::Check { busy: false } => self.check_for_updates(cx),
-            UpdateControl::Install(release) => self.download_update(release, cx),
+            UpdateControl::Install(release) => {
+                self.download_update(release, DownloadOrigin::Clicked, cx)
+            }
             UpdateControl::Restart => {
                 let app = cx.entity().downgrade();
                 let restart = move |_: &mut Window, cx: &mut App| {
@@ -205,8 +245,14 @@ impl QuillApp {
 
     /// Downloads, verifies and stages `release` in the background; the
     /// button then offers "Restart to update", and the next start applies it
-    /// too (`update_install::apply_on_start`). Quill never restarts itself.
-    fn download_update(&mut self, release: quill::updater::ReleaseInfo, cx: &mut Context<Self>) {
+    /// too while updates are automatic (`update_install::apply_on_start`).
+    /// Quill never restarts itself.
+    fn download_update(
+        &mut self,
+        release: quill::updater::ReleaseInfo,
+        origin: DownloadOrigin,
+        cx: &mut Context<Self>,
+    ) {
         if matches!(
             self.preferences.update_state,
             UpdateState::Downloading(..) | UpdateState::Installing(..) | UpdateState::Staged(..)
@@ -228,7 +274,7 @@ impl QuillApp {
             });
         });
         self.preferences.update_state =
-            UpdateState::Downloading(stage_release, progress, Job::hold(finish));
+            UpdateState::Downloading(stage_release, progress, origin, Job::hold(finish));
         cx.notify();
     }
 
@@ -344,6 +390,22 @@ impl QuillApp {
                     .aria_label(tr(keys::Q_OPS_QUILL_UPDATES))
                     .font_semibold()
                     .child(tr(keys::Q_OPS_QUILL_UPDATES)),
+            )
+            .child(
+                self.setting_spot(
+                    &["system.auto_update"],
+                    self.appearance_toggle_section(
+                        cx,
+                        tr(keys::SETTINGS_UPDATE_AUTOMATICALLY),
+                        tr(keys::Q_OPS_UPDATE_AUTOMATICALLY_ABOUT),
+                        Switch::new("quill-auto-update")
+                            .checked(self.preferences.updates.auto_update)
+                            .accessibility_label(tr(keys::SETTINGS_UPDATE_AUTOMATICALLY))
+                            .on_click(cx.listener(|this, &on, _, cx| this.set_auto_update(on, cx)))
+                            .into_any_element(),
+                    ),
+                    cx,
+                ),
             )
             .child(
                 div()

@@ -392,6 +392,7 @@ impl QuillApp {
                 .set_note_for(&self.screen.windows, chat_search_jump_note(session));
         }
         self.enter_chat_ui(chat_id, cx);
+        self.reveal_opened_chat(chat_id);
         // The composer shows the new chat's draft (next frame: no window here).
         self.request_draft_restore();
         cx.notify();

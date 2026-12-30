@@ -146,9 +146,9 @@ impl Session {
                 }
             }
             CommunitiesPurpose::RemoveChat { chat_id } => {
-                if let Some(info) = self.groups.community_full_infos.get_mut(&community_id) {
-                    info.chats.retain(|chat| chat.chat_id != chat_id);
-                }
+                self.groups
+                    .community_full_infos
+                    .remove_chat(community_id, chat_id);
                 self.note_chat_community(chat_id, Some(community_id), 0);
                 CommunityOutcome::ChatRemoved {
                     community_id,
@@ -173,10 +173,10 @@ impl Session {
             }
             CommunitiesPurpose::SetNotificationSettings => {
                 let sent = pending.and_then(|p| self.communities.notification_sends.remove(&p.id));
-                if let Some((_, settings)) = sent
-                    && let Some(info) = self.groups.community_full_infos.get_mut(&community_id)
-                {
-                    info.notification_settings = settings;
+                if let Some((_, settings)) = sent {
+                    self.groups
+                        .community_full_infos
+                        .set_notification_settings(community_id, settings);
                 }
                 return;
             }

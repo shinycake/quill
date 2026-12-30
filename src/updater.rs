@@ -162,6 +162,14 @@ pub fn progress_text(ready: u64, total: u64) -> String {
     format!("{} / {} MB", tenths(ready.min(total)), tenths(total))
 }
 
+/// Who started a download. Turning "Update automatically" off stops only
+/// the ones Quill started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DownloadOrigin {
+    Automatic,
+    Clicked,
+}
+
 /// Whether the "Updated to Quill X" banner is still drawn.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ChangelogBanner {
@@ -208,7 +216,7 @@ pub enum UpdateState {
     /// A release check is running; the stage holds its task.
     Checking(Job),
     Available(ReleaseInfo),
-    Downloading(ReleaseInfo, DownloadProgress, Job),
+    Downloading(ReleaseInfo, DownloadProgress, DownloadOrigin, Job),
     /// The helper took over and Quill is quitting; the job is the watch that
     /// ends the stage in `InstallFailed` when the quit never lands.
     Installing(ReleaseInfo, Job),
@@ -218,9 +226,9 @@ pub enum UpdateState {
     /// banner above the window can be dismissed on its own
     /// (`ChangelogBanner`); the Settings button acknowledges the changelog.
     Installed(ReleaseInfo, ChangelogBanner),
-    /// Downloaded and verified in the background ("Install updates
-    /// automatically"); the path is the install plan, applied the next time
-    /// Quill starts or when the user presses "Restart to update".
+    /// Downloaded and verified in the background; the path is the install
+    /// plan, applied when the user presses "Restart to update" or, with
+    /// "Update automatically" on, the next time Quill starts.
     Staged(ReleaseInfo, std::path::PathBuf),
     UpToDate,
     NoRelease,
@@ -251,7 +259,7 @@ impl UpdateState {
             Self::Idle => format!("Quill {}", crate::version::APP),
             Self::Checking(_) => "Checking for updates…".into(),
             Self::Available(release) => format!("Quill {} is available", release.version),
-            Self::Downloading(release, progress, _) => crate::lang::tr_with(
+            Self::Downloading(release, progress, ..) => crate::lang::tr_with(
                 crate::lang::keys::Q_OPS_DOWNLOADING_UPDATE,
                 &[(
                     "progress",

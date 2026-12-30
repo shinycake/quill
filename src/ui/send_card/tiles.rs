@@ -6,6 +6,7 @@
 //! A tile's controls are buttons, one click each: Edit, the spoiler toggle,
 //! the cover, Remove. Only a tile too narrow for them folds them into one
 //! menu, and a video with a cover has a menu for changing or clearing it.
+//! The rest of a tile is its handle for dragging (`reorder.rs`).
 #![deny(clippy::indexing_slicing)]
 
 use super::layout::{MESSAGE_GAP, MOSAIC_WIDTH, TrayLayout, message_tiles};
@@ -218,8 +219,10 @@ impl QuillApp {
             .then(|| self.tray_item(index))
             .flatten();
         let preview_owner = cx.entity().downgrade();
+        let picture_to_drag = picture.clone();
         let inner = div()
             .id(("send-card-tile", index as u64))
+            .debug_selector(move || format!("send-card-tile-{index}"))
             .relative()
             .size_full()
             .map(|this| match picture {
@@ -276,7 +279,10 @@ impl QuillApp {
                         .child(badge),
                 )
             })
-            .child(self.send_card_tile_controls(index, attachment, tile.width, cx));
+            .map(|this| self.draggable_tile(this, index, tile, picture_to_drag, cx))
+            .child(self.send_card_tile_controls(index, attachment, tile.width, cx))
+            // Over the pill, so its ring holds while the pointer is there.
+            .children(self.tile_drop_mark(index, cx));
         let content = if let Some(item) = preview_item {
             inner
                 .context_menu(move |menu, _, _| {
@@ -327,8 +333,10 @@ impl QuillApp {
             return div().into_any_element();
         };
         // The pill takes its own presses and hover: none reaches the tile
-        // or the box under it.
-        let pill = div()
+        // or the box under it. A tile dropped on the pill still lands on
+        // the tile.
+        let pill = self
+            .drop_on_tile(div(), item.id, cx)
             .occlude()
             .absolute()
             .top_1()
@@ -731,8 +739,8 @@ impl QuillApp {
 }
 
 /// A mosaic rounds only its outer corners, as the sent album does.
-#[derive(Clone, Copy)]
-struct TileCorners {
+#[derive(Clone, Copy, Default)]
+pub(super) struct TileCorners {
     tl: bool,
     tr: bool,
     br: bool,
@@ -801,7 +809,7 @@ fn chosen_mark(chosen: bool, control: impl IntoElement) -> AnyElement {
 
 /// A hidden spoiler: darkened under tdesktop's drifting specks, the way
 /// the chat will show it.
-fn spoiler_veil(corners: TileCorners, round: bool) -> AnyElement {
+pub(super) fn spoiler_veil(corners: TileCorners, round: bool) -> AnyElement {
     div()
         .absolute()
         .inset_0()

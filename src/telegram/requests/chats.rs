@@ -1,6 +1,7 @@
 use super::{SendReply, send_reply_value, topic_id_json};
 use crate::composer::DraftTopic;
 use crate::ids::{ChatId, MessageId, RequestId, TopicId};
+use crate::telegram::envelope::ChatList;
 use serde_json::{Value, json};
 
 /// `addRecentlyFoundChat` (TDLib 1.8.67). Official clients send this on select.
@@ -159,20 +160,18 @@ pub fn delete_chat(extra: RequestId, chat_id: i64) -> String {
 
 /// Slice CL1: `toggleChatIsPinned` (TDLib 1.8.67, `schema/td_api.tl:13678`):
 /// `toggleChatIsPinned chat_list:ChatList chat_id:int53 is_pinned:Bool = Ok;`
-/// The pinned state is per list — `archived` selects `chatListArchive`,
-/// otherwise `chatListMain` (pinning is only defined for main/archive per
-/// the schema doc).
+/// The pinned state is per list: main, archive or a folder.
 pub fn toggle_chat_is_pinned(
     extra: RequestId,
     chat_id: i64,
-    archived: bool,
+    list: ChatList,
     is_pinned: bool,
 ) -> String {
     json!({
         "@type": "toggleChatIsPinned",
         "@extra": extra.as_extra(),
         "chat_id": chat_id,
-        "chat_list": { "@type": if archived { "chatListArchive" } else { "chatListMain" } },
+        "chat_list": pin_chat_list(list),
         "is_pinned": is_pinned,
     })
     .to_string()
@@ -801,3 +800,15 @@ mod tests_rich_drafts;
 #[cfg(test)]
 #[path = "tests_chats_parity.rs"]
 mod tests_parity;
+
+/// The `ChatList` a pin request names. `Unknown` has no pins and the driver
+/// refuses it before asking.
+pub(super) fn pin_chat_list(list: ChatList) -> serde_json::Value {
+    match list {
+        ChatList::Archive => json!({ "@type": "chatListArchive" }),
+        ChatList::Folder(folder_id) => {
+            json!({ "@type": "chatListFolder", "chat_folder_id": folder_id })
+        }
+        ChatList::Main | ChatList::Unknown => json!({ "@type": "chatListMain" }),
+    }
+}

@@ -231,6 +231,42 @@ impl ComposerAttachment {
                 .is_some_and(|kind| list.iter().all(|att| att.album_type() == Some(kind)))
     }
 
+    /// Move the photo or video `moved` to where `onto` is, shifting the
+    /// media between them by one (tdesktop `AlbumPreview::finishDrag`). Only
+    /// the photos and videos take part: a file keeps its place in the list.
+    /// `false`, with the list untouched, when either is not a photo or video
+    /// of the list or they are the same one.
+    pub fn move_media(list: &mut [Self], moved: AttachmentId, onto: AttachmentId) -> bool {
+        let mut media: Vec<Self> = list.iter().filter(|a| a.is_media()).cloned().collect();
+        let at = |id| media.iter().position(|a| a.id == id);
+        let (Some(from), Some(to)) = (at(moved), at(onto)) else {
+            return false;
+        };
+        let Some(run) = media.get_mut(from.min(to)..=from.max(to)) else {
+            return false;
+        };
+        if from < to {
+            run.rotate_left(1);
+        } else if from > to {
+            run.rotate_right(1);
+        } else {
+            return false;
+        }
+        for (place, item) in list.iter_mut().filter(|a| a.is_media()).zip(media) {
+            *place = item;
+        }
+        true
+    }
+
+    /// A photo or video: what can trade places in an album. A file is a
+    /// row, and a video note goes alone.
+    pub fn is_media(&self) -> bool {
+        match self.kind {
+            AttachmentKind::Photo | AttachmentKind::Video => true,
+            AttachmentKind::Document | AttachmentKind::VideoNote => false,
+        }
+    }
+
     /// The messages the tray is sent as, in tray order (tdesktop
     /// `GroupRanges`): a new message starts where the album type changes
     /// or an album reaches [`ALBUM_MAX_ITEMS`](crate::album::ALBUM_MAX_ITEMS),

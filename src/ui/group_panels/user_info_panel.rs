@@ -18,7 +18,6 @@ impl QuillApp {
         let avatar = self.info_cover_avatar(
             quill::state::PhotoOwner::Chat(chat_id),
             chat_avatar(title, photo, 96.).into_any_element(),
-            self.info_cover_behind(cx),
         );
         let has_photo = self
             .session()
@@ -115,11 +114,7 @@ impl QuillApp {
                 .into_any_element(),
             None => initials_avatar(&name, 96.).into_any_element(),
         };
-        let avatar = self.info_cover_avatar(
-            quill::state::PhotoOwner::User(user_id),
-            avatar,
-            self.info_cover_behind(cx),
-        );
+        let avatar = self.info_cover_avatar(quill::state::PhotoOwner::User(user_id), avatar);
         // B10: a profile with a photo opens the photo gallery in the media
         // viewer.
         let has_photo = info.as_ref().is_some_and(|i| i.photo_id.is_some())

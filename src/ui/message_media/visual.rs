@@ -473,8 +473,11 @@ pub(in crate::ui) fn animation_attachment(
         )
         .into_any_element()
     };
-    let gif_disc = if !playing && file_is_downloading(play_id, files, downloading) {
+    let clip_downloading = !playing && file_is_downloading(play_id, files, downloading);
+    let gif_disc = if clip_downloading && downloading.is_user(play_id.0) {
         MediaDisc::Cancel(download_fraction(play_id, files))
+    } else if clip_downloading {
+        MediaDisc::PlayProgress(download_fraction(play_id, files))
     } else if downloading_now && !playing {
         MediaDisc::Progress(download_fraction(play_id, files))
     } else if playing {

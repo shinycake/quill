@@ -92,6 +92,30 @@ impl QuillApp {
             .is_some_and(MediaViewerItem::loops)
     }
 
+    /// `item` is the regular video playing in this viewer, so Repeat video
+    /// applies to it.
+    pub(in crate::ui) fn viewer_may_repeat(&self, item: &MediaViewerItem) -> bool {
+        item.kind == MediaViewerKind::Video
+            && !item.loops()
+            && self.viewer.clip.video() == Some(item.message_id)
+    }
+
+    /// Repeat video: whether the clip starts over at its end. The player
+    /// holds it, so it is off for each clip opened and stays with the
+    /// player into Picture-in-Picture and back.
+    pub(in crate::ui) fn toggle_viewer_repeat(&mut self, cx: &mut Context<Self>) {
+        let Some(item) = self.viewer.state.current() else {
+            return;
+        };
+        if !self.viewer_may_repeat(item) {
+            return;
+        }
+        if let Some(player) = self.viewer.clip.player() {
+            player.set_looping(!player.is_looping());
+        }
+        cx.notify();
+    }
+
     /// Play `item`'s clip in the viewer from its start (or the second a
     /// media-timestamp link asked for). Stops every other player first —
     /// one thing plays at a time. GIFs loop silently with no transport.
@@ -289,8 +313,11 @@ impl QuillApp {
                     .then(|| self.viewer_photo_clip_start())
             })
             .unwrap_or(0.0);
+        // Repeat video, carried over a quality change.
+        let repeat = self.viewer.pending_repeat.take()
+            == Some(quill::ids::ChatMessage::new(item.chat_id, item.message_id));
+        player.set_looping(looping || repeat);
         if looping {
-            player.set_looping(true);
             player.set_volume(0.0);
         } else {
             player.set_volume(self.players.volume());
@@ -367,7 +394,8 @@ impl QuillApp {
         let mut changed = false;
         for stream in live_streams {
             let file_id = stream.file_id().0;
-            if session.media.downloads.is_failed(file_id) {
+            // An idle report is the stream's to retry (`StreamBuffer`).
+            if session.media.downloads.is_refused(file_id) {
                 stream.fail(tr(keys::Q_OPS_COULD_NOT_DOWNLOAD_PLEASE_TRY));
                 changed = true;
             } else if let Some(file) = session.media.files.get(&file_id) {

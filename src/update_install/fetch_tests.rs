@@ -12,7 +12,9 @@ fn folder() -> PathBuf {
     crate::scratch::unique_dir("quill-update-fetch")
 }
 
-fn serve(answers: Vec<Vec<u8>>) -> (String, std::thread::JoinHandle<Vec<String>>) {
+pub(in crate::update_install) fn serve(
+    answers: Vec<Vec<u8>>,
+) -> (String, std::thread::JoinHandle<Vec<String>>) {
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let url = format!("http://{}/package", listener.local_addr().unwrap());
     let server = std::thread::spawn(move || {
@@ -33,7 +35,12 @@ fn serve(answers: Vec<Vec<u8>>) -> (String, std::thread::JoinHandle<Vec<String>>
     (url, server)
 }
 
-fn http(status: &str, headers: &str, length: usize, body: &[u8]) -> Vec<u8> {
+pub(in crate::update_install) fn http(
+    status: &str,
+    headers: &str,
+    length: usize,
+    body: &[u8],
+) -> Vec<u8> {
     let head = format!(
         "HTTP/1.1 {status}\r\n{headers}Content-Length: {length}\r\nConnection: close\r\n\r\n"
     );

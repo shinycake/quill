@@ -345,6 +345,7 @@ fn the_next_song_downloading_keeps_its_chats_history(cx: &mut TestAppContext) {
     let h = new_app(cx);
     in_window(&h, h.main, None, cx, |app, _, _| {
         app.playback.intent = Some(PlayIntent {
+            wait: Default::default(),
             file: quill::ids::FileId(9001),
             target: PlayTarget::Audio {
                 chat: OTHER,

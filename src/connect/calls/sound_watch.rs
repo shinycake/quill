@@ -1,7 +1,7 @@
 //! The 1:1 call's sound watch, the stream one's rule
 //! (`calls::stream_audio::watch`) applied to a call: a connected call
-//! whose sound plays through Quill but brings no frames within 5 s, or
-//! whose output stops, gets Quill's output reopened, once. What the
+//! whose sound plays through Quill but brings no frames within 5 s (once),
+//! or whose output stops (every time), gets Quill's output reopened. What the
 //! watch saw goes to the call log either way, so a silent call can be
 //! told apart from a silent output afterwards.
 use super::*;

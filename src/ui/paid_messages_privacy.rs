@@ -13,6 +13,7 @@ use super::paid_messages_state::PriceSlider;
 use super::privacy::{PrivacyEditorTarget, PrivacyExceptionKind};
 use crate::ui::status_note::StatusNote;
 use crate::ui::user_error::user_error_for;
+use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::component::*;
@@ -243,6 +244,9 @@ impl QuillApp {
         if charge_offered || current_price.is_some() {
             body = body.child(self.remove_fee_row(cx));
         }
+        if current_price.is_some() {
+            body = body.child(self.free_link_row(cx));
+        }
         body
     }
 
@@ -395,6 +399,34 @@ impl QuillApp {
                     .px_2()
                     .text_color(cx.theme().muted_foreground)
                     .child(PrivacySettingKey::AllowUnpaidMessages.exceptions_note()),
+            )
+            .into_any_element()
+    }
+
+    /// "Free messages link": your own QR code box, whose pill makes a
+    /// temporary or permanent link that waives the fee, resets it and
+    /// restores the fee (tdesktop `SetupFreeCodes`).
+    fn free_link_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(
+                div().flex().child(
+                    Button::new("privacy-new-chat-free-link")
+                        .label(tr(keys::Q_MONEY_FREE_MESSAGES_LINK))
+                        .icon(IconName::QrCode)
+                        .ghost()
+                        .small()
+                        .on_click(cx.listener(|this, _, _, cx| this.open_own_qr_box(cx))),
+                ),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .px_2()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(tr(keys::Q_MONEY_FREE_MESSAGES_LINK_ABOUT)),
             )
             .into_any_element()
     }

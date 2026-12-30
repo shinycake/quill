@@ -1,6 +1,8 @@
 //! A staged update found at the next start (tdesktop `Sandbox` calls
 //! `checkReadyUpdate()` before the app runs: a Ready update installs at the
 //! next launch, whatever the "update automatically" switch says by then).
+//! Quill asks the switch again: with it off, a staged update stays where it
+//! is until the user installs one or turns the switch back on.
 //!
 //! Quill stages the download with the install plan beside the install
 //! directory (in a private per-user folder beside the bundle on macOS,
@@ -21,6 +23,7 @@ use super::{
     InstallPlan, installable, plans_dir, read_plan, staged_for, trusted_dir, trusted_file,
     update_dirs, valid_release,
 };
+use crate::settings::UpdatePrefs;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -156,6 +159,7 @@ enum Start {
 fn on_start(
     exe: &Path,
     relaunch: &[String],
+    prefs: UpdatePrefs,
     can_install: impl FnOnce(&Path) -> Result<(), super::Unavailable>,
     launch: impl FnOnce(&Path) -> std::io::Result<()>,
 ) -> Start {
@@ -178,7 +182,7 @@ fn on_start(
         .filter(|(path, kind)| *kind == Kind::Ready && path.exists())
         .map(|(path, _)| path)
         .collect::<Vec<_>>();
-    if ready.is_empty() || can_install(exe).is_err() {
+    if ready.is_empty() || !prefs.auto_update || can_install(exe).is_err() {
         return Start::Run;
     }
     let Some((plan_path, mut plan)) = pick(ready, exe) else {
@@ -219,12 +223,14 @@ pub fn apply_on_start(args: &[String]) -> bool {
     };
     let cwd = std::env::current_dir().unwrap_or_default();
     let relaunch = crate::start_files::relaunch_args(args.get(1..).unwrap_or_default(), &cwd);
-    on_start(&exe, &relaunch, installable, super::launch_helper) == Start::Exit
+    let prefs = crate::settings::update_prefs_at_start();
+    on_start(&exe, &relaunch, prefs, installable, super::launch_helper) == Start::Exit
 }
 
 #[cfg(test)]
 mod tests {
     use super::{Start, Verdict, discard, on_start, pick, verdict};
+    use crate::settings::UpdatePrefs;
     use crate::update_install::swap::TEMP_PREFIX;
     use crate::update_install::{InstallPlan, InstallResult, read_plan};
     use crate::updater::{RELEASES_URL, ReleaseAsset, ReleaseInfo, update_asset_name};
@@ -362,6 +368,7 @@ mod tests {
         let start = on_start(
             &exe,
             &[],
+            UpdatePrefs::default(),
             |_| panic!("no write probe without a staged update"),
             |_| panic!("no helper"),
         );
@@ -380,6 +387,7 @@ mod tests {
         let start = on_start(
             &exe,
             &relaunch,
+            UpdatePrefs::default(),
             |_| Ok(()),
             |claim| {
                 handed = Some(claim.to_path_buf());
@@ -399,6 +407,7 @@ mod tests {
         let second = on_start(
             &exe,
             &[],
+            UpdatePrefs::default(),
             |_| Ok(()),
             |_| {
                 helpers.set(helpers.get() + 1);
@@ -410,6 +419,34 @@ mod tests {
         assert!(claim.exists());
         assert!(dir.join(format!("{TEMP_PREFIX}a.new")).exists());
         crate::update_install::claim::drop_held(&claim);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// "Update automatically" off: the staged update waits, untouched, and
+    /// installs once the switch is on again. A helper already at work still
+    /// stops a second Quill from opening.
+    #[test]
+    fn a_staged_update_waits_while_automatic_updates_are_off() {
+        let dir = temp("switched-off");
+        let exe = dir.join("quill");
+        let plan = stage(&dir, &exe, "999.0.0", "a");
+        let off = UpdatePrefs { auto_update: false };
+        let start = on_start(
+            &exe,
+            &[],
+            off,
+            |_| panic!("no write probe"),
+            |_| panic!("no helper"),
+        );
+        assert_eq!(start, Start::Run);
+        assert!(plan.exists());
+        assert!(dir.join(format!("{TEMP_PREFIX}a.new")).exists());
+        let start = on_start(&exe, &[], UpdatePrefs::default(), |_| Ok(()), |_| Ok(()));
+        assert_eq!(start, Start::Exit);
+        assert!(!plan.exists());
+        let second = on_start(&exe, &[], off, |_| Ok(()), |_| panic!("no second helper"));
+        assert_eq!(second, Start::Exit);
+        crate::update_install::claim::drop_held(&plan.with_extension("claim"));
         fs::remove_dir_all(dir).unwrap();
     }
 
@@ -437,6 +474,7 @@ mod tests {
             let start = on_start(
                 &exe,
                 &[],
+                UpdatePrefs::default(),
                 |_| Ok(()),
                 |_| panic!("no helper for a dead claim"),
             );
@@ -452,7 +490,13 @@ mod tests {
             assert_eq!(failed.release.version, "999.0.0");
             // The next start opens normally too.
             assert_eq!(
-                on_start(&exe, &[], |_| Ok(()), |_| panic!("nothing left")),
+                on_start(
+                    &exe,
+                    &[],
+                    UpdatePrefs::default(),
+                    |_| Ok(()),
+                    |_| panic!("nothing left")
+                ),
                 Start::Run
             );
             fs::remove_dir_all(dir).unwrap();
@@ -463,7 +507,13 @@ mod tests {
     fn a_claim_just_handed_off_is_left_to_its_helper() {
         let (dir, claim) = abandoned("fresh-claim", "claim", Duration::ZERO);
         let exe = dir.join("quill");
-        let start = on_start(&exe, &[], |_| Ok(()), |_| panic!("no second helper"));
+        let start = on_start(
+            &exe,
+            &[],
+            UpdatePrefs::default(),
+            |_| Ok(()),
+            |_| panic!("no second helper"),
+        );
         assert_eq!(start, Start::Exit);
         assert!(claim.exists());
         assert!(receipt(&exe).is_none());
@@ -478,6 +528,7 @@ mod tests {
         let start = on_start(
             &exe,
             &[],
+            UpdatePrefs::default(),
             |_| Ok(()),
             |_| Err(std::io::Error::other("spawn failed")),
         );
@@ -502,7 +553,13 @@ mod tests {
         let plan = stage(&dir, &exe, "999.0.0", "a");
         chmod(&plan, 0o666);
         assert!(ready(&dir).is_empty());
-        let start = on_start(&exe, &[], |_| Ok(()), |_| panic!("no helper"));
+        let start = on_start(
+            &exe,
+            &[],
+            UpdatePrefs::default(),
+            |_| Ok(()),
+            |_| panic!("no helper"),
+        );
         assert_eq!(start, Start::Run);
         assert!(
             plan.exists(),
@@ -530,7 +587,13 @@ mod tests {
         let locked = unsafe { libc::flock(fd, libc::LOCK_EX) };
         assert_eq!(locked, 0);
         let exe = dir.join("quill");
-        let start = on_start(&exe, &[], |_| Ok(()), |_| panic!("no helper"));
+        let start = on_start(
+            &exe,
+            &[],
+            UpdatePrefs::default(),
+            |_| Ok(()),
+            |_| panic!("no helper"),
+        );
         assert_eq!(start, Start::Run);
         assert!(
             receipt(&exe).is_none(),

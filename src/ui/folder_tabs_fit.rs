@@ -36,6 +36,22 @@ pub(super) fn fade_edges(offset: f32, max_offset: f32) -> FadeEdges {
     }
 }
 
+/// How strongly to draw a tab where no fade can lie over the strip's edge
+/// (glass): whole tabs fully, a tab cut by an edge less the more of it is
+/// cut, and not at all with half of it gone, so no stump of a name is left.
+/// A tab wider than the strip counts as whole once it fills the strip.
+pub(super) fn cut_tab_opacity(tab: (f32, f32), strip: (f32, f32)) -> f32 {
+    let whole = (tab.1 - tab.0).min(strip.1 - strip.0);
+    if whole <= EDGE_EPSILON {
+        return 1.;
+    }
+    let shown = tab.1.min(strip.1) - tab.0.max(strip.0);
+    if shown >= whole - EDGE_EPSILON {
+        return 1.;
+    }
+    (shown / whole * 2. - 1.).clamp(0., 1.)
+}
+
 /// What the last reveal was computed for. The selected tab is scrolled into
 /// view only when this changes, so the user's own scrolling is not undone on
 /// every render.
@@ -52,7 +68,7 @@ pub(super) fn needs_reveal(last: Option<RevealKey>, now: RevealKey) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{FADE_WIDTH, FadeEdges, RevealKey, fade_edges, needs_reveal};
+    use super::{FADE_WIDTH, FadeEdges, RevealKey, cut_tab_opacity, fade_edges, needs_reveal};
 
     #[test]
     fn no_fade_when_everything_fits() {
@@ -98,6 +114,20 @@ mod tests {
             }
         );
         assert_eq!(fade_edges(-200., 120.).end, 0.);
+    }
+
+    #[test]
+    fn a_cut_tab_goes_before_its_name_is_a_stump() {
+        let strip = (10., 190.);
+        assert_eq!(cut_tab_opacity((10., 60.), strip), 1.);
+        assert_eq!(cut_tab_opacity((130., 190.), strip), 1.);
+        assert_eq!(cut_tab_opacity((145., 205.), strip), 0.5);
+        assert_eq!(cut_tab_opacity((165., 225.), strip), 0.);
+        assert_eq!(cut_tab_opacity((-20., 40.), strip), 0.);
+        assert_eq!(cut_tab_opacity((200., 260.), strip), 0.);
+        // Wider than the strip, and before the first layout.
+        assert_eq!(cut_tab_opacity((0., 300.), strip), 1.);
+        assert_eq!(cut_tab_opacity((0., 0.), (0., 0.)), 1.);
     }
 
     #[test]

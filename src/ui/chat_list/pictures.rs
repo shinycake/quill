@@ -1,6 +1,6 @@
-//! The narrow chat list: a column of the chats' pictures. Dragging the
-//! list's edge below half its smallest width gets it, dragging out leaves
-//! it (Telegram Desktop's collapsed dialogs column).
+//! The narrow chat list: a column of the chats' pictures, as Telegram
+//! Desktop's collapsed dialogs column. Dragging the list's edge a little
+//! past its smallest width gets it, dragging it a little out leaves it.
 //!
 //! [`ListColumn`] holds the choice (kept with the window state) and the
 //! short glide between the two widths. What is on screen follows the
@@ -68,8 +68,23 @@ fn open_at(form: ListForm) -> f32 {
     }
 }
 
-/// Dragged narrower than this, the list is the pictures' column.
-pub(in crate::ui) const PICTURES_BELOW: f32 = MIN_SIDEBAR_WIDTH / 2.;
+/// How far the edge is dragged past a form's width before the form changes:
+/// an overshoot at the smallest width keeps the list, and no drag is long
+/// enough without effect to read as a wall (issue 1743; tdesktop waits for
+/// half the smallest width).
+const FORM_SLACK: f32 = 24.;
+
+/// In a drag that started on `from`, the list is the pictures' column while
+/// the edge is narrower than this. One limit for the whole drag, so the
+/// column cannot flip to and fro under a pointer that holds still.
+pub(in crate::ui) fn pictures_below(from: ListForm, m: &Shape) -> f32 {
+    let pictures = pictures_width(m);
+    match from {
+        // Never under the column's own width, which a style file can widen.
+        ListForm::Full => (MIN_SIDEBAR_WIDTH - FORM_SLACK).max(pictures),
+        ListForm::Pictures => pictures + FORM_SLACK,
+    }
+}
 
 /// The pictures' column, from the style's numbers: a row's picture and the
 /// space at its sides, and never less than a header button.

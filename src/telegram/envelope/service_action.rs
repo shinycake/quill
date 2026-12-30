@@ -286,6 +286,8 @@ pub enum ServiceAction {
         enabled: bool,
         stars: i64,
     },
+    /// The sender used the other user's free messages link.
+    UnpaidMessagesAllowedByLink,
     ChecklistDone {
         checklist_message_id: i64,
         done: usize,
@@ -844,6 +846,7 @@ impl ServiceAction {
                 enabled: flag(value, "is_enabled"),
                 stars: i(value, "paid_message_star_count"),
             },
+            "messageUnpaidMessagesAllowedByLink" => A::UnpaidMessagesAllowedByLink,
             "messageChecklistTasksDone" => A::ChecklistDone {
                 checklist_message_id: i(value, "checklist_message_id"),
                 done: ids(value, "marked_as_done_task_ids").len(),

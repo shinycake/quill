@@ -488,7 +488,8 @@ fn typed_links_route_through_get_internal_link_type() {
         info_action(driver.session.chats_state.deep_link_stage().cloned()),
         DeepLinkAction::OpenUserDraft {
             user_id: 4242,
-            draft: "hi".into()
+            draft: "hi".into(),
+            unpaid_token: None,
         }
     );
 

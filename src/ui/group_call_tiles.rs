@@ -285,7 +285,7 @@ impl QuillApp {
                 video_frame(player)
                     .object_fit(fit)
                     .paused_overlay(true)
-                    .corner_radii(Corners::all(radius), black())
+                    .corner_radii(Corners::all(radius))
                     .into_any_element()
             }
             None => initials_avatar(name, 56.).into_any_element(),

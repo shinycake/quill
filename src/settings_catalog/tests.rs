@@ -135,6 +135,13 @@ fn common_queries_land_on_the_right_setting() {
             .first()
             .is_some_and(|id| id.starts_with("connection"))
     );
+    assert_eq!(
+        top("update automatically").first(),
+        Some(&"system.auto_update")
+    );
+    for query in ["auto update", "automatic updates", "disable updates"] {
+        assert!(top(query).contains(&"system.auto_update"), "{query}");
+    }
     assert!(top("drk mode").contains(&"appearance.night_mode"));
 }
 

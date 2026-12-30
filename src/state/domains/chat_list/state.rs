@@ -3,6 +3,9 @@
 //! with `new`.
 use crate::state::*;
 
+/// Maximum chat-list peek preview entries kept in memory.
+pub const CHAT_PREVIEW_CAP: usize = 8;
+
 /// Where one folder's new-chats poll is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NewChatsAsk {
@@ -172,7 +175,7 @@ pub struct ChatListState {
     pub archive_mute: crate::archive_mute::ArchiveMute,
     /// Slice CL: chat-list peek preview — the latest `getChatHistory`
     /// result for one unopened chat (`parity:chatlist-chat-preview`).
-    pub chat_preview_fetch: HashMap<ChatId, crate::state::fetch::Fetch<Vec<ParsedMessage>>>,
+    pub chat_preview_fetch: LruMap<ChatId, crate::state::fetch::Fetch<Vec<ParsedMessage>>>,
     /// Chats TDLib placed in the main list as a promotion
     /// (`chatPosition.source`: a proxy sponsor or a public service
     /// announcement), tdesktop's `useTopPromotion`.
@@ -365,6 +368,12 @@ impl ChatListState {
         }
     }
 
+    /// Evict oldest non-loading entries from [`Self::chat_preview_fetch`]
+    /// past [`CHAT_PREVIEW_CAP`].
+    pub fn prune_chat_previews(&mut self) -> usize {
+        self.chat_preview_fetch.evict_excess(|_, _| true)
+    }
+
     pub(crate) fn new() -> Self {
         Self {
             chat_folders: Vec::new(),
@@ -400,7 +409,9 @@ impl ChatListState {
             archive_paging: ListPaging::More,
             archive_settings: Default::default(),
             archive_mute: Default::default(),
-            chat_preview_fetch: HashMap::new(),
+            chat_preview_fetch: LruMap::with_evict_guard(CHAT_PREVIEW_CAP, |fetch| {
+                !fetch.is_loading()
+            }),
             promoted_chats: HashMap::new(),
             psa_labels: crate::promotion::PsaLabels::default(),
             psa_about: crate::psa_about::PsaAbout::default(),

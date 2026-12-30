@@ -394,6 +394,7 @@ const KEPT: &[(&str, &str)] = &[
     ("spellcheck_words.json", "app-wide dictionary"),
     ("translate_prefs.json", "app-wide"),
     ("settings_search_recent.json", "app-wide"),
+    ("update_prefs.json", "app-wide"),
     ("agent_access.json", "app-wide agent switch"),
     ("ai_compose_prefs.json", "app-wide"),
     ("experimental_options.json", "app-wide"),

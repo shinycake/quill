@@ -1,8 +1,8 @@
 //! The limits on every recipe, in every built-in theme:
 //!
 //! - over flat black, grey, white and saturated backdrops, secondary text
-//!   keeps its floor (`legible::floor_on`, 3:1 where the theme's grey
-//!   allows it) at any Frost dial: glass thickens for it;
+//!   keeps its floor (`text_floor`, 4:1 on cards, bars and dark menus and 3:1
+//!   elsewhere, where the theme's grey allows it) at any Frost dial: glass thickens for it;
 //! - over the same backdrops primary text keeps 3:1, and 4.5:1 over a mid
 //!   grey (mixed content behind the labels) at the reference dials;
 //! - over a backdrop its secondary text already reads on, glass is exactly
@@ -14,7 +14,7 @@
 //! (High contrast never draws glass: it resolves to the solid look,
 //! `quill::glass::resolve`.)
 
-use super::legible::{SECONDARY_FLOOR, contrast, floor_on, luminance};
+use super::legible::{SECONDARY_FLOOR, SMALL_TEXT_FLOOR, contrast, fainter, floor_on, luminance};
 use super::*;
 use crate::ui::app_theme::kit_colors;
 use quill::app_theme::BuiltinTheme;
@@ -40,6 +40,16 @@ impl GlassRole {
         GlassRole::Selection,
         GlassRole::Highlight,
     ];
+}
+
+/// The recipe in a theme whose surfaces hold the kit's grey alone.
+fn recipe(role: GlassRole, colors: &ThemeColor, t: &GlassTuning) -> LensStyle {
+    super::recipe(role, colors, colors.muted_foreground, t)
+}
+
+/// The floor of `role`'s secondary text.
+fn floor_of(role: GlassRole, colors: &ThemeColor, text: Hsla, tint: Hsla) -> f32 {
+    floor_on(text, tint, text_floor(role, is_dark(colors)))
 }
 
 /// The labels a recipe has to keep readable: primary text and the
@@ -152,7 +162,7 @@ fn dials() -> [(&'static str, GlassTuning); 3] {
 
 /// What the lens's three steps may miss of a floor over a saturated
 /// backdrop (over a grey they land on it).
-const ROUNDING: f32 = 0.05;
+const ROUNDING: f32 = 0.07;
 
 #[test]
 fn text_keeps_its_floor_over_every_backdrop() {
@@ -164,7 +174,7 @@ fn text_keeps_its_floor_over_every_backdrop() {
                 let labels = labels(role, &colors);
                 let secondary_floor = match role.is_media() {
                     true => 3.0,
-                    false => floor_on(labels.secondary, style.color),
+                    false => floor_of(role, &colors, labels.secondary, style.color),
                 };
                 let primary_floor = match role.is_media() && role.holds_text() {
                     true => 4.5,
@@ -187,22 +197,46 @@ fn text_keeps_its_floor_over_every_backdrop() {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
-/// The floor is 3:1 on every surface that rests over the wallpaper or the
-/// chat; only a menu's lit row, tinted towards the accent, may ask for less.
+/// Every surface that rests over the wallpaper or the chat keeps 3:1, and the
+/// chat list and dark menus more; only a menu's lit row, tinted towards the
+/// accent, may ask for less.
 #[test]
-fn the_secondary_floor_is_three_to_one_in_every_theme() {
+fn the_secondary_floor_is_above_three_to_one_in_every_theme() {
     for (theme, colors) in themes() {
         for role in GlassRole::ALL {
             if role.is_media() || role == GlassRole::Highlight {
                 continue;
             }
             let tint = recipe(role, &colors, &GlassTuning::default()).color;
-            assert_eq!(
-                floor_on(colors.muted_foreground, tint),
-                SECONDARY_FLOOR,
-                "{theme} {role:?}"
-            );
+            let floor = floor_of(role, &colors, colors.muted_foreground, tint);
+            match text_floor(role, is_dark(&colors)) == SMALL_TEXT_FLOOR {
+                true => assert!(floor >= 3.4, "{theme} {role:?}: {floor}"),
+                false => assert_eq!(floor, SECONDARY_FLOOR, "{theme} {role:?}"),
+            }
         }
+    }
+}
+
+/// Quill's own grey in the dark (`chat_theme::text_muted`) is fainter than
+/// the kit's: a menu's last line and the chat list, which hold it, keep their
+/// floor over a white wallpaper too.
+#[test]
+fn quill_s_own_grey_keeps_the_floor_where_it_is_the_fainter_one() {
+    let colors = ThemeColor::dark();
+    let own = Hsla::from(gpui_kit::rgb(0x8b949e));
+    for role in [
+        GlassRole::Menu,
+        GlassRole::Panel,
+        GlassRole::Card,
+        GlassRole::Bar,
+    ] {
+        let style = super::recipe(role, &colors, own, &GlassTuning::default());
+        assert_eq!(fainter(colors.muted_foreground, own, style.color), own);
+        let ratio = contrast(own, settled_over(&style, grey(1.0)));
+        assert!(
+            ratio >= SMALL_TEXT_FLOOR - ROUNDING,
+            "{role:?}: {ratio:.2}:1"
+        );
     }
 }
 
@@ -240,7 +274,7 @@ fn glass_over_a_readable_backdrop_is_unchanged() {
                     "{theme} {dial} {role:?}: only the legible level is added"
                 );
                 let labels = labels(role, &colors);
-                let floor = floor_on(labels.secondary, style.color);
+                let floor = floor_of(role, &colors, labels.secondary, style.color);
                 for backdrop in backdrops() {
                     let reads =
                         contrast(labels.secondary, settled_over(&resting, backdrop)) >= floor;

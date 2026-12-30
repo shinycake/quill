@@ -227,6 +227,8 @@ impl QuillApp {
         let Some(job) = self.composer_sends.prep.begin(origin.slot.clone()) else {
             return;
         };
+        // The send took the tray in its order: nothing moves in it now.
+        self.cancel_tile_drag();
         self.set_note(StatusNote::silent(tr(keys::Q_OPS_PREPARING_THE_FILES)));
         cx.notify();
         let worker =

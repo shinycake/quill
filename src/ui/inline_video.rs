@@ -31,8 +31,6 @@ pub(super) struct InlineFrame {
     pub(super) remaining_secs: Option<f64>,
     /// Playing with sound (a clicked round video message).
     pub(super) sound: bool,
-    /// The history's background, for masks drawn over the video.
-    pub(super) backdrop: Hsla,
     /// Position through the clip, `0.0..=1.0`, once its duration is known.
     pub(super) progress: Option<f32>,
     /// A round video message's seek ring: how far it has sprung out
@@ -60,17 +58,12 @@ pub(super) fn within_inline_area(w: i32, h: i32) -> bool {
 pub(super) struct LiveSource {
     videos: Rc<InlineVideos>,
     key: (i64, i64),
-    backdrop: Hsla,
 }
 
 impl LiveSource {
     /// The clip's current frame; `None` once its player stopped.
     pub(super) fn frame(&self) -> Option<InlineFrame> {
-        let frame = self.videos.current(self.key)?;
-        Some(InlineFrame {
-            backdrop: self.backdrop,
-            ..frame
-        })
+        self.videos.current(self.key)
     }
 }
 
@@ -449,18 +442,11 @@ impl QuillApp {
         if self.players.inline_videos.seek_animating() {
             self.request_animation_tick(60, cx);
         }
-        // Masks over the video blend into the history behind it.
-        let backdrop = self.wallpaper_backdrop(cx);
         let live = layered.then(|| LiveSource {
             videos: self.players.inline_videos.clone(),
             key,
-            backdrop,
         });
-        frame.map(|frame| InlineFrame {
-            backdrop,
-            live,
-            ..frame
-        })
+        frame.map(|frame| InlineFrame { live, ..frame })
     }
 
     /// Play `message_id`'s clip on the inline player on demand (a click
@@ -541,95 +527,9 @@ impl QuillApp {
     }
 }
 
-/// The outside of one rounded corner of a `tile` (width, height in points),
-/// filled with `color`: `corner` is 0 to 3 (top-left, top-right,
-/// bottom-right, bottom-left) and `radius` is in points. Laid over a native
-/// video surface, which GPUI can't clip, the four of them round the video to
-/// match the bubble. Each covers only its corner's `radius` square (at most
-/// a quarter of the tile), rendered at twice the size for Retina edges, so
-/// one small image serves every tile with that radius: a mask of the whole
-/// tile cost MBs for each tile size and window width.
-pub(super) fn corner_mask(
-    corner: usize,
-    radius: u32,
-    tile: (u32, u32),
-    color: Hsla,
-) -> std::sync::Arc<RenderImage> {
-    use super::lru::Lru;
-    use std::cell::RefCell;
-    use std::sync::Arc;
-    type Key = (usize, u32, (u32, u32), [u8; 4]);
-    thread_local! {
-        /// Up to four corners for each tile shape on screen (bubble
-        /// media, round videos, video avatars, each corner a few KB).
-        static MASKS: RefCell<Lru<Key, Arc<RenderImage>>> = RefCell::new(Lru::new(128));
-    }
-    let channel = |value: f32| (value.clamp(0.0, 1.0) * 255.0).round() as u8;
-    let rgba = Rgba::from(color);
-    let bgra = [
-        channel(rgba.b),
-        channel(rgba.g),
-        channel(rgba.r),
-        channel(rgba.a),
-    ];
-    // Device pixels: the radius square, cut at the middle of the tile.
-    let size = corner_mask_size(radius, tile);
-    let key = (corner, radius, size, bgra);
-    // A re-entrant draw builds its mask without the cache.
-    if let Some(hit) = MASKS.with(|masks| masks.try_borrow_mut().ok()?.get(&key)) {
-        return hit;
-    }
-    let (w, h) = size;
-    let left = corner == 0 || corner == 3;
-    let top = corner < 2;
-    let radius = radius as f32 * 2.0;
-    let mut image = image::RgbaImage::new(w.max(1), h.max(1));
-    for (x, y, pixel) in image.enumerate_pixels_mut() {
-        let px = x as f32 + 0.5;
-        let py = y as f32 + 0.5;
-        // Distance from this corner's edges.
-        let dx = if left { px } else { w as f32 - px };
-        let dy = if top { py } else { h as f32 - py };
-        let cover = if dx >= radius || dy >= radius {
-            0.0
-        } else {
-            let ox = radius - dx;
-            let oy = radius - dy;
-            ((ox * ox + oy * oy).sqrt() - radius + 0.5).clamp(0.0, 1.0)
-        };
-        let alpha = (f32::from(bgra[3]) * cover).round() as u8;
-        *pixel = image::Rgba([bgra[0], bgra[1], bgra[2], alpha]);
-    }
-    let image = Arc::new(RenderImage::new(smallvec::SmallVec::from_buf([
-        image::Frame::new(image),
-    ])));
-    // The evicted mask is retired after the cache is let go: retiring runs
-    // code that may draw a mask again.
-    let evicted = MASKS.with(|masks| {
-        masks
-            .try_borrow_mut()
-            .ok()
-            .and_then(|mut masks| masks.insert(key, image.clone()))
-    });
-    if let Some(old) = evicted {
-        super::image_budget::retire_all([old]);
-    }
-    image
-}
-
-/// The device-pixel size of a [`corner_mask`]: its radius square at twice
-/// the size, no more than half the tile.
-pub(super) fn corner_mask_size(radius: u32, tile: (u32, u32)) -> (u32, u32) {
-    (
-        radius.saturating_mul(2).min(tile.0),
-        radius.saturating_mul(2).min(tile.1),
-    )
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{INLINE_MAX_EDGE, InlineTile, corner_mask, corner_mask_size};
-    use std::sync::Arc;
+    use super::{INLINE_MAX_EDGE, InlineTile};
 
     #[test]
     fn clips_decode_at_their_tile_size_in_device_pixels() {
@@ -747,44 +647,5 @@ mod tests {
                 .within_inline_area()
         );
         assert!(InlineTile::round(640).within_inline_area());
-    }
-
-    #[test]
-    fn corner_masks_cut_only_the_corner_outsides() {
-        // The top-left corner of a 40 x 30 pt tile, radius 10: a 20 px square.
-        let mask = corner_mask(0, 10, (40, 30), gpui_kit::white());
-        let bytes = mask.as_bytes(0).expect("one frame");
-        assert_eq!(bytes.len(), 20 * 20 * 4);
-        let alpha = |bytes: &[u8], x: usize, y: usize| bytes[(y * 20 + x) * 4 + 3];
-        assert_eq!(
-            alpha(bytes, 0, 0),
-            255,
-            "the extreme pixel keeps the backdrop"
-        );
-        assert_eq!(alpha(bytes, 19, 19), 0, "inside the curve shows the video");
-        // Straight BGRA in the corner's own color.
-        assert_eq!(&bytes[0..3], &[255, 255, 255]);
-        // The bottom-right corner is cut from the other side.
-        let mask = corner_mask(2, 10, (40, 30), gpui_kit::black());
-        let bytes = mask.as_bytes(0).expect("one frame");
-        assert_eq!(alpha(bytes, 19, 19), 255);
-        assert_eq!(alpha(bytes, 0, 0), 0);
-        let br = (19 * 20 + 19) * 4;
-        assert_eq!(&bytes[br..br + 3], &[0, 0, 0]);
-    }
-
-    /// A mask of the whole tile cost several MB for each tile size and
-    /// window width (32 of them were kept); a corner costs a few KB and
-    /// serves every tile with its radius.
-    #[test]
-    fn a_corner_mask_does_not_grow_with_the_tile() {
-        let small = corner_mask(1, 12, (200, 120), gpui_kit::white());
-        let large = corner_mask(1, 12, (430, 242), gpui_kit::white());
-        assert!(Arc::ptr_eq(&small, &large), "one mask serves both tiles");
-        assert_eq!(small.as_bytes(0).map(<[u8]>::len), Some(24 * 24 * 4));
-        // A round video message: each corner is a quarter of the circle.
-        assert_eq!(corner_mask_size(120, (240, 240)), (240, 240));
-        // A radius larger than the tile is cut at its middle.
-        assert_eq!(corner_mask_size(30, (40, 20)), (40, 20));
     }
 }

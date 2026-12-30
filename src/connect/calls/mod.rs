@@ -714,6 +714,11 @@ impl<S: JsonSender> ConnectDriver<S> {
                 },
                 Some(mut link) => {
                     link.reconnect_attempts += 1;
+                    // What is still queued came from the instance this
+                    // retry replaces.
+                    self.transport_outbox
+                        .lock_or_recover()
+                        .retain(|(id, _)| *id != call_id);
                     match self.connect_call_transport(call_id, &link.params) {
                         // The retry is in flight: `Reconnecting` until the
                         // engine's own reports move it on, or its deadline

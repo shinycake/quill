@@ -695,3 +695,29 @@ fn an_empty_call_is_empty_and_its_button_says_join(cx: &mut TestAppContext) {
         ChatCall::Live
     );
 }
+
+/// The date field is the one of every other date box, and the body's scroll
+/// region, which clips, leaves room for its focus ring at the top and sides.
+#[gpui_kit::test]
+fn the_schedule_field_is_a_date_field_with_room_for_its_ring(cx: &mut TestAppContext) {
+    let _prefs = crate::ui::appearance::own_appearance_prefs("quill-schedule-field");
+    let (_, mut other) = open(cx, "ready-composer-date");
+    let usual = other
+        .update(|window, _| window.find("composer-date-dialog").bounds())
+        .size;
+    let (app, mut main) = open(cx, "ready-group-call-schedule");
+    let field = main
+        .debug_bounds("group-call-schedule-picker")
+        .expect("the field");
+    assert_eq!(field.size, usual);
+    crate::ui::every_look_tests::in_every_look(&app, &mut main, 800., |vcx, look| {
+        let field = vcx
+            .debug_bounds("group-call-schedule-picker")
+            .expect("the field");
+        let clip = vcx.update(|window, _| window.find("dialog-body-scroll").bounds());
+        let ring = field.dilate(px(3.));
+        assert!(clip.left() <= ring.left(), "{look:?}: {clip:?} {ring:?}");
+        assert!(clip.right() >= ring.right(), "{look:?}: {clip:?} {ring:?}");
+        assert!(clip.top() <= ring.top(), "{look:?}: {clip:?} {ring:?}");
+    });
+}

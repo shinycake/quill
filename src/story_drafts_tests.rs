@@ -30,6 +30,7 @@ fn input(media: &Path, caption: &str) -> DraftInput {
         reactions: String::new(),
         scene: None,
         scene_files: Vec::new(),
+        music: None,
     }
 }
 
@@ -136,6 +137,48 @@ fn a_scene_keeps_its_files_in_order() {
     assert_eq!(
         drafts.commit(pending.draft),
         paths.iter().skip(1).cloned().collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn a_draft_keeps_its_music_with_the_range_and_volume() {
+    let root = dir("music");
+    let picked = root.0.join("p.jpg");
+    let song = root.0.join("song.mp3");
+    std::fs::write(&picked, b"p").unwrap();
+    std::fs::write(&song, b"s").unwrap();
+    let folder = folder_in(&root.0);
+    let mut drafts = StoryDrafts::empty(folder.clone());
+    let mut pick = StoryMusicPick::opening(song.clone(), "Song".into(), "Band".into(), 120.0);
+    pick.trim = VideoTrim {
+        from_ms: 30_000,
+        till_ms: 45_000,
+        volume: 0.4,
+    };
+    let mut with_music = input(&picked, "");
+    with_music.music = Some(pick.clone());
+    let id = save(&mut drafts, with_music, 6);
+    std::fs::remove_file(&song).unwrap();
+    crate::settings::flush_deferred_writes();
+
+    let (read, _) = StoryDrafts::load(folder.clone(), NOW);
+    let draft = read.find(id).unwrap().clone();
+    let back = read.music(&draft).unwrap();
+    assert_eq!(back.path, folder.join("6_6_music.mp3"));
+    assert_eq!(back.trim, pick.trim);
+    assert_eq!(back.name(), "Band \u{2013} Song");
+
+    // Kept again: its own copy stays; without the music the copy goes.
+    let mut again = input(&read.media_path(&draft), "");
+    again.replaces = Some(id);
+    again.music = Some(back);
+    assert!(read.prepare(again.clone(), NOW, 7).copies.is_empty());
+    again.music = None;
+    let mut read = read;
+    let pending = read.prepare(again, NOW, 8);
+    assert_eq!(
+        read.commit(pending.draft),
+        vec![folder.join("6_6_music.mp3")]
     );
 }
 

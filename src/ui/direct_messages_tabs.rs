@@ -196,7 +196,7 @@ impl QuillApp {
         }))
     }
 
-    fn load_more_direct_topics_ui(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
+    pub(super) fn load_more_direct_topics_ui(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
         if let Some(live) = self.live.as_mut()
             && matches!(live.driver.load_more_direct_topics(chat_id), Ok(Some(_)))
         {

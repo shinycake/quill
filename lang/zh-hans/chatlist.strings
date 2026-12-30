@@ -93,8 +93,6 @@
 "qll_chatlist_no_unread_chats" = "没有未读聊天";
 "qll_chatlist_not_now" = "稍后";
 "qll_chatlist_open_the_chat_to_mark" = "打开聊天才能标记为已读";
-"qll_chatlist_open_the_direct_messages_and_drop" = "打开私信，选一个对话，把文件发过去。";
-"qll_chatlist_open_the_direct_messages_and_forward" = "打开私信，选一个对话，把消息转发过去。";
 "qll_chatlist_phone" = "电话号码";
 "qll_chatlist_phone_number" = "电话号码";
 "qll_chatlist_pin_request_already_in_flight" = "上一个聊天还在置顶…";

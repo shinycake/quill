@@ -93,8 +93,6 @@
 "qll_chatlist_no_unread_chats" = "Nessuna chat non letta";
 "qll_chatlist_not_now" = "Non ora";
 "qll_chatlist_open_the_chat_to_mark" = "Apri la chat per segnarla come letta";
-"qll_chatlist_open_the_direct_messages_and_drop" = "Apri i messaggi diretti e scegli una conversazione per inviarvi i file.";
-"qll_chatlist_open_the_direct_messages_and_forward" = "Apri i messaggi diretti e scegli una conversazione per inoltrarvi i messaggi.";
 "qll_chatlist_phone" = "Telefono";
 "qll_chatlist_phone_number" = "Numero di telefono";
 "qll_chatlist_pin_request_already_in_flight" = "Fissaggio dell’ultima chat ancora in corso…";

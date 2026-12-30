@@ -1,7 +1,7 @@
 // Modified by the Quill project (2026) from gpui-pre-windows 0.3.16 (Apache-2.0):
-// adds the frame_idle, gpui_message, notification_extras, native_frame,
-// refresh_interval, window_list, timer_queue, timer_step and timer_thread
-// modules, and re-exports `hdr_output` from `gpui_renderer_d3d11`.
+// adds the frame_idle, gpui_message, idle_vram, notification_extras,
+// native_frame, refresh_interval, window_list, timer_queue, timer_step and
+// timer_thread modules, and re-exports `hdr_output` from `gpui_renderer_d3d11`.
 // See third_party/gpui-platform-windows/QUILL-CHANGES.md.
 #![cfg(target_os = "windows")]
 
@@ -19,6 +19,7 @@ mod gpui_message;
 mod graphics;
 #[cfg(feature = "d3d11")]
 pub use gpui_renderer_d3d11::hdr_output;
+mod idle_vram;
 mod keyboard;
 pub mod native_frame;
 pub mod notification_extras;
@@ -43,6 +44,7 @@ pub(crate) use display::*;
 pub(crate) use events::*;
 pub(crate) use frame_idle::*;
 pub(crate) use gpui_message::*;
+pub(crate) use idle_vram::*;
 pub(crate) use keyboard::*;
 pub(crate) use platform::*;
 pub(crate) use system_notifications::*;

@@ -367,6 +367,42 @@ fn an_album_has_its_caption_above_with_the_same_insets(cx: &mut TestAppContext) 
     });
 }
 
+/// The time under an album's caption is as far from the right edge as the
+/// time of a single photo with a caption, on both sides of the chat.
+#[gpui_kit::test]
+fn an_album_s_time_stands_off_the_edge_as_a_photo_s(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-caption-album-time");
+    let (app, mut vcx) = new_app(cx, "ready-chats");
+    let vcx = &mut vcx;
+    let mut updates = Vec::new();
+    for (nth, from) in (0..).zip([Some(21), None]) {
+        let photo = content(Kind::Photo, 300 + nth, "One", Place::Below);
+        updates.push(message(300 + nth, from, &photo, ""));
+        let ids = [310 + 2 * nth, 311 + 2 * nth];
+        updates.extend(album(ids, ALBUM + nth, from, "Two", Place::Below, ""));
+    }
+    show(&app, vcx, &updates);
+    in_every_look(&app, vcx, |vcx, look| {
+        for nth in 0..2 {
+            // From the bubble's edge: a wide mosaic may reach past it a little.
+            let edge = |id: u64| {
+                let at = quill::ids::ChatMessage::new(
+                    quill::ids::ChatId(31),
+                    quill::ids::MessageId(id as i64),
+                );
+                let painted = crate::ui::vanish::painted(at).expect("painted");
+                painted.1.expect("a bubble").right()
+            };
+            let its = part(vcx, 300 + nth, "time-place");
+            let id: &'static str = format!("album-time-{}", ALBUM + nth).leak();
+            let time = vcx.debug_bounds(id).expect("the album's time");
+            let off = edge(ALBUM + nth) - time.right();
+            assert_eq!(off, edge(300 + nth) - its.right(), "{look}: {nth}");
+            assert!(off >= px(4.), "{look}: {nth}");
+        }
+    });
+}
+
 #[gpui_kit::test]
 fn paid_cards_have_their_caption_above(cx: &mut TestAppContext) {
     let _prefs = own_appearance_prefs("quill-caption-above-paid");

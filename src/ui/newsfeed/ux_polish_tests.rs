@@ -1008,3 +1008,41 @@ fn newsfeed_ux_polish_full_ui_permutation_matrix(cx: &mut TestAppContext) {
     frames(drawer_vcx);
     drawer_app.read_with(drawer_vcx, |app, _| assert!(app.newsfeed.is_open()));
 }
+
+/// Over glass, where no fade covers the strip's edge, no folder tab is left
+/// cut to the start of its name.
+#[gpui_kit::test]
+fn no_folder_tab_is_cut_to_a_stump_over_glass(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-newsfeed-strip");
+    let (app, mut vcx) = new_app_sized(cx, "quill-newsfeed-strip-root", 1100., 860.);
+    let vcx = &mut vcx;
+    app.update(vcx, |app, cx| {
+        seed_rich_newsfeed(app, 2);
+        app.open_newsfeed(cx);
+    });
+    let mut cut = 0;
+    crate::ui::every_look_tests::in_every_look(&app, vcx, 860., |vcx, look| {
+        let glass = look.material == Material::Glass;
+        app.update(vcx, |app, cx| {
+            let count = app.folder_slots().len();
+            let strip = app.folders.tabs_scroll.bounds();
+            for ix in 0..count {
+                let drawn = app.folder_tab_opacity(ix, count, cx);
+                if !glass {
+                    assert_eq!(drawn, 1., "{look:?}: {ix}");
+                    continue;
+                }
+                let tab = app.folders.tabs_scroll.bounds_for_item(ix);
+                let Some(tab) = tab.filter(|_| look.folders == FolderTabsView::Top) else {
+                    continue;
+                };
+                let shown = (tab.right().min(strip.right()) - tab.left()).max(px(0.));
+                if shown < tab.size.width * 0.5 {
+                    assert_eq!(drawn, 0., "{look:?}: {ix}");
+                    cut += 1;
+                }
+            }
+        });
+    });
+    assert!(cut > 0, "some look cuts a tab");
+}

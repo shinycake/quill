@@ -490,17 +490,18 @@ pub(in crate::ui) fn voice_note_row(
             tr(keys::MAC_MENU_PLAYER_PAUSE),
             None,
         )
-    } else if downloading_now {
+    } else if downloading_now && downloading.is_user(file_id.0) {
         (
             gpui_kit::assets::IconName::X,
             tr(keys::SR_MESSAGE_DOWNLOADING),
             Some(download_fraction(file_id, files)),
         )
     } else {
+        // A background prefetch shows its ring; a press takes it over.
         (
             gpui_kit::assets::IconName::Play,
             tr(keys::Q_AV_PLAY_VOICE_MESSAGE),
-            None,
+            downloading_now.then(|| download_fraction(file_id, files)),
         )
     };
     let row_key = message_id.0 as u64;
@@ -708,14 +709,18 @@ pub(in crate::ui) fn audio_row(
             tr(keys::MAC_MENU_PLAYER_PAUSE),
             None,
         )
-    } else if downloading_now {
+    } else if downloading_now && downloading.is_user(file_id.0) {
         (
             gpui_kit::assets::IconName::X,
             tr(keys::SR_MESSAGE_DOWNLOADING),
             Some(download_fraction(file_id, files)),
         )
     } else {
-        (gpui_kit::assets::IconName::Play, tr(keys::Q_AV_PLAY), None)
+        (
+            gpui_kit::assets::IconName::Play,
+            tr(keys::Q_AV_PLAY),
+            downloading_now.then(|| download_fraction(file_id, files)),
+        )
     };
     let row_key = message_id.0 as u64;
     let cover_id = audio.cover_file_id().unwrap_or(FileId(0));

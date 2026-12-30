@@ -464,3 +464,120 @@ fn r2_an_older_requests_page_never_lands_on_the_list_that_replaced_it() {
     assert_eq!(list.requests.len(), 1);
     assert_eq!(list.next_offset, None);
 }
+
+#[test]
+fn community_notification_settings_index_tracks_insert_answer_remove_chat_and_delete() {
+    let (mut session, sink) = session();
+    let seq = AtomicU64::new(0);
+    // Community 42 pushed via updateCommunityFullInfo with chats 7 and 8.
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateCommunityFullInfo","community_id":42,"community_full_info":{"@type":"communityFullInfo","chats":[{"@type":"communityChat","chat_id":7,"can_view_history":true,"is_hidden":false},{"@type":"communityChat","chat_id":8,"can_view_history":true,"is_hidden":false}],"administrator_count":0,"banned_count":0,"add_chat_request_count":0,"notification_settings":{"@type":"chatNotificationSettings","use_default_mute_for":false,"mute_for":3600}}}"#,
+    );
+    assert_eq!(
+        session
+            .chat_community_notification_settings(7)
+            .map(|s| s.mute_for),
+        Some(3600)
+    );
+    assert_eq!(
+        session
+            .chat_community_notification_settings(8)
+            .map(|s| s.mute_for),
+        Some(3600)
+    );
+    assert!(session.chat_community_notification_settings(99).is_none());
+
+    // Community 43 answered via getCommunityFullInfo with chat 9.
+    let extra = session.request_for_community(RequestPurpose::GetCommunityFullInfo, 43);
+    session.groups.community_full_infos.begin_with(43, extra);
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        &format!(
+            r#"{{"@type":"communityFullInfo","@extra":"{}","chats":[{{"@type":"communityChat","chat_id":9,"can_view_history":true,"is_hidden":false}}],"administrator_count":0,"banned_count":0,"add_chat_request_count":0,"notification_settings":{{"@type":"chatNotificationSettings","use_default_mute_for":false,"mute_for":7200}}}}"#,
+            extra.0
+        ),
+    );
+    assert_eq!(
+        session
+            .chat_community_notification_settings(9)
+            .map(|s| s.mute_for),
+        Some(7200)
+    );
+
+    // Removing chat 7 via RemoveChat ok clears only chat 7 from the reverse index.
+    let rem = session.request_for_community(
+        RequestPurpose::Communities(CommunitiesPurpose::RemoveChat { chat_id: 7 }),
+        42,
+    );
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        &format!(r#"{{"@type":"ok","@extra":"{}"}}"#, rem.0),
+    );
+    assert!(session.chat_community_notification_settings(7).is_none());
+    assert_eq!(
+        session
+            .chat_community_notification_settings(8)
+            .map(|s| s.mute_for),
+        Some(3600)
+    );
+
+    // Replacing community 42 full info drops chat 8 and indexes chat 10.
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateCommunityFullInfo","community_id":42,"community_full_info":{"@type":"communityFullInfo","chats":[{"@type":"communityChat","chat_id":10,"can_view_history":true,"is_hidden":false}],"administrator_count":0,"banned_count":0,"add_chat_request_count":0,"notification_settings":{"@type":"chatNotificationSettings","use_default_mute_for":false,"mute_for":120}}}"#,
+    );
+    assert!(session.chat_community_notification_settings(8).is_none());
+    assert_eq!(
+        session
+            .chat_community_notification_settings(10)
+            .map(|s| s.mute_for),
+        Some(120)
+    );
+
+    // Updating notification settings through CommunitiesPurpose::SetNotificationSettings
+    // updates mute_for via `set_notification_settings` while preserving the reverse index.
+    let updated = crate::telegram::envelope::ChatNotificationSettings {
+        use_default_mute_for: false,
+        mute_for: 900,
+        ..Default::default()
+    };
+    let notif = session.request_for_community(
+        RequestPurpose::Communities(CommunitiesPurpose::SetNotificationSettings),
+        42,
+    );
+    session
+        .communities
+        .notification_sends
+        .insert(notif, (42, updated));
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        &format!(r#"{{"@type":"ok","@extra":"{}"}}"#, notif.0),
+    );
+    assert_eq!(
+        session
+            .chat_community_notification_settings(10)
+            .map(|s| s.mute_for),
+        Some(900)
+    );
+
+    // Deleting community 43 clears chat 9 from the reverse index.
+    let del = session.request_for_community(RequestPurpose::DeleteCommunity, 43);
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        &format!(r#"{{"@type":"ok","@extra":"{}"}}"#, del.0),
+    );
+    assert!(session.chat_community_notification_settings(9).is_none());
+}
