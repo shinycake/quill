@@ -21,13 +21,19 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 const AVATAR: f32 = 30.;
-/// One picker row: 30 px avatar plus vertical breathing room for the checkbox.
-const PICKER_ROW_HEIGHT: f32 = 36.;
 /// Tallest viewport for the virtualized picker list before it scrolls.
 const PICKER_MAX_HEIGHT: f32 = 300.;
 
-fn folder_picker_list_height(row_count: usize) -> Pixels {
-    px((row_count as f32 * PICKER_ROW_HEIGHT).min(PICKER_MAX_HEIGHT))
+/// Derive single-line picker row height from the active root font size (`rem`)
+/// and avatar diameter so larger text scales never clip or overlap.
+fn folder_picker_row_height(font_size: Pixels) -> f32 {
+    let rem = f32::from(font_size).max(12.);
+    let text_line = (rem * 0.875 * 1.25).ceil();
+    (AVATAR.max(text_line) + 8.).ceil()
+}
+
+fn folder_picker_list_height(row_count: usize, row_height: f32) -> Pixels {
+    px((row_count as f32 * row_height).min(PICKER_MAX_HEIGHT))
 }
 
 impl QuillApp {
@@ -229,12 +235,10 @@ impl QuillApp {
                 )
                 .into_any_element()
         } else {
-            let list_height = folder_picker_list_height(rows.len());
+            let row_h = folder_picker_row_height(cx.theme().font_size);
+            let list_height = folder_picker_list_height(rows.len(), row_h);
             let sizes: Rc<Vec<ItemSize<Pixels>>> =
-                Rc::new(vec![
-                    ItemSize::new(px(0.), px(PICKER_ROW_HEIGHT));
-                    rows.len()
-                ]);
+                Rc::new(vec![ItemSize::new(px(0.), px(row_h)); rows.len()]);
             let rows = Rc::new(rows);
             let (scroll_id, list_id) = match mode {
                 PickerMode::Include => (
@@ -253,11 +257,14 @@ impl QuillApp {
                     list_id,
                     sizes,
                     move |this: &mut QuillApp, range, _window, cx| {
-                        let Some(dialog) = this.folders.editor.as_ref() else {
-                            return Vec::new();
-                        };
                         let Some(slice) = rows.get(range) else {
                             return Vec::new();
+                        };
+                        let Some(dialog) = this.folders.editor.as_ref() else {
+                            return slice
+                                .iter()
+                                .map(|_| div().w_full().h(px(row_h)).into_any_element())
+                                .collect();
                         };
                         let limit = this.folder_chat_limit(mode);
                         let selected_count = match mode {
@@ -281,7 +288,8 @@ impl QuillApp {
                                 };
                                 div()
                                     .w_full()
-                                    .h(px(PICKER_ROW_HEIGHT))
+                                    .h(px(row_h))
+                                    .overflow_hidden()
                                     .flex()
                                     .items_center()
                                     .gap_2()
@@ -296,8 +304,19 @@ impl QuillApp {
                                             },
                                             chat_id as u64,
                                         ))
+                                        .flex_1()
+                                        .min_w_0()
+                                        .items_center()
                                         .checked(ticked)
-                                        .label(title.clone())
+                                        .accessibility_label(title.clone())
+                                        .child(
+                                            div()
+                                                .w_full()
+                                                .min_w_0()
+                                                .truncate()
+                                                .whitespace_nowrap()
+                                                .child(title.clone()),
+                                        )
                                         .on_click(
                                             cx.listener(move |this, &on, _, cx| {
                                                 if on == ticked {
@@ -384,13 +403,16 @@ impl QuillApp {
 
 #[cfg(test)]
 mod tests {
-    use super::{PICKER_MAX_HEIGHT, PICKER_ROW_HEIGHT, folder_picker_list_height};
+    use super::{AVATAR, PICKER_MAX_HEIGHT, folder_picker_list_height, folder_picker_row_height};
     use gpui_kit::px;
 
     #[test]
-    fn picker_height_grows_with_rows_and_caps_at_max() {
-        assert_eq!(folder_picker_list_height(0), px(0.));
-        assert_eq!(folder_picker_list_height(3), px(3. * PICKER_ROW_HEIGHT));
-        assert_eq!(folder_picker_list_height(50), px(PICKER_MAX_HEIGHT));
+    fn picker_height_scales_with_font_and_caps_at_max() {
+        let row_h = folder_picker_row_height(px(16.));
+        assert!(row_h >= AVATAR + 8.);
+        assert!(folder_picker_row_height(px(32.)) > row_h);
+        assert_eq!(folder_picker_list_height(0, row_h), px(0.));
+        assert_eq!(folder_picker_list_height(3, row_h), px(3. * row_h));
+        assert_eq!(folder_picker_list_height(50, row_h), px(PICKER_MAX_HEIGHT));
     }
 }

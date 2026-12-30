@@ -26,7 +26,7 @@ pub(crate) struct PinnedMessagesView {
     pub(crate) chat_id: ChatId,
     pub(crate) scroller: Entity<MessageScrollerState>,
     pub(crate) rows: Vec<HistoryRow>,
-    pub(crate) media_signature: (u64, usize),
+    pub(crate) media_signature: (u64, u64),
     pub(crate) ends: Option<(MessageId, MessageId)>,
     pub(crate) rows_signature: u64,
     pub(crate) insets_laid: super::chrome::frame::HistoryInsets,

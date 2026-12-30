@@ -220,7 +220,7 @@ pub(in crate::ui) struct ChromeMark {
 }
 
 /// Which rows need remeasuring after `FileMap::paths_revision` or
-/// `DownloadIntents::requested_count` moved.
+/// `DownloadIntents::revision` moved.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum MediaRemeasure {
     /// No row in this chat references the changed files.
@@ -235,8 +235,8 @@ pub(super) enum MediaRemeasure {
 pub(super) fn plan_media_remeasure_for(
     rows: &[HistoryRow],
     session: Option<&Session>,
-    prev: (u64, usize),
-    cur: (u64, usize),
+    prev: (u64, u64),
+    cur: (u64, u64),
 ) -> MediaRemeasure {
     if prev == cur {
         return MediaRemeasure::None;
@@ -244,27 +244,32 @@ pub(super) fn plan_media_remeasure_for(
     let Some(session) = session else {
         return MediaRemeasure::All;
     };
-    let changed_ids = if prev.0 != cur.0 {
+    let mut changed_ids = Vec::new();
+    if prev.0 != cur.0 {
         match session.media.files.changed_since(prev.0) {
-            quill::state::ChangedFiles::None => Vec::new(),
-            quill::state::ChangedFiles::Ids(ids) => ids,
+            quill::state::ChangedFiles::None => {}
+            quill::state::ChangedFiles::Ids(ids) => changed_ids.extend(ids),
             quill::state::ChangedFiles::Overflow => return MediaRemeasure::All,
         }
-    } else {
-        Vec::new()
-    };
-    let downloads_moved = prev.1 != cur.1;
-    if changed_ids.is_empty() && !downloads_moved {
+    }
+    if prev.1 != cur.1 {
+        match session.media.downloads.changed_since(prev.1) {
+            quill::state::ChangedFiles::None => {}
+            quill::state::ChangedFiles::Ids(ids) => changed_ids.extend(ids),
+            quill::state::ChangedFiles::Overflow => return MediaRemeasure::All,
+        }
+    }
+    if changed_ids.is_empty() {
         return MediaRemeasure::None;
     }
-    let downloads = &session.media.downloads;
+    changed_ids.sort_unstable();
+    changed_ids.dedup();
     let affected: Vec<usize> = rows
         .iter()
         .enumerate()
         .filter(|(_, row)| {
             row.references_file(Some(session), &|fid| {
                 changed_ids.binary_search(&fid).is_ok()
-                    || (downloads_moved && downloads.has_record(fid))
             })
         })
         .map(|(ix, _)| ix)
@@ -277,16 +282,11 @@ pub(super) fn plan_media_remeasure_for(
 }
 
 impl QuillApp {
-    /// (ready-path revision, files asked for): a change remeasures the rows
-    /// (media grew in place).
-    pub(in crate::ui) fn history_media_signature(&self) -> (u64, usize) {
+    /// `(file_paths_revision, download_intents_revision)`: a change remeasures
+    /// rows whose files changed (media grew or download state changed in place).
+    pub(in crate::ui) fn history_media_signature(&self) -> (u64, u64) {
         self.session()
-            .map(|s| {
-                (
-                    s.media.files.paths_revision(),
-                    s.media.downloads.requested_count(),
-                )
-            })
+            .map(|s| (s.media.files.paths_revision(), s.media.downloads.revision()))
             .unwrap_or_default()
     }
 
@@ -484,7 +484,8 @@ mod remeasure_tests {
     use quill::diagnostics::MemorySink;
     use quill::ids::{AccountKey, ChatId, FileId, MessageId};
     use quill::state::{
-        CHANGED_FILES_CAP, DownloadOrigin, HistoryMessage, OutboxReceiptView, SendState, Session,
+        CHANGED_DOWNLOADS_CAP, CHANGED_FILES_CAP, DownloadOrigin, HistoryMessage,
+        OutboxReceiptView, SendState, Session,
     };
     use quill::telegram::envelope::{
         LocalFileState, MessageContent, ParsedFile, PhotoContent, PhotoSizeView,
@@ -493,6 +494,13 @@ mod remeasure_tests {
 
     fn test_session() -> Session {
         Session::new(AccountKey::primary(), Arc::new(MemorySink::new()))
+    }
+
+    fn sig(session: &Session) -> (u64, u64) {
+        (
+            session.media.files.paths_revision(),
+            session.media.downloads.revision(),
+        )
     }
 
     fn test_file(id: i32, path: &str) -> ParsedFile {
@@ -560,6 +568,7 @@ mod remeasure_tests {
             run_start: false,
             joined_above: false,
             day_label: None,
+            day_number: None,
             unread_divider: false,
             fact_check_expanded: false,
             is_secret: false,
@@ -571,20 +580,13 @@ mod remeasure_tests {
     fn unrelated_file_completion_remeasures_zero_rows() {
         let mut session = test_session();
         let rows = vec![photo_row(1, 10), photo_row(2, 20)];
-        let prev = (
-            session.media.files.paths_revision(),
-            session.media.downloads.requested_count(),
-        );
+        let prev = sig(&session);
         session
             .media
             .files
             .insert(test_file(999, "/tmp/avatar.jpg"));
-        let cur = (
-            session.media.files.paths_revision(),
-            session.media.downloads.requested_count(),
-        );
         assert_eq!(
-            plan_media_remeasure_for(&rows, Some(&session), prev, cur),
+            plan_media_remeasure_for(&rows, Some(&session), prev, sig(&session)),
             MediaRemeasure::None
         );
     }
@@ -593,72 +595,118 @@ mod remeasure_tests {
     fn matching_file_completion_remeasures_only_matching_row() {
         let mut session = test_session();
         let rows = vec![photo_row(1, 10), photo_row(2, 20), photo_row(3, 30)];
-        let prev = (
-            session.media.files.paths_revision(),
-            session.media.downloads.requested_count(),
-        );
+        let prev = sig(&session);
         session.media.files.insert(test_file(20, "/tmp/20.jpg"));
-        let cur = (
-            session.media.files.paths_revision(),
-            session.media.downloads.requested_count(),
-        );
         assert_eq!(
-            plan_media_remeasure_for(&rows, Some(&session), prev, cur),
+            plan_media_remeasure_for(&rows, Some(&session), prev, sig(&session)),
             MediaRemeasure::Rows(vec![1])
         );
     }
 
     #[test]
-    fn download_intent_change_remeasures_only_rows_with_active_records() {
+    fn download_mutations_and_removals_remeasure_exact_rows() {
         let mut session = test_session();
-        let rows = vec![photo_row(1, 10), photo_row(2, 20)];
-        let prev = (
-            session.media.files.paths_revision(),
-            session.media.downloads.requested_count(),
-        );
-        // Download in another chat leaves open-chat rows untouched.
+        let rows = vec![photo_row(1, 10), photo_row(2, 20), photo_row(3, 30)];
+        let prev = sig(&session);
+
+        // Unrelated chat download touches zero open-chat rows.
         session.media.downloads.begin(999, DownloadOrigin::Auto);
-        let cur_other = (
-            session.media.files.paths_revision(),
-            session.media.downloads.requested_count(),
-        );
+        let after_other = sig(&session);
         assert_eq!(
-            plan_media_remeasure_for(&rows, Some(&session), prev, cur_other),
+            plan_media_remeasure_for(&rows, Some(&session), prev, after_other),
             MediaRemeasure::None
         );
 
-        // Download in this chat remeasures only its row.
+        // Start download on row 1.
         session.media.downloads.begin(20, DownloadOrigin::User);
-        let cur_here = (
-            session.media.files.paths_revision(),
-            session.media.downloads.requested_count(),
-        );
+        let after_begin = sig(&session);
         assert_eq!(
-            plan_media_remeasure_for(&rows, Some(&session), cur_other, cur_here),
+            plan_media_remeasure_for(&rows, Some(&session), after_other, after_begin),
             MediaRemeasure::Rows(vec![1])
+        );
+
+        // Cancel + confirm_cancel removes the record, yet still remeasures row 1.
+        session.media.downloads.cancel(20);
+        let after_cancel = sig(&session);
+        assert_eq!(
+            plan_media_remeasure_for(&rows, Some(&session), after_begin, after_cancel),
+            MediaRemeasure::Rows(vec![1])
+        );
+        session.media.downloads.confirm_cancel(20);
+        let after_confirm = sig(&session);
+        assert!(!session.media.downloads.has_record(20));
+        assert_eq!(
+            plan_media_remeasure_for(&rows, Some(&session), after_cancel, after_confirm),
+            MediaRemeasure::Rows(vec![1])
+        );
+
+        // Settle, clear_stalled, and forget all trigger targeted remeasures.
+        session.media.downloads.begin(10, DownloadOrigin::Auto);
+        let before_settle = sig(&session);
+        session.media.downloads.settle(10);
+        assert_eq!(
+            plan_media_remeasure_for(&rows, Some(&session), before_settle, sig(&session)),
+            MediaRemeasure::Rows(vec![0])
+        );
+
+        session.media.downloads.end_as(10, DownloadOrigin::Auto);
+        let before_clear = sig(&session);
+        session.media.downloads.clear_stalled(10);
+        assert_eq!(
+            plan_media_remeasure_for(&rows, Some(&session), before_clear, sig(&session)),
+            MediaRemeasure::Rows(vec![0])
+        );
+
+        session.media.downloads.begin(30, DownloadOrigin::User);
+        let before_forget = sig(&session);
+        session.media.downloads.forget(30);
+        assert_eq!(
+            plan_media_remeasure_for(&rows, Some(&session), before_forget, sig(&session)),
+            MediaRemeasure::Rows(vec![2])
         );
     }
 
     #[test]
-    fn ring_overflow_falls_back_to_all_rows() {
+    fn same_tick_start_and_finish_remeasures_both_rows() {
+        let mut session = test_session();
+        let rows = vec![photo_row(1, 10), photo_row(2, 20), photo_row(3, 30)];
+        session.media.downloads.begin(10, DownloadOrigin::User);
+        let prev = sig(&session);
+        let requested_before = session.media.downloads.requested_count();
+
+        // One starts while another finishes in the same tick: requested_count
+        // stays identical, but download revision captures both.
+        session.media.downloads.settle(10);
+        session.media.downloads.begin(30, DownloadOrigin::User);
+        assert_eq!(session.media.downloads.requested_count(), requested_before);
+        assert_eq!(
+            plan_media_remeasure_for(&rows, Some(&session), prev, sig(&session)),
+            MediaRemeasure::Rows(vec![0, 2])
+        );
+    }
+
+    #[test]
+    fn file_or_download_ring_overflow_falls_back_to_all_rows() {
         let mut session = test_session();
         let rows = vec![photo_row(1, 10)];
-        let prev = (
-            session.media.files.paths_revision(),
-            session.media.downloads.requested_count(),
-        );
+        let prev = sig(&session);
         for id in 100..=(100 + CHANGED_FILES_CAP as i32) {
             session
                 .media
                 .files
                 .insert(test_file(id, &format!("/tmp/{id}.jpg")));
         }
-        let cur = (
-            session.media.files.paths_revision(),
-            session.media.downloads.requested_count(),
-        );
         assert_eq!(
-            plan_media_remeasure_for(&rows, Some(&session), prev, cur),
+            plan_media_remeasure_for(&rows, Some(&session), prev, sig(&session)),
+            MediaRemeasure::All
+        );
+
+        let prev_dl = sig(&session);
+        for id in 500..=(500 + CHANGED_DOWNLOADS_CAP as i32) {
+            session.media.downloads.begin(id, DownloadOrigin::Auto);
+        }
+        assert_eq!(
+            plan_media_remeasure_for(&rows, Some(&session), prev_dl, sig(&session)),
             MediaRemeasure::All
         );
     }

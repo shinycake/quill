@@ -195,6 +195,7 @@ pub(super) fn chooser_row(
         ))
         .debug_selector(move || format!("chooser-row-{}", id.0))
         .w_full()
+        .overflow_hidden()
         .flex()
         .flex_none()
         .items_center()
@@ -468,8 +469,10 @@ impl QuillApp {
                     let roots = this.media_display_roots();
                     slice
                         .iter()
-                        .filter_map(|&id| this.dest_row_for_chat(id, &roots))
-                        .map(|row| chooser_row(row, RowPick::Toggle, cx).into_any_element())
+                        .map(|&id| match this.dest_row_for_chat(id, &roots) {
+                            Some(row) => chooser_row(row, RowPick::Toggle, cx).into_any_element(),
+                            None => div().w_full().h(px(ROW_HEIGHT)).into_any_element(),
+                        })
                         .collect()
                 },
             )

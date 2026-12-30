@@ -22,9 +22,16 @@ use std::rc::Rc;
 
 /// tdesktop `boxWideWidth`, as the forward box.
 const BOX_WIDTH: f32 = 420.;
-/// Height of the compact "Message author" / "Chats" section headings inside
-/// the virtualized destination list.
+/// Minimum height of the compact "Message author" / "Chats" section headings
+/// inside the virtualized destination list.
 const SECTION_LABEL_HEIGHT: f32 = 24.;
+
+/// Derive single-line section heading height from the active root font size
+/// (`rem`) so larger text scales never clip or overlap adjacent virtual rows.
+fn section_label_height(font_size: Pixels) -> f32 {
+    let rem = f32::from(font_size).max(12.);
+    (rem * 1.25 + 6.).ceil().max(SECTION_LABEL_HEIGHT)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ReplyListRow {
@@ -35,9 +42,9 @@ enum ReplyListRow {
 }
 
 impl ReplyListRow {
-    fn height(self) -> f32 {
+    fn height(self, section_height: f32) -> f32 {
         match self {
-            Self::Section(_) => SECTION_LABEL_HEIGHT,
+            Self::Section(_) => section_height,
             Self::Author(_) | Self::Dest(_) | Self::Empty(_) => ROW_HEIGHT,
         }
     }
@@ -62,18 +69,26 @@ fn build_reply_list_rows(
     rows
 }
 
-fn section_label(text: &'static str, cx: &App) -> Div {
+fn section_label(text: &'static str, height: f32, cx: &App) -> Div {
     div()
         .w_full()
-        .h(px(SECTION_LABEL_HEIGHT))
+        .h(px(height))
+        .overflow_hidden()
         .flex()
         .items_center()
         .px_2()
         .pt_1()
-        .text_xs()
-        .font_semibold()
-        .text_color(cx.theme().muted_foreground)
-        .child(text)
+        .child(
+            div()
+                .w_full()
+                .min_w_0()
+                .truncate()
+                .whitespace_nowrap()
+                .text_xs()
+                .font_semibold()
+                .text_color(cx.theme().muted_foreground)
+                .child(text),
+        )
 }
 
 impl QuillApp {
@@ -123,11 +138,12 @@ impl QuillApp {
                 )
                 .into_any_element();
         }
+        let section_h = section_label_height(cx.theme().font_size);
         let entries = build_reply_list_rows(author, &dest_ids, searching);
         let sizes: Rc<Vec<ItemSize<Pixels>>> = Rc::new(
             entries
                 .iter()
-                .map(|entry| ItemSize::new(px(0.), px(entry.height())))
+                .map(|entry| ItemSize::new(px(0.), px(entry.height(section_h))))
                 .collect(),
         );
         let entries = Rc::new(entries);
@@ -146,34 +162,37 @@ impl QuillApp {
                     slice
                         .iter()
                         .copied()
-                        .filter_map(|entry| match entry {
+                        .map(|entry| match entry {
                             ReplyListRow::Section(text) => {
-                                Some(section_label(text, cx).into_any_element())
+                                section_label(text, section_h, cx).into_any_element()
                             }
-                            ReplyListRow::Author(id) => {
-                                this.dest_row_for_chat(id, &roots).map(|row| {
+                            ReplyListRow::Author(id) => match this.dest_row_for_chat(id, &roots) {
+                                Some(row) => {
                                     chooser_row(row, RowPick::ReplyAuthor, cx).into_any_element()
+                                }
+                                None => div().w_full().h(px(ROW_HEIGHT)).into_any_element(),
+                            },
+                            ReplyListRow::Dest(id) => match this.dest_row_for_chat(id, &roots) {
+                                Some(row) => {
+                                    chooser_row(row, RowPick::Reply, cx).into_any_element()
+                                }
+                                None => div().w_full().h(px(ROW_HEIGHT)).into_any_element(),
+                            },
+                            ReplyListRow::Empty(is_searching) => div()
+                                .w_full()
+                                .h(px(ROW_HEIGHT))
+                                .overflow_hidden()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .text_sm()
+                                .text_color(muted)
+                                .child(if is_searching {
+                                    tr(keys::Q_OPS_SEARCHING)
+                                } else {
+                                    tr(keys::Q_OPS_NO_MATCHING_CHATS)
                                 })
-                            }
-                            ReplyListRow::Dest(id) => this
-                                .dest_row_for_chat(id, &roots)
-                                .map(|row| chooser_row(row, RowPick::Reply, cx).into_any_element()),
-                            ReplyListRow::Empty(is_searching) => Some(
-                                div()
-                                    .w_full()
-                                    .h(px(ROW_HEIGHT))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .text_sm()
-                                    .text_color(muted)
-                                    .child(if is_searching {
-                                        tr(keys::Q_OPS_SEARCHING)
-                                    } else {
-                                        tr(keys::Q_OPS_NO_MATCHING_CHATS)
-                                    })
-                                    .into_any_element(),
-                            ),
+                                .into_any_element(),
                         })
                         .collect()
                 },
@@ -302,12 +321,16 @@ crate::ui::shell::register_dialogs! {
 
 #[cfg(test)]
 mod tests {
-    use super::{ROW_HEIGHT, ReplyListRow, SECTION_LABEL_HEIGHT, build_reply_list_rows};
+    use super::{
+        ROW_HEIGHT, ReplyListRow, SECTION_LABEL_HEIGHT, build_reply_list_rows, section_label_height,
+    };
+    use gpui_kit::px;
     use quill::ids::ChatId;
     use quill::lang::{keys, tr};
 
     #[test]
     fn builds_flat_list_without_author() {
+        let section_h = section_label_height(px(16.));
         let rows = build_reply_list_rows(None, &[ChatId(10), ChatId(20)], false);
         assert_eq!(
             rows,
@@ -316,11 +339,12 @@ mod tests {
                 ReplyListRow::Dest(ChatId(20))
             ]
         );
-        assert_eq!(rows.first().map(|r| r.height()), Some(ROW_HEIGHT));
+        assert_eq!(rows.first().map(|r| r.height(section_h)), Some(ROW_HEIGHT));
     }
 
     #[test]
     fn prepends_author_and_section_headings() {
+        let section_h = section_label_height(px(16.));
         let rows = build_reply_list_rows(Some(ChatId(7)), &[ChatId(10), ChatId(20)], false);
         assert_eq!(
             rows,
@@ -332,8 +356,10 @@ mod tests {
                 ReplyListRow::Dest(ChatId(20)),
             ]
         );
-        assert_eq!(rows.first().map(|r| r.height()), Some(SECTION_LABEL_HEIGHT));
-        assert_eq!(rows.get(1).map(|r| r.height()), Some(ROW_HEIGHT));
+        assert_eq!(rows.first().map(|r| r.height(section_h)), Some(section_h));
+        assert_eq!(rows.get(1).map(|r| r.height(section_h)), Some(ROW_HEIGHT));
+        assert!(section_label_height(px(24.)) > section_label_height(px(16.)));
+        assert!(section_label_height(px(12.)) >= SECTION_LABEL_HEIGHT);
     }
 
     #[test]

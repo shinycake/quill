@@ -1,13 +1,12 @@
 #![deny(clippy::indexing_slicing)]
-use quill::ids::{FileId, MessageId};
+
+mod file_refs;
+
+use quill::ids::MessageId;
 use quill::state::{HistoryMessage, OutboxReceiptView, Session};
-use quill::telegram::envelope::{
-    DiceState, GeoLocation, LinkPreviewKind, MessageContent, MessageSender, PhotoContent,
-    PollOptionMedia, ReactionType, ServiceAction, StickerContent, StickerItem, effective_content,
-};
-use quill::text::{TextEntity, TextEntityKind};
 use std::borrow::Cow;
 use std::path::PathBuf;
+
 /// kit Phase 3: everything `session_history_row` needs for one message,
 /// snapshotted when the rows are built so the `MessageScroller` renderer
 /// can build visible rows without re-deriving them per frame. Playback
@@ -370,51 +369,6 @@ impl HistoryRow {
             HistoryRow::Album { messages, .. } => messages.iter().any(|m| m.id == id),
         }
     }
-
-    /// Whether any file displayed by this row (media, thumbs, stickers, custom
-    /// emoji, map tiles, story preview, reply thumbnail, or sender avatar)
-    /// matches `matches`. Runs allocation-free for targeted remeasure checks.
-    pub(crate) fn references_file(
-        &self,
-        session: Option<&Session>,
-        matches: &impl Fn(i32) -> bool,
-    ) -> bool {
-        let chrome = self.chrome();
-        if let Some(reply) = chrome.reply_header.as_ref()
-            && (reply.thumb.iter().any(|&id| file_matches(id, matches))
-                || reply
-                    .background_emoji
-                    .is_some_and(|id| custom_emoji_matches(id, session, matches))
-                || entities_reference_file(&reply.entities, session, matches))
-        {
-            return true;
-        }
-        if let Some(sender) = chrome.sender.as_ref()
-            && sender
-                .status
-                .filter(|&id| id != 0)
-                .is_some_and(|id| custom_emoji_matches(id, session, matches))
-        {
-            return true;
-        }
-        if let Some(sender) = self.first_message().and_then(|m| m.sender) {
-            let avatar_match = match sender {
-                MessageSender::User { user_id } => session
-                    .and_then(|s| s.user(user_id))
-                    .is_some_and(|u| u.photo_small_file_id != 0 && matches(u.photo_small_file_id)),
-                MessageSender::Chat { chat_id } => session
-                    .and_then(|s| s.chats.get(&chat_id))
-                    .and_then(|c| c.photo_file_id)
-                    .is_some_and(|id| id != 0 && matches(id)),
-            };
-            if avatar_match {
-                return true;
-            }
-        }
-        self.messages()
-            .iter()
-            .any(|message| message_references_file(message, session, matches))
-    }
 }
 
 /// Binary-search a contiguous slice of positive-id rows sorted by message id
@@ -426,13 +380,10 @@ fn find_positive_in_sorted(rows: &[HistoryRow], id: MessageId) -> Option<usize> 
         .then_some(ix)
 }
 
-/// Find the row containing `id` in O(log N) time.
-///
-/// History rows are sorted ascending by message id, except for:
-/// - trailing synthetic rows with negative ids (joined-channel notice,
-///   new-bot-thread card, streaming bot draft), and
-/// - a leading `THREAD_DIVIDER_ROW_ID` (negative id) right after a thread's
-///   root post(s).
+/// Find the row containing `id`, using O(log N) binary search in the common
+/// monotonic case and falling back to a linear scan if an unusual layout
+/// (e.g. a wide thread root > 12 rows or a non-monotonic synthetic row) defeats
+/// the fast probe so a present row is never missed.
 pub(crate) fn find_row_by_id(rows: &[HistoryRow], id: MessageId) -> Option<usize> {
     let mut body_end = rows.len();
     while body_end > 0
@@ -455,327 +406,22 @@ pub(crate) fn find_row_by_id(rows: &[HistoryRow], id: MessageId) -> Option<usize
     }
     let body = rows.get(..body_end)?;
     const THREAD_DIVIDER_SCAN_LIMIT: usize = 12;
-    if let Some(div_ix) = body
+    let fast = if let Some(div_ix) = body
         .iter()
         .take(THREAD_DIVIDER_SCAN_LIMIT)
         .position(|row| row.first_id().is_some_and(|first| first.0 < 0))
     {
-        if let Some(prefix) = body.get(..div_ix)
-            && let Some(ix) = find_positive_in_sorted(prefix, id)
-        {
-            return Some(ix);
-        }
-        if let Some(rest) = body.get(div_ix + 1..)
-            && let Some(offset) = find_positive_in_sorted(rest, id)
-        {
-            return Some(div_ix + 1 + offset);
-        }
-        return None;
-    }
-    find_positive_in_sorted(body, id)
-}
-
-fn file_matches(id: FileId, matches: &impl Fn(i32) -> bool) -> bool {
-    id.0 != 0 && matches(id.0)
-}
-
-fn custom_emoji_matches(
-    custom_emoji_id: i64,
-    session: Option<&Session>,
-    matches: &impl Fn(i32) -> bool,
-) -> bool {
-    let Some(sticker) = session.and_then(|s| {
-        s.stickers
-            .emoji
-            .custom_emoji_stickers
-            .lookup(custom_emoji_id)
-    }) else {
-        return false;
+        body.get(..div_ix)
+            .and_then(|prefix| find_positive_in_sorted(prefix, id))
+            .or_else(|| {
+                body.get(div_ix + 1..)
+                    .and_then(|rest| find_positive_in_sorted(rest, id))
+                    .map(|offset| div_ix + 1 + offset)
+            })
+    } else {
+        find_positive_in_sorted(body, id)
     };
-    sticker
-        .display_file_id()
-        .is_some_and(|id| file_matches(id, matches))
-        || file_matches(sticker.file_id, matches)
-        || sticker
-            .thumb_file_id
-            .is_some_and(|id| file_matches(id, matches))
-}
-
-fn entities_reference_file(
-    entities: &[TextEntity],
-    session: Option<&Session>,
-    matches: &impl Fn(i32) -> bool,
-) -> bool {
-    entities.iter().any(|entity| match entity.kind {
-        TextEntityKind::CustomEmoji { custom_emoji_id } => {
-            custom_emoji_matches(custom_emoji_id, session, matches)
-        }
-        _ => false,
-    })
-}
-
-fn photo_references_file(photo: &PhotoContent, matches: &impl Fn(i32) -> bool) -> bool {
-    photo
-        .sizes
-        .iter()
-        .any(|size| file_matches(size.file_id, matches))
-}
-
-fn sticker_references_file(sticker: &StickerContent, matches: &impl Fn(i32) -> bool) -> bool {
-    file_matches(sticker.file_id, matches)
-        || sticker
-            .thumb_file_id
-            .is_some_and(|id| file_matches(id, matches))
-        || sticker
-            .premium_animation()
-            .is_some_and(|id| file_matches(id, matches))
-}
-
-fn sticker_item_references_file(sticker: &StickerItem, matches: &impl Fn(i32) -> bool) -> bool {
-    file_matches(sticker.file_id, matches)
-        || sticker
-            .thumb_file_id
-            .is_some_and(|id| file_matches(id, matches))
-        || sticker
-            .premium_animation()
-            .is_some_and(|id| file_matches(id, matches))
-}
-
-fn map_thumb_matches(
-    location: &GeoLocation,
-    session: Option<&Session>,
-    matches: &impl Fn(i32) -> bool,
-) -> bool {
-    session
-        .and_then(|s| s.media.map_thumbs.file_id(location))
-        .is_some_and(|id| id != 0 && matches(id))
-}
-
-fn service_action_references_file(
-    action: &ServiceAction,
-    session: Option<&Session>,
-    matches: &impl Fn(i32) -> bool,
-) -> bool {
-    match action {
-        ServiceAction::ChatPhoto {
-            photo, animation, ..
-        } => {
-            photo
-                .as_ref()
-                .is_some_and(|p| photo_references_file(p, matches))
-                || animation.is_some_and(|a| {
-                    file_matches(a.file_id, matches)
-                        || a.small_file_id.is_some_and(|id| file_matches(id, matches))
-                })
-        }
-        ServiceAction::SuggestProfilePhoto { photo, .. } => photo
-            .as_ref()
-            .is_some_and(|p| photo_references_file(p, matches)),
-        ServiceAction::PaidMedia { unlocked, .. } => unlocked
-            .iter()
-            .any(|item| content_references_file(item, session, matches)),
-        ServiceAction::WithCard { action, card } => {
-            service_action_references_file(action, session, matches)
-                || card
-                    .sticker
-                    .as_ref()
-                    .is_some_and(|s| sticker_references_file(s, matches))
-        }
-        ServiceAction::Story {
-            poster_chat_id,
-            story_id,
-            ..
-        } => session
-            .and_then(|s| s.story_preview(*poster_chat_id, *story_id))
-            .is_some_and(|preview| {
-                preview
-                    .picture_ids
-                    .iter()
-                    .any(|&id| file_matches(id, matches))
-            }),
-        _ => false,
-    }
-}
-
-fn content_references_file(
-    content: &MessageContent,
-    session: Option<&Session>,
-    matches: &impl Fn(i32) -> bool,
-) -> bool {
-    match content {
-        MessageContent::Photo(photo) => {
-            photo_references_file(photo, matches)
-                || entities_reference_file(&photo.caption_entities, session, matches)
-        }
-        MessageContent::Document(doc) => {
-            file_matches(doc.file_id, matches)
-                || doc
-                    .thumbnail
-                    .as_ref()
-                    .is_some_and(|thumb| file_matches(thumb.file_id, matches))
-                || entities_reference_file(&doc.caption_entities, session, matches)
-        }
-        MessageContent::Sticker(sticker) => sticker_references_file(sticker, matches),
-        MessageContent::Animation(anim) => {
-            file_matches(anim.file_id, matches)
-                || anim
-                    .thumb_file_id()
-                    .is_some_and(|id| file_matches(id, matches))
-                || entities_reference_file(&anim.caption_entities, session, matches)
-        }
-        MessageContent::Video(video) => {
-            file_matches(video.file_id, matches)
-                || video
-                    .thumb_file_id()
-                    .is_some_and(|id| file_matches(id, matches))
-                || video
-                    .alternatives
-                    .iter()
-                    .any(|alt| file_matches(alt.file_id, matches))
-                || entities_reference_file(&video.caption_entities, session, matches)
-        }
-        MessageContent::VideoNote(note) => {
-            file_matches(note.file_id, matches)
-                || note
-                    .thumb_file_id()
-                    .is_some_and(|id| file_matches(id, matches))
-        }
-        MessageContent::VoiceNote(note) => {
-            file_matches(note.file_id, matches)
-                || entities_reference_file(&note.caption_entities, session, matches)
-        }
-        MessageContent::Audio(audio) => {
-            file_matches(audio.file_id, matches)
-                || audio
-                    .album_cover_thumbnail
-                    .as_ref()
-                    .is_some_and(|thumb| file_matches(thumb.file_id, matches))
-                || audio
-                    .external_album_covers
-                    .iter()
-                    .any(|thumb| file_matches(thumb.file_id, matches))
-                || entities_reference_file(&audio.caption_entities, session, matches)
-        }
-        MessageContent::Text(text) => {
-            entities_reference_file(&text.entities, session, matches)
-                || text.animated.as_ref().is_some_and(|anim| {
-                    sticker_item_references_file(&anim.sticker, matches)
-                        || anim.sound.is_some_and(|id| file_matches(id, matches))
-                })
-                || text.link_preview.as_ref().is_some_and(|preview| {
-                    preview
-                        .photo
-                        .as_ref()
-                        .is_some_and(|photo| photo_references_file(photo, matches))
-                        || match &preview.kind {
-                            LinkPreviewKind::Album { thumbnails } => thumbnails
-                                .iter()
-                                .any(|photo| photo_references_file(photo, matches)),
-                            LinkPreviewKind::Background(_) | LinkPreviewKind::Theme(_) => preview
-                                .kind
-                                .picture_files()
-                                .iter()
-                                .any(|&id| file_matches(id, matches)),
-                            LinkPreviewKind::TextCompositionStyle { custom_emoji_id } => {
-                                *custom_emoji_id != 0
-                                    && custom_emoji_matches(*custom_emoji_id, session, matches)
-                            }
-                            _ => false,
-                        }
-                })
-        }
-        MessageContent::Poll(poll) => poll.poll.options.iter().any(|opt| {
-            entities_reference_file(&opt.entities, session, matches)
-                || opt.media.as_ref().is_some_and(|media| match media {
-                    PollOptionMedia::Photo(photo) => photo_references_file(photo, matches),
-                    PollOptionMedia::Video(video) => {
-                        file_matches(video.file_id, matches)
-                            || video
-                                .thumb_file_id
-                                .is_some_and(|id| file_matches(id, matches))
-                    }
-                    PollOptionMedia::Animation(anim) => {
-                        file_matches(anim.file_id, matches)
-                            || anim
-                                .thumb_file_id()
-                                .is_some_and(|id| file_matches(id, matches))
-                    }
-                    PollOptionMedia::Sticker(sticker) => {
-                        sticker_item_references_file(sticker, matches)
-                    }
-                    PollOptionMedia::Link { photo, .. } => photo
-                        .as_ref()
-                        .is_some_and(|photo| photo_references_file(photo, matches)),
-                    PollOptionMedia::Location(loc)
-                    | PollOptionMedia::Venue { location: loc, .. } => {
-                        map_thumb_matches(loc, session, matches)
-                    }
-                })
-        }),
-        MessageContent::Location(loc) => map_thumb_matches(&loc.location, session, matches),
-        MessageContent::Venue(venue) => map_thumb_matches(&venue.location, session, matches),
-        MessageContent::Dice(dice) => match &dice.state {
-            DiceState::Rolling { initial } => initial.as_ref().is_some_and(|stickers| {
-                stickers
-                    .layers()
-                    .iter()
-                    .any(|layer| sticker_references_file(layer, matches))
-            }),
-            DiceState::Landed {
-                initial, landing, ..
-            } => {
-                initial.as_ref().is_some_and(|stickers| {
-                    stickers
-                        .layers()
-                        .iter()
-                        .any(|layer| sticker_references_file(layer, matches))
-                }) || landing.as_ref().is_some_and(|stickers| {
-                    stickers
-                        .layers()
-                        .iter()
-                        .any(|layer| sticker_references_file(layer, matches))
-                })
-            }
-        },
-        MessageContent::Game(game) => {
-            photo_references_file(&game.photo, matches)
-                || entities_reference_file(&game.text.entities, session, matches)
-        }
-        MessageContent::Widget(widget) => {
-            entities_reference_file(&widget.caption_entities, session, matches)
-        }
-        MessageContent::Action(action) => service_action_references_file(action, session, matches),
-        _ => false,
-    }
-}
-
-fn message_references_file(
-    message: &HistoryMessage,
-    session: Option<&Session>,
-    matches: &impl Fn(i32) -> bool,
-) -> bool {
-    if content_references_file(
-        effective_content(&message.content, message.ephemeral.as_ref()),
-        session,
-        matches,
-    ) {
-        return true;
-    }
-    message
-        .interaction_info
-        .as_ref()
-        .and_then(|info| info.reactions.as_ref())
-        .is_some_and(|reactions| {
-            reactions
-                .reactions
-                .iter()
-                .any(|reaction| match reaction.reaction_type {
-                    ReactionType::CustomEmoji { custom_emoji_id } => {
-                        custom_emoji_matches(custom_emoji_id, session, matches)
-                    }
-                    _ => false,
-                })
-        })
+    fast.or_else(|| body.iter().position(|row| row.contains(id)))
 }
 
 #[cfg(test)]
@@ -786,7 +432,11 @@ mod tests {
     use quill::telegram::envelope::{MessageContent, PhotoContent, PhotoSizeView, TextContent};
     use std::borrow::Cow;
 
-    fn test_message(id: i64, content: MessageContent, is_outgoing: bool) -> HistoryMessage {
+    pub(super) fn test_message(
+        id: i64,
+        content: MessageContent,
+        is_outgoing: bool,
+    ) -> HistoryMessage {
         HistoryMessage {
             sender: None,
             id: MessageId(id),
@@ -809,7 +459,7 @@ mod tests {
         }
     }
 
-    fn text_content(text: &str) -> MessageContent {
+    pub(super) fn text_content(text: &str) -> MessageContent {
         MessageContent::Text(TextContent {
             text: text.to_string(),
             entities: Vec::new(),
@@ -819,7 +469,7 @@ mod tests {
         })
     }
 
-    fn photo_content(file_id: i32) -> MessageContent {
+    pub(super) fn photo_content(file_id: i32) -> MessageContent {
         MessageContent::Photo(PhotoContent {
             caption: String::new(),
             caption_entities: Vec::new(),
@@ -837,7 +487,7 @@ mod tests {
         })
     }
 
-    fn test_chrome(outgoing: bool) -> RowChrome {
+    pub(super) fn test_chrome(outgoing: bool) -> RowChrome {
         RowChrome {
             sender: None,
             outgoing,
@@ -849,9 +499,9 @@ mod tests {
         }
     }
 
-    fn single_row(id: i64, content: MessageContent) -> HistoryRow {
+    pub(super) fn single_row_from(message: HistoryMessage) -> HistoryRow {
         HistoryRow::Single(Box::new(HistoryRowInputs {
-            message: test_message(id, content, false),
+            message,
             chrome: test_chrome(false),
             chrome_stamp: 0,
             spot: ChromeSpot {
@@ -863,6 +513,7 @@ mod tests {
             run_start: false,
             joined_above: false,
             day_label: None,
+            day_number: None,
             unread_divider: false,
             fact_check_expanded: false,
             is_secret: false,
@@ -870,7 +521,11 @@ mod tests {
         }))
     }
 
-    fn album_row(ids: &[i64]) -> HistoryRow {
+    pub(super) fn single_row(id: i64, content: MessageContent) -> HistoryRow {
+        single_row_from(test_message(id, content, false))
+    }
+
+    pub(super) fn album_row(ids: &[i64]) -> HistoryRow {
         HistoryRow::Album {
             album_id: 99,
             messages: ids
@@ -885,6 +540,7 @@ mod tests {
                 with_headers: true,
             },
             day_label: None,
+            day_number: None,
             unread_divider: false,
         }
     }
@@ -912,15 +568,28 @@ mod tests {
     }
 
     #[test]
-    fn references_file_matches_only_referenced_media() {
-        let row = single_row(10, photo_content(777));
-        assert!(row.references_file(None, &|fid| fid == 777));
-        assert!(!row.references_file(None, &|fid| fid == 888));
-        assert!(!row.references_file(None, &|fid| fid == 0));
+    fn find_row_by_id_linear_fallback_catches_wide_thread_and_non_monotonic_rows() {
+        // Wide thread root (> 12 rows before the negative-id divider).
+        let mut wide: Vec<HistoryRow> = (1..=15)
+            .map(|id| single_row(id * 10, text_content("root")))
+            .collect();
+        wide.push(single_row(-9_000_000_002, text_content("divider")));
+        wide.push(single_row(200, text_content("reply")));
+        assert_eq!(find_row_by_id(&wide, MessageId(10)), Some(0));
+        assert_eq!(find_row_by_id(&wide, MessageId(150)), Some(14));
+        assert_eq!(find_row_by_id(&wide, MessageId(200)), Some(16));
+        assert_eq!(find_row_by_id(&wide, MessageId(-9_000_000_002)), Some(15));
 
-        let album = album_row(&[11, 12, 13]);
-        assert!(album.references_file(None, &|fid| fid == 12));
-        assert!(!album.references_file(None, &|fid| fid == 99));
+        // Out-of-order positive row still found via linear fallback.
+        let non_monotonic = vec![
+            single_row(100, text_content("a")),
+            single_row(500, text_content("out of order")),
+            single_row(200, text_content("b")),
+            single_row(300, text_content("c")),
+        ];
+        assert_eq!(find_row_by_id(&non_monotonic, MessageId(500)), Some(1));
+        assert_eq!(find_row_by_id(&non_monotonic, MessageId(200)), Some(2));
+        assert_eq!(find_row_by_id(&non_monotonic, MessageId(999)), None);
     }
 
     #[test]

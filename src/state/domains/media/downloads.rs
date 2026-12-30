@@ -5,10 +5,12 @@
 //! ended. Status is computed from both, never stored.
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use super::{FileMap, SaveTarget};
+use super::{ChangedFiles, FileMap, SaveTarget};
 use crate::ids::ChatId;
 
 const RECENT_CAP: usize = 50;
+/// Bounded log of download-intent revisions kept for targeted view invalidation.
+pub const CHANGED_DOWNLOADS_CAP: usize = 256;
 
 /// Who asked for the download.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,6 +103,15 @@ pub struct DownloadIntents {
     /// can come before a pause, and Retry resumes the same download);
     /// `put` drops it on a cancel, a removal, another origin or `clear`.
     targets: HashMap<i32, SaveTarget>,
+    /// Monotonic revision moved on every intent change (including removals).
+    revision: u64,
+    /// Bounded ring of `(revision, file_id)` changes for targeted UI
+    /// invalidation.
+    changed: VecDeque<(u64, i32)>,
+    /// Revisions `<= changed_floor` are no longer represented in `changed`;
+    /// any reader at `since_rev < changed_floor` receives
+    /// [`ChangedFiles::Overflow`].
+    changed_floor: u64,
 }
 
 impl DownloadIntents {
@@ -119,7 +130,20 @@ impl DownloadIntents {
                 kept.finished.push_back(*id);
             }
         }
+        kept.revision = self.revision;
+        kept.changed.clear();
+        kept.changed_floor = self.revision;
         kept
+    }
+
+    fn note_change(&mut self, file_id: i32) {
+        self.revision = self.revision.wrapping_add(1);
+        if self.changed.len() >= CHANGED_DOWNLOADS_CAP
+            && let Some((evicted_rev, _)) = self.changed.pop_front()
+        {
+            self.changed_floor = evicted_rev;
+        }
+        self.changed.push_back((self.revision, file_id));
     }
 
     /// The request is out (retry clears an earlier end).
@@ -181,6 +205,9 @@ impl DownloadIntents {
             if new.phase.is_out() {
                 self.requested += 1;
             }
+        }
+        if old != intent {
+            self.note_change(file_id);
         }
     }
 
@@ -362,6 +389,7 @@ impl DownloadIntents {
 
     /// Everything goes (the session closed).
     pub fn clear(&mut self) {
+        let had_entries = !self.entries.is_empty();
         self.entries.clear();
         self.user.clear();
         self.failed.clear();
@@ -370,6 +398,38 @@ impl DownloadIntents {
         self.finished.clear();
         self.chats.clear();
         self.targets.clear();
+        if had_entries {
+            self.revision = self.revision.wrapping_add(1);
+        }
+        self.changed.clear();
+        self.changed_floor = self.revision;
+    }
+
+    /// Monotonic revision bumped whenever any download intent changes or is
+    /// removed.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// File ids whose download intent changed or was removed after `since_rev`,
+    /// sorted and deduplicated, or [`ChangedFiles::Overflow`] when the bounded
+    /// ring can no longer answer for `since_rev`.
+    pub fn changed_since(&self, since_rev: u64) -> ChangedFiles {
+        if since_rev == self.revision {
+            return ChangedFiles::None;
+        }
+        if since_rev > self.revision || since_rev < self.changed_floor {
+            return ChangedFiles::Overflow;
+        }
+        let mut ids: Vec<i32> = self
+            .changed
+            .iter()
+            .filter(|(rev, _)| *rev > since_rev)
+            .map(|(_, id)| *id)
+            .collect();
+        ids.sort_unstable();
+        ids.dedup();
+        ChangedFiles::Ids(ids)
     }
 
     fn get(&self, file_id: i32) -> Option<&Intent> {
@@ -679,5 +739,128 @@ impl DownloadClearScope {
             Self::OnlyActive => (true, false),
             Self::OnlyCompleted => (false, true),
         }
+    }
+}
+
+#[cfg(test)]
+mod revision_tests {
+    use super::{CHANGED_DOWNLOADS_CAP, ChangedFiles, DownloadIntents, DownloadOrigin};
+
+    #[test]
+    fn tracks_every_mutation_including_removals_and_same_tick_start_finish() {
+        let mut downloads = DownloadIntents::default();
+        assert_eq!(downloads.revision(), 0);
+        assert_eq!(downloads.changed_since(0), ChangedFiles::None);
+
+        // Start two downloads.
+        downloads.begin(10, DownloadOrigin::User);
+        downloads.begin(20, DownloadOrigin::Auto);
+        assert!(downloads.revision() >= 2);
+        assert_eq!(downloads.changed_since(0), ChangedFiles::Ids(vec![10, 20]));
+
+        // Same-tick start(30) + settle(20) keeps requested_count equal, yet
+        // revision advances and reports both ids.
+        let before_tick = downloads.revision();
+        let count_before = downloads.requested_count();
+        downloads.begin(30, DownloadOrigin::User);
+        downloads.settle(20);
+        assert_eq!(downloads.requested_count(), count_before);
+        assert!(downloads.revision() > before_tick);
+        assert_eq!(
+            downloads.changed_since(before_tick),
+            ChangedFiles::Ids(vec![20, 30])
+        );
+
+        // Cancel + confirm_cancel records the removal even after has_record is false.
+        let before_cancel = downloads.revision();
+        downloads.cancel(10);
+        let after_cancel = downloads.revision();
+        assert_eq!(
+            downloads.changed_since(before_cancel),
+            ChangedFiles::Ids(vec![10])
+        );
+        downloads.confirm_cancel(10);
+        assert!(!downloads.has_record(10));
+        assert_eq!(
+            downloads.changed_since(after_cancel),
+            ChangedFiles::Ids(vec![10])
+        );
+
+        // Stalled auto -> clear_stalled records removal.
+        downloads.end_as(40, DownloadOrigin::Auto);
+        let before_clear_stalled = downloads.revision();
+        downloads.clear_stalled(40);
+        assert!(!downloads.has_record(40));
+        assert_eq!(
+            downloads.changed_since(before_clear_stalled),
+            ChangedFiles::Ids(vec![40])
+        );
+
+        // Forget records removal; forgetting an absent id is a no-op.
+        let before_forget = downloads.revision();
+        downloads.forget(30);
+        assert!(!downloads.has_record(30));
+        assert_eq!(
+            downloads.changed_since(before_forget),
+            ChangedFiles::Ids(vec![30])
+        );
+        let after_forget = downloads.revision();
+        downloads.forget(30);
+        assert_eq!(downloads.revision(), after_forget);
+        assert_eq!(downloads.changed_since(after_forget), ChangedFiles::None);
+
+        // Identical begin is a no-op, pause/resume moves revision.
+        downloads.begin(50, DownloadOrigin::User);
+        let after_50 = downloads.revision();
+        downloads.begin(50, DownloadOrigin::User);
+        assert_eq!(downloads.revision(), after_50);
+        downloads.set_paused(50, true);
+        assert_eq!(
+            downloads.changed_since(after_50),
+            ChangedFiles::Ids(vec![50])
+        );
+    }
+
+    #[test]
+    fn bounded_ring_overflows_only_for_evicted_revisions_and_clear() {
+        let mut downloads = DownloadIntents::default();
+        for id in 1..=(CHANGED_DOWNLOADS_CAP as i32) {
+            downloads.begin(id, DownloadOrigin::Auto);
+        }
+        assert_eq!(
+            downloads.changed_since(0),
+            ChangedFiles::Ids((1..=(CHANGED_DOWNLOADS_CAP as i32)).collect())
+        );
+
+        let next_id = CHANGED_DOWNLOADS_CAP as i32 + 1;
+        downloads.begin(next_id, DownloadOrigin::Auto);
+        assert_eq!(downloads.changed_since(0), ChangedFiles::Overflow);
+        assert_eq!(
+            downloads.changed_since(1),
+            ChangedFiles::Ids((2..=next_id).collect())
+        );
+        assert_eq!(
+            downloads.changed_since(CHANGED_DOWNLOADS_CAP as u64),
+            ChangedFiles::Ids(vec![next_id])
+        );
+
+        let before_clear = downloads.revision();
+        assert_eq!(
+            downloads.changed_since(before_clear + 1),
+            ChangedFiles::Overflow
+        );
+        let slice = downloads.only(&[next_id]);
+        assert_eq!(slice.changed_since(before_clear), ChangedFiles::None);
+        assert_eq!(slice.changed_since(0), ChangedFiles::Overflow);
+
+        downloads.clear();
+        assert_eq!(
+            downloads.changed_since(before_clear),
+            ChangedFiles::Overflow
+        );
+        assert_eq!(
+            downloads.changed_since(downloads.revision()),
+            ChangedFiles::None
+        );
     }
 }
