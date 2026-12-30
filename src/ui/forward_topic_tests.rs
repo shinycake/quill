@@ -3,7 +3,7 @@
 #![cfg(test)]
 #![cfg(feature = "demo-capture")]
 
-use super::forum_rig_tests::*;
+use crate::ui::forum_rig_tests::*;
 use crate::ui::topic_jump_tests::{FORUM, Forum, TALK};
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;

@@ -3,7 +3,7 @@
 #![cfg(test)]
 #![cfg(feature = "demo-capture")]
 
-use super::folder_tabs::FolderSlotKind;
+use super::FolderSlotKind;
 use crate::ui::topic_jump_tests::{FORUM, Forum};
 use gpui_kit::TestAppContext;
 use quill::state::FolderBadge;

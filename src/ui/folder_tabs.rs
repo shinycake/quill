@@ -968,3 +968,8 @@ mod tests {
 #[cfg(feature = "demo-capture")]
 #[path = "folder_tabs_tests.rs"]
 mod indicator_tests;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "folder_badge_tests.rs"]
+mod badge_tests;

@@ -215,3 +215,8 @@ impl QuillApp {
             .into_any_element()
     }
 }
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "forward_topic_tests.rs"]
+mod tests;
