@@ -1,8 +1,9 @@
 //! Play when ready: one press on media whose file is not local downloads
 //! it and parks what to play; the poll loop starts it once the file lands.
-//! A press while the file downloads cancels the download, as tdesktop's
-//! `_cancell` does (the disc shows a cross then). One slot, since one thing
-//! plays at a time: a newer press replaces the parked one.
+//! A press while the file downloads for the user cancels the download, as
+//! tdesktop's `_cancell` does (the disc shows a cross then); a press on a
+//! file only the background prefetch fetches takes it over. One slot, since
+//! one thing plays at a time: a newer press replaces the parked one.
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
@@ -85,11 +86,11 @@ impl PlayTarget {
         }
     }
 
-    /// The viewer's clip stays parked when its download stops: it waits
-    /// while its item is on show (a step, the close, a cancel or another
-    /// press ends it), so a transfer TDLib reports idle for a moment and
-    /// then finishes still plays, and the viewer's Download asks again. A
-    /// voice note, song or chat clip drops with its download
+    /// The viewer's clip stays parked even when its request fails: it
+    /// waits while its item is on show (a step, the close, a cancel or
+    /// another press ends it), and the viewer's Download asks again. A
+    /// voice note, song or chat clip drops when its request fails or its
+    /// download is removed, but waits through an idle report
     /// (`discard_stopped_media_playback`).
     pub(super) const fn outlives_a_stopped_download(&self) -> bool {
         matches!(self, Self::Viewer { .. })
@@ -141,6 +142,17 @@ impl QuillApp {
         })
     }
 
+    /// The user asked for `file`'s download, so a press may cancel it.
+    fn download_is_the_users(&self, file: FileId) -> bool {
+        self.playback
+            .intent
+            .as_ref()
+            .is_some_and(|intent| intent.file == file)
+            || self
+                .session()
+                .is_some_and(|session| session.media.downloads.is_user(file.0))
+    }
+
     /// Download `file` and play `target` once it lands. A file only an
     /// automatic download fetches (a chat clip's background prefetch, at
     /// the lowest priority) is asked for again as the user's download.
@@ -155,15 +167,16 @@ impl QuillApp {
         cx.notify();
     }
 
-    /// A press on a media control that cancels while `file` downloads (the
-    /// disc shows a cross then) and otherwise runs `play`.
+    /// A press on a media control that cancels while `file` downloads for
+    /// the user (a press to play, or a download they asked for) and
+    /// otherwise runs `play`, which also takes over a background prefetch.
     pub(super) fn press_media(
         &mut self,
         file: FileId,
         cx: &mut Context<Self>,
         play: impl FnOnce(&mut Self, &mut Context<Self>),
     ) {
-        if self.file_is_fetching(file) {
+        if self.file_is_fetching(file) && self.download_is_the_users(file) {
             self.cancel_media_download(file, cx);
             self.drop_play_intent_for(file);
             cx.notify();

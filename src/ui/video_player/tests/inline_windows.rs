@@ -868,3 +868,79 @@ fn a_click_in_a_chat_window_closed_before_its_clip_lands_plays_nothing(cx: &mut 
         assert!(videos.player(ROUND).is_none(), "it rests on its still");
     });
 }
+
+/// A press in a chat window on a clip the background prefetch is fetching
+/// takes the download over, and plays in that window once it lands, though
+/// TDLib reports the transfer idle on the way.
+#[gpui_kit::test]
+fn a_press_in_a_chat_window_waits_through_an_idle_report(cx: &mut TestAppContext) {
+    let _scripts = scripts();
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    vcx.update(|window, _| window.activate_window());
+    app.update(vcx, |app, _| {
+        let session = app.demo_session.as_mut().expect("the demo session");
+        session.settings.media_prefs.autoplay_videos = false;
+        session.settings.media_prefs.autoplay_gifs = false;
+    });
+    let transfer = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, active, done| {
+        app.update(vcx, |app, cx| {
+            let session = app.demo_session.as_mut().expect("the demo session");
+            session.media.files.update(ROUND_FILE, |file| {
+                file.local = quill::telegram::envelope::LocalFileState::from_parts(
+                    file.local.path().to_string(),
+                    file.local.can_be_downloaded(),
+                    active,
+                    done,
+                    file.local.downloaded_size(),
+                );
+            });
+            // What the reducer records for an idle `updateFile`.
+            if !active && !done && session.media.downloads.is_requested(ROUND_FILE) {
+                session.media.downloads.stall(ROUND_FILE);
+            }
+            app.discard_stopped_media_playback(cx);
+            app.resume_play_intent(cx);
+        });
+    };
+    app.update(vcx, |app, _| {
+        let session = app.demo_session.as_mut().expect("the demo session");
+        session.begin_download(quill::ids::FileId(ROUND_FILE));
+    });
+    transfer(&app, vcx, true, false);
+    settle(vcx);
+    let chat_window = open_window(&app, vcx, CHAT);
+    app.update_in(vcx, |app, window, cx| {
+        app.select_listed_chat(OTHER, window, cx)
+    });
+    settle(vcx);
+    draw_both(&app, chat_window, vcx);
+    let note = app.read_with(vcx, |app, _| {
+        app.session()
+            .and_then(|session| session.histories.get(&ROUND.0))
+            .and_then(|history| history.messages.get(&ROUND.1))
+            .map(|message| message.content.clone())
+    });
+    let Some(MessageContent::VideoNote(note)) = note else {
+        panic!("message 611 is a round video");
+    };
+    app.update_in(vcx, |app, _, cx| {
+        app.in_window_scope(Some(CHAT), cx, |app, cx| {
+            app.play_video_note(CHAT, MessageId(ROUND.1), &note, cx);
+        })
+        .expect("the chat window's scope");
+    });
+    vcx.run_until_parked();
+    transfer(&app, vcx, false, false);
+    transfer(&app, vcx, false, true);
+    for _ in 0..4 {
+        draw_both(&app, chat_window, vcx);
+    }
+    app.read_with(vcx, |app, _| {
+        assert!(app.playback.intent.is_none());
+        assert!(
+            app.players.inline_videos.is_sounding(ROUND),
+            "it plays once it lands"
+        );
+    });
+}

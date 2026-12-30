@@ -39,13 +39,22 @@ enum Phase {
     Wanted,
     /// The request is out and the user paused it (a listed user download).
     Paused,
-    /// The request ended without completing (an error answer, or an active
-    /// to idle update). User requests offer Retry; automatic ones are not
-    /// re-sent on every ingest.
-    Ended,
+    /// The request ended without completing. User requests offer Retry;
+    /// automatic ones are not re-sent on every ingest.
+    Ended(EndCause),
     /// The user cancelled. Hides a stale `is_downloading_active` until
     /// TDLib confirms with an idle update.
     Cancelled,
+}
+
+/// What ended a request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EndCause {
+    /// The request failed: an error answer, or it never reached TDLib.
+    Refused,
+    /// TDLib reported the transfer idle. It can report that for a moment
+    /// and go on to finish the file.
+    Stalled,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -173,7 +182,7 @@ impl DownloadIntents {
                 (Phase::Wanted | Phase::Paused, DownloadOrigin::Preload) => {
                     self.preloads.insert(file_id);
                 }
-                (Phase::Ended, DownloadOrigin::User) => {
+                (Phase::Ended(_), DownloadOrigin::User) => {
                     self.failed.insert(file_id);
                 }
                 _ => {}
@@ -197,8 +206,8 @@ impl DownloadIntents {
         self.targets.remove(&file_id)
     }
 
-    /// The request ended without completing. A user's cancel is not a
-    /// failure: TDLib answers the cancelled request with an error.
+    /// The request failed. A user's cancel is not a failure: TDLib answers
+    /// the cancelled request with an error.
     pub fn end(&mut self, file_id: i32) {
         match self.get(file_id) {
             Some(i) if i.phase == Phase::Cancelled => self.put(file_id, None),
@@ -227,13 +236,35 @@ impl DownloadIntents {
     }
 
     pub fn end_as(&mut self, file_id: i32, origin: DownloadOrigin) {
+        self.put_end(file_id, origin, EndCause::Refused);
+    }
+
+    /// TDLib reports a requested transfer idle without completing.
+    pub fn stall(&mut self, file_id: i32) {
+        let origin = self.get(file_id).map_or(DownloadOrigin::Auto, |i| i.origin);
+        self.put_end(file_id, origin, EndCause::Stalled);
+    }
+
+    fn put_end(&mut self, file_id: i32, origin: DownloadOrigin, cause: EndCause) {
         self.put(
             file_id,
             Some(Intent {
                 origin,
-                phase: Phase::Ended,
+                phase: Phase::Ended(cause),
             }),
         );
+    }
+
+    /// The request failed (see [`Self::end`]), whatever asked.
+    pub fn is_refused(&self, file_id: i32) -> bool {
+        self.get(file_id)
+            .is_some_and(|i| i.phase == Phase::Ended(EndCause::Refused))
+    }
+
+    /// The transfer went idle and may still resume (see [`Self::stall`]).
+    pub fn is_stalled(&self, file_id: i32) -> bool {
+        self.get(file_id)
+            .is_some_and(|i| i.phase == Phase::Ended(EndCause::Stalled))
     }
 
     /// Stop tracking an in-flight request (completed, undownloadable, or
@@ -242,7 +273,7 @@ impl DownloadIntents {
         if self
             .entries
             .get(&file_id)
-            .is_some_and(|i| i.phase != Phase::Ended)
+            .is_some_and(|i| !matches!(i.phase, Phase::Ended(_)))
         {
             self.put(file_id, None);
         }
@@ -433,14 +464,14 @@ impl DownloadIntents {
     /// A user download that ended without completing.
     pub fn is_failed(&self, file_id: i32) -> bool {
         self.get(file_id)
-            .is_some_and(|i| i.phase == Phase::Ended && i.origin == DownloadOrigin::User)
+            .is_some_and(|i| matches!(i.phase, Phase::Ended(_)) && i.origin == DownloadOrigin::User)
     }
 
     /// An automatic download or a preload that ended (a preloaded prefix
     /// ends there); the automatic path skips it.
     pub fn is_stalled_auto(&self, file_id: i32) -> bool {
         self.get(file_id)
-            .is_some_and(|i| i.phase == Phase::Ended && i.origin != DownloadOrigin::User)
+            .is_some_and(|i| matches!(i.phase, Phase::Ended(_)) && i.origin != DownloadOrigin::User)
     }
 
     /// The file's last request was a preload, running or ended, so a
@@ -535,7 +566,7 @@ impl DownloadIntents {
                 ..
             }) => DownloadStatusView::Idle,
             Some(Intent {
-                phase: Phase::Ended,
+                phase: Phase::Ended(_),
                 origin: DownloadOrigin::User,
                 ..
             }) if !active => DownloadStatusView::Failed,
@@ -551,7 +582,10 @@ impl DownloadIntents {
         let local = files.get(&file_id).map(|f| &f.local);
         let running =
             local.is_some_and(|l| l.is_downloading_active() || l.is_downloading_completed());
-        !running && self.get(file_id).is_some_and(|i| i.phase == Phase::Ended)
+        !running
+            && self
+                .get(file_id)
+                .is_some_and(|i| matches!(i.phase, Phase::Ended(_)))
     }
 
     /// The file has no transfer under way and none will start: its last
@@ -565,7 +599,7 @@ impl DownloadIntents {
         !running
             && self
                 .get(file_id)
-                .is_none_or(|i| matches!(i.phase, Phase::Ended | Phase::Cancelled))
+                .is_none_or(|i| matches!(i.phase, Phase::Ended(_) | Phase::Cancelled))
     }
 
     /// A transfer is under way (paused ones count: the row keeps its
