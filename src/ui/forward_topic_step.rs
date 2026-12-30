@@ -7,13 +7,17 @@ use super::app::QuillApp;
 use super::chat_list::drop_on_row::needs_topic;
 use super::chat_list::{ListedTopics, TopicChoice};
 use super::forward_stage::BoxStep;
+use super::pressable::PressableDiv;
 use crate::ui::scroll_bar::ScrollBarred as _;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::component::button::*;
 use gpui_kit::component::*;
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use quill::ids::{ChatId, TopicId};
 use quill::lang::{keys, tr};
+
+const TOPIC_ROW_HEIGHT: f32 = 36.;
 
 impl QuillApp {
     /// A click on a chat row of the box: untick it, tick it, or first ask
@@ -186,16 +190,49 @@ impl QuillApp {
                 _ => 0,
             };
             let selector = format!("forward-topic-{key}");
-            let mut row = Button::new(("forward-topic", key as u64))
-                .label(choice.name)
-                .ghost()
+            // A row like the chat list's: the name from the start edge, the
+            // lock of a closed topic at the end.
+            let name = super::emoji_sprites::one_line(&choice.name, px(14.)).unwrap_or_else(|| {
+                super::bidi_line::one_line_plain(choice.name.clone()).into_any_element()
+            });
+            let row = div()
+                .id(("forward-topic", key as u64))
+                .test_support()
+                .debug_selector(move || selector.clone())
+                .w_full()
+                .overflow_hidden()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap_3()
+                .h(px(TOPIC_ROW_HEIGHT))
+                .px_2()
+                .rounded_md()
+                .role(gpui_kit::Role::Button)
+                .a11y_tag(quill::agent::ui_driver::redact::chat_tag(chat_id.0))
+                .aria_label(choice.name)
+                .tab_index(0)
+                .pressable(cx.theme())
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.pick_forward_topic(chat_id, topic, window, cx);
-                }));
-            if choice.closed {
-                row = row.icon(gpui_kit::assets::IconName::Lock);
-            }
-            list = list.child(div().debug_selector(move || selector.clone()).child(row));
+                }))
+                .child(
+                    div()
+                        .flex()
+                        .flex_1()
+                        .min_w_0()
+                        .child(div().min_w_0().truncate().text_sm().child(name)),
+                )
+                .when(choice.closed, |row| {
+                    row.child(
+                        div().flex_none().child(
+                            Icon::new(gpui_kit::assets::IconName::Lock)
+                                .size(px(14.))
+                                .text_color(muted),
+                        ),
+                    )
+                });
+            list = list.child(row);
         }
         let direct = self
             .session()

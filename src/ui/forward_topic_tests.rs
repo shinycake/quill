@@ -11,6 +11,7 @@ use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;
 use quill::composer::ForwardDraft;
 use quill::ids::{ChatId, MessageId, TopicId};
+use quill::lang::{keys, tr};
 use quill::share_box::ShareSend;
 use serde_json::{Value, json};
 
@@ -334,4 +335,71 @@ fn the_escape_layer_leaves_the_topic_list_first(cx: &mut TestAppContext) {
         assert!(app.dismiss_topmost_layer(window, cx));
     });
     assert!(!box_state(&mut forum).0);
+}
+
+fn placeholder(forum: &mut Forum) -> String {
+    draw(forum);
+    forum.app.read_with(&forum.vcx, |app, cx| {
+        app.share
+            .search_input
+            .read(cx)
+            .presentation()
+            .placeholder()
+            .to_string()
+    })
+}
+
+/// The one search field says what it filters on each step.
+#[gpui_kit::test]
+fn the_search_field_names_what_it_filters(cx: &mut TestAppContext) {
+    let chats = tr(keys::Q_MISC_SEARCH_CHATS);
+    let topics = tr(keys::DLG_FILTER);
+    let mut forum = boxed(cx);
+    assert_eq!(placeholder(&mut forum), chats);
+    // Left by Escape.
+    tick(&mut forum, FORUM.0);
+    assert_eq!(placeholder(&mut forum), topics);
+    escape(&mut forum);
+    assert_eq!(placeholder(&mut forum), chats);
+    // Left by picking a topic.
+    tick(&mut forum, FORUM.0);
+    assert_eq!(placeholder(&mut forum), topics);
+    forum
+        .vcx
+        .update(|window, cx| window.click(("forward-topic", TALK as u64), cx));
+    forum.serve();
+    assert_eq!(placeholder(&mut forum), chats);
+    // The box closed from the topic list, then opened again.
+    tick(&mut forum, FORUM.0);
+    tick(&mut forum, FORUM.0);
+    assert_eq!(placeholder(&mut forum), topics);
+    act(&mut forum, |app, window, cx| {
+        app.close_forward_picker(window, cx)
+    });
+    assert_eq!(placeholder(&mut forum), chats);
+    act(&mut forum, |app, window, cx| {
+        app.open_forward_picker(window, cx)
+    });
+    assert_eq!(placeholder(&mut forum), chats);
+}
+
+/// A channel's direct messages ask for a conversation the same way.
+#[gpui_kit::test]
+fn the_search_field_filters_direct_messages_conversations(cx: &mut TestAppContext) {
+    const DIRECT: i64 = 7_803;
+    let mut forum = boxed(cx);
+    chat(&mut forum, DIRECT, false, "Direct");
+    forum.take(
+        json!({"@type": "updateSupergroup", "supergroup": {"@type": "supergroup",
+        "id": DIRECT, "is_channel": false, "is_direct_messages_group": true,
+        "is_administered_direct_messages_group": true,
+        "status": {"@type": "chatMemberStatusAdministrator", "can_be_edited": false,
+            "rights": {"@type": "chatAdministratorRights",
+                "can_manage_direct_messages": true}}}}),
+    );
+    tick(&mut forum, DIRECT);
+    assert!(box_state(&mut forum).1, "asks for a conversation");
+    assert_eq!(placeholder(&mut forum), tr(keys::DLG_FILTER));
+    escape(&mut forum);
+    assert_eq!(placeholder(&mut forum), tr(keys::Q_MISC_SEARCH_CHATS));
 }
