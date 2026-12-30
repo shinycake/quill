@@ -367,6 +367,14 @@ fn keep_press<E: InteractiveElement>(element: E) -> E {
     element.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
 
+/// The Repeat video button while on: the accent fill and the icon on it.
+fn repeat_on_colors() -> (Rgba, Rgba) {
+    (
+        crate::ui::chat_theme::accent_strong(),
+        crate::ui::chat_theme::text_on_fill(),
+    )
+}
+
 /// A kit tooltip naming the button and its key.
 fn tooltip_with_key(
     label: &'static str,
@@ -522,15 +530,15 @@ impl RenderOnce for VideoController {
         });
         let repeat = self.repeat.map(|(on, toggle)| {
             let label = tr(keys::Q_AV_REPEAT_VIDEO);
-            // On is filled with the accent: the pressed shade alone reads
-            // like a hover.
-            let accent: Hsla = crate::ui::chat_theme::accent().into();
+            // On is filled: the pressed shade alone reads like a hover.
             let style = if on {
+                let (fill, icon) = repeat_on_colors();
+                let fill: Hsla = fill.into();
                 variant
-                    .color(accent)
-                    .foreground(crate::ui::chat_theme::text_on_fill().into())
-                    .hover(accent)
-                    .active(accent)
+                    .color(fill)
+                    .foreground(icon.into())
+                    .hover(fill)
+                    .active(fill)
             } else {
                 variant
             };

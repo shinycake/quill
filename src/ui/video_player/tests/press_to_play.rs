@@ -416,6 +416,33 @@ fn a_resumed_download_outlasts_the_grace_window(cx: &mut TestAppContext) {
     assert!(media.plays(&app, vcx));
 }
 
+/// TDLib reports the stalled transfer active, or whole, and the window
+/// ends before any poll has seen it: the play goes on.
+fn news_at_the_grace_boundary_plays(media: Media, news: Transfer, cx: &mut TestAppContext) {
+    let _scripts = scripts();
+    let (app, mut vcx) = stalled(media, cx);
+    let vcx = &mut vcx;
+    report(&app, vcx, media.file(), news);
+    advance(&app, vcx, GRACE);
+    assert_eq!(parked(&app, vcx), Some(FileId(media.file())), "{media:?}");
+    step(&app, vcx, media, Transfer::Done);
+    assert!(media.plays(&app, vcx), "{media:?}");
+}
+
+#[gpui_kit::test]
+fn a_transfer_resumed_at_the_grace_boundary_still_plays(cx: &mut TestAppContext) {
+    for media in [Media::Voice, Media::Audio] {
+        news_at_the_grace_boundary_plays(media, Transfer::Active, cx);
+    }
+}
+
+#[gpui_kit::test]
+fn a_file_landed_at_the_grace_boundary_still_plays(cx: &mut TestAppContext) {
+    for media in [Media::Voice, Media::Audio] {
+        news_at_the_grace_boundary_plays(media, Transfer::Done, cx);
+    }
+}
+
 #[gpui_kit::test]
 fn the_lock_drops_a_stalled_play(cx: &mut TestAppContext) {
     for media in [Media::Voice, Media::Audio] {
@@ -550,6 +577,30 @@ fn show_row(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, media: Media) {
         app.select_listed_chat(CHAT, window, cx)
     });
     settle(app, vcx);
+}
+
+/// A request that fails under the lock lets its chat go too.
+#[gpui_kit::test]
+fn a_refused_request_under_the_lock_releases_the_hold(cx: &mut TestAppContext) {
+    let _scripts = scripts();
+    let media = Media::Voice;
+    let (app, mut vcx) = chat_with(media, cx);
+    let vcx = &mut vcx;
+    media.press(&app, vcx);
+    app.update_in(vcx, |app, _, cx| {
+        app.account.passcode.enabled = true;
+        app.lock_by_passcode(cx);
+    });
+    settle(&app, vcx);
+    assert!(held(&app, vcx).contains(&CHAT), "it waits under the lock");
+    app.update(vcx, |app, _| {
+        if let Some(session) = app.demo_session.as_mut() {
+            session.media.downloads.end(media.file());
+        }
+    });
+    poll(&app, vcx);
+    assert_eq!(parked(&app, vcx), None);
+    assert!(!held(&app, vcx).contains(&CHAT));
 }
 
 /// While the background prefetch runs, the disc offers Play over its ring;

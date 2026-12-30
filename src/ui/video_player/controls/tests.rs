@@ -282,6 +282,30 @@ mod ui {
         }
     }
 
+    /// The icon on the Repeat video button while on reads in every palette
+    /// (WCAG 3:1 for a control's glyph).
+    #[gpui_kit::test]
+    fn the_repeat_on_icon_contrasts_with_its_fill(cx: &mut TestAppContext) {
+        use crate::ui::chat_theme::set_high_contrast;
+        cx.update(gpui_kit::init);
+        let hex = |color: gpui_kit::Rgba| {
+            let byte = |c: f32| (c * 255.0).round() as u32;
+            (byte(color.r) << 16) | (byte(color.g) << 8) | byte(color.b)
+        };
+        for (mode, high) in [
+            (ThemeMode::Light, false),
+            (ThemeMode::Dark, false),
+            (ThemeMode::Dark, true),
+        ] {
+            cx.update(|cx| set_theme_mode(mode, None, cx));
+            set_high_contrast(high);
+            let (fill, icon) = super::super::repeat_on_colors();
+            let ratio = quill::theme_colorize::contrast(hex(icon), hex(fill));
+            assert!(ratio >= 3.0, "{mode:?}, high contrast {high}: {ratio}");
+        }
+        set_high_contrast(false);
+    }
+
     #[gpui_kit::test]
     fn mute_names_the_level(cx: &mut TestAppContext) {
         cx.update(gpui_kit::init);

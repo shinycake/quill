@@ -124,6 +124,8 @@ impl QuillApp {
         });
         if stopped {
             self.drop_play_intent_for(file_id);
+            // Under the lock no window draws to let go of its chat.
+            self.sync_history_holds();
             self.set_note(StatusNote::silent(tr(
                 keys::Q_OPS_DOWNLOAD_STOPPED_PRESS_PLAY_TO,
             )));

@@ -309,7 +309,11 @@ impl QuillApp {
             return;
         };
         let now = cx.background_executor().now();
+        // The download's state first: one that resumed or landed as the
+        // window ended is not stalled, however old the stage.
+        let stalled = self.download_is_stalled(intent.file);
         if let PlayWait::Stalled { since, .. } = intent.wait
+            && stalled
             && now.saturating_duration_since(since) >= STALL_GRACE
         {
             self.playback.intent = None;
@@ -321,7 +325,6 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        let stalled = self.download_is_stalled(intent.file);
         let wait = match (&intent.wait, stalled) {
             (PlayWait::Transfer, true) => {
                 // window-scope: the parked play and its download are the account's
