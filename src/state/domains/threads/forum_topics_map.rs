@@ -51,7 +51,8 @@ impl MoreTopics {
 /// sending, and what an ask already in flight still owes for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TopicChange {
-    /// A message arrived: the answer on its way may predate it.
+    /// A message arrived or was deleted: the answer on its way may
+    /// predate it.
     Message,
     /// The topic was read up to here: an answer that reaches this position
     /// already counts from it. TDLib sends `updateForumTopic` from inside
@@ -332,6 +333,7 @@ impl ForumTopicsMap {
         };
         let held = list.topics.len();
         list.topics.retain(|t| t.forum_topic_id != forum_topic_id);
+        self.owed.remove(&(chat_id, forum_topic_id));
         if list.topics.len() < held {
             list.total = list.total.saturating_sub(1);
             let unread = counted_unread(&list.topics);

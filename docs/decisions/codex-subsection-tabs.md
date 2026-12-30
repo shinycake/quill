@@ -93,6 +93,12 @@
   it). A pin, mute, draft, rename or close is applied from the update and asks nothing, so
   a draft written on another device no longer reorders its topic until the topic is next
   fetched.
+- Deleting a topic message sends only `updateDeleteMessages`: TDLib changes no topic count
+  and sends no `updateForumTopic` (`MessagesManager::on_message_deleted`), so Quill asks
+  for the topic itself. A held message names its topic; one held nowhere counts for a
+  topic it was the last message of, or an open topic whose unread range covers it. A
+  closed topic losing an unloaded, older unread message keeps its count until its next
+  refresh.
 - Tabs activate on press (`on_mouse_down`) as well as on click (keyboard). `select_topic`
   also accepts any topic in the loaded list. The click path was verified with synthesized
   input in the demo build (scrolled history, a frame between press and release) and by

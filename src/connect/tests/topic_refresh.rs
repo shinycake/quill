@@ -168,6 +168,13 @@ impl Rig {
         self.ingest(json!({"@type": "updateNewMessage", "message": message}));
     }
 
+    fn delete(&mut self, id: i64, from_cache: bool) {
+        self.ingest(
+            json!({"@type": "updateDeleteMessages", "chat_id": self.chat,
+            "message_ids": [id], "is_permanent": !from_cache, "from_cache": from_cache}),
+        );
+    }
+
     /// TDLib answers `ask`: the update from inside the request, then the
     /// `forumTopic`.
     fn answer(&mut self, ask: &Value, server: Server) {
@@ -365,6 +372,84 @@ fn a_refused_ask_is_not_repeated_forever() {
     let ask = rig.asks()[1].clone();
     rig.ingest(json!({"@type": "error", "@extra": ask["@extra"], "code": 500, "message": "x"}));
     assert_eq!(rig.asks().len(), 2);
+}
+
+#[test]
+fn deleting_an_unread_message_asks_once_and_takes_the_count() {
+    for mut rig in [Rig::forum(), Rig::bot()] {
+        rig.new_message(101);
+        rig.new_message(102);
+        let server = Server {
+            last: 102,
+            read: 100,
+            unread: 2,
+        };
+        let asked = rig.settle(0, server);
+        assert_eq!(rig.unread(), 2);
+        // The last message goes; TDLib sends nothing else for it.
+        rig.delete(102, false);
+        assert_eq!(rig.asks().len(), asked + 1);
+        let server = Server {
+            last: 101,
+            read: 100,
+            unread: 1,
+        };
+        assert_eq!(rig.settle(asked, server), asked + 1);
+        assert_eq!(rig.unread(), 1);
+    }
+}
+
+#[test]
+fn a_held_message_deleted_asks_for_its_own_topic_only() {
+    let mut rig = Rig::forum();
+    rig.driver.select_chat(ChatId(13)).expect("opened");
+    rig.driver.select_topic(TOPIC).expect("selected");
+    rig.new_message(101);
+    rig.new_message(102);
+    let server = Server {
+        last: 102,
+        read: 100,
+        unread: 2,
+    };
+    let asked = rig.settle(0, server);
+    // Not the last message, and held: still its topic.
+    rig.delete(101, false);
+    let server = Server {
+        unread: 1,
+        ..server
+    };
+    assert_eq!(rig.settle(asked, server), asked + 1);
+    assert_eq!(rig.unread(), 1);
+}
+
+#[test]
+fn a_deletion_that_changes_no_count_asks_nothing() {
+    let mut rig = Rig::forum();
+    // Already read, another chat's id, and TDLib only dropping its copy.
+    rig.delete(90, false);
+    rig.delete(500, false);
+    rig.delete(100, true);
+    assert!(rig.asks().is_empty());
+}
+
+#[test]
+fn a_deletion_while_asking_asks_once_more() {
+    let mut rig = Rig::forum();
+    rig.new_message(101);
+    rig.delete(101, false);
+    assert_eq!(rig.asks().len(), 1);
+    assert_eq!(rig.settle(0, START), 2);
+}
+
+#[test]
+fn a_forgotten_topic_owes_nothing() {
+    let mut rig = Rig::forum();
+    rig.new_message(101);
+    rig.new_message(102);
+    let topics = &mut rig.driver.session.threads.forum_topics;
+    assert_eq!(topics.owed(), vec![(13, TOPIC)]);
+    topics.forget_topic(13, TOPIC);
+    assert!(topics.owed().is_empty());
 }
 
 /// Direct-message (monoforum) topics arrive whole as
