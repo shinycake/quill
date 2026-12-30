@@ -103,14 +103,6 @@ impl ReplyFetches {
             _ => None,
         }
     }
-
-    /// Loaded reply-bar target messages currently cached.
-    pub(crate) fn loaded_messages(&self) -> impl Iterator<Item = &HistoryMessage> {
-        self.0.iter().filter_map(|(_, state)| match state {
-            ComposerReplyFetch::Loaded(message) => Some(message.as_ref()),
-            _ => None,
-        })
-    }
 }
 
 impl Session {

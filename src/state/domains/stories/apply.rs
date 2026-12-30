@@ -35,11 +35,7 @@ impl Session {
                 }
                 let key = (story.poster_chat_id, story.id);
                 self.stories.story_arrived(key);
-                self.stories.stories.insert(key, story);
-                self.stories.note_story(key);
-                if self.stories.stories.len() > STORIES_CACHE_CAP {
-                    self.prune_story_caches();
-                }
+                self.insert_story_protected(key, story);
             }
             StoriesPayload::StoryAlbums { albums } => {
                 // Phase 9.7: `getChatStoryAlbums` — honored only for the
@@ -64,27 +60,21 @@ impl Session {
                     .iter()
                     .map(|(story, _)| (story.poster_chat_id, story.id))
                     .collect();
+                self.stories.stories.set_cap(usize::MAX);
                 self.apply_stories(total_count, stories, pinned_story_ids, pending, extra, seq);
-                for key in keys {
-                    self.stories.note_story(key);
-                }
+                self.stories.stories.set_cap(STORIES_CACHE_CAP);
                 if let Some(chat_id) = pending.and_then(|p| p.chat_id) {
                     match pending.map(|p| p.purpose) {
                         Some(RequestPurpose::GetChatArchivedStories) => {
-                            self.stories.note_archived_stories(chat_id.0);
+                            self.stories.archived_stories.touch(&chat_id.0);
                         }
                         Some(RequestPurpose::GetChatPostedToChatPageStories) => {
-                            self.stories.note_chat_page_stories(chat_id.0);
+                            self.stories.chat_page_stories.touch(&chat_id.0);
                         }
                         _ => {}
                     }
                 }
-                if self.stories.stories.len() > STORIES_CACHE_CAP
-                    || self.stories.archived_stories.len() > ARCHIVED_STORIES_CAP
-                    || self.stories.chat_page_stories.len() > CHAT_PAGE_STORIES_CAP
-                {
-                    self.prune_story_caches();
-                }
+                self.prune_story_caches_keeping(&keys);
             }
             StoriesPayload::CanPostStoryResult { result } => {
                 // Phase 9.3: `canPostStory` answer — honored only for the
@@ -108,7 +98,6 @@ impl Session {
                     .uploads
                     .deleted(ChatId(poster_chat_id), story_id);
                 self.stories.stories.remove(&(poster_chat_id, story_id));
-                self.stories.forget_story((poster_chat_id, story_id));
                 let empty = if let Some(tray) = self.stories.tray.get_mut(&poster_chat_id) {
                     tray.stories.retain(|info| info.story_id != story_id);
                     tray.stories.is_empty()
@@ -135,12 +124,8 @@ impl Session {
                     .uploads
                     .succeeded(ChatId(poster_chat_id), old_story_id, story.id);
                 let key = (story.poster_chat_id, story.id);
-                self.stories.stories.insert(key, story);
-                self.stories.note_story(key);
+                self.insert_story_protected(key, story);
                 self.stories.tray_refresh.insert(poster_chat_id);
-                if self.stories.stories.len() > STORIES_CACHE_CAP {
-                    self.prune_story_caches();
-                }
             }
             StoriesPayload::UpdateStoryPostFailed { story, error } => {
                 // Phase 9.2: a story failed to post — drop it like a delete
@@ -156,7 +141,6 @@ impl Session {
                 );
                 let key = (story.poster_chat_id, story.id);
                 self.stories.stories.remove(&key);
-                self.stories.forget_story(key);
                 let empty = if let Some(tray) = self.stories.tray.get_mut(&story.poster_chat_id) {
                     tray.stories.retain(|info| info.story_id != story.id);
                     tray.stories.is_empty()
@@ -241,7 +225,15 @@ impl Session {
                 if let Some(pending) = pending
                     && pending.purpose == RequestPurpose::SearchPublicStories
                 {
+                    let keys: Vec<(i64, i32)> = found
+                        .stories
+                        .iter()
+                        .map(|story| (story.poster_chat_id, story.id))
+                        .collect();
+                    self.stories.stories.set_cap(usize::MAX);
                     self.accept_found_stories(pending, found);
+                    self.stories.stories.set_cap(STORIES_CACHE_CAP);
+                    self.prune_story_caches_keeping(&keys);
                 }
             }
             StoriesPayload::ReportStoryResult(result) => {

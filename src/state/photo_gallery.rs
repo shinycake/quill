@@ -519,10 +519,6 @@ impl Session {
                 next_page: PhotoPage::Idle,
             },
         );
-        self.users_state.note_chat_photo_history(chat_id.0);
-        if self.users_state.chat_photo_history.len() > CHAT_PHOTO_HISTORY_CAP {
-            self.prune_user_caches();
-        }
     }
 }
 

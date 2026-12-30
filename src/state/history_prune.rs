@@ -120,9 +120,6 @@ pub struct HistoryPruning {
     dropped: DroppedMemos,
     /// The histories are the only copy of the rows ([`Session::keep_all_histories`]).
     keep_all: bool,
-    /// Dynamic threshold for `maybe_sweep_users` when the active working set
-    /// itself exceeds [`USERS_SWEEP_THRESHOLD`].
-    pub(super) users_sweep_floor: usize,
 }
 
 impl HistoryPruning {
@@ -683,7 +680,9 @@ impl Session {
         users
     }
 
-    fn protected_gallery_stories(&self) -> HashSet<(i64, i32)> {
+    /// Stories referenced by open shared-media galleries (`SharedMediaTab::Stories`)
+    /// or messages currently shown on screen (story cards/mentions and story replies).
+    fn protected_story_sources(&self) -> HashSet<(i64, i32)> {
         let mut stories = HashSet::new();
         for gallery in all_shared_media(&self.media, &self.window_chats) {
             let Some(chat_id) = gallery.chat_id() else {
@@ -697,56 +696,89 @@ impl Session {
                 }
             }
         }
+        for message in self.shown_messages() {
+            if let Some((poster_chat_id, story_id, _)) = message_story_key(&message.content) {
+                stories.insert((poster_chat_id, story_id));
+            }
+            if let Some(reply) = message.reply_to.as_ref()
+                && reply.is_story()
+                && reply.chat_id().0 != 0
+                && reply.story_id() != 0
+            {
+                stories.insert((reply.chat_id().0, reply.story_id()));
+            }
+        }
         stories
     }
 
-    pub(crate) fn prune_group_caches(&mut self) {
+    /// Touch protected supergroups right before inserting `incoming` if and
+    /// only if the insert will trigger LRU eviction on `supergroup_full_infos`.
+    pub(crate) fn touch_protected_supergroups_for(&mut self, incoming: Option<i64>) {
+        let Some(incoming) = incoming else {
+            return;
+        };
+        if !self
+            .groups
+            .supergroup_full_infos
+            .needs_eviction_for(&incoming)
+        {
+            return;
+        }
         let protected_chats = self.protected_chats();
-        let protected_supergroups = self.protected_supergroups(&protected_chats);
-        self.groups
-            .prune_caches(&protected_chats, &protected_supergroups);
+        for sg in self.protected_supergroups(&protected_chats) {
+            self.groups.supergroup_full_infos.touch(&sg);
+        }
     }
 
-    pub(crate) fn prune_supergroup_full_infos(&mut self) {
-        let protected_chats = self.protected_chats();
-        let protected_supergroups = self.protected_supergroups(&protected_chats);
-        self.groups
-            .prune_supergroup_full_infos(&protected_supergroups);
+    /// Insert `story` into `self.stories.stories`, computing protected story
+    /// keys lazily ONLY when eviction will actually run. Never evicts the
+    /// newly inserted story (allowing temporary overflow if all cached stories
+    /// are protected).
+    pub(crate) fn insert_story_protected(&mut self, key: (i64, i32), story: ParsedStory) {
+        let protected = self.stories.stories.needs_eviction_for(&key).then(|| {
+            let protected_chats = self.protected_chats();
+            let extra = self.protected_story_sources();
+            self.stories
+                .protected_story_keys(&extra, &protected_chats, &self.requests)
+        });
+        self.stories.stories.insert_protecting_with(key, story, || {
+            move |k: &(i64, i32)| protected.as_ref().is_some_and(|set| set.contains(k))
+        });
     }
 
-    pub(crate) fn prune_user_caches(&mut self) {
+    /// Enforce story cache caps after a batch insert (`Stories` / `FoundStories`),
+    /// always preserving every key in `keep_keys` alongside active UI references.
+    pub(crate) fn prune_story_caches_keeping(&mut self, keep_keys: &[(i64, i32)]) {
+        if self.stories.stories.len() <= STORIES_CACHE_CAP
+            && self.stories.archived_stories.len() <= ARCHIVED_STORIES_CAP
+            && self.stories.chat_page_stories.len() <= CHAT_PAGE_STORIES_CAP
+        {
+            return;
+        }
         let protected_chats = self.protected_chats();
-        let protected_users = self.protected_users_for(&protected_chats);
-        self.users_state
-            .prune_caches(&protected_users, &protected_chats);
-    }
-
-    pub(crate) fn prune_story_caches(&mut self) {
-        let protected_chats = self.protected_chats();
-        let protected_stories = self.protected_gallery_stories();
+        let mut protected_stories = self.protected_story_sources();
+        protected_stories.extend(keep_keys.iter().copied());
         self.stories
-            .prune_caches(&protected_stories, &protected_chats);
+            .prune_caches(&protected_stories, &protected_chats, &self.requests);
     }
 
-    /// Enforce every bounded side-cache cap and run the user-directory sweep if
-    /// `Session::users` crossed its threshold. Active views, held chats, open
-    /// profiles/viewers and in-flight requests are preserved.
+    /// Enforce every bounded side-cache cap. Active views, held chats, open
+    /// profiles/viewers, shown story references and in-flight requests are
+    /// preserved.
     pub fn prune_bounded_caches(&mut self) {
         let protected_chats = self.protected_chats();
         let protected_supergroups = self.protected_supergroups(&protected_chats);
         let protected_users = self.protected_users_for(&protected_chats);
-        let protected_stories = self.protected_gallery_stories();
+        let protected_stories = self.protected_story_sources();
         self.chat_list.prune_chat_previews();
         self.groups
             .prune_caches(&protected_chats, &protected_supergroups);
         self.users_state
             .prune_caches(&protected_users, &protected_chats);
         self.stories
-            .prune_caches(&protected_stories, &protected_chats);
+            .prune_caches(&protected_stories, &protected_chats, &self.requests);
         self.messages.prune_poll_voters();
         self.messages.summaries.prune_to_cap();
-        enforce_shared_media_caps(&mut self.media);
-        self.maybe_sweep_users();
     }
 }
 
@@ -756,10 +788,4 @@ pub(super) fn all_shared_media<'a>(
 ) -> impl Iterator<Item = &'a SharedMediaState> {
     std::iter::once(&media.shared_media)
         .chain(window_chats.stored().map(|(_, view)| &view.shared_media))
-}
-
-fn enforce_shared_media_caps(media: &mut MediaState) {
-    for tab in &mut media.shared_media.tabs {
-        tab.enforce_cap();
-    }
 }

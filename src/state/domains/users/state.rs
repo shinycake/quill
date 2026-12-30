@@ -10,26 +10,6 @@ pub const USER_FULL_INFOS_CAP: usize = 512;
 pub const USER_PROFILE_PHOTOS_CAP: usize = 512;
 /// Maximum cached chat photo history galleries kept in memory.
 pub const CHAT_PHOTO_HISTORY_CAP: usize = 512;
-/// Recently arrived `updateUser` ids shielded from `Session::sweep_users` so a
-/// settle boundary between `updateUser` and its enclosing response never evicts
-/// a freshly delivered user record.
-pub const RECENT_USERS_KEEP: usize = 256;
-
-struct UsersCacheOrders {
-    profile_photos: LruMap<i64, ()>,
-    chat_photo_history: LruMap<i64, ()>,
-    recent_users: LruMap<i64, ()>,
-}
-
-impl UsersCacheOrders {
-    fn new() -> Self {
-        Self {
-            profile_photos: LruMap::new(USER_PROFILE_PHOTOS_CAP),
-            chat_photo_history: LruMap::new(CHAT_PHOTO_HISTORY_CAP),
-            recent_users: LruMap::new(RECENT_USERS_KEEP),
-        }
-    }
-}
 
 fn profile_photos_in_flight(fetch: &ProfilePhotosFetch) -> bool {
     matches!(
@@ -177,14 +157,14 @@ pub struct UsersState {
     /// counts.
     pub similar_chat_totals: HashMap<i64, i32>,
     /// B10: profile photo galleries (`getUserProfilePhotos`) by user id.
-    pub user_profile_photos: HashMap<i64, ProfilePhotosFetch>,
+    pub user_profile_photos: LruMap<i64, ProfilePhotosFetch>,
     /// The current photo of a group or channel (`supergroupFullInfo.photo`
     /// / `basicGroupFullInfo.photo`), by chat id; `None` = it has none.
     /// Dropped on `updateChatPhoto`.
     pub chat_current_photos: HashMap<i64, Option<ProfilePhoto>>,
     /// A group or channel's photo history, by chat id. Dropped on
     /// `updateChatPhoto`.
-    pub chat_photo_history: HashMap<i64, ChatPhotosFetch>,
+    pub chat_photo_history: LruMap<i64, ChatPhotosFetch>,
     /// Phase 6: `getContacts` result — user ids, in server order. Idle
     /// until asked (and again after a contact change invalidates it); a
     /// failed fetch is `Failed` so the UI can offer a retry.
@@ -266,7 +246,6 @@ pub struct UsersState {
     pub panel_subject: Option<(crate::ids::ChatId, crate::ids::TopicId)>,
     /// The QR box's backdrops, contact link and free-code answers.
     pub peer_qr: crate::peer_qr::session::PeerQrData,
-    cache_orders: Box<UsersCacheOrders>,
 }
 
 /// The New Contact box's import, from Create to its taken answer.
@@ -384,26 +363,6 @@ impl UsersState {
         }
     }
 
-    pub(crate) fn note_recent_user(&mut self, user_id: i64) {
-        self.cache_orders.recent_users.insert(user_id, ());
-    }
-
-    pub(crate) fn recent_users(&self) -> impl Iterator<Item = i64> + '_ {
-        self.cache_orders.recent_users.keys().copied()
-    }
-
-    pub(crate) fn note_user_profile_photos(&mut self, user_id: i64) {
-        self.cache_orders
-            .profile_photos
-            .record_unbounded(user_id, ());
-    }
-
-    pub(crate) fn note_chat_photo_history(&mut self, chat_id: i64) {
-        self.cache_orders
-            .chat_photo_history
-            .record_unbounded(chat_id, ());
-    }
-
     /// Enforce LRU caps on per-user and per-chat photo/full-info caches while
     /// keeping active open chats, open profiles and in-flight fetches.
     pub(crate) fn prune_caches(
@@ -413,21 +372,17 @@ impl UsersState {
     ) {
         for &user_id in protected_users {
             self.user_full_infos.touch(user_id);
+            self.user_profile_photos.touch(&user_id);
+        }
+        for &chat_id in protected_chats {
+            self.chat_photo_history.touch(&chat_id);
         }
         self.user_full_infos
             .prune_protecting(|id| protected_users.contains(id));
-        prune_hash_map_lru(
-            &mut self.user_profile_photos,
-            &mut self.cache_orders.profile_photos,
-            USER_PROFILE_PHOTOS_CAP,
-            |user_id, fetch| !protected_users.contains(user_id) && !profile_photos_in_flight(fetch),
-        );
-        prune_hash_map_lru(
-            &mut self.chat_photo_history,
-            &mut self.cache_orders.chat_photo_history,
-            CHAT_PHOTO_HISTORY_CAP,
-            |chat_id, fetch| !protected_chats.contains(chat_id) && !chat_photos_in_flight(fetch),
-        );
+        self.user_profile_photos
+            .evict_excess(|user_id, _| !protected_users.contains(user_id));
+        self.chat_photo_history
+            .evict_excess(|chat_id, _| !protected_chats.contains(chat_id));
     }
 
     pub(crate) fn new() -> Self {
@@ -435,9 +390,13 @@ impl UsersState {
             saves: SaveWatch::default(),
             profile_chat_lists: HashMap::new(),
             similar_chat_totals: HashMap::new(),
-            user_profile_photos: HashMap::new(),
+            user_profile_photos: LruMap::with_evict_guard(USER_PROFILE_PHOTOS_CAP, |fetch| {
+                !profile_photos_in_flight(fetch)
+            }),
             chat_current_photos: HashMap::new(),
-            chat_photo_history: HashMap::new(),
+            chat_photo_history: LruMap::with_evict_guard(CHAT_PHOTO_HISTORY_CAP, |fetch| {
+                !chat_photos_in_flight(fetch)
+            }),
             contacts: crate::state::fetch::Fetch::Idle,
             contacts_notice: None,
             replies_block: None,
@@ -459,7 +418,6 @@ impl UsersState {
             panel_scope: Default::default(),
             panel_subject: None,
             peer_qr: crate::peer_qr::session::PeerQrData::default(),
-            cache_orders: Box::new(UsersCacheOrders::new()),
         }
     }
 }

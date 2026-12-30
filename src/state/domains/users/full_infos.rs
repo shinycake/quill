@@ -16,7 +16,9 @@ pub struct UserFullInfos {
 impl Default for UserFullInfos {
     fn default() -> Self {
         Self {
-            by_user: LruMap::new(USER_FULL_INFOS_CAP),
+            by_user: LruMap::with_evict_guard(USER_FULL_INFOS_CAP, |fetch| {
+                !fetch.is_loading() && !fetch.is_idle()
+            }),
         }
     }
 }
@@ -30,8 +32,9 @@ impl UserFullInfos {
         self.by_user.is_empty()
     }
 
-    pub fn keys(&self) -> impl Iterator<Item = &i64> {
-        self.by_user.keys()
+    /// Whether storing a value for `user_id` will trigger eviction.
+    pub fn needs_eviction_for(&self, user_id: &i64) -> bool {
+        self.by_user.needs_eviction_for(user_id)
     }
 
     pub fn get(&self, user_id: &i64) -> Option<&UserFullInfoData> {
@@ -54,26 +57,26 @@ impl UserFullInfos {
     /// and no failure. An ask still out keeps waiting for its own answer,
     /// with this as the data shown meanwhile.
     pub fn insert(&mut self, user_id: i64, data: UserFullInfoData) {
-        self.insert_protecting(user_id, data, |_| false);
+        self.insert_protecting_with(user_id, data, || |_: &i64| false);
     }
 
-    /// Like [`Self::insert`], never evicting users for which `is_protected`
-    /// returns `true` (active open chats or profile panels).
-    pub(crate) fn insert_protecting(
+    /// Like [`Self::insert`], building the protection predicate lazily via
+    /// `build_protected` ONLY when inserting `user_id` will trigger eviction.
+    pub(crate) fn insert_protecting_with<F>(
         &mut self,
         user_id: i64,
         data: UserFullInfoData,
-        is_protected: impl Fn(&i64) -> bool,
-    ) {
+        build_protected: impl FnOnce() -> F,
+    ) where
+        F: Fn(&i64) -> bool,
+    {
         if let Some(Fetch::Loading { stale, .. }) = self.by_user.get_mut(&user_id) {
             *stale = Some(data);
             self.by_user.touch(&user_id);
             return;
         }
         self.by_user
-            .insert_keeping(user_id, Fetch::Ready(data), |id, fetch| {
-                !fetch.is_loading() && !fetch.is_idle() && !is_protected(id)
-            });
+            .insert_protecting_with(user_id, Fetch::Ready(data), build_protected);
     }
 
     /// The answer of `request` (`None`: it names none). The ask that waits
@@ -85,17 +88,20 @@ impl UserFullInfos {
         request: Option<crate::ids::RequestId>,
         data: UserFullInfoData,
     ) {
-        self.answered_protecting(user_id, request, data, |_| false);
+        self.answered_protecting_with(user_id, request, data, || |_: &i64| false);
     }
 
-    /// Like [`Self::answered`], never evicting protected users.
-    pub(crate) fn answered_protecting(
+    /// Like [`Self::answered`], building the protection predicate lazily via
+    /// `build_protected` ONLY when inserting `user_id` will trigger eviction.
+    pub(crate) fn answered_protecting_with<F>(
         &mut self,
         user_id: i64,
         request: Option<crate::ids::RequestId>,
         data: UserFullInfoData,
-        is_protected: impl Fn(&i64) -> bool,
-    ) {
+        build_protected: impl FnOnce() -> F,
+    ) where
+        F: Fn(&i64) -> bool,
+    {
         if let Some(entry) = self.by_user.get_mut(&user_id)
             && entry.is_loading()
             && !request.is_some_and(|r| entry.waits_for(r))
@@ -107,15 +113,12 @@ impl UserFullInfos {
             return;
         }
         self.by_user
-            .insert_keeping(user_id, Fetch::Ready(data), |id, fetch| {
-                !fetch.is_loading() && !fetch.is_idle() && !is_protected(id)
-            });
+            .insert_protecting_with(user_id, Fetch::Ready(data), build_protected);
     }
 
     /// Evict oldest non-loading, non-protected entries past [`USER_FULL_INFOS_CAP`].
     pub(crate) fn prune_protecting(&mut self, is_protected: impl Fn(&i64) -> bool) -> usize {
-        self.by_user
-            .evict_excess(|id, fetch| !fetch.is_loading() && !fetch.is_idle() && !is_protected(id))
+        self.by_user.evict_excess(|id, _| !is_protected(id))
     }
 
     pub fn remove(&mut self, user_id: &i64) {

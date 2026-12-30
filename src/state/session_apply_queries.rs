@@ -194,7 +194,6 @@ impl Session {
                     more: VotersMore::Ready,
                 },
             );
-            self.messages.note_poll_voters(key);
         }
     }
     #[allow(clippy::too_many_arguments)]

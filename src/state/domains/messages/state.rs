@@ -177,8 +177,7 @@ pub struct MessagesState {
         HashMap<(i64, crate::ids::TopicId), crate::state::fetch::Fetch<PinnedMessagesData>>,
     /// B4: `getPollVoters` fetch state for the poll-voters dialog, keyed
     /// by (chat id, message id, 0-based option index). One page per key.
-    pub poll_voters: HashMap<(i64, i64, i32), PollVotersFetch>,
-    poll_voters_order: LruMap<(i64, i64, i32), ()>,
+    pub poll_voters: LruMap<(i64, i64, i32), PollVotersFetch>,
     /// B15: `getPollVoteStatistics` fetch state, keyed by (chat id,
     /// message id).
     pub poll_stats: HashMap<(i64, i64), PollStatsFetch>,
@@ -295,27 +294,13 @@ impl MessagesState {
             .map(|((_, topic), fetch)| (*topic, fetch))
     }
 
-    pub(crate) fn note_poll_voters(&mut self, key: (i64, i64, i32)) {
-        self.poll_voters_order.record_unbounded(key, ());
-        if self.poll_voters.len() > POLL_VOTERS_CAP {
-            self.prune_poll_voters();
-        }
-    }
-
     pub(crate) fn forget_chat_poll_voters(&mut self, chat_id: i64) {
         self.poll_voters
             .retain(|(chat, _, _), fetch| *chat != chat_id || poll_voters_in_flight(fetch));
-        self.poll_voters_order
-            .retain(|key, _| self.poll_voters.contains_key(key));
     }
 
     pub(crate) fn prune_poll_voters(&mut self) -> usize {
-        prune_hash_map_lru(
-            &mut self.poll_voters,
-            &mut self.poll_voters_order,
-            POLL_VOTERS_CAP,
-            |_, fetch| !poll_voters_in_flight(fetch),
-        )
+        self.poll_voters.evict_excess(|_, _| true)
     }
 
     pub(crate) fn new() -> Self {
@@ -354,8 +339,9 @@ impl MessagesState {
             forwards: Forwards::default(),
             share_search: ShareSearch::default(),
             pinned_messages: HashMap::new(),
-            poll_voters: HashMap::new(),
-            poll_voters_order: LruMap::new(POLL_VOTERS_CAP),
+            poll_voters: LruMap::with_evict_guard(POLL_VOTERS_CAP, |fetch| {
+                !poll_voters_in_flight(fetch)
+            }),
             poll_stats: HashMap::new(),
             draft_dirty: HashSet::new(),
             draft_saves: HashMap::new(),

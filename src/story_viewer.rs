@@ -412,7 +412,7 @@ impl StoryViewer {
 pub fn collect_story_items(
     chat_id: ChatId,
     tray: &ChatActiveStoriesView,
-    stories: &std::collections::HashMap<(i64, i32), ParsedStory>,
+    stories: &crate::state::LruMap<(i64, i32), ParsedStory>,
 ) -> Vec<StoryViewerItem> {
     tray.stories
         .iter()
@@ -425,7 +425,7 @@ pub fn collect_story_items(
 /// hits), in the order of `keys`. Stories not cached yet are skipped.
 pub fn collect_found_story_items(
     keys: &[(i64, i32)],
-    stories: &std::collections::HashMap<(i64, i32), ParsedStory>,
+    stories: &crate::state::LruMap<(i64, i32), ParsedStory>,
 ) -> Vec<StoryViewerItem> {
     keys.iter()
         .filter_map(|key| stories.get(key))
@@ -645,11 +645,12 @@ mod tests {
         }
     }
 
-    fn cache(stories: Vec<ParsedStory>) -> std::collections::HashMap<(i64, i32), ParsedStory> {
-        stories
-            .into_iter()
-            .map(|story| ((story.poster_chat_id, story.id), story))
-            .collect()
+    fn cache(stories: Vec<ParsedStory>) -> crate::state::LruMap<(i64, i32), ParsedStory> {
+        let mut map = crate::state::LruMap::new(stories.len().max(1));
+        for story in stories {
+            map.insert((story.poster_chat_id, story.id), story);
+        }
+        map
     }
 
     const VIDEO: StoryViewerKind = StoryViewerKind::Video {

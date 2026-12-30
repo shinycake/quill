@@ -333,15 +333,6 @@ pub(crate) fn caption_or(candidates: &[&str], fallback: &str) -> String {
         .unwrap_or_else(|| fallback.to_string())
 }
 
-/// Maximum items retained in one shared-media tab before trimming.
-pub const SHARED_MEDIA_CAP: usize = 1500;
-/// Items kept when a shared-media tab trims past [`SHARED_MEDIA_CAP`].
-pub const SHARED_MEDIA_TRIM_TO: usize = 1200;
-/// Newest items at the top of a shared-media tab that keep a full
-/// `Box<HistoryMessage>` for in-place media-viewer paging; older rows keep
-/// their lightweight metadata.
-pub const SHARED_MEDIA_MESSAGES_KEEP: usize = 250;
-
 #[derive(Debug, Clone, Default)]
 pub struct SharedMediaTabState {
     pub status: SharedMediaTabStatus,
@@ -485,23 +476,6 @@ impl SharedMediaTabState {
         if let SharedMediaTabStatus::Ready { more } = &mut self.status {
             *more = NextPage::Idle;
         }
-    }
-
-    /// Enforce [`SHARED_MEDIA_CAP`] (hysteresis truncate of the oldest tail back
-    /// to [`SHARED_MEDIA_TRIM_TO`]) and drop heavy `Box<HistoryMessage>` payloads
-    /// beyond the newest [`SHARED_MEDIA_MESSAGES_KEEP`] items at the top of the
-    /// panel (`items` is ordered newest-first). Returns `true` if items were
-    /// dropped.
-    pub(crate) fn enforce_cap(&mut self) -> bool {
-        let mut trimmed = false;
-        if self.items.len() > SHARED_MEDIA_CAP {
-            self.items.truncate(SHARED_MEDIA_TRIM_TO);
-            trimmed = true;
-        }
-        for item in self.items.iter_mut().skip(SHARED_MEDIA_MESSAGES_KEEP) {
-            item.message = None;
-        }
-        trimmed
     }
 }
 
@@ -719,14 +693,8 @@ impl SharedMediaState {
             None => items,
         };
         state.items = items;
-        let trimmed = state.enforce_cap();
         state.total_count = total_count;
-        if trimmed {
-            state.next_from = MessageId(0);
-            state.has_more = false;
-        } else {
-            state.next_from = next_from;
-        }
+        state.next_from = next_from;
         state.status = if state.items.is_empty() {
             SharedMediaTabStatus::Empty
         } else {
@@ -781,23 +749,9 @@ impl SharedMediaState {
             }
         }
         let grew = state.items.len() > before;
-        let trimmed = state.enforce_cap();
         state.total_count = total_count.max(state.items.len() as i32);
-        // Stop paging once the cap trimmed the oldest tail (or a page added nothing).
-        if trimmed {
-            state.next_from = MessageId(0);
-            state.has_more = false;
-        } else {
-            state.next_from = if grew { next_from } else { MessageId(0) };
-        }
-        if trimmed && tab == self.active_tab {
-            let listed: HashSet<MessageId> = self
-                .tab_at(tab)
-                .map(|state| state.items.iter().map(|item| item.message_id).collect())
-                .unwrap_or_default();
-            self.selection
-                .retain(|selected| listed.contains(&selected.message_id));
-        }
+        // A page with nothing new cannot make progress: stop asking.
+        state.next_from = if grew { next_from } else { MessageId(0) };
     }
 
     /// An older page failed: the list shows a retry row, which asks again.

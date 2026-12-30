@@ -55,18 +55,18 @@ pub const SUMMARIES_CAP: usize = 128;
 
 #[derive(Debug)]
 pub struct SummaryState {
-    pub entries: HashMap<ChatMessage, MessageSummary>,
+    pub entries: LruMap<ChatMessage, MessageSummary>,
     /// Bumped on every change a rendered row could depend on.
     pub revision: u64,
-    order: LruMap<ChatMessage, ()>,
 }
 
 impl Default for SummaryState {
     fn default() -> Self {
         Self {
-            entries: HashMap::new(),
+            entries: LruMap::with_evict_guard(SUMMARIES_CAP, |item| {
+                !matches!(item, MessageSummary::Asking { .. })
+            }),
             revision: 0,
-            order: LruMap::new(SUMMARIES_CAP),
         }
     }
 }
@@ -74,24 +74,12 @@ impl Default for SummaryState {
 impl SummaryState {
     fn set(&mut self, key: ChatMessage, summary: MessageSummary) {
         self.entries.insert(key, summary);
-        self.order.record_unbounded(key, ());
-        prune_hash_map_lru(
-            &mut self.entries,
-            &mut self.order,
-            SUMMARIES_CAP,
-            |_, item| !matches!(item, MessageSummary::Asking { .. }),
-        );
         self.revision += 1;
     }
 
     /// Evict oldest settled summaries past [`SUMMARIES_CAP`].
     pub(crate) fn prune_to_cap(&mut self) -> usize {
-        let removed = prune_hash_map_lru(
-            &mut self.entries,
-            &mut self.order,
-            SUMMARIES_CAP,
-            |_, item| !matches!(item, MessageSummary::Asking { .. }),
-        );
+        let removed = self.entries.evict_excess(|_, _| true);
         if removed > 0 {
             self.revision += 1;
         }
@@ -105,7 +93,6 @@ impl SummaryState {
         self.entries.retain(|key, summary| {
             key.chat != chat_id || matches!(summary, MessageSummary::Asking { .. })
         });
-        self.order.retain(|key, _| self.entries.contains_key(key));
         if self.entries.len() != before {
             self.revision += 1;
         }
@@ -250,7 +237,6 @@ impl Session {
         let summaries = &mut self.messages.summaries;
         let key = ChatMessage::new(chat_id, message_id);
         if summaries.entries.remove(&key).is_some() {
-            summaries.order.remove(&key);
             summaries.revision += 1;
         }
     }

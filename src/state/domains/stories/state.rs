@@ -305,6 +305,17 @@ impl StoryAsks {
         self.stories.retain(|_, id| requests.get(*id).is_some());
         self.stories.insert(story, request);
     }
+
+    /// Stories whose `getStory` request is still in flight.
+    pub(crate) fn pending_stories<'a>(
+        &'a self,
+        requests: &'a crate::state::RequestRegistry,
+    ) -> impl Iterator<Item = (i64, i32)> + 'a {
+        self.stories
+            .iter()
+            .filter(|(_, id)| requests.get(**id).is_some())
+            .map(|(&key, _)| key)
+    }
 }
 
 pub struct StoriesState {
@@ -316,7 +327,7 @@ pub struct StoriesState {
     /// Phase 9.1: full story objects from `getStory` (and `updateStory`
     /// updates), keyed by `(poster_chat_id, story_id)`. The viewer
     /// prefetches every story in a tray entry before opening.
-    pub stories: HashMap<(i64, i32), ParsedStory>,
+    pub stories: LruMap<(i64, i32), ParsedStory>,
     /// Phase 9.2+: custom-emoji reactions the story picker can offer —
     /// `getStoryAvailableReactions` response (`availableReactions`,
     /// `schema/td_api.tl:13802`). Emoji, custom-emoji, and paid rows.
@@ -380,14 +391,14 @@ pub struct StoriesState {
     /// Phase 9.7: `getChatPostedToChatPageStories` results per chat —
     /// story ids, `pinned_story_ids` (first page only), and the server
     /// total for the "Load more" gate.
-    pub chat_page_stories: HashMap<i64, ChatPageStories>,
+    pub chat_page_stories: LruMap<i64, ChatPageStories>,
     /// The stories page's own `getChatPostedToChatPageStories` asks out, by
     /// chat (the gallery's tab keeps its own request in its stage).
     pub page_asks: crate::state::held::Holds<i64>,
     /// Phase 9.7: `getChatArchivedStories` pages per chat (accumulated;
     /// `next_from_story_id` is the smallest loaded id, `None` until the
     /// first page lands).
-    pub archived_stories: HashMap<i64, ArchivedStories>,
+    pub archived_stories: LruMap<i64, ArchivedStories>,
     /// Phase 9.7: honest status of the latest album/pin mutation on the
     /// story page (`Sending` at send time, `Succeeded` / `Failed` when
     /// the TDLib answer lands). The story page renders it as its status
@@ -420,9 +431,6 @@ pub struct StoriesState {
     pub live_max_stars: Option<i64>,
     /// The bursts the live story Stars effect plays.
     pub live_bursts: LiveBursts,
-    stories_order: LruMap<(i64, i32), ()>,
-    archived_stories_order: LruMap<i64, ()>,
-    chat_page_stories_order: LruMap<i64, ()>,
 }
 
 impl StoriesState {
@@ -436,7 +444,7 @@ impl StoriesState {
     pub(crate) fn new() -> Self {
         Self {
             tray: HashMap::new(),
-            stories: HashMap::new(),
+            stories: LruMap::new(STORIES_CACHE_CAP),
             available_reactions: Fetch::Idle,
             custom_emoji_stickers: HashMap::new(),
             tray_refresh: HashSet::new(),
@@ -453,9 +461,13 @@ impl StoriesState {
             manage: StoryManageState::default(),
             albums: HashMap::new(),
             album_stories: HashMap::new(),
-            chat_page_stories: HashMap::new(),
+            chat_page_stories: LruMap::with_evict_guard(CHAT_PAGE_STORIES_CAP, |entry| {
+                !matches!(entry.page, crate::story_page::StoryPaging::Asking { .. })
+            }),
             page_asks: Default::default(),
-            archived_stories: HashMap::new(),
+            archived_stories: LruMap::with_evict_guard(ARCHIVED_STORIES_CAP, |entry| {
+                !matches!(entry.page, crate::story_page::StoryPaging::Asking { .. })
+            }),
             page_ops: StoryPageOps::default(),
             close_friends: CloseFriendsList::NotLoaded,
             main_paging: ActiveStoriesPaging::default(),
@@ -467,9 +479,6 @@ impl StoriesState {
             live_levels: Vec::new(),
             live_max_stars: None,
             live_bursts: LiveBursts::Unasked,
-            stories_order: LruMap::new(STORIES_CACHE_CAP),
-            archived_stories_order: LruMap::new(ARCHIVED_STORIES_CAP),
-            chat_page_stories_order: LruMap::new(CHAT_PAGE_STORIES_CAP),
         }
     }
 }
@@ -537,99 +546,85 @@ impl StoriesState {
         self.story_fetch.forget_outcomes();
     }
 
-    pub(crate) fn note_story(&mut self, key: (i64, i32)) {
-        self.stories_order.record_unbounded(key, ());
-    }
-
-    pub(crate) fn forget_story(&mut self, key: (i64, i32)) {
-        self.stories_order.remove(&key);
-    }
-
-    pub(crate) fn note_archived_stories(&mut self, chat_id: i64) {
-        self.archived_stories_order.record_unbounded(chat_id, ());
-    }
-
-    pub(crate) fn note_chat_page_stories(&mut self, chat_id: i64) {
-        self.chat_page_stories_order.record_unbounded(chat_id, ());
+    /// Every story key currently referenced by active UI or story state:
+    /// `extra` (shown messages, open gallery Stories tab, or freshly arrived
+    /// batch), active tray, open viewers/insights/reports/live/search, pending
+    /// uploads, in-flight `getStory` asks, and open chat story pages.
+    pub(crate) fn protected_story_keys(
+        &self,
+        extra: &HashSet<(i64, i32)>,
+        protected_chats: &HashSet<i64>,
+        requests: &crate::state::RequestRegistry,
+    ) -> HashSet<(i64, i32)> {
+        let mut protected: HashSet<(i64, i32)> = extra.iter().copied().collect();
+        for entry in self.tray.values() {
+            for info in &entry.stories {
+                protected.insert((entry.chat_id, info.story_id));
+            }
+        }
+        if let Some(viewers) = self.viewers.as_ref() {
+            protected.insert((viewers.chat_id, viewers.story_id));
+        }
+        protected.extend(self.insights.keys());
+        if let Some(report) = self.report.as_ref() {
+            protected.insert((report.chat_id, report.story_id));
+        }
+        if let Some(live) = self.live.as_ref() {
+            protected.insert((live.chat_id, live.story_id));
+        }
+        if let Some(search) = self.search.as_ref() {
+            protected.extend(search.stories.iter().copied());
+        }
+        for upload in self.uploads.list() {
+            if let Some(story_id) = upload.uploading_story() {
+                protected.insert((upload.poster.0, story_id));
+            } else if let UploadStage::Posted { story_id } = upload.stage {
+                protected.insert((upload.poster.0, story_id));
+            }
+        }
+        protected.extend(self.asks.pending_stories(requests));
+        for &chat_id in protected_chats {
+            if let Some(page) = self.chat_page_stories.get(&chat_id) {
+                for &story_id in &page.story_ids {
+                    protected.insert((chat_id, story_id));
+                }
+                for &story_id in &page.pinned_story_ids {
+                    protected.insert((chat_id, story_id));
+                }
+            }
+            if let Some(archived) = self.archived_stories.get(&chat_id) {
+                for &story_id in &archived.story_ids {
+                    protected.insert((chat_id, story_id));
+                }
+            }
+        }
+        protected
     }
 
     /// Enforce LRU caps on story caches while keeping every story referenced by
-    /// the active tray, open viewers/reports/live/search/uploads, or open chat
-    /// story pages.
+    /// the active tray, open viewers/insights/reports/live/search/uploads,
+    /// shown messages, in-flight asks, or open chat story pages.
     pub(crate) fn prune_caches(
         &mut self,
         extra_protected_stories: &HashSet<(i64, i32)>,
         protected_chats: &HashSet<i64>,
+        requests: &crate::state::RequestRegistry,
     ) {
-        prune_hash_map_lru(
-            &mut self.archived_stories,
-            &mut self.archived_stories_order,
-            ARCHIVED_STORIES_CAP,
-            |chat, entry| {
-                !protected_chats.contains(chat)
-                    && !matches!(entry.page, crate::story_page::StoryPaging::Asking { .. })
-            },
-        );
+        for &chat in protected_chats {
+            self.archived_stories.touch(&chat);
+            self.chat_page_stories.touch(&chat);
+        }
+        self.archived_stories
+            .evict_excess(|chat, _| !protected_chats.contains(chat));
         let page_asks = &self.page_asks;
-        prune_hash_map_lru(
-            &mut self.chat_page_stories,
-            &mut self.chat_page_stories_order,
-            CHAT_PAGE_STORIES_CAP,
-            |chat, entry| {
-                !protected_chats.contains(chat)
-                    && !matches!(entry.page, crate::story_page::StoryPaging::Asking { .. })
-                    && !page_asks.any(|asked| *asked == *chat)
-            },
-        );
-        if self.stories.len() > STORIES_CACHE_CAP || self.stories_order.len() != self.stories.len()
-        {
-            let mut protected_stories: HashSet<(i64, i32)> =
-                extra_protected_stories.iter().copied().collect();
-            for entry in self.tray.values() {
-                for info in &entry.stories {
-                    protected_stories.insert((entry.chat_id, info.story_id));
-                }
-            }
-            if let Some(viewers) = self.viewers.as_ref() {
-                protected_stories.insert((viewers.chat_id, viewers.story_id));
-            }
-            if let Some(report) = self.report.as_ref() {
-                protected_stories.insert((report.chat_id, report.story_id));
-            }
-            if let Some(live) = self.live.as_ref() {
-                protected_stories.insert((live.chat_id, live.story_id));
-            }
-            if let Some(search) = self.search.as_ref() {
-                protected_stories.extend(search.stories.iter().copied());
-            }
-            for upload in self.uploads.list() {
-                if let Some(story_id) = upload.uploading_story() {
-                    protected_stories.insert((upload.poster.0, story_id));
-                } else if let UploadStage::Posted { story_id } = upload.stage {
-                    protected_stories.insert((upload.poster.0, story_id));
-                }
-            }
-            for &chat_id in protected_chats {
-                if let Some(page) = self.chat_page_stories.get(&chat_id) {
-                    for &story_id in &page.story_ids {
-                        protected_stories.insert((chat_id, story_id));
-                    }
-                    for &story_id in &page.pinned_story_ids {
-                        protected_stories.insert((chat_id, story_id));
-                    }
-                }
-                if let Some(archived) = self.archived_stories.get(&chat_id) {
-                    for &story_id in &archived.story_ids {
-                        protected_stories.insert((chat_id, story_id));
-                    }
-                }
-            }
-            prune_hash_map_lru(
-                &mut self.stories,
-                &mut self.stories_order,
-                STORIES_CACHE_CAP,
-                |key, _| !protected_stories.contains(key),
-            );
+        self.chat_page_stories.evict_excess(|chat, _| {
+            !protected_chats.contains(chat) && !page_asks.any(|asked| *asked == *chat)
+        });
+        if self.stories.len() > STORIES_CACHE_CAP {
+            let protected_stories =
+                self.protected_story_keys(extra_protected_stories, protected_chats, requests);
+            self.stories
+                .evict_excess(|key, _| !protected_stories.contains(key));
         }
     }
 }
