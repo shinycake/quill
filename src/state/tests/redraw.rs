@@ -538,7 +538,7 @@ fn request_replies_grade_download_forum_and_load_chats_precisely() {
     }
 
     // DownloadFile reply delegates to `file_need`: off-screen avatar start -> Later,
-    // off-screen avatar completion -> ChatList, shown avatar completion -> Now, error -> Now.
+    // avatar completion (shared across panels, senders, and stories) -> Now, error -> Now.
     session.begin_download(crate::ids::FileId(50));
     let dl_off = session.request_download(crate::ids::FileId(50));
     let file_reply = |extra: RequestId, id: i32, completed: bool| {
@@ -556,7 +556,7 @@ fn request_replies_grade_download_forum_and_load_chats_precisely() {
     );
     assert_eq!(
         need(&session, &file_reply(dl_off, 50, true)),
-        RedrawNeed::ChatList
+        RedrawNeed::Now
     );
     assert_eq!(
         need(
@@ -757,6 +757,65 @@ fn message_edits_deletes_pins_polls_forums_and_stories_grade_precisely() {
         ReplyTarget::Loaded(Box::new(history_message(reply_msg, false))),
     );
     assert_eq!(need(&session, &content(12, 49)), RedrawNeed::Now);
+    assert_eq!(
+        need(
+            &session,
+            r#"{"@type":"updateMessageEdited","chat_id":12,"message_id":49,"edit_date":11,"reply_markup":null}"#
+        ),
+        RedrawNeed::Now
+    );
+    assert_eq!(
+        need(
+            &session,
+            r#"{"@type":"updateDeleteMessages","chat_id":12,"message_ids":[49],"is_permanent":true,"from_cache":false}"#
+        ),
+        RedrawNeed::Now
+    );
+
+    // "Reply in Another Chat" backed by a held closed-chat history (no composer_reply_fetch):
+    // content edit, message edit, and delete all redraw Now while held, and Nothing once lifted.
+    let held_msg = ParsedMessage {
+        sender: None,
+        id: MessageId(60),
+        chat_id: ChatId(12),
+        date: 0,
+        is_outgoing: false,
+        is_pinned: false,
+        ephemeral: None,
+        media_album_id: 0,
+        author_signature: None,
+        scheduling_state: None,
+        send_state: Default::default(),
+        content: MessageContent::Text("held".into()),
+        files: Vec::new(),
+        reply_to: None,
+        forward_info: None,
+        extras: Default::default(),
+        interaction_info: None,
+        reply_markup: None,
+        self_destruct: None,
+        auto_delete: None,
+    };
+    session.upsert_message(held_msg, false);
+    assert_eq!(need(&session, &content(12, 60)), RedrawNeed::Nothing);
+    session.set_history_holds([ChatId(12)]);
+    assert_eq!(need(&session, &content(12, 60)), RedrawNeed::Now);
+    assert_eq!(
+        need(
+            &session,
+            r#"{"@type":"updateMessageEdited","chat_id":12,"message_id":60,"edit_date":12,"reply_markup":null}"#
+        ),
+        RedrawNeed::Now
+    );
+    assert_eq!(
+        need(
+            &session,
+            r#"{"@type":"updateDeleteMessages","chat_id":12,"message_ids":[60],"is_permanent":true,"from_cache":false}"#
+        ),
+        RedrawNeed::Now
+    );
+    session.set_history_holds([]);
+    assert_eq!(need(&session, &content(12, 60)), RedrawNeed::Nothing);
 
     // updatePoll: Nothing when only in closed chat, Now when in open chat.
     let poll = r#"{"@type":"updatePoll","poll":{"@type":"poll","id":9001,"question":{"@type":"formattedText","text":"Lunch?","entities":[]},"options":[],"total_voter_count":1,"is_anonymous":true,"allows_multiple_answers":false,"allows_revoting":false,"is_closed":false,"type":{"@type":"pollTypeRegular"}}}"#;
@@ -792,13 +851,29 @@ fn message_edits_deletes_pins_polls_forums_and_stories_grade_precisely() {
     assert_eq!(need(&session, &topic_info(11)), RedrawNeed::Now);
     assert_eq!(need(&session, &topic_info(12)), RedrawNeed::ChatList);
 
-    // updateChatActiveStories -> ChatList.
+    // updateChatActiveStories -> Now (ProfileCover & Story slices also read it).
     let stories = r#"{"@type":"updateChatActiveStories","active_stories":{"@type":"chatActiveStories","chat_id":12,"list":{"@type":"storyListMain"},"order":1,"max_read_story_id":0,"stories":[]}}"#;
-    assert_eq!(need(&session, stories), RedrawNeed::ChatList);
+    assert_eq!(need(&session, stories), RedrawNeed::Now);
+
+    // updateUnreadChatCount: Archive -> ChatList (feeds archive row badge), Main -> Nothing.
+    assert_eq!(
+        need(
+            &session,
+            r#"{"@type":"updateUnreadChatCount","chat_list":{"@type":"chatListArchive"},"total_count":10,"unread_count":3,"unread_unmuted_count":0,"marked_as_unread_count":0,"marked_as_unread_unmuted_count":0}"#
+        ),
+        RedrawNeed::ChatList
+    );
+    assert_eq!(
+        need(
+            &session,
+            r#"{"@type":"updateUnreadChatCount","chat_list":{"@type":"chatListMain"},"total_count":10,"unread_count":3,"unread_unmuted_count":1,"marked_as_unread_count":0,"marked_as_unread_unmuted_count":0}"#
+        ),
+        RedrawNeed::Nothing
+    );
 }
 
 #[test]
-fn off_screen_avatar_completion_redraws_chat_list_and_repeat_needs_nothing() {
+fn avatar_completion_and_file_eviction_redraw_now_while_repeat_needs_nothing() {
     let mut session = two_chats();
     let (_, sink) = super::common::session();
     let seq = AtomicU64::new(100);
@@ -808,10 +883,14 @@ fn off_screen_avatar_completion_redraws_chat_list_and_repeat_needs_nothing() {
         &sink,
         r#"{"@type":"updateChatPhoto","chat_id":12,"photo":{"@type":"chatPhotoInfo","small":{"@type":"file","id":50,"size":24,"expected_size":24,"local":{"@type":"localFile","path":"","can_be_downloaded":true,"can_be_deleted":false,"is_downloading_active":false,"is_downloading_completed":false,"download_offset":0,"downloaded_prefix_size":0,"downloaded_size":0},"remote":{"@type":"remoteFile","id":"r","unique_id":"u","is_uploading_active":false,"is_uploading_completed":true,"uploaded_size":24}},"big":{"@type":"file","id":50,"size":24,"expected_size":24,"local":{"@type":"localFile","path":"","can_be_downloaded":true,"can_be_deleted":false,"is_downloading_active":false,"is_downloading_completed":false,"download_offset":0,"downloaded_prefix_size":0,"downloaded_size":0},"remote":{"@type":"remoteFile","id":"r","unique_id":"u","is_uploading_active":false,"is_uploading_completed":true,"uploaded_size":24}},"has_animation":false,"is_personal":false}}"#,
     );
-    assert_eq!(need(&session, &file(50, true)), RedrawNeed::ChatList);
+    // Avatar completion redraws Now (avatars are shared across senders, stories, and profiles).
+    assert_eq!(need(&session, &file(50, true)), RedrawNeed::Now);
     apply_json(&mut session, &seq, &sink, &file(50, true));
     // Already completed and no longer requested: repeat update needs nothing.
     assert_eq!(need(&session, &file(50, true)), RedrawNeed::Nothing);
+    // Eviction of a previously completed local file redraws Now.
+    let evicted = r#"{"@type":"updateFile","file":{"@type":"file","id":50,"size":24,"expected_size":24,"local":{"@type":"localFile","path":"","can_be_downloaded":true,"can_be_deleted":false,"is_downloading_active":false,"is_downloading_completed":false,"download_offset":0,"downloaded_prefix_size":0,"downloaded_size":0},"remote":{"@type":"remoteFile","id":"r","unique_id":"u","is_uploading_active":false,"is_uploading_completed":true,"uploaded_size":24}}}"#;
+    assert_eq!(need(&session, evicted), RedrawNeed::Now);
     // Untracked incomplete file needs nothing.
     assert_eq!(need(&session, &file(99, false)), RedrawNeed::Nothing);
 }

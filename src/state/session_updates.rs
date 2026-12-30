@@ -133,11 +133,6 @@ impl Session {
                     order: pos.order,
                     is_pinned: pos.is_pinned,
                 });
-                self.chat_order_sync.set_pinned(
-                    false,
-                    pos.chat_id.0,
-                    pos.order != 0 && pos.is_pinned,
-                );
                 if before != chat.main.map(|position| position.order) {
                     self.chat_order_sync.moved.insert(pos.chat_id.0);
                 }
@@ -148,11 +143,6 @@ impl Session {
                     order: pos.order,
                     is_pinned: pos.is_pinned,
                 });
-                self.chat_order_sync.set_pinned(
-                    true,
-                    pos.chat_id.0,
-                    pos.order != 0 && pos.is_pinned,
-                );
                 if before != chat.archive.map(|position| position.order) {
                     self.chat_order_sync.moved.insert(pos.chat_id.0);
                 }
@@ -187,7 +177,6 @@ impl Session {
             Some(pos) => self.apply_position_fields(pos),
             None => {
                 self.chat_list.promoted_chats.remove(&chat_id.0);
-                self.chat_order_sync.set_pinned(false, chat_id.0, false);
                 if let Some(chat) = self.chats.get_mut(&chat_id.0)
                     && chat.main.take().is_some()
                 {
@@ -202,7 +191,6 @@ impl Session {
         {
             Some(pos) => self.apply_position_fields(pos),
             None => {
-                self.chat_order_sync.set_pinned(true, chat_id.0, false);
                 if let Some(chat) = self.chats.get_mut(&chat_id.0)
                     && chat.archive.take().is_some()
                 {

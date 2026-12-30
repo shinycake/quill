@@ -169,22 +169,21 @@ fn placing_moved_chats_matches_a_full_sort() {
 }
 
 #[test]
-fn archive_row_summary_and_unread_count_use_archive_order_and_totals() {
+fn archive_row_summary_sorts_by_date_ignores_stale_ids_and_uses_totals() {
     let (mut session, sink) = session();
     let seq = AtomicU64::new(0);
     assert!(session.archive_row_summary().is_none());
     assert_eq!(session.archive_unread_count(), 0);
 
-    // Insert 12 archived chats (newest highest order); chats 1..=3 are unread, chat 12 has empty title.
-    for id in 1..=12i64 {
-        let title = if id == 12 {
-            String::new()
-        } else {
-            format!("Arc{id}")
-        };
-        let unread = if id <= 3 { 2 } else { 0 };
+    let add_archived = |session: &mut Session,
+                        id: i64,
+                        title: &str,
+                        unread: i32,
+                        order: i64,
+                        pinned: bool,
+                        date: i64| {
         apply_json(
-            &mut session,
+            session,
             &seq,
             &sink,
             &format!(
@@ -192,25 +191,64 @@ fn archive_row_summary_and_unread_count_use_archive_order_and_totals() {
             ),
         );
         apply_json(
-            &mut session,
+            session,
             &seq,
             &sink,
             &format!(
-                r#"{{"@type":"updateChatPosition","chat_id":{id},"position":{{"@type":"chatPosition","list":{{"@type":"chatListArchive"}},"order":"{}","is_pinned":false}}}}"#,
-                id * 10
+                r#"{{"@type":"updateChatLastMessage","chat_id":{id},"last_message":{{"id":{id}1,"chat_id":{id},"is_outgoing":false,"date":{date},"content":{{"@type":"messageText","text":{{"@type":"formattedText","text":"x","entities":[]}}}}}},"positions":[{{"@type":"chatPosition","list":{{"@type":"chatListArchive"}},"order":"{order}","is_pinned":{pinned}}}]}}"#
             ),
         );
-    }
-    // Before TDLib totals arrive, fallback counts the 3 unread archived chats.
-    assert_eq!(session.archive_unread_count(), 3);
+    };
+
+    // Pinned archived chat has higher TDLib order (9999) but older last-message date (50):
+    // preview must still sort by last-message date descending (matching `ArchiveRowSummary::build`).
+    add_archived(&mut session, 1, "PinnedOld", 0, 9_999, true, 50);
+    add_archived(&mut session, 2, "Newest", 2, 10, false, 300);
+    add_archived(&mut session, 3, "Middle", 1, 20, false, 200);
     let summary = session.archive_row_summary().expect("archive summary");
-    assert_eq!(summary.names.len(), 8);
+    assert_eq!(summary.text(), "Newest, Middle, PinnedOld");
+    assert_eq!(summary.unread_chats, 2);
+    assert_eq!(session.archive_unread_count(), 2);
+
+    // Add 6 more chats (9 total live -> 8th dropped, "and 2 more") plus a stale id in archive_order.
+    for id in 4..=9i64 {
+        add_archived(
+            &mut session,
+            id,
+            &format!("Arc{id}"),
+            0,
+            id,
+            false,
+            100 + id,
+        );
+    }
+    session.archive_order.push(ChatId(9_999));
+    let nine = session.archive_row_summary().expect("9 live chats");
+    assert_eq!(nine.names.len(), 7);
+    assert_eq!(nine.more, 2);
+    assert_eq!(nine.names.first().map(|n| n.title.as_str()), Some("Newest"));
+
+    // Add 3 more chats (12 total live -> 8 names, "and 4 more").
+    for id in 10..=12i64 {
+        add_archived(
+            &mut session,
+            id,
+            &format!("Arc{id}"),
+            1,
+            id,
+            false,
+            400 + id,
+        );
+    }
+    let twelve = session.archive_row_summary().expect("12 live chats");
+    assert_eq!(twelve.names.len(), 8);
+    assert_eq!(twelve.more, 4);
     assert_eq!(
-        summary.names.first().map(|n| n.title.as_str()),
-        Some("Arc11")
+        twelve.names.first().map(|n| n.title.as_str()),
+        Some("Arc12")
     );
-    assert_eq!(summary.more, 4);
-    assert_eq!(summary.unread_chats, 3);
+    assert_eq!(session.archive_unread_count(), 5);
+    assert_eq!(twelve.unread_chats, 5);
 
     // Once TDLib sends updateUnreadChatCount for archive, both methods use it in O(1).
     apply_json(
@@ -298,4 +336,25 @@ fn pinned_index_and_zero_alloc_folder_diff_stay_exact() {
             .folder_positions
             .is_empty()
     );
+
+    // Direct optimistic pin toggle & rollback (as done by ConnectDriver / RequestRollback)
+    // stays exact without any duplicate pin index.
+    apply_json(&mut session, &seq, &sink, &position_json(3, 50, false));
+    assert!(!session.has_two_pinned_chats(false));
+    if let Some(pos) = session
+        .chats
+        .get_mut(&3)
+        .and_then(|chat| chat.position_mut(false))
+    {
+        pos.is_pinned = true;
+    }
+    assert!(session.has_two_pinned_chats(false));
+    if let Some(pos) = session
+        .chats
+        .get_mut(&3)
+        .and_then(|chat| chat.position_mut(false))
+    {
+        pos.is_pinned = false;
+    }
+    assert!(!session.has_two_pinned_chats(false));
 }

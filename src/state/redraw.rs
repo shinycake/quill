@@ -15,10 +15,10 @@
 
 use super::Session;
 use crate::ids::{ChatId, MessageId, UserId};
-use crate::telegram::envelope::{ChatKind, Envelope, EnvelopePayload, ParsedFile};
+use crate::telegram::envelope::{ChatKind, ChatList, Envelope, EnvelopePayload, ParsedFile};
 use crate::telegram::envelope::{
     ChatListPayload, ChatsPayload, CommonPayload, GroupsPayload, MediaPayload, MessagesPayload,
-    SettingsPayload, StoriesPayload, ThreadsPayload, UsersPayload,
+    SettingsPayload, ThreadsPayload, UsersPayload,
 };
 use std::collections::HashSet;
 
@@ -189,9 +189,16 @@ pub fn redraw_need(session: &Session, envelope: &Envelope) -> RedrawNeed {
         // A web proxy's relay traffic; nothing on screen shows it.
         P::Settings(SettingsPayload::WebProxyCarrierData { .. }) => RedrawNeed::Nothing,
         // Unread totals feed the tray and the dock badge, which sync on
-        // their own timer; no pane draws them.
-        P::ChatList(ChatListPayload::UpdateUnreadMessageCount { .. })
-        | P::ChatList(ChatListPayload::UpdateUnreadChatCount { .. }) => RedrawNeed::Nothing,
+        // their own timer; the archive chat count also feeds the archive
+        // row's badge in the chat list.
+        P::ChatList(ChatListPayload::UpdateUnreadMessageCount { .. }) => RedrawNeed::Nothing,
+        P::ChatList(ChatListPayload::UpdateUnreadChatCount { list, .. }) => {
+            if *list == ChatList::Archive {
+                RedrawNeed::ChatList
+            } else {
+                RedrawNeed::Nothing
+            }
+        }
         // Our own id (which chat is Saved Messages) and Premium change
         // what is drawn; other options are limits and flags read when the
         // user acts.
@@ -287,22 +294,34 @@ pub fn redraw_need(session: &Session, envelope: &Envelope) -> RedrawNeed {
         ),
         P::Messages(MessagesPayload::UpdateDeleteMessages {
             chat_id,
+            message_ids,
             from_cache,
             is_permanent,
-            ..
         }) => {
             if *from_cache && !*is_permanent {
                 RedrawNeed::Nothing
-            } else if shows_chat(session, *chat_id) {
+            } else if shows_chat(session, *chat_id)
+                || message_ids
+                    .iter()
+                    .any(|&message_id| shows_reply_target(session, *chat_id, message_id))
+            {
                 RedrawNeed::Now
             } else {
                 RedrawNeed::Nothing
             }
         }
-        P::Messages(
-            MessagesPayload::UpdateMessageEdited { chat_id, .. }
-            | MessagesPayload::UpdateMessageIsPinned { chat_id, .. },
-        ) => {
+        P::Messages(MessagesPayload::UpdateMessageEdited {
+            chat_id,
+            message_id,
+            ..
+        }) => {
+            if shows_chat(session, *chat_id) || shows_reply_target(session, *chat_id, *message_id) {
+                RedrawNeed::Now
+            } else {
+                RedrawNeed::Nothing
+            }
+        }
+        P::Messages(MessagesPayload::UpdateMessageIsPinned { chat_id, .. }) => {
             if shows_chat(session, *chat_id) {
                 RedrawNeed::Now
             } else {
@@ -348,7 +367,8 @@ pub fn redraw_need(session: &Session, envelope: &Envelope) -> RedrawNeed {
         P::Threads(ThreadsPayload::UpdateForumTopicInfo(info)) => {
             list_unless_shown(session, ChatId(info.chat_id))
         }
-        P::Stories(StoriesPayload::UpdateChatActiveStories { .. }) => RedrawNeed::ChatList,
+        // Active stories also feed `ProfileCover` and `SliceKind::Story`,
+        // so they fall through to `Now`.
         _ => RedrawNeed::Now,
     }
 }
@@ -396,8 +416,10 @@ fn list_unless_shown(session: &Session, chat_id: ChatId) -> RedrawNeed {
     }
 }
 
-/// Whether a shown view displays `chat_id`/`message_id` as a cross-chat reply
-/// quote or composer reply bar target.
+/// Whether a shown view or held UI surface displays `chat_id`/`message_id`:
+/// a cross-chat reply quote in a shown chat, a fetched composer reply bar
+/// target, or a loaded message in a held closed chat (such as "Reply in
+/// Another Chat" or a pending forward whose source history stays held).
 fn shows_reply_target(session: &Session, chat_id: ChatId, message_id: MessageId) -> bool {
     let in_reply_strip = session
         .messages
@@ -410,27 +432,24 @@ fn shows_reply_target(session: &Session, chat_id: ChatId, message_id: MessageId)
                     if message.chat_id == chat_id && message.id == message_id
             ) && shows_chat(session, ChatId(reply_chat))
         });
-    let in_composer_bar = matches!(
+    let in_composer_fetch = matches!(
         session
             .messages
             .composer_reply_fetch
             .get(&(chat_id.0, message_id.0)),
         Some(super::ComposerReplyFetch::Loaded(_))
     );
-    in_reply_strip || in_composer_bar
-}
-
-/// Whether any shown conversation header or peer uses `file_id` as its avatar.
-fn shows_avatar_file(session: &Session, file_id: i32) -> bool {
-    shown_chats(session).any(|chat| {
-        chat.photo_file_id == Some(file_id)
-            || match chat.kind {
-                ChatKind::Private { user_id } | ChatKind::Secret { user_id, .. } => session
-                    .user(user_id.0)
-                    .is_some_and(|user| user.photo_small_file_id == file_id),
-                _ => false,
-            }
-    })
+    let in_held_history = (session.chat_history_in_use(chat_id)
+        || session.history_pruning.release_pending(chat_id))
+        && (session.loaded_message(chat_id, message_id).is_some()
+            || session
+                .threads
+                .topic_histories
+                .iter()
+                .any(|((c, _), history)| {
+                    *c == chat_id.0 && history.messages.contains_key(&message_id.0)
+                }));
+    in_reply_strip || in_composer_fetch || in_held_history
 }
 
 /// Only the main window reports which rows are on screen, so a chat
@@ -458,14 +477,19 @@ fn interaction_need(session: &Session, chat_id: ChatId, message_id: MessageId) -
 /// panel too); the open chat's automatic media downloads show it in their
 /// row, so only one on screen redraws at once. Other automatic downloads
 /// (avatars, thumbnails, stickers) draw nothing while in flight, so their
-/// progress redraws in batches; when an off-screen chat-list avatar
-/// finishes, only the chat list needs a redraw, while other completions
-/// redraw at once. Untracked non-uploading updates change nothing drawn.
+/// progress redraws in batches; completions and local file evictions redraw
+/// at once because avatars and files are shared across panels, senders, and
+/// stories. Untracked non-uploading updates that neither complete nor evict
+/// change nothing drawn.
 fn file_need(session: &Session, file: &ParsedFile) -> RedrawNeed {
     let id = file.id.0;
     let known = session.media.files.get(&id);
     let completes = file.local.is_downloading_completed()
         && !known.is_some_and(|known| known.local.is_downloading_completed());
+    let evicted = known.is_some_and(|known| {
+        (known.local.is_downloading_completed() && !file.local.is_downloading_completed())
+            || (known.usable_path().is_some() && file.usable_path().is_none())
+    });
     let upload_ended =
         !file.local.is_uploading() && known.is_some_and(|known| known.local.is_uploading());
     // An upload's progress moves a ring in the conversation and nothing else.
@@ -485,17 +509,8 @@ fn file_need(session: &Session, file: &ParsedFile) -> RedrawNeed {
             .views_shown()
             .any(|view| view.window.is_some() && view.draws_chat(chat))
     });
-    if session.media.downloads.is_user(id) {
+    if session.media.downloads.is_user(id) || completes || evicted {
         RedrawNeed::Now
-    } else if completes {
-        if !open_chat
-            && session.media.avatar_file_refs.contains_key(&id)
-            && !shows_avatar_file(session, id)
-        {
-            RedrawNeed::ChatList
-        } else {
-            RedrawNeed::Now
-        }
     } else if in_chat_window
         || (open_chat && session.row_on_screen(|rows| rows.auto_download_files.contains(&id)))
     {

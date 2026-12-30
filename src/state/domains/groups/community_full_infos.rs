@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use crate::ids::RequestId;
 use crate::state::fetch::Fetch;
-use crate::telegram::envelope::ParsedCommunityFullInfo;
+use crate::telegram::envelope::{ChatNotificationSettings, ParsedCommunityFullInfo};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CommunityFullInfos {
@@ -21,8 +21,21 @@ impl CommunityFullInfos {
         self.entries.get(community_id).and_then(Fetch::data)
     }
 
-    pub fn get_mut(&mut self, community_id: &i64) -> Option<&mut ParsedCommunityFullInfo> {
+    fn get_mut(&mut self, community_id: &i64) -> Option<&mut ParsedCommunityFullInfo> {
         self.entries.get_mut(community_id).and_then(Fetch::data_mut)
+    }
+
+    /// Updates a cached community's notification settings without exposing
+    /// mutable access to its member chat list (which would bypass
+    /// `chat_to_community`).
+    pub fn set_notification_settings(
+        &mut self,
+        community_id: i64,
+        settings: ChatNotificationSettings,
+    ) {
+        if let Some(info) = self.get_mut(&community_id) {
+            info.notification_settings = settings;
+        }
     }
 
     /// O(1) lookup of the community full info that lists `chat_id`.

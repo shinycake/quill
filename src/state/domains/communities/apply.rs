@@ -173,10 +173,10 @@ impl Session {
             }
             CommunitiesPurpose::SetNotificationSettings => {
                 let sent = pending.and_then(|p| self.communities.notification_sends.remove(&p.id));
-                if let Some((_, settings)) = sent
-                    && let Some(info) = self.groups.community_full_infos.get_mut(&community_id)
-                {
-                    info.notification_settings = settings;
+                if let Some((_, settings)) = sent {
+                    self.groups
+                        .community_full_infos
+                        .set_notification_settings(community_id, settings);
                 }
                 return;
             }

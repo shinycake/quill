@@ -543,6 +543,34 @@ fn community_notification_settings_index_tracks_insert_answer_remove_chat_and_de
         Some(120)
     );
 
+    // Updating notification settings through CommunitiesPurpose::SetNotificationSettings
+    // updates mute_for via `set_notification_settings` while preserving the reverse index.
+    let updated = crate::telegram::envelope::ChatNotificationSettings {
+        use_default_mute_for: false,
+        mute_for: 900,
+        ..Default::default()
+    };
+    let notif = session.request_for_community(
+        RequestPurpose::Communities(CommunitiesPurpose::SetNotificationSettings),
+        42,
+    );
+    session
+        .communities
+        .notification_sends
+        .insert(notif, (42, updated));
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        &format!(r#"{{"@type":"ok","@extra":"{}"}}"#, notif.0),
+    );
+    assert_eq!(
+        session
+            .chat_community_notification_settings(10)
+            .map(|s| s.mute_for),
+        Some(900)
+    );
+
     // Deleting community 43 clears chat 9 from the reverse index.
     let del = session.request_for_community(RequestPurpose::DeleteCommunity, 43);
     apply_json(
