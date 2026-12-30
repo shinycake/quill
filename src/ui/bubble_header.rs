@@ -5,6 +5,7 @@
 
 use super::app::QuillApp;
 use super::pressable::PressableDiv;
+use super::synthetic::BubbleLook;
 use super::*;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::component::tooltip::Tooltip;
@@ -22,6 +23,39 @@ use std::path::PathBuf;
 /// Telegram Desktop `historyReplyPreview`.
 const REPLY_THUMB: f32 = quill::bubble_layout::REPLY_PREVIEW as f32;
 
+/// What a reply strip stands on, which decides its fill and its ink.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ReplyGround {
+    /// In your own bubble, on its accent fill.
+    OutgoingBubble,
+    /// In any other bubble.
+    Bubble,
+    /// No bubble under it (a sticker, a round video, big emoji, dice, or
+    /// bubbles switched off): the strip lies on the chat's background.
+    Wallpaper,
+}
+
+impl ReplyGround {
+    /// The ground of a row drawn with `look`; `plain` is what draws no bubble.
+    pub(super) fn of(look: &BubbleLook, outgoing: bool) -> Self {
+        match (look.plain, outgoing) {
+            (true, _) => Self::Wallpaper,
+            (false, true) => Self::OutgoingBubble,
+            (false, false) => Self::Bubble,
+        }
+    }
+
+    /// The strip's fill: a tint of the sender's `color` over a bubble, and on
+    /// a wallpaper, which a tint would be lost on, a service pill that `body`
+    /// text is read on.
+    pub(super) fn fill(self, color: Hsla, body: Hsla, background: Hsla, secondary: Hsla) -> Hsla {
+        match self {
+            Self::OutgoingBubble | Self::Bubble => color.opacity(0.1),
+            Self::Wallpaper => super::style_look::reply_pill(background, secondary, body),
+        }
+    }
+}
+
 /// The strip above a reply's text: the replied-to sender's name in their
 /// color, a media thumbnail, and the quote or a one-line preview. A click
 /// jumps to the original.
@@ -32,10 +66,11 @@ pub(super) fn reply_header_strip(
     // The still of the custom emoji repeated behind the strip, if the
     // replied sender has one and it is downloaded.
     pattern: Option<PathBuf>,
-    on_fill: bool,
+    ground: ReplyGround,
     sizes: &quill::style::ReplySizes,
     cx: &mut Context<QuillApp>,
 ) -> AnyElement {
+    let on_fill = ground == ReplyGround::OutgoingBubble;
     let color = if on_fill {
         text_on_fill().into()
     } else {
@@ -105,7 +140,8 @@ pub(super) fn reply_header_strip(
         .rounded(super::chrome::list_parts::corner(sizes.corner, cx.theme()))
         .border_l(px(sizes.line))
         .border_color(color)
-        .bg(color.opacity(0.1))
+        .bg(ground.fill(color, body, cx.theme().background, cx.theme().secondary))
+        .debug_selector(move || format!("reply-strip-{ground:?}-{}", row_id.0))
         .when_some(pattern, |this, (path, rgb)| {
             this.child(super::reply_pattern::layer(path, rgb, header.is_quote))
         })
@@ -396,5 +432,34 @@ mod forward_line_tests {
         ));
         assert!(forward_line_is_rtl(None, "הודעה שהועברה", None));
         assert!(!forward_line_is_rtl(None, "Forwarded message", None));
+    }
+}
+
+#[cfg(test)]
+mod reply_ground_tests {
+    use super::ReplyGround;
+    use crate::ui::synthetic::BubbleLook;
+    use gpui_kit::{Hsla, rgb};
+
+    #[test]
+    fn a_strip_in_a_bubble_keeps_its_tint() {
+        let color = Hsla::from(rgb(0x0969da));
+        for ground in [ReplyGround::Bubble, ReplyGround::OutgoingBubble] {
+            assert_eq!(ground.fill(color, color, color, color), color.opacity(0.1));
+        }
+    }
+
+    #[test]
+    fn only_a_row_without_a_bubble_is_on_the_wallpaper() {
+        let drawn = BubbleLook::demo();
+        let plain = BubbleLook {
+            plain: true,
+            ..BubbleLook::demo()
+        };
+        assert_eq!(ReplyGround::of(&drawn, false), ReplyGround::Bubble);
+        assert_eq!(ReplyGround::of(&drawn, true), ReplyGround::OutgoingBubble);
+        for outgoing in [false, true] {
+            assert_eq!(ReplyGround::of(&plain, outgoing), ReplyGround::Wallpaper);
+        }
     }
 }
