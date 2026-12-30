@@ -24,8 +24,10 @@ mod layout;
 mod macos;
 mod manifest;
 mod parent;
+mod private_file;
 #[cfg(all(any(feature = "ui", test), not(target_arch = "wasm32")))]
 mod signature;
+mod spawn_path;
 mod staged;
 mod swap;
 
@@ -46,10 +48,11 @@ use layout::{trusted_dir_as, trusted_file_as};
 #[cfg(unix)]
 use parent::{open_failure_means_gone, unix_process_alive};
 use parent::{wait_for_launch, wait_for_parent};
+use private_file::{create_private, write_private};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::fs::{self, OpenOptions};
-use std::io::{Read, Write};
+use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::Duration;
@@ -246,25 +249,6 @@ pub fn acknowledge_changelog() -> std::io::Result<()> {
     Ok(())
 }
 
-/// A new file only this user can read, with `bytes` written and synced.
-fn create_private(path: &Path, bytes: &[u8]) -> std::io::Result<fs::File> {
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file = options.open(path)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    Ok(file)
-}
-
-fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    create_private(path, bytes).map(drop)
-}
-
 fn write_result(path: PathBuf, release: &ReleaseInfo, outcome: Outcome) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
@@ -337,7 +321,7 @@ fn probe_binary(path: &Path, version: &str) -> std::io::Result<()> {
         ("--version", format!("Quill {version}")),
         ("--build-info", "ui".to_string()),
     ] {
-        let mut probe = Command::new(path)
+        let mut probe = Command::new(spawn_path::plain(path))
             .arg(arg)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -381,19 +365,25 @@ fn installable(exe: &Path) -> Result<(), Unavailable> {
     // the directory itself, so its parent must be writable too; macOS swaps
     // the bundle (its folder must be writable) with the staged one in the
     // private update folder, which is created on first use.
-    let stage_writable = if fs::symlink_metadata(&layout.stage_root).is_ok() {
-        swap::dir_writable(&layout.stage_root)
-    } else {
-        layout.stage_root.parent().is_some_and(swap::dir_writable)
+    let stage_writable = match fs::symlink_metadata(&layout.stage_root) {
+        // A link (or a file) there is never trusted, and the probe would
+        // write through it.
+        Ok(meta) if !meta.is_dir() => return Err(Unavailable::OwnedByAnother),
+        Ok(_) => swap::dir_writable(&layout.stage_root),
+        Err(_) => layout.stage_root.parent().is_some_and(swap::dir_writable),
     };
     let writable = stage_writable
         && (layout.install == layout.stage_root || swap::dir_writable(&layout.install))
         && (!cfg!(target_os = "macos") || layout.install.parent().is_some_and(swap::dir_writable));
-    if writable {
-        Ok(())
-    } else {
-        Err(Unavailable::NotWritable)
+    if !writable {
+        return Err(Unavailable::NotWritable);
     }
+    // Staging refuses a folder others can plant files in, so say so here
+    // rather than fail every download (`ensure_private_dir`).
+    if fs::symlink_metadata(&layout.stage_root).is_ok() && !trusted_dir(&layout.stage_root) {
+        return Err(Unavailable::OwnedByAnother);
+    }
+    Ok(())
 }
 
 static AVAILABILITY: std::sync::OnceLock<Result<(), Unavailable>> = std::sync::OnceLock::new();
@@ -710,10 +700,8 @@ pub fn download_and_stage(
             let _ = fs::remove_file(&archive);
             return Err(fetch::MISMATCH);
         }
-        if let Err(unsigned) = signature::check(&asset.url, &release.version, &asset.sha256) {
-            let _ = fs::remove_file(&archive);
-            return Err(unsigned);
-        }
+        signature::check(&asset.url, &release.version, &asset.sha256)
+            .map_err(|refused| refused.settle(&archive))?;
         let unpacked = unpack_package(&archive, &staged);
         let _ = fs::remove_file(&archive);
         unpacked
@@ -763,7 +751,10 @@ pub fn hand_off(plan: &Path) -> std::io::Result<()> {
 }
 
 fn launch_helper(plan: &Path) -> std::io::Result<()> {
-    let mut helper = Command::new(std::env::current_exe()?);
+    let exe = std::env::current_exe()?;
+    let mut helper = Command::new(spawn_path::plain(&exe));
+    // `plan` stays canonical: the helper compares its folder with the
+    // canonical `Layout::plans` before it installs.
     helper
         .arg("--apply-update")
         .arg(plan)
@@ -795,7 +786,7 @@ fn spawn_app(target: &Path, args: &[String]) -> std::io::Result<()> {
     if let Some(bundle) = macos::bundle_of(target) {
         return macos::launch(&bundle, args);
     }
-    Command::new(target)
+    Command::new(spawn_path::plain(target))
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

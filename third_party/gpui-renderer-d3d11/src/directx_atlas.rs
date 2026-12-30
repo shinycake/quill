@@ -1,6 +1,7 @@
 // Modified by the Quill project (2026) from gpui-pre-d3d11 0.3.16 (Apache-2.0):
-// `QUILL_TRACE_VIDEO` upload lines for large images; small images (<= 128 px) in
-// 512² textures; `DirectXAtlas::removals` for backdrop glass. See
+// `QUILL_TRACE_VIDEO` upload lines for large images; small images (<= 128 px)
+// and non-image polychrome (color emoji) slabs in 512² textures;
+// `DirectXAtlas::removals` for backdrop glass. See
 // third_party/gpui-renderer-d3d11/QUILL-CHANGES.md.
 use etagere::AtlasAllocator;
 use parking_lot::Mutex;
@@ -257,18 +258,30 @@ impl DirectXAtlasTextures {
         is_image: bool,
         small_image: bool,
     ) -> Option<&mut DirectXAtlasTexture> {
-        // QUILL: small images (<= 128 px) get 512² textures so thumbnails and
-        // avatars do not keep 4 MB slabs alive.
+        // QUILL: small images (<= 128 px) and polychrome emoji glyph slabs get
+        // 512² textures so avatars and sparse startup emoji do not keep 4 MB
+        // slabs alive (matching macOS `4978409a6`). Oversized (> 512 px) glyphs
+        // still take `dedicated` exact-size textures.
         const SMALL_IMAGE_ATLAS_SIZE: Size<DevicePixels> = Size {
             width: DevicePixels(512),
             height: DevicePixels(512),
         };
-        let size = if dedicated {
-            min_size.min(&MAX_ATLAS_SIZE)
-        } else if small_image {
-            min_size.max(&SMALL_IMAGE_ATLAS_SIZE)
-        } else {
-            DEFAULT_ATLAS_SIZE
+        let (width, height) = crate::idle_trim::atlas_slab_dimensions(
+            (min_size.width.0, min_size.height.0),
+            (DEFAULT_ATLAS_SIZE.width.0, DEFAULT_ATLAS_SIZE.height.0),
+            (
+                SMALL_IMAGE_ATLAS_SIZE.width.0,
+                SMALL_IMAGE_ATLAS_SIZE.height.0,
+            ),
+            (MAX_ATLAS_SIZE.width.0, MAX_ATLAS_SIZE.height.0),
+            dedicated,
+            is_image,
+            small_image,
+            kind == AtlasTextureKind::Polychrome,
+        );
+        let size = Size {
+            width: DevicePixels(width),
+            height: DevicePixels(height),
         };
         let pixel_format;
         let bind_flag;
@@ -637,5 +650,56 @@ mod tests {
         atlas.remove(&photo);
         assert!(atlas.get_texture_view(photo_tile.texture_id).is_none());
         assert!(atlas.get_texture_view(emoji_tile.texture_id).is_some());
+    }
+
+    /// QUILL: color emoji (`Polychrome`, non-image) slabs use 512² (1 MiB)
+    /// instead of 1024² (4 MiB), while glyphs larger than 512 px still fall
+    /// back cleanly to dedicated exact-size textures.
+    #[test]
+    fn test_polychrome_emoji_uses_512_slab_and_oversized_uses_dedicated() {
+        let Some(atlas) = create_atlas() else {
+            return;
+        };
+        let make_emoji = |id: u32| {
+            AtlasKey::Glyph(gpui::RenderGlyphParams {
+                font_id: gpui::FontId(0),
+                glyph_id: gpui::GlyphId(id),
+                font_size: gpui::px(32.),
+                subpixel_variant: Point::default(),
+                scale_factor: 2.,
+                is_emoji: true,
+                subpixel_rendering: false,
+                dilation: 0,
+            })
+        };
+
+        let normal_tile = insert_tile(
+            &atlas,
+            make_emoji(1),
+            Size {
+                width: DevicePixels(64),
+                height: DevicePixels(64),
+            },
+        );
+        assert_eq!(atlas.texture_bytes(normal_tile.texture_id), 512 * 512 * 4);
+
+        let oversized_key = make_emoji(2);
+        let oversized_tile = insert_tile(
+            &atlas,
+            oversized_key.clone(),
+            Size {
+                width: DevicePixels(600),
+                height: DevicePixels(600),
+            },
+        );
+        assert_ne!(oversized_tile.texture_id, normal_tile.texture_id);
+        assert_eq!(
+            atlas.texture_bytes(oversized_tile.texture_id),
+            600 * 600 * 4
+        );
+
+        atlas.remove(&oversized_key);
+        assert!(atlas.get_texture_view(oversized_tile.texture_id).is_none());
+        assert!(atlas.get_texture_view(normal_tile.texture_id).is_some());
     }
 }

@@ -8,6 +8,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use gpui_kit::component::Root;
+use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::chat_bottom_bar::BottomBar;
 use quill::ids::ChatId;
@@ -439,4 +440,38 @@ fn another_targets_save_does_not_close_the_direct_messages_box(cx: &mut TestAppC
         });
         assert!(idle, "the box took the outcome");
     });
+}
+
+/// Messages privacy offers the free messages link only while messages cost
+/// Stars, and it opens your own QR code box, where the link is made.
+#[gpui_kit::test]
+fn charging_offers_the_free_messages_link_which_opens_your_qr_box(cx: &mut TestAppContext) {
+    let (app, mut vcx) = new_app(cx, "ready-privacy");
+    let vcx = &mut vcx;
+    let show = |vcx: &mut VisualTestContext, stars: i64| {
+        app.update_in(vcx, |app, _, cx| {
+            if let Some(session) = app.demo_session.as_mut() {
+                session.settings.privacy_data.new_chat =
+                    Some(NewChatPrivacyState::Ready(NewChatPrivacy {
+                        allow_from_unknown: true,
+                        incoming_paid_message_star_count: stars,
+                    }));
+            }
+            app.open_new_chat_editor(cx);
+        });
+        vcx.run_until_parked();
+        for _ in 0..3 {
+            vcx.update(|window, cx| window.render_frame(cx));
+        }
+    };
+    let offered = |vcx: &mut VisualTestContext| {
+        vcx.update(|window, _| window.try_find("privacy-new-chat-free-link").is_some())
+    };
+    show(vcx, 0);
+    assert!(!offered(vcx));
+    show(vcx, 25);
+    assert!(offered(vcx));
+    assert!(app.read_with(vcx, |app, _| app.peer_qr.open.is_none()));
+    vcx.update(|window, cx| window.click("privacy-new-chat-free-link", cx));
+    assert!(app.read_with(vcx, |app, _| app.peer_qr.open.is_some()));
 }

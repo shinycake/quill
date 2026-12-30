@@ -14,7 +14,7 @@ use super::chat_row::{chat_avatar, saved_messages_avatar};
 use super::pressable::PressableDiv;
 use super::scheduled::ScheduleTarget;
 use super::shell::{DialogKind, QuillShell};
-use crate::ui::scroll_bar::ScrollBarred as _;
+use crate::ui::scroll_bar::{BarredList, ScrollBarred as _};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::*;
 use gpui_kit::component::dialog::Dialog;
@@ -22,6 +22,7 @@ use gpui_kit::component::input::Textarea;
 use gpui_kit::component::menu::{DropdownMenu, PopupMenuItem};
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::*;
+use gpui_kit::gpui::Size as ItemSize;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use quill::ids::ChatId;
@@ -29,6 +30,7 @@ use quill::lang::{keys, tr, tr_with, trn};
 use quill::schedule::ScheduleKind;
 use quill::share_box::ShareSend;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::Duration;
 
 /// tdesktop `boxWideWidth`.
@@ -36,7 +38,11 @@ const BOX_WIDTH: f32 = 420.;
 /// One row: a 40 px userpic with 6 px above and below (tdesktop
 /// `peerListBox` rows are 58 px with a 46 px photo; Quill's denser type
 /// scale keeps the same proportions).
-const ROW_HEIGHT: f32 = 52.;
+pub(super) const ROW_HEIGHT: f32 = 52.;
+/// Small destination lists stay eagerly mounted (keeping short-list scrollbar
+/// bounds tests simple and O(1) bounded); larger lists virtualize so off-screen
+/// chats never build GPUI row trees or sandbox photo paths.
+const VIRTUALIZE_THRESHOLD: usize = 24;
 const USERPIC: f32 = 40.;
 const CHECK: f32 = 20.;
 /// At most this many rows show before the list scrolls.
@@ -65,6 +71,14 @@ pub(super) enum RowPick {
     Toggle,
     /// Take the reply to this chat ("Reply in Another Chat").
     Reply,
+    /// Take the reply to the author's pinned top row ("Reply in Another Chat"),
+    /// with a distinct element id so it never collides with the same chat in
+    /// the main list below.
+    ReplyAuthor,
+}
+
+fn use_virtual_forward_list(count: usize) -> bool {
+    count > VIRTUALIZE_THRESHOLD
 }
 
 /// The list height for a window `viewport` tall: up to [`VISIBLE_ROWS`],
@@ -143,7 +157,9 @@ pub(super) fn chooser_row(
                 tr(keys::Q_OPS_NOT_SELECTED)
             }
         ),
-        RowPick::Reply => tr_with(keys::FORUM_REPLY_IN, &[("topic", &shown_title)]),
+        RowPick::Reply | RowPick::ReplyAuthor => {
+            tr_with(keys::FORUM_REPLY_IN, &[("topic", &shown_title)])
+        }
     };
     let pic = userpic_with_check(&row, cx);
     // Name and status sit in rows of their own and keep their natural
@@ -173,10 +189,13 @@ pub(super) fn chooser_row(
             match pick {
                 RowPick::Toggle => "forward-dest",
                 RowPick::Reply => "reply-dest",
+                RowPick::ReplyAuthor => "reply-author-dest",
             },
             id.0 as u64,
         ))
         .debug_selector(move || format!("chooser-row-{}", id.0))
+        .w_full()
+        .overflow_hidden()
         .flex()
         .flex_none()
         .items_center()
@@ -192,7 +211,7 @@ pub(super) fn chooser_row(
         .pressable(cx.theme())
         .on_click(cx.listener(move |this, _, window, cx| match pick {
             RowPick::Toggle => this.toggle_share_destination(id, cx),
-            RowPick::Reply => {
+            RowPick::Reply | RowPick::ReplyAuthor => {
                 this.choose_reply_chat(id, window, cx);
                 this.close_kit_dialog_if_done(DialogKind::ReplyElsewhere, window, cx);
             }
@@ -253,34 +272,74 @@ impl QuillApp {
             )
     }
 
+    /// Lightweight destination ids for the typed query, in display order.
+    pub(super) fn chooser_chat_ids(&self, query: &str) -> Vec<ChatId> {
+        self.chooser_chat_ids_in_folder(query, None)
+    }
+
+    /// Lightweight destination ids for the typed query within `folder`
+    /// (`None` = `All`, including Main and Archive), without allocating titles,
+    /// status strings, or sandboxed photo paths for off-screen rows.
+    pub(super) fn chooser_chat_ids_in_folder(
+        &self,
+        query: &str,
+        folder: Option<i32>,
+    ) -> Vec<ChatId> {
+        let Some(session) = self.session() else {
+            return Vec::new();
+        };
+        session
+            .share_destinations_in_folder(query, folder)
+            .into_iter()
+            .map(|chat| chat.id)
+            .collect()
+    }
+
+    /// O(1) membership check equivalent to `self.chooser_rows("").any(|r| r.id == id)`.
+    pub(super) fn is_shareable_chat(&self, id: ChatId) -> bool {
+        let Some(session) = self.session() else {
+            return false;
+        };
+        let Some(chat) = session.chats.get(&id.0) else {
+            return false;
+        };
+        quill::state::Session::can_share_to(chat)
+            && (chat.in_main_list() || chat.in_archive() || session.is_saved_messages(chat.id))
+    }
+
+    /// Resolve one chat into a drawable [`DestRow`] using precomputed media roots.
+    pub(super) fn dest_row_for_chat(&self, id: ChatId, roots: &[PathBuf]) -> Option<DestRow> {
+        let session = self.session()?;
+        let chat = session.chats.get(&id.0)?;
+        Some(DestRow {
+            id: chat.id,
+            title: chat.title.clone(),
+            saved: session.is_saved_messages(chat.id),
+            photo: session
+                .chat_photo_path(chat.id)
+                .and_then(|path| quill::local_path::sandboxed_display_path(path, roots)),
+            status: session.share_row_status(chat),
+            checked: self.share.is_ticked(chat.id),
+            archived: chat.in_archive()
+                && !chat.in_main_list()
+                && !session.is_saved_messages(chat.id),
+        })
+    }
+
     /// The chats a chooser lists for the typed query, ready to draw.
+    #[cfg(test)]
     pub(super) fn chooser_rows(&self, query: &str) -> Vec<DestRow> {
         self.chooser_rows_in_folder(query, None)
     }
 
     /// The chats a chooser lists for the typed query within `folder`
     /// (`None` = `All`, including Main and Archive), ready to draw.
+    #[cfg(test)]
     pub(super) fn chooser_rows_in_folder(&self, query: &str, folder: Option<i32>) -> Vec<DestRow> {
-        let Some(session) = self.session() else {
-            return Vec::new();
-        };
         let roots = self.media_display_roots();
-        session
-            .share_destinations_in_folder(query, folder)
+        self.chooser_chat_ids_in_folder(query, folder)
             .into_iter()
-            .map(|chat| DestRow {
-                id: chat.id,
-                title: chat.title.clone(),
-                saved: session.is_saved_messages(chat.id),
-                photo: session
-                    .chat_photo_path(chat.id)
-                    .and_then(|path| quill::local_path::sandboxed_display_path(path, &roots)),
-                status: session.share_row_status(chat),
-                checked: self.share.is_ticked(chat.id),
-                archived: chat.in_archive()
-                    && !chat.in_main_list()
-                    && !session.is_saved_messages(chat.id),
-            })
+            .filter_map(|id| self.dest_row_for_chat(id, &roots))
             .collect()
     }
 
@@ -341,6 +400,93 @@ impl QuillApp {
         )
     }
 
+    /// The scrollable destination list: virtualized when large so only the
+    /// visible window resolves `DestRow` and GPUI elements.
+    fn forward_dest_list(
+        &self,
+        ids: Vec<ChatId>,
+        viewport: Pixels,
+        searching: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let muted = cx.theme().muted_foreground;
+        let height = list_height(viewport);
+        if ids.is_empty() {
+            return div()
+                .id("forward-dest-list")
+                .debug_selector(|| "forward-dest-list".into())
+                .flex()
+                .flex_col()
+                .h(height)
+                .overflow_y_scroll()
+                .with_scrollbar()
+                .child(
+                    div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_sm()
+                        .text_color(muted)
+                        .child(if searching {
+                            tr(keys::Q_OPS_SEARCHING)
+                        } else {
+                            tr(keys::Q_OPS_NO_MATCHING_CHATS)
+                        }),
+                )
+                .into_any_element();
+        }
+        if !use_virtual_forward_list(ids.len()) {
+            let roots = self.media_display_roots();
+            let mut list = div()
+                .id("forward-dest-list")
+                .debug_selector(|| "forward-dest-list".into())
+                .flex()
+                .flex_col()
+                .h(height)
+                .overflow_y_scroll()
+                .with_scrollbar();
+            for id in ids {
+                if let Some(row) = self.dest_row_for_chat(id, &roots) {
+                    list = list.child(chooser_row(row, RowPick::Toggle, cx));
+                }
+            }
+            return list.into_any_element();
+        }
+        let sizes: Rc<Vec<ItemSize<Pixels>>> =
+            Rc::new(vec![ItemSize::new(px(0.), px(ROW_HEIGHT)); ids.len()]);
+        let ids = Rc::new(ids);
+        let list = BarredList {
+            id: "forward-dest-scroll",
+            list: v_virtual_list(
+                cx.entity(),
+                "forward-dest-vlist",
+                sizes,
+                move |this: &mut QuillApp, range, _window, cx| {
+                    let Some(slice) = ids.get(range) else {
+                        return Vec::new();
+                    };
+                    let roots = this.media_display_roots();
+                    slice
+                        .iter()
+                        .map(|&id| match this.dest_row_for_chat(id, &roots) {
+                            Some(row) => chooser_row(row, RowPick::Toggle, cx).into_any_element(),
+                            None => div().w_full().h(px(ROW_HEIGHT)).into_any_element(),
+                        })
+                        .collect()
+                },
+            )
+            .size_full(),
+        };
+        div()
+            .id("forward-dest-list")
+            .debug_selector(|| "forward-dest-list".into())
+            .w_full()
+            .h(height)
+            .child(list)
+            .into_any_element()
+    }
+
     /// The search field with its magnifier, the list, and the comment
     /// field once a chat is chosen.
     fn forward_box_body(&self, viewport: Pixels, cx: &mut Context<Self>) -> AnyElement {
@@ -355,40 +501,12 @@ impl QuillApp {
         }
         let query = self.share.search_input.read(cx).value().to_string();
         let folder = self.active_forward_folder();
-        let rows = self.chooser_rows_in_folder(&query, folder);
+        let ids = self.chooser_chat_ids_in_folder(&query, folder);
         let searching = self
             .session()
             .is_some_and(|s| s.messages.share_search.is_searching());
-        let muted = cx.theme().muted_foreground;
         let search = self.chooser_search(tr(keys::Q_OPS_SEARCH_FORWARDING_DESTINATIONS), cx);
-        let mut list = div()
-            .id("forward-dest-list")
-            .debug_selector(|| "forward-dest-list".into())
-            .flex()
-            .flex_col()
-            .h(list_height(viewport))
-            .overflow_y_scroll()
-            .with_scrollbar();
-        if rows.is_empty() {
-            list = list.child(
-                div()
-                    .size_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_sm()
-                    .text_color(muted)
-                    .child(if searching {
-                        tr(keys::Q_OPS_SEARCHING)
-                    } else {
-                        tr(keys::Q_OPS_NO_MATCHING_CHATS)
-                    }),
-            );
-        } else {
-            for row in rows {
-                list = list.child(chooser_row(row, RowPick::Toggle, cx));
-            }
-        }
+        let list = self.forward_dest_list(ids, viewport, searching, cx);
         div()
             .flex()
             .flex_col()
@@ -610,12 +728,21 @@ crate::ui::shell::register_dialogs! {
 
 #[cfg(test)]
 mod tests {
-    use super::list_height;
+    use super::{VIRTUALIZE_THRESHOLD, list_height, use_virtual_forward_list};
     use gpui_kit::px;
 
     #[test]
     fn the_list_shows_seven_rows_and_keeps_three_in_a_short_window() {
         assert_eq!(list_height(px(1000.)), px(364.));
         assert_eq!(list_height(px(300.)), px(156.));
+    }
+
+    #[test]
+    fn forward_list_virtualizes_above_threshold() {
+        assert!(!use_virtual_forward_list(0));
+        assert!(!use_virtual_forward_list(12));
+        assert!(!use_virtual_forward_list(VIRTUALIZE_THRESHOLD));
+        assert!(use_virtual_forward_list(VIRTUALIZE_THRESHOLD + 1));
+        assert!(use_virtual_forward_list(1_000));
     }
 }

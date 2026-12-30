@@ -289,31 +289,93 @@ pub fn next_revision() -> u64 {
 }
 
 /// A chat's loaded messages keyed by id. Reads go through `Deref`; every
-/// mutation goes through these methods, so views can cache what they
-/// derived from the messages and know exactly what to derive again:
-/// `revision` moves on any change, `ids_revision` when a message comes or
-/// goes, and `changed_since` names the messages changed in place.
+/// mutation goes through these methods so views can cache derived state.
 #[derive(Debug)]
 pub struct HistoryMessages {
-    /// Unique per instance (a `next_revision` value). Revisions and the
-    /// removal log mean something only within one instance, so a view that
-    /// cached them for another one (the history was replaced wholesale)
-    /// must build again.
+    /// Unique per instance (`next_revision`); revisions belong to one instance.
     instance: u64,
     map: BTreeMap<i64, HistoryMessage>,
-    /// The `revision` at which each message was last stored or changed.
-    changed_at: HashMap<i64, u64>,
-    /// The latest removals, oldest first, with the `revision` each went at
-    /// (at most `REMOVED_LOG`).
-    removed: std::collections::VecDeque<(i64, u64)>,
+    /// Latest stores and edits, oldest first (at most [`CHANGED_LOG`]).
+    changed: VecDeque<(u64, MessageId)>,
+    /// `changed` holds every store or edit after this revision.
+    changed_floor: u64,
+    /// Latest removals, oldest first (at most `REMOVED_LOG`).
+    removed: VecDeque<(i64, u64)>,
     /// `removed` holds every removal after this revision.
     removed_floor: u64,
     revision: u64,
     ids_revision: u64,
-    /// The (chat, message) pairs the messages reply to, with the
-    /// `revision` they were collected at: rebuilt when asked after a
-    /// change, so a lookup for another chat's update walks nothing.
-    replies: std::sync::Mutex<(u64, HashSet<(i64, i64)>)>,
+    /// Moves only when a mutation actually changes a message's `reply_to`.
+    replies_revision: u64,
+    /// Cached `(chat, message)` reply targets; unaffected by non-reply edits.
+    replies: std::sync::Mutex<RepliesCache>,
+}
+
+#[derive(Debug, Default)]
+struct RepliesCache {
+    revision: u64,
+    targets: HashMap<(i64, i64), u32>,
+    by_message: HashMap<i64, (i64, i64)>,
+    dirty_ids: Vec<i64>,
+    #[cfg(test)]
+    rebuilds: u64,
+}
+
+fn reply_key(reply: &Option<MessageReplyTo>) -> Option<(i64, i64)> {
+    reply.as_ref().map(|r| (r.chat_id().0, r.message_id().0))
+}
+
+impl RepliesCache {
+    fn apply_change(&mut self, id: i64, new_target: Option<(i64, i64)>) {
+        let old_target = self.by_message.get(&id).copied();
+        if old_target == new_target {
+            return;
+        }
+        if let Some(old) = old_target
+            && let std::collections::hash_map::Entry::Occupied(mut e) = self.targets.entry(old)
+        {
+            if *e.get() <= 1 {
+                e.remove();
+            } else {
+                *e.get_mut() -= 1;
+            }
+        }
+        match new_target {
+            Some(target) => {
+                self.by_message.insert(id, target);
+                let count = self.targets.entry(target).or_insert(0);
+                *count = count.saturating_add(1);
+            }
+            None => {
+                self.by_message.remove(&id);
+            }
+        }
+    }
+
+    fn reconcile_dirty(&mut self, map: &BTreeMap<i64, HistoryMessage>) {
+        for id in std::mem::take(&mut self.dirty_ids) {
+            let current = map.get(&id).and_then(|m| reply_key(&m.reply_to));
+            self.apply_change(id, current);
+        }
+    }
+
+    fn rebuild(&mut self, map: &BTreeMap<i64, HistoryMessage>, revision: u64) {
+        self.targets.clear();
+        self.by_message.clear();
+        self.dirty_ids.clear();
+        for (&id, message) in map {
+            if let Some(target) = reply_key(&message.reply_to) {
+                self.by_message.insert(id, target);
+                let count = self.targets.entry(target).or_insert(0);
+                *count = count.saturating_add(1);
+            }
+        }
+        self.revision = revision;
+        #[cfg(test)]
+        {
+            self.rebuilds = self.rebuilds.saturating_add(1);
+        }
+    }
 }
 
 impl Default for HistoryMessages {
@@ -321,43 +383,43 @@ impl Default for HistoryMessages {
         Self {
             instance: next_revision(),
             map: BTreeMap::new(),
-            changed_at: HashMap::new(),
-            removed: std::collections::VecDeque::new(),
+            changed: VecDeque::new(),
+            changed_floor: 0,
+            removed: VecDeque::new(),
             removed_floor: 0,
             revision: 0,
             ids_revision: 0,
-            replies: std::sync::Mutex::new((0, HashSet::new())),
+            replies_revision: next_revision(),
+            replies: std::sync::Mutex::new(RepliesCache::default()),
         }
     }
 }
 
-/// Removals `HistoryMessages::changes_since` can still name; a view asking
-/// from before the oldest of them builds its rows again.
+/// Stores and edits [`HistoryMessages::try_changed_since`] names in O(k).
+pub const CHANGED_LOG: usize = 64;
+/// Removals `HistoryMessages::changes_since` can still name.
 const REMOVED_LOG: usize = 64;
+/// Buffered `get_mut` ids before reconciling `RepliesCache` in place.
+const REPLIES_DIRTY_MAX: usize = 64;
 
 /// What changed in a [`HistoryMessages`] after a revision.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct HistoryChanges {
     /// Messages stored or changed, oldest id first.
     pub changed: Vec<i64>,
-    /// Messages removed, oldest id first. One removed and stored again is
-    /// in both lists.
+    /// Messages removed, oldest id first.
     pub removed: Vec<i64>,
 }
 
 impl HistoryMessages {
-    /// Which instance the revisions belong to.
     pub fn instance(&self) -> u64 {
         self.instance
     }
 
-    /// Moves on every change (a `next_revision` value).
     pub fn revision(&self) -> u64 {
         self.revision
     }
 
-    /// Moves when a message is added or removed, not when one changes in
-    /// place.
     pub fn ids_revision(&self) -> u64 {
         self.ids_revision
     }
@@ -365,56 +427,76 @@ impl HistoryMessages {
     /// Whether a message here replies to `message_id` of `chat_id`.
     pub fn replies_to(&self, chat_id: i64, message_id: i64) -> bool {
         let mut replies = crate::locks::lock_or_recover(&self.replies);
-        if replies.0 != self.revision {
-            replies.1 = self
-                .map
-                .values()
-                .filter_map(|message| message.reply_to.as_ref())
-                .map(|reply| (reply.chat_id().0, reply.message_id().0))
-                .collect();
-            replies.0 = self.revision;
+        if replies.revision != self.replies_revision {
+            replies.rebuild(&self.map, self.replies_revision);
+        } else if !replies.dirty_ids.is_empty() {
+            replies.reconcile_dirty(&self.map);
         }
-        replies.1.contains(&(chat_id, message_id))
+        replies.targets.contains_key(&(chat_id, message_id))
     }
 
-    /// Messages stored or changed after `revision` (an earlier value of
-    /// [`Self::revision`]), oldest id first.
-    pub fn changed_since(&self, revision: u64) -> Vec<i64> {
+    #[cfg(test)]
+    pub(crate) fn replies_rebuilds(&self) -> u64 {
+        crate::locks::lock_or_recover(&self.replies).rebuilds
+    }
+
+    /// Messages stored or changed after `revision`, oldest id first, in O(k)
+    /// from the bounded change ring; `None` if `revision` fell behind the ring.
+    pub fn try_changed_since(&self, revision: u64) -> Option<Vec<i64>> {
+        if revision < self.changed_floor {
+            return None;
+        }
         let mut ids: Vec<i64> = self
-            .changed_at
+            .changed
             .iter()
-            .filter(|(_, at)| **at > revision)
-            .map(|(id, _)| *id)
+            .rev()
+            .take_while(|(at, _)| *at > revision)
+            .map(|(_, id)| id.0)
+            .filter(|id| self.map.contains_key(id))
             .collect();
         ids.sort_unstable();
-        ids
+        ids.dedup();
+        Some(ids)
     }
 
-    /// Messages stored, changed or removed after `revision`, a value of
-    /// [`Self::revision`] read from the instance `instance`; `None` when
-    /// that was another instance, or removals that far back are no longer
-    /// listed.
+    /// Messages stored or changed after `revision`, oldest id first (falls
+    /// back to all loaded ids if `revision` fell behind the change ring).
+    pub fn changed_since(&self, revision: u64) -> Vec<i64> {
+        self.try_changed_since(revision)
+            .unwrap_or_else(|| self.map.keys().copied().collect())
+    }
+
+    /// Messages stored, changed or removed after `revision` for `instance`;
+    /// `None` on instance mismatch or ring overflow.
     pub fn changes_since(&self, instance: u64, revision: u64) -> Option<HistoryChanges> {
         if instance != self.instance || revision < self.removed_floor {
             return None;
         }
+        let changed = self.try_changed_since(revision)?;
         let mut removed: Vec<i64> = self
             .removed
             .iter()
-            .filter(|(_, at)| *at > revision)
+            .rev()
+            .take_while(|(_, at)| *at > revision)
             .map(|(id, _)| *id)
             .collect();
         removed.sort_unstable();
         removed.dedup();
-        Some(HistoryChanges {
-            changed: self.changed_since(revision),
-            removed,
-        })
+        Some(HistoryChanges { changed, removed })
+    }
+
+    fn push_changed(&mut self, id: i64) {
+        self.changed.push_back((self.revision, MessageId(id)));
+        while self.changed.len() > CHANGED_LOG {
+            if let Some((at, _)) = self.changed.pop_front() {
+                self.changed_floor = at;
+            }
+        }
     }
 
     fn touch(&mut self, id: i64) {
         self.revision = next_revision();
-        self.changed_at.insert(id, self.revision);
+        self.push_changed(id);
     }
 
     fn ids_changed(&mut self) {
@@ -422,10 +504,30 @@ impl HistoryMessages {
         self.ids_revision = self.revision;
     }
 
+    fn note_replies_maybe_edited(&mut self, id: i64) {
+        let replies_revision = self.replies_revision;
+        let replies = match self.replies.get_mut() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if replies.revision != replies_revision || replies.dirty_ids.contains(&id) {
+            return;
+        }
+        if replies.dirty_ids.len() >= REPLIES_DIRTY_MAX {
+            replies.reconcile_dirty(&self.map);
+        }
+        replies.dirty_ids.push(id);
+    }
+
     pub fn insert(&mut self, id: i64, message: HistoryMessage) -> Option<HistoryMessage> {
+        let new_reply = reply_key(&message.reply_to);
         let before = self.map.insert(id, message);
+        let old_reply = before.as_ref().and_then(|old| reply_key(&old.reply_to));
         if before.is_none() {
             self.ids_changed();
+        }
+        if old_reply != new_reply {
+            self.replies_revision = next_revision();
         }
         self.touch(id);
         before
@@ -433,8 +535,10 @@ impl HistoryMessages {
 
     pub fn remove(&mut self, id: &i64) -> Option<HistoryMessage> {
         let removed = self.map.remove(id)?;
-        self.changed_at.remove(id);
         self.ids_changed();
+        if removed.reply_to.is_some() {
+            self.replies_revision = next_revision();
+        }
         self.removed.push_back((*id, self.revision));
         while self.removed.len() > REMOVED_LOG {
             if let Some((_, at)) = self.removed.pop_front() {
@@ -448,6 +552,7 @@ impl HistoryMessages {
     pub fn get_mut(&mut self, id: &i64) -> Option<&mut HistoryMessage> {
         if self.map.contains_key(id) {
             self.touch(*id);
+            self.note_replies_maybe_edited(*id);
         }
         self.map.get_mut(id)
     }
@@ -468,9 +573,15 @@ impl HistoryMessages {
 
     fn touch_all(&mut self) {
         self.revision = next_revision();
-        let revision = self.revision;
-        for id in self.map.keys() {
-            self.changed_at.insert(*id, revision);
+        self.replies_revision = next_revision();
+        if self.map.len() > CHANGED_LOG {
+            self.changed.clear();
+            self.changed_floor = self.revision;
+            return;
+        }
+        let ids: Vec<i64> = self.map.keys().copied().collect();
+        for id in ids {
+            self.push_changed(id);
         }
     }
 
@@ -490,8 +601,10 @@ impl HistoryMessages {
     pub fn clear(&mut self) {
         if !self.map.is_empty() {
             self.map.clear();
-            self.changed_at.clear();
             self.ids_changed();
+            self.replies_revision = next_revision();
+            self.changed.clear();
+            self.changed_floor = self.revision;
             self.removed.clear();
             self.removed_floor = self.revision;
         }
@@ -610,7 +723,7 @@ impl UnreadOpen {
 #[derive(Debug, Default)]
 pub struct HistoryState {
     pub messages: HistoryMessages,
-    pub tombstones: HashSet<i64>,
+    pub tombstones: TombstoneSet,
     /// How far loading at each end of the window got.
     pub window: WindowLoad,
     pub view_generation: ViewGeneration,

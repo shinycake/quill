@@ -386,6 +386,16 @@ pub fn search_user_by_phone_number(extra: RequestId, phone: &str) -> String {
     .to_string()
 }
 
+/// `searchUserByToken token:string = User;`, for `t.me/contact/<token>`.
+pub fn search_user_by_token(extra: RequestId, token: &str) -> String {
+    json!({
+        "@type": "searchUserByToken",
+        "@extra": extra.as_extra(),
+        "token": token,
+    })
+    .to_string()
+}
+
 /// Check an invite without joining (`schema/td_api.tl:14163`).
 pub fn check_chat_invite_link(extra: RequestId, invite_link: &str) -> String {
     json!({

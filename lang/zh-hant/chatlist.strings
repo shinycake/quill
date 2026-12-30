@@ -93,8 +93,6 @@
 "qll_chatlist_no_unread_chats" = "沒有未讀聊天";
 "qll_chatlist_not_now" = "現在不要";
 "qll_chatlist_open_the_chat_to_mark" = "打開聊天才能標示為已讀";
-"qll_chatlist_open_the_direct_messages_and_drop" = "打開私訊，選一個對話，就能把檔案傳過去。";
-"qll_chatlist_open_the_direct_messages_and_forward" = "打開私訊，選一個對話，就能把訊息轉傳過去。";
 "qll_chatlist_phone" = "電話";
 "qll_chatlist_phone_number" = "電話號碼";
 "qll_chatlist_pin_request_already_in_flight" = "上一個聊天還在置頂…";

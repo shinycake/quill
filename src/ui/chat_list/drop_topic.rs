@@ -1,11 +1,15 @@
-//! The topic chooser a drop on a forum row opens (tdesktop `ShowDropMediaBox`
-//! with `ChooseTopicBoxController`): a "Forward to…" box with a search field
-//! and the forum's topics. Choosing a topic opens the chat in that topic and
-//! sends what was dropped there (files attach to the composer, messages wait
-//! in the forward bar); Cancel, Escape or closing the box does nothing. A
-//! bot with topics adds an "All Messages" row for the chat itself.
+//! The topic chooser a drop on a forum row, or on the row of a channel's
+//! direct messages its administrator reads, opens (tdesktop
+//! `ShowDropMediaBox` with `ChooseTopicBoxController` or
+//! `ChooseSublistBoxController`): a "Forward to…" box with a search field
+//! and the forum's topics or the people writing to the channel. Choosing one
+//! opens the chat there and hands over what was dropped (files attach to the
+//! composer, messages wait in the forward bar); Cancel, Escape or closing the
+//! box does nothing. A bot with topics adds an "All Messages" row for the
+//! chat itself.
 #![deny(clippy::indexing_slicing)]
 
+use super::drop_on_row::needs_topic;
 use super::*;
 use crate::ui::recording_leave::MoveTo;
 use crate::ui::shell::{DialogKind, QuillShell};
@@ -14,9 +18,10 @@ use gpui_kit::component::dialog::Dialog;
 use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
 use quill::composer::{SendKeyMode, should_send_on_enter};
 use quill::drop_modes::DragState;
-use quill::drop_topic::topics_for;
+use quill::drop_topic::{name_matches, topics_for};
 use quill::forward_drag::ForwardDrag;
 use quill::ids::TopicId;
+use quill::state::{MoreTopics, TopicsLoad};
 use std::path::PathBuf;
 
 /// What the drop brought: files from the desktop or messages from a history.
@@ -39,14 +44,42 @@ pub(in crate::ui) struct DropTopic {
 /// One row of the chooser.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::ui) struct TopicChoice {
-    /// `None` is the chat itself ("All Messages").
-    pub topic: Option<i32>,
+    /// A forum topic, a conversation of the direct messages, or
+    /// `TopicId::None` for the chat itself ("All Messages").
+    pub topic: TopicId,
     pub name: String,
     pub closed: bool,
 }
 
+impl TopicChoice {
+    /// The row's element id: the topic's number, 0 for the chat itself.
+    fn element_id(&self) -> SharedString {
+        let id = match self.topic {
+            TopicId::Forum { forum_topic_id } => forum_topic_id,
+            TopicId::DirectMessages {
+                direct_messages_chat_topic_id,
+            } => direct_messages_chat_topic_id,
+            _ => 0,
+        };
+        SharedString::from(format!("drop-topic-{id}"))
+    }
+}
+
+/// How much of the chat's topic list has arrived.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ListedTopics {
+    /// The first page, or a page after it, is still to come: "nothing
+    /// found" is not known yet.
+    More,
+    /// Every topic is here.
+    All,
+    /// The list could not be loaded.
+    Failed,
+}
+
 impl QuillApp {
-    /// A drop on the forum row of `chat_id` asks for a topic first.
+    /// A drop on the row of `chat_id`, a forum or an administrator's direct
+    /// messages, asks for a topic first.
     pub(in crate::ui) fn open_drop_topic(
         &mut self,
         chat_id: ChatId,
@@ -70,12 +103,8 @@ impl QuillApp {
             },
         )
         .detach();
-        // The topics of a forum that is not open are not loaded yet.
-        // (A request that cannot be sent marks the forum's load failed in
-        // the session, which `drop_topic_failed` reads.)
-        if let Some(live) = self.live.as_mut() {
-            let _ = live.driver.load_forum_topics(chat_id);
-        }
+        // The topics of a chat that is not open may not be loaded yet.
+        self.load_drop_topics(chat_id);
         self.chat_list.drop_topic = Some(DropTopic {
             chat_id,
             payload,
@@ -83,6 +112,20 @@ impl QuillApp {
         });
         self.open_box(DialogKind::DropTopic);
         cx.notify();
+    }
+
+    /// Asks for the first page of the topics of `chat_id`, unless it is held
+    /// or on its way. A request that cannot be sent marks the list failed
+    /// in the session, which [`Self::listed_topics`] reads.
+    fn load_drop_topics(&mut self, chat_id: ChatId) {
+        let Some(live) = self.live.as_mut() else {
+            return;
+        };
+        if live.driver.session.is_direct_messages_admin(chat_id) {
+            live.driver.ensure_direct_topics(chat_id);
+        } else {
+            let _ = live.driver.load_forum_topics(chat_id);
+        }
     }
 
     fn on_drop_topic_search(
@@ -110,13 +153,27 @@ impl QuillApp {
         }
     }
 
-    /// The rows the chooser lists for what is typed, in the forum's order.
+    /// The rows the chooser lists for what is typed, in the list's order.
     pub(in crate::ui) fn drop_topic_choices(&self, cx: &App) -> Vec<TopicChoice> {
         let (Some(waiting), Some(session)) = (self.chat_list.drop_topic.as_ref(), self.session())
         else {
             return Vec::new();
         };
         let query = waiting.search.read(cx).value().to_string();
+        if session.is_direct_messages_admin(waiting.chat_id) {
+            return session
+                .threads
+                .direct
+                .ordered(waiting.chat_id.0)
+                .into_iter()
+                .map(|topic| TopicChoice {
+                    topic: TopicId::direct_messages(topic.id),
+                    name: session.direct_topic_name(topic),
+                    closed: false,
+                })
+                .filter(|choice| name_matches(&query, &choice.name))
+                .collect();
+        }
         let mut choices = Vec::new();
         if let Some(bot) = session.bot_topics(waiting.chat_id) {
             let name = if bot.allows_users_to_create_topics {
@@ -124,9 +181,9 @@ impl QuillApp {
             } else {
                 tr(keys::FORUM_ALL_MESSAGES)
             };
-            if quill::drop_topic::name_matches(&query, name) {
+            if name_matches(&query, name) {
                 choices.push(TopicChoice {
-                    topic: None,
+                    topic: TopicId::None,
                     name: name.to_string(),
                     closed: false,
                 });
@@ -137,7 +194,7 @@ impl QuillApp {
             topics_for(&topics, &query)
                 .into_iter()
                 .map(|topic| TopicChoice {
-                    topic: Some(topic.forum_topic_id),
+                    topic: TopicId::forum(topic.forum_topic_id),
                     name: topic.name.clone(),
                     closed: topic.is_closed,
                 }),
@@ -145,30 +202,50 @@ impl QuillApp {
         choices
     }
 
-    /// Whether the forum's topic list has arrived (an empty list before it
-    /// shows as loading, not as "No topics found").
-    fn drop_topic_loaded(&self) -> bool {
+    /// How much of the list has arrived (an empty list before it shows as
+    /// loading, not as "No topics found").
+    fn listed_topics(&self) -> ListedTopics {
         let (Some(waiting), Some(session)) = (self.chat_list.drop_topic.as_ref(), self.session())
         else {
-            return true;
+            return ListedTopics::All;
         };
-        session
-            .threads
-            .forum_topics
-            .contains_key(&waiting.chat_id.0)
-            || session.bot_topics(waiting.chat_id).is_some()
+        let chat_id = waiting.chat_id;
+        if session.is_direct_messages_admin(chat_id) {
+            return match session.threads.direct.loads.get(&chat_id.0) {
+                Some(TopicsLoad::Exhausted) => ListedTopics::All,
+                Some(TopicsLoad::Failed) => ListedTopics::Failed,
+                Some(TopicsLoad::Loading { .. } | TopicsLoad::Loaded) | None => ListedTopics::More,
+            };
+        }
+        if self.drop_topic_failed() {
+            return ListedTopics::Failed;
+        }
+        let loaded = session.threads.forum_topics.contains_key(&chat_id.0)
+            || session.bot_topics(chat_id).is_some();
+        // A search matches the topics held: while pages are still to come,
+        // "nothing found" is not yet known.
+        let more = matches!(
+            session.threads.forum_topics.more(chat_id.0),
+            MoreTopics::Ready { .. } | MoreTopics::Loading { .. }
+        );
+        if loaded && !more {
+            ListedTopics::All
+        } else {
+            ListedTopics::More
+        }
     }
 
-    /// Whether the chat the chooser waits on is still a forum of this
-    /// account (tdesktop closes the box when the forum is destroyed).
+    /// Whether the chat the chooser waits on still asks this account for a
+    /// topic (tdesktop closes the box when the forum or the monoforum is
+    /// destroyed).
     pub(in crate::ui) fn drop_topic_alive(&self) -> bool {
         match (self.chat_list.drop_topic.as_ref(), self.session()) {
-            (Some(waiting), Some(session)) => session.chat_shown_as_forum(waiting.chat_id),
+            (Some(waiting), Some(session)) => needs_topic(session, waiting.chat_id),
             _ => false,
         }
     }
 
-    /// Drops a chooser whose forum is gone, left or of another account.
+    /// Drops a chooser whose chat is gone, left or of another account.
     pub(in crate::ui) fn prune_drop_topic(&mut self) {
         if self.chat_list.drop_topic.is_some() && !self.drop_topic_alive() {
             self.chat_list.drop_topic = None;
@@ -191,9 +268,7 @@ impl QuillApp {
         let Some(chat_id) = self.chat_list.drop_topic.as_ref().map(|w| w.chat_id) else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
-            let _ = live.driver.load_forum_topics(chat_id);
-        }
+        self.load_drop_topics(chat_id);
         cx.notify();
     }
 
@@ -208,7 +283,7 @@ impl QuillApp {
     /// refusal or a vanished topic leaves the chooser open with a note.
     pub(in crate::ui) fn choose_drop_topic(
         &mut self,
-        topic: Option<i32>,
+        topic: TopicId,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -236,14 +311,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        let gone = topic.is_some_and(|id| {
-            self.session().is_none_or(|s| {
-                !s.ordered_forum_topic_refs(chat_id)
-                    .iter()
-                    .any(|t| t.forum_topic_id == id)
-            })
-        });
-        if gone {
+        if !self.drop_topic_exists(chat_id, topic) {
             self.set_note(StatusNote::error(tr(keys::Q_PEOPLE_COULD_NOT_OPEN_TOPIC)));
             cx.notify();
             return;
@@ -262,7 +330,7 @@ impl QuillApp {
                 }
             }
         }
-        let to = MoveTo::Topic(chat_id, topic.map_or(TopicId::None, TopicId::forum));
+        let to = MoveTo::Topic(chat_id, topic);
         if self.hold_move(to, cx, move |this, window, cx| {
             this.choose_drop_topic(topic, window, cx)
         }) {
@@ -270,9 +338,7 @@ impl QuillApp {
         }
         // A chat in a window of its own opens the topic there.
         if self.windows.has_window(chat_id) {
-            if let Some(topic) = topic {
-                open = open.in_topic(topic);
-            }
+            open = open.in_conversation(topic);
             self.chat_list.drop_topic = None;
             cx.notify();
             self.select_chat_request(open, window, cx);
@@ -290,13 +356,31 @@ impl QuillApp {
         }
     }
 
+    /// Whether `topic` is still one of the topics of `chat_id`; the chat
+    /// itself always is.
+    fn drop_topic_exists(&self, chat_id: ChatId, topic: TopicId) -> bool {
+        self.session().is_some_and(|session| match topic {
+            TopicId::DirectMessages {
+                direct_messages_chat_topic_id,
+            } => session
+                .direct_topic(chat_id, direct_messages_chat_topic_id)
+                .is_some_and(|held| held.order != 0),
+            topic => topic.forum_topic_id().is_none_or(|id| {
+                session
+                    .ordered_forum_topic_refs(chat_id)
+                    .iter()
+                    .any(|held| held.forum_topic_id == id)
+            }),
+        })
+    }
+
     /// Opens `chat_id` and, for a topic, selects it; "All Messages" leaves
     /// the topic the chat was open in. False when the chat did not become
     /// the open one (it shows in a window of its own) or the topic is gone.
     fn enter_drop_topic(
         &mut self,
         chat_id: ChatId,
-        topic: Option<i32>,
+        topic: TopicId,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
@@ -305,19 +389,16 @@ impl QuillApp {
             self.set_note(StatusNote::error(tr(keys::Q_PEOPLE_COULD_NOT_OPEN_TOPIC)));
             return false;
         }
-        match topic {
-            Some(topic) => {
-                self.select_topic_ui(topic, cx);
-                if self.session().and_then(|s| s.open_forum_topic()) != Some(topic) {
-                    self.set_note(StatusNote::error(tr(keys::Q_PEOPLE_COULD_NOT_OPEN_TOPIC)));
-                    return false;
-                }
+        if topic == TopicId::None {
+            if self.session().and_then(|s| s.open_forum_topic()).is_some() {
+                self.deselect_topic_ui(cx);
             }
-            None => {
-                if self.session().and_then(|s| s.open_forum_topic()).is_some() {
-                    self.deselect_topic_ui(cx);
-                }
-            }
+            return true;
+        }
+        self.select_conversation_ui(chat_id, topic, cx);
+        if self.session().and_then(|s| s.send_topic(chat_id)) != Some(topic) {
+            self.set_note(StatusNote::error(tr(keys::Q_PEOPLE_COULD_NOT_OPEN_TOPIC)));
+            return false;
         }
         true
     }
@@ -344,25 +425,15 @@ impl QuillApp {
             let choices = this.drop_topic_choices(cx);
             let mut list = div().id("drop-topic-list").flex().flex_col().gap_1();
             let chat_id = this.chat_list.drop_topic.as_ref().map(|w| w.chat_id);
-            // A search matches the topics held: while pages are still to
-            // come, "nothing found" is not yet known.
-            let more = chat_id.zip(this.session()).is_some_and(|(chat_id, s)| {
-                matches!(
-                    s.threads.forum_topics.more(chat_id.0),
-                    quill::state::MoreTopics::Ready { .. }
-                        | quill::state::MoreTopics::Loading { .. }
-                )
-            });
+            let listed = this.listed_topics();
             if choices.is_empty() {
-                let text = if this.drop_topic_failed() {
-                    tr(keys::Q_CHATLIST_TOPICS_COULD_NOT_LOAD)
-                } else if this.drop_topic_loaded() && !more {
-                    tr(keys::TOPICS_NOT_FOUND)
-                } else {
-                    tr(keys::CONTACTS_LOADING)
+                let text = match listed {
+                    ListedTopics::Failed => tr(keys::Q_CHATLIST_TOPICS_COULD_NOT_LOAD),
+                    ListedTopics::All => tr(keys::TOPICS_NOT_FOUND),
+                    ListedTopics::More => tr(keys::CONTACTS_LOADING),
                 };
                 list = list.child(div().text_sm().text_color(text_muted()).child(text));
-                if this.drop_topic_failed() {
+                if listed == ListedTopics::Failed {
                     list = list.child(
                         Button::new("drop-topic-retry")
                             .label(tr(keys::Q_MEDIA_RETRY))
@@ -371,9 +442,10 @@ impl QuillApp {
                     );
                 }
             }
+            let empty = choices.is_empty();
             for choice in choices {
                 let topic = choice.topic;
-                let id = SharedString::from(format!("drop-topic-{}", topic.unwrap_or(0)));
+                let id = choice.element_id();
                 let mut row = Button::new(id)
                     .label(choice.name)
                     .ghost()
@@ -387,7 +459,17 @@ impl QuillApp {
                 list = list.child(row);
             }
             if let Some(chat_id) = chat_id {
-                list = list.children(this.forum_topics_tail(chat_id, gpui_kit::Axis::Vertical, cx));
+                let direct = this
+                    .session()
+                    .is_some_and(|s| s.is_direct_messages_admin(chat_id));
+                list = list.children(if !direct {
+                    this.forum_topics_tail(chat_id, gpui_kit::Axis::Vertical, cx)
+                } else if empty && listed == ListedTopics::Failed {
+                    // The error line above has the Retry.
+                    None
+                } else {
+                    this.direct_topics_tail(chat_id, cx)
+                });
             }
             let body = div()
                 .flex()
@@ -420,7 +502,8 @@ impl QuillApp {
 }
 
 crate::ui::shell::register_dialogs! {
-    /// A drop on a forum row: which topic gets the files or messages.
+    /// A drop on a forum or direct messages row: which topic gets the files
+    /// or messages.
     DropTopic => DialogSpec::new(
         2907,
         |app| app.drop_topic_alive(),

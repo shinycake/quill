@@ -509,7 +509,7 @@ impl<S: JsonSender> ConnectDriver<S> {
             .clone();
         let topic_chat = Self::possible_topic_chat(&owned.envelope.payload);
         let forum_supergroup = Self::possible_forum_supergroup(&owned.envelope.payload);
-        let topic_refresh = Self::possible_topic_refresh(&owned.envelope.payload);
+        let topic_refresh = self.possible_topic_refresh(&owned.envelope.payload);
         let listed_topics = matches!(
             owned.envelope.payload,
             EnvelopePayload::Threads(crate::telegram::envelope::ThreadsPayload::ForumTopics { .. })
@@ -621,7 +621,7 @@ impl<S: JsonSender> ConnectDriver<S> {
         if listed_topics {
             self.ask_unlisted_open_topics();
         }
-        self.maybe_refresh_forum_topic(topic_refresh);
+        self.maybe_refresh_forum_topics(topic_refresh);
         self.ask_owed_topics();
         if self.session.last_seq != previous_seq {
             self.session.remember_emoji_pack_usage(&used_emoji);
@@ -791,6 +791,8 @@ impl<S: JsonSender> ConnectDriver<S> {
         self.after_passkeys_ingest();
         // OAuth: turn incoming `updateNewOauthRequest` into `getOauthLinkInfo` and resolve bot info.
         self.after_oauth_ingest();
+        // A free messages link: apply its token before its chat opens.
+        self.continue_unpaid_token();
         // "Hide new chats?" waits for a fresh copy of the setting, as
         // tdesktop reloads the global privacy settings on the suggestion.
         if archive_mute_suggested {

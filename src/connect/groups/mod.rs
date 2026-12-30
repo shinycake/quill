@@ -532,12 +532,9 @@ impl<S: JsonSender> ConnectDriver<S> {
         if self.session.requests.has_purpose_for_chat(purpose, chat_id) {
             return Ok(None);
         }
-        // Peeks are kept by chat; a handful stay, the rest of the old ones
-        // go.
-        let previews = &mut self.session.chat_list.chat_preview_fetch;
-        if previews.len() >= 8 {
-            previews.clear();
-        }
+        // Bounded by `ChatListState::chat_preview_fetch` (`LruMap` with cap
+        // `CHAT_PREVIEW_CAP`), which evicts only the oldest non-loading entry
+        // instead of clearing in-flight previews.
         let extra = self.session.request(purpose, Some(chat_id));
         let preview = self
             .session

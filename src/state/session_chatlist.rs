@@ -13,7 +13,8 @@ pub(crate) enum BatchOrder {
     InBatch { resort: bool },
 }
 
-/// Whether `Session::main_order` / `archive_order` are stale.
+/// Whether `Session::main_order` / `archive_order` are stale, plus the
+/// peer-chat reverse index for deleted-account renames.
 #[derive(Debug, Default)]
 pub(crate) struct ChatOrderSync {
     pub(crate) batch: BatchOrder,
@@ -21,6 +22,9 @@ pub(crate) struct ChatOrderSync {
     pub(crate) moved: HashSet<i64>,
     /// Stored folder tab orders, dropped whenever a folder position changes.
     pub(crate) folder_orders: super::folder_order_cache::FolderOrderCache,
+    /// Peer chats whose `chat_id != user_id` (secret chats, plus any test
+    /// private chat with a distinct id), keyed by peer `user_id`.
+    pub(crate) peer_chats_by_user: HashMap<i64, Vec<i64>>,
 }
 
 impl Session {
@@ -68,8 +72,28 @@ impl Session {
     }
 
     /// Whether `pinned_chat_ids(list)` would hold at least two chats
-    /// (the pin drag needs a pair), without sorting them.
+    /// (the pin drag needs a pair), without sorting them or duplicating pin
+    /// state. Main and archive walk the already-ordered list first (pinned
+    /// chats sit at the front, so two pinned chats short-circuit in two
+    /// lookups).
     pub fn has_two_pinned_chats(&self, list: ChatList) -> bool {
+        let order = match list {
+            ChatList::Main => Some(&self.main_order),
+            ChatList::Archive => Some(&self.archive_order),
+            ChatList::Folder(_) | ChatList::Unknown => None,
+        };
+        if let Some(order) = order
+            && !self.in_update_batch()
+            && self.chat_order_sync.moved.is_empty()
+            && (!order.is_empty() || self.chats.is_empty())
+        {
+            return order
+                .iter()
+                .filter_map(|id| self.chats.get(&id.0))
+                .filter(|c| c.is_pinned_in(list))
+                .nth(1)
+                .is_some();
+        }
         self.chats
             .values()
             .filter(|c| c.is_pinned_in(list))
@@ -165,20 +189,18 @@ impl Session {
         // Sort the `(order, chat_id)` keys TDLib orders by (descending,
         // schema 1.8.67 `chatPosition.order`), never clones of whole
         // summaries.
-        let mut rows: Vec<(i64, ChatId)> = self
-            .chats
-            .values()
-            .filter(|c| c.in_main_list())
-            .map(|c| (c.order(), c.id))
-            .collect();
+        let mut rows: Vec<(i64, ChatId)> = Vec::new();
+        let mut archived: Vec<(i64, ChatId)> = Vec::new();
+        for chat in self.chats.values() {
+            if chat.in_main_list() {
+                rows.push((chat.order(), chat.id));
+            }
+            if chat.in_archive() {
+                archived.push((chat.archive_order(), chat.id));
+            }
+        }
         rows.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(b.1.0.cmp(&a.1.0)));
         self.main_order = rows.into_iter().map(|(_, id)| id).collect();
-        let mut archived: Vec<(i64, ChatId)> = self
-            .chats
-            .values()
-            .filter(|c| c.in_archive())
-            .map(|c| (c.archive_order(), c.id))
-            .collect();
         archived.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(b.1.0.cmp(&a.1.0)));
         self.archive_order = archived.into_iter().map(|(_, id)| id).collect();
     }
@@ -433,20 +455,70 @@ impl Session {
             .collect()
     }
 
+    /// Unread archived chats, using TDLib's archive total when known and
+    /// falling back to a single pass over `archive_order` before it arrives.
+    pub fn archive_unread_count(&self) -> usize {
+        if let Some(pair) = self.chat_list.unread_totals.archive.chats {
+            return usize::try_from(pair.all.max(0)).unwrap_or(0);
+        }
+        self.archive_order
+            .iter()
+            .filter_map(|id| self.chats.get(&id.0))
+            .filter(|chat| chat.in_archive() && chat.is_unread())
+            .count()
+    }
+
     /// What the chat list's "Archived chats" row shows (names of the
-    /// newest archived chats, unread-chat badge); `None` when the archive
-    /// is empty.
+    /// newest archived chats by last-message date, unread-chat badge);
+    /// `None` when the archive is empty. Keeps only the top `SHOWN_NAMES`
+    /// entries in one pass over `archive_order` without cloning every title
+    /// or sorting a full-archive vector.
     pub fn archive_row_summary(&self) -> Option<crate::chatlist_archive::ArchiveRowSummary> {
-        let chats: Vec<crate::chatlist_archive::ArchivedChat> = self
-            .ordered_archived_chats()
+        use crate::chatlist_archive::{ArchiveName, ArchiveRowSummary, SHOWN_NAMES};
+        let mut top: Vec<(i32, &ChatSummary)> = Vec::with_capacity(SHOWN_NAMES + 1);
+        let mut total_count = 0usize;
+        let mut scanned_unread = 0usize;
+        let has_total_unread = self.chat_list.unread_totals.archive.chats.is_some();
+
+        for id in &self.archive_order {
+            let Some(chat) = self.chats.get(&id.0).filter(|chat| chat.in_archive()) else {
+                continue;
+            };
+            total_count += 1;
+            if !has_total_unread && chat.is_unread() {
+                scanned_unread += 1;
+            }
+            let date = chat.last_message().map_or(0, |m| m.date);
+            // Stable descending by last-message date: ties keep `archive_order`.
+            if top.len() < SHOWN_NAMES || top.last().is_some_and(|&(min_date, _)| date > min_date) {
+                let pos = top.partition_point(|&(existing, _)| existing >= date);
+                if pos < SHOWN_NAMES {
+                    top.insert(pos, (date, chat));
+                    if top.len() > SHOWN_NAMES {
+                        top.pop();
+                    }
+                }
+            }
+        }
+        if total_count == 0 {
+            return None;
+        }
+        let unread_chats = self
+            .chat_list
+            .unread_totals
+            .archive
+            .chats
+            .map_or(scanned_unread, |pair| {
+                usize::try_from(pair.all.max(0)).unwrap_or(0)
+            });
+        let names: Vec<ArchiveName> = top
             .into_iter()
-            .map(|chat| crate::chatlist_archive::ArchivedChat {
+            .map(|(_, chat)| ArchiveName {
                 title: chat.title.clone(),
-                date: chat.last_message().map_or(0, |m| m.date),
                 unread: chat.is_unread(),
             })
             .collect();
-        crate::chatlist_archive::ArchiveRowSummary::build(&chats)
+        ArchiveRowSummary::from_ordered(names, total_count, unread_chats)
     }
 
     /// Phase 7.1: display name of a folder tab, from `updateChatFolders`.

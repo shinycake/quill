@@ -25,7 +25,7 @@ pub(super) const BAR_MAX_WIDTH: f32 = 422.0;
 const SIZE_STEPS: [f32; 5] = [0.1, 0.3, 0.5, 0.7, 0.9];
 
 /// A quiet button on the editor's dark layer: white in both themes.
-fn on_layer(cx: &App) -> ButtonCustomVariant {
+pub(super) fn on_layer(cx: &App) -> ButtonCustomVariant {
     ButtonCustomVariant::new(cx)
         .foreground(gpui_kit::white())
         .hover(gpui_kit::white().opacity(0.12))

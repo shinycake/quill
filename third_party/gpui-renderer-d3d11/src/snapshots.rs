@@ -50,6 +50,12 @@ impl Snapshots {
         }
     }
 
+    /// QUILL: drops the scratch snapshot depth attachment on idle; recreated
+    /// lazily on the next depth-needing snapshot draw.
+    pub(super) fn release_depth(&mut self) {
+        self.depth = None;
+    }
+
     fn view(&self, slot: gpui::SnapshotSlot) -> Option<&[Option<ID3D11ShaderResourceView>; 1]> {
         self.pool.get(slot).map(|texture| &texture.view)
     }
@@ -198,12 +204,25 @@ impl DirectXRenderer {
             .pool
             .size_of(snapshot.slot)
             .context("snapshot texture missing")?;
-        if !snapshots.depth.as_ref().is_some_and(|(w, h, _)| *w == width && *h == height) {
-            snapshots.depth = Some((width, height, new_depth(&device, width, height)?));
-        }
+        let depth_scale = super::depth_scale_for_scene(&snapshot.scene);
+        let depth = if depth_scale > 0.0 {
+            if !snapshots
+                .depth
+                .as_ref()
+                .is_some_and(|(w, h, _)| *w == width && *h == height)
+            {
+                snapshots.depth = Some((width, height, new_depth(&device, width, height)?));
+            }
+            snapshots
+                .depth
+                .as_ref()
+                .and_then(|(_, _, depth)| depth.clone())
+        } else {
+            None
+        };
         let target = DrawTarget {
             target,
-            depth: snapshots.depth.as_ref().and_then(|(_, _, depth)| depth.clone()),
+            depth,
             viewport: D3D11_VIEWPORT {
                 TopLeftX: 0.0,
                 TopLeftY: 0.0,

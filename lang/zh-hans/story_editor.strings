@@ -8,3 +8,4 @@
 "qll_story_editor_color" = "颜色 {number}";
 "qll_story_editor_story_period" = "动态有效期";
 "qll_story_editor_photo_failed" = "这张图片打不开。";
+"qll_story_music_trim" = "要播放的音乐片段";

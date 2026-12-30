@@ -136,8 +136,8 @@ impl QuillApp {
             return MoveTo::ThreadSwitch(open.chat_id, topic);
         }
         match open.topic {
-            Some(topic) => MoveTo::Topic(open.chat_id, TopicId::forum(topic)),
-            None => MoveTo::Chat(open.chat_id),
+            TopicId::None => MoveTo::Chat(open.chat_id),
+            topic => MoveTo::Topic(open.chat_id, topic),
         }
     }
 

@@ -90,22 +90,26 @@ fn widgets_run_only_after_the_warning_is_accepted(cx: &mut TestAppContext) {
         app.read_with(&vcx, |app, _| app.widgets.consent),
         Consent::Understood
     );
-    // Confirmed without a frame after it: a frame would start the shown
-    // widgets' runtimes, whose threads a GPUI test may not have.
-    app.update(&mut vcx, |app, cx| app.allow_widgets(cx));
-    assert!(app.read_with(&vcx, |app, _| app.widgets_allowed()));
-    assert_eq!(
-        app.read_with(&vcx, |app, _| app.widgets.consent),
-        Consent::Closed,
-        "the confirm closes the box"
-    );
-    let saved = quill::settings::load_chat_prefs(&QuillApp::appearance_paths());
-    assert_eq!(
-        saved.message_widgets,
-        Permission::On,
-        "the choice is saved with the app's prefs"
-    );
-    app.update(&mut vcx, |app, cx| app.turn_off_widgets(cx));
+    // One update, which draws no frame until it ends: a frame with widgets
+    // on starts their runtimes. Such a thread outlives the test, and crashes
+    // when the process exits under it.
+    app.update(&mut vcx, |app, cx| {
+        app.allow_widgets(cx);
+        assert!(app.widgets_allowed());
+        assert_eq!(
+            app.widgets.consent,
+            Consent::Closed,
+            "the confirm closes the box"
+        );
+        let saved = quill::settings::load_chat_prefs(&QuillApp::appearance_paths());
+        assert_eq!(
+            saved.message_widgets,
+            Permission::On,
+            "the choice is saved with the app's prefs"
+        );
+        app.turn_off_widgets(cx);
+    });
+    assert_eq!(noted(&app, &mut vcx), 0, "no widget started");
 }
 
 #[gpui_kit::test]

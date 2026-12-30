@@ -4,6 +4,35 @@
 use crate::state::fetch::Fetch;
 use crate::state::*;
 
+/// Maximum cached `userFullInfo` entries kept in memory.
+pub const USER_FULL_INFOS_CAP: usize = 512;
+/// Maximum cached `getUserProfilePhotos` galleries kept in memory.
+pub const USER_PROFILE_PHOTOS_CAP: usize = 512;
+/// Maximum cached chat photo history galleries kept in memory.
+pub const CHAT_PHOTO_HISTORY_CAP: usize = 512;
+
+fn profile_photos_in_flight(fetch: &ProfilePhotosFetch) -> bool {
+    matches!(
+        fetch,
+        ProfilePhotosFetch::Loading(_)
+            | ProfilePhotosFetch::Loaded {
+                next_page: PhotoPage::Asking(_),
+                ..
+            }
+    )
+}
+
+fn chat_photos_in_flight(fetch: &ChatPhotosFetch) -> bool {
+    matches!(
+        fetch,
+        ChatPhotosFetch::Loading(_)
+            | ChatPhotosFetch::Loaded {
+                next_page: PhotoPage::Asking(_),
+                ..
+            }
+    )
+}
+
 /// The verdict of a `checkChatUsername`: the checked text and what the
 /// server said.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -128,14 +157,14 @@ pub struct UsersState {
     /// counts.
     pub similar_chat_totals: HashMap<i64, i32>,
     /// B10: profile photo galleries (`getUserProfilePhotos`) by user id.
-    pub user_profile_photos: HashMap<i64, ProfilePhotosFetch>,
+    pub user_profile_photos: LruMap<i64, ProfilePhotosFetch>,
     /// The current photo of a group or channel (`supergroupFullInfo.photo`
     /// / `basicGroupFullInfo.photo`), by chat id; `None` = it has none.
     /// Dropped on `updateChatPhoto`.
     pub chat_current_photos: HashMap<i64, Option<ProfilePhoto>>,
     /// A group or channel's photo history, by chat id. Dropped on
     /// `updateChatPhoto`.
-    pub chat_photo_history: HashMap<i64, ChatPhotosFetch>,
+    pub chat_photo_history: LruMap<i64, ChatPhotosFetch>,
     /// Phase 6: `getContacts` result — user ids, in server order. Idle
     /// until asked (and again after a contact change invalidates it); a
     /// failed fetch is `Failed` so the UI can offer a retry.
@@ -334,14 +363,40 @@ impl UsersState {
         }
     }
 
+    /// Enforce LRU caps on per-user and per-chat photo/full-info caches while
+    /// keeping active open chats, open profiles and in-flight fetches.
+    pub(crate) fn prune_caches(
+        &mut self,
+        protected_users: &HashSet<i64>,
+        protected_chats: &HashSet<i64>,
+    ) {
+        for &user_id in protected_users {
+            self.user_full_infos.touch(user_id);
+            self.user_profile_photos.touch(&user_id);
+        }
+        for &chat_id in protected_chats {
+            self.chat_photo_history.touch(&chat_id);
+        }
+        self.user_full_infos
+            .prune_protecting(|id| protected_users.contains(id));
+        self.user_profile_photos
+            .evict_excess(|user_id, _| !protected_users.contains(user_id));
+        self.chat_photo_history
+            .evict_excess(|chat_id, _| !protected_chats.contains(chat_id));
+    }
+
     pub(crate) fn new() -> Self {
         Self {
             saves: SaveWatch::default(),
             profile_chat_lists: HashMap::new(),
             similar_chat_totals: HashMap::new(),
-            user_profile_photos: HashMap::new(),
+            user_profile_photos: LruMap::with_evict_guard(USER_PROFILE_PHOTOS_CAP, |fetch| {
+                !profile_photos_in_flight(fetch)
+            }),
             chat_current_photos: HashMap::new(),
-            chat_photo_history: HashMap::new(),
+            chat_photo_history: LruMap::with_evict_guard(CHAT_PHOTO_HISTORY_CAP, |fetch| {
+                !chat_photos_in_flight(fetch)
+            }),
             contacts: crate::state::fetch::Fetch::Idle,
             contacts_notice: None,
             replies_block: None,

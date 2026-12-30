@@ -807,15 +807,7 @@ impl TgcallsEngine {
         &self,
         group_call_id: i32,
     ) -> Option<crate::calls::stream_audio::watch::PlaybackHealth> {
-        let call = self.groups.get(&group_call_id)?;
-        if !call.mode().is_stream() {
-            return None;
-        }
-        call.context
-            .sound
-            .audio()
-            .as_ref()
-            .map(|audio| audio.health())
+        self.groups.get(&group_call_id)?.context.sound.health()
     }
 
     /// There is no device output inside the library: reopen Quill's.

@@ -15,6 +15,7 @@ use super::*;
 use crate::ui::status_note::StatusNote;
 use quill::drop_modes::{DragEntry, DragState, classify};
 use quill::forward_drag::{Destination, Drop, ForwardDrag, list_accepts};
+use quill::ids::TopicId;
 use quill::suggested_posts::DirectMessagesRole;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -238,7 +239,7 @@ impl DropOnRow {
 /// A drop on this chat asks for a topic first: a forum, or the direct
 /// messages group an administrator reads (`ShowDropMediaBox` for a forum or a
 /// monoforum).
-fn needs_topic(session: &quill::state::Session, chat_id: ChatId) -> bool {
+pub(super) fn needs_topic(session: &quill::state::Session, chat_id: ChatId) -> bool {
     session.chat_shown_as_forum(chat_id)
         || session.direct_messages_role(chat_id) == Some(DirectMessagesRole::Admin)
 }
@@ -446,7 +447,8 @@ impl QuillApp {
     /// Messages dropped on the row of `chat_id` (`filesOrForwardDrop`): the
     /// chat opens with them waiting in its forward bar, the same state the
     /// Forward box leaves when one chat is chosen. A chat that takes no
-    /// forwards refuses with a toast; a forum needs a topic first.
+    /// forwards refuses with a toast; a forum or an administrator's direct
+    /// messages need a topic first.
     pub(in crate::ui) fn drop_forward_on_row(
         &mut self,
         chat_id: ChatId,
@@ -476,15 +478,7 @@ impl QuillApp {
                 return;
             }
             Drop::ChooseTopic => {
-                if session.chat_shown_as_forum(chat_id) {
-                    self.open_drop_topic(chat_id, DropPayload::Forward(drag.clone()), window, cx);
-                } else {
-                    // A direct messages group an administrator reads has
-                    // conversations, not topics; Quill has no chooser for them.
-                    self.set_note(StatusNote::silent(tr(
-                        keys::Q_CHATLIST_OPEN_THE_DIRECT_MESSAGES_AND_FORWARD,
-                    )));
-                }
+                self.open_drop_topic(chat_id, DropPayload::Forward(drag.clone()), window, cx);
                 return;
             }
             Drop::Forward => {}
@@ -496,17 +490,17 @@ impl QuillApp {
         }
         // The forward rides with the open, to the window that shows the
         // chat (its own, when it has one).
-        if let Some(draft) = Self::forward_draft_of(drag, None) {
+        if let Some(draft) = Self::forward_draft_of(drag, TopicId::None) {
             let open = crate::ui::chat_window::ChatOpen::new(chat_id).forwarding(draft);
             self.select_chat_request(open, window, cx);
         }
     }
 
-    /// The forward of `drag`'s messages, for `topic` when there is one.
-    /// None when nothing could be carried.
+    /// The forward of `drag`'s messages into `topic`. None when nothing
+    /// could be carried.
     pub(in crate::ui) fn forward_draft_of(
         drag: &ForwardDrag,
-        topic: Option<i32>,
+        topic: TopicId,
     ) -> Option<quill::composer::ForwardDraft> {
         let first = drag.ids().first().copied()?;
         // A dropped forward rides to its destination's forward bar, which
@@ -576,7 +570,7 @@ impl QuillApp {
     }
 
     /// Files dropped on the row of `chat_id`: the chat opens and the files
-    /// are attached to it, unless it takes none or is a forum.
+    /// are attached to it, unless it takes none or asks for a topic first.
     pub(in crate::ui) fn drop_on_row(
         &mut self,
         chat_id: ChatId,
@@ -600,21 +594,16 @@ impl QuillApp {
             self.set_note(StatusNote::error(note));
             return;
         }
-        // A forum asks for a topic first (`ShowDropMediaBox`).
+        // A forum and an administrator's direct messages ask for a topic
+        // first (`ShowDropMediaBox`).
         if let Some(session) = self.session()
             && needs_topic(session, chat_id)
         {
-            if session.chat_shown_as_forum(chat_id) {
-                let payload = DropPayload::Files {
-                    paths: paths.to_vec(),
-                    kind: drag,
-                };
-                self.open_drop_topic(chat_id, payload, window, cx);
-            } else {
-                self.set_note(StatusNote::silent(tr(
-                    keys::Q_CHATLIST_OPEN_THE_DIRECT_MESSAGES_AND_DROP,
-                )));
-            }
+            let payload = DropPayload::Files {
+                paths: paths.to_vec(),
+                kind: drag,
+            };
+            self.open_drop_topic(chat_id, payload, window, cx);
             return;
         }
         // The files ride with the open, to the window that shows the chat

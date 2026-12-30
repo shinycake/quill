@@ -20,7 +20,7 @@ use crate::ui::status_note::StatusNote;
 use gpui_kit::*;
 use quill::composer::{ComposerReplyTo, ForwardDraft};
 use quill::drop_modes::DropAction;
-use quill::ids::{ChatId, MessageId};
+use quill::ids::{ChatId, MessageId, TopicId};
 use quill::lang::{keys, tr};
 use quill::state::ThreadView;
 use std::path::PathBuf;
@@ -58,8 +58,10 @@ pub(in crate::ui) struct ChatOpen {
     /// A reply aimed at this chat from another one ("Reply in Another
     /// Chat").
     pub(in crate::ui) reply: Option<ComposerReplyTo>,
-    /// The forum topic to open (a chat row's topic chip).
-    pub(in crate::ui) topic: Option<i32>,
+    /// The forum topic to open (a chat row's topic chip), or the
+    /// conversation of a channel's direct messages; `TopicId::None` opens
+    /// the chat where it was.
+    pub(in crate::ui) topic: TopicId,
     /// What the open hands over.
     pub(in crate::ui) carry: ChatOpenCarry,
 }
@@ -72,7 +74,7 @@ impl ChatOpen {
             thread: None,
             open_at: None,
             reply: None,
-            topic: None,
+            topic: TopicId::None,
             carry: ChatOpenCarry::default(),
         }
     }
@@ -115,8 +117,12 @@ impl ChatOpen {
         self
     }
 
-    pub(in crate::ui) fn in_topic(mut self, topic: i32) -> Self {
-        self.topic = Some(topic);
+    pub(in crate::ui) fn in_topic(self, topic: i32) -> Self {
+        self.in_conversation(TopicId::forum(topic))
+    }
+
+    pub(in crate::ui) fn in_conversation(mut self, topic: TopicId) -> Self {
+        self.topic = topic;
         self
     }
 
@@ -211,9 +217,7 @@ impl QuillApp {
     /// The window in place shows `open`'s chat: go to its message, take
     /// its reply, open its topic.
     fn land_chat_open(&mut self, open: ChatOpen, cx: &mut Context<Self>) {
-        if let Some(topic) = open.topic {
-            self.select_topic_ui(topic, cx);
-        }
+        self.select_conversation_ui(open.chat_id, open.topic, cx);
         if let Some(reply) = open.reply {
             self.chat_ui.set_reply(Some(reply));
         }
@@ -222,6 +226,24 @@ impl QuillApp {
         }
         self.apply_open_carry(open.chat_id, open.carry, None, cx);
         cx.notify();
+    }
+
+    /// Shows `topic` of `chat_id`, the chat the window in place shows.
+    /// `TopicId::None` leaves the view as it is.
+    pub(in crate::ui) fn select_conversation_ui(
+        &mut self,
+        chat_id: ChatId,
+        topic: TopicId,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(topic) = topic.forum_topic_id() {
+            self.select_topic_ui(topic, cx);
+        } else if let TopicId::DirectMessages {
+            direct_messages_chat_topic_id,
+        } = topic
+        {
+            self.select_direct_topic_ui(chat_id, Some(direct_messages_chat_topic_id), cx);
+        }
     }
 
     /// The window in place shows `chat_id`: what the open handed over

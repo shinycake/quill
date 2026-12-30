@@ -17,6 +17,18 @@ use std::collections::HashSet;
 /// tdesktop `kCollapsedChannelsCount`.
 pub(super) const COLLAPSED_CHANNELS: usize = 5;
 
+fn filter_unjoined_channels<'a>(
+    recommended: impl IntoIterator<Item = &'a ChatId>,
+    joined: &[ChatId],
+) -> Vec<ChatId> {
+    let joined_set: HashSet<ChatId> = joined.iter().copied().collect();
+    recommended
+        .into_iter()
+        .copied()
+        .filter(|id| !joined_set.contains(id))
+        .collect()
+}
+
 /// Joined main-list channels ordered like the Channels tab (`order` descending).
 pub(super) fn joined_channel_ids(session: &Session) -> Vec<ChatId> {
     let mut joined: Vec<_> = session
@@ -70,12 +82,10 @@ impl QuillApp {
             .map(|chat| (chat.id, chat.title.clone(), chat.sidebar_preview()))
             .collect();
         let tabs = &session.search.search.tabs;
-        let recommended: Vec<(ChatId, String, String)> = tabs
-            .recommended
-            .data()
+        let unjoined_recommended =
+            filter_unjoined_channels(tabs.recommended.data().into_iter().flatten(), &joined);
+        let recommended: Vec<(ChatId, String, String)> = unjoined_recommended
             .into_iter()
-            .flatten()
-            .filter(|id| !joined.contains(*id))
             .filter_map(|id| session.chats.get(&id.0))
             .filter(|chat| seen.insert(SearchRow::Chat(chat.id)))
             .map(|chat| (chat.id, chat.title.clone(), chat.sidebar_preview()))
@@ -622,5 +632,21 @@ impl QuillApp {
             )));
         }
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tab_results_tests {
+    use super::filter_unjoined_channels;
+    use quill::ids::ChatId;
+
+    #[test]
+    fn filters_out_already_joined_channels_preserving_order() {
+        let joined = [ChatId(2), ChatId(4), ChatId(6)];
+        let recommended = [ChatId(1), ChatId(2), ChatId(3), ChatId(6), ChatId(5)];
+        assert_eq!(
+            filter_unjoined_channels(&recommended, &joined),
+            vec![ChatId(1), ChatId(3), ChatId(5)]
+        );
     }
 }

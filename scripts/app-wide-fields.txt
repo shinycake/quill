@@ -202,6 +202,7 @@ spell.engine_build.Building._task | the engine build, owned by the stage: a newe
 main_window.quit_gate.Held.exit | the exit a Quit left behind the Stop and quit alert, which is the window's
 main_window.quit_gate.Held.alert | the id of the Stop and quit alert dialog, which is the window's
 preferences.update_recheck | the one timer to the next release recheck; the update check belongs to the app, not to an account
+preferences.updates * | "Update automatically" (update_prefs.json): one choice for the install, whichever account is on screen
 update_pill.Other.share | the update pill's fill share when no download is shown
 update_pill.Percent.from | the update pill's glide start while the download shows
 update_pill.Percent.to | the update pill's glide end while the download shows

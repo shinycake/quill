@@ -626,6 +626,17 @@ fn a_new_interface_scale_places_the_windows_at_once(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let frame = Duration::from_millis(16);
     let settle = |vcx: &mut VisualTestContext| {
+        vcx.run_until_parked();
+        // The motions run on the real clock, the frames below on the test's.
+        // End them here, or the result depends on how slow the test runs.
+        app.update(vcx, |app, _| {
+            let windows = &mut app.delivery.windows;
+            windows.demo.ms = 0;
+            for (_, popup) in &mut windows.samples {
+                popup.shift.ms = 0;
+                popup.opacity.ms = 0;
+            }
+        });
         for _ in 0..60 {
             vcx.executor().advance_clock(frame);
             vcx.run_until_parked();

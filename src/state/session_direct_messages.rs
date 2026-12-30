@@ -79,6 +79,19 @@ impl Session {
         self.view_generation.bump();
     }
 
+    /// A page of a direct messages chat's conversations answered: the next
+    /// one may be asked.
+    pub(crate) fn apply_direct_topics_page_ok(&mut self, pending: Option<&PendingRequest>) {
+        if let Some(pending) =
+            pending.filter(|p| p.purpose == RequestPurpose::LoadDirectMessagesChatTopics)
+            && let Some(chat_id) = pending.chat_id
+        {
+            self.threads
+                .direct
+                .page_answered(chat_id.0, Some(pending.id));
+        }
+    }
+
     /// Show `topic` (or All, for `None`) in `chat_id`. Swaps the history
     /// window: in-flight pages for the old view are dropped on arrival.
     /// Returns whether anything changed.

@@ -349,30 +349,40 @@ pub(in crate::ui) fn preview_thumb(
     media_roots: &[PathBuf],
 ) -> AnyElement {
     if let Some(path) = photo_display_path(photo, files, media_roots) {
+        let small = photo
+            .thumb_size()
+            .and_then(|size| files.get(&size.file_id.0)?.usable_path())
+            .and_then(|small| sandboxed_display_path(small, media_roots))
+            .filter(|small| *small != path);
+        let dims = photo
+            .largest_size()
+            .or_else(|| photo.thumb_size())
+            .map(|size| (size.width, size.height));
+        let (area, cover) = (frame.decode_box(), super::super::image_budget::Fit::Cover);
+        // The small size stays until the full one that landed is decoded.
+        let source = match small {
+            Some(small) => {
+                super::super::image_budget::sized_media_over(&path, &small, area, dims, cover)
+            }
+            None => super::super::image_budget::sized_media(&path, area, dims, cover),
+        };
         // The box decides the size; the picture covers it. (An `img`
         // sized by width alone would take its file's proportions.)
-        let picture = img(super::super::image_budget::sized_media(
-            &path,
-            frame.decode_box(),
-            photo
-                .largest_size()
-                .or_else(|| photo.thumb_size())
-                .map(|size| (size.width, size.height)),
-            super::super::image_budget::Fit::Cover,
-        ))
-        .id(("link-preview-img", row_id))
-        .absolute()
-        .inset_0()
-        .size_full()
-        .rounded_md()
-        .object_fit(ObjectFit::Cover)
-        .with_fallback(|| {
-            div()
-                .size_full()
-                .rounded_md()
-                .bg(fill_muted())
-                .into_any_element()
-        });
+        let picture = img(source)
+            .id(("link-preview-img", row_id))
+            .debug_selector(move || format!("link-preview-photo-{row_id}"))
+            .absolute()
+            .inset_0()
+            .size_full()
+            .rounded_md()
+            .object_fit(ObjectFit::Cover)
+            .with_fallback(|| {
+                div()
+                    .size_full()
+                    .rounded_md()
+                    .bg(fill_muted())
+                    .into_any_element()
+            });
         return frame
             .apply(div().relative())
             .rounded_md()

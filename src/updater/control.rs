@@ -6,8 +6,9 @@
 //! at its bottom (`Dialogs::Widget::checkUpdateStatus`).
 //! Quill downloads a new release as soon as a check finds it, as tdesktop
 //! does by default ([`UpdateControl::auto_download`]); the button offers
-//! Update Quill only when that has not started (a failed download), shows
-//! the download, then Restart to update.
+//! Update Quill only when that has not started (a failed download, or
+//! "Update automatically" is off), shows the download, then Restart to
+//! update.
 
 use super::{DownloadProgress, ReleaseInfo, UpdateState, release_size};
 use crate::update_install::Unavailable;
@@ -54,7 +55,7 @@ impl UpdateControl {
                 | Err(Unavailable::Undecided) => Self::Check { busy: false },
                 Err(_) => Self::OpenRelease(release.url.clone()),
             },
-            UpdateState::Downloading(release, progress, _) => Self::Progress {
+            UpdateState::Downloading(release, progress, ..) => Self::Progress {
                 progress: progress.clone(),
                 total: release_size(release),
             },
@@ -104,7 +105,7 @@ impl UpdateControl {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::updater::{Job, RELEASES_URL, ReleaseAsset, update_asset_name};
+    use crate::updater::{DownloadOrigin, Job, RELEASES_URL, ReleaseAsset, update_asset_name};
 
     fn release(with_asset: bool) -> ReleaseInfo {
         ReleaseInfo {
@@ -147,7 +148,12 @@ mod tests {
         let progress = DownloadProgress::default();
         progress.add(50);
         let downloading = UpdateControl::of(
-            &UpdateState::Downloading(release(true), progress.clone(), Job::default()),
+            &UpdateState::Downloading(
+                release(true),
+                progress.clone(),
+                DownloadOrigin::Automatic,
+                Job::default(),
+            ),
             Ok(()),
         );
         assert_eq!(downloading.fraction(), Some(0.25));
@@ -239,7 +245,12 @@ mod tests {
             UpdateState::Checking(Job::default()),
             UpdateState::DownloadFailed(release(true), "x"),
             UpdateState::Staged(release(true), "plan.json".into()),
-            UpdateState::Downloading(release(true), DownloadProgress::default(), Job::default()),
+            UpdateState::Downloading(
+                release(true),
+                DownloadProgress::default(),
+                DownloadOrigin::Automatic,
+                Job::default(),
+            ),
         ] {
             assert_eq!(UpdateControl::auto_download(&other, Ok(())), None);
         }

@@ -163,6 +163,7 @@ pub(in crate::ui) fn thumbed_document_chip(
     };
     let picture_box = div()
         .id(("doc-thumb", row_id))
+        .debug_selector(move || format!("doc-thumb-{row_id}"))
         .relative()
         .flex_none()
         .size(px(THUMB))
@@ -182,6 +183,9 @@ pub(in crate::ui) fn thumbed_document_chip(
         .children(upload_disc)
         .on_click(cx.listener(move |this, _, _, cx| open(this, cx)));
     let link_color = super::bubble_accent(outgoing, cx);
+    // A style that shows picture files as rows has one control on them: the
+    // disc on the picture, until the file is here.
+    let link_shown = ready || !file_look::look().picture_row;
     let (min_width, max_width) = crate::ui::history::bubble_width::file_row_bounds(room);
     file_look::topped(file_look::gapped(div(), THUMB_SKIP))
         .id(("doc-chip", row_id))
@@ -219,21 +223,25 @@ pub(in crate::ui) fn thumbed_document_chip(
                         .flex_wrap()
                         .items_center()
                         .gap_x_3()
-                        .mt_1()
-                        .child(
-                            div()
-                                .id(("doc-action", row_id))
-                                .role(gpui_kit::Role::Button)
-                                .aria_label(link_label)
-                                .tab_index(0)
-                                .cursor_pointer()
-                                .text_sm()
-                                .font_semibold()
-                                .text_color(link_color)
-                                .hover(|style| style.underline())
-                                .child(link_label)
-                                .on_click(cx.listener(move |this, _, _, cx| link_action(this, cx))),
-                        )
+                        .when(link_shown, |this| {
+                            this.mt_1().child(
+                                div()
+                                    .id(("doc-action", row_id))
+                                    .debug_selector(move || format!("doc-action-{row_id}"))
+                                    .role(gpui_kit::Role::Button)
+                                    .aria_label(link_label)
+                                    .tab_index(0)
+                                    .cursor_pointer()
+                                    .text_sm()
+                                    .font_semibold()
+                                    .text_color(link_color)
+                                    .hover(|style| style.underline())
+                                    .child(link_label)
+                                    .on_click(
+                                        cx.listener(move |this, _, _, cx| link_action(this, cx)),
+                                    ),
+                            )
+                        })
                         .when(ready && can_preview, |this| {
                             this.child(
                                 div()

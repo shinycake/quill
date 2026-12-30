@@ -638,7 +638,12 @@ impl Run {
             json!({"@type": "updateDeleteMessages", "chat_id": chat.0, "message_ids": [id],
             "is_permanent": true, "from_cache": false}),
         );
-        if let Some(update) = self.with(|server| server.read_update()) {
+        // TDLib sends no `updateForumTopic` for a deletion: the app has to
+        // ask for the topic's count itself.
+        if let Some(update) = self
+            .with(|server| (server.view != View::Topic).then(|| server.read_update()))
+            .flatten()
+        {
             self.forum.take(update);
         }
         self.pump();

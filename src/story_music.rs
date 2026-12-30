@@ -8,9 +8,11 @@
 #![deny(clippy::indexing_slicing)]
 
 use crate::story_composer::{StoryMedia, StoryMediaKind};
+use crate::story_video::VideoTrim;
 use crate::task_hold::TaskHold;
-use crate::telegram::requests::{STORY_MUSIC_MAX_SECS, StoryMusicInput};
+use crate::telegram::requests::StoryMusicInput;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// The music picked for a new story.
 #[derive(Debug, Clone, PartialEq)]
@@ -20,13 +22,51 @@ pub struct StoryMusicPick {
     pub performer: String,
     /// The whole file's length; the story takes at most a minute of it.
     pub duration_secs: f64,
+    /// The part the story plays (its first minute until trimmed) and how
+    /// loud it is under the story's own sound.
+    pub trim: VideoTrim,
+    /// How loud each part of the file is (0..=255), for the timeline;
+    /// empty when it could not be measured.
+    pub peaks: Arc<[u8]>,
 }
 
 impl StoryMusicPick {
+    /// A pick of the whole file as the editor opens it: its first minute
+    /// at full volume.
+    pub fn opening(path: PathBuf, title: String, performer: String, duration_secs: f64) -> Self {
+        Self {
+            path,
+            title,
+            performer,
+            duration_secs,
+            trim: VideoTrim::opening(millis(duration_secs)),
+            peaks: Arc::default(),
+        }
+    }
+
+    pub fn duration_ms(&self) -> i64 {
+        millis(self.duration_secs)
+    }
+
     /// The seconds of music the story carries.
     pub fn story_secs(&self) -> f64 {
-        self.duration_secs
-            .clamp(0.0, f64::from(STORY_MUSIC_MAX_SECS))
+        self.kept().length_ms() as f64 / 1000.0
+    }
+
+    /// The trim, inside the file and no longer than a story.
+    pub fn kept(&self) -> VideoTrim {
+        self.trim.clamped(self.duration_ms())
+    }
+
+    /// Something other than the opening range or volume was chosen.
+    pub fn is_trimmed(&self) -> bool {
+        self.kept() != VideoTrim::opening(self.duration_ms())
+    }
+
+    /// The story would carry the same sound (the file, the range and the
+    /// volume; the picture of its peaks does not count).
+    pub fn sounds_like(&self, other: &Self) -> bool {
+        self.path == other.path && self.kept() == other.kept()
     }
 
     /// "Performer – Title", whichever half is there, or the file's name.
@@ -38,6 +78,10 @@ impl StoryMusicPick {
             .unwrap_or_default();
         track_name(&self.title, &self.performer, &file_name)
     }
+}
+
+fn millis(secs: f64) -> i64 {
+    (secs * 1000.0).round() as i64
 }
 
 /// A track's name as tdesktop writes it (`FormatSongNameFor`):
@@ -103,7 +147,55 @@ pub fn probe_story_music(path: &Path) -> Result<StoryMusicPick, String> {
     }
     let value: serde_json::Value =
         serde_json::from_slice(&output.stdout).map_err(|_| could_not_read())?;
-    parse_probe(path, &value).ok_or_else(could_not_read)
+    let mut pick = parse_probe(path, &value).ok_or_else(could_not_read)?;
+    pick.peaks = music_peaks(path);
+    Ok(pick)
+}
+
+/// How many peaks the timeline shows.
+pub const PEAKS: usize = 96;
+/// The sound is measured at this many samples a second: a silhouette needs
+/// no more, and an hour is 14 MB.
+const PEAK_RATE: &str = "4000";
+/// Only this much of a long file is measured, in seconds.
+const PEAK_SECS: &str = "3600";
+
+/// The loudness of `path` along its length, empty when it does not decode.
+/// Blocks; call it off the UI thread.
+pub fn music_peaks(path: &Path) -> Arc<[u8]> {
+    let mut command = crate::media_tools::quiet_command("ffmpeg");
+    command
+        .args(["-v", "error", "-t", PEAK_SECS, "-i"])
+        .arg(path)
+        .args(["-vn", "-ac", "1", "-ar", PEAK_RATE, "-f", "u8", "-"]);
+    match crate::child_timeout::output_within(&mut command, crate::child_timeout::PROBE_LIMIT) {
+        Ok(output) if output.status.success() => peaks_of(&output.stdout),
+        _ => Arc::default(),
+    }
+}
+
+/// The largest swing of each of [`PEAKS`] equal parts of unsigned 8-bit
+/// samples, scaled so the loudest is 255.
+fn peaks_of(samples: &[u8]) -> Arc<[u8]> {
+    if samples.is_empty() {
+        return Arc::default();
+    }
+    let part = samples.len().div_ceil(PEAKS).max(1);
+    let swings: Vec<u32> = samples
+        .chunks(part)
+        .map(|chunk| {
+            chunk
+                .iter()
+                .map(|sample| u32::from(sample.abs_diff(128)))
+                .max()
+                .unwrap_or(0)
+        })
+        .collect();
+    let loudest = swings.iter().copied().max().unwrap_or(0).max(1);
+    swings
+        .into_iter()
+        .map(|swing| u8::try_from(swing * 255 / loudest).unwrap_or(u8::MAX))
+        .collect()
 }
 
 fn could_not_read() -> String {
@@ -146,12 +238,12 @@ fn parse_probe(path: &Path, value: &serde_json::Value) -> Option<StoryMusicPick>
             .map(|stem| stem.to_string_lossy().into_owned())
             .unwrap_or_default()
     });
-    Some(StoryMusicPick {
-        path: path.to_path_buf(),
+    Some(StoryMusicPick::opening(
+        path.to_path_buf(),
         title,
-        performer: tag(&["artist", "album_artist"]).unwrap_or_default(),
+        tag(&["artist", "album_artist"]).unwrap_or_default(),
         duration_secs,
-    })
+    ))
 }
 
 /// The story's frame size (tdesktop `Media::Stories` posts 720x1280).
@@ -165,13 +257,25 @@ fn secs(value: f64) -> String {
     format!("{value:.3}")
 }
 
-/// ffmpeg arguments that cut the track to the story's length as AAC, for
-/// `postStory.music`.
+/// The music as an ffmpeg input: `length` seconds from where the kept
+/// range starts.
+fn music_input(music: &StoryMusicPick, length: f64) -> Vec<String> {
+    vec![
+        "-ss".into(),
+        secs(music.kept().from_ms as f64 / 1000.0),
+        "-t".into(),
+        secs(length),
+        "-i".into(),
+        music.path.to_string_lossy().into_owned(),
+    ]
+}
+
+/// ffmpeg arguments that cut the kept range of the track, at most `length`
+/// seconds of it, as AAC for `postStory.music`. The track keeps its own
+/// loudness: the chosen volume is how loud it is in the story.
 pub fn track_args(music: &StoryMusicPick, length: f64, output: &Path) -> Vec<String> {
-    let mut args = strings(&["-y", "-v", "error", "-i"]);
-    args.push(music.path.to_string_lossy().into_owned());
-    args.extend(strings(&["-t"]));
-    args.push(secs(length));
+    let mut args = strings(&["-y", "-v", "error"]);
+    args.extend(music_input(music, length));
     args.extend(strings(&["-vn", "-c:a", "aac", "-b:a", "128k"]));
     args.push(output.to_string_lossy().into_owned());
     args
@@ -185,10 +289,12 @@ pub fn photo_args(photo: &str, music: &StoryMusicPick, output: &Path) -> Vec<Str
     let filter = format!(
         "[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},boxblur=24:2[bg];\
          [0:v]scale={w}:{h}:force_original_aspect_ratio=decrease[fg];\
-         [bg][fg]overlay=(W-w)/2:(H-h)/2,fps=30,format=yuv420p[v]"
+         [bg][fg]overlay=(W-w)/2:(H-h)/2,fps=30,format=yuv420p[v];\
+         [1:a]volume={volume:.3}[a]",
+        volume = music.kept().volume,
     );
-    let mut args = strings(&["-y", "-v", "error", "-loop", "1", "-i", photo, "-i"]);
-    args.push(music.path.to_string_lossy().into_owned());
+    let mut args = strings(&["-y", "-v", "error", "-loop", "1", "-i", photo]);
+    args.extend(music_input(music, music.story_secs()));
     args.push("-t".into());
     args.push(secs(music.story_secs()));
     args.extend(strings(&[
@@ -197,7 +303,7 @@ pub fn photo_args(photo: &str, music: &StoryMusicPick, output: &Path) -> Vec<Str
         "-map",
         "[v]",
         "-map",
-        "1:a",
+        "[a]",
         "-c:v",
         "libx264",
         "-preset",
@@ -225,21 +331,29 @@ pub fn video_args(
     music: &StoryMusicPick,
     output: &Path,
 ) -> Vec<String> {
-    let mut args = strings(&["-y", "-v", "error", "-i", video, "-t"]);
-    args.push(secs(music.story_secs()));
-    args.push("-i".into());
-    args.push(music.path.to_string_lossy().into_owned());
-    if has_audio {
-        args.extend(strings(&[
-            "-filter_complex",
-            "[0:a][1:a]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]",
-            "-map",
-            "0:v:0",
-            "-map",
-            "[a]",
-        ]));
+    let mut args = strings(&["-y", "-v", "error", "-i", video]);
+    args.extend(music_input(music, music.story_secs()));
+    let volume = music.kept().volume;
+    // Silence follows a track that ends first, so a silent video is not
+    // cut down to the music.
+    let filter = if has_audio {
+        format!(
+            "[1:a]volume={volume:.3}[m];\
+             [0:a][m]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]"
+        )
     } else {
-        args.extend(strings(&["-map", "0:v:0", "-map", "1:a:0", "-shortest"]));
+        format!("[1:a]volume={volume:.3},apad[a]")
+    };
+    args.extend(strings(&[
+        "-filter_complex",
+        &filter,
+        "-map",
+        "0:v:0",
+        "-map",
+        "[a]",
+    ]));
+    if !has_audio {
+        args.push("-shortest".into());
     }
     args.extend(strings(&[
         "-c:v",
@@ -362,12 +476,7 @@ mod tests {
     use serde_json::json;
 
     fn pick(secs: f64) -> StoryMusicPick {
-        StoryMusicPick {
-            path: PathBuf::from("/m/song.mp3"),
-            title: "Song".into(),
-            performer: "Band".into(),
-            duration_secs: secs,
-        }
+        StoryMusicPick::opening("/m/song.mp3".into(), "Song".into(), "Band".into(), secs)
     }
 
     fn after<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
@@ -430,7 +539,59 @@ mod tests {
         assert_eq!(after(&mixed, "-c:v"), Some("copy"));
         assert!(after(&mixed, "-filter_complex").is_some_and(|f| f.contains("amix")));
         let silent = video_args("/v/clip.mp4", false, &pick(90.0), out);
-        assert!(after(&silent, "-filter_complex").is_none());
+        assert!(
+            after(&silent, "-filter_complex").is_some_and(|f| f.contains("apad")),
+            "a short track must not cut a silent video"
+        );
         assert!(silent.iter().any(|arg| arg == "-shortest"));
+    }
+
+    #[test]
+    fn the_trim_and_volume_reach_every_mix() {
+        let mut music = pick(200.0);
+        music.trim = VideoTrim {
+            from_ms: 42_500,
+            till_ms: 57_500,
+            volume: 0.35,
+        };
+        assert!(music.is_trimmed() && !pick(200.0).is_trimmed());
+        assert_eq!(music.story_secs(), 15.0);
+        let out = Path::new("/o/out.mp4");
+        let photo = photo_args("/p/photo.jpg", &music, out);
+        let video = video_args("/v/clip.mp4", true, &music, out);
+        for args in [&photo, &video] {
+            assert_eq!(after(args, "-ss"), Some("42.500"));
+            assert_eq!(after(args, "-t"), Some("15.000"));
+            assert!(after(args, "-filter_complex").is_some_and(|f| f.contains("volume=0.350")));
+        }
+        let track = track_args(&music, 10.0, out);
+        assert_eq!(after(&track, "-ss"), Some("42.500"));
+        assert_eq!(after(&track, "-t"), Some("10.000"));
+    }
+
+    #[test]
+    fn a_trim_outside_the_file_is_pulled_back_in() {
+        let mut music = pick(20.0);
+        music.trim = VideoTrim {
+            from_ms: 5_000,
+            till_ms: 400_000,
+            volume: 3.0,
+        };
+        let kept = music.kept();
+        assert_eq!((kept.from_ms, kept.till_ms), (5_000, 20_000));
+        assert_eq!(kept.volume, 1.0);
+    }
+
+    #[test]
+    fn peaks_follow_the_loudness_and_fill_the_scale() {
+        let mut samples = vec![128u8; 960];
+        for sample in samples.iter_mut().skip(480) {
+            *sample = 178;
+        }
+        let peaks = peaks_of(&samples);
+        assert_eq!(peaks.len(), PEAKS);
+        assert_eq!(peaks.first(), Some(&0));
+        assert_eq!(peaks.last(), Some(&255));
+        assert!(peaks_of(&[]).is_empty());
     }
 }

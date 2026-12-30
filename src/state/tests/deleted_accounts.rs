@@ -120,3 +120,30 @@ fn a_user_of_unknown_type_is_named_as_a_deleted_one() {
     assert_eq!(session.user(GONE).map(|u| u.is_deleted), Some(true));
     assert_eq!(names(&session), ["Deleted Account"; 5]);
 }
+
+#[test]
+fn deleted_account_renames_private_and_secret_chats_without_affecting_others() {
+    let (mut session, sink) = session();
+    let seq = AtomicU64::new(0);
+    apply_json(&mut session, &seq, &sink, &user("userTypeRegular", "Ada"));
+    apply_json(&mut session, &seq, &sink, &private_chat());
+    // Secret chat and a distinct-id private chat for GONE, plus an unrelated chat.
+    let secret = format!(
+        r#"{{"@type":"updateNewChat","chat":{{"id":-2000000000002,"title":"Ada","type":{{"@type":"chatTypeSecret","secret_chat_id":2,"user_id":{GONE}}},"unread_count":0}}}}"#
+    );
+    let distinct = format!(
+        r#"{{"@type":"updateNewChat","chat":{{"id":999,"title":"Ada","type":{{"@type":"chatTypePrivate","user_id":{GONE}}},"unread_count":0}}}}"#
+    );
+    let other = r#"{"@type":"updateNewChat","chat":{"id":42,"title":"Bob","type":{"@type":"chatTypePrivate","user_id":42},"unread_count":0}}"#;
+    for json in [secret, distinct, other.to_string()] {
+        apply_json(&mut session, &seq, &sink, &json);
+    }
+    apply_json(&mut session, &seq, &sink, &user("userTypeDeleted", ""));
+    assert_eq!(session.chat_title_for_id(ChatId(GONE)), "Deleted Account");
+    assert_eq!(
+        session.chat_title_for_id(ChatId(-2_000_000_000_002)),
+        "Deleted Account"
+    );
+    assert_eq!(session.chat_title_for_id(ChatId(999)), "Deleted Account");
+    assert_eq!(session.chat_title_for_id(ChatId(42)), "Bob");
+}

@@ -15,7 +15,7 @@ const CONNECT_LIMIT: Duration = Duration::from_secs(30);
 
 const PARTIAL_PREFIX: &str = ".quill-partial-";
 
-const FAILED: &str = "Download failed. Check your connection and retry.";
+pub(super) const FAILED: &str = "Download failed. Check your connection and retry.";
 /// The UI held the download ([`DownloadProgress::hold`]); never shown.
 pub(super) const HELD: &str = "The update download waits for disk space.";
 const INTERRUPTED: &str = "Download interrupted or disk full. Retry the update.";
@@ -186,4 +186,4 @@ impl<R: Read> Read for Counted<'_, R> {
 
 #[cfg(test)]
 #[path = "fetch_tests.rs"]
-mod tests;
+pub(super) mod tests;

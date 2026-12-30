@@ -15,6 +15,7 @@ use crate::telegram::requests::{
     check_chat_invite_link, create_private_chat, get_chat, get_chat_boost_link_info,
     get_deep_link_info, get_internal_link_type, get_message_link_info, join_chat_by_invite_link,
     search_public_chat, search_sticker_set_by_name, search_user_by_phone_number,
+    search_user_by_token,
 };
 use crate::text::{TextEntity, TextEntityKind};
 
@@ -312,6 +313,7 @@ impl<S: JsonSender> ConnectDriver<S> {
             Some(
                 DeepLinkState::ResolvingInfo { .. }
                     | DeepLinkState::ResolvingChat { .. }
+                    | DeepLinkState::ApplyingUnpaidToken { .. }
                     | DeepLinkState::InvitePreview { .. }
             )
         ) {
@@ -458,6 +460,7 @@ impl<S: JsonSender> ConnectDriver<S> {
             DeepLinkAction::OpenChannelBoost { chat_id } => get_chat(extra, ChatId(*chat_id)),
             DeepLinkAction::StickerSet { name } => search_sticker_set_by_name(extra, name),
             DeepLinkAction::UserPhone { phone, .. } => search_user_by_phone_number(extra, phone),
+            DeepLinkAction::UserToken { token, .. } => search_user_by_token(extra, token),
             DeepLinkAction::OpenChatById { chat_id, .. } => get_chat(extra, ChatId(*chat_id)),
             // Refused above; kept total so a new action cannot panic here.
             DeepLinkAction::ShareDraft { .. } => search_public_chat(extra, ""),

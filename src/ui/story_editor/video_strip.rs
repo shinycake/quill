@@ -17,7 +17,7 @@ use quill::video_timeline::{GRIP_HEIGHT, GRIP_WIDTH, Grab, HANDLE_WIDTH, Moved, 
 /// The strip with its handles (tdesktop's story timeline is 48 high with a
 /// 32 px strip).
 pub(super) const STRIP_WIDTH: f32 = 280.0;
-const STRIP_HEIGHT: f32 = 32.0;
+pub(super) const STRIP_HEIGHT: f32 = 32.0;
 const RADIUS: f32 = 6.0;
 const PLAYHEAD: f32 = 3.0;
 /// tdesktop `kMinSelection`.
@@ -295,6 +295,7 @@ fn paint_strip(
     let x = |value: f32| bounds.origin.x + px(value);
     let inner = Bounds::new(point(x(left), top), size(px(width), height));
     window.paint_quad(fill(inner, gpui_kit::white().opacity(0.1)));
+    let (from, till) = (line.x_at(line.from), line.x_at(line.till));
     let each = width / pictures.len().max(1) as f32;
     window.with_content_mask(Some(ContentMask::rect(inner)), |window| {
         for (index, picture) in pictures.iter().enumerate() {
@@ -308,6 +309,28 @@ fn paint_strip(
             let _ = window.paint_image(slot, slot, Corners::default(), picture.clone(), 0, false);
         }
     });
+    paint_range(bounds, line, window);
+    let head = line.x_at(at).clamp(from, (till - PLAYHEAD).max(from));
+    window.paint_quad(quad(
+        Bounds::new(
+            point(x(head), top - px(2.0)),
+            size(px(PLAYHEAD), height + px(4.0)),
+        ),
+        Corners::all(px(PLAYHEAD / 2.0)),
+        gpui_kit::white(),
+        px(1.0),
+        gpui_kit::black().opacity(0.3),
+        BorderStyle::Solid,
+    ));
+}
+
+/// The kept range over a strip: what is outside it dimmed, and the frame
+/// with its two handles (the music timeline's too).
+pub(super) fn paint_range(bounds: Bounds<Pixels>, line: &Timeline, window: &mut Window) {
+    let (left, width) = line.strip();
+    let top = bounds.origin.y;
+    let height = bounds.size.height;
+    let x = |value: f32| bounds.origin.x + px(value);
     let (from, till) = (line.x_at(line.from), line.x_at(line.till));
     let dim = gpui_kit::black().opacity(0.6);
     window.paint_quad(fill(
@@ -351,18 +374,6 @@ fn paint_strip(
             gpui_kit::black().opacity(0.5),
         ));
     }
-    let head = line.x_at(at).clamp(from, (till - PLAYHEAD).max(from));
-    window.paint_quad(quad(
-        Bounds::new(
-            point(x(head), top - px(2.0)),
-            size(px(PLAYHEAD), height + px(4.0)),
-        ),
-        Corners::all(px(PLAYHEAD / 2.0)),
-        gpui_kit::white(),
-        px(1.0),
-        gpui_kit::black().opacity(0.3),
-        BorderStyle::Solid,
-    ));
 }
 
 #[cfg(test)]

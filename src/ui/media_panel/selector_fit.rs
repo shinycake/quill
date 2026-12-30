@@ -16,6 +16,9 @@ const GAP: f32 = 8.;
 /// row of packs (about 115 px) around four rows of reactions. Lower than
 /// this the grid is a strip to scroll through.
 pub(in crate::ui) const MIN_HEIGHT: f32 = 300.;
+/// Lower still, around two rows, and only where the panel would otherwise
+/// cover the message.
+const SQUEEZED_HEIGHT: f32 = 210.;
 
 /// What the choice is made from, in window coordinates.
 #[derive(Clone, Copy, Debug)]
@@ -35,7 +38,9 @@ pub(super) struct Fit {
 enum Rank {
     /// Clear of the message: the normal size before a lower one, the chat's
     /// own area before the rest of the window, then nearest to the click.
+    /// Below [`MIN_HEIGHT`] comes last.
     Free {
+        squeezed: f32,
         lowered: bool,
         outside_chat: bool,
         distance: f32,
@@ -45,6 +50,7 @@ enum Rank {
     /// of the message is covered as can be, by as tall a panel as that
     /// allows.
     Covering {
+        squeezed: bool,
         hides_click: bool,
         covered: f32,
         shorter: f32,
@@ -66,6 +72,7 @@ pub(super) fn place(fit: Fit) -> Option<Bounds<Pixels>> {
     let width = fit.panel.width.min(room.width);
     let full = fit.panel.height.min(room.height);
     let lowest = px(MIN_HEIGHT).min(full);
+    let squeezed = px(SQUEEZED_HEIGHT).min(full);
     let kept_clear = message.dilate(gap);
 
     // Every best place has each side against the window, the chat's edge,
@@ -77,6 +84,8 @@ pub(super) fn place(fit: Fit) -> Option<Bounds<Pixels>> {
         (fit.window.height - margin - message.bottom() - gap).clamp(lowest, full),
         (message.top() - gap - fit.chat.top()).clamp(lowest, full),
         (fit.chat.bottom() - message.bottom() - gap).clamp(lowest, full),
+        (message.top() - gap - margin).clamp(squeezed, full),
+        (fit.window.height - margin - message.bottom() - gap).clamp(squeezed, full),
     ];
     let lefts = [
         fit.click.x - width / 2.,
@@ -141,6 +150,7 @@ fn rank(
             && at.top() >= fit.chat.top()
             && at.bottom() <= fit.chat.bottom();
         return Rank::Free {
+            squeezed: f32::from(px(MIN_HEIGHT).min(full) - at.size.height).max(0.),
             lowered: at.size.height < full,
             outside_chat: !inside,
             distance,
@@ -154,6 +164,7 @@ fn rank(
         0.
     };
     Rank::Covering {
+        squeezed: at.size.height < px(MIN_HEIGHT).min(full),
         hides_click: distance < GAP,
         covered,
         shorter,

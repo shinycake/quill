@@ -56,6 +56,9 @@ pub(super) const ENTRIES: &[Entry] = &[
     )
     .keywords(&["explorer", "context menu"])
     .only(Platforms::WINDOWS),
+    Entry::new("system.auto_update", P, keys::SETTINGS_UPDATE_AUTOMATICALLY)
+        .section(keys::Q_OPS_QUILL_UPDATES)
+        .keywords(&["auto update", "disable updates", "upgrade", "background"]),
     Entry::new("system.check_updates", P, keys::Q_OPS_CHECK_FOR_UPDATES)
         .section(keys::Q_OPS_QUILL_UPDATES)
         .keywords(&["upgrade", "new version"]),

@@ -199,6 +199,7 @@ mod topic_jump_faults;
 mod topic_jump_views;
 mod topic_media;
 mod topic_paging;
+mod topic_refresh;
 mod translate;
 mod unread_mark;
 mod update_batch;

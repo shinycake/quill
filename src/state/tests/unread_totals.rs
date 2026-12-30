@@ -168,3 +168,57 @@ fn only_updates_that_feed_the_badge_move_the_unread_revision() {
     );
     assert_ne!(session.chat_list.unread_revision, before);
 }
+
+#[test]
+fn feeds_unread_allowlist_ignores_noise_and_tracks_all_unread_inputs() {
+    let (mut session, sink) = session();
+    let seq = AtomicU64::new(0);
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateNewChat","chat":{"id":7,"title":"Alice","type":{"@type":"chatTypePrivate","user_id":7},"unread_count":1}}"#,
+    );
+    let before = session.chat_list.unread_revision;
+    for noise in [
+        r#"{"@type":"updateNewMessage","message":{"id":10,"chat_id":7,"is_outgoing":false,"content":{"@type":"messageText","text":{"@type":"formattedText","text":"hi","entities":[]}}}}"#,
+        r#"{"@type":"updateMessageEdited","chat_id":7,"message_id":10,"edit_date":1,"reply_markup":null}"#,
+        r#"{"@type":"updateDeleteMessages","chat_id":7,"message_ids":[10],"is_permanent":true,"from_cache":false}"#,
+        r#"{"@type":"updateMessageContent","chat_id":7,"message_id":10,"new_content":{"@type":"messageText","text":{"@type":"formattedText","text":"x","entities":[]}}}"#,
+        r#"{"@type":"updateMessageInteractionInfo","chat_id":7,"message_id":10,"interaction_info":{"@type":"messageInteractionInfo","view_count":5,"forward_count":0,"reply_info":null,"reactions":null}}"#,
+        r#"{"@type":"updateMessageIsPinned","chat_id":7,"message_id":10,"is_pinned":true}"#,
+        r#"{"@type":"updateChatReadOutbox","chat_id":7,"last_read_outbox_message_id":10}"#,
+        r#"{"@type":"updateChatOnlineMemberCount","chat_id":7,"online_member_count":2}"#,
+        r#"{"@type":"updateChatTitle","chat_id":7,"title":"Alice B"}"#,
+        r#"{"@type":"updateOption","name":"message_text_length_max","value":{"@type":"optionValueInteger","value":"4096"}}"#,
+        r#"{"@type":"updateChatActiveStories","active_stories":{"@type":"chatActiveStories","chat_id":7,"list":{"@type":"storyListMain"},"order":1,"max_read_story_id":0,"stories":[]}}"#,
+    ] {
+        apply_json(&mut session, &seq, &sink, noise);
+        assert_eq!(
+            session.chat_list.unread_revision, before,
+            "noise should not bump unread_revision: {noise}"
+        );
+    }
+
+    for signal in [
+        MAIN_MESSAGES,
+        MAIN_CHATS,
+        r#"{"@type":"updateChatIsMarkedAsUnread","chat_id":7,"is_marked_as_unread":true}"#,
+        r#"{"@type":"updateChatPosition","chat_id":7,"position":{"@type":"chatPosition","list":{"@type":"chatListMain"},"order":"10","is_pinned":false}}"#,
+        r#"{"@type":"updateChatLastMessage","chat_id":7,"last_message":null,"positions":[]}"#,
+        r#"{"@type":"updateChatNotificationSettings","chat_id":7,"notification_settings":{"@type":"chatNotificationSettings","use_default_mute_for":false,"mute_for":3600}}"#,
+        r#"{"@type":"updateScopeNotificationSettings","scope":{"@type":"notificationSettingsScopePrivateChats"},"notification_settings":{"@type":"scopeNotificationSettings","mute_for":0}}"#,
+        r#"{"@type":"updateForumTopic","chat_id":7,"forum_topic_id":2,"is_pinned":false,"last_read_inbox_message_id":0,"last_read_outbox_message_id":0,"unread_mention_count":0,"unread_reaction_count":0,"unread_poll_vote_count":0,"notification_settings":{"@type":"chatNotificationSettings"},"draft_message":null}"#,
+        r#"{"@type":"updateSupergroup","supergroup":{"@type":"supergroup","id":100,"member_count":5,"is_channel":false}}"#,
+        r#"{"@type":"updateCommunityFullInfo","community_id":42,"community_full_info":{"@type":"communityFullInfo","chats":[],"administrator_count":0,"banned_count":0,"add_chat_request_count":0}}"#,
+        r#"{"@type":"updateOption","name":"my_id","value":{"@type":"optionValueInteger","value":"99"}}"#,
+        r#"{"@type":"updateAuthorizationState","authorization_state":{"@type":"authorizationStateReady"}}"#,
+    ] {
+        let rev = session.chat_list.unread_revision;
+        apply_json(&mut session, &seq, &sink, signal);
+        assert_ne!(
+            session.chat_list.unread_revision, rev,
+            "unread input must bump unread_revision: {signal}"
+        );
+    }
+}

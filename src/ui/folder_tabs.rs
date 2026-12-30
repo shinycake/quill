@@ -9,7 +9,7 @@ use super::folder_extras::FolderTabTarget;
 use super::folder_glyphs::folder_glyph;
 use super::folder_rail_item::folder_rail_item;
 use super::folder_tabs_drag::slot_can_reorder;
-use super::folder_tabs_fit::{FadeEdges, RevealKey, fade_edges, needs_reveal};
+use super::folder_tabs_fit::{FadeEdges, RevealKey, cut_tab_opacity, fade_edges, needs_reveal};
 use gpui_kit::assets::IconName;
 use gpui_kit::base::Tabs as BaseTabs;
 use gpui_kit::component::button::*;
@@ -492,8 +492,8 @@ impl QuillApp {
         );
         let fade_color = cx.theme().sidebar;
         // Over glass (the bar, or Floating's card: one notch) an opaque
-        // fade would be a block of the list's colour: the strip only clips
-        // there.
+        // fade would be a block of the list's colour: a cut tab fades itself
+        // there (`folder_tab_opacity`).
         let fades = match super::glass::draws(super::glass::GlassRole::Bar, cx) {
             true => FadeEdges::default(),
             false => fades,
@@ -591,6 +591,7 @@ impl QuillApp {
                     slot, ix, tab_count, on_accent, show_icon, show_text, premium, counter, &weak,
                     cx,
                 )
+                .opacity(self.folder_tab_opacity(ix, tab_count, cx))
             })
             .collect();
         let kinds: Vec<FolderSlotKind> = slots.iter().map(|s| s.kind).collect();
@@ -641,6 +642,31 @@ impl QuillApp {
                 }
             })
             .into_any_element()
+    }
+
+    /// How strongly the tab at `ix` is drawn, from where the last frame had
+    /// it: over glass a tab that the strip's edge cuts fades out.
+    pub(super) fn folder_tab_opacity(&self, ix: usize, tab_count: usize, cx: &App) -> f32 {
+        if !super::glass::draws(super::glass::GlassRole::Bar, cx) {
+            return 1.;
+        }
+        let scroll = &self.folders.tabs_scroll;
+        let child_ix = match gpui_kit::base::LayoutDirection::global(cx).is_rtl() {
+            true => tab_count.saturating_sub(1).saturating_sub(ix),
+            false => ix,
+        };
+        let Some(tab) = scroll.bounds_for_item(child_ix) else {
+            return 1.;
+        };
+        let strip = scroll.bounds();
+        let offset = scroll.offset().x;
+        cut_tab_opacity(
+            (
+                f32::from(tab.left() + offset),
+                f32::from(tab.right() + offset),
+            ),
+            (f32::from(strip.left()), f32::from(strip.right())),
+        )
     }
 
     /// Window anchor for a keyboard-opened context menu on a horizontal folder

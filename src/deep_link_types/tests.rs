@@ -50,7 +50,8 @@ fn parses_every_handled_type() {
         ),
         InternalLink::UserPhoneNumber {
             phone: "15550001".into(),
-            draft_text: "yo".into()
+            draft_text: "yo".into(),
+            unpaid_token: None,
         }
     );
     assert_eq!(
@@ -112,7 +113,28 @@ fn chat_links_route_to_the_existing_chat_flow() {
         ),
         LinkRoute::Resolve(DeepLinkAction::OpenPublicChatDraft {
             domain: "durov".into(),
-            draft: "hello".into()
+            draft: "hello".into(),
+            unpaid_token: None,
+        })
+    );
+    // A free messages link keeps its token, draft or not.
+    assert_eq!(
+        route_of(
+            json!({"@type":"internalLinkTypePublicChat","chat_username":"durov","draft_text":"","open_profile":false,"unpaid_messages_token":"tok"})
+        ),
+        LinkRoute::Resolve(DeepLinkAction::OpenPublicChatDraft {
+            domain: "durov".into(),
+            draft: String::new(),
+            unpaid_token: Some("tok".into()),
+        })
+    );
+    assert_eq!(
+        route_of(
+            json!({"@type":"internalLinkTypeUserToken","token":"abc","unpaid_messages_token":"tok"})
+        ),
+        LinkRoute::Resolve(DeepLinkAction::UserToken {
+            token: "abc".into(),
+            unpaid_token: Some("tok".into()),
         })
     );
     assert_eq!(
@@ -161,7 +183,8 @@ fn chat_links_route_to_the_existing_chat_flow() {
         ),
         LinkRoute::Resolve(DeepLinkAction::UserPhone {
             phone: "15550001".into(),
-            draft: String::new()
+            draft: String::new(),
+            unpaid_token: None,
         })
     );
 }
@@ -503,6 +526,8 @@ fn extended_params_skip_the_local_fast_path() {
         "tg://resolve?domain=bot&startgroup",
         "tg://resolve?domain=ch&post=5&comment=7",
         "https://t.me/durov?text=hi",
+        "https://t.me/durov?free=tok",
+        "tg://resolve?domain=durov&free=tok",
     ] {
         assert!(needs_internal_resolution(link), "{link}");
     }

@@ -128,19 +128,22 @@ pub(super) enum Glass {
 /// The lenses' atlas slots, a structured buffer at t2 (the lenses
 /// themselves are the lens pipeline's own buffer at t1).
 struct SlotBuffer {
-    buffer: ID3D11Buffer,
+    buffer: Option<ID3D11Buffer>,
     view: Option<ID3D11ShaderResourceView>,
     capacity: usize,
+    baseline_capacity: usize,
 }
 
 impl SlotBuffer {
     fn new(device: &ID3D11Device, capacity: usize) -> Result<Self> {
-        let buffer = create_buffer(device, std::mem::size_of::<LensSlot>(), capacity)?;
+        let baseline_capacity = capacity.max(1);
+        let buffer = create_buffer(device, std::mem::size_of::<LensSlot>(), baseline_capacity)?;
         let view = create_buffer_view(device, &buffer)?;
         Ok(Self {
-            buffer,
+            buffer: Some(buffer),
             view,
-            capacity,
+            capacity: baseline_capacity,
+            baseline_capacity,
         })
     }
 
@@ -150,15 +153,51 @@ impl SlotBuffer {
         context: &ID3D11DeviceContext,
         slots: &[LensSlot],
     ) -> Result<()> {
-        if self.capacity < slots.len() {
+        if slots.is_empty() {
+            return Ok(());
+        }
+        if self.buffer.is_none() || self.capacity < slots.len() {
+            let element_size = std::mem::size_of::<LensSlot>().max(1);
             anyhow::ensure!(
                 std::mem::size_of_val(slots) <= MAX_INSTANCE_BUFFER_SIZE,
                 "{} lens slots are more than a buffer holds",
                 slots.len()
             );
-            *self = Self::new(device, slots.len().next_power_of_two())?;
+            let max_elements = MAX_INSTANCE_BUFFER_SIZE / element_size;
+            let new_capacity = slots
+                .len()
+                .max(self.baseline_capacity)
+                .checked_next_power_of_two()
+                .unwrap_or(max_elements)
+                .min(max_elements);
+            self.buffer = None;
+            self.view = None;
+            self.capacity = 0;
+            let buffer = create_buffer(device, element_size, new_capacity)?;
+            let view = create_buffer_view(device, &buffer)?;
+            self.buffer = Some(buffer);
+            self.view = view;
+            self.capacity = new_capacity;
         }
-        update_buffer(context, &self.buffer, slots)
+        let buffer = self
+            .buffer
+            .as_ref()
+            .context("lens slot buffer missing after allocation")?;
+        update_buffer(context, buffer, slots)
+    }
+
+    fn trim_idle(&mut self) -> bool {
+        if crate::idle_trim::should_shrink_buffer(
+            self.capacity,
+            self.baseline_capacity,
+            std::mem::size_of::<LensSlot>(),
+        ) {
+            self.buffer = None;
+            self.view = None;
+            self.capacity = 0;
+            return true;
+        }
+        false
     }
 }
 
@@ -286,8 +325,8 @@ impl LensAtlas {
         max_side: u32,
     ) -> Result<Self> {
         // Rounded up, so a lens that grows a little keeps its atlas.
-        let side = |v: u32| v.next_multiple_of(ATLAS_STEP).max(ATLAS_STEP).min(max_side);
-        let (width, height) = (side(width), side(height));
+        let width = crate::idle_trim::rounded_atlas_side(width, ATLAS_STEP, max_side);
+        let height = crate::idle_trim::rounded_atlas_side(height, ATLAS_STEP, max_side);
         let desc = D3D11_TEXTURE2D_DESC {
             Width: width,
             Height: height,
@@ -381,6 +420,7 @@ pub(super) struct LensState {
     atlas: Option<LensAtlas>,
     atlas_generation: u64,
     reuse: LensReuse,
+    shrink_tracker: crate::idle_trim::LensAtlasShrinkTracker,
 }
 
 impl LensState {
@@ -391,7 +431,30 @@ impl LensState {
                 self.atlas_generation = self.atlas_generation.wrapping_add(1);
             }
             self.reuse.forget();
+            self.shrink_tracker.reset();
         }
+    }
+
+    /// QUILL: shrinks oversized glass structured buffers while keeping the
+    /// pooled `LensAtlas` and its reuse state intact for a visible parked
+    /// window.
+    pub(super) fn trim_buffers(&mut self) {
+        if let Pipelines::Built(pipelines) = &mut self.pipelines {
+            pipelines.lens.trim_idle();
+            pipelines.downsample.trim_idle();
+            pipelines.slots.trim_idle();
+        }
+    }
+
+    /// QUILL: drops the glass atlas and shrinks oversized glass structured
+    /// buffers when the window is hidden or minimized.
+    pub(super) fn release_hidden(&mut self) {
+        if self.atlas.take().is_some() {
+            self.atlas_generation = self.atlas_generation.wrapping_add(1);
+        }
+        self.reuse.forget();
+        self.shrink_tracker.reset();
+        self.trim_buffers();
     }
 
     /// Nothing in the atlas is known to be current (set before a frame
@@ -406,7 +469,8 @@ impl LensState {
     }
 
     /// An atlas that holds `width` x `height` in `format`: the pooled one
-    /// when it does (`false`), else a new one (`true`).
+    /// when it fits and is not persistently oversized (`false`), else a new
+    /// one (`true`).
     fn atlas(
         &mut self,
         device: &ID3D11Device,
@@ -416,10 +480,22 @@ impl LensState {
         max_side: u32,
     ) -> Result<bool> {
         if let Some(kept) = self.atlas.take_if(|kept| kept.fits(format, width, height)) {
-            self.atlas = Some(kept);
-            return Ok(false);
+            let shrink = self.shrink_tracker.observe(
+                (kept.width, kept.height),
+                (width, height),
+                ATLAS_STEP,
+                max_side,
+            );
+            if !shrink {
+                self.atlas = Some(kept);
+                return Ok(false);
+            }
+            // Drop the oversized atlas first so old and new do not overlap in VRAM.
+            drop(kept);
+        } else {
+            self.atlas = None;
+            self.shrink_tracker.reset();
         }
-        self.atlas = None;
         self.atlas_generation = self.atlas_generation.wrapping_add(1);
         self.atlas = Some(LensAtlas::new(device, format, width, height, max_side)?);
         Ok(true)

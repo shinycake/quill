@@ -19,6 +19,10 @@ pub enum ChatsPurpose {
     /// `chat` answer is picked up in `apply_update_new_chat` and opens
     /// via `ChatReady`.
     DeepLinkResolve,
+    /// `applyUnpaidMessagesToken`: a link's token lets the account write to
+    /// the pending request's user for free. The flow waits in
+    /// `ApplyingUnpaidToken`; its `ok` or error opens the chat.
+    ApplyUnpaidMessagesToken,
     /// Check an invite without joining; answer becomes a guarded preview.
     DeepLinkCheckInvite,
     /// `parity:platform-deep-links`: explicitly confirmed `joinChatByInviteLink`

@@ -1,5 +1,6 @@
 //! A camera that cannot start at join does not fail the voice chat join.
 use super::*;
+use crate::ids::RequestId;
 
 const UNRELATED: &str =
     r#"{"@type":"updateConnectionState","state":{"@type":"connectionStateReady"}}"#;
@@ -71,4 +72,52 @@ fn a_failed_join_offers_rejoin_but_a_failed_camera_does_not() {
     // Connected with audio and a camera error: no Rejoin.
     call.transport.connected();
     assert!(!call.offers_rejoin());
+}
+
+/// A rejoin makes a new instance with no camera: what the old one was sending
+/// says nothing about it, so a camera that cannot start then is retried too.
+#[test]
+fn a_busy_camera_at_a_rejoin_is_retried() {
+    let (dir, mut driver, _recorder, handle, sink, seq) = ready_group_call_driver();
+    handle.set_devices(vec![MediaDevice {
+        id: "cam-1".into(),
+        name: "cam-1".into(),
+        kind: MediaDeviceKind::Camera,
+    }]);
+    driver
+        .session
+        .calls
+        .group_call_mut(555)
+        .expect("tracked")
+        .my_video = crate::state::MyVideo::On;
+    let answer = |extra: RequestId| {
+        format!(
+            r#"{{"@type":"text","text":"join-answer","@extra":{}}}"#,
+            extra.0
+        )
+    };
+    let extra = driver.join_video_chat(555).expect("join tracked call");
+    ingest_call_json(&mut driver, &seq, &sink, &answer(extra));
+    assert!(handle.group_camera_changes().is_empty(), "sent by the join");
+
+    // The connection drops, and another app takes the camera meanwhile.
+    handle.set_camera_refuses(true);
+    let call = driver.session.calls.group_call_mut(555).expect("tracked");
+    call.rejoin.want();
+    let extra = driver.rejoin_group_call(false).expect("rejoin");
+    ingest_call_json(&mut driver, &seq, &sink, &answer(extra));
+    assert_eq!(handle.group_connects().len(), 2);
+
+    handle.set_camera_refuses(false);
+    driver
+        .pump_group_call_transport(
+            [Some(555), None],
+            crate::clock::Instant::now() + std::time::Duration::from_secs(10),
+        )
+        .expect("pump");
+    assert_eq!(
+        handle.group_camera_changes(),
+        vec![(555, Some("cam-1".to_string()))]
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }

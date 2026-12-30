@@ -5,6 +5,7 @@
 use super::reaper::ReaperHold;
 use crate::calls::capture::CaptureError;
 use crate::calls::capture::device_thread::DeviceThread;
+use crate::calls::stream_audio::watch::{OutputState, PlaybackHealth};
 use crate::calls::stream_audio::{StreamAudio, StreamPlayer};
 use crate::locks::LockExt;
 use arc_swap::{ArcSwapOption, Guard};
@@ -15,8 +16,10 @@ use std::sync::{Arc, Mutex};
 /// replacing the stage closes the device and an open still running finds
 /// no token of its own to land under.
 enum Stage {
-    /// No output: before the first open, after `clear`, or after the open failed.
+    /// No output is wanted: before the first open, or after `clear`.
     Closed,
+    /// The open failed: an output is wanted and there is none.
+    Failed,
     /// The open runs on `thread`; only the open holding `token` may land.
     Opening {
         thread: Arc<DeviceThread>,
@@ -58,6 +61,19 @@ impl SoundSlot {
     /// Where the sound goes now; `None` drops it.
     pub(super) fn audio(&self) -> Guard<Option<Arc<StreamAudio>>> {
         self.audio.load()
+    }
+
+    /// How the output plays: an open that failed reads as an output that
+    /// stopped, so the sound watch tries it again. `None` with no output
+    /// wanted, or one still opening.
+    pub(super) fn health(&self) -> Option<PlaybackHealth> {
+        if let Some(audio) = self.audio.load().as_ref() {
+            return Some(audio.health());
+        }
+        matches!(self.wanted.lock_or_recover().stage, Stage::Failed).then(|| PlaybackHealth {
+            output: OutputState::Failed,
+            ..PlaybackHealth::default()
+        })
     }
 
     /// Stops the sound at once and closes the device on its thread; an open
@@ -169,7 +185,7 @@ impl SoundSlot {
     fn open_failed(&self, token: &Arc<()>) {
         let mut wanted = self.wanted.lock_or_recover();
         if matches!(&wanted.stage, Stage::Opening { token: own, .. } if Arc::ptr_eq(own, token)) {
-            wanted.stage = Stage::Closed;
+            wanted.stage = Stage::Failed;
         }
     }
 
@@ -178,7 +194,7 @@ impl SoundSlot {
     #[cfg(test)]
     fn wait_opened(&self) -> Option<Result<(), CaptureError>> {
         let thread = match &self.wanted.lock_or_recover().stage {
-            Stage::Closed => return None,
+            Stage::Closed | Stage::Failed => return None,
             Stage::Opening { thread, .. } | Stage::Open { _thread: thread } => thread.clone(),
         };
         Some(thread.wait_opened())
@@ -236,6 +252,7 @@ mod tests {
         let slot = Arc::new(SoundSlot::default());
         let open = blocked_open(&slot, 1.0, false);
         assert!(slot.audio().is_none(), "frames drop until it opens");
+        assert_eq!(slot.health(), None, "nothing to say yet");
         let _ = open.release.send(());
         assert!(wait_opened(&slot).is_ok());
         let current = slot.audio();
@@ -290,8 +307,14 @@ mod tests {
             Err("no device".into())
         });
         reaper.wait_drained();
-        assert!(matches!(slot.wanted.lock_or_recover().stage, Stage::Closed));
         assert!(slot.audio().is_none());
+        assert_eq!(
+            slot.health().map(|health| health.output),
+            Some(OutputState::Failed),
+            "the sound watch hears of it"
+        );
+        slot.clear();
+        assert_eq!(slot.health(), None, "an ended call wants no output");
     }
 
     #[test]

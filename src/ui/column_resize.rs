@@ -1,8 +1,9 @@
 //! The drag edges of the chat list and forum topic columns: drag to resize,
 //! double-click to reset. The widths are kept with the window state.
+#![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
-use super::chat_list::pictures::{ListForm, PICTURES_BELOW, pictures_width};
+use super::chat_list::pictures::{ListForm, pictures_below};
 use super::shell_layout::{ForumPane, max_forum_width};
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::prelude::FluentBuilder;
@@ -12,10 +13,14 @@ use quill::settings::{
     MIN_SIDEBAR_WIDTH,
 };
 
-/// Which column's right edge: also the drag payload.
+/// Which column's right edge: also the drag payload, so what the chat
+/// list's drag started on lasts exactly as long as the drag.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ColumnEdge {
-    ChatList,
+    ChatList {
+        /// The form on screen when the drag started.
+        from: ListForm,
+    },
     Topics,
 }
 
@@ -33,7 +38,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let (id, hit) = match edge {
-            ColumnEdge::ChatList => ("sidebar-resize-handle", "sidebar-resize-hit"),
+            ColumnEdge::ChatList { .. } => ("sidebar-resize-handle", "sidebar-resize-hit"),
             ColumnEdge::Topics => ("forum-resize-handle", "forum-resize-hit"),
         };
         div().id(id).relative().w_0().h_full().flex_none().child(
@@ -53,7 +58,7 @@ impl QuillApp {
                 .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                     if event.click_count() == 2 {
                         match edge {
-                            ColumnEdge::ChatList => this.reset_sidebar_width(window, cx),
+                            ColumnEdge::ChatList { .. } => this.reset_sidebar_width(window, cx),
                             ColumnEdge::Topics => {
                                 this.set_forum_width(px(DEFAULT_FORUM_WIDTH), window, cx)
                             }
@@ -73,9 +78,9 @@ impl QuillApp {
     ) {
         let rail = self.folder_rail_width();
         match edge {
-            ColumnEdge::ChatList => {
+            ColumnEdge::ChatList { from } => {
                 let before = rail + self.shell_layout().gutter();
-                self.drag_sidebar_edge(x - px(before), window, cx);
+                self.drag_sidebar_edge(from, x - px(before), window, cx);
             }
             ColumnEdge::Topics => {
                 let layout = self.shell_layout();
@@ -85,14 +90,19 @@ impl QuillApp {
         }
     }
 
-    /// The chat list's edge dragged to `width`: below half the smallest
-    /// width the list is the pictures' column, above it the list again.
-    fn drag_sidebar_edge(&mut self, width: Pixels, window: &mut Window, cx: &mut Context<Self>) {
+    /// The chat list's edge dragged to `width`, in a drag that started on
+    /// `from`: the pictures' column or the list (`pictures_below`).
+    fn drag_sidebar_edge(
+        &mut self,
+        from: ListForm,
+        width: Pixels,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         // Search and the like hold the column at a full width meanwhile
         // (`list_can_be_pictures`): the choice is taken all the same, and
         // shows when they are done (tdesktop `chatsForceDisplayWide`).
-        // Never under the column's own width, which a style file can widen.
-        if width < px(PICTURES_BELOW.max(pictures_width(&self.shape()))) {
+        if width < px(pictures_below(from, &self.shape())) {
             self.set_list_form(ListForm::Pictures, window, cx);
             return;
         }
@@ -164,3 +174,8 @@ pub(in crate::ui) mod tests;
 #[cfg(feature = "demo-capture")]
 #[path = "column_resize_search_tests.rs"]
 mod search_tests;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "column_resize_collapse_tests.rs"]
+mod collapse_tests;

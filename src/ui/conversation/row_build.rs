@@ -142,15 +142,23 @@ impl QuillApp {
             }
         };
         let now = quill::local_time::civil_local(quill::local_time::now_unix());
-        let mut day_label = |date: i32| {
+        let mut day_info = |date: i32| -> (Option<i64>, Option<String>) {
             if date <= 0 {
-                return None;
+                return (None, None);
             }
             let civil = quill::local_time::civil_local(i64::from(date));
             let day = civil.day_number();
-            (previous_day.replace(day) != Some(day))
-                .then(|| quill::local_time::day_label(&civil, &now))
+            if previous_day.replace(day) != Some(day) {
+                (Some(day), Some(quill::local_time::day_label(&civil, &now)))
+            } else {
+                (None, None)
+            }
         };
+        let has_vanishing = self
+            .history
+            .vanishing
+            .try_borrow()
+            .is_ok_and(|list| !list.is_empty());
         for (index, (album, len)) in spans.into_iter().enumerate() {
             let next_same_sender = identities
                 .get(index + 1)
@@ -165,7 +173,7 @@ impl QuillApp {
                     // its headers open the album.
                     let spot = spot_of(first, next_same_sender, true);
                     let chrome = Box::new(build.chrome.chrome(first, spot));
-                    let day_label = day_label(first.date);
+                    let (day_number, day_label) = day_info(first.date);
                     let unread_divider = first_unread(first);
                     rows.push(HistoryRow::Album {
                         album_id,
@@ -174,6 +182,7 @@ impl QuillApp {
                         chrome_stamp: build.epoch,
                         spot,
                         day_label,
+                        day_number,
                         unread_divider,
                     })
                 }
@@ -183,7 +192,7 @@ impl QuillApp {
                     };
                     let spot = spot_of(&message, next_same_sender, true);
                     let chrome = build.chrome.chrome(&message, spot);
-                    let row_day_label = day_label(message.date);
+                    let (row_day_number, row_day_label) = day_info(message.date);
                     let row_unread_divider = first_unread(&message);
                     rows.push(HistoryRow::Single(Box::new(HistoryRowInputs {
                         chrome,
@@ -195,13 +204,15 @@ impl QuillApp {
                             && row_day_label.is_none()
                             && !row_unread_divider,
                         day_label: row_day_label,
+                        day_number: row_day_number,
                         unread_divider: row_unread_divider,
                         fact_check_expanded: self
                             .chat_ui
                             .fact_check_expanded
                             .contains(&message.id.0),
                         is_secret: build.is_secret,
-                        vanishing: self.vanish_progress(message.chat_id, message.id).is_some(),
+                        vanishing: has_vanishing
+                            && self.vanish_progress(message.chat_id, message.id).is_some(),
                         message,
                     })));
                 }
@@ -236,6 +247,7 @@ impl QuillApp {
             run_start: spot.sender_changed,
             joined_above: !spot.sender_changed,
             day_label: None,
+            day_number: None,
             unread_divider: false,
             fact_check_expanded: false,
             is_secret: false,

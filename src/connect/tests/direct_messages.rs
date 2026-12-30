@@ -175,9 +175,19 @@ fn a_failed_first_page_is_asked_again_when_the_chat_opens() {
     // Another update about the chat does not ask again.
     ingest(&mut driver, admin);
     assert_eq!(sent(&recorder, "loadDirectMessagesChatTopics").len(), 1);
+    // The topic chooser of a drop does, once while the page is on its way.
+    driver.ensure_direct_topics(ChatId(DIRECT));
+    driver.ensure_direct_topics(ChatId(DIRECT));
+    let loads = sent(&recorder, "loadDirectMessagesChatTopics");
+    assert_eq!(loads.len(), 2);
+    let extra = loads[1]["@extra"].clone();
+    ingest(
+        &mut driver,
+        &format!(r#"{{"@type":"error","@extra":{extra},"code":500,"message":"Internal"}}"#),
+    );
     // Opening the chat does.
     driver.select_chat(ChatId(DIRECT)).unwrap();
-    assert_eq!(sent(&recorder, "loadDirectMessagesChatTopics").len(), 2);
+    assert_eq!(sent(&recorder, "loadDirectMessagesChatTopics").len(), 3);
     assert!(driver.session.threads.direct.preloaded(DIRECT));
 }
 

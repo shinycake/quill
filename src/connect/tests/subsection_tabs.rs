@@ -288,7 +288,7 @@ fn opening_topic_reads_it_and_never_resurrects_a_stale_count() {
         &mut driver,
         &format!(
             r#"{{"@type":"forumTopics","@extra":"{extra}","total_count":1,"topics":[{{{}}}],"next_offset_date":0,"next_offset_message_id":0,"next_offset_forum_topic_id":0}}"#,
-            topic(0, 800)
+            topic(0, 700)
         ),
     );
     assert_eq!(

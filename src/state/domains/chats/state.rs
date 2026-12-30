@@ -278,7 +278,9 @@ impl ChatsState {
     /// consumed once.
     pub fn take_deep_link_step(&mut self) -> Option<DeepLinkFlow> {
         match self.deep_link_stage()? {
-            DeepLinkState::ResolvingInfo { .. } | DeepLinkState::ResolvingChat { .. } => None,
+            DeepLinkState::ResolvingInfo { .. }
+            | DeepLinkState::ResolvingChat { .. }
+            | DeepLinkState::ApplyingUnpaidToken { .. } => None,
             DeepLinkState::InvitePreview { .. } => self.deep_link.clone(),
             _ => self.deep_link.take(),
         }

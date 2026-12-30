@@ -83,6 +83,13 @@ impl CanvasView {
     }
 }
 
+/// Where a button `size` wide goes to sit beside `canvas`, from the left of
+/// `area`. A canvas that fills a narrow window has no room beside it: the
+/// button then lies over its edge.
+pub(super) fn beside(canvas: Bounds<Pixels>, area: gpui_kit::Size<Pixels>, size: Pixels) -> Pixels {
+    (canvas.origin.x + canvas.size.width + px(12.)).min((area.width - size).max(px(0.)))
+}
+
 /// A selected item's outline and handles, in canvas pixels.
 struct Outline {
     corners: [(f64, f64); 4],

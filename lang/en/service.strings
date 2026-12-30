@@ -175,6 +175,8 @@
 "lng_action_direct_messages_paid#one" = "Channel allows Direct Messages for {count} Star each.";
 "lng_action_direct_messages_paid#other" = "Channel allows Direct Messages for {count} Stars each.";
 "lng_action_direct_messages_disabled" = "Channel disabled Direct Messages.";
+"lng_action_no_paid_token_used" = "{from} started a chat via your free messages link";
+"lng_action_you_no_paid_token_used" = "You started a chat via a free messages link";
 "lng_action_todo_marked_done" = "{from} marked {tasks} as done.";
 "lng_action_todo_marked_done_self" = "You marked {tasks} as done.";
 "lng_action_todo_marked_not_done" = "{from} marked {tasks} as not done.";

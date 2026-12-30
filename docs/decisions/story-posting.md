@@ -55,6 +55,17 @@ same drafts.
   over 300 ms, the arc is never under 4 degrees, the red ring fades in over
   350 ms and the fold takes 500 ms. The strip asks for frames only while a
   ring moves.
+- The visual editor saves and opens drafts too. Save Draft (Keep Draft)
+  and Discard (Delete Draft) are in its own close prompt; it asks when the
+  scene, the caption, the period or the music changed. The draft keeps the
+  scene (`StoryScene::to_draft`), a copy of the picked media, and what the
+  items are drawn from (`story_scene::draft_assets`: sticker pictures, a
+  reposted post's words and picture), so it opens offline as it was left.
+  A draft opens in the editor; one with a typed link or reactions (saved
+  from the form) opens in the form, as does media the editor can't read.
+- A draft keeps its music: a copy of the track with the range and volume.
+- Drafts expire when a drafts box is about to show, not only at start, so
+  a Quill that runs for days keeps them seven days as well.
 - The close prompt compares the composer with what it opened with (media,
   caption, link, reactions, expiry), like tdesktop's `edited()`, caption
   and period check. Picking a photo counts as a change, since the form has
@@ -76,7 +87,6 @@ same drafts.
 
 - The profile's Add Story button has no Hide entry (tdesktop's top bar
   action hiding); the search field's button does.
-- A draft does not keep the story's music (`story_composer_music.rs`);
-  picking music still counts as a change for the close prompt.
-- The form composer cannot show a visual editor scene; Keep Draft on a
-  draft that has one keeps the scene and its files as they were.
+- The form composer cannot show a visual editor scene. It gets one only
+  when the editor can't read the draft's media; Keep Draft there keeps the
+  scene and its files as they were.

@@ -1,8 +1,8 @@
 //! The app's one audio output device, open only while something plays.
 //!
 //! Every player connects to one app mixer that never goes away, made with
-//! the first device's layout. A device plays it while any player's sound
-//! is being pulled ([`Heard`]), and is closed once nothing has played for
+//! the first opened stream's layout. A device plays it while any player's
+//! sound is being pulled ([`Heard`]), and is closed once nothing has played for
 //! [`QUIET_FOR`] (tdesktop detaches its device after 500 ms of silence,
 //! `kDetachDeviceTimeout`). An open output keeps the audio hardware
 //! running: on macOS coreaudiod holds an assertion that keeps the Mac from
@@ -21,15 +21,12 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use quill::advanced::debug_mode::debug_log;
-use quill::cpal_stream::StreamErrors;
-use rodio::cpal::traits::{DeviceTrait, HostTrait};
 use rodio::mixer::{Mixer, MixerSource};
 use rodio::queue::SourcesQueueOutput;
 use rodio::source::SeekError;
-use rodio::{
-    ChannelCount, CpalError, DeviceSinkBuilder, DeviceSinkError, MixerDeviceSink, Player,
-    SampleRate, Source,
-};
+use rodio::{ChannelCount, MixerDeviceSink, Player, SampleRate, Source};
+
+use super::output_open::{open_default_output, output_error_callback};
 
 #[cfg(test)]
 use gate::Gate;
@@ -88,9 +85,9 @@ struct Output {
 
 #[derive(Default)]
 struct OutputState {
-    /// Made with the first device's layout, on the thread that opened it,
-    /// and kept for the app's life. A device with another layout converts
-    /// its sound ([`Feed`]).
+    /// Made with the first opened stream's layout, on the thread that opened
+    /// it, and kept for the app's life. A device with another layout
+    /// converts its sound ([`Feed`]).
     app: Option<AppMixer>,
     /// Players made while no device was up, connected to the app mixer when
     /// one is.
@@ -213,7 +210,8 @@ struct AppMixer {
 struct Device {
     /// The open stream; `None` only for a test's stand-in ([`Gate`]).
     _sink: Option<MixerDeviceSink>,
-    /// Set from cpal's audio thread when the stream ended.
+    /// Set from cpal's audio thread when the stream ended, and by the watch
+    /// that closes the device: its [`Feed`] then takes no more sound.
     stale: Arc<AtomicBool>,
     /// Tests: tells the gate when the device is dropped.
     #[cfg(test)]
@@ -544,8 +542,8 @@ impl OutputState {
     }
 
     /// Play the app mixer on a device just opened, with a watch to close
-    /// it. The first device's layout makes the app mixer, and the players
-    /// parked until a device was up connect now.
+    /// it. The first opened stream's layout makes the app mixer, and the
+    /// players parked until a device was up connect now.
     fn install(&mut self, sink: OpenSink, output: &Arc<Output>) {
         let app = self
             .app
@@ -553,7 +551,7 @@ impl OutputState {
         for parked in self.parked.drain(..) {
             app.mixer.add(parked.queue);
         }
-        let feed = Feed::new(app.sound.clone(), output.pulled.clone());
+        let feed = Feed::new(&app.sound, &output.pulled, &sink.stale);
         self.link = DeviceLink::Up {
             device: sink.play(feed),
             watch: Watch::Unstarted,
@@ -757,6 +755,10 @@ fn look(output: &Arc<Output>, stop: &WatchStop, quiet: &mut Quiet, now: Instant)
         return true;
     }
     let closed = state.link.take_device();
+    // The stream still runs while it stops, and the next one may be up first.
+    if let Some(device) = &closed {
+        device.stale.store(true, Ordering::Relaxed);
+    }
     drop(state);
     // Dropped unlocked, as stopping a stream takes a while.
     drop(closed);
@@ -838,6 +840,7 @@ impl<S: Source> Source for Heard<S> {
 struct Feed {
     sound: Arc<Mutex<MixerSource>>,
     pulled: Arc<AtomicBool>,
+    stale: Arc<AtomicBool>,
     channels: ChannelCount,
     rate: SampleRate,
     block: Vec<f32>,
@@ -845,15 +848,20 @@ struct Feed {
 }
 
 impl Feed {
-    fn new(sound: Arc<Mutex<MixerSource>>, pulled: Arc<AtomicBool>) -> Self {
+    fn new(
+        sound: &Arc<Mutex<MixerSource>>,
+        pulled: &Arc<AtomicBool>,
+        stale: &Arc<AtomicBool>,
+    ) -> Self {
         let (channels, rate) = {
             let sound = sound.lock().unwrap_or_else(PoisonError::into_inner);
             (sound.channels(), sound.sample_rate())
         };
         let len = FEED_FRAMES * usize::from(channels.get());
         Self {
-            sound,
-            pulled,
+            sound: sound.clone(),
+            pulled: pulled.clone(),
+            stale: stale.clone(),
             channels,
             rate,
             block: vec![0.0; len],
@@ -866,6 +874,9 @@ impl Iterator for Feed {
     type Item = f32;
 
     fn next(&mut self) -> Option<f32> {
+        if self.stale.load(Ordering::Relaxed) {
+            return Some(0.0);
+        }
         if self.at >= self.block.len() {
             let mut sound = self.sound.lock().unwrap_or_else(PoisonError::into_inner);
             for slot in &mut self.block {
@@ -902,52 +913,6 @@ impl Source for Feed {
             underlying_source: std::any::type_name::<Self>(),
         })
     }
-}
-
-/// rodio's own callback prints every error to stderr, xruns and reroutes
-/// included. This one logs through Quill's debug log, rate-limited, and
-/// marks the output stale when the stream ended.
-fn output_error_callback(stale: Arc<AtomicBool>) -> impl FnMut(CpalError) + Send + Clone + 'static {
-    let mut errors = StreamErrors::new("output");
-    move |err| {
-        if errors.check(err).is_some() {
-            stale.store(true, Ordering::Relaxed);
-        }
-    }
-}
-
-/// `DeviceSinkBuilder::open_default_sink` with `on_error` in place of
-/// rodio's printing callback: the default device first, then any other
-/// output that is not the null device.
-fn open_default_output<E>(on_error: E) -> Result<MixerDeviceSink, DeviceSinkError>
-where
-    E: FnMut(CpalError) + Send + Clone + 'static,
-{
-    DeviceSinkBuilder::from_default_device()
-        .and_then(|builder| builder.with_error_callback(on_error.clone()).open_stream())
-        .or_else(|first| {
-            let devices = match rodio::cpal::default_host().output_devices() {
-                Ok(devices) => devices,
-                Err(err) => {
-                    debug_log(&format!("audio: output: can't list output devices: {err}"));
-                    return Err(first);
-                }
-            };
-            devices
-                .filter(|device| {
-                    device
-                        .description()
-                        .is_ok_and(|desc| desc.driver().is_some_and(|driver| driver != "null"))
-                })
-                .find_map(|device| {
-                    DeviceSinkBuilder::from_device(device)
-                        .ok()?
-                        .with_error_callback(on_error.clone())
-                        .open_sink_or_fallback()
-                        .ok()
-                })
-                .ok_or(first)
-        })
 }
 
 /// Tests: a stand-in for the system's output device.
@@ -1098,6 +1063,11 @@ mod gate {
                     .wait(state)
                     .unwrap_or_else(PoisonError::into_inner);
             }
+        }
+
+        /// The open device's side, for a test that pulls it itself.
+        pub(super) fn take_feed(&self) -> Option<Feed> {
+            self.lock().feed.take()
         }
 
         /// The open device takes `samples` from the app mixer (none with
@@ -1383,6 +1353,41 @@ mod tests {
         assert!(gate.pull(9600).iter().any(|s| *s > 0.4), "plays on");
     }
 
+    /// Stopping a stream takes longer than opening one, so a sound that
+    /// starts as the silent device closes plays on the new device while the
+    /// old one still asks for sound: the old one gets none of it.
+    #[test]
+    fn a_closing_device_takes_no_sound_from_the_next() {
+        let (channels, rate) = mono(48_000);
+        let (output, gate) = SharedOutput::gated();
+        let first = output.outlet().unwrap().player();
+        gate.answer_device(1, 48_000);
+        output.settle_device();
+        let mut closing = gate.take_feed().unwrap();
+        gate.hold_drops(true);
+        let watched = output.0.clone();
+        let closer = std::thread::spawn(move || {
+            watched.pulled.store(true, Ordering::Relaxed);
+            watched.heard.store(false, Ordering::Relaxed);
+            let mut quiet = Quiet {
+                since: Instant::now().checked_sub(QUIET_FOR),
+            };
+            look(&watched, &WatchStop::default(), &mut quiet, Instant::now())
+        });
+        gate.wait_dropped(1);
+        drop(first);
+
+        let ramp: Vec<f32> = (1..=2048u16).map(|i| f32::from(i) / 4096.0).collect();
+        let player = output.outlet().unwrap().player();
+        player.append(SamplesBuffer::new(channels, rate, ramp.clone()));
+        gate.answer_device(1, 48_000);
+        output.settle_device();
+        assert!(closing.by_ref().take(1024).all(|sample| sample == 0.0));
+        assert_eq!(gate.pull(ramp.len()), ramp);
+        gate.hold_drops(false);
+        assert!(!closer.join().unwrap());
+    }
+
     #[test]
     fn a_watch_that_panics_lets_a_new_one_start() {
         let (output, gate) = SharedOutput::gated();
@@ -1501,7 +1506,7 @@ mod tests {
         let (channels, rate) = mono(8000);
         let (mixer, sound) = mixer(channels, rate);
         let pulled = Arc::new(AtomicBool::new(false));
-        let mut feed = Feed::new(Arc::new(Mutex::new(sound)), pulled.clone());
+        let mut feed = Feed::new(&Arc::new(Mutex::new(sound)), &pulled, &Arc::default());
         assert_eq!(feed.channels(), channels);
         assert_eq!(feed.sample_rate(), rate);
         mixer.add(SamplesBuffer::new(channels, rate, vec![0.25; 300]));

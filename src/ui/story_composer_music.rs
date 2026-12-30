@@ -18,6 +18,7 @@ use quill::story_music::{
 };
 use quill::task_hold::TaskHold;
 use quill::telegram::requests::StoryMusicInput;
+use quill::video_edit::format_clock;
 
 impl QuillApp {
     /// "Choose an audio file": the file dialog, then the file is read
@@ -34,7 +35,12 @@ impl QuillApp {
             if let Ok(Ok(Some(paths))) = picker.await
                 && let Some(path) = paths.into_iter().next()
             {
-                let _ = this.update(cx, |this, cx| this.read_story_music(asked, path, cx));
+                let _ = this.update(cx, |this, cx| {
+                    // The composer is the main window's.
+                    this.in_window_scope(None, cx, |this, cx| {
+                        this.read_story_music(asked, path, cx);
+                    });
+                });
             }
         })
         .detach();
@@ -58,7 +64,9 @@ impl QuillApp {
         let task = self.spawn_screen(cx, async move |this, cx| {
             let read = probe.await;
             let _ = this.update(cx, |this, cx| {
-                this.story_music_read(asked, &reading, read, cx)
+                this.in_window_scope(None, cx, |this, cx| {
+                    this.story_music_read(asked, &reading, read, cx);
+                });
             });
         });
         self.stories.composer.music = StoryMusicSlot::Reading {
@@ -83,7 +91,10 @@ impl QuillApp {
             return;
         }
         match read {
-            Ok(pick) => composer.music = StoryMusicSlot::Picked(pick),
+            Ok(pick) => {
+                composer.music = StoryMusicSlot::Picked(pick);
+                self.story_music_landed(cx);
+            }
             Err(error) => {
                 composer.music = StoryMusicSlot::Empty;
                 composer.set_error(error);
@@ -221,9 +232,22 @@ impl QuillApp {
         }
         let busy = composer.stage.busy();
         let (name, about) = match &composer.music {
-            StoryMusicSlot::Empty => (None, tr(keys::Q_STORY_MUSIC_ABOUT)),
-            StoryMusicSlot::Reading { .. } => (None, tr(keys::Q_STORY_MUSIC_READING)),
-            StoryMusicSlot::Picked(pick) => (Some(pick.name()), tr(keys::Q_STORY_MUSIC_ABOUT)),
+            StoryMusicSlot::Empty => (None, tr(keys::Q_STORY_MUSIC_ABOUT).to_string()),
+            StoryMusicSlot::Reading { .. } => (None, tr(keys::Q_STORY_MUSIC_READING).to_string()),
+            // Trimmed in the editor: the part the story plays.
+            StoryMusicSlot::Picked(pick) if pick.is_trimmed() => {
+                let kept = pick.kept();
+                let range = format!(
+                    "{} – {} \u{b7} {:.0}%",
+                    format_clock(kept.from_ms),
+                    format_clock(kept.till_ms),
+                    kept.volume * 100.0
+                );
+                (Some(pick.name()), range)
+            }
+            StoryMusicSlot::Picked(pick) => {
+                (Some(pick.name()), tr(keys::Q_STORY_MUSIC_ABOUT).to_string())
+            }
         };
         let has_music = !matches!(composer.music, StoryMusicSlot::Empty);
         Some(

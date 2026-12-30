@@ -26,6 +26,8 @@ pub enum InternalLink {
         username: String,
         draft_text: String,
         open_profile: bool,
+        /// `unpaid_messages_token`, the link's `free=`.
+        unpaid_token: Option<String>,
     },
     BotStart {
         username: String,
@@ -137,6 +139,12 @@ pub enum InternalLink {
     UserPhoneNumber {
         phone: String,
         draft_text: String,
+        unpaid_token: Option<String>,
+    },
+    /// `t.me/contact/<token>`: a user by the token of their link.
+    UserToken {
+        token: String,
+        unpaid_token: Option<String>,
     },
     SavedMessages,
     /// `t.me/iv?url=...`: the page in the Instant View reader, or
@@ -342,6 +350,12 @@ fn settings_target(section: Option<&str>, subsection: &str) -> SettingsTarget {
     }
 }
 
+/// `unpaid_messages_token`: the token that lets the account write to the
+/// link's user for free; TDLib sends an empty one for none.
+fn unpaid_token(value: &Value) -> Option<String> {
+    Some(text(value, "unpaid_messages_token")).filter(|token| !token.is_empty())
+}
+
 /// An `internalLinkType*` object → [`InternalLink`]. `None` when the value
 /// is not an internal link type at all.
 pub fn parse_internal_link(value: &Value) -> Option<InternalLink> {
@@ -354,6 +368,7 @@ pub fn parse_internal_link(value: &Value) -> Option<InternalLink> {
             username: text(value, "chat_username"),
             draft_text: text(value, "draft_text"),
             open_profile: flag(value, "open_profile"),
+            unpaid_token: unpaid_token(value),
         },
         "BotInvite" => InternalLink::BotInvite {
             username: text(value, "bot_username"),
@@ -478,6 +493,11 @@ pub fn parse_internal_link(value: &Value) -> Option<InternalLink> {
         "UserPhoneNumber" => InternalLink::UserPhoneNumber {
             phone: text(value, "phone_number"),
             draft_text: text(value, "draft_text"),
+            unpaid_token: unpaid_token(value),
+        },
+        "UserToken" => InternalLink::UserToken {
+            token: text(value, "token"),
+            unpaid_token: unpaid_token(value),
         },
         "SavedMessages" => InternalLink::SavedMessages,
         "InstantView" => InternalLink::InstantView {
@@ -551,9 +571,10 @@ pub fn route(link: &InternalLink, original: &str) -> LinkRoute {
         InternalLink::PublicChat {
             username,
             draft_text,
+            unpaid_token,
             ..
         } => {
-            if draft_text.is_empty() {
+            if draft_text.is_empty() && unpaid_token.is_none() {
                 LinkRoute::Resolve(A::OpenUsername {
                     domain: username.clone(),
                     start_param: None,
@@ -564,6 +585,7 @@ pub fn route(link: &InternalLink, original: &str) -> LinkRoute {
                 LinkRoute::Resolve(A::OpenPublicChatDraft {
                     domain: username.clone(),
                     draft: draft_text.clone(),
+                    unpaid_token: unpaid_token.clone(),
                 })
             }
         }
@@ -791,7 +813,11 @@ pub fn route(link: &InternalLink, original: &str) -> LinkRoute {
         InternalLink::Theme => LinkRoute::Message(
             "Desktop theme links install Telegram Desktop theme files, which Quill doesn't use. Pick colors in Appearance instead.".into(),
         ),
-        InternalLink::UserPhoneNumber { phone, draft_text } => {
+        InternalLink::UserPhoneNumber {
+            phone,
+            draft_text,
+            unpaid_token,
+        } => {
             let phone: String = phone.chars().filter(char::is_ascii_digit).collect();
             if phone.is_empty() {
                 LinkRoute::Message(tr(keys::Q_CHAT_LINK_PHONE_BROKEN).into())
@@ -799,6 +825,20 @@ pub fn route(link: &InternalLink, original: &str) -> LinkRoute {
                 LinkRoute::Resolve(A::UserPhone {
                     phone,
                     draft: draft_text.clone(),
+                    unpaid_token: unpaid_token.clone(),
+                })
+            }
+        }
+        InternalLink::UserToken {
+            token,
+            unpaid_token,
+        } => {
+            if token.is_empty() {
+                LinkRoute::Message(tr(keys::CONTACT_LINK_INVALID).into())
+            } else {
+                LinkRoute::Resolve(A::UserToken {
+                    token: token.clone(),
+                    unpaid_token: unpaid_token.clone(),
                 })
             }
         }
@@ -878,7 +918,7 @@ pub fn is_telegram_link(url: &str) -> bool {
 
 /// Query names the local parsers (`connect::deep_links`) do not understand.
 /// A link carrying one goes through TDLib instead of the local fast path.
-const TDLIB_ONLY_PARAMS: [&str; 17] = [
+const TDLIB_ONLY_PARAMS: [&str; 18] = [
     "comment",
     "thread",
     "topic",
@@ -896,6 +936,8 @@ const TDLIB_ONLY_PARAMS: [&str; 17] = [
     "profile",
     "direct",
     "album",
+    // A free messages link (`get_url_query_unpaid_messages_token`).
+    "free",
 ];
 
 /// Whether `link` has a query parameter that needs TDLib's parser.

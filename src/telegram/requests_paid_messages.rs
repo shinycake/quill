@@ -1,6 +1,7 @@
 //! Requests of the paid-messages feature (TDLib 1.8.68 `td_api.tl`:
 //! `canSendMessageToUser`, `getPaidMessageRevenue`,
-//! `allowUnpaidMessagesFromUser`, `setChatDirectMessagesGroup`). The price
+//! `allowUnpaidMessagesFromUser`, `applyUnpaidMessagesToken`,
+//! `setChatDirectMessagesGroup`). The price
 //! itself rides `setNewChatPrivacySettings` and `messageSendOptions`.
 
 use crate::ids::{ChatId, RequestId};
@@ -40,6 +41,18 @@ pub fn allow_unpaid_messages_from_user(
         "@extra": extra.as_extra(),
         "user_id": user_id,
         "refund_payments": refund_payments,
+    })
+    .to_string()
+}
+
+/// `applyUnpaidMessagesToken`: a link's token (its `free=` parameter) lets
+/// the account write to `user_id` without paying.
+pub fn apply_unpaid_messages_token(extra: RequestId, user_id: i64, token: &str) -> String {
+    json!({
+        "@type": "applyUnpaidMessagesToken",
+        "@extra": extra.as_extra(),
+        "user_id": user_id,
+        "token": token,
     })
     .to_string()
 }
@@ -107,6 +120,26 @@ mod tests {
         let v = parse(allow_unpaid_messages_from_user(RequestId(2), 9, true));
         assert_eq!(v["@type"], "allowUnpaidMessagesFromUser");
         assert_eq!(v["refund_payments"], true);
+    }
+
+    #[test]
+    fn the_token_request_matches_the_pinned_schema() {
+        let v = parse(apply_unpaid_messages_token(RequestId(5), 9, "abc"));
+        assert_eq!(v["@type"], "applyUnpaidMessagesToken");
+        assert_eq!(v["user_id"], 9);
+        assert_eq!(v["token"], "abc");
+        let schema = include_str!("../../schema/td_api.tl");
+        for line in [
+            "applyUnpaidMessagesToken user_id:int53 token:string = Ok;",
+            "messageUnpaidMessagesAllowedByLink = MessageContent;",
+            "internalLinkTypePublicChat chat_username:string draft_text:string open_profile:Bool unpaid_messages_token:string = InternalLinkType;",
+            "internalLinkTypeUserPhoneNumber phone_number:string draft_text:string open_profile:Bool unpaid_messages_token:string = InternalLinkType;",
+            "internalLinkTypeUserToken token:string unpaid_messages_token:string = InternalLinkType;",
+            "getUserLink remove_messages_fee:Bool return_permanent_link:Bool revoke_previous_links:Bool = UserLink;",
+            "searchUserByToken token:string = User;",
+        ] {
+            assert!(schema.lines().any(|l| l == line), "{line}");
+        }
     }
 
     #[test]

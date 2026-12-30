@@ -68,3 +68,4 @@
 "lng_photo_editor_video_unlock" = "Unlock Video";
 "lng_story_round_failed" = "Could not record the video message.";
 "lng_repost_to_story" = "Repost\nto Story";
+"qll_story_music_trim" = "Part of the music to play";

@@ -3,8 +3,9 @@ use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use gpui_kit::component::Root;
+use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
-use quill::updater::{ReleaseInfo, UpdateState};
+use quill::updater::{DownloadOrigin, DownloadProgress, ReleaseInfo, UpdateState};
 
 fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     cx.update(gpui_kit::init);
@@ -155,4 +156,228 @@ fn a_failed_recheck_keeps_the_release_of_a_failed_download(cx: &mut TestAppConte
             "the kept release stays"
         );
     });
+}
+
+/// A release this copy could download: `release()` with a valid asset.
+fn installable_release() -> ReleaseInfo {
+    use quill::updater::{RELEASES_URL, ReleaseAsset, update_asset_name};
+    ReleaseInfo {
+        url: format!("{RELEASES_URL}/tag/v999.0.0"),
+        asset: Some(ReleaseAsset {
+            url: format!("{RELEASES_URL}/download/v999.0.0/{}", update_asset_name()),
+            size: 100,
+            sha256: "a".repeat(64),
+        }),
+        ..release()
+    }
+}
+
+/// An app on an install that can replace itself, where every check finds
+/// `installable_release()` and every download fails at once.
+fn updatable_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
+    quill::update_install::force_self_update_available(Some(Ok(())));
+    quill::updater::force_latest_release(Some(installable_release()));
+    new_app(cx)
+}
+
+/// With "Update automatically" off neither the launch nor the timer checks;
+/// the button does, and its find waits for a click to download.
+#[gpui_kit::test]
+fn with_automatic_updates_off_only_the_buttons_act(cx: &mut TestAppContext) {
+    let _forced = quill::update_install::force_answers();
+    let (app, mut vcx) = updatable_app(cx);
+    app.update(&mut vcx, |app, cx| {
+        app.set_auto_update(false, cx);
+        app.start_update_checks(cx);
+        assert!(app.preferences.update_recheck.is_none());
+        app.recheck_for_updates(cx);
+        assert_eq!(app.preferences.update_state, UpdateState::Idle);
+    });
+    vcx.executor().advance_clock(super::RECHECK_EVERY);
+    vcx.run_until_parked();
+    app.update_in(&mut vcx, |app, window, cx| {
+        assert_eq!(app.preferences.update_state, UpdateState::Idle);
+        app.press_update_control(window, cx);
+        assert!(matches!(
+            app.preferences.update_state,
+            UpdateState::Checking(_)
+        ));
+    });
+    vcx.run_until_parked();
+    app.update_in(&mut vcx, |app, window, cx| {
+        assert_eq!(
+            app.preferences.update_state,
+            UpdateState::Available(installable_release()),
+            "found, not downloaded"
+        );
+        app.press_update_control(window, cx);
+        assert!(matches!(
+            app.preferences.update_state,
+            UpdateState::Downloading(_, _, DownloadOrigin::Clicked, _)
+        ));
+    });
+    vcx.run_until_parked();
+}
+
+/// Off stops the timer and a download Quill started, which goes back to
+/// available; on again downloads it and rechecks.
+#[gpui_kit::test]
+fn turning_automatic_updates_off_stops_them_and_on_resumes(cx: &mut TestAppContext) {
+    let _forced = quill::update_install::force_answers();
+    let (app, mut vcx) = updatable_app(cx);
+    app.update(&mut vcx, |app, cx| {
+        app.preferences.update_state = UpdateState::Available(installable_release());
+        app.start_update_checks(cx);
+        assert!(app.preferences.update_recheck.is_some());
+        app.auto_download_update(cx);
+        app.set_auto_update(false, cx);
+        assert!(app.preferences.update_recheck.is_none());
+    });
+    vcx.run_until_parked();
+    app.update(&mut vcx, |app, cx| {
+        assert_eq!(
+            app.preferences.update_state,
+            UpdateState::Available(installable_release()),
+            "stopped, not failed, and not started again"
+        );
+        app.set_auto_update(true, cx);
+        assert!(app.preferences.update_recheck.is_some());
+        assert!(matches!(
+            app.preferences.update_state,
+            UpdateState::Downloading(_, _, DownloadOrigin::Automatic, _)
+        ));
+        app.preferences.update_state = UpdateState::UpToDate;
+        app.set_auto_update(false, cx);
+        app.set_auto_update(true, cx);
+        assert!(
+            matches!(app.preferences.update_state, UpdateState::Checking(_)),
+            "an idle updater checks at once"
+        );
+    });
+    vcx.run_until_parked();
+}
+
+/// Off, then on before the download noticed the hold: it starts again.
+#[gpui_kit::test]
+fn a_quick_off_and_on_does_not_lose_the_download(cx: &mut TestAppContext) {
+    let _forced = quill::update_install::force_answers();
+    let (app, mut vcx) = updatable_app(cx);
+    app.update(&mut vcx, |app, cx| {
+        let progress = DownloadProgress::default();
+        app.preferences.update_state = UpdateState::Downloading(
+            installable_release(),
+            progress.clone(),
+            DownloadOrigin::Automatic,
+            Default::default(),
+        );
+        app.set_auto_update(false, cx);
+        app.set_auto_update(true, cx);
+        app.finish_update_download(installable_release(), &progress, Err("held"), cx);
+        let UpdateState::Downloading(_, again, ..) = &app.preferences.update_state else {
+            panic!("{:?}", app.preferences.update_state);
+        };
+        assert!(!again.is_held());
+    });
+    vcx.run_until_parked();
+}
+
+/// The switch leaves what is the user's: their own download, an update
+/// ready to restart into, and the "Updated to Quill X" banner.
+#[gpui_kit::test]
+fn the_switch_leaves_the_users_own_steps_alone(cx: &mut TestAppContext) {
+    let _forced = quill::update_install::force_answers();
+    let (app, mut vcx) = updatable_app(cx);
+    app.update(&mut vcx, |app, cx| {
+        let clicked = DownloadProgress::default();
+        for state in [
+            UpdateState::Downloading(
+                installable_release(),
+                clicked.clone(),
+                DownloadOrigin::Clicked,
+                Default::default(),
+            ),
+            UpdateState::Staged(installable_release(), "plan.json".into()),
+            UpdateState::Installed(installable_release(), Default::default()),
+        ] {
+            app.preferences.update_state = state.clone();
+            app.set_auto_update(false, cx);
+            assert_eq!(app.preferences.update_state, state);
+            app.set_auto_update(true, cx);
+            assert_eq!(app.preferences.update_state, state);
+        }
+        assert!(!clicked.is_held());
+    });
+}
+
+/// The switch in Settings > System turns it off for the next start too, and
+/// the Check button stays.
+#[gpui_kit::test]
+fn the_settings_switch_is_kept_and_the_check_button_stays(cx: &mut TestAppContext) {
+    let _forced = quill::update_install::force_answers();
+    let _prefs = crate::ui::appearance::own_appearance_prefs("quill-auto-update-switch");
+    let (app, mut vcx) = updatable_app(cx);
+    app.update(&mut vcx, |app, cx| {
+        app.open_settings_on(quill::settings_catalog::Page::System, cx);
+    });
+    for on in [false, true] {
+        vcx.update(|window, cx| {
+            window.render_frame(cx);
+            window.click("quill-auto-update", cx);
+        });
+        // A switch turned on checks; its find would replace the button.
+        app.update(&mut vcx, |app, _| {
+            assert_eq!(app.preferences.updates.auto_update, on);
+            app.preferences.update_state = UpdateState::Idle;
+            let saved = quill::settings::load_update_prefs(&QuillApp::appearance_paths());
+            assert_eq!(saved.auto_update, on);
+        });
+        vcx.update(|window, cx| {
+            window.render_frame(cx);
+            assert!(window.try_find("quill-update-button").is_some());
+        });
+    }
+}
+
+/// The switch and the Check button both sit inside the window, apart from
+/// each other, in every layout, material, density and width.
+#[gpui_kit::test]
+fn the_switch_and_the_button_fit_every_look(cx: &mut TestAppContext) {
+    use quill::{density::Density, glass::Material, layout_style::LayoutStyle};
+    let _forced = quill::update_install::force_answers();
+    let _prefs = crate::ui::appearance::own_appearance_prefs("quill-auto-update-looks");
+    let (app, mut vcx) = updatable_app(cx);
+    app.update(&mut vcx, |app, cx| {
+        app.open_settings_on(quill::settings_catalog::Page::System, cx);
+    });
+    for layout in [LayoutStyle::Classic, LayoutStyle::Floating] {
+        for material in [Material::Solid, Material::Glass] {
+            for density in [Density::Standard, Density::Compact] {
+                for width in [420., 1100.] {
+                    app.update(&mut vcx, |app, cx| {
+                        app.set_appearance(cx, |a| {
+                            a.layout = layout;
+                            a.material = material;
+                            a.density = density;
+                        });
+                    });
+                    vcx.simulate_resize(size(px(width), px(1100.)));
+                    vcx.run_until_parked();
+                    vcx.update(|window, cx| {
+                        window.render_frame(cx);
+                        let toggle = window.find("quill-auto-update").bounds();
+                        let button = window.find("quill-update-button").bounds();
+                        let look = (layout, material, density, width);
+                        for spot in [toggle, button] {
+                            assert!(
+                                spot.left() >= px(0.) && spot.right() <= px(width),
+                                "{look:?}"
+                            );
+                            assert!(spot.size.width > px(0.), "{look:?}");
+                        }
+                        assert!(toggle.bottom() <= button.top(), "{look:?}");
+                    });
+                }
+            }
+        }
+    }
 }

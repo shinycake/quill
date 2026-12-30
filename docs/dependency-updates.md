@@ -112,9 +112,10 @@ the `=` pinned crates. Updates there are deliberate and visually verified.
   quill-calls workflow (docs/decisions/tgcalls-engine.md).
 - **zbus 5** (RUSTSEC-2026-0724): fixed in 5.19.1, which Quill uses from crates.io.
   `Cargo.toml` asks for at least that version, so the lockfile cannot go back below the fix.
-  ksni and Quill's ashpd are on zbus 6 (fixed in 6.9.0, held only by `Cargo.lock`);
-  accesskit_unix, atspi, ashpd 0.13 and Quill are on zbus 5. `cargo test --lib dbus_header`
-  checks the zbus 5 in use.
+  ksni and Quill's ashpd are on zbus 6; accesskit_unix, atspi, ashpd 0.13 and Quill are on
+  zbus 5. RUSTSEC-2026-0740 and 0741 are fixed in zbus 5.19.2, zbus 6.10.0 and zvariant
+  5.15.2, held only by `Cargo.lock`. Since 5.19.2 a bus connection drops some invalid
+  messages instead of ending. `cargo test --lib dbus_header` checks the zbus 5 in use.
 - **Rust toolchain**: `rust-toolchain.toml`, the `toolchain:` lines in `.github/workflows/*.yml`,
   `docs/build.md` and the README. The MSRV (`rust-version` in every Cargo.toml) follows the
   pin. Read the release notes for std APIs, lints and Cargo features worth adopting, fix new

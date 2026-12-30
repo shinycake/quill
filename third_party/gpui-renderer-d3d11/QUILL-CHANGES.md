@@ -51,3 +51,49 @@ Changes ported from `gpui-pre-windows` 0.3.15:
   timing, and `is_small_image` (`<= 128 px` packed into `512²` textures,
   `129..=512 px` in `1024²`, `> 512 px` dedicated exact textures via upstream's
   `is_image: bool` and `DEDICATED_TEXTURE_THRESHOLD`).
+
+## Idle VRAM trim, lazy depth attachment, active lens-atlas shrinking, and 512² emoji slabs
+
+Added by the Quill project in 2026 (`docs/decisions/windows-d3d11-vram-trim.md`),
+bringing Windows D3D11 VRAM hygiene in line with macOS `MetalRenderer::release_idle_drawables`
+and commit `4978409a6`:
+
+- `src/idle_trim.rs` (new, std-only): pure policy helpers and deterministic
+  headless unit tests (`should_shrink_buffer`, `DepthUnusedTracker`,
+  `LensAtlasShrinkTracker`, `rounded_atlas_side`, `atlas_slab_dimensions`).
+- `src/directx_renderer.rs`:
+  - Lazy `DXGI_FORMAT_D32_FLOAT` depth buffer (`DirectXResources::depth: Option<DepthBuffer>`):
+    never allocated at startup, resize, or HDR output switch, and skipped when
+    `depth_scale == 0.0` (e.g. Floating mode with backdrop glass lenses, or
+    quad-free scenes). Releases any previously allocated depth texture after
+    `DEPTH_UNUSED_RELEASE_FRAMES` (60) consecutive depth-free active frames and
+    immediately on resize or idle.
+  - Shrinkable dynamic `StructuredBuffer<T>` (`buffer: Option<ID3D11Buffer>`,
+    `baseline_capacity`, `trim_idle()`): drops overgrown buffers on idle when
+    `> 256 KiB` or (`>= 64 KiB` and `> 4× baseline`), recreating lazily on next
+    upload at `max(len, baseline).next_power_of_two()`.
+  - `D3D11Renderer::release_visible_idle_resources(&mut self)` (3 s parked
+    visible window): unbinds RTV/DSV and SRV slots 0..4 (without `ClearState()`,
+    preserving the shared rasterizer state), drops unused main and snapshot
+    depth attachments, and trims burst-oversized `StructuredBuffer`s, while
+    keeping `LensAtlas`, `hdr_surfaces`, and `yuv_surfaces` resident and without
+    calling `Flush()` or device-wide `IDXGIDevice3::Trim()`.
+  - `D3D11Renderer::release_hidden_resources(&mut self)` (minimized or hidden
+    window): performs the same unbind, depth drop, and structured-buffer trim,
+    and additionally drops `LensAtlas`, `hdr_surfaces`, and `yuv_surfaces`, still
+    without calling device-wide `IDXGIDevice3::Trim()`.
+- `src/backdrop_glass.rs`: `LensState::trim_buffers()` shrinks overgrown glass
+  structured buffers (`lens`, `downsample`, `slots`) while keeping `LensAtlas`
+  for visible parked windows; `LensState::release_hidden()` additionally drops
+  `LensAtlas` and resets reuse/shrink state when hidden or minimized;
+  `SlotBuffer` is now shrinkable; active frames shrink `LensAtlas` after 30
+  consecutive frames where allocated area is ≥ 4× the rounded target atlas area.
+- `src/snapshots.rs`: allocates `Snapshots::depth` lazily only when
+  `depth_scale > 0.0` and exposes `release_depth()` for idle trimming.
+- `src/directx_atlas.rs`: non-image `Polychrome` (color emoji) slabs now use
+  `512×512` (`SMALL_IMAGE_ATLAS_SIZE`, 1 MiB) instead of `1024×1024` (4 MiB),
+  while glyphs `> 512 px` continue to use dedicated exact-size textures.
+- `src/gpui_renderer_d3d11.rs`: declares `mod idle_trim;` and exposes
+  session-wide `D3D11Session::trim_dxgi_device(&self)` (`Flush()` +
+  `IDXGIDevice3::Trim()`), invoked only when every window sharing the session
+  is idle or hidden.

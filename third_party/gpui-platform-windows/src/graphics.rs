@@ -68,6 +68,10 @@ mod unavailable {
         pub(crate) fn recreate_devices(&mut self) -> Result<()> {
             match *self {}
         }
+
+        pub(crate) fn trim_dxgi_device(&self) {
+            match *self {}
+        }
     }
 
     pub(crate) enum GraphicsRenderer {}
@@ -78,6 +82,14 @@ mod unavailable {
         }
 
         pub(crate) fn mark_drawable(&mut self) {
+            match *self {}
+        }
+
+        pub(crate) fn release_visible_idle_resources(&mut self) {
+            match *self {}
+        }
+
+        pub(crate) fn release_hidden_resources(&mut self) {
             match *self {}
         }
 

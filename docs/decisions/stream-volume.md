@@ -47,18 +47,26 @@ source:
 
 ## Self-healing
 
-A stream that plays through Quill gets its output reopened, once per
-join, when either of these happens (with ntgcalls this fell back to its
-device playback; the tgcalls engine has no device output, see
-docs/decisions/tgcalls-engine.md):
+A stream that plays through Quill gets its output reopened when either of
+these happens (with ntgcalls this fell back to its device playback; the
+tgcalls engine has no device output, see docs/decisions/tgcalls-engine.md):
 
 - the stream has been live for 5 s and no playback chunk has arrived
   (the clock starts when the stream state turns Live, because nothing
-  plays while it connects or waits for a broadcaster);
-- the output device stops with an error.
+  plays while it connects or waits for a broadcaster). This counts once
+  per join;
+- the output device stops with an error, or did not open. This counts every
+  time: on Windows each new default device ends the stream, so one call can
+  lose its output any number of times. A new output that never opens,
+  however long that takes, or fails within 5 s of opening counts as a
+  failed reopen: three in a row, at least 5 s apart, and the watch gives
+  up. A speaker picked meanwhile that plays ends the wait.
+
+A voice chat's sound plays on the same output, so it follows the second
+rule too. Silence is normal there, so the first does not apply.
 
 The driver checks on every poll. It prints
-`quill: warning: stream sound: reopening the output for group call <id> (<reason>)`
+`quill: warning: group call sound: reopening the output for group call <id> (<reason>)`
 to the terminal and the debug log. The new output keeps the volume, so
 the slider stays.
 Removed with ntgcalls: `QUILL_STREAM_AUDIO_DEVICE=1`, which skipped
@@ -132,7 +140,7 @@ To verify, Idan runs a release build signed as usual:
    follows in 5 % steps.
 6. Check that the terminal and, with debug mode on (`--debug`),
    `logs/quill-debug.log` have no
-   `stream sound: reopening the output` line.
+   `group call sound: reopening the output` line.
 7. Removed: the `QUILL_STREAM_AUDIO_DEVICE=1` step. The variable went
    with ntgcalls and does nothing now.
 8. Optional: unplug or switch the output device while the stream plays.
