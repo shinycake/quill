@@ -1015,6 +1015,8 @@ struct SurfaceVertexOutput {
   float2 texture_position;
   float4 mask_bounds [[flat]];
   float4 mask_radii [[flat]];
+  float4 corner_bounds [[flat]];
+  float4 corner_radii [[flat]];
 };
 
 struct SurfaceFragmentInput {
@@ -1022,20 +1024,39 @@ struct SurfaceFragmentInput {
   float2 texture_position;
   float4 mask_bounds [[flat]];
   float4 mask_radii [[flat]];
+  float4 corner_bounds [[flat]];
+  float4 corner_radii [[flat]];
 };
 
-// QUILL: a surface's rounded mask, carried to the fragment as flat values.
-float surface_mask_coverage(SurfaceFragmentInput input) {
+// QUILL: a rounded shape as the two flat values that carry it to the fragment.
+float4 pack_bounds(Bounds_ScaledPixels bounds) {
+  return float4(bounds.origin.x, bounds.origin.y, bounds.size.width,
+                bounds.size.height);
+}
+
+float4 pack_radii(Corners_ScaledPixels radii) {
+  return float4(radii.top_left, radii.top_right, radii.bottom_right,
+                radii.bottom_left);
+}
+
+float packed_mask_coverage(float2 position, float4 bounds, float4 radii) {
   RoundedMask_ScaledPixels mask;
-  mask.bounds.origin.x = input.mask_bounds.x;
-  mask.bounds.origin.y = input.mask_bounds.y;
-  mask.bounds.size.width = input.mask_bounds.z;
-  mask.bounds.size.height = input.mask_bounds.w;
-  mask.radii.top_left = input.mask_radii.x;
-  mask.radii.top_right = input.mask_radii.y;
-  mask.radii.bottom_right = input.mask_radii.z;
-  mask.radii.bottom_left = input.mask_radii.w;
-  return rounded_mask_coverage(input.position.xy, mask);
+  mask.bounds.origin.x = bounds.x;
+  mask.bounds.origin.y = bounds.y;
+  mask.bounds.size.width = bounds.z;
+  mask.bounds.size.height = bounds.w;
+  mask.radii.top_left = radii.x;
+  mask.radii.top_right = radii.y;
+  mask.radii.bottom_right = radii.z;
+  mask.radii.bottom_left = radii.w;
+  return rounded_mask_coverage(position, mask);
+}
+
+// QUILL: how much of a surface's pixel shows: inside its content mask's rounded
+// shape and inside its own rounded corners.
+float surface_coverage(SurfaceFragmentInput input) {
+  return packed_mask_coverage(input.position.xy, input.mask_bounds, input.mask_radii) *
+         packed_mask_coverage(input.position.xy, input.corner_bounds, input.corner_radii);
 }
 
 vertex SurfaceVertexOutput surface_vertex(
@@ -1058,10 +1079,10 @@ vertex SurfaceVertexOutput surface_vertex(
   return SurfaceVertexOutput{
       device_position,
       texture_position,
-      float4(rounded.bounds.origin.x, rounded.bounds.origin.y,
-             rounded.bounds.size.width, rounded.bounds.size.height),
-      float4(rounded.radii.top_left, rounded.radii.top_right,
-             rounded.radii.bottom_right, rounded.radii.bottom_left)};
+      pack_bounds(rounded.bounds),
+      pack_radii(rounded.radii),
+      pack_bounds(surface.corner_mask.bounds),
+      pack_radii(surface.corner_mask.radii)};
 }
 
 fragment float4 surface_fragment(SurfaceFragmentInput input [[stage_in]],
@@ -1080,7 +1101,7 @@ fragment float4 surface_fragment(SurfaceFragmentInput input [[stage_in]],
       cb_cr_texture.sample(texture_sampler, input.texture_position).rg, 1.0);
 
   float4 rgba = ycbcrToRGBTransform * ycbcr;
-  rgba.a *= surface_mask_coverage(input);
+  rgba.a *= surface_coverage(input);
   return rgba;
 }
 
@@ -1157,7 +1178,7 @@ fragment float4 hdr_surface_fragment(
     rgb = clamp(rgb, 0.0, 1.0);
   }
   return float4(srgb_encode(rgb.r), srgb_encode(rgb.g), srgb_encode(rgb.b),
-                alpha * surface_mask_coverage(input));
+                alpha * surface_coverage(input));
 }
 
 float4 hsla_to_rgba(Hsla hsla) {

@@ -6,10 +6,8 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
-use super::chat_list_keys::ListRow;
 use super::history_row::{RowChrome, SenderAvatar};
 use super::userpic_videos::{Surface, UserpicFrame};
-use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
 use quill::ids::{ChatId, FileId};
 use quill::state::UserpicVideo;
@@ -19,15 +17,14 @@ use quill::telegram::envelope::{ChatKind, MessageSender};
 pub(super) const HISTORY_USERPIC: f32 = 32.;
 
 impl QuillApp {
-    /// `user_id`'s playing clip on `surface`, `size` pt, over `behind`;
-    /// `None` keeps the still. A clip still unknown asks for the user's
-    /// full info; one not downloaded yet downloads.
+    /// `user_id`'s playing clip on `surface`, `size` pt; `None`
+    /// keeps the still. A clip still unknown asks for the user's full info;
+    /// one not downloaded yet downloads.
     pub(super) fn userpic_frame(
         &self,
         surface: Surface,
         user_id: i64,
         size: f32,
-        behind: Hsla,
         cx: &mut Context<Self>,
     ) -> Option<UserpicFrame> {
         if !super::video_player::supported() {
@@ -65,7 +62,7 @@ impl QuillApp {
             || quill::local_path::sandboxed_display_path(path, &roots),
             cx,
         )?;
-        Some(UserpicFrame::new(videos.clone(), key, player, behind))
+        Some(UserpicFrame::new(videos.clone(), key, player))
     }
 
     fn defer_userpic_fetch(&self, fetch: UserpicFetch, cx: &mut Context<Self>) {
@@ -90,9 +87,8 @@ impl QuillApp {
         let (name, photo) = chrome.sender_avatar.clone()?;
         let video = match sender {
             Some(MessageSender::User { user_id }) if !name.is_empty() => {
-                let behind = self.wallpaper_backdrop(cx);
                 let surface = self.history_userpic_surface();
-                self.userpic_frame(surface, user_id, HISTORY_USERPIC, behind, cx)
+                self.userpic_frame(surface, user_id, HISTORY_USERPIC, cx)
             }
             _ => None,
         };
@@ -100,13 +96,10 @@ impl QuillApp {
     }
 
     /// A chat-list row's clip: a private chat's user, except Saved
-    /// Messages. Its corners are cut in the row's fill as of this render
-    /// (a hover redraws no row, so a hovered row keeps its resting fill).
+    /// Messages.
     pub(super) fn chat_row_userpic(
         &self,
-        chat: ChatId,
         kind: &ChatKind,
-        selected: bool,
         saved: bool,
         size: f32,
         cx: &mut Context<Self>,
@@ -117,23 +110,7 @@ impl QuillApp {
         if saved {
             return None;
         }
-        let lit = self.chat_list.keys.list_highlighted(ListRow::Chat(chat));
-        let theme = cx.theme();
-        let ink = super::chat_row::RowInk::of(
-            selected,
-            self.shape().chat_row_open_fill,
-            transparent_black(),
-            theme.muted_foreground,
-            theme,
-        );
-        let fill = match (ink.open_hover, lit) {
-            (Some((hover, _)), true) => hover,
-            (Some(_), false) => ink.fill,
-            (None, true) => super::pressable::hover_fill(theme),
-            (None, false) => transparent_black(),
-        };
-        let behind = theme.sidebar.blend(fill);
-        self.userpic_frame(Surface::ChatList, user_id.0, size, behind, cx)
+        self.userpic_frame(Surface::ChatList, user_id.0, size, cx)
     }
 
     /// The history surface of the window being built: the main window's,

@@ -101,6 +101,8 @@ struct Script {
     presents: Vec<Instant>,
     /// A picture to hand out on the next pull.
     picture: bool,
+    /// The pictures are GPU surfaces (off macOS), not images.
+    surfaces: bool,
     /// The ids of the pictures it handed out.
     handed: Vec<usize>,
     next_due: Option<Instant>,
@@ -130,6 +132,14 @@ fn image() -> Arc<RenderImage> {
     Arc::new(RenderImage::new(smallvec::SmallVec::from_buf([
         image::Frame::new(pixels),
     ])))
+}
+
+/// A small NV12 picture, as the Windows and Linux players hand out.
+#[cfg(not(target_os = "macos"))]
+fn surface() -> Arc<gpui_kit::SurfaceFrame> {
+    let bytes = Arc::from(vec![128u8; 16 * 16 * 3 / 2]);
+    let frame = gpui_kit::SurfaceFrame::new(16, 16, gpui_kit::SurfaceFormat::Nv12, bytes);
+    Arc::new(frame.unwrap())
 }
 
 impl Backend for Scripted {
@@ -206,7 +216,17 @@ impl Backend for Scripted {
     fn take_picture(&mut self, present: &Present) -> Pulled {
         let mut script = self.0.borrow_mut();
         script.presents.push(present.at);
-        let picture = std::mem::take(&mut script.picture).then(image);
+        let wanted = std::mem::take(&mut script.picture);
+        #[cfg(not(target_os = "macos"))]
+        if wanted && script.surfaces {
+            return Pulled {
+                display_secs: Some(script.position),
+                picture: Some(Picture::Surface(surface())),
+                item_secs: script.position,
+                stats: None,
+            };
+        }
+        let picture = wanted.then(image);
         script.handed.extend(picture.iter().map(|image| image.id.0));
         let picture = picture.map(Picture::Image);
         Pulled {
@@ -602,6 +622,10 @@ fn a_kept_picture_leaves_the_atlas_after_the_frame_that_last_painted_it() {
 /// Inline tiles and round videos in a chat on scripted players.
 #[cfg(feature = "demo-capture")]
 mod inline;
+
+#[cfg(feature = "demo-capture")]
+#[cfg(not(target_os = "macos"))]
+mod surface_corners;
 
 /// Reactions a style puts on a clip.
 #[cfg(feature = "demo-capture")]

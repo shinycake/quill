@@ -651,7 +651,6 @@ impl QuillApp {
                     .into_any_element()
             });
         let clip = self.gif_clip_player(animation, cell, roots, cx);
-        let popover = cx.theme().popover;
         let (file_id, duration, width, height) = (
             animation.file_id,
             animation.duration,
@@ -683,7 +682,7 @@ impl QuillApp {
                 div().absolute().inset_0().child(
                     super::video_player::video_frame(&player)
                         .object_fit(ObjectFit::Cover)
-                        .corner_radii(Corners::all(TILE_RADIUS), popover),
+                        .corner_radii(Corners::all(TILE_RADIUS)),
                 )
             }))
             .context_menu(move |menu, _, _| {

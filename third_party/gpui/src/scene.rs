@@ -1854,6 +1854,10 @@ pub struct PaintSurface {
     pub order: DrawOrder,
     pub bounds: Bounds<ScaledPixels>,
     pub content_mask: ContentMask<ScaledPixels>,
+    /// QUILL: the surface's own rounded corners, cut on top of `content_mask`.
+    /// Its rectangle is the element's: a picture that covers its element has
+    /// `bounds` reaching past it. The default, no radii, cuts nothing.
+    pub corner_mask: RoundedMask<ScaledPixels>,
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     pub image_buffer: objc2_core_foundation::CFRetained<objc2_core_video::CVPixelBuffer>,
     /// QUILL: CPU pixels where CoreVideo doesn't exist.

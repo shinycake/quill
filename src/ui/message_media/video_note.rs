@@ -173,7 +173,7 @@ pub(in crate::ui) fn video_note_attachment(
                 .on_click(cx.listener(move |this, _, _, cx| toggle(this, cx)))
                 .child(picture)
                 .children(seek_ring)
-                // Over the video's mask, so the ring stays visible.
+                // Over the video, so the ring stays visible.
                 .when(unseen && live && !layered, |this| {
                     this.child(unseen_ring(ring_color))
                 })

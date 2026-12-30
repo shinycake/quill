@@ -12,7 +12,8 @@ use anyhow::{Context as _, Result};
 use block2::RcBlock;
 use gpui::{
     AtlasTextureId, BackdropLens, Bounds, ContentMask, DevicePixels, PaintSurface, PaintedPath,
-    PrimitiveBatch, ScaledPixels, Scene, Size, SnapshotQuad, quad_depth, quad_depth_scale, size,
+    PrimitiveBatch, RoundedMask, ScaledPixels, Scene, Size, SnapshotQuad, quad_depth,
+    quad_depth_scale, size,
 };
 use image::RgbaImage;
 use objc2::{Message, rc::Retained, runtime::ProtocolObject};
@@ -2087,11 +2088,13 @@ fn write_instances(
         surfaces: writer.write_iter(scene.surfaces.iter().map(|surface| SurfaceBounds {
             bounds: surface.bounds,
             content_mask: surface.content_mask,
+            corner_mask: surface.corner_mask,
         }))?,
         native_views: writer.write_iter(scene.native_views.iter().map(|native_view| {
             SurfaceBounds {
                 bounds: native_view.bounds,
                 content_mask: native_view.content_mask,
+                corner_mask: Default::default(),
             }
         }))?,
         lens_fallbacks: writer.write_iter(scene.lenses.iter().map(BackdropLens::fallback_quad))?,
@@ -2290,6 +2293,9 @@ enum PathTileInputIndex {
 pub struct SurfaceBounds {
     pub bounds: Bounds<ScaledPixels>,
     pub content_mask: ContentMask<ScaledPixels>,
+    /// QUILL: the surface's own rounded corners (`PaintSurface::corner_mask`);
+    /// none for a native view.
+    pub corner_mask: RoundedMask<ScaledPixels>,
 }
 
 #[cfg(any(feature = "bench-support", feature = "test-support"))]
@@ -2575,8 +2581,8 @@ mod tests {
             .unwrap();
     }
 
-    #[test]
-    fn render_core_video_surface() {
+    /// A 16 x 16 full-range NV12 buffer with every sample 128: mid grey.
+    fn grey_core_video_buffer() -> CFRetained<objc2_core_video::CVPixelBuffer> {
         let surface_properties_key = unsafe { kCVPixelBufferIOSurfacePropertiesKey };
         let attributes = CFDictionary::from_slices(
             &[surface_properties_key],
@@ -2614,7 +2620,12 @@ mod tests {
                 kCVReturnSuccess
             );
         }
+        image_buffer
+    }
 
+    #[test]
+    fn render_core_video_surface() {
+        let image_buffer = grey_core_video_buffer();
         let bounds = Bounds {
             origin: Point::default(),
             size: size(ScaledPixels(16.0), ScaledPixels(16.0)),
@@ -2624,6 +2635,7 @@ mod tests {
             order: 0,
             bounds,
             content_mask: ContentMask::rect(bounds),
+            corner_mask: Default::default(),
             image_buffer: image_buffer.clone(),
         });
         drop(image_buffer);
@@ -2688,6 +2700,44 @@ mod tests {
         let outside = (corner.0.max(0.0).powi(2) + corner.1.max(0.0).powi(2)).sqrt();
         let inside = corner.0.max(corner.1).min(0.0);
         (0.5 - (outside + inside - radius)).clamp(0.0, 1.0)
+    }
+
+    /// QUILL: a CoreVideo surface with corner radii is cut with the coverage
+    /// the CPU computes, over what is under it (docs/decisions/rounded-content-masks.md).
+    #[test]
+    fn a_surface_with_corner_radii_shows_what_is_under_its_corners() {
+        let side = 64.0;
+        let target = Bounds {
+            origin: Point::default(),
+            size: size(ScaledPixels(side), ScaledPixels(side)),
+        };
+        let mut scene = Scene::default();
+        scene.insert_primitive(Quad {
+            bounds: target,
+            content_mask: ContentMask::rect(target),
+            background: gpui::red().into(),
+            ..Quad::default()
+        });
+        scene.insert_primitive(PaintSurface {
+            order: 0,
+            bounds: target,
+            content_mask: ContentMask::rect(target),
+            corner_mask: RoundedMask::new(target, Corners::all(ScaledPixels(32.0))),
+            image_buffer: grey_core_video_buffer(),
+        });
+        scene.finish();
+        let mut renderer =
+            MetalRenderer::new_headless(Arc::new(Mutex::new(InstanceBufferPool::default())))
+                .unwrap();
+        let image = renderer
+            .render_scene_to_image(&scene, size(DevicePixels(64), DevicePixels(64)))
+            .unwrap();
+        for (x, y, image::Rgba([red, green, _, _])) in image.enumerate_pixels() {
+            let cover = rounded_coverage(x as f32 + 0.5, y as f32 + 0.5, side, 32.0);
+            let expected = |ground: f32| 128.0 * cover + ground * (1.0 - cover);
+            assert!((f32::from(*red) - expected(255.0)).abs() <= 3.0, "({x}, {y})");
+            assert!((f32::from(*green) - expected(0.0)).abs() <= 3.0, "({x}, {y})");
+        }
     }
 
     /// QUILL: an opaque white quad filling a 64 x 64 target (cleared to

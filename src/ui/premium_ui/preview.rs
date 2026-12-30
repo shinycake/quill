@@ -157,7 +157,7 @@ impl QuillApp {
                     video_frame(&player)
                         .object_fit(ObjectFit::Cover)
                         // The dialog shows behind the rounded corners.
-                        .corner_radii(Corners::all(px(12.)), cx.theme().background),
+                        .corner_radii(Corners::all(px(12.))),
                 ),
             ),
             None if stickers && preview_stickers(hub).next().is_some() => {

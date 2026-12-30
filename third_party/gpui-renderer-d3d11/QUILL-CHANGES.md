@@ -36,6 +36,11 @@ Changes ported from `gpui-pre-windows` 0.3.15:
 - `src/yuv_surfaces.rs`, `src/surface_support.rs`, `src/shaders.hlsl`
   (`yuv_surface`): NV12 video textures and `QUILL_TRACE_VIDEO` diagnostics
   (`docs/decisions/video-player-nv12.md`).
+- `src/yuv_surfaces.rs`, `src/hdr_surfaces.rs`, `src/shaders.hlsl`: corner
+  radii of a surface (#1818). `YuvSurface` (144 bytes) and `HdrSurface` (112
+  bytes) end with `corner_mask` (`PaintSurface::corner_mask`), and
+  `surface_coverage` multiplies its coverage with the content mask's. The
+  sizes and offsets are asserted at compile time.
 - `src/backdrop_glass.rs`, `src/shaders_lens.hlsl`, `src/directx_renderer.rs`:
   backdrop glass lens rendering and downsample passes (`docs/decisions/glass-effects.md`).
 - `src/snapshots.rs`: GPU snapshot textures (`pub fn snapshot_max_side`,

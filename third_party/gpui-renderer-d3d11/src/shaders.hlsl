@@ -1609,6 +1609,8 @@ struct HdrSurface {
     uint3 pad;
     // QUILL: the rounded part of the content mask.
     RoundedMask rounded_mask;
+    // QUILL: the surface's own rounded corners.
+    RoundedMask corner_mask;
 };
 
 struct HdrSurfaceVertexOutput {
@@ -1625,6 +1627,13 @@ struct HdrSurfaceFragmentInput {
 };
 
 StructuredBuffer<HdrSurface> hdr_surfaces: register(t1);
+
+// How much of a surface's pixel shows: inside its content mask's rounded shape
+// and inside its own rounded corners.
+float surface_coverage(float2 position, RoundedMask rounded_mask, RoundedMask corner_mask) {
+    return rounded_mask_coverage(position, rounded_mask)
+        * rounded_mask_coverage(position, corner_mask);
+}
 
 HdrSurfaceVertexOutput hdr_surface_vertex(uint vertex_id: SV_VertexID, uint surface_id: SV_InstanceID) {
     float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
@@ -1657,19 +1666,18 @@ float4 hdr_surface_fragment(HdrSurfaceFragmentInput input): SV_Target {
     float4 color = t_sprite.Sample(s_sprite, input.texture_coords);
     float alpha = color.a;
     float3 rgb = alpha > 0.0 ? color.rgb / alpha : float3(0.0, 0.0, 0.0);
+    float coverage = surface_coverage(input.position.xy, surface.rounded_mask, surface.corner_mask);
     if (hdr_output == 0u) {
         // An 8-bit swap chain is a passing frame (HDR switching on or
         // off): clip to SDR white.
-        return float4(srgb_encode_exact(saturate(rgb)),
-                      alpha * rounded_mask_coverage(input.position.xy, surface.rounded_mask));
+        return float4(srgb_encode_exact(saturate(rgb)), alpha * coverage);
     }
     float peak = max(max(rgb.r, rgb.g), rgb.b);
     if (peak > 0.0) {
         rgb *= hdr_tone_map(peak, max(surface.headroom, 1.0)) / peak;
     }
     // Linear, 1.0 = SDR white, to scRGB.
-    return float4(rgb * output_scale,
-                  alpha * rounded_mask_coverage(input.position.xy, surface.rounded_mask));
+    return float4(rgb * output_scale, alpha * coverage);
 }
 
 /*
@@ -1691,6 +1699,8 @@ struct YuvSurface {
     float4 b_row;
     // QUILL: the rounded part of the content mask.
     RoundedMask rounded_mask;
+    // QUILL: the surface's own rounded corners.
+    RoundedMask corner_mask;
 };
 
 struct YuvSurfaceVertexOutput {
@@ -1728,5 +1738,5 @@ float4 yuv_surface_fragment(YuvSurfaceFragmentInput input): SV_Target {
     float4 yuv = float4(luma, chroma.x, chroma.y, 1.0);
     float3 rgb = saturate(float3(dot(surface.r_row, yuv), dot(surface.g_row, yuv), dot(surface.b_row, yuv)));
     return to_output(
-        float4(rgb, rounded_mask_coverage(input.position.xy, surface.rounded_mask)));
+        float4(rgb, surface_coverage(input.position.xy, surface.rounded_mask, surface.corner_mask)));
 }

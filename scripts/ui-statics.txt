@@ -47,7 +47,6 @@ src/ui/image_budget.rs ACTIVITY,IDLE_TRIMMED | the app's idle trim
 src/ui/paragraph_cache.rs CACHE | a text shaping cache
 src/ui/history/text_measure.rs CHAR_WIDTHS | a glyph width cache
 src/ui/call_panel_backdrop.rs CACHE | an image cache
-src/ui/inline_video.rs MASKS | an image cache
 src/ui/message_media/surfaces.rs BLURRED | an image cache
 src/ui/render_decode.rs CACHE | an image cache
 src/ui/reply_pattern.rs CACHE | an image cache

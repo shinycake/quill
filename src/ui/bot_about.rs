@@ -146,7 +146,6 @@ impl QuillApp {
                     true,
                     false,
                     false,
-                    None,
                 );
                 super::message_media::clip_tile(inline, Some(still), (w, h), corners)
             }

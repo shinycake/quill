@@ -293,7 +293,7 @@ impl QuillApp {
                 .child(
                     video_frame(player)
                         .object_fit(fit)
-                        .corner_radii(Corners::all(px(6.)), hsla(0., 0., 0., 0.)),
+                        .corner_radii(Corners::all(px(6.))),
                 )
         });
         let overlay = self.live_story_overlay(player.as_ref(), key as u64, cx);

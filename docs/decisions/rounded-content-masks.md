@@ -114,6 +114,17 @@ a shape), and the fragment reads the instance only then, on Metal, wgpu
 The native view is the exception: it is an OS view, so the rectangle clips
 it and the rounded part is ignored. Quill hosts no native view inside a card.
 
+## Surfaces' own corners
+
+A video surface has a second shape, `PaintSurface::corner_mask`: the element's
+rectangle with its corner radii, for a round video message or a clip in a
+bubble (#1818). It is apart from the content mask, so a clip inside a card is
+cut by both with no nesting rule, and its coverage multiplies the mask's in
+every surface shader. The rectangle is the element's, not the picture's: a
+picture that covers its element is cut at the element's corners, and a
+letterboxed one only where it reaches them. A surface without radii carries an
+empty shape, whose coverage is 1.
+
 ## Snapping, hit testing, caching, glass
 
 - The shape's bounds snap to device pixels like a quad's; radii do not. The

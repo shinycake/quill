@@ -172,14 +172,8 @@ impl QuillApp {
                 .then(|| self.session().and_then(|s| s.chat_story_ring(chat.id.0)))
                 .flatten();
                 let muted_fg = cx.theme().muted_foreground;
-                let video = self.chat_row_userpic(
-                    chat.id,
-                    &chat.kind,
-                    selected,
-                    saved,
-                    self.shape().chat_row_photo,
-                    cx,
-                );
+                let video =
+                    self.chat_row_userpic(&chat.kind, saved, self.shape().chat_row_photo, cx);
                 // Swipe action for this row (none while selecting).
                 let swipe_label = if selecting {
                     quill::chat_swipe::SwipeLabel::Disabled

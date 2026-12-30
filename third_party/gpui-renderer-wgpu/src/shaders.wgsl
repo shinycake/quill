@@ -1545,6 +1545,15 @@ struct SurfaceParams {
     // radii (top left, top right, bottom right, bottom left).
     mask_rounded: vec4<f32>,
     mask_radii: vec4<f32>,
+    // QUILL: the surface's own rounded corners, in the same form.
+    corner_bounds: vec4<f32>,
+    corner_radii: vec4<f32>,
+}
+
+fn unpack_rounded_mask(bounds: vec4<f32>, radii: vec4<f32>) -> RoundedMask {
+    return RoundedMask(
+        Bounds(bounds.xy, bounds.zw),
+        Corners(radii.x, radii.y, radii.z, radii.w));
 }
 
 @group(1) @binding(0) var<uniform> surface_locals: SurfaceParams;
@@ -1579,9 +1588,9 @@ fn fs_surface(input: SurfaceVarying) -> @location(0) vec4<f32> {
         dot(surface_locals.r_row, y_cb_cr),
         dot(surface_locals.g_row, y_cb_cr),
         dot(surface_locals.b_row, y_cb_cr)));
-    let rounded = RoundedMask(
-        Bounds(surface_locals.mask_rounded.xy, surface_locals.mask_rounded.zw),
-        Corners(surface_locals.mask_radii.x, surface_locals.mask_radii.y,
-                surface_locals.mask_radii.z, surface_locals.mask_radii.w));
-    return blend_color(vec4<f32>(rgb, 1.0), rounded_mask_coverage(input.position.xy, rounded));
+    let mask = unpack_rounded_mask(surface_locals.mask_rounded, surface_locals.mask_radii);
+    let corners = unpack_rounded_mask(surface_locals.corner_bounds, surface_locals.corner_radii);
+    let coverage = rounded_mask_coverage(input.position.xy, mask)
+        * rounded_mask_coverage(input.position.xy, corners);
+    return blend_color(vec4<f32>(rgb, 1.0), coverage);
 }

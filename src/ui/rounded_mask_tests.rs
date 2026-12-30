@@ -427,3 +427,92 @@ fn the_cut_away_corner_takes_no_click(cx: &mut gpui_kit::TestAppContext) {
     vcx.simulate_click(point(px(21.0), px(21.0)), gpui_kit::Modifiers::none());
     assert_eq!(clicks.get(), 1);
 }
+
+/// `surface()` with `radii`, 40 x 40 at (10, 10), of a picture twice as wide
+/// as tall. macOS paints CoreVideo buffers through the same code.
+#[cfg(not(target_os = "macos"))]
+struct SurfaceView {
+    /// `ObjectFit::Cover`; otherwise `Contain`.
+    cover: bool,
+    radii: Corners<Pixels>,
+}
+
+#[cfg(not(target_os = "macos"))]
+impl gpui_kit::Render for SurfaceView {
+    fn render(
+        &mut self,
+        _window: &mut gpui_kit::Window,
+        _cx: &mut gpui_kit::Context<Self>,
+    ) -> impl gpui_kit::IntoElement {
+        use gpui_kit::{ParentElement, Styled, SurfaceFormat, SurfaceFrame, div, surface};
+        let fit = match self.cover {
+            true => gpui_kit::ObjectFit::Cover,
+            false => gpui_kit::ObjectFit::Contain,
+        };
+        let bytes = std::sync::Arc::from(vec![128u8; 32 * 16 * 3 / 2]);
+        let frame = SurfaceFrame::new(32, 16, SurfaceFormat::Nv12, bytes).expect("valid");
+        div().size_full().child(
+            surface(std::sync::Arc::new(frame))
+                .absolute()
+                .left(px(10.0))
+                .top(px(10.0))
+                .w(px(40.0))
+                .h(px(40.0))
+                .object_fit(fit)
+                .rounded_tl(self.radii.top_left)
+                .rounded_tr(self.radii.top_right)
+                .rounded_br(self.radii.bottom_right)
+                .rounded_bl(self.radii.bottom_left),
+        )
+    }
+}
+
+/// The painted surface's bounds and own corners, and the window's scale.
+#[cfg(not(target_os = "macos"))]
+fn painted_surface(
+    cx: &mut gpui_kit::TestAppContext,
+    cover: bool,
+    radii: Corners<Pixels>,
+) -> (Bounds<ScaledPixels>, RoundedMask<ScaledPixels>, f32) {
+    use gpui_kit::test::TestWindowExt;
+    cx.update(gpui_kit::init);
+    let (_, vcx) = cx.add_window_view(move |_, _| SurfaceView { cover, radii });
+    vcx.run_until_parked();
+    vcx.update(|window, cx| {
+        window.render_frame(cx);
+        let surfaces = &window.rendered_scene().surfaces;
+        assert_eq!(surfaces.len(), 1);
+        let surface = surfaces.first().expect("a surface");
+        (surface.bounds, surface.corner_mask, window.scale_factor())
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+#[gpui_kit::test]
+fn a_surface_carries_its_elements_corners(cx: &mut gpui_kit::TestAppContext) {
+    let radii = Corners {
+        top_left: px(4.0),
+        top_right: px(17.0),
+        bottom_right: px(16.0),
+        bottom_left: px(0.0),
+    };
+    let element = rect(10.0, 10.0, 40.0, 40.0);
+    // The picture covers the element from x = -10 to 70; it is cut at the
+    // element's corners, not its own.
+    let (bounds, corners, scale) = painted_surface(cx, true, radii);
+    assert_eq!(bounds, rect(-10.0, 10.0, 80.0, 40.0).scale(scale));
+    assert_eq!(corners.bounds, element.scale(scale));
+    assert_eq!(corners.radii, radii.scale(scale));
+    // Larger than the element allows: a circle.
+    let (_, corners, scale) = painted_surface(cx, true, radius(500.0));
+    assert_eq!(corners.radii, radius(20.0).scale(scale));
+}
+
+#[cfg(not(target_os = "macos"))]
+#[gpui_kit::test]
+fn a_surface_without_radii_has_no_shape(cx: &mut gpui_kit::TestAppContext) {
+    for cover in [true, false] {
+        let (_, corners, _) = painted_surface(cx, cover, Corners::default());
+        assert_eq!(corners, RoundedMask::default());
+    }
+}

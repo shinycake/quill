@@ -6671,45 +6671,81 @@ impl Window {
         Ok(())
     }
 
+    /// QUILL: the rounded shape of a surface element at `bounds`; none without
+    /// radii.
+    fn surface_corner_mask(
+        &self,
+        bounds: Bounds<Pixels>,
+        corner_radii: Corners<Pixels>,
+    ) -> RoundedMask<ScaledPixels> {
+        let shape = RoundedMask::new(
+            self.snap_bounds(bounds),
+            corner_radii.scale(self.scale_factor()),
+        );
+        if shape.is_none() {
+            RoundedMask::default()
+        } else {
+            shape
+        }
+    }
+
     /// Paint a surface into the scene for the next frame at the current z-index.
+    ///
+    /// QUILL: the picture fills `surface_bounds`. With `corner_radii` only the
+    /// part inside `bounds`, rounded, shows: a picture that covers its element
+    /// is cut at the element's corners, and a letterboxed one is cut only where
+    /// it reaches them. Without radii it is drawn whole.
     ///
     /// This method should only be called as part of the paint phase of element drawing.
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     pub fn paint_surface(
         &mut self,
         bounds: Bounds<Pixels>,
+        surface_bounds: Bounds<Pixels>,
+        corner_radii: Corners<Pixels>,
         image_buffer: CFRetained<CVPixelBuffer>,
     ) {
         use crate::PaintSurface;
 
         self.invalidator.debug_assert_paint();
 
-        let bounds = self.snap_bounds(bounds);
+        let corner_mask = self.surface_corner_mask(bounds, corner_radii);
+        let bounds = self.snap_bounds(surface_bounds);
         let content_mask = self.snapped_content_mask();
         self.next_frame.scene.insert_primitive(PaintSurface {
             order: 0,
             bounds,
             content_mask,
+            corner_mask,
             image_buffer,
         });
     }
 
     /// QUILL: paint CPU surface pixels into the scene for the next frame at
-    /// the current z-index (platforms without CoreVideo).
+    /// the current z-index (platforms without CoreVideo). The bounds and radii
+    /// are those of `paint_surface`.
     ///
     /// This method should only be called as part of the paint phase of element drawing.
     #[cfg(not(any(target_os = "macos", target_os = "ios")))]
-    pub fn paint_surface_frame(&mut self, bounds: Bounds<Pixels>, frame: Arc<crate::SurfaceFrame>) {
+    pub fn paint_surface_frame(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        surface_bounds: Bounds<Pixels>,
+        corner_radii: Corners<Pixels>,
+        frame: Arc<crate::SurfaceFrame>,
+    ) {
         use crate::PaintSurface;
 
         self.invalidator.debug_assert_paint();
 
-        let bounds = self.snap_bounds(bounds);
+        let corner_mask = self.surface_corner_mask(bounds, corner_radii);
+        let bounds = self.snap_bounds(surface_bounds);
         let content_mask = self.snapped_content_mask();
         self.next_frame.scene.insert_primitive(PaintSurface {
             order: 0,
             bounds,
             content_mask,
+            corner_mask,
             frame,
         });
     }

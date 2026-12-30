@@ -54,9 +54,12 @@ pub(super) struct YuvSurfaceInstance {
     /// QUILL: the rounded part of the content mask
     /// (docs/decisions/rounded-content-masks.md).
     rounded_mask: RoundedMask<ScaledPixels>,
+    /// QUILL: the surface's own rounded corners (`PaintSurface::corner_mask`).
+    corner_mask: RoundedMask<ScaledPixels>,
 }
 
-const _: () = assert!(std::mem::size_of::<YuvSurfaceInstance>() == 112);
+const _: () = assert!(std::mem::size_of::<YuvSurfaceInstance>() == 144);
+const _: () = assert!(std::mem::offset_of!(YuvSurfaceInstance, corner_mask) == 112);
 
 /// The two textures of one clip's picture.
 struct Slot {
@@ -156,6 +159,7 @@ impl YuvSurfaces {
                 content_mask: surface.content_mask.bounds,
                 rows: surface.frame.yuv().rgb_rows(),
                 rounded_mask: surface.content_mask.rounded,
+                corner_mask: surface.corner_mask,
             }],
         )?;
         // t0 is the luma (bound by `draw_with_texture`), t1 the instance

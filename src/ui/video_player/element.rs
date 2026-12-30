@@ -8,9 +8,9 @@
 //! ([`request_video_frame`]), redrawing only the view it is in, and wakes
 //! the player's watchers (the controls) at most every 100 ms.
 //!
-//! A surface (AVPlayer on macOS, NV12 on Windows) can't be rounded by GPUI, so corners
-//! over a surface are cut by painting the background color over each
-//! corner's outside (`inline_video::corner_mask`); images round themselves.
+//! `.corner_radii(radii)` rounds the picture itself, a GPU surface (AVPlayer
+//! on macOS, NV12 on Windows and Linux) and an image alike, so whatever is
+//! under the element shows at its corners.
 //!
 //! A live player (`backend_live`) is redrawn by its feed when a frame
 //! lands; the element only records the view it is drawn in and asks the
@@ -39,7 +39,6 @@ pub(crate) fn video_frame(player: &VideoPlayer) -> VideoFrame {
         player: player.clone(),
         fit: ObjectFit::Contain,
         radii: Corners::default(),
-        behind: None,
         keep_alive: false,
         paused_overlay: false,
         on_width: None,
@@ -51,9 +50,6 @@ pub(crate) struct VideoFrame {
     player: VideoPlayer,
     fit: ObjectFit,
     radii: Corners<Pixels>,
-    /// The colors behind each corner (top-left, top-right, bottom-right,
-    /// bottom-left), painted over a surface's corner outsides.
-    behind: Option<[Hsla; 4]>,
     keep_alive: bool,
     paused_overlay: bool,
     on_width: Option<WidthReport>,
@@ -65,19 +61,9 @@ impl VideoFrame {
         self
     }
 
-    /// Round the corners; `behind` is the color under the element (a GPU
-    /// surface is rounded by painting it over the corner outsides).
-    pub(crate) fn corner_radii(self, radii: Corners<Pixels>, behind: Hsla) -> Self {
-        self.corner_radii_over(radii, [behind; 4])
-    }
-
-    /// [`Self::corner_radii`] with a color of its own behind each corner
-    /// (top-left, top-right, bottom-right, bottom-left): a tile in a
-    /// bubble has the bubble behind some corners and the chat behind
-    /// others.
-    pub(crate) fn corner_radii_over(mut self, radii: Corners<Pixels>, behind: [Hsla; 4]) -> Self {
+    /// Round the picture's corners.
+    pub(crate) fn corner_radii(mut self, radii: Corners<Pixels>) -> Self {
         self.radii = radii;
-        self.behind = Some(behind);
         self
     }
 
@@ -117,7 +103,6 @@ impl RenderOnce for VideoFrame {
         let target = window.current_view();
         self.player.note_live_view(target);
         self.player.note_drawn_in(target);
-        let surface = picture.as_ref().is_some_and(Picture::is_surface);
         let picture = picture.map(|picture| picture_element(picture, self.fit, self.radii));
         let paused = (self.paused_overlay && self.player.state() == PlayState::Paused)
             .then(|| self.player.paused_picture())
@@ -137,15 +122,10 @@ impl RenderOnce for VideoFrame {
             });
         let player = self.player;
         let keep_alive = self.keep_alive;
-        let radii = self.radii;
-        let mask = self.behind.filter(|_| surface && has_radius(radii));
         let on_width = self.on_width;
         let pump = canvas(
             |_, _, _| {},
             move |bounds, (), window, cx| {
-                if let Some(colors) = mask {
-                    paint_corner_mask(bounds, radii, colors, window);
-                }
                 if let Some(report) = on_width {
                     let width = f32::from(bounds.size.width);
                     let last = player.reported_width();
@@ -223,22 +203,15 @@ pub(super) fn is_visible(bounds: Bounds<Pixels>, mask: Bounds<Pixels>) -> bool {
     visible.size.width > Pixels::ZERO && visible.size.height > Pixels::ZERO
 }
 
-fn has_radius(radii: Corners<Pixels>) -> bool {
-    [
-        radii.top_left,
-        radii.top_right,
-        radii.bottom_right,
-        radii.bottom_left,
-    ]
-    .iter()
-    .any(|radius| *radius > px(0.0))
-}
-
 fn picture_element(picture: Picture, fit: ObjectFit, radii: Corners<Pixels>) -> AnyElement {
     match picture {
         Picture::Surface(buffer) => gpui_kit::surface(buffer)
             .size_full()
             .object_fit(fit)
+            .rounded_tl(radii.top_left)
+            .rounded_tr(radii.top_right)
+            .rounded_br(radii.bottom_right)
+            .rounded_bl(radii.bottom_left)
             .into_any_element(),
         Picture::Image(image) => image_element(image, fit, radii),
     }
@@ -257,46 +230,6 @@ fn image_element(
         .rounded_br(radii.bottom_right)
         .rounded_bl(radii.bottom_left)
         .into_any_element()
-}
-
-/// Paint `colors` over the outsides of the rounded corners.
-fn paint_corner_mask(
-    bounds: Bounds<Pixels>,
-    radii: Corners<Pixels>,
-    colors: [Hsla; 4],
-    window: &mut Window,
-) {
-    let points = |value: Pixels| f32::from(value).round().max(0.0) as u32;
-    let tile = (points(bounds.size.width), points(bounds.size.height));
-    if tile.0 == 0 || tile.1 == 0 {
-        return;
-    }
-    let radii = [
-        radii.top_left,
-        radii.top_right,
-        radii.bottom_right,
-        radii.bottom_left,
-    ];
-    for (corner, (radius, color)) in radii.into_iter().zip(colors).enumerate() {
-        let radius = points(radius);
-        if radius == 0 {
-            continue;
-        }
-        let (w, h) = super::super::inline_video::corner_mask_size(radius, tile);
-        let extent = size(px(w as f32 / 2.0), px(h as f32 / 2.0));
-        let x = match corner {
-            0 | 3 => bounds.left(),
-            _ => bounds.right() - extent.width,
-        };
-        let y = match corner {
-            0 | 1 => bounds.top(),
-            _ => bounds.bottom() - extent.height,
-        };
-        let at = Bounds::new(point(x, y), extent);
-        let mask = super::super::inline_video::corner_mask(corner, radius, tile, color);
-        // A failed paint leaves a square corner; nothing else depends on it.
-        let _ = window.paint_image(at, at, Corners::default(), mask, 0, false);
-    }
 }
 
 /// What [`present_hint`] reports: the next present time (with its host

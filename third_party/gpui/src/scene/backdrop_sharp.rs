@@ -115,19 +115,24 @@ impl SlotSpace {
             origin: Point::default(),
             size: self.size,
         };
-        // QUILL: the rounded shape maps with the rectangle
-        // (docs/decisions/rounded-content-masks.md).
-        let rounded = if m.rounded.is_none() {
-            crate::RoundedMask::default()
-        } else {
-            crate::RoundedMask {
-                bounds: self.bounds(m.rounded.bounds),
-                radii: self.corners(m.rounded.radii),
-            }
-        };
         ContentMask {
             bounds: self.bounds(m.bounds).intersect(&slot),
-            rounded,
+            rounded: self.rounded(m.rounded),
+        }
+    }
+
+    /// QUILL: a rounded shape maps with its rectangle
+    /// (docs/decisions/rounded-content-masks.md).
+    pub(crate) fn rounded(
+        &self,
+        shape: crate::RoundedMask<ScaledPixels>,
+    ) -> crate::RoundedMask<ScaledPixels> {
+        if shape.is_none() {
+            return crate::RoundedMask::default();
+        }
+        crate::RoundedMask {
+            bounds: self.bounds(shape.bounds),
+            radii: self.corners(shape.radii),
         }
     }
 
