@@ -1445,7 +1445,6 @@ impl WindowsWindowInner {
             // update, where a draw could not reach GPUI and would drop the
             // Direct Manipulation input it drains: invalidate instead, so the
             // message loop draws the window with its next `WM_PAINT`.
-            self.disarm_idle_vram();
             self.resume_frames();
             unsafe {
                 let _ = RedrawWindow(Some(handle), None, None, RDW_INVALIDATE);

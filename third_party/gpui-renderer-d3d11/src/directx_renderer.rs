@@ -60,8 +60,8 @@ use windows::{
                 },
                 DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_PRESENT, DXGI_SCALING_NONE, DXGI_SCALING_STRETCH,
                 DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_CHAIN_FLAG, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
-                DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIAdapter1, IDXGIDevice, IDXGIDevice3,
-                IDXGIFactory6, IDXGISwapChain1,
+                DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIAdapter1, IDXGIDevice, IDXGIFactory6,
+                IDXGISwapChain1,
             },
         },
     },
@@ -323,16 +323,11 @@ impl D3D11Renderer {
         self.atlas.clone()
     }
 
-    /// QUILL: releases transient D3D11 VRAM while the window is idle, hidden,
-    /// or minimized (Windows analogue of macOS `MetalRenderer::release_idle_drawables`).
-    ///
-    /// Drops the lazy depth attachments (main and snapshot), the backdrop-glass
-    /// atlas, any overgrown dynamic structured buffers, and cached HDR/NV12
-    /// surface textures; unbinds them from the shared immediate context without
-    /// clearing its rasterizer state; flushes; and hints DXGI via
-    /// `IDXGIDevice3::Trim()`. Every dropped resource is rebuilt lazily on the
-    /// next active draw.
-    pub fn release_idle_resources(&mut self) {
+    /// QUILL: unbinds output-merger targets and SRV slots 0..4 on the shared
+    /// immediate context between frames so D3D11 releases COM references to
+    /// dropped attachments and buffers without clearing the shared rasterizer
+    /// state.
+    fn unbind_pipeline_resources(&self) {
         if let Some(devices) = &self.devices {
             let unbound_srvs: [Option<ID3D11ShaderResourceView>; 4] = [None, None, None, None];
             // SAFETY: unbinding output-merger targets and shader resources on
@@ -349,27 +344,35 @@ impl D3D11Renderer {
                     .PSSetShaderResources(0, Some(&unbound_srvs));
             }
         }
+    }
 
+    /// QUILL: releases transient per-window D3D11 VRAM that is safe to drop
+    /// while a window remains visible and parked (after 3 s idle): drops unused
+    /// depth attachments (main and snapshot) and trims burst-oversized
+    /// `StructuredBuffer`s, while keeping `LensAtlas`, HDR, and NV12 textures
+    /// resident. Does not flush or call device-wide `IDXGIDevice3::Trim()`.
+    pub fn release_visible_idle_resources(&mut self) {
+        self.unbind_pipeline_resources();
         if let Some(resources) = self.resources.as_mut() {
             resources.release_depth();
         }
         self.depth_unused_frames.reset();
-        self.pipelines.release_idle();
+        self.pipelines.release_visible_idle();
+    }
 
-        if let Some(devices) = &self.devices {
-            // SAFETY: flushing the live immediate context submits deferred
-            // resource releases before asking DXGI to trim driver memory.
-            unsafe {
-                devices.device_context.Flush();
-            }
-            if let Ok(dxgi_device3) = devices.device.cast::<IDXGIDevice3>() {
-                // SAFETY: `dxgi_device3` was queried from our live D3D11 device;
-                // `Trim` is a documented driver hint to reclaim idle residency.
-                unsafe {
-                    dxgi_device3.Trim();
-                }
-            }
+    /// QUILL: releases per-window transient D3D11 VRAM when a window is
+    /// minimized or hidden: drops unused depth attachments (main and snapshot),
+    /// trims burst-oversized `StructuredBuffer`s, and releases `LensAtlas`,
+    /// `hdr_surfaces`, and `yuv_surfaces`. Does not flush or call device-wide
+    /// `IDXGIDevice3::Trim()` (coordinated at `D3D11Session` level once every
+    /// window sharing the session is idle or hidden).
+    pub fn release_hidden_resources(&mut self) {
+        self.unbind_pipeline_resources();
+        if let Some(resources) = self.resources.as_mut() {
+            resources.release_depth();
         }
+        self.depth_unused_frames.reset();
+        self.pipelines.release_hidden();
     }
 
     fn pre_draw(&self, clear_color: &[f32; 4], depth_scale: f32, target: &DrawTarget) -> Result<()> {
@@ -1420,9 +1423,9 @@ impl DirectXRenderPipelines {
         })
     }
 
-    /// QUILL: releases transient per-pipeline VRAM when the window is idle,
-    /// hidden, or minimized.
-    fn release_idle(&mut self) {
+    /// QUILL: trims burst-oversized dynamic structured buffers across all
+    /// pipelines without touching cached glass or media textures.
+    fn trim_structured_buffers(&mut self) {
         self.shadow_pipeline.trim_idle();
         self.quad_pipeline.trim_idle();
         self.path_tile_pipeline.trim_idle();
@@ -1432,7 +1435,22 @@ impl DirectXRenderPipelines {
         self.mono_sprites.trim_idle();
         self.subpixel_sprites.trim_idle();
         self.poly_sprites.trim_idle();
-        self.lenses.release_idle();
+        self.lenses.trim_buffers();
+    }
+
+    /// QUILL: releases transient per-pipeline VRAM safe to drop for a visible
+    /// parked window (burst-oversized structured buffers and snapshot depth),
+    /// keeping `LensAtlas`, HDR, and NV12 textures resident.
+    fn release_visible_idle(&mut self) {
+        self.trim_structured_buffers();
+        self.snapshots.release_depth();
+    }
+
+    /// QUILL: releases all transient per-pipeline VRAM when the window is
+    /// hidden or minimized, including `LensAtlas`, HDR, and NV12 surfaces.
+    fn release_hidden(&mut self) {
+        self.trim_structured_buffers();
+        self.lenses.release_hidden();
         self.snapshots.release_depth();
         self.hdr_surfaces.release();
         if let Some(yuv) = self.yuv_surfaces.as_mut() {

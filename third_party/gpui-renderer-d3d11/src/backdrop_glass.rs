@@ -435,19 +435,26 @@ impl LensState {
         }
     }
 
-    /// QUILL: drops the glass atlas and shrinks oversized glass structured
-    /// buffers while the window is idle, hidden, or minimized.
-    pub(super) fn release_idle(&mut self) {
-        if self.atlas.take().is_some() {
-            self.atlas_generation = self.atlas_generation.wrapping_add(1);
-        }
-        self.reuse.forget();
-        self.shrink_tracker.reset();
+    /// QUILL: shrinks oversized glass structured buffers while keeping the
+    /// pooled `LensAtlas` and its reuse state intact for a visible parked
+    /// window.
+    pub(super) fn trim_buffers(&mut self) {
         if let Pipelines::Built(pipelines) = &mut self.pipelines {
             pipelines.lens.trim_idle();
             pipelines.downsample.trim_idle();
             pipelines.slots.trim_idle();
         }
+    }
+
+    /// QUILL: drops the glass atlas and shrinks oversized glass structured
+    /// buffers when the window is hidden or minimized.
+    pub(super) fn release_hidden(&mut self) {
+        if self.atlas.take().is_some() {
+            self.atlas_generation = self.atlas_generation.wrapping_add(1);
+        }
+        self.reuse.forget();
+        self.shrink_tracker.reset();
+        self.trim_buffers();
     }
 
     /// Nothing in the atlas is known to be current (set before a frame

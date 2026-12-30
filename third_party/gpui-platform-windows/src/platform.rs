@@ -127,6 +127,10 @@ pub(crate) struct WindowsPlatformState {
     /// Quill: which vsync thread is current. Each start and stop moves it on, and the platform
     /// ignores device messages from a thread it has stopped (see `VsyncGeneration`).
     vsync_generation: Cell<VsyncGeneration>,
+    /// Quill: tracks per-window idle/hidden VRAM state across all open windows
+    /// sharing `graphics` so `IDXGIDevice3::Trim()` runs only when every window
+    /// is idle or hidden.
+    session_vram: RefCell<SessionVramTracker>,
 }
 
 #[derive(Default)]
@@ -164,6 +168,7 @@ impl WindowsPlatformState {
             vsync_generation: Cell::new(VsyncGeneration::default()),
             low_power_mode_enabled: Cell::new(false),
             menus: RefCell::new(Vec::new()),
+            session_vram: RefCell::new(SessionVramTracker::default()),
         }
     }
 }
@@ -519,6 +524,9 @@ impl WindowsPlatform {
             FRAME_GATE.wake();
         }
         self.inner.state.graphics.borrow_mut().take();
+        if let Ok(mut tracker) = self.inner.state.session_vram.try_borrow_mut() {
+            tracker.clear();
+        }
     }
 
     /// Quill: returns the spawn error (upstream unwraps it), which `attach_gpu` reports.
@@ -929,8 +937,13 @@ impl Platform for WindowsPlatform {
         // and showing it resumes it).
         if is_window_shown(handle) {
             FRAME_GATE.unpark(handle);
+            self.inner
+                .register_vram_window(handle, SessionWindowState::Active);
         } else {
             window.park_frames();
+            window.mark_vram_hidden_initially();
+            self.inner
+                .register_vram_window(handle, SessionWindowState::HiddenTrimmed);
         }
 
         Ok(Box::new(window))
@@ -1529,13 +1542,66 @@ impl WindowsPlatformInner {
         Some(0)
     }
 
+    fn vram_window_key(hwnd: HWND) -> isize {
+        hwnd.0 as isize
+    }
+
+    pub(crate) fn register_vram_window(&self, hwnd: HWND, state: SessionWindowState) {
+        if let Ok(mut tracker) = self.state.session_vram.try_borrow_mut() {
+            tracker.register_window(Self::vram_window_key(hwnd), state);
+        }
+    }
+
+    pub(crate) fn note_window_vram_active(&self, hwnd: HWND) {
+        if let Ok(mut tracker) = self.state.session_vram.try_borrow_mut() {
+            tracker.mark_window_active(Self::vram_window_key(hwnd));
+        }
+    }
+
+    pub(crate) fn note_window_vram_trimmed(
+        &self,
+        hwnd: HWND,
+        scope: TrimScope,
+        draw_guard: &DrawWindowGuard<'_>,
+    ) {
+        let should_trim_device =
+            self.state
+                .session_vram
+                .try_borrow_mut()
+                .is_ok_and(|mut tracker| {
+                    tracker.mark_window_trimmed(Self::vram_window_key(hwnd), scope)
+                });
+        if should_trim_device {
+            self.trim_dxgi_device_guarded(draw_guard);
+        }
+    }
+
+    fn trim_dxgi_device_guarded(&self, _draw_guard: &DrawWindowGuard<'_>) {
+        if let Ok(graphics) = self.state.graphics.try_borrow()
+            && let Some(session) = graphics.as_ref()
+        {
+            session.trim_dxgi_device();
+        }
+    }
+
     pub(crate) fn unregister_window(&self, hwnd: HWND) {
-        let Some(all_windows) = self.raw_window_handles.upgrade() else {
-            return;
-        };
-        let removal = all_windows.remove(|handle| handle.as_raw() == hwnd);
-        if removal.was_listed {
-            FRAME_GATE.forget(hwnd);
+        if let Some(all_windows) = self.raw_window_handles.upgrade() {
+            let removal = all_windows.remove(|handle| handle.as_raw() == hwnd);
+            if removal.was_listed {
+                FRAME_GATE.forget(hwnd);
+            }
+        }
+        let should_trim_device = self
+            .state
+            .session_vram
+            .try_borrow_mut()
+            .is_ok_and(|mut tracker| tracker.unregister_window(Self::vram_window_key(hwnd)));
+        if should_trim_device {
+            if let Some(draw_guard) = self.state.draw_coordinator.try_begin_draw() {
+                self.trim_dxgi_device_guarded(&draw_guard);
+            } else if let Ok(mut tracker) = self.state.session_vram.try_borrow_mut() {
+                tracker.clear_device_trimmed();
+            }
         }
     }
 
@@ -1665,6 +1731,9 @@ impl WindowsPlatformInner {
             return Some(0);
         }
         self.state.graphics.borrow_mut().take();
+        if let Ok(mut tracker) = self.state.session_vram.try_borrow_mut() {
+            tracker.clear();
+        }
         *self.state.gpu_error.borrow_mut() =
             Some("the GPU device was lost and could not be recreated".to_owned());
         destroy_all_windows_after_device_lost(&self.raw_window_handles, self.validation_number);
@@ -1686,6 +1755,9 @@ impl WindowsPlatformInner {
             return Some(0);
         }
         *current = Some(recovered.graphics.clone());
+        if let Ok(mut tracker) = self.state.session_vram.try_borrow_mut() {
+            tracker.clear_device_trimmed();
+        }
         Some(HANDED_OVER)
     }
 

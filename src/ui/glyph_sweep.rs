@@ -238,21 +238,21 @@ fn finish_pending_sweep(window: &mut Window, cx: &mut App) {
     }
 }
 
+fn should_note_glyph_activity(counts: GlyphCounts, seen: GlyphCounts, kept_text: usize) -> bool {
+    counts.emoji > seen.emoji || (counts.text > seen.text && counts.text > KEEP_TEXT.max(kept_text))
+}
+
 fn note_new_glyphs(window: &mut Window) {
     let id = window.window_handle().window_id();
-    let count = window.emoji_glyph_count();
-    let text_count = window.text_glyph_count();
-    let seen = with_sweep(id, |sweep| {
-        mem::replace(
-            &mut sweep.seen,
-            GlyphCounts {
-                emoji: count,
-                text: text_count,
-            },
-        )
+    let counts = GlyphCounts {
+        emoji: window.emoji_glyph_count(),
+        text: window.text_glyph_count(),
+    };
+    let (seen, kept_text) = with_sweep(id, |sweep| {
+        (mem::replace(&mut sweep.seen, counts), sweep.kept.text)
     })
     .unwrap_or_default();
-    if count > seen.emoji || text_count > seen.text && text_count > KEEP_TEXT {
+    if should_note_glyph_activity(counts, seen, kept_text) {
         super::image_budget::note_activity();
     }
 }
@@ -417,6 +417,71 @@ mod tests {
         assert_eq!(KEEP_TEXT, 2048);
         #[cfg(not(target_os = "windows"))]
         assert_eq!(KEEP_TEXT, 8192);
+    }
+
+    #[test]
+    fn note_glyph_activity_respects_last_kept_text_floor() {
+        let kept_dense = KEEP_TEXT + 500;
+        // Below or equal to KEEP_TEXT does not trigger text activity.
+        assert!(!should_note_glyph_activity(
+            GlyphCounts {
+                emoji: 0,
+                text: KEEP_TEXT,
+            },
+            GlyphCounts {
+                emoji: 0,
+                text: KEEP_TEXT - 1,
+            },
+            0,
+        ));
+        // Growing past KEEP_TEXT with zero kept triggers activity.
+        assert!(should_note_glyph_activity(
+            GlyphCounts {
+                emoji: 0,
+                text: KEEP_TEXT + 1,
+            },
+            GlyphCounts {
+                emoji: 0,
+                text: KEEP_TEXT,
+            },
+            0,
+        ));
+        // Dense chat above KEEP_TEXT does not churn while at or below kept_text.
+        assert!(!should_note_glyph_activity(
+            GlyphCounts {
+                emoji: 0,
+                text: kept_dense,
+            },
+            GlyphCounts {
+                emoji: 0,
+                text: kept_dense - 10,
+            },
+            kept_dense,
+        ));
+        // Growing past kept_text triggers activity again.
+        assert!(should_note_glyph_activity(
+            GlyphCounts {
+                emoji: 0,
+                text: kept_dense + 1,
+            },
+            GlyphCounts {
+                emoji: 0,
+                text: kept_dense,
+            },
+            kept_dense,
+        ));
+        // Emoji growth still triggers regardless of text floor.
+        assert!(should_note_glyph_activity(
+            GlyphCounts {
+                emoji: 1,
+                text: kept_dense,
+            },
+            GlyphCounts {
+                emoji: 0,
+                text: kept_dense,
+            },
+            kept_dense,
+        ));
     }
 
     #[test]
