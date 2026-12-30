@@ -30,6 +30,8 @@ use crate::touch_selection::{
 use crate::{AutoScroll, GlobalState};
 
 mod scrolled_out;
+#[cfg(test)]
+mod wrapped_row_tests;
 
 use scrolled_out::{KeptParticipant, ScrolledOut, SettledGeometry, SpanEnd};
 
@@ -415,6 +417,13 @@ pub trait RunGeometry {
     fn index_for_position(&self, position: Point<Pixels>) -> Result<usize, usize>;
     /// The top of the first row and the bottom of the last, in window coordinates.
     fn rows_extent(&self, line_height: Pixels) -> (Pixels, Pixels);
+    /// QUILL: the `TextLayout` this geometry is, when it is one, so its wrapped rows are
+    /// walked glyph by glyph. `position_for_index` reports the byte a row wraps before at
+    /// the end of the row above, so asking it where each character is would lose the
+    /// first letter of every row after the first.
+    fn text_layout(&self) -> Option<&TextLayout> {
+        None
+    }
     /// What a drag from `start` to `end` selects, when the geometry decides it itself
     /// instead of leaving it to the left-to-right reading-order walk (text whose rows read
     /// right to left selects the logical range between the two endpoints): `None` leaves
@@ -430,6 +439,9 @@ pub trait RunGeometry {
 }
 
 impl RunGeometry for TextLayout {
+    fn text_layout(&self) -> Option<&TextLayout> {
+        Some(self)
+    }
     fn len(&self) -> usize {
         TextLayout::len(self)
     }
@@ -644,26 +656,32 @@ fn unsnapped_range_for_run(
 ) -> Option<Range<usize>> {
     // QUILL: text that lays itself out (bidirectional paragraphs) has no
     // `WrappedLineLayout` rows to walk; it is projected through its geometry.
-    if let Some(geometry) = &run.geometry {
-        return selection_range_for_geometry(
-            &run.text,
-            geometry.as_ref(),
-            selection_start,
-            selection_end,
-        );
-    }
-    if run.text.len() != run.layout.len() || run.text.is_empty() {
+    let layout = match &run.geometry {
+        Some(geometry) => match geometry.text_layout() {
+            Some(layout) => layout,
+            None => {
+                return selection_range_for_geometry(
+                    &run.text,
+                    geometry.as_ref(),
+                    selection_start,
+                    selection_end,
+                );
+            }
+        },
+        None => &run.layout,
+    };
+    if run.text.len() != layout.len() || run.text.is_empty() {
         return None;
     }
 
-    let lines = run.layout.line_layouts();
+    let lines = layout.line_layouts();
     project_selection_lines(
         &run.text,
         SelectionLayout {
             lines: &lines,
-            len: run.layout.len(),
-            origin: run.layout.bounds().origin,
-            line_height: run.layout.line_height(),
+            len: layout.len(),
+            origin: layout.bounds().origin,
+            line_height: layout.line_height(),
             selection_bounds: None,
         },
         selection_start,

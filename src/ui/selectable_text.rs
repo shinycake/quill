@@ -1003,6 +1003,11 @@ mod redraw_tests;
 
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
+#[path = "selectable_text_wrap_tests.rs"]
+mod wrap_tests;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
 #[path = "selectable_text_window_tests.rs"]
 mod window_tests;
 
