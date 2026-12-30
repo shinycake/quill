@@ -3,7 +3,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use crate::composer::{ComposerScheduling, SendOptions};
-use crate::ids::ChatId;
+use crate::ids::{ChatId, TopicId};
 
 /// How the share box sends: its Send button, the "Send without sound" menu
 /// entry and the schedule picker (`SendMenu::Action` in tdesktop).
@@ -43,47 +43,82 @@ pub enum ChatSend {
     CommentSent,
 }
 
-/// Destinations ticked in the share box, in tick order, each with what a
-/// retry still owes it.
+/// One ticked destination.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShareTick {
+    pub chat: ChatId,
+    /// The forum topic (or direct-messages conversation) chosen for the
+    /// chat; `TopicId::None` sends to the chat itself.
+    pub topic: TopicId,
+    /// What a retry still owes it.
+    pub stage: ChatSend,
+}
+
+/// Destinations ticked in the share box, in tick order.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ShareSelection {
-    chats: Vec<(ChatId, ChatSend)>,
+    chats: Vec<ShareTick>,
 }
 
 impl ShareSelection {
     /// Tick or untick `chat`; returns whether it is now ticked.
     pub fn toggle(&mut self, chat: ChatId) -> bool {
-        if let Some(index) = self.chats.iter().position(|(id, _)| *id == chat) {
-            self.chats.remove(index);
+        if self.contains(chat) {
+            self.untick(chat);
             false
         } else {
-            self.chats.push((chat, ChatSend::Due));
+            self.tick(chat, TopicId::None);
             true
         }
     }
 
-    pub fn contains(&self, chat: ChatId) -> bool {
-        self.chats.iter().any(|(id, _)| *id == chat)
+    /// Tick `chat` with the chosen `topic`; a chat already ticked takes the
+    /// new topic and keeps its place and stage.
+    pub fn tick(&mut self, chat: ChatId, topic: TopicId) {
+        match self.chats.iter_mut().find(|tick| tick.chat == chat) {
+            Some(tick) => tick.topic = topic,
+            None => self.chats.push(ShareTick {
+                chat,
+                topic,
+                stage: ChatSend::Due,
+            }),
+        }
     }
 
-    /// The ticked chats with what each still needs, in tick order.
-    pub fn entries(&self) -> &[(ChatId, ChatSend)] {
+    pub fn untick(&mut self, chat: ChatId) {
+        self.chats.retain(|tick| tick.chat != chat);
+    }
+
+    pub fn contains(&self, chat: ChatId) -> bool {
+        self.chats.iter().any(|tick| tick.chat == chat)
+    }
+
+    /// The topic ticked for `chat`, if the chat is ticked.
+    pub fn topic_of(&self, chat: ChatId) -> Option<TopicId> {
+        self.chats
+            .iter()
+            .find(|tick| tick.chat == chat)
+            .map(|tick| tick.topic)
+    }
+
+    /// The ticked destinations with what each still needs, in tick order.
+    pub fn entries(&self) -> &[ShareTick] {
         &self.chats
     }
 
     /// The ticked chats, in tick order.
     pub fn chats(&self) -> Vec<ChatId> {
-        self.chats.iter().map(|(id, _)| *id).collect()
+        self.chats.iter().map(|tick| tick.chat).collect()
     }
 
     /// Keep only the chats the send did not finish, each at the stage it
     /// reached; everything else is done and unticked.
     pub fn keep_unfinished(&mut self, unfinished: &[(ChatId, ChatSend)]) {
         self.chats
-            .retain(|(chat, _)| unfinished.iter().any(|(id, _)| id == chat));
-        for (chat, stage) in &mut self.chats {
-            if let Some((_, reached)) = unfinished.iter().find(|(id, _)| id == chat) {
-                *stage = *reached;
+            .retain(|tick| unfinished.iter().any(|(id, _)| *id == tick.chat));
+        for tick in &mut self.chats {
+            if let Some((_, reached)) = unfinished.iter().find(|(id, _)| *id == tick.chat) {
+                tick.stage = *reached;
             }
         }
     }
@@ -103,7 +138,7 @@ impl ShareSelection {
     /// The only ticked chat (the forward bar can follow it).
     pub fn single(&self) -> Option<ChatId> {
         match self.chats.as_slice() {
-            [(only, _)] => Some(*only),
+            [only] => Some(only.chat),
             _ => None,
         }
     }
@@ -160,9 +195,14 @@ mod tests {
             (ChatId(1), ChatSend::CommentSent),
             (ChatId(2), ChatSend::Due),
         ]);
+        let reached: Vec<_> = selection
+            .entries()
+            .iter()
+            .map(|tick| (tick.chat, tick.stage))
+            .collect();
         assert_eq!(
-            selection.entries(),
-            &[
+            reached,
+            [
                 (ChatId(1), ChatSend::CommentSent),
                 (ChatId(2), ChatSend::Due)
             ]
@@ -181,6 +221,19 @@ mod tests {
         assert!(selection.contains(ChatId(2)));
         selection.clear();
         assert!(selection.is_empty());
+    }
+
+    #[test]
+    fn a_tick_keeps_its_topic_through_a_retry_and_loses_it_when_unticked() {
+        let mut selection = ShareSelection::default();
+        selection.tick(ChatId(1), TopicId::forum(4));
+        selection.tick(ChatId(2), TopicId::None);
+        selection.tick(ChatId(1), TopicId::forum(9));
+        assert_eq!(selection.chats(), vec![ChatId(1), ChatId(2)]);
+        selection.keep_unfinished(&[(ChatId(1), ChatSend::Due)]);
+        assert_eq!(selection.topic_of(ChatId(1)), Some(TopicId::forum(9)));
+        assert!(!selection.toggle(ChatId(1)));
+        assert_eq!(selection.topic_of(ChatId(1)), None);
     }
 
     #[test]

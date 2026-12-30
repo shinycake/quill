@@ -406,6 +406,9 @@ mod first_run_style;
 mod first_run_tests;
 mod first_run_ui;
 mod focus_return_tests;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod folder_badge_tests;
 mod folder_extras;
 mod folder_glyphs;
 mod folder_picker_ui;
@@ -426,6 +429,10 @@ mod forward_box_demo;
 mod forward_drag_source;
 mod forward_preview;
 mod forward_stage;
+mod forward_topic_step;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod forward_topic_tests;
 mod fragment_link;
 mod fragment_password;
 mod gif_clip;

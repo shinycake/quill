@@ -79,6 +79,7 @@ pub(crate) mod debounce;
 mod deep_link_flow;
 mod domains;
 pub mod fetch;
+mod folder_badge;
 mod folder_order_cache;
 mod forwards;
 mod group_call_stage;

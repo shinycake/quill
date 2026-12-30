@@ -239,7 +239,7 @@ impl DropOnRow {
 /// A drop on this chat asks for a topic first: a forum, or the direct
 /// messages group an administrator reads (`ShowDropMediaBox` for a forum or a
 /// monoforum).
-pub(super) fn needs_topic(session: &quill::state::Session, chat_id: ChatId) -> bool {
+pub(in crate::ui) fn needs_topic(session: &quill::state::Session, chat_id: ChatId) -> bool {
     session.chat_shown_as_forum(chat_id)
         || session.direct_messages_role(chat_id) == Some(DirectMessagesRole::Admin)
 }

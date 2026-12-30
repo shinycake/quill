@@ -141,7 +141,7 @@ impl QuillApp {
                 if self.reply_chooser_open() {
                     self.choose_first_reply_chat(window, cx);
                 } else {
-                    self.activate_first_forward_destination(cx);
+                    self.activate_first_forward_destination(window, cx);
                 }
             }
         }

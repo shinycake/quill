@@ -210,7 +210,7 @@ pub(super) fn chooser_row(
         .when(row.checked, |this| this.bg(selected_fill))
         .pressable(cx.theme())
         .on_click(cx.listener(move |this, _, window, cx| match pick {
-            RowPick::Toggle => this.toggle_share_destination(id, cx),
+            RowPick::Toggle => this.toggle_share_destination(id, window, cx),
             RowPick::Reply | RowPick::ReplyAuthor => {
                 this.choose_reply_chat(id, window, cx);
                 this.close_kit_dialog_if_done(DialogKind::ReplyElsewhere, window, cx);
@@ -318,7 +318,10 @@ impl QuillApp {
             photo: session
                 .chat_photo_path(chat.id)
                 .and_then(|path| quill::local_path::sandboxed_display_path(path, roots)),
-            status: session.share_row_status(chat),
+            status: self
+                .ticked_topic_name(chat.id)
+                .map(|topic| (topic, false))
+                .or_else(|| session.share_row_status(chat)),
             checked: self.share.is_ticked(chat.id),
             archived: chat.in_archive()
                 && !chat.in_main_list()
@@ -498,6 +501,9 @@ impl QuillApp {
         {
             // Schedule is a step of the box, not a second dialog over it.
             return self.schedule_popup(cx);
+        }
+        if let Some(chat_id) = self.forward_topic_step() {
+            return self.forward_topic_body(chat_id, cx);
         }
         let query = self.share.search_input.read(cx).value().to_string();
         let folder = self.active_forward_folder();
