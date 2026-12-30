@@ -94,7 +94,13 @@ impl QuillApp {
                 session.my_user_id = Some(11);
             }
             if let Some(chat) = session.chats.get_mut(&11) {
-                chat.folder_positions.insert(7, 1);
+                chat.folder_positions.insert(
+                    7,
+                    quill::state::ListPosition {
+                        order: 1,
+                        is_pinned: false,
+                    },
+                );
                 match variant {
                     "private" | "private-checked" => {
                         chat.kind = ChatKind::Private {
@@ -217,7 +223,13 @@ impl QuillApp {
                     _ => {}
                 }
                 chat.can_be_deleted_only_for_self = true;
-                chat.folder_positions.insert(7, 1);
+                chat.folder_positions.insert(
+                    7,
+                    quill::state::ListPosition {
+                        order: 1,
+                        is_pinned: false,
+                    },
+                );
             }
         }
         let mut menu = ChatMenuState::at(ChatId(chat_id), Point::new(px(320.), px(120.)));

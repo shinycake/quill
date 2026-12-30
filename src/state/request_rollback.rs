@@ -106,13 +106,13 @@ pub enum RequestRollback {
         shown: crate::telegram::envelope::ChatAvailableReactions,
     },
     /// Slice CL1: `toggleChatIsPinned` — the previous pinned flag and
-    /// which list it belonged to (`archived` = archive list). The
+    /// which list it belonged to. The
     /// authoritative state arrives via `updateChatPosition`.
     ChatPin {
         chat_id: i64,
         previous: bool,
         shown: bool,
-        archived: bool,
+        list: ChatList,
     },
     /// Slice CL1: `toggleChatIsMarkedAsUnread` — the previous
     /// marked-as-unread flag.
@@ -122,8 +122,8 @@ pub enum RequestRollback {
         shown: bool,
     },
     /// Slice CL2: `setPinnedChats` — the previous `(chat_id, order)`
-    /// pairs of the pinned chats in the list (`archived` = archive
-    /// list) and the pairs the reorder showed instead. The reorder swaps
+    /// pairs of the pinned chats in `list` and the pairs the reorder
+    /// showed instead. The reorder swaps
     /// `order` values among the pinned chats so `rebuild_main_order` keeps
     /// the new arrangement until the authoritative `updateChatPosition`
     /// orders arrive. A refusal puts back only the chats whose order is
@@ -132,7 +132,7 @@ pub enum RequestRollback {
     ChatPinOrder {
         previous: Vec<(i64, i64)>,
         shown: Vec<(i64, i64)>,
-        archived: bool,
+        list: ChatList,
     },
     /// Slice CL2: `setArchiveChatListSettings` — the previous settings
     /// (`None` = never fetched; the optimistic value is dropped and
@@ -209,7 +209,7 @@ impl Session {
             RequestRollback::ChatPinOrder {
                 previous,
                 shown,
-                archived,
+                list,
             } => {
                 for (chat_id, order) in previous {
                     let shown_order = shown
@@ -219,13 +219,13 @@ impl Session {
                     if let Some(position) = self
                         .chats
                         .get_mut(&chat_id)
-                        .and_then(|chat| chat.position_mut(archived))
+                        .and_then(|chat| chat.position_mut(list))
                         && Some(position.order) == shown_order
                     {
                         position.order = order;
                     }
                 }
-                self.rebuild_main_order();
+                self.pinned_order_changed(list);
             }
             // Drop the refused archive-settings flip; the panel
             // re-fetches the truth on next open.
@@ -406,12 +406,12 @@ impl Session {
                 chat_id,
                 previous,
                 shown,
-                archived,
+                list,
             } => {
                 if let Some(position) = self
                     .chats
                     .get_mut(&chat_id)
-                    .and_then(|chat| chat.position_mut(archived))
+                    .and_then(|chat| chat.position_mut(list))
                     && position.is_pinned == shown
                 {
                     position.is_pinned = previous;

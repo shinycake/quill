@@ -3,6 +3,7 @@ use super::*;
 use crate::folders::spec_without_chat_with_muted;
 use crate::ids::{ChatId, MessageId, RequestId};
 use crate::state::{HistoryOpen, InfoPanelTarget, RequestPurpose, RequestRollback};
+use crate::telegram::envelope::ChatList;
 use crate::telegram::envelope::{ChatFolderSpec, ChatKind};
 use crate::telegram::requests::{
     ArchiveChatListSettings, add_chat_to_list, add_chat_to_list_value, clear_recently_found_chats,
@@ -163,36 +164,35 @@ impl<S: JsonSender> ConnectDriver<S> {
     }
 
     /// Slice CL1: `toggleChatIsPinned` (schema 1.8.67, line 13678).
-    /// The pin is optimistic (the target list comes from the chat's
-    /// current membership: archive list when `in_archive`, else main);
+    /// The pin is optimistic in `list` (the list the row is shown in);
     /// the authoritative state arrives via `updateChatPosition` and the
     /// pre-request value rides on the pending entry for rollback. The
     /// pin-limit pre-check lives in the UI (TGX behavior).
     pub fn toggle_chat_pin(
         &mut self,
         chat_id: ChatId,
+        list: ChatList,
         pin: bool,
     ) -> Result<Option<RequestId>, ConnectSendError> {
-        if !self.chats_path_active() {
+        if !self.chats_path_active() || list == ChatList::Unknown {
             return Err(ConnectSendError::InvalidRequest);
         }
         let purpose = RequestPurpose::ToggleChatIsPinned;
         if self.session.requests.has_purpose_for_chat(purpose, chat_id) {
             return Ok(None);
         }
-        let (archived, supported) = self
+        let supported = self
             .session
             .chats
             .get(&chat_id.0)
-            .map(|chat| (chat.in_archive(), chat.supported()))
-            .unwrap_or((false, false));
+            .is_some_and(|chat| chat.supported());
         if !supported {
             return Err(ConnectSendError::InvalidRequest);
         }
         let extra = self.session.request(purpose, Some(chat_id));
         if let Err(err) = self
             .sender
-            .send_json(&toggle_chat_is_pinned(extra, chat_id.0, archived, pin))
+            .send_json(&toggle_chat_is_pinned(extra, chat_id.0, list, pin))
         {
             self.session.requests.take(extra);
             return Err(err);
@@ -200,22 +200,28 @@ impl<S: JsonSender> ConnectDriver<S> {
         if let Some(chat) = self.session.chats.get_mut(&chat_id.0) {
             let rollback = RequestRollback::ChatPin {
                 chat_id: chat_id.0,
-                previous: if archived {
-                    chat.archive_is_pinned()
-                } else {
-                    chat.is_pinned()
-                },
+                previous: chat.is_pinned_in(list),
                 shown: pin,
-                archived,
+                list,
             };
-            if let Some(position) = chat.position_mut(archived) {
+            if let Some(position) = chat.position_mut(list) {
                 position.is_pinned = pin;
             }
             if let Some(pending) = self.session.requests.pending_mut(extra) {
                 pending.rollback = Some(rollback);
             }
         }
+        self.folder_pins_changed(list);
         Ok(Some(extra))
+    }
+
+    /// A folder's spec carries its pinned chats, so a cached one is out of
+    /// date once a pin moved: the next folder edit fetches it again instead
+    /// of saving the old pins back.
+    fn folder_pins_changed(&mut self, list: ChatList) {
+        if let ChatList::Folder(folder_id) = list {
+            self.session.chat_list.mark_spec_stale(folder_id);
+        }
     }
 
     /// Slice CL1: `toggleChatIsMarkedAsUnread` (schema 1.8.67, line
@@ -309,20 +315,20 @@ impl<S: JsonSender> ConnectDriver<S> {
     /// or a reorder already in flight.
     pub fn set_pinned_chat_order(
         &mut self,
-        archived: bool,
+        list: ChatList,
         new_ids: Vec<i64>,
     ) -> Result<Option<RequestId>, ConnectSendError> {
-        if !self.chats_path_active() {
+        if !self.chats_path_active() || list == ChatList::Unknown {
             return Err(ConnectSendError::InvalidRequest);
         }
         let purpose = RequestPurpose::SetPinnedChats;
         if self.asked.is_out(&self.session.requests, purpose) {
             return Ok(None);
         }
-        if self.session.pinned_chat_ids(archived) == new_ids {
+        if self.session.pinned_chat_ids(list) == new_ids {
             return Ok(None);
         }
-        let previous = self.session.reorder_pinned_chats(archived, &new_ids);
+        let previous = self.session.reorder_pinned_chats(list, &new_ids);
         if previous.is_empty() {
             return Ok(None);
         }
@@ -330,36 +336,27 @@ impl<S: JsonSender> ConnectDriver<S> {
         self.asked.sent(&self.session.requests, purpose, extra);
         if let Err(err) = self
             .sender
-            .send_json(&set_pinned_chats(extra, archived, &new_ids))
+            .send_json(&set_pinned_chats(extra, list, &new_ids))
         {
             self.session.requests.take(extra);
             // Transport failure: undo the optimistic swap with the
             // inverse permutation (same value multiset, original ids).
             let restored: Vec<i64> = previous.iter().map(|(id, _)| *id).collect();
-            self.session.reorder_pinned_chats(archived, &restored);
+            self.session.reorder_pinned_chats(list, &restored);
             return Err(err);
         }
         let shown = previous
             .iter()
-            .filter_map(|(id, _)| {
-                let chat = self.session.chats.get(id)?;
-                Some((
-                    *id,
-                    if archived {
-                        chat.archive_order()
-                    } else {
-                        chat.order()
-                    },
-                ))
-            })
+            .filter_map(|(id, _)| Some((*id, self.session.chats.get(id)?.order_in(list))))
             .collect();
         if let Some(pending) = self.session.requests.pending_mut(extra) {
             pending.rollback = Some(RequestRollback::ChatPinOrder {
                 previous,
                 shown,
-                archived,
+                list,
             });
         }
+        self.folder_pins_changed(list);
         Ok(Some(extra))
     }
 

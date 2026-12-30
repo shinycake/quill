@@ -10,7 +10,7 @@
 //! input) keeps keys the history has no claim on.
 #![deny(clippy::indexing_slicing)]
 
-use super::app::{ChatListFilter, PaneMode, QuillApp};
+use super::app::{PaneMode, QuillApp};
 use super::chat_row::ChatListItem;
 use super::chat_ui_state::A11yFocus;
 use super::folder_tabs::{FOLDER_RAIL_CONTEXT, FOLDER_TABS_CONTEXT};
@@ -600,8 +600,7 @@ impl QuillApp {
         let Some(session) = self.session() else {
             return false;
         };
-        let pinned =
-            session.pinned_chat_ids(self.chat_list.view.filter() == ChatListFilter::Archived);
+        let pinned = session.pinned_chat_ids(self.chat_list.view.pin_list());
         let chats = visible_pinned(&self.listed_chat_ids(), &pinned);
         let Some(&chat_id) = chats.get(index) else {
             return false;

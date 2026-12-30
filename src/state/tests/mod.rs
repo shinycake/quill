@@ -31,6 +31,7 @@ mod event_log_poll;
 mod files_bound;
 mod folder_followups;
 mod folder_order;
+mod folder_pins;
 mod forum_column;
 mod forum_saved;
 mod gif_panel_stages;

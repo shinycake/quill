@@ -516,7 +516,13 @@ fn badge_cache_sees_a_folder_read_locally() {
     use super::badge_cache::BadgeCache;
     let mut session = session_with(&[]);
     let mut in_folder = chat(1, 3);
-    in_folder.folder_positions.insert(5, 1);
+    in_folder.folder_positions.insert(
+        5,
+        crate::state::ListPosition {
+            order: 1,
+            is_pinned: false,
+        },
+    );
     session.chats.insert(1, in_folder);
     session.chats.insert(2, chat(2, 4));
     let prefs = BadgePrefs::default();

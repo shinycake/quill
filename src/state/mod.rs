@@ -70,6 +70,8 @@ mod chat_activity;
 mod chat_order;
 mod chat_search_types;
 mod chat_types;
+mod list_position;
+pub use list_position::ListPosition;
 mod composer_link_preview;
 mod composer_targets;
 mod conference;

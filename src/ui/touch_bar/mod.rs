@@ -15,6 +15,7 @@
 use crate::ui::status_note::StatusNote;
 use crate::ui::user_error::user_error_for;
 use quill::lang::keys;
+use quill::telegram::envelope::ChatList;
 pub(crate) mod model;
 
 mod mac;
@@ -147,7 +148,7 @@ impl QuillApp {
             })
         };
         let pinned: Vec<Pin> = session
-            .pinned_chat_ids(false)
+            .pinned_chat_ids(ChatList::Main)
             .into_iter()
             .filter_map(|id| pin_of(id, true))
             .collect();
@@ -319,7 +320,7 @@ impl QuillApp {
 
     fn touch_bar_reorder(&mut self, ids: Vec<i64>, cx: &mut Context<Self>) {
         if let Some(live) = self.live.as_mut() {
-            match live.driver.set_pinned_chat_order(false, ids) {
+            match live.driver.set_pinned_chat_order(ChatList::Main, ids) {
                 // Out: the panel keeps the dropped order until the model
                 // shows it.
                 Ok(Some(_)) => {}
@@ -336,7 +337,7 @@ impl QuillApp {
                 }
             }
         } else if let Some(session) = self.demo_session.as_mut() {
-            session.reorder_pinned_chats(false, &ids);
+            session.reorder_pinned_chats(ChatList::Main, &ids);
         } else {
             // Nothing took the order: the panel draws the model's again.
             mac::reorder_refused(cx);

@@ -20,6 +20,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::tooltip::Tooltip;
 use quill::community_row::{GroupedEntry, ListedChat, group_main_list};
 use quill::lang::{keys, tr};
+use quill::telegram::envelope::ChatList;
 
 impl QuillApp {
     pub(in crate::ui) fn sidebar(
@@ -366,7 +367,7 @@ impl QuillApp {
             // rows while dragging); stable, so unpinned rows keep their
             // place.
             if let Some(drag) = self.chat_list.pin.held()
-                && !drag.archived
+                && drag.list != ChatList::Archive
                 && let reorder = &drag.reorder
             {
                 chats.sort_by_key(|chat| reorder.position(chat.id.0).unwrap_or(usize::MAX));
@@ -415,7 +416,7 @@ impl QuillApp {
         if folder.is_none() && matches!(filter, ChatListFilter::Archived | ChatListFilter::Unread) {
             if filter != ChatListFilter::Unread
                 && let Some(drag) = self.chat_list.pin.held()
-                && drag.archived
+                && drag.list == ChatList::Archive
                 && let reorder = &drag.reorder
             {
                 archived.sort_by_key(|chat| reorder.position(chat.id.0).unwrap_or(usize::MAX));

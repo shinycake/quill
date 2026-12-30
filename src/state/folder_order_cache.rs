@@ -63,9 +63,8 @@ impl Session {
             .filter(|chat| chat.folder_positions.contains_key(&folder_id))
             .collect();
         rows.sort_by(|a, b| {
-            b.folder_positions
-                .get(&folder_id)
-                .cmp(&a.folder_positions.get(&folder_id))
+            b.order_in(ChatList::Folder(folder_id))
+                .cmp(&a.order_in(ChatList::Folder(folder_id)))
                 .then(b.id.0.cmp(&a.id.0))
         });
         rows.into_iter().map(|chat| chat.id).collect()

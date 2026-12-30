@@ -2,6 +2,7 @@
 //! every update. Cheap derived checks agree with the lists they shortcut.
 use super::common::*;
 use super::*;
+use crate::telegram::envelope::ChatList;
 
 fn position_json(chat_id: i64, order: i64, pinned: bool) -> String {
     format!(
@@ -83,19 +84,19 @@ fn cheap_list_checks_agree_with_the_lists() {
     let (mut session, sink) = session();
     let seq = AtomicU64::new(0);
     assert!(!session.has_archived_chats());
-    assert!(!session.has_two_pinned_chats(false));
+    assert!(!session.has_two_pinned_chats(ChatList::Main));
     feed(&mut session, &sink, &seq);
     assert_eq!(
-        session.has_two_pinned_chats(false),
-        session.pinned_chat_ids(false).len() >= 2
+        session.has_two_pinned_chats(ChatList::Main),
+        session.pinned_chat_ids(ChatList::Main).len() >= 2
     );
     session
         .chats
         .entry(6)
         .or_insert_with(|| placeholder_chat(ChatId(6)));
     apply_json(&mut session, &seq, &sink, &position_json(6, 80, true));
-    assert!(session.has_two_pinned_chats(false));
-    assert_eq!(session.pinned_chat_ids(false).len(), 2);
+    assert!(session.has_two_pinned_chats(ChatList::Main));
+    assert_eq!(session.pinned_chat_ids(ChatList::Main).len(), 2);
     assert_eq!(
         session.has_archived_chats(),
         !session.ordered_archived_chats().is_empty()

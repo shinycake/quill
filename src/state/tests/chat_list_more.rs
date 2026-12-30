@@ -1,6 +1,7 @@
 //! State reducer tests: the chat list (continued from chat_list.rs).
 use super::common::*;
 use super::*;
+use crate::telegram::envelope::ChatList;
 
 #[test]
 fn cl3_block_list_update_sets_blocked() {
@@ -72,12 +73,12 @@ fn cl2_reorder_pinned_chats_swaps_orders() {
         session.chats.insert(id, chat);
     }
     session.rebuild_main_order();
-    let previous = session.reorder_pinned_chats(false, &[13, 11, 12]);
+    let previous = session.reorder_pinned_chats(ChatList::Main, &[13, 11, 12]);
     assert_eq!(previous, vec![(11, 300), (12, 200), (13, 100)]);
     let ids: Vec<i64> = session.ordered_chats().iter().map(|c| c.id.0).collect();
     assert_eq!(ids, vec![13, 11, 12, 14]);
     // Id-set mismatch changes nothing.
-    let noop = session.reorder_pinned_chats(false, &[13, 11]);
+    let noop = session.reorder_pinned_chats(ChatList::Main, &[13, 11]);
     assert!(noop.is_empty());
     let ids: Vec<i64> = session.ordered_chats().iter().map(|c| c.id.0).collect();
     assert_eq!(ids, vec![13, 11, 12, 14]);
@@ -104,9 +105,9 @@ fn cl2_pin_order_error_rolls_back_and_surfaces() {
         .rollback = Some(RequestRollback::ChatPinOrder {
         previous: vec![(11, 300), (12, 200)],
         shown: vec![(11, 200), (12, 300)],
-        archived: false,
+        list: ChatList::Main,
     });
-    session.reorder_pinned_chats(false, &[12, 11]);
+    session.reorder_pinned_chats(ChatList::Main, &[12, 11]);
     apply_json(
         &mut session,
         &seq,

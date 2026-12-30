@@ -14,6 +14,7 @@ use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::ids::ChatId;
+use quill::telegram::envelope::ChatList;
 
 fn frames(vcx: &mut VisualTestContext) {
     vcx.run_until_parked();
@@ -57,7 +58,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext, Vec<i6
                 position.order = i64::MAX - order as i64;
             }
         }
-        session.pinned_chat_ids(false)
+        session.pinned_chat_ids(ChatList::Main)
     });
     assert_eq!(pinned.len(), 2, "two pinned chats to drag");
     (app, vcx, pinned)
@@ -67,7 +68,7 @@ fn drag(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: i64, y: f32) 
     app.update(vcx, |app, cx| {
         let drag = PinnedChatDrag {
             chat_id: ChatId(chat),
-            archived: false,
+            list: ChatList::Main,
         };
         app.pin_drag_move(&drag, y, cx);
     });
@@ -77,7 +78,7 @@ fn pinned_order(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<i64>
     app.read_with(vcx, |app, _| {
         app.demo_session
             .as_ref()
-            .map(|session| session.pinned_chat_ids(false))
+            .map(|session| session.pinned_chat_ids(ChatList::Main))
             .unwrap_or_default()
     })
 }
@@ -227,7 +228,7 @@ fn a_bulk_pin_over_the_limit_opens_the_limit_box_and_pins_nothing(cx: &mut TestA
     let (pinned, limit_open) = app.read_with(&vcx, |app, _| {
         let session = app.demo_session.as_ref().expect("a demo session");
         (
-            session.pinned_chat_ids(false).len(),
+            session.pinned_chat_ids(ChatList::Main).len(),
             session.payments.hub.limit_notice.is_some(),
         )
     });

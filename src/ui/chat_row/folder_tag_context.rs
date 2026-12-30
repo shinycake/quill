@@ -87,16 +87,10 @@ impl QuillApp {
                 // archive has its own pinned set.
                 // (Pinned flag first: looking for a second pinned chat walks
                 // the chats, so only pinned rows pay for it.)
-                let pinned = if archived {
-                    chat.archive_is_pinned()
-                } else {
-                    chat.is_pinned()
-                };
-                let draggable = pinned
-                    && self.pinned_list_shown(archived)
-                    && self
-                        .session()
-                        .is_some_and(|s| s.has_two_pinned_chats(archived));
+                let list = row_input::row_pin_list(archived, self.chat_list.view.folder());
+                let draggable = chat.is_pinned_in(list)
+                    && self.pinned_list_shown(list)
+                    && self.session().is_some_and(|s| s.has_two_pinned_chats(list));
                 // The activity indicator is clock-driven: keep ticking while
                 // a visible row shows one (the chat list's animation layer
                 // ticks its own).

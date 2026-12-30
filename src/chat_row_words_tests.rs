@@ -84,7 +84,7 @@ fn a_screen_reader_says_what_the_row_shows() {
             chat,
             title: "Lake",
             self_chat: false,
-            archived: false,
+            pin_list: crate::telegram::envelope::ChatList::Main,
             is_bot: false,
             online: false,
             title_badge: None,

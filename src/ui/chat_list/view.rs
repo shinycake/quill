@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::ui::chat_list_state::{ChatListUi, PinStage, SidebarTab};
+use quill::telegram::envelope::ChatList;
 
 /// The chat list's view: the category and the folder tab (`None` is Main),
 /// one value so they never change apart. Only `ChatListUi::show_view` writes
@@ -25,6 +26,16 @@ impl ChatListView {
     /// The selected folder tab; `None` is the Main tab.
     pub(in crate::ui) fn folder(self) -> Option<i32> {
         self.folder
+    }
+
+    /// The list whose pins the rows of this view show (the archive section
+    /// under the Unread category has its own).
+    pub(in crate::ui) fn pin_list(self) -> ChatList {
+        match (self.filter, self.folder) {
+            (ChatListFilter::Archived, _) => ChatList::Archive,
+            (_, Some(folder_id)) => ChatList::Folder(folder_id),
+            _ => ChatList::Main,
+        }
     }
 }
 
