@@ -10,8 +10,16 @@ use super::app::QuillApp;
 use super::chat_ui_state::ChatVisit;
 use super::inline_players::Demand;
 use super::playlist_source::PlaylistSource;
-use gpui_kit::Context;
+use crate::ui::status_note::StatusNote;
+use gpui_kit::{Context, Task};
+use quill::clock::{Duration, Instant};
 use quill::ids::{ChatId, FileId, MessageId};
+use quill::lang::{keys, tr};
+use std::rc::Rc;
+
+/// How long a parked play waits on a download TDLib reports idle before it
+/// is dropped.
+pub(super) const STALL_GRACE: Duration = Duration::from_secs(15);
 
 /// What starts once the file is local.
 #[derive(Clone, Debug, PartialEq)]
@@ -90,8 +98,8 @@ impl PlayTarget {
     /// waits while its item is on show (a step, the close, a cancel or
     /// another press ends it), and the viewer's Download asks again. A
     /// voice note, song or chat clip drops when its request fails or its
-    /// download is removed, but waits through an idle report
-    /// (`discard_stopped_media_playback`).
+    /// download is removed (`discard_stopped_media_playback`). All of
+    /// them wait [`STALL_GRACE`] on an idle download.
     pub(super) const fn outlives_a_stopped_download(&self) -> bool {
         matches!(self, Self::Viewer { .. })
     }
@@ -121,6 +129,39 @@ pub(super) enum PlayKind {
 pub(super) struct PlayIntent {
     pub(super) file: FileId,
     pub(super) target: PlayTarget,
+    pub(super) wait: PlayWait,
+}
+
+/// How the download a parked play waits on stands.
+#[derive(Clone, Debug, Default)]
+pub(super) enum PlayWait {
+    #[default]
+    Transfer,
+    /// Idle since `since`; `_expiry` drops the play [`STALL_GRACE`] later.
+    Stalled {
+        since: Instant,
+        _expiry: Rc<Task<()>>,
+    },
+}
+
+impl PartialEq for PlayWait {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Transfer, Self::Transfer) => true,
+            (Self::Stalled { since, .. }, Self::Stalled { since: other, .. }) => since == other,
+            _ => false,
+        }
+    }
+}
+
+impl PlayIntent {
+    pub(super) fn new(file: FileId, target: PlayTarget) -> Self {
+        Self {
+            file,
+            target,
+            wait: PlayWait::Transfer,
+        }
+    }
 }
 
 impl QuillApp {
@@ -162,7 +203,7 @@ impl QuillApp {
         target: PlayTarget,
         cx: &mut Context<Self>,
     ) {
-        self.playback.intent = Some(PlayIntent { file, target });
+        self.playback.intent = Some(PlayIntent::new(file, target));
         self.request_play_download(file, cx);
         cx.notify();
     }
@@ -240,13 +281,65 @@ impl QuillApp {
 
     /// At the lock: a clip parked to play (a round video, a GIF, the
     /// viewer's clip) goes, as the lock stops every window's clips and
-    /// closes the viewers. A voice note or song stays: tdesktop plays one
-    /// from the click (it streams) and plays on while locked, and here it
-    /// starts when its file lands, locked or not (`resume_play_intent`).
+    /// closes the viewers. A voice note or song stays while it downloads:
+    /// tdesktop plays one from the click (it streams) and plays on while
+    /// locked, and here it starts when its file lands, locked or not
+    /// (`resume_play_intent`). A stalled one goes.
     pub(super) fn drop_play_intents_for_lock(&mut self) {
+        let stalled = self.playback.intent.as_ref().is_some_and(|intent| {
+            matches!(intent.wait, PlayWait::Stalled { .. }) || self.download_is_stalled(intent.file)
+        });
         self.playback
             .intent
-            .take_if(|intent| intent.target.player_chat().is_none());
+            .take_if(|intent| stalled || intent.target.player_chat().is_none());
+        // No window draws a history pass under the lock to let go of the
+        // dropped play's chat.
+        self.sync_history_holds();
+    }
+
+    fn download_is_stalled(&self, file: FileId) -> bool {
+        self.session()
+            .is_some_and(|session| session.media.downloads.is_stalled(file.0))
+    }
+
+    /// Follow the parked play's download: an idle one starts the grace
+    /// window, a resumed one ends it, and a play past the window is dropped.
+    pub(super) fn settle_stalled_play(&mut self, cx: &mut Context<Self>) {
+        let Some(intent) = self.playback.intent.as_ref() else {
+            return;
+        };
+        let now = cx.background_executor().now();
+        if let PlayWait::Stalled { since, .. } = intent.wait
+            && now.saturating_duration_since(since) >= STALL_GRACE
+        {
+            self.playback.intent = None;
+            // It may run under the lock, where no window draws.
+            self.sync_history_holds();
+            self.set_note(StatusNote::silent(tr(
+                keys::Q_OPS_DOWNLOAD_STOPPED_PRESS_PLAY_TO,
+            )));
+            cx.notify();
+            return;
+        }
+        let stalled = self.download_is_stalled(intent.file);
+        let wait = match (&intent.wait, stalled) {
+            (PlayWait::Transfer, true) => {
+                // window-scope: the parked play and its download are the account's
+                let expiry = self.spawn_screen(cx, async move |this, cx| {
+                    cx.background_executor().timer(STALL_GRACE).await;
+                    let _ = this.update(cx, |this, cx| this.discard_stopped_media_playback(cx));
+                });
+                PlayWait::Stalled {
+                    since: now,
+                    _expiry: Rc::new(expiry),
+                }
+            }
+            (PlayWait::Stalled { .. }, false) => PlayWait::Transfer,
+            _ => return,
+        };
+        if let Some(intent) = self.playback.intent.as_mut() {
+            intent.wait = wait;
+        }
     }
 
     /// Drop the target waiting on `file` (its download failed or stopped).
@@ -256,6 +349,7 @@ impl QuillApp {
 
     /// Start the parked target once its file is local (the poll loop).
     pub(super) fn resume_play_intent(&mut self, cx: &mut Context<Self>) {
+        self.settle_stalled_play(cx);
         let Some(intent) = self.playback.intent.clone() else {
             return;
         };

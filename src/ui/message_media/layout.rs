@@ -185,14 +185,35 @@ pub(in crate::ui) enum MediaDisc {
     /// (tdesktop `historyFileThumbCancel`).
     Cancel(Option<f32>),
     Play,
+    /// A background prefetch: a press plays, so the ring holds the play
+    /// glyph.
+    PlayProgress(Option<f32>),
     Pause,
 }
 
 /// Telegram-style status disc: a dark translucent circle holding a
 /// download arrow, a progress ring, or play/pause.
 pub(in crate::ui) fn media_disc(id: impl Into<ElementId>, state: MediaDisc) -> Stateful<Div> {
+    let selector = match state {
+        MediaDisc::Cancel(_) => "media-disc-cancel",
+        MediaDisc::PlayProgress(_) => "media-disc-play-ring",
+        _ => "media-disc",
+    };
     let inner: AnyElement = match state {
         MediaDisc::Progress(fraction) => download_ring(fraction).into_any_element(),
+        MediaDisc::PlayProgress(fraction) => div()
+            .relative()
+            .size(px(34.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(download_ring(fraction).absolute().inset_0())
+            .child(
+                Icon::new(gpui_kit::assets::IconName::Play)
+                    .size(px(16.))
+                    .text_color(gpui_kit::white()),
+            )
+            .into_any_element(),
         MediaDisc::Cancel(fraction) => div()
             .relative()
             .size(px(34.))
@@ -220,6 +241,7 @@ pub(in crate::ui) fn media_disc(id: impl Into<ElementId>, state: MediaDisc) -> S
     };
     div()
         .id(id)
+        .debug_selector(move || selector.into())
         .size(px(48.))
         .flex_none()
         .rounded_full()

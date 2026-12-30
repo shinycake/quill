@@ -394,7 +394,8 @@ impl QuillApp {
         let mut changed = false;
         for stream in live_streams {
             let file_id = stream.file_id().0;
-            if session.media.downloads.is_failed(file_id) {
+            // An idle report is the stream's to retry (`StreamBuffer`).
+            if session.media.downloads.is_refused(file_id) {
                 stream.fail(tr(keys::Q_OPS_COULD_NOT_DOWNLOAD_PLEASE_TRY));
                 changed = true;
             } else if let Some(file) = session.media.files.get(&file_id) {

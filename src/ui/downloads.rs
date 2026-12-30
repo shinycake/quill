@@ -102,6 +102,7 @@ impl QuillApp {
     }
 
     pub(super) fn discard_stopped_media_playback(&mut self, cx: &mut Context<Self>) {
+        self.settle_stalled_play(cx);
         let Some(file_id) = self
             .playback
             .intent
@@ -111,8 +112,8 @@ impl QuillApp {
         else {
             return;
         };
-        // A stalled transfer keeps the play: TDLib can report one idle and
-        // then finish it.
+        // A stalled transfer keeps the play for its grace window: TDLib
+        // can report one idle and then finish it.
         let stopped = self.session().is_some_and(|s| {
             let downloads = &s.media.downloads;
             downloads.is_refused(file_id.0)

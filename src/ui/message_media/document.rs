@@ -63,6 +63,8 @@ pub(in crate::ui) fn action_disc(
     let (bg, fg) = disc_colors(outgoing, cx);
     div()
         .id(id.clone())
+        // Tests tell the disc's press by the label it announces.
+        .debug_selector(move || format!("action-disc:{label}"))
         .relative()
         .size(px(44.))
         .flex_none()
@@ -77,13 +79,17 @@ pub(in crate::ui) fn action_disc(
         .cursor_pointer()
         .when_some(ring, |this, fraction| {
             this.child(
-                div().absolute().inset(px(3.)).child(
-                    ProgressCircle::new(ElementId::NamedChild(Arc::new(id), "ring".into()))
-                        .size_full()
-                        .color(fg)
-                        .loading(fraction.is_none())
-                        .value(fraction.unwrap_or(0.) * 100.),
-                ),
+                div()
+                    .debug_selector(|| "action-disc-ring".into())
+                    .absolute()
+                    .inset(px(3.))
+                    .child(
+                        ProgressCircle::new(ElementId::NamedChild(Arc::new(id), "ring".into()))
+                            .size_full()
+                            .color(fg)
+                            .loading(fraction.is_none())
+                            .value(fraction.unwrap_or(0.) * 100.),
+                    ),
             )
         })
         .child(Icon::new(icon).size(px(20.)).text_color(fg))

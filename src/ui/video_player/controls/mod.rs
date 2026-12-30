@@ -522,9 +522,21 @@ impl RenderOnce for VideoController {
         });
         let repeat = self.repeat.map(|(on, toggle)| {
             let label = tr(keys::Q_AV_REPEAT_VIDEO);
+            // On is filled with the accent: the pressed shade alone reads
+            // like a hover.
+            let accent: Hsla = crate::ui::chat_theme::accent().into();
+            let style = if on {
+                variant
+                    .color(accent)
+                    .foreground(crate::ui::chat_theme::text_on_fill().into())
+                    .hover(accent)
+                    .active(accent)
+            } else {
+                variant
+            };
             Button::new(("media-viewer-repeat", row_id))
                 .icon(IconName::Repeat)
-                .custom(variant)
+                .custom(style)
                 .with_size(side_button)
                 .selected(on)
                 .toggled(on)

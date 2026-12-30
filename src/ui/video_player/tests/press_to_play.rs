@@ -8,15 +8,18 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use gpui_kit::Modifiers;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::diagnostics::DiagnosticSink;
 use quill::ids::{ChatId, FileId, MessageId};
+use quill::lang::{keys, tr};
 use quill::telegram::client::copy_and_parse;
 use quill::telegram::envelope::MessageContent;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 const CHAT: ChatId = ChatId(11);
 
@@ -347,6 +350,90 @@ per_media!(
     image_gif => ALL[4],
 );
 
+const GRACE: Duration = crate::ui::play_intent::STALL_GRACE;
+
+fn advance(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, by: Duration) {
+    vcx.executor().advance_clock(by);
+    settle(app, vcx);
+}
+
+/// The chats whose histories the UI holds from pruning.
+fn held(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<ChatId> {
+    app.read_with(vcx, |app, _| {
+        app.session()
+            .map(|session| session.history_pruning.held_chats().collect())
+            .unwrap_or_default()
+    })
+}
+
+/// A press whose download TDLib then reports idle.
+fn stalled(media: Media, cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
+    let (app, mut vcx) = chat_with(media, cx);
+    media.press(&app, &mut vcx);
+    step(&app, &mut vcx, media, Transfer::Active);
+    step(&app, &mut vcx, media, Transfer::Idle);
+    (app, vcx)
+}
+
+#[gpui_kit::test]
+fn a_stall_within_the_grace_window_still_plays(cx: &mut TestAppContext) {
+    for media in [Media::Voice, Media::Audio] {
+        let _scripts = scripts();
+        let (app, mut vcx) = stalled(media, cx);
+        let vcx = &mut vcx;
+        advance(&app, vcx, Duration::from_secs(14));
+        assert!(parked(&app, vcx).is_some(), "{media:?} still waits");
+        step(&app, vcx, media, Transfer::Done);
+        assert!(media.plays(&app, vcx), "{media:?}");
+    }
+}
+
+#[gpui_kit::test]
+fn a_stall_past_the_grace_window_drops_the_play_and_its_hold(cx: &mut TestAppContext) {
+    for media in [Media::Voice, Media::Audio] {
+        let _scripts = scripts();
+        let (app, mut vcx) = stalled(media, cx);
+        let vcx = &mut vcx;
+        assert!(held(&app, vcx).contains(&CHAT), "{media:?} holds its chat");
+        // No further update arrives: the window ends by itself.
+        advance(&app, vcx, GRACE);
+        assert_eq!(parked(&app, vcx), None, "{media:?}");
+        assert!(!held(&app, vcx).contains(&CHAT), "{media:?} let it go");
+        step(&app, vcx, media, Transfer::Done);
+        assert!(!media.plays(&app, vcx), "{media:?} stays still");
+    }
+}
+
+#[gpui_kit::test]
+fn a_resumed_download_outlasts_the_grace_window(cx: &mut TestAppContext) {
+    let _scripts = scripts();
+    let media = Media::Voice;
+    let (app, mut vcx) = stalled(media, cx);
+    let vcx = &mut vcx;
+    step(&app, vcx, media, Transfer::Active);
+    advance(&app, vcx, GRACE * 4);
+    step(&app, vcx, media, Transfer::Done);
+    assert!(media.plays(&app, vcx));
+}
+
+#[gpui_kit::test]
+fn the_lock_drops_a_stalled_play(cx: &mut TestAppContext) {
+    for media in [Media::Voice, Media::Audio] {
+        let _scripts = scripts();
+        let (app, mut vcx) = stalled(media, cx);
+        let vcx = &mut vcx;
+        app.update_in(vcx, |app, _, cx| {
+            app.account.passcode.enabled = true;
+            app.lock_by_passcode(cx);
+        });
+        settle(&app, vcx);
+        assert_eq!(parked(&app, vcx), None, "{media:?}");
+        assert!(!held(&app, vcx).contains(&CHAT), "{media:?} let it go");
+        step(&app, vcx, media, Transfer::Done);
+        assert!(!media.plays(&app, vcx), "{media:?} stays still when locked");
+    }
+}
+
 /// A download TDLib answers with an error plays nothing later, however the
 /// file arrives.
 #[gpui_kit::test]
@@ -366,4 +453,135 @@ fn a_failed_request_drops_the_parked_play(cx: &mut TestAppContext) {
     assert_eq!(parked(&app, vcx), None);
     step(&app, vcx, media, Transfer::Done);
     assert!(!media.plays(&app, vcx));
+}
+
+/// What a message's disc draws.
+#[derive(Debug, PartialEq)]
+enum Disc {
+    PlayRing,
+    Cancel,
+}
+
+impl Media {
+    /// The message whose disc the test reads: a song without album art,
+    /// which draws the plain disc with its ring.
+    fn disc_message(self) -> u64 {
+        match self {
+            Self::Audio => 802,
+            _ => self.message().0 as u64,
+        }
+    }
+
+    fn disc_file(self) -> i32 {
+        match self {
+            Self::Audio => 103,
+            _ => self.file(),
+        }
+    }
+}
+
+fn disc(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, media: Media) -> Disc {
+    settle(app, vcx);
+    let ring = vcx.debug_bounds("action-disc-ring").is_some();
+    let play_ring = vcx.debug_bounds("media-disc-play-ring").is_some();
+    let cancel = vcx.debug_bounds("media-disc-cancel").is_some();
+    match media {
+        Media::Voice | Media::Audio => {
+            assert!(ring, "{media:?} draws the progress ring");
+            let label = |key| -> &'static str {
+                Box::leak(format!("action-disc:{}", tr(key)).into_boxed_str())
+            };
+            let play = match media {
+                Media::Voice => keys::Q_AV_PLAY_VOICE_MESSAGE,
+                _ => keys::Q_AV_PLAY,
+            };
+            let plays = vcx.debug_bounds(label(play)).is_some();
+            let cancels = vcx
+                .debug_bounds(label(keys::SR_MESSAGE_DOWNLOADING))
+                .is_some();
+            match (plays, cancels) {
+                (true, false) => Disc::PlayRing,
+                (false, true) => Disc::Cancel,
+                other => panic!("{media:?}: play and cancel {other:?}"),
+            }
+        }
+        _ => match (play_ring, cancel) {
+            (true, false) => Disc::PlayRing,
+            (false, true) => Disc::Cancel,
+            other => panic!("{media:?}: play ring and cross {other:?}"),
+        },
+    }
+}
+
+/// Delete the chat's other messages and reopen it, so its history list
+/// draws `media`'s row.
+fn show_row(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, media: Media) {
+    app.update_in(vcx, |app, window, cx| {
+        app.select_listed_chat(ChatId(12), window, cx)
+    });
+    settle(app, vcx);
+    app.update(vcx, |app, _| {
+        let Some(session) = app.demo_session.as_mut() else {
+            panic!("the demo session");
+        };
+        let others: Vec<String> = session
+            .histories
+            .get(&CHAT.0)
+            .map(|history| {
+                history
+                    .messages
+                    .keys()
+                    .filter(|id| **id != media.disc_message() as i64)
+                    .map(i64::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let json = format!(
+            r#"{{"@type":"updateDeleteMessages","chat_id":11,"message_ids":[{}],"is_permanent":true,"from_cache":false}}"#,
+            others.join(",")
+        );
+        let sink: Arc<dyn DiagnosticSink> = app.demo_ui.sink.clone();
+        match copy_and_parse(&json, &app.demo_ui.seq, &sink) {
+            Some(owned) => session.apply(owned),
+            None => panic!("updateDeleteMessages parses"),
+        }
+    });
+    app.update_in(vcx, |app, window, cx| {
+        app.select_listed_chat(CHAT, window, cx)
+    });
+    settle(app, vcx);
+}
+
+/// While the background prefetch runs, the disc offers Play over its ring;
+/// the press makes it the cross that cancels.
+#[gpui_kit::test]
+fn the_disc_offers_cancel_only_for_the_users_download(cx: &mut TestAppContext) {
+    for media in [
+        Media::Voice,
+        Media::Audio,
+        Media::RoundVideo,
+        Media::ImageGif,
+    ] {
+        let _scripts = scripts();
+        let (app, mut vcx) = chat_with(media, cx);
+        let vcx = &mut vcx;
+        show_row(&app, vcx, media);
+        app.update(vcx, |app, _| {
+            if let Some(session) = app.demo_session.as_mut() {
+                session.begin_download(FileId(media.disc_file()));
+            }
+        });
+        report(&app, vcx, media.disc_file(), Transfer::Active);
+        assert_eq!(disc(&app, vcx, media), Disc::PlayRing, "{media:?} prefetch");
+        // The click lands on the ring, in the middle of the disc.
+        let ring = match media {
+            Media::Voice | Media::Audio => "action-disc-ring",
+            _ => "media-disc-play-ring",
+        };
+        let Some(ring) = vcx.debug_bounds(ring) else {
+            panic!("{media:?}: the disc's ring");
+        };
+        vcx.simulate_click(ring.center(), Modifiers::default());
+        assert_eq!(disc(&app, vcx, media), Disc::Cancel, "{media:?} pressed");
+    }
 }

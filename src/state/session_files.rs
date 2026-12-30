@@ -49,6 +49,9 @@ impl Session {
         if from_file_update && !file.local.is_downloading_active() {
             self.media.downloads.confirm_cancel(id);
         }
+        if from_file_update && file.local.is_downloading_active() {
+            self.media.downloads.resume_stalled(id);
+        }
         let paused = self.media.downloads.is_paused(id);
         if from_file_update
             && idle_incomplete

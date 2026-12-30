@@ -120,10 +120,13 @@ pub(in crate::ui) fn video_note_attachment(
                 .into_any_element(),
         }
     };
-    // Over the thumbnail too: a press while the clip downloads cancels it.
+    // Over the thumbnail too: a press while the clip downloads for the
+    // user cancels it.
     let clip_downloading = file_is_downloading(play_id, files, downloading);
-    let disc = if clip_downloading {
+    let disc = if clip_downloading && downloading.is_user(play_id.0) {
         MediaDisc::Cancel(download_fraction(play_id, files))
+    } else if clip_downloading {
+        MediaDisc::PlayProgress(download_fraction(play_id, files))
     } else if downloading_now && !has_visual {
         MediaDisc::Progress(download_fraction(play_id, files))
     } else {

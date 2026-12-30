@@ -255,6 +255,21 @@ impl DownloadIntents {
         );
     }
 
+    /// TDLib reports a stalled transfer active again: the request is out.
+    pub fn resume_stalled(&mut self, file_id: i32) {
+        if let Some(intent) = self.get(file_id).copied()
+            && intent.phase == Phase::Ended(EndCause::Stalled)
+        {
+            self.put(
+                file_id,
+                Some(Intent {
+                    phase: Phase::Wanted,
+                    ..intent
+                }),
+            );
+        }
+    }
+
     /// The request failed (see [`Self::end`]), whatever asked.
     pub fn is_refused(&self, file_id: i32) -> bool {
         self.get(file_id)
