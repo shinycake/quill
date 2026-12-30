@@ -632,6 +632,9 @@ mod viewer_autoplay;
 #[cfg(feature = "demo-capture")]
 mod on_demand;
 
+#[cfg(feature = "demo-capture")]
+mod press_to_play;
+
 /// Picture-in-Picture: handed over, paused, snapped, closed, handed back.
 #[cfg(feature = "demo-capture")]
 mod pip;
