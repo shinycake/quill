@@ -118,7 +118,7 @@ fn chat_with_avatar(chat_id: i64, file_id: i32) -> Value {
     })
 }
 
-fn chat_position(chat_id: i64, list: &str, order: i64) -> Value {
+pub(super) fn chat_position(chat_id: i64, list: &str, order: i64) -> Value {
     json!({
         "@type": "updateChatPosition",
         "chat_id": chat_id,
@@ -632,7 +632,11 @@ fn background_driver_mode_skips_ui_work_and_catches_up_on_promotion() {
             .filter(|req| req["chat_list"]["@type"] == "chatListArchive")
             .count()
     };
-    assert_eq!(archive_loads(&h), 0, "no archive paging in background");
+    assert_eq!(
+        archive_loads(&h),
+        1,
+        "the archive pages in background: the badge counts it"
+    );
     assert!(
         h.sent("loadActiveStories").is_empty(),
         "no active story paging in background"

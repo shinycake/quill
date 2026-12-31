@@ -739,7 +739,7 @@ impl<S: JsonSender> ConnectDriver<S> {
             self.maybe_load_main_chats()?;
         }
         let main_ended = !main_was_exhausted && self.session.chat_list.main_paging.is_exhausted();
-        if !self.is_background() && (load_archive_ok || load_chats_failed || main_ended) {
+        if load_archive_ok || load_chats_failed || main_ended {
             self.maybe_load_archive_chats()?;
         }
         if let Some(folder_id) = folder_load_ok {

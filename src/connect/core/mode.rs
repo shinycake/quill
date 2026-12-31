@@ -3,11 +3,12 @@
 //! Background accounts stay connected to TDLib so they can raise notifications,
 //! track unread counts, and switch to the screen without restarting, while
 //! skipping UI-only work (chat-list avatars, profile thumbs, attach-bot icons,
-//! direct-messages topic preloads, archive paging, active story paging, and
-//! quick-reply shortcuts). Forum topics are still preloaded (fewer at once)
-//! and refreshed, because the unread badges count them. Promoting a driver
-//! from [`DriverMode::Background`] to [`DriverMode::OnScreen`] triggers a
-//! catch-up refresh so everything the screen shows populates immediately.
+//! direct-messages topic preloads, active story paging, and quick-reply
+//! shortcuts). What the unread badges count is kept: the archive is paged as
+//! on screen, and forum topics are preloaded (fewer at once) and refreshed.
+//! Promoting a driver from [`DriverMode::Background`] to
+//! [`DriverMode::OnScreen`] triggers a catch-up refresh so everything the
+//! screen shows populates immediately.
 use super::*;
 
 /// Whether a [`ConnectDriver`] currently drives the account on screen or a
@@ -61,9 +62,6 @@ impl<S: JsonSender> ConnectDriver<S> {
         self.preload_known_forums();
         self.ask_unlisted_open_topics();
         self.ask_owed_topics();
-        if self.session.chat_list.main_paging.is_exhausted() {
-            let _ = self.maybe_load_archive_chats();
-        }
         let _ = self.maybe_load_active_stories(StoryListView::Main);
         let _ = self.maybe_load_active_stories(StoryListView::Archive);
         let _ = self.ensure_quick_reply_shortcuts();

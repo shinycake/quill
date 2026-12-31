@@ -177,7 +177,7 @@ impl<S: JsonSender> ConnectDriver<S> {
         if self.session.chat_list.main_paging.retry_due(now) {
             sent |= matches!(self.maybe_load_main_chats(), Ok(Some(_)));
         }
-        if !self.is_background() && self.session.chat_list.archive_paging.retry_due(now) {
+        if self.session.chat_list.archive_paging.retry_due(now) {
             sent |= matches!(self.maybe_load_archive_chats(), Ok(Some(_)));
         }
         let due: Vec<i32> = self

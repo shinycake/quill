@@ -1,7 +1,9 @@
 //! A background account's forum unread counts (tray, dock badge, window
 //! titles, Accounts dialog) stay what they would be on screen.
 use super::super::{DriverMode, MAX_IN_FLIGHT_BACKGROUND_FORUM_PRELOADS};
-use super::driver_scale_pacing::{Harness, forum_topic_json, new_forum_message, seed_forum};
+use super::driver_scale_pacing::{
+    Harness, chat_position, forum_topic_json, new_forum_message, seed_forum,
+};
 use crate::notify_accounts::{AccountUnread, UnreadMemo};
 use crate::tray::badge_count;
 use serde_json::{Value, json};
@@ -200,6 +202,90 @@ fn a_swept_preload_frees_its_background_slot() {
             .any(|ask| ask["chat_id"].as_i64() == forums.last().copied()),
         "the queued forum goes out once the unanswered asks are swept"
     );
+}
+
+fn archive_loads(h: &Harness) -> Vec<Value> {
+    h.sent("loadChats")
+        .into_iter()
+        .filter(|ask| ask["chat_list"]["@type"] == "chatListArchive")
+        .collect()
+}
+
+fn fail(h: &mut Harness, ask: &Value, code: i32) {
+    h.ingest(&json!({"@type": "error", "@extra": ask["@extra"], "code": code, "message": "x"}));
+}
+
+/// Signed in, with the main list loaded to its end.
+fn main_list_loaded(mode: DriverMode) -> Harness {
+    let mut h = Harness::new();
+    h.driver.set_driver_mode(mode);
+    h.ready();
+    let main = h.sent("loadChats").pop().expect("main list asked");
+    fail(&mut h, &main, 404);
+    h
+}
+
+/// One archive page, holding a plain chat with 3 unread and a forum with 4
+/// unread in a topic, then the end of the archive.
+fn load_archive(h: &mut Harness) {
+    let page = archive_loads(h).pop().expect("archive asked");
+    h.ingest(&json!({
+        "@type": "updateNewChat",
+        "chat": {
+            "id": 9,
+            "title": "Old friend",
+            "unread_count": 3,
+            "type": {"@type": "chatTypePrivate", "user_id": 9}
+        }
+    }));
+    h.ingest(&chat_position(9, "chatListArchive", 10));
+    let forum = seed_forum(h, 50, "chatListArchive", 20);
+    let ask = h
+        .sent("getForumTopics")
+        .pop()
+        .expect("archived forum asked");
+    answer_list(h, &ask, vec![forum_topic_json(forum, 3, "General", 4, 10)]);
+    h.ingest(&json!({"@type": "ok", "@extra": page["@extra"]}));
+    let end = archive_loads(h).pop().expect("next archive page");
+    assert_eq!(archive_loads(h).len(), 2, "one page at a time");
+    fail(h, &end, 404);
+}
+
+#[test]
+fn account_started_in_the_background_counts_its_archive() {
+    let mut on_screen = main_list_loaded(DriverMode::OnScreen);
+    load_archive(&mut on_screen);
+    let mut h = main_list_loaded(DriverMode::Background);
+    load_archive(&mut h);
+
+    let count = unread(&h, &mut UnreadMemo::default());
+    assert_eq!(count, 7);
+    assert_eq!(count, unread(&on_screen, &mut UnreadMemo::default()));
+
+    h.driver.set_driver_mode(DriverMode::OnScreen);
+    assert_eq!(archive_loads(&h).len(), 2, "the archive is not paged again");
+}
+
+#[test]
+fn promotion_leaves_the_background_archive_page_and_its_retry_alone() {
+    let mut h = main_list_loaded(DriverMode::Background);
+    let page = archive_loads(&h).pop().expect("archive asked");
+    h.driver.set_driver_mode(DriverMode::OnScreen);
+    assert_eq!(archive_loads(&h).len(), 1, "a page is already out");
+    h.driver.set_driver_mode(DriverMode::Background);
+
+    // A failed page waits out its delay in either mode, then goes again.
+    fail(&mut h, &page, 500);
+    h.driver.set_driver_mode(DriverMode::OnScreen);
+    h.driver.set_driver_mode(DriverMode::Background);
+    assert_eq!(
+        archive_loads(&h).len(),
+        1,
+        "promotion does not cut the wait"
+    );
+    let later = crate::clock::Instant::now() + std::time::Duration::from_secs(2);
+    assert!(h.driver.chat_list_tick(later));
+    assert_eq!(archive_loads(&h).len(), 2);
 }
 
 #[test]
