@@ -253,6 +253,15 @@ pub struct AppearancePrefs {
         deserialize_with = "style_name"
     )]
     pub style_name: Option<String>,
+    /// Settings › Appearance › Custom Style. Off shows the built-in layout and
+    /// none of the styles' controls; the files stay. `None` until the switch
+    /// is used: see [`Self::custom_style_on`].
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "switch"
+    )]
+    pub custom_style: Option<bool>,
     /// The style in force: of the file `QUILL_STYLE_FILE` names, or else of
     /// `style_name`. Read from its file, never saved.
     #[serde(skip)]
@@ -410,6 +419,7 @@ impl Default for AppearancePrefs {
             density: crate::density::Density::Standard,
             layout: crate::layout_style::LayoutStyle::Classic,
             style_name: None,
+            custom_style: None,
             style: None,
             start_with: crate::style::start::StartWith::Stored,
             app_icon: crate::app_icon::AppIcon::Classic,
@@ -445,6 +455,19 @@ impl Default for AppearancePrefs {
 /// the single load path: the font size clamps to 12–20 px and night
 /// times wrap into 0..1440.
 impl AppearancePrefs {
+    /// Whether styles from files are turned on: as the switch was left, and
+    /// for settings without it, on where a style is already chosen.
+    pub fn custom_style_on(&self) -> bool {
+        self.custom_style.unwrap_or(self.style_name.is_some())
+    }
+
+    /// No style is chosen any more. The switch keeps standing where it did,
+    /// also for settings that never wrote it down.
+    pub fn drop_style_name(&mut self) {
+        self.custom_style = Some(self.custom_style_on());
+        self.style_name = None;
+    }
+
     /// The theme for night mode on or off.
     pub fn theme_for(&self, night: bool) -> &crate::app_theme::ThemeId {
         if night {
@@ -509,6 +532,13 @@ where
         .as_str()
         .filter(|name| crate::style::store::is_name(name))
         .map(String::from))
+}
+
+fn switch<'de, D>(deserializer: D) -> Result<Option<bool>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(serde_json::Value::deserialize(deserializer)?.as_bool())
 }
 
 pub fn load_appearance_prefs(paths: &AccountPaths) -> AppearancePrefs {
@@ -674,6 +704,7 @@ mod tests {
             density: crate::density::Density::Compact,
             layout: crate::layout_style::LayoutStyle::Floating,
             style_name: None,
+            custom_style: None,
             style: None,
             start_with: crate::style::start::StartWith::Stored,
             app_icon: crate::app_icon::AppIcon::Sunset,
@@ -976,5 +1007,20 @@ mod theme_choice_tests {
         let bare: AppearancePrefs = serde_json::from_str("{}").unwrap();
         assert_eq!(bare.wallpaper, WallpaperSource::Theme);
         assert_eq!(bare.work_mode, WorkMode::WindowAndTray);
+    }
+
+    #[test]
+    fn custom_style_is_off_unless_a_style_was_already_chosen() {
+        let read = |json: &str| serde_json::from_str::<AppearancePrefs>(json).expect("prefs");
+        assert!(!read("{}").custom_style_on());
+        assert!(read(r#"{"style_name":"Flat"}"#).custom_style_on());
+        assert!(!read(r#"{"style_name":"Flat","custom_style":false}"#).custom_style_on());
+        assert!(read(r#"{"custom_style":true}"#).custom_style_on());
+        assert!(read(r#"{"style_name":"Flat","custom_style":"yes"}"#).custom_style_on());
+        // Removing an older setting's style leaves the switch on.
+        let mut older = read(r#"{"style_name":"Flat"}"#);
+        older.drop_style_name();
+        assert!(older.custom_style_on());
+        assert_eq!(older.style_name, None);
     }
 }

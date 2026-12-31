@@ -1,4 +1,5 @@
-//! `quill agent install-skill`: write the bundled Agent Skill. Idempotent:
+//! `quill agent install-skill` and `install-style-skill`: write a bundled
+//! Agent Skill. Idempotent:
 //! a file still as Quill last wrote it is updated, a file the user edited
 //! is kept unless `--force` (which saves theirs as `<file>.bak`).
 
@@ -14,10 +15,55 @@ pub const FILES: [(&str, &str); 2] = [
     ("guide.md", crate::agent::guide::GUIDE),
 ];
 
+/// The skill for writing style files, with the guide of this version.
+pub const STYLE_FILES: [(&str, &str); 2] = [
+    (
+        "SKILL.md",
+        include_str!("../../../skills/quill-style/SKILL.md"),
+    ),
+    (
+        "style-files.md",
+        include_str!("../../../docs/style-files.md"),
+    ),
+];
+
+/// One skill Quill brings along.
+struct Bundled {
+    command: &'static str,
+    /// Its folder under `~/.claude/skills`.
+    folder: &'static str,
+    files: [(&'static str, &'static str); 2],
+    /// `--print` writes every file, for an agent that cannot read the folder.
+    print_all: bool,
+}
+
+const AGENT_SKILL: Bundled = Bundled {
+    command: "install-skill",
+    folder: "quill",
+    files: FILES,
+    print_all: false,
+};
+
+const STYLE_SKILL: Bundled = Bundled {
+    command: "install-style-skill",
+    folder: "quill-style",
+    files: STYLE_FILES,
+    print_all: true,
+};
+
 /// What Quill last wrote, so a later run can tell an edit from an old copy.
 const MANIFEST: &str = ".quill-skill.json";
 
 pub(super) fn run(global: &Global, args: &[String]) -> Result<Output, Failure> {
+    run_skill(&AGENT_SKILL, global, args)
+}
+
+pub(super) fn run_style(global: &Global, args: &[String]) -> Result<Output, Failure> {
+    run_skill(&STYLE_SKILL, global, args)
+}
+
+fn run_skill(skill: &Bundled, global: &Global, args: &[String]) -> Result<Output, Failure> {
+    let command = skill.command;
     let mut dir = None;
     let mut force = false;
     let mut print = false;
@@ -34,42 +80,58 @@ pub(super) fn run(global: &Global, args: &[String]) -> Result<Output, Failure> {
             other => {
                 return Err(Failure::new(
                     Exit::Usage,
-                    format!(
-                        "install-skill has no option {other}. See quill agent help install-skill."
-                    ),
+                    format!("{command} has no option {other}. See quill agent help {command}."),
                 ));
             }
         }
     }
     if print {
-        let [(_, skill), _] = FILES;
-        return Ok(Output::Text(skill.to_string()));
+        let [(_, instructions), (name, more)] = skill.files;
+        return Ok(Output::Text(if skill.print_all {
+            format!("{instructions}\n\n----- {name} -----\n\n{more}")
+        } else {
+            instructions.to_string()
+        }));
     }
     if dir.is_none() && crate::desktop_app_id::in_flatpak() {
-        return Err(Failure::new(
-            Exit::LocalFile,
-            "Quill runs in a Flatpak sandbox and cannot write to your home folder. Run install-skill --print and save what it prints as ~/.claude/skills/quill/SKILL.md yourself.",
-        ));
+        return Err(Failure::new(Exit::LocalFile, sandbox_message(skill)));
     }
     let dir = match dir {
         Some(dir) => dir,
-        None => default_dir().ok_or_else(|| {
+        None => default_dir(skill.folder).ok_or_else(|| {
             Failure::new(
                 Exit::LocalFile,
                 "Could not find your home folder. Pass --dir.",
             )
         })?,
     };
-    let report = install(&dir, force)?;
+    let report = install(&skill.files, &dir, force)?;
     if global.json {
         return Ok(Output::Json(report.to_json(&dir)));
     }
     Ok(Output::Text(report.to_text(&dir)))
 }
 
-/// `~/.claude/skills/quill`.
-pub fn default_dir() -> Option<PathBuf> {
-    directories::BaseDirs::new().map(|dirs| dirs.home_dir().join(".claude/skills/quill"))
+/// Why a Flatpak Quill cannot install into the home folder, and the ways on.
+fn sandbox_message(skill: &Bundled) -> String {
+    let Bundled {
+        command, folder, ..
+    } = skill;
+    let start = "Quill runs in a Flatpak sandbox and cannot write to your home folder.";
+    if !skill.print_all {
+        return format!(
+            "{start} Run {command} --print and save what it prints as ~/.claude/skills/{folder}/SKILL.md yourself."
+        );
+    }
+    let [(first, _), (second, _)] = skill.files;
+    format!(
+        "{start} Pass --dir with a folder the sandbox can write, such as --dir ~/Downloads/{folder}, and copy it to ~/.claude/skills/{folder} yourself. Or run {command} --print, which writes {first} and then {second}, and save each under its name."
+    )
+}
+
+/// `~/.claude/skills/<folder>`.
+pub fn default_dir(folder: &str) -> Option<PathBuf> {
+    directories::BaseDirs::new().map(|dirs| dirs.home_dir().join(".claude/skills").join(folder))
 }
 
 fn sha(text: &str) -> String {
@@ -127,8 +189,8 @@ impl Report {
     }
 }
 
-/// Install the skill into `dir`.
-pub fn install(dir: &Path, force: bool) -> Result<Report, Failure> {
+/// Install the skill of `files` into `dir`.
+pub fn install(files: &[(&str, &str)], dir: &Path, force: bool) -> Result<Report, Failure> {
     let io_failure = |path: &Path, e: std::io::Error| {
         Failure::new(
             Exit::LocalFile,
@@ -144,7 +206,7 @@ pub fn install(dir: &Path, force: bool) -> Result<Report, Failure> {
         .unwrap_or_default();
     let mut report = Report::default();
     let mut plan = Vec::new();
-    for (name, bundled) in FILES {
+    for &(name, bundled) in files {
         let path = dir.join(name);
         match std::fs::read_to_string(&path) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -193,7 +255,7 @@ pub fn install(dir: &Path, force: bool) -> Result<Report, Failure> {
     for (path, text) in &plan {
         write_file(path, text).map_err(|e| io_failure(path, e))?;
     }
-    let hashes: Map<String, Value> = FILES
+    let hashes: Map<String, Value> = files
         .iter()
         .map(|(name, text)| ((*name).to_string(), Value::from(sha(text))))
         .collect();
@@ -274,4 +336,20 @@ pub fn diff(old: &str, new: &str, name: &str) -> String {
         out.push(format!("  {line}"));
     }
     out.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sandbox_message_fits_what_print_writes() {
+        let style = sandbox_message(&STYLE_SKILL);
+        for part in ["--dir", "SKILL.md", "style-files.md", "install-style-skill"] {
+            assert!(style.contains(part), "{part}: {style}");
+        }
+        let agent = sandbox_message(&AGENT_SKILL);
+        assert!(agent.contains("~/.claude/skills/quill/SKILL.md"), "{agent}");
+        assert!(!agent.contains("guide.md"), "{agent}");
+    }
 }

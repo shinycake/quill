@@ -123,6 +123,8 @@ const SERVICE_PADDING: Paddings = Paddings {
 
 /// The Quill version style files came with.
 const FIRST: &str = "2026.1227";
+/// The Chats / Contacts / Calls bar's own values.
+pub(super) const BARS: &str = "after 2026.1230.7601";
 /// Bots, channels, the chat list's own icons and words, the pills between
 /// messages and a low title bar.
 pub(super) const REST: &str = "later than 2026.1228.7576";
@@ -153,6 +155,13 @@ tokens! {
     /// The buttons in that bar: as large as `controls.size` has them, which the bar grows to hold, or as high as the bar where it is lower.
     title_bar_buttons: TitleButtons = "title_bar.buttons", Kind::Choice(TitleButtons::NAMES), since REST,
         classic TitleButtons::Own, TitleButtons::Own; floating TitleButtons::Own, TitleButtons::Own;
+
+    /// The Chats / Contacts / Calls bar: labels that turn into icons where they do not fit (`auto`), icons alone, or no bar, with the main menu beside the search field. Without the bar, Contacts and Calls open from the main menu and have a way back.
+    sidebar_tabs_mode: SidebarTabsMode = "sidebar_tabs.mode", Kind::Choice(SidebarTabsMode::NAMES), since BARS,
+        classic SidebarTabsMode::Auto, SidebarTabsMode::Auto; floating SidebarTabsMode::Auto, SidebarTabsMode::Auto;
+    /// Corners of that bar; auto is the theme's in Classic and a capsule in Floating, round is a capsule.
+    sidebar_tabs_corner: Corner = "sidebar_tabs.corner", corner(0., 36.), since BARS,
+        classic Corner::Auto, Corner::Auto; floating Corner::Auto, Corner::Auto;
 
     /// Space left and right of everything in the side bar but the chats.
     sidebar_side_padding: f32 = "sidebar.side_padding", length(4., 20.), since FIRST,

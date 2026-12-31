@@ -76,6 +76,25 @@ impl QuillApp {
     /// is open, what was typed in it goes too (per frame, in every window:
     /// `per_window_upkeep`).
     pub(super) fn sync_share_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The search field says what it filters. Derived from the step, so no
+        // way out of the topic list can leave the wrong words behind.
+        let placeholder = if self.forward_topic_step().is_some() {
+            tr(keys::DLG_FILTER)
+        } else {
+            tr(keys::Q_MISC_SEARCH_CHATS)
+        };
+        if self
+            .share
+            .search_input
+            .read(cx)
+            .presentation()
+            .placeholder()
+            != placeholder
+        {
+            self.share.search_input.update(cx, |input, cx| {
+                input.set_placeholder(placeholder, window, cx);
+            });
+        }
         if self.share.forward.picker_open() || self.reply_chooser_open() {
             return;
         }

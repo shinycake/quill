@@ -1,8 +1,12 @@
 #![deny(clippy::indexing_slicing)]
+
+mod file_refs;
+
 use quill::ids::MessageId;
 use quill::state::{HistoryMessage, OutboxReceiptView, Session};
 use std::borrow::Cow;
 use std::path::PathBuf;
+
 /// kit Phase 3: everything `session_history_row` needs for one message,
 /// snapshotted when the rows are built so the `MessageScroller` renderer
 /// can build visible rows without re-deriving them per frame. Playback
@@ -40,6 +44,13 @@ pub(crate) struct HistoryRowInputs {
 }
 
 impl RowChrome {
+    /// Whether `message` renders with outgoing alignment/styling under this
+    /// chrome, without cloning `message`.
+    pub(crate) fn draws_as_outgoing(&self, message: &HistoryMessage) -> bool {
+        message.is_outgoing
+            && (self.outgoing || super::service_row::has_no_bubble(&message.content))
+    }
+
     /// `messages` as their row draws them: a post of yours that looks like the
     /// others (`channel_post.own`) is a received one there and nowhere else.
     /// A notice has no side and keeps its words.
@@ -52,7 +63,7 @@ impl RowChrome {
             return Cow::Borrowed(messages);
         }
         let as_received = |message: &HistoryMessage| HistoryMessage {
-            is_outgoing: false,
+            is_outgoing: self.draws_as_outgoing(message),
             ..message.clone()
         };
         Cow::Owned(messages.iter().map(as_received).collect())
@@ -357,5 +368,244 @@ impl HistoryRow {
             HistoryRow::Single(inputs) => inputs.message.id == id,
             HistoryRow::Album { messages, .. } => messages.iter().any(|m| m.id == id),
         }
+    }
+}
+
+/// Binary-search a contiguous slice of positive-id rows sorted by message id
+/// (oldest first, including multi-message albums).
+fn find_positive_in_sorted(rows: &[HistoryRow], id: MessageId) -> Option<usize> {
+    let ix = rows.partition_point(|row| row.last_id().is_some_and(|last| last.0 < id.0));
+    rows.get(ix)
+        .is_some_and(|row| row.contains(id))
+        .then_some(ix)
+}
+
+/// Find the row containing `id`, using O(log N) binary search in the common
+/// monotonic case and falling back to a linear scan if an unusual layout
+/// (e.g. a wide thread root > 12 rows or a non-monotonic synthetic row) defeats
+/// the fast probe so a present row is never missed.
+pub(crate) fn find_row_by_id(rows: &[HistoryRow], id: MessageId) -> Option<usize> {
+    let mut body_end = rows.len();
+    while body_end > 0
+        && rows
+            .get(body_end - 1)
+            .and_then(HistoryRow::first_id)
+            .is_some_and(|first| first.0 < 0)
+    {
+        body_end -= 1;
+    }
+    if id.0 < 0 {
+        if let Some(tail) = rows.get(body_end..)
+            && let Some(offset) = tail.iter().position(|row| row.contains(id))
+        {
+            return Some(body_end + offset);
+        }
+        return rows
+            .get(..body_end)
+            .and_then(|body| body.iter().position(|row| row.contains(id)));
+    }
+    let body = rows.get(..body_end)?;
+    const THREAD_DIVIDER_SCAN_LIMIT: usize = 12;
+    let fast = if let Some(div_ix) = body
+        .iter()
+        .take(THREAD_DIVIDER_SCAN_LIMIT)
+        .position(|row| row.first_id().is_some_and(|first| first.0 < 0))
+    {
+        body.get(..div_ix)
+            .and_then(|prefix| find_positive_in_sorted(prefix, id))
+            .or_else(|| {
+                body.get(div_ix + 1..)
+                    .and_then(|rest| find_positive_in_sorted(rest, id))
+                    .map(|offset| div_ix + 1 + offset)
+            })
+    } else {
+        find_positive_in_sorted(body, id)
+    };
+    fast.or_else(|| body.iter().position(|row| row.contains(id)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ChromeSpot, HistoryRow, HistoryRowInputs, RowChrome, find_row_by_id};
+    use quill::ids::{ChatId, FileId, MessageId};
+    use quill::state::{HistoryMessage, OutboxReceiptView, SendState};
+    use quill::telegram::envelope::{MessageContent, PhotoContent, PhotoSizeView, TextContent};
+    use std::borrow::Cow;
+
+    pub(super) fn test_message(
+        id: i64,
+        content: MessageContent,
+        is_outgoing: bool,
+    ) -> HistoryMessage {
+        HistoryMessage {
+            sender: None,
+            id: MessageId(id),
+            chat_id: ChatId(1),
+            is_outgoing,
+            date: 1_700_000_000,
+            content,
+            send: SendState::Delivered,
+            reply_to: None,
+            forward_info: None,
+            extras: Default::default(),
+            interaction_info: None,
+            is_pinned: false,
+            media_album_id: 0,
+            reply_markup: None,
+            self_destruct: None,
+            auto_delete: None,
+            author_signature: None,
+            ephemeral: None,
+        }
+    }
+
+    pub(super) fn text_content(text: &str) -> MessageContent {
+        MessageContent::Text(TextContent {
+            text: text.to_string(),
+            entities: Vec::new(),
+            link_preview: None,
+            link_preview_options: None,
+            animated: None,
+        })
+    }
+
+    pub(super) fn photo_content(file_id: i32) -> MessageContent {
+        MessageContent::Photo(PhotoContent {
+            caption: String::new(),
+            caption_entities: Vec::new(),
+            show_caption_above_media: false,
+            sizes: vec![PhotoSizeView {
+                type_name: "m".to_string(),
+                width: 320,
+                height: 240,
+                file_id: FileId(file_id),
+            }],
+            is_secret: false,
+            has_spoiler: false,
+            has_stickers: false,
+            minithumbnail: None,
+        })
+    }
+
+    pub(super) fn test_chrome(outgoing: bool) -> RowChrome {
+        RowChrome {
+            sender: None,
+            outgoing,
+            receipt: OutboxReceiptView::None,
+            sender_avatar: None,
+            reply_header: None,
+            forward_header: None,
+            via_bot: None,
+        }
+    }
+
+    pub(super) fn single_row_from(message: HistoryMessage) -> HistoryRow {
+        HistoryRow::Single(Box::new(HistoryRowInputs {
+            message,
+            chrome: test_chrome(false),
+            chrome_stamp: 0,
+            spot: ChromeSpot {
+                sender_changed: false,
+                next_same_sender: false,
+                with_headers: true,
+            },
+            highlighted: false,
+            run_start: false,
+            joined_above: false,
+            day_label: None,
+            day_number: None,
+            unread_divider: false,
+            fact_check_expanded: false,
+            is_secret: false,
+            vanishing: false,
+        }))
+    }
+
+    pub(super) fn single_row(id: i64, content: MessageContent) -> HistoryRow {
+        single_row_from(test_message(id, content, false))
+    }
+
+    pub(super) fn album_row(ids: &[i64]) -> HistoryRow {
+        HistoryRow::Album {
+            album_id: 99,
+            messages: ids
+                .iter()
+                .map(|&id| test_message(id, photo_content(id as i32), false))
+                .collect(),
+            chrome: Box::new(test_chrome(false)),
+            chrome_stamp: 0,
+            spot: ChromeSpot {
+                sender_changed: false,
+                next_same_sender: false,
+                with_headers: true,
+            },
+            day_label: None,
+            day_number: None,
+            unread_divider: false,
+        }
+    }
+
+    #[test]
+    fn find_row_by_id_handles_singles_albums_synthetic_tail_and_thread_divider() {
+        let rows = vec![
+            single_row(100, text_content("root")),
+            single_row(-9_000_000_002, text_content("divider")),
+            single_row(200, text_content("reply 1")),
+            album_row(&[300, 301, 302]),
+            single_row(400, text_content("reply 2")),
+            single_row(-9_000_000_001, text_content("joined notice")),
+        ];
+        assert_eq!(find_row_by_id(&rows, MessageId(100)), Some(0));
+        assert_eq!(find_row_by_id(&rows, MessageId(-9_000_000_002)), Some(1));
+        assert_eq!(find_row_by_id(&rows, MessageId(200)), Some(2));
+        assert_eq!(find_row_by_id(&rows, MessageId(300)), Some(3));
+        assert_eq!(find_row_by_id(&rows, MessageId(301)), Some(3));
+        assert_eq!(find_row_by_id(&rows, MessageId(302)), Some(3));
+        assert_eq!(find_row_by_id(&rows, MessageId(400)), Some(4));
+        assert_eq!(find_row_by_id(&rows, MessageId(-9_000_000_001)), Some(5));
+        assert_eq!(find_row_by_id(&rows, MessageId(250)), None);
+        assert_eq!(find_row_by_id(&rows, MessageId(999)), None);
+    }
+
+    #[test]
+    fn find_row_by_id_linear_fallback_catches_wide_thread_and_non_monotonic_rows() {
+        // Wide thread root (> 12 rows before the negative-id divider).
+        let mut wide: Vec<HistoryRow> = (1..=15)
+            .map(|id| single_row(id * 10, text_content("root")))
+            .collect();
+        wide.push(single_row(-9_000_000_002, text_content("divider")));
+        wide.push(single_row(200, text_content("reply")));
+        assert_eq!(find_row_by_id(&wide, MessageId(10)), Some(0));
+        assert_eq!(find_row_by_id(&wide, MessageId(150)), Some(14));
+        assert_eq!(find_row_by_id(&wide, MessageId(200)), Some(16));
+        assert_eq!(find_row_by_id(&wide, MessageId(-9_000_000_002)), Some(15));
+
+        // Out-of-order positive row still found via linear fallback.
+        let non_monotonic = vec![
+            single_row(100, text_content("a")),
+            single_row(500, text_content("out of order")),
+            single_row(200, text_content("b")),
+            single_row(300, text_content("c")),
+        ];
+        assert_eq!(find_row_by_id(&non_monotonic, MessageId(500)), Some(1));
+        assert_eq!(find_row_by_id(&non_monotonic, MessageId(200)), Some(2));
+        assert_eq!(find_row_by_id(&non_monotonic, MessageId(999)), None);
+    }
+
+    #[test]
+    fn draws_as_outgoing_and_drawn_avoid_cloning_normal_rows() {
+        let msg = test_message(1, text_content("hi"), true);
+        let outgoing_chrome = test_chrome(true);
+        assert!(outgoing_chrome.draws_as_outgoing(&msg));
+        assert!(matches!(
+            outgoing_chrome.drawn(std::slice::from_ref(&msg)),
+            Cow::Borrowed(_)
+        ));
+
+        let channel_chrome = test_chrome(false);
+        assert!(!channel_chrome.draws_as_outgoing(&msg));
+        let drawn = channel_chrome.drawn(std::slice::from_ref(&msg));
+        assert!(matches!(drawn, Cow::Owned(_)));
+        assert_eq!(drawn.first().map(|m| m.is_outgoing), Some(false));
     }
 }

@@ -422,7 +422,32 @@ impl Session {
         self.search.chat_search.set_from_picker(None);
     }
 
+    /// The supergroup as a "From:" choice of its own: its anonymous
+    /// administrators' messages are sent as the group (tdesktop
+    /// `SearchFromController::prepare` appends the megagroup). Not for a
+    /// channel's direct messages, whose replies are sent as the channel.
+    fn picker_group_row(&self, query: &str) -> Option<MessageSender> {
+        let chat_id = self.search.chat_search.chat_id().or(self.open_chat_id())?;
+        let chat = self.chats.get(&chat_id.0)?;
+        let group = matches!(
+            chat.kind,
+            crate::telegram::envelope::ChatKind::Supergroup {
+                is_channel: false,
+                ..
+            }
+        );
+        (group
+            && self.direct_messages_role(chat_id).is_none()
+            && crate::drop_topic::name_matches(query, &chat.title))
+        .then_some(MessageSender::Chat { chat_id: chat_id.0 })
+    }
+
     pub(crate) fn apply_from_members(&mut self, request: RequestId, members: &[ParsedChatMember]) {
+        let group = self
+            .search
+            .chat_search
+            .from_picker()
+            .and_then(|picker| self.picker_group_row(&picker.query));
         let Some(picker) = self
             .search
             .chat_search
@@ -431,9 +456,16 @@ impl Session {
         else {
             return;
         };
-        picker
-            .members
-            .answered(Some(request), members.iter().map(|m| m.member_id).collect());
+        let listed = group
+            .into_iter()
+            .chain(
+                members
+                    .iter()
+                    .map(|m| m.member_id)
+                    .filter(|id| Some(*id) != group),
+            )
+            .collect();
+        picker.members.answered(Some(request), listed);
     }
 
     /// A short label for a member in the picker and the "From:" chip.

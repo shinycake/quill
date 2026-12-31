@@ -351,7 +351,7 @@ impl Session {
                         pending.id,
                     )
                 {
-                    self.groups.invite_links.insert(
+                    self.groups.set_invite_links(
                         chat_id.0,
                         InviteLinkFetch::Failed(call_request_error_line(
                             err,

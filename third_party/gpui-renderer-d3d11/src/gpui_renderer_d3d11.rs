@@ -4,6 +4,7 @@ mod directx_atlas;
 mod directx_devices;
 mod directx_renderer;
 pub mod hdr_output;
+mod idle_trim;
 mod surface_support;
 
 use std::sync::{
@@ -13,7 +14,10 @@ use std::sync::{
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use windows::Win32::Foundation::HWND;
+use windows::{
+    Win32::{Foundation::HWND, Graphics::Dxgi::IDXGIDevice3},
+    core::Interface,
+};
 
 use directx_devices::{DirectXDevices, try_to_recover_from_device_lost};
 pub use directx_renderer::D3D11Renderer;
@@ -104,6 +108,25 @@ impl D3D11Session {
                 .context("Failed to recreate new DirectX devices after device lost")
         })?;
         Ok(())
+    }
+
+    /// QUILL: flushes the shared D3D11 immediate context and asks DXGI to
+    /// reclaim idle residency across the shared device. Call only when every
+    /// window sharing this session is hidden, minimized, or parked-and-trimmed
+    /// and no draw is in progress.
+    pub fn trim_dxgi_device(&self) {
+        // SAFETY: flushing the live immediate context submits deferred
+        // resource releases before asking DXGI to trim driver memory.
+        unsafe {
+            self.devices.device_context.Flush();
+        }
+        if let Ok(dxgi_device3) = self.devices.device.cast::<IDXGIDevice3>() {
+            // SAFETY: `dxgi_device3` was queried from our live D3D11 device;
+            // `Trim` is a documented driver hint to reclaim idle residency.
+            unsafe {
+                dxgi_device3.Trim();
+            }
+        }
     }
 
     /// Returns a check for the frame thread. On device loss the callback receives

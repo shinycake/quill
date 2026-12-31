@@ -151,7 +151,7 @@ fn seed_folders_and_badges(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, 
     frames(vcx);
 }
 
-fn seed_stories(
+pub(in crate::ui) fn seed_stories(
     app: &Entity<QuillApp>,
     vcx: &mut VisualTestContext,
     posters: &[(i64, i32, i32, bool, bool)],

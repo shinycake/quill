@@ -1,14 +1,15 @@
-//! Settings › Appearance › Layout: the tiles of Classic, Floating and the
-//! imported styles, what there is to say about the chosen one, and what can
-//! be done with styles.
+//! Settings › Appearance: the Layout row (Classic and Floating) and, at the
+//! bottom, Custom Style: its switch and, while on, the imported styles' tiles,
+//! what there is to say about the chosen one, what can be done with styles and
+//! the prompt that has an agent make one.
 
 use super::layout_row::{LayoutChoice, LayoutTile, OPTIONS, PREVIEW, layout_name};
 use super::style_file::{Said, StyleFile, StyleSource};
 use super::style_store::{Listed, StyleWork};
 use super::*;
 use crate::ui::scroll_bar::ScrollBarred as _;
-use gpui_kit::component::h_flex;
-use gpui_kit::component::tag::Tag;
+use crate::ui::status_note::StatusNote;
+use gpui_kit::component::switch::Switch;
 use quill::density::Density;
 use quill::lang::{tr_with, trn};
 use quill::layout_style::LayoutStyle;
@@ -45,7 +46,12 @@ impl QuillApp {
     /// What is chosen in the picker. Under `QUILL_STYLE_FILE` that is the
     /// stored choice, which waits; started with Classic, it is Classic.
     fn chosen_layout(&self) -> LayoutChoice {
-        match (&self.appearance.style_name, self.appearance.start_with) {
+        let style = self
+            .appearance
+            .style_name
+            .as_ref()
+            .filter(|_| self.appearance.custom_style_on());
+        match (style, self.appearance.start_with) {
             (_, StartWith::Classic) => LayoutChoice::Layout(LayoutStyle::Classic),
             (Some(name), StartWith::Stored) => LayoutChoice::Style(name.clone()),
             (None, StartWith::Stored) => LayoutChoice::Layout(quill::layout_style::choice(
@@ -77,20 +83,9 @@ impl QuillApp {
         &mut self,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let listed = self.stored_styles(cx);
-        let mut tiles: Vec<LayoutTile> = OPTIONS.map(LayoutTile::built_in).into();
-        if let Listed::Read(styles) = &listed {
-            tiles.extend(styles.iter().map(LayoutTile::stored));
-        }
+        let tiles = OPTIONS.map(LayoutTile::built_in).into();
         let chosen = self.chosen_layout();
-        if let Some(name) = &self.appearance.style_name
-            && !tiles
-                .iter()
-                .any(|tile| tile.choice == LayoutChoice::Style(name.clone()))
-        {
-            tiles.push(self.absent_tile(name, &listed));
-        }
-        let picker = self.layout_tiles(PREVIEW, tiles, &chosen, cx);
+        let picker = self.layout_tiles("appearance-layout", PREVIEW, tiles, &chosen, cx);
         let section = div()
             .flex()
             .flex_col()
@@ -101,14 +96,103 @@ impl QuillApp {
                     .text_sm()
                     .child(tr(keys::Q_PREFS_LAYOUT)),
             )
-            // Before the tiles: with many of them the end is far down.
             .children(self.started_with_classic(cx))
-            .children(self.named_by_variable(cx))
             .child(picker)
-            .children(self.layout_wallpaper_offer(false, cx))
-            .children(self.style_said_rows(cx))
-            .child(self.style_actions(&chosen, cx));
+            .children(self.layout_wallpaper_offer(false, cx));
         self.setting_spot(&["appearance.layout"], section, cx)
+    }
+
+    /// Whether the styles' controls are shown: the switch is on, or
+    /// `QUILL_STYLE_FILE` names a file that is in use either way.
+    fn custom_style_shown(&self) -> bool {
+        self.appearance.custom_style_on() || self.preferences.styles.named.is_some()
+    }
+
+    /// The last card of Appearance: the Custom Style switch and what it
+    /// opens.
+    pub(in crate::ui) fn appearance_custom_style_section(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let shown = self.custom_style_shown();
+        let switch = Switch::new("appearance-custom-style")
+            .checked(shown)
+            .disabled(self.preferences.styles.named.is_some())
+            .accessibility_label(tr(keys::Q_STYLE_CUSTOM))
+            .on_click(cx.listener(|this, &on, _, cx| this.set_custom_style(on, cx)));
+        let header = self.appearance_toggle_section(
+            cx,
+            tr(keys::Q_STYLE_CUSTOM),
+            tr(keys::Q_STYLE_EXPERIMENTAL),
+            switch.into_any_element(),
+        );
+        let header = self.setting_spot(&["appearance.styles"], header, cx);
+        let body = shown.then(|| self.custom_style_body(cx));
+        div()
+            .debug_selector(|| "custom-style-section".into())
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(header)
+            .children(body)
+            .into_any_element()
+    }
+
+    /// Everything about styles from files.
+    fn custom_style_body(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let listed = self.stored_styles(cx);
+        let mut tiles: Vec<LayoutTile> = match &listed {
+            Listed::Read(styles) => styles.iter().map(LayoutTile::stored).collect(),
+            Listed::NotYet => Vec::new(),
+        };
+        if let Some(name) = &self.appearance.style_name
+            && !tiles
+                .iter()
+                .any(|tile| tile.choice == LayoutChoice::Style(name.clone()))
+        {
+            tiles.push(self.absent_tile(name, &listed));
+        }
+        let chosen = self.chosen_layout();
+        let picker = (!tiles.is_empty())
+            .then(|| self.layout_tiles("appearance-custom-styles", PREVIEW, tiles, &chosen, cx));
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            // Before the tiles: with many of them the end is far down.
+            .children(self.named_by_variable(cx))
+            .children(picker)
+            .children(self.style_said_rows(cx))
+            .child(self.style_actions(&chosen, cx))
+            .child(self.style_prompt_row(cx))
+            .into_any_element()
+    }
+
+    /// The button that copies the prompt for an AI agent.
+    fn style_prompt_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap_1()
+            .child(
+                Button::new("style-copy-prompt")
+                    .outline()
+                    .label(tr(keys::Q_STYLE_COPY_PROMPT))
+                    .debug_selector(|| "style-copy-prompt".into())
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let prompt = quill::agent::cli::style_setup_prompt();
+                        cx.write_to_clipboard(ClipboardItem::new_string(prompt));
+                        this.set_note(StatusNote::info(tr(keys::Q_STYLE_PROMPT_COPIED)));
+                        cx.notify();
+                    })),
+            )
+            .child(sentence(
+                "style-prompt-hint",
+                tr(keys::Q_STYLE_PROMPT_HINT).to_string(),
+                cx.theme().muted_foreground,
+            ))
+            .into_any_element()
     }
 
     /// Started with Classic: what waits, and the two ways on.
@@ -117,7 +201,12 @@ impl QuillApp {
             return None;
         }
         let named = self.preferences.styles.named.as_deref();
-        let waiting = match (named, &self.appearance.style_name) {
+        let style = self
+            .appearance
+            .style_name
+            .as_ref()
+            .filter(|_| self.appearance.custom_style_on());
+        let waiting = match (named, style) {
             (Some(path), _) => shown_file_name(path),
             (None, Some(name)) => name.clone(),
             (None, None) => match self.appearance.layout {
@@ -285,34 +374,13 @@ impl QuillApp {
             }
             StyleWork::Idle | StyleWork::Choosing { .. } | StyleWork::Writing { .. } => None,
         };
-        let from_files = div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(
-                h_flex()
-                    .gap_2()
-                    .child(div().text_sm().child(tr(keys::Q_STYLE_FROM_FILES)))
-                    .child(
-                        Tag::secondary()
-                            .outline()
-                            .small()
-                            .child(tr(keys::Q_PREFS_GLASS_EXPERIMENTAL)),
-                    ),
-            )
-            .child(sentence(
-                "style-experimental",
-                tr(keys::Q_STYLE_EXPERIMENTAL).to_string(),
-                cx.theme().muted_foreground,
-            ))
-            .child(actions)
-            .children(failed);
         div()
             .flex()
             .flex_col()
             .gap_3()
             .children(of_chosen)
-            .child(self.setting_spot(&["appearance.styles"], from_files, cx))
+            .child(actions)
+            .children(failed)
             .into_any_element()
     }
 }

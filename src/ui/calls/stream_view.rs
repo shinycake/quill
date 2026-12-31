@@ -250,7 +250,7 @@ impl Render for StreamPictureView {
         let picture = parts.player.as_ref().map(|player| {
             video_frame(player)
                 .object_fit(ObjectFit::Contain)
-                .corner_radii(Corners::all(radius), background)
+                .corner_radii(Corners::all(radius))
                 .on_width(report)
         });
         frame

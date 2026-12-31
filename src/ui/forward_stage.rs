@@ -28,6 +28,18 @@ pub(crate) struct ShareAt {
     pub(crate) secs: i32,
 }
 
+/// What the open share box shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum BoxStep {
+    /// The chats.
+    #[default]
+    Chats,
+    /// The topics of a forum (or the conversations of a channel's direct
+    /// messages) picked in the chat list: one is chosen before the chat is
+    /// ticked (tdesktop `ChooseTopicBoxController`).
+    Topics(ChatId),
+}
+
 /// The forward being built in one window.
 #[derive(Debug, Default)]
 pub(crate) enum ForwardStage {
@@ -54,6 +66,7 @@ pub(crate) enum ForwardStage {
         share_at: Option<ShareAt>,
         ticks: ShareSelection,
         folder: Option<i32>,
+        step: BoxStep,
     },
     /// One destination chosen: the forward bar waits above `dest`'s
     /// composer, and Send forwards (the typed comment first). No selection
@@ -148,6 +161,20 @@ impl ForwardStage {
         }
     }
 
+    /// What the open share box shows (`Chats` with no box).
+    pub(crate) fn step(&self) -> BoxStep {
+        match self {
+            Self::Picking { step, .. } => *step,
+            _ => BoxStep::Chats,
+        }
+    }
+
+    pub(crate) fn set_step(&mut self, next: BoxStep) {
+        if let Self::Picking { step, .. } = self {
+            *step = next;
+        }
+    }
+
     /// Active folder filter in the open share box (`None` = `All`).
     pub(crate) fn folder(&self) -> Option<i32> {
         match self {
@@ -216,6 +243,7 @@ impl ForwardStage {
                 share_at: None,
                 ticks: ShareSelection::default(),
                 folder: None,
+                step: BoxStep::Chats,
             },
             Self::Bar { draft, dest } => Self::Picking {
                 draft,
@@ -224,6 +252,7 @@ impl ForwardStage {
                 share_at: None,
                 ticks: ShareSelection::default(),
                 folder: None,
+                step: BoxStep::Chats,
             },
             picking @ Self::Picking { .. } => picking,
         };
@@ -263,6 +292,7 @@ impl ForwardStage {
                 share_at,
                 ticks,
                 folder,
+                step,
                 ..
             } => Self::Picking {
                 draft,
@@ -271,6 +301,7 @@ impl ForwardStage {
                 share_at,
                 ticks,
                 folder,
+                step,
             },
             other => other,
         };
@@ -404,6 +435,7 @@ mod tests {
             share_at: None,
             ticks: ShareSelection::default(),
             folder: None,
+            step: BoxStep::Chats,
         };
         stage.drop_bar();
         assert!(stage.picker_open());

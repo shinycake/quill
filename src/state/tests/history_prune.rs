@@ -1097,3 +1097,100 @@ fn a_replaced_translation_ignores_the_older_request_s_answer() {
         Some(Translation::Done { text, .. }) if text == "new"
     ));
 }
+
+#[test]
+fn unopened_closed_chat_updates_do_not_materialize_history_entries() {
+    let (mut session, sink) = session();
+    let seq = AtomicU64::new(0);
+    for id in 1..=(CLOSED_CHATS_MAX as i64 + 5) {
+        apply_json(
+            &mut session,
+            &seq,
+            &sink,
+            &format!(
+                r#"{{"@type":"updateNewChat","chat":{{"id":{id},"title":"C{id}","type":{{"@type":"chatTypePrivate","user_id":{id}}},"unread_count":0}}}}"#
+            ),
+        );
+    }
+    // Chat 1 is open; chat 2 and chat 3 have never been opened.
+    switch(&mut session, 1);
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateNewMessage","message":{"id":10,"chat_id":2,"is_outgoing":false,"content":{"@type":"messageDocument","document":{"@type":"document","file_name":"a.bin","mime_type":"application/octet-stream","document":{"@type":"file","id":77,"size":4,"expected_size":4,"local":{"@type":"localFile","path":"","is_downloading_completed":false,"is_downloading_active":false},"remote":{"@type":"remoteFile","id":"r"}}},"caption":{"@type":"formattedText","text":"","entities":[]}}}}"#,
+    );
+    assert!(
+        !session.histories.contains_key(&2),
+        "never-opened closed chat should not allocate HistoryState"
+    );
+    assert!(
+        session.media.files.contains_key(&77),
+        "message files are still remembered"
+    );
+    // Permanent deletion in a never-opened chat does not allocate HistoryState either.
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateDeleteMessages","chat_id":3,"message_ids":[5,6],"is_permanent":true,"from_cache":false}"#,
+    );
+    assert!(!session.histories.contains_key(&3));
+
+    // Outgoing message to a never-opened chat still materializes so pending sends track.
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateNewMessage","message":{"id":11,"chat_id":4,"is_outgoing":true,"content":{"@type":"messageText","text":{"@type":"formattedText","text":"sent","entities":[]}}}}"#,
+    );
+    assert!(session.histories.contains_key(&4));
+
+    // A chat that already has a closed HistoryState continues receiving live updates.
+    switch(&mut session, 5);
+    feed(&mut session, 5, 2);
+    switch(&mut session, 1);
+    assert!(session.histories.contains_key(&5));
+    apply_json(
+        &mut session,
+        &seq,
+        &sink,
+        r#"{"@type":"updateNewMessage","message":{"id":99,"chat_id":5,"is_outgoing":false,"content":{"@type":"messageText","text":{"@type":"formattedText","text":"live","entities":[]}}}}"#,
+    );
+    assert!(
+        session
+            .histories
+            .get(&5)
+            .is_some_and(|h| h.messages.contains_key(&99))
+    );
+
+    // Large account with no open chat also skips never-opened closed chats,
+    // except when keep_all_histories() (offline copy) is enabled.
+    let (mut large, large_sink) = super::common::session();
+    let large_seq = AtomicU64::new(0);
+    for id in 1..=(CLOSED_CHATS_MAX as i64 + 5) {
+        apply_json(
+            &mut large,
+            &large_seq,
+            &large_sink,
+            &format!(
+                r#"{{"@type":"updateNewChat","chat":{{"id":{id},"title":"C{id}","type":{{"@type":"chatTypePrivate","user_id":{id}}},"unread_count":0}}}}"#
+            ),
+        );
+    }
+    apply_json(
+        &mut large,
+        &large_seq,
+        &large_sink,
+        r#"{"@type":"updateNewMessage","message":{"id":50,"chat_id":10,"is_outgoing":false,"content":{"@type":"messageText","text":{"@type":"formattedText","text":"bg","entities":[]}}}}"#,
+    );
+    assert!(!large.histories.contains_key(&10));
+    large.keep_all_histories();
+    apply_json(
+        &mut large,
+        &large_seq,
+        &large_sink,
+        r#"{"@type":"updateNewMessage","message":{"id":51,"chat_id":10,"is_outgoing":false,"content":{"@type":"messageText","text":{"@type":"formattedText","text":"offline","entities":[]}}}}"#,
+    );
+    assert!(large.histories.contains_key(&10));
+}

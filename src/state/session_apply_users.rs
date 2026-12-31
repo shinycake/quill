@@ -35,7 +35,12 @@ impl Session {
                     self.upsert_file(file, false);
                     id
                 });
-                self.users_state.user_full_infos.answered(
+                let protected = self
+                    .users_state
+                    .user_full_infos
+                    .needs_eviction_for(&user_id)
+                    .then(|| self.protected_users());
+                self.users_state.user_full_infos.answered_protecting_with(
                     user_id,
                     Some(pending.id),
                     UserFullInfoData {
@@ -47,6 +52,7 @@ impl Session {
                         ratings: Default::default(),
                         voice_notes_restricted: false,
                     },
+                    || move |id: &i64| protected.as_ref().is_some_and(|set| set.contains(id)),
                 );
                 if let Some(bot_id) = pending
                     .chat_id

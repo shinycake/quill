@@ -484,6 +484,50 @@ fn a_photo_s_time_waits_for_the_pointer(cx: &mut TestAppContext) {
     }
 }
 
+/// A reply's strip is filled by what it stands on: a bubble's tint, or a
+/// service pill where no bubble is drawn (a sticker, a round video, dice).
+#[gpui_kit::test]
+fn a_reply_strip_knows_what_it_stands_on(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-style-prefs-reply-ground");
+    let style = Named::new("reply-ground");
+    let (app, mut vcx) = open(cx, 900.);
+    let vcx = &mut vcx;
+    let sticker = format!(
+        r#"{{"@type":"messageSticker","sticker":{{"@type":"sticker","id":"1","set_id":"0","width":512,"height":512,"emoji":"👍","format":{{"@type":"stickerFormatWebp"}},"full_type":{{"@type":"stickerFullTypeRegular","premium_animation":null}},"thumbnail":null,"sticker":{}}},"is_premium":false}}{REPLY}"#,
+        file(9800)
+    );
+    let dice = format!(
+        r#"{{"@type":"messageDice","initial_state":null,"final_state":null,"emoji":"🎲","value":3,"success_animation_frame_number":0}}{REPLY}"#
+    );
+    let words = format!(
+        r#"{{"@type":"messageText","text":{{"@type":"formattedText","text":"Yes","entities":[]}}}}{REPLY}"#
+    );
+    let rows = [
+        (5800, false, &sticker, "Wallpaper"),
+        (5801, true, &sticker, "Wallpaper"),
+        (5802, false, &dice, "Wallpaper"),
+        (5803, false, &words, "Bubble"),
+        (5804, true, &words, "OutgoingBubble"),
+    ];
+    for (id, outgoing, content, _) in rows {
+        send(&app, vcx, id, outgoing, content);
+    }
+    for base in BASES {
+        for density in [Density::Standard, Density::Compact] {
+            set(&app, vcx, density, 14);
+            style.write(&format!("base: {base};"));
+            follow(&app, vcx, &style);
+            to_the_end(&app, vcx);
+            for (id, _, _, ground) in rows {
+                assert!(
+                    named(vcx, format!("reply-strip-{ground}-{id}")).is_some(),
+                    "{base} {density:?}: {id} on {ground}"
+                );
+            }
+        }
+    }
+}
+
 /// `reply.sticker.place: beside` stands a sticker's reply next to it, where
 /// the window has room, so the row is lower.
 #[gpui_kit::test]

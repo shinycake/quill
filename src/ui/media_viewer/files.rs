@@ -7,7 +7,7 @@
 use super::*;
 use crate::ui::image_decode::{self, READ_BYTES_LIMIT, Sniffed};
 use quill::lang::{keys, tr, tr_with};
-use quill::media_viewer::{collect_file_items, opens_as_picture};
+use quill::media_viewer::{file_viewer_item, opens_as_picture};
 use quill::telegram::envelope::{DocumentContent, MessageContent};
 use std::io::Read as _;
 use std::path::Path;
@@ -49,9 +49,9 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) -> bool {
-        let items = self
+        let items: Vec<MediaViewerItem> = self
             .history_holding(chat_id, message_id)
-            .map(|messages| collect_file_items(&messages.values().cloned().collect::<Vec<_>>()))
+            .map(|messages| messages.values().filter_map(file_viewer_item).collect())
             .unwrap_or_default();
         let Some(index) = items.iter().position(|item| item.message_id == message_id) else {
             return false;

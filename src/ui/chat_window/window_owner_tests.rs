@@ -106,6 +106,7 @@ fn a_parked_viewer_clip_or_gif_belongs_to_its_window(cx: &mut TestAppContext) {
     ] {
         let dropped = app.update(cx, |app, _| {
             app.playback.intent = Some(PlayIntent {
+                wait: Default::default(),
                 file: FileId(1),
                 target,
             });

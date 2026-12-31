@@ -268,7 +268,12 @@ impl Session {
                 {
                     self.forget_user_photos(user_id.0);
                 }
-                self.users_state.user_full_infos.insert(
+                let protected = self
+                    .users_state
+                    .user_full_infos
+                    .needs_eviction_for(&user_id.0)
+                    .then(|| self.protected_users());
+                self.users_state.user_full_infos.insert_protecting_with(
                     user_id.0,
                     UserFullInfoData {
                         bio,
@@ -279,6 +284,7 @@ impl Session {
                         ratings,
                         voice_notes_restricted,
                     },
+                    || move |id: &i64| protected.as_ref().is_some_and(|set| set.contains(id)),
                 );
             }
             // A5: `checkChatUsername` answer — the driver stashes the

@@ -579,7 +579,13 @@ impl VideoPlayer {
         self.sync();
     }
 
-    /// Loop at the end instead of ending (GIFs).
+    /// Whether it loops at the end ([`Self::set_looping`]).
+    pub(crate) fn is_looping(&self) -> bool {
+        self.read_inner(|inner| inner.machine.looping())
+            .unwrap_or(false)
+    }
+
+    /// Loop at the end instead of ending (GIFs, the viewer's Repeat video).
     pub(crate) fn set_looping(&self, looping: bool) {
         self.with_inner(|inner| inner.machine.set_looping(looping));
     }

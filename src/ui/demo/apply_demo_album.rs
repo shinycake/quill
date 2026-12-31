@@ -1,6 +1,7 @@
 //! Methods moved out of `demo.rs` to keep files under 1000 lines.
 
 use super::*;
+use quill::telegram::envelope::ChatList;
 
 /// Applies one demo envelope to `session`. The envelope is numbered after
 /// the last one the session took (the seed and `QUILL_DEMO_UPDATE_STREAM`
@@ -707,29 +708,24 @@ impl QuillApp {
 
     /// Slice CL1: demo pin/unpin through the real `updateChatPosition`
     /// reducer (screenshot demos have no TDLib).
-    pub(in crate::ui) fn apply_demo_pin(&mut self, chat_id: ChatId, pin: bool, archived: bool) {
+    pub(in crate::ui) fn apply_demo_pin(&mut self, chat_id: ChatId, pin: bool, list: ChatList) {
         let Some(session) = self.demo_session.as_mut() else {
             return;
-        };
-        let list = if archived {
-            "chatListArchive"
-        } else {
-            "chatListMain"
         };
         let order = session
             .chats
             .get(&chat_id.0)
-            .map(|chat| {
-                if archived {
-                    chat.archive_order()
-                } else {
-                    chat.order()
-                }
-            })
-            .unwrap_or(1)
+            .map_or(1, |chat| chat.order_in(list))
             .max(1);
+        let list = match list {
+            ChatList::Folder(folder_id) => {
+                format!(r#"{{"@type":"chatListFolder","chat_folder_id":{folder_id}}}"#)
+            }
+            ChatList::Archive => r#"{"@type":"chatListArchive"}"#.to_string(),
+            ChatList::Main | ChatList::Unknown => r#"{"@type":"chatListMain"}"#.to_string(),
+        };
         let json = format!(
-            r#"{{"@type":"updateChatPosition","chat_id":{},"position":{{"@type":"chatPosition","list":{{"@type":"{list}"}},"order":"{order}","is_pinned":{pin}}}}}"#,
+            r#"{{"@type":"updateChatPosition","chat_id":{},"position":{{"@type":"chatPosition","list":{list},"order":"{order}","is_pinned":{pin}}}}}"#,
             chat_id.0
         );
         apply_demo_json(session, &self.demo_ui.seq, &self.demo_ui.sink, &json);

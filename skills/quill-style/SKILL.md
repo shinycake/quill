@@ -8,20 +8,18 @@ description: Make or change a style file for Quill, the desktop Telegram client 
 A style file is a short text file that sets the shape of Quill. You write it, check it with
 a command, and the person tries it in Quill's Settings.
 
-**The list of values is not here.** It is in Quill's guide, made from the program itself, under
-"Every value". Read the guide of the person's own version, since a newer one names values their
-Quill does not know:
+**The list of values is not here.** It is in [style-files.md](style-files.md), the guide
+beside this file, made from the program itself, under "Every value". Quill writes both with
 
-1. Ask for the version. It stands at the bottom of Quill's Settings, such as
-   `Quill 2026.1228.7571`.
-2. Read `https://github.com/shinycake/quill/blob/v<version>/docs/style-files.md`, with the
-   number in place of `<version>`.
+    quill agent install-style-skill
 
-Take names, limits and defaults from there and never from memory. If you cannot reach it, the
-person can give you a file with every value and a line of help for each: in Quill, **Settings >
-Appearance > Layout > New style from Classic**. Tell them first that Quill also **chooses that
-new style at once**. It looks like Classic. To go back, they click the tile they had before, and
-**Remove the style** deletes the new one while it is chosen.
+so the guide is that of the person's own version. `--dir FOLDER` writes them elsewhere and
+`--print` prints both. Run it again after Quill updates. Take names, limits and defaults from
+the guide and never from memory.
+
+If only this file reached you, ask the person to run that command. A Quill too old to have it
+says so: then ask for the version at the bottom of its Settings, such as `Quill 2026.1228.7571`,
+and read `https://github.com/shinycake/quill/blob/v<version>/docs/style-files.md`.
 
 ## Rules
 
@@ -36,10 +34,20 @@ new style at once**. It looks like Classic. To go back, they click the tile they
 
 ## Steps
 
-1. **Find out what they want.** From words: which parts, which feeling (flat, round, dense).
+1. **Interview them before you write.** Ask a few questions at a time, offer a default for each,
+   and skip what they already said or a picture shows:
+   - **Base:** Classic (panels side by side) or Floating (cards over the wallpaper).
+   - **Density:** roomy or dense, and whether they use Compact mode.
+   - **Corners:** square, gently rounded or fully round.
+   - **The Chats / Contacts / Calls bar:** as usual (`sidebar_tabs.mode: auto;`), icons only
+     (`icons`), or hidden with the menu beside the search field (`hidden`); and its corners
+     (`sidebar_tabs.corner: auto;`, a number up to 36, or `round`).
+   - **Bubbles:** corners, tails, shadow, and where the time stands.
+   - **Glass, colors and wallpaper:** a style cannot set these. Say where the person does:
+     **Settings > Appearance** (themes, wallpaper, glass effects).
+
    From a picture: look at one part after another - chat rows, bar over the chat, bubbles,
-   message field, menus. Judge sizes against something you know, such as a text of 14. Ask
-   only what you cannot see or guess and what changes the result, such as Compact or not.
+   message field, menus. Judge sizes against something you know, such as a text of 14.
 2. **Choose the base.** `classic` has panels side by side with lines between them. `floating`
    has rounded cards and bars over the wallpaper. Take the nearer one: its frame cannot be
    changed by values.
@@ -47,12 +55,13 @@ new style at once**. It looks like Classic. To go back, they click the tile they
    20 good lines are better than 150. Group them with comments.
 4. **Check the file** (below) until it has no notes that you did not intend. A check without
    notes says that names and values are accepted, not that a line changes something one can see.
-5. **Give it to the person.** They open **Settings > Appearance**, go to **Layout** and press
-   **Import a style**. It is used at once.
-6. **Read the notes** Quill shows under the chosen style, and ask what looks wrong. To change
-   it, they press **Show the file**, which opens the folder with Quill's own copy, and give you
-   its path. That one file is yours to edit then; Quill shows a saved change when they go back
-   to it. Or send them the corrected file to import again, which makes a second style.
+5. **Give it to the person.** They open **Settings > Appearance**, turn on **Custom Style** at
+   the bottom and press **Import a style**. It is used at once.
+6. **Iterate with live reload.** They press **Show the file**, which opens the folder with
+   Quill's own copy, and give you its path. That one file is yours to edit then; Quill shows a
+   saved change when they go back to it. Ask what looks wrong, read the notes Quill shows, change
+   a few values at a time and check again. (Or send a corrected file to import, which makes a
+   second style.)
 
 ## Check a file
 
@@ -117,6 +126,8 @@ It cannot say whether a font is on the person's computer; Settings can.
     `message.time.color.incoming` set one. `message.code.fill` likewise sets blocks too unless
     `message.code_block.fill` is there, and `message.media.edge` sets `message.album.edge`.
 - `card.` values do something only in Floating.
+- A narrow Floating window draws Classic's corners, so to keep the bar a capsule there write
+  `sidebar_tabs.corner: round;`.
 - A value may be the name of another one of the same kind: `topic_row.height: chat_row.height;`.
 - `message.text.size` works together with **Message text size** in Settings, and a font chosen
   in Settings wins over `font.family`.
@@ -186,6 +197,18 @@ menu.row.height: 38;
 // A little more room in Compact too
 chat_row.height@compact: 50;
 chat_row.photo@compact: 40;
+```
+
+One row, menu and search, round everywhere:
+
+```text
+format: 1;
+name: "One row";
+base: floating;
+
+sidebar_tabs.mode: hidden;
+search.corner: round;
+button.corner: round;
 ```
 
 ## When Quill gets hard to use

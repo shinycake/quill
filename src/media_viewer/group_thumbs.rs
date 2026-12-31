@@ -11,6 +11,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::MediaViewerItem;
+use crate::clock::{Duration, Instant};
 use crate::ids::{FileId, MessageId};
 
 /// Thumb height (`mediaviewGroupHeight`).
@@ -55,6 +56,58 @@ pub fn thumb_file_ids(item: &MediaViewerItem) -> Vec<FileId> {
         ids.reverse();
     }
     ids
+}
+
+/// The strip's slide to a new current thumb. Its progress comes from the
+/// clock, not from the element drawing it, so a strip drawn anew (the
+/// controls faded out and back) does not slide again.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum StripSlide {
+    /// Nothing to slide.
+    #[default]
+    Settled,
+    /// A step left the item at `from`; no frame has drawn it yet.
+    Due { from: usize },
+    /// Sliding from the item at `from` since `since`.
+    Running { from: usize, since: Instant },
+}
+
+impl StripSlide {
+    /// The index of the item the slide starts from.
+    pub(super) fn from(self) -> Option<usize> {
+        match self {
+            Self::Settled => None,
+            Self::Due { from } | Self::Running { from, .. } => Some(from),
+        }
+    }
+
+    /// `added` items were put in front of the list.
+    pub(super) fn shift_items(&mut self, added: usize) {
+        if let Self::Due { from } | Self::Running { from, .. } = self {
+            *from = from.saturating_add(added);
+        }
+    }
+
+    /// Move on to `now`: how far the slide is, 1 once it is over.
+    pub(super) fn advance(&mut self, now: Instant) -> f32 {
+        let length = Duration::from_millis(GROUP_THUMB_SLIDE_MS);
+        match *self {
+            Self::Settled => 1.0,
+            Self::Due { from } => {
+                *self = Self::Running { from, since: now };
+                0.0
+            }
+            Self::Running { since, .. } => {
+                let elapsed = now.saturating_duration_since(since);
+                if elapsed >= length {
+                    *self = Self::Settled;
+                    1.0
+                } else {
+                    elapsed.as_secs_f32() / length.as_secs_f32()
+                }
+            }
+        }
+    }
 }
 
 /// One thumb of a laid-out strip.
@@ -529,23 +582,33 @@ mod tests {
     }
 
     #[test]
-    fn a_step_slides_from_the_strip_of_the_item_it_left() {
+    fn a_step_slides_once_from_the_strip_of_the_item_it_left() {
         use crate::media_viewer::MediaViewer;
         let mut viewer = MediaViewer::open(album(3, 9), 0);
+        let t0 = Instant::now();
+        let ms = |ms| t0 + Duration::from_millis(ms);
         assert_eq!(
             viewer.group_strip_before(WIDE),
             None,
             "opening does not slide"
         );
-        let opened = viewer.steps();
         viewer.go_to(0);
-        assert_eq!(viewer.steps(), opened, "the current thumb is not a step");
+        assert_eq!(
+            viewer.advance_strip_slide(t0),
+            1.0,
+            "the current thumb is not a step"
+        );
         viewer.go_to(2);
         assert_eq!(
             viewer.group_strip_before(WIDE),
             group_strip(&album(3, 9), 0, WIDE)
         );
-        assert_ne!(viewer.steps(), opened);
+        // The clock starts at the first frame, not at the step.
+        assert_eq!(viewer.advance_strip_slide(ms(40)), 0.0);
+        assert!((viewer.advance_strip_slide(ms(115)) - 0.5).abs() < 0.01);
+        assert_eq!(viewer.advance_strip_slide(ms(190)), 1.0);
+        assert_eq!(viewer.group_strip_before(WIDE), None, "settled");
+        assert_eq!(viewer.advance_strip_slide(ms(5000)), 1.0, "and stays");
         viewer.prev();
         let before = viewer.group_strip_before(WIDE).expect("a strip");
         assert_eq!(before.current_position(), Some(2));

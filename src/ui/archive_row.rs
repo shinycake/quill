@@ -226,10 +226,9 @@ impl QuillApp {
         pos_in_set: usize,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let summary = self.session().and_then(|s| s.archive_row_summary());
+        let unread_chats = self.session().map_or(0, |s| s.archive_unread_count());
         let m = self.shape();
-        let unread_chats = summary.as_ref().map_or(0, |s| s.unread_chats);
-        let badge = summary.and_then(|s| s.badge());
+        let badge = ArchiveRowSummary::format_badge(unread_chats);
         let pictures = self.chat_list.folder_tags.form == ListForm::Pictures;
         div()
             .id("archive-bar")
@@ -282,10 +281,7 @@ impl QuillApp {
     ) -> AnyElement {
         let collapsed = self.appearance.archive_collapsed;
         let in_menu = self.appearance.archive_in_main_menu;
-        let any_unread = self
-            .session()
-            .and_then(|s| s.archive_row_summary())
-            .is_some_and(|summary| summary.unread_chats > 0);
+        let any_unread = self.session().is_some_and(|s| s.archive_unread_count() > 0);
         let item = |id: &'static str,
                     icon: IconName,
                     label: &'static str,

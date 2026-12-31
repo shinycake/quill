@@ -808,6 +808,15 @@ impl QuillApp {
             return;
         }
         let open = self.session().and_then(|s| s.open_chat_id());
+        // Without the tabs, Escape is the way out of Contacts and Calls; an
+        // open chat closes first when it has the keyboard.
+        if self.sidebar_tabs_hidden()
+            && self.chat_list.tab != SidebarTab::Chats
+            && (open.is_none() || self.focus_sidebar.contains_focused(window, cx))
+        {
+            self.back_to_chats_tab(window, cx);
+            return;
+        }
         if !self.focus_sidebar.contains_focused(window, cx) {
             // `HistoryWidget::escape` → `handleHistoryBack`: close the chat
             // (`clearSectionStack`) and give the list the keyboard; in a

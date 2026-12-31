@@ -28,11 +28,13 @@ impl StyleSource {
         match (prefs.start_with, named, &prefs.style_name) {
             (StartWith::Classic, _, _) => None,
             (StartWith::Stored, Some(path), _) => Some(Self::Variable(path)),
-            (StartWith::Stored, None, Some(name)) => Some(Self::Stored {
-                folder: QuillApp::styles_folder(),
-                name: name.clone(),
-            }),
-            (StartWith::Stored, None, None) => None,
+            (StartWith::Stored, None, Some(name)) if prefs.custom_style_on() => {
+                Some(Self::Stored {
+                    folder: QuillApp::styles_folder(),
+                    name: name.clone(),
+                })
+            }
+            (StartWith::Stored, None, _) => None,
         }
     }
 

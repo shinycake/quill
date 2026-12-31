@@ -2,6 +2,7 @@
 //! flip restores its old value only while the shown value still stands.
 use super::common::*;
 use super::*;
+use crate::telegram::envelope::ChatList;
 use crate::telegram::requests::ArchiveChatListSettings;
 
 fn pinned(session: &mut Session, id: i64, order: i64) {
@@ -22,7 +23,7 @@ fn a_refused_reorder_keeps_the_order_a_newer_position_update_set() {
     let rollback = RequestRollback::ChatPinOrder {
         previous: vec![(7, 300), (9, 200)],
         shown: vec![(7, 200), (9, 300)],
-        archived: false,
+        list: ChatList::Main,
     };
     session
         .chats

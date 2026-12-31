@@ -20,6 +20,8 @@ const MODEL_LIST: f32 = 340.;
 const MODEL_BAR: f32 = 56.;
 /// A message of the model window.
 const MODEL_BUBBLE: f32 = 44.;
+/// The column Floating holds its messages in, in the middle of the chat.
+const MODEL_COLUMN: f32 = 520.;
 /// The list's inset in the preview for each pixel of the real one.
 const MODEL_INSET: f32 = 8. / 12.;
 
@@ -107,8 +109,15 @@ pub(in crate::ui) fn miniature(shape: &Arc<Shape>, size: Size<Pixels>, theme: &T
         .child(row(true))
         .child(row(false));
     let bubble = |outgoing: bool, width: f32| {
+        let selector = match (shape.at.look, outgoing) {
+            (Look::Lines, false) => "miniature-classic-incoming",
+            (Look::Lines, true) => "miniature-classic-outgoing",
+            (Look::Cards, false) => "miniature-floating-incoming",
+            (Look::Cards, true) => "miniature-floating-outgoing",
+        };
         div().flex().when(outgoing, |row| row.justify_end()).child(
             div()
+                .debug_selector(move || selector.into())
                 .w(s(width))
                 .h(s(MODEL_BUBBLE))
                 .rounded(bubble_corner)
@@ -133,16 +142,24 @@ pub(in crate::ui) fn miniature(shape: &Arc<Shape>, size: Size<Pixels>, theme: &T
             (Look::Cards, _) => frames::pill(bar, &chrome, theme, None).rounded(radius),
         }
     };
+    let messages = div()
+        .flex()
+        .flex_col()
+        .gap(s(10.))
+        .child(bubble(false, 260.))
+        .child(bubble(true, 200.));
+    // Classic's messages run to the chat's edges; Floating's stand in a
+    // column in its middle.
     let history = div()
         .flex()
         .flex_col()
         .flex_1()
         .justify_end()
-        .gap(s(10.))
-        .px(s(24.))
         .py(s(12.))
-        .child(bubble(false, 260.))
-        .child(bubble(true, 200.));
+        .map(|history| match shape.at.look {
+            Look::Lines => history.px(s(24.)).child(messages),
+            Look::Cards => history.items_center().child(messages.w(s(MODEL_COLUMN))),
+        });
     let (window_fill, chat_fill, stack_gap) = match shape.at.look {
         Look::Lines => (Background::from(pane), Some(wallpaper(theme)), px(0.)),
         Look::Cards => (wallpaper(theme), None, s(shape.card_gap.max(8.) * 0.5)),

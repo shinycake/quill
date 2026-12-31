@@ -3,8 +3,23 @@
 use super::*;
 use crate::ui::status_note::StatusNote;
 use quill::lang::{keys, tr};
+use quill::state::ChatSummary;
+use quill::telegram::envelope::ChatList;
 
 impl QuillApp {
+    /// The list whose pin a chat's menu, swipe and select-bar actions read
+    /// and change: the shown folder when the chat is in it, else the archive
+    /// or the main list.
+    pub(in crate::ui) fn chat_pin_list(&self, chat: &ChatSummary) -> ChatList {
+        match self.chat_list.view.folder() {
+            Some(folder_id) if chat.folder_positions.contains_key(&folder_id) => {
+                ChatList::Folder(folder_id)
+            }
+            _ if chat.in_archive() => ChatList::Archive,
+            _ => ChatList::Main,
+        }
+    }
+
     /// Slice CL1: Pin / Unpin from the chat-row context menu
     /// (`toggleChatIsPinned`, schema 1.8.67, line 13678). The pin-limit
     /// pre-check mirrors TGX `ChatsController`: count pinned chats of
@@ -34,48 +49,39 @@ impl QuillApp {
             Some(chat) => chat,
             None => return true,
         };
-        let archived = chat.in_archive();
-        let pinned = if archived {
-            chat.archive_is_pinned()
-        } else {
-            chat.is_pinned()
-        };
+        let list = self.chat_pin_list(chat);
+        let pinned = chat.is_pinned_in(list);
         let secret = matches!(chat.kind, ChatKind::Secret { .. });
-        if !pinned {
-            let limit = if archived {
-                session.chat_list.pinned_archived_chat_count_max
-            } else {
-                session.chat_list.pinned_chat_count_max
-            };
+        // A folder's limit counts its included chats too, which only TDLib
+        // knows for sure: it refuses, and the pin rolls back with a note.
+        let limit = match list {
+            ChatList::Main => Some((
+                session.chat_list.pinned_chat_count_max,
+                quill::premium_limits::PremiumLimitKind::Pins,
+            )),
+            ChatList::Archive => Some((
+                session.chat_list.pinned_archived_chat_count_max,
+                quill::premium_limits::PremiumLimitKind::PinsArchive,
+            )),
+            ChatList::Folder(_) | ChatList::Unknown => None,
+        };
+        if !pinned && let Some((limit, kind)) = limit {
             let pinned_count = session
                 .chats
                 .values()
                 .filter(|c| {
-                    let is_pinned = if archived {
-                        c.in_archive() && c.archive_is_pinned()
-                    } else {
-                        c.in_main_list() && c.is_pinned()
-                    };
-                    is_pinned && matches!(c.kind, ChatKind::Secret { .. }) == secret
+                    c.is_pinned_in(list) && matches!(c.kind, ChatKind::Secret { .. }) == secret
                 })
                 .count() as i32;
             if pinned_count >= limit.max(0) {
                 // tdesktop `PinsLimitBox`: the limit box, with Premium's
                 // higher limit as the way out.
-                self.show_premium_limit(
-                    if archived {
-                        quill::premium_limits::PremiumLimitKind::PinsArchive
-                    } else {
-                        quill::premium_limits::PremiumLimitKind::Pins
-                    },
-                    0,
-                    cx,
-                );
+                self.show_premium_limit(kind, 0, cx);
                 return false;
             }
         }
         if let Some(live) = self.live.as_mut() {
-            let result = live.driver.toggle_chat_pin(chat_id, !pinned);
+            let result = live.driver.toggle_chat_pin(chat_id, list, !pinned);
             self.set_note(match result {
                 Ok(Some(_)) if pinned => StatusNote::silent(tr(keys::Q_CHATLIST_UNPINNING)),
                 Ok(Some(_)) => StatusNote::silent(tr(keys::Q_CHATLIST_PINNING)),
@@ -86,7 +92,7 @@ impl QuillApp {
             return true;
         }
         if self.demo_session.is_some() {
-            self.apply_demo_pin(chat_id, !pinned, archived);
+            self.apply_demo_pin(chat_id, !pinned, list);
             self.set_note(if pinned {
                 StatusNote::silent(tr(keys::Q_LEFTOVERS_UNPINNED))
             } else {

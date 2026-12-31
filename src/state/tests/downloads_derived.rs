@@ -303,6 +303,23 @@ fn an_ended_automatic_download_reads_as_ended_without_a_file() {
 }
 
 #[test]
+fn an_idle_report_stalls_a_request_and_an_error_refuses_it() {
+    let (mut session, sink) = session();
+    let seq = AtomicU64::new(0);
+    session.begin_user_download(FileId(72));
+    apply_json(&mut session, &seq, &sink, &update_file(72, true, false, 1));
+    apply_json(&mut session, &seq, &sink, &update_file(72, false, false, 1));
+    let downloads = &session.media.downloads;
+    assert!(downloads.is_stalled(72) && !downloads.is_refused(72));
+    // A stalled user download still offers Retry.
+    assert!(downloads.is_failed(72));
+    session.media.downloads.end(72);
+    let downloads = &session.media.downloads;
+    assert!(downloads.is_refused(72) && !downloads.is_stalled(72));
+    assert!(downloads.is_failed(72));
+}
+
+#[test]
 fn a_download_waiter_leaves_when_the_transfer_is_cancelled_or_never_registered() {
     let (mut session, _sink) = session();
     let gave_up = |s: &Session, id| s.media.downloads.gave_up(id, &s.media.files);

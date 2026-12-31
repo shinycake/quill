@@ -573,7 +573,14 @@ impl Session {
             )
         });
         let is_outgoing_msg = message.is_outgoing;
-        if self.route_new_message_into_window(&message) {
+        let skip_unopened_history = !self.chat_is_shown(chat_id)
+            && !self.chat_history_in_use(chat_id)
+            && !self.histories.contains_key(&chat_id.0)
+            && !is_outgoing_msg
+            && message.scheduling_state.is_none()
+            && !self.history_pruning.is_offline_copy()
+            && (self.chats.len() > CLOSED_CHATS_MAX || self.histories.len() >= CLOSED_CHATS_MAX);
+        if !skip_unopened_history && self.route_new_message_into_window(&message) {
             self.upsert_message(message, false);
         } else {
             // Outside the loaded window: keep its files and any loaded

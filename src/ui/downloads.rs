@@ -102,6 +102,7 @@ impl QuillApp {
     }
 
     pub(super) fn discard_stopped_media_playback(&mut self, cx: &mut Context<Self>) {
+        self.settle_stalled_play(cx);
         let Some(file_id) = self
             .playback
             .intent
@@ -111,14 +112,20 @@ impl QuillApp {
         else {
             return;
         };
+        // A stalled transfer keeps the play for its grace window: TDLib
+        // can report one idle and then finish it.
         let stopped = self.session().is_some_and(|s| {
-            s.media.downloads.is_failed(file_id.0)
+            let downloads = &s.media.downloads;
+            downloads.is_refused(file_id.0)
                 || (s.file(file_id).and_then(|f| f.usable_path()).is_none()
-                    && !s.media.downloads.is_downloading(file_id.0, &s.media.files)
+                    && !downloads.is_stalled(file_id.0)
+                    && !downloads.is_downloading(file_id.0, &s.media.files)
                     && !s.requests.has_download(file_id))
         });
         if stopped {
             self.drop_play_intent_for(file_id);
+            // Under the lock no window draws to let go of its chat.
+            self.sync_history_holds();
             self.set_note(StatusNote::silent(tr(
                 keys::Q_OPS_DOWNLOAD_STOPPED_PRESS_PLAY_TO,
             )));

@@ -45,11 +45,6 @@ impl Picture {
         }
     }
 
-    /// A surface, which GPUI can't clip (corners are masked instead).
-    pub(crate) fn is_surface(&self) -> bool {
-        matches!(self, Picture::Surface(_))
-    }
-
     /// The picture's size in pixels (as shown, after any turn).
     pub(crate) fn size(&self) -> (u32, u32) {
         match self {

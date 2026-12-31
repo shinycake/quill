@@ -703,7 +703,7 @@ impl SharedMediaState {
         // The list was replaced (a search, a calendar jump, a refetch): a
         // ticked row that is not in it any more is not selected.
         if tab == self.active_tab {
-            let listed: Vec<MessageId> = self
+            let listed: HashSet<MessageId> = self
                 .tab_at(tab)
                 .map(|state| state.items.iter().map(|item| item.message_id).collect())
                 .unwrap_or_default();
@@ -742,12 +742,9 @@ impl SharedMediaState {
         let state = self.tab_state(tab);
         state.end_more();
         let before = state.items.len();
+        let mut seen: HashSet<MessageId> = state.items.iter().map(|old| old.message_id).collect();
         for item in items {
-            if !state
-                .items
-                .iter()
-                .any(|old| old.message_id == item.message_id)
-            {
+            if seen.insert(item.message_id) {
                 state.items.push(item);
             }
         }

@@ -653,9 +653,7 @@ fn message_corner_actions(
     CornerButtons {
         shown,
         unseen,
-        reaction: react.then_some(ReactionCorner {
-            fast_share: fast_share.is_some(),
-        }),
+        reaction: react,
     }
 }
 
@@ -672,9 +670,7 @@ fn album_corner_actions(
     CornerButtons {
         shown: vec![message_actions_button(first.chat_id, first.id, cx)],
         unseen: None,
-        reaction: react.then(|| ReactionCorner {
-            fast_share: session.is_some_and(|session| fast_share_shown(target, session)),
-        }),
+        reaction: react,
     }
 }
 
@@ -758,7 +754,7 @@ use row_parts::row_reply_bar;
 pub(in crate::ui) use row_parts::{row_footer_meta, row_header};
 mod corner_column;
 pub(in crate::ui) use corner_column::{
-    CornerButtons, CornerColumn, ReactionCorner, round as round_corner_button,
+    CornerButtons, CornerColumn, clear_of_scrollbar, round as round_corner_button,
 };
 mod row_hover;
 pub(in crate::ui) use row_hover::{CornerActions, RowHover};
@@ -771,12 +767,6 @@ pub(in crate::ui) use reaction_chip_row::{ChipPlace, chip_box, message_reactions
 pub(crate) use reaction_flight::ReactionFlight;
 pub(in crate::ui) use star_reaction::{StarBurst, star_chip_glyph, star_on_picture, star_picture};
 
-/// Whether the round share button stands beside `message`'s bubble.
-pub(in crate::ui) fn fast_share_shown(message: &HistoryMessage, session: &Session) -> bool {
-    fast_share::facts(message, Some(session))
-        .and_then(quill::corner_buttons::fast_share)
-        .is_some()
-}
 pub(in crate::ui) use reaction_flight::{PressedCell, press_probe};
 pub(crate) use reaction_stills::ReactionStills;
 mod album_tile;

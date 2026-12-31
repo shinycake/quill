@@ -17,7 +17,7 @@ pub struct TopicHistory {
     /// Ids deleted while this history was loaded (or when it was not): a
     /// stale page cannot bring them back, and the composer reads them as
     /// "the message is gone" (`Session::message_deleted`).
-    pub tombstones: HashSet<i64>,
+    pub tombstones: TombstoneSet,
     pub reader: ReaderPosition,
     /// The newer end: while it stops short of the newest message, newer
     /// pages load as the reader scrolls down and live messages wait
@@ -43,7 +43,7 @@ impl Default for TopicHistory {
             messages: HistoryMessages::default(),
             next_from_message_id: MessageId(0),
             total_count: 0,
-            tombstones: HashSet::new(),
+            tombstones: TombstoneSet::default(),
             reader: ReaderPosition::Tail,
             newer: NewerEnd::AtLatest,
             older: OlderEnd::Open,

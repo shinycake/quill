@@ -5,12 +5,16 @@
 //! to icon-only (with tooltips) when the labelled strip would not fit. The
 //! decision is a pure function of the sidebar width and the visible buttons,
 //! so it is recomputed on every render.
+//!
+//! A style can keep icons alone or hide the tabs (`sidebar_tabs.mode`). Without
+//! them the buttons stand beside the search field, and Contacts and Calls,
+//! reached from the main menu, get a header that leads back to the chats.
 
 use super::*;
 use crate::ui::chat_list_state::SidebarTab;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::tooltip::Tooltip;
-use quill::style::Shape;
+use quill::style::{Shape, SidebarTabsMode};
 
 /// Gap between header children (`gap_1`).
 const HEADER_GAP: f32 = 4.;
@@ -32,12 +36,120 @@ pub(super) fn labelled_tabs_width(labels: &[&str], m: &Shape) -> f32 {
 /// insets and the header's icon buttons come from the density.
 fn tabs_icon_only(sidebar_width: f32, side_buttons: usize, labelled_width: f32, m: &Shape) -> bool {
     let side = side_buttons as f32 * (m.controls.icon_button() + HEADER_GAP);
-    sidebar_width - 2. * m.sidebar_side_padding - side < labelled_width
+    m.sidebar_tabs_mode == SidebarTabsMode::Icons
+        || sidebar_width - 2. * m.sidebar_side_padding - side < labelled_width
 }
 
 impl QuillApp {
+    /// The style hides the Chats / Contacts / Calls tabs, once signed in.
+    pub(in crate::ui) fn sidebar_tabs_hidden(&self) -> bool {
+        self.pane_mode() == PaneMode::Ready
+            && self.shape().sidebar_tabs_mode == SidebarTabsMode::Hidden
+    }
+
+    /// Whether the header's buttons stand in the search field's row, which
+    /// takes the header's place. Only the plain chat list has that field.
+    pub(super) fn menu_in_search_row(&self) -> bool {
+        self.sidebar_tabs_hidden()
+            && self.chat_list.tab == SidebarTab::Chats
+            && !self.newsfeed.is_open()
+            && !self.list_is_pictures()
+    }
+
+    /// What stands beside the search field for stories.
+    pub(super) fn story_search_slot(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.search_is_open() {
+            return None;
+        }
+        self.story_compact_stack(cx)
+            .or_else(|| self.add_story_search_button(cx))
+    }
+
+    /// The main menu, the lock and the proxy shield around the search field.
+    pub(super) fn search_row_with_menu(
+        &self,
+        search: AnyElement,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let lock = self.account.passcode.enabled;
+        div()
+            .debug_selector(|| "sidebar-menu-search-row".into())
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_1()
+            .w_full()
+            .min_w_0()
+            .child(div().flex_none().child(self.main_navigation_menu(cx)))
+            .when(lock, |this| {
+                this.child(div().flex_none().child(self.lock_button(cx)))
+            })
+            .child(div().flex_1().min_w_0().child(search))
+            .children(
+                self.proxy_shield_button(cx)
+                    .map(|button| div().flex_none().child(button)),
+            )
+            .into_any_element()
+    }
+
+    /// Contacts or Calls with the tabs hidden: a way back to the chats and
+    /// the list's name.
+    fn back_to_chats_header(&self, cx: &mut Context<Self>) -> AnyElement {
+        let title = match self.chat_list.tab {
+            SidebarTab::Contacts => tr(keys::MENU_CONTACTS),
+            SidebarTab::Calls => tr(keys::MENU_CALLS),
+            SidebarTab::Chats => tr(keys::RECENT_CHATS),
+        };
+        let back = tr(keys::Q_STYLE_BACK_TO_CHATS);
+        div()
+            .debug_selector(|| "sidebar-back-header".into())
+            .flex()
+            .items_center()
+            .gap_1()
+            .w_full()
+            .min_w_0()
+            .child(
+                Button::new("sidebar-back-to-chats")
+                    .icon(IconName::ArrowLeft)
+                    .ghost()
+                    .with_size(self.control_size())
+                    .tooltip(back)
+                    .accessibility_label(back)
+                    .debug_selector(|| "sidebar-back-to-chats".into())
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.back_to_chats_tab(window, cx);
+                    })),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .font_semibold()
+                    .child(title),
+            )
+            .when(self.account.passcode.enabled, |this| {
+                this.child(div().flex_none().child(self.lock_button(cx)))
+            })
+            .children(
+                self.proxy_shield_button(cx)
+                    .map(|button| div().flex_none().child(button)),
+            )
+            .into_any_element()
+    }
+
+    /// Back from Contacts or Calls to the chats, with the keys on the list.
+    pub(in crate::ui) fn back_to_chats_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_chats_tab(cx);
+        self.focus_chat_list(window, cx);
+    }
+
     /// The header row above the chat list.
     pub(super) fn sidebar_header(&self, mode: PaneMode, cx: &mut Context<Self>) -> AnyElement {
+        let hidden = self.sidebar_tabs_hidden();
+        if hidden && self.chat_list.tab != SidebarTab::Chats {
+            return self.back_to_chats_header(cx);
+        }
         let ready = mode == PaneMode::Ready;
         let lock = ready && self.account.passcode.enabled;
         let proxy = self.proxy_shield_button(cx);
@@ -75,7 +187,10 @@ impl QuillApp {
                     .min_w_0()
                     .overflow_hidden()
                     .truncate()
-                    .child(self.list_tabs(icon_only, cx)),
+                    .when(!hidden, |this| {
+                        this.debug_selector(|| "sidebar-tabs".into())
+                            .child(self.list_tabs(icon_only, cx))
+                    }),
             )
             .children(proxy.map(|button| div().flex_none().child(button)))
             .into_any_element()
@@ -160,6 +275,15 @@ mod tests {
     /// "Chats", "Contacts", "Calls".
     fn english(m: &Shape) -> f32 {
         labelled_tabs_width(&["Chats", "Contacts", "Calls"], m)
+    }
+
+    #[test]
+    fn a_style_keeps_icons_at_any_width() {
+        for base in [standard(), compact()] {
+            let mut m = base.clone();
+            m.sidebar_tabs_mode = quill::style::SidebarTabsMode::Icons;
+            assert!(tabs_icon_only(MAX_SIDEBAR_WIDTH, 1, english(&m), &m));
+        }
     }
 
     #[test]

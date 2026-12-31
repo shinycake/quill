@@ -39,11 +39,14 @@ pub(crate) struct SurfaceParams {
     /// (docs/decisions/rounded-content-masks.md).
     mask_rounded: [f32; 4],
     mask_radii: [f32; 4],
+    /// QUILL: the surface's own rounded corners (`PaintSurface::corner_mask`).
+    corner_bounds: [f32; 4],
+    corner_radii: [f32; 4],
 }
 
 pub(crate) const SURFACE_PARAMS_SIZE: u64 = std::mem::size_of::<SurfaceParams>() as u64;
 
-const _: () = assert!(SURFACE_PARAMS_SIZE == 112);
+const _: () = assert!(SURFACE_PARAMS_SIZE == 144);
 
 fn pod_bounds(bounds: Bounds<ScaledPixels>) -> [f32; 4] {
     [
@@ -154,6 +157,8 @@ impl YuvSurfaces {
                 rows: frame.yuv().rgb_rows(),
                 mask_rounded: pod_bounds(surface.content_mask.rounded.bounds),
                 mask_radii: pod_corners(surface.content_mask.rounded.radii),
+                corner_bounds: pod_bounds(surface.corner_mask.bounds),
+                corner_radii: pod_corners(surface.corner_mask.radii),
             }));
             self.draws.push(Some((slot, offset as u32)));
             frame.mark_drawn();
@@ -391,8 +396,9 @@ fn upload(queue: &wgpu::Queue, slot: &Slot, frame: &SurfaceFrame) -> bool {
 mod tests {
     use crate::WgpuHeadlessRenderer;
     use gpui::{
-        Bounds, ContentMask, DevicePixels, PaintSurface, PlatformHeadlessRenderer, Point, Scene,
-        Size, SurfaceDrawState, SurfaceFormat, SurfaceFrame, YuvColor, YuvMatrix,
+        Bounds, ContentMask, Corners, DevicePixels, Hsla, PaintSurface, PlatformHeadlessRenderer,
+        Point, Quad, RoundedMask, ScaledPixels, Scene, Size, SurfaceDrawState, SurfaceFormat,
+        SurfaceFrame, YuvColor, YuvMatrix,
     };
     use std::sync::Arc;
 
@@ -437,6 +443,7 @@ mod tests {
                 order: 0,
                 bounds,
                 content_mask: ContentMask::rect(bounds),
+                corner_mask: Default::default(),
                 frame: frame.clone(),
             });
         }
@@ -549,6 +556,162 @@ mod tests {
         renderer.render_scene(&scene_with(&[(hdr.clone(), 0.0)]), size(32, 16))?;
         assert_eq!(hdr.draw_state(), SurfaceDrawState::Refused);
         assert_eq!(renderer.yuv_slot_count(), 0);
+        Ok(())
+    }
+
+    fn area(x: f32, y: f32, width: f32, height: f32) -> Bounds<ScaledPixels> {
+        Bounds {
+            origin: Point {
+                x: x.into(),
+                y: y.into(),
+            },
+            size: Size {
+                width: width.into(),
+                height: height.into(),
+            },
+        }
+    }
+
+    fn radii(tl: f32, tr: f32, br: f32, bl: f32) -> Corners<ScaledPixels> {
+        Corners {
+            top_left: tl.into(),
+            top_right: tr.into(),
+            bottom_right: br.into(),
+            bottom_left: bl.into(),
+        }
+    }
+
+    /// The coverage `shape` gives the pixel (`x`, `y`): the shaders'
+    /// `rounded_mask_coverage`, computed on the CPU.
+    fn coverage(shape: &RoundedMask<ScaledPixels>, x: u32, y: u32) -> f32 {
+        if shape.is_none() {
+            return 1.0;
+        }
+        let half = (shape.bounds.size.width.0 / 2.0, shape.bounds.size.height.0 / 2.0);
+        let from_centre = (
+            x as f32 + 0.5 - shape.bounds.origin.x.0 - half.0,
+            y as f32 + 0.5 - shape.bounds.origin.y.0 - half.1,
+        );
+        let radius = match (from_centre.0 < 0.0, from_centre.1 < 0.0) {
+            (true, true) => shape.radii.top_left.0,
+            (false, true) => shape.radii.top_right.0,
+            (false, false) => shape.radii.bottom_right.0,
+            (true, false) => shape.radii.bottom_left.0,
+        };
+        let corner = (
+            from_centre.0.abs() - half.0 + radius,
+            from_centre.1.abs() - half.1 + radius,
+        );
+        let distance = if radius == 0.0 {
+            corner.0.max(corner.1)
+        } else {
+            corner.0.max(0.0).hypot(corner.1.max(0.0)) + corner.0.max(corner.1).min(0.0) - radius
+        };
+        (0.5 - distance).clamp(0.0, 1.0)
+    }
+
+    const SIDE: u32 = 64;
+
+    /// A white picture over `bounds` with `corner_mask` and `content_mask`, on
+    /// a target whose left half is red and right half blue.
+    fn over_a_striped_ground(
+        bounds: Bounds<ScaledPixels>,
+        content_mask: ContentMask<ScaledPixels>,
+        corner_mask: RoundedMask<ScaledPixels>,
+    ) -> anyhow::Result<image::RgbaImage> {
+        let mut scene = Scene::default();
+        for (x, hue) in [(0.0, 0.0), (32.0, 2.0 / 3.0)] {
+            let stripe = area(x, 0.0, 32.0, 64.0);
+            scene.insert_primitive(Quad {
+                bounds: stripe,
+                content_mask: ContentMask::rect(stripe),
+                background: Hsla {
+                    h: hue,
+                    s: 1.0,
+                    l: 0.5,
+                    a: 1.0,
+                }
+                .into(),
+                ..Quad::default()
+            });
+        }
+        scene.insert_primitive(PaintSurface {
+            order: 0,
+            bounds,
+            content_mask,
+            corner_mask,
+            frame: frame(16, 16, (235, 235), (128, 128)),
+        });
+        scene.finish();
+        WgpuHeadlessRenderer::new()?.render_scene_to_image(&scene, size(64, 64))
+    }
+
+    /// Every pixel is the white picture over the ground by `cover`: the ground
+    /// itself where the picture is cut, and no third colour on the edge.
+    fn assert_blend(image: &image::RgbaImage, cover: impl Fn(u32, u32) -> f32) {
+        for (x, y, pixel) in image.enumerate_pixels() {
+            let ground = if x < SIDE / 2 { [255.0, 0.0, 0.0] } else { [0.0, 0.0, 255.0] };
+            let cover = cover(x, y);
+            for (actual, ground) in pixel.0.iter().zip(ground) {
+                let expected = 255.0 * cover + ground * (1.0 - cover);
+                assert!(
+                    (f32::from(*actual) - expected).abs() <= 3.0,
+                    "pixel ({x}, {y}) was {pixel:?}, expected coverage {cover}"
+                );
+            }
+        }
+    }
+
+    /// A round video message, a bubble's four different corners, and one
+    /// rounded corner: what is under the picture shows at each corner.
+    #[test]
+    fn a_rounded_surface_shows_the_ground_at_its_corners() -> anyhow::Result<()> {
+        let target = area(0.0, 0.0, 64.0, 64.0);
+        for radii in [
+            radii(32.0, 32.0, 32.0, 32.0),
+            radii(4.0, 17.0, 16.0, 6.0),
+            radii(0.0, 0.0, 20.0, 0.0),
+        ] {
+            let shape = RoundedMask::new(target, radii);
+            let image = over_a_striped_ground(target, ContentMask::rect(target), shape)?;
+            assert_blend(&image, |x, y| coverage(&shape, x, y));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_surface_without_radii_is_drawn_whole() -> anyhow::Result<()> {
+        let target = area(0.0, 0.0, 64.0, 64.0);
+        let image =
+            over_a_striped_ground(target, ContentMask::rect(target), RoundedMask::default())?;
+        assert_blend(&image, |_, _| 1.0);
+        Ok(())
+    }
+
+    /// `ObjectFit::Cover`: the picture reaches past its element, which rounds
+    /// it at the element's corners.
+    #[test]
+    fn a_picture_larger_than_its_element_is_cut_at_the_elements_corners() -> anyhow::Result<()> {
+        let shape = RoundedMask::new(area(8.0, 8.0, 48.0, 48.0), radii(16.0, 16.0, 16.0, 16.0));
+        let image = over_a_striped_ground(
+            area(-20.0, 8.0, 104.0, 48.0),
+            ContentMask::rect(area(0.0, 0.0, 64.0, 64.0)),
+            shape,
+        )?;
+        assert_blend(&image, |x, y| coverage(&shape, x, y));
+        Ok(())
+    }
+
+    /// Its own corners and those of a rounded card around it both cut.
+    #[test]
+    fn a_surface_is_cut_by_its_corners_and_its_content_mask() -> anyhow::Result<()> {
+        let target = area(0.0, 0.0, 64.0, 64.0);
+        let card = ContentMask::rounded(target, radii(24.0, 0.0, 0.0, 0.0));
+        let shape = RoundedMask::new(target, radii(8.0, 0.0, 24.0, 0.0));
+        let image = over_a_striped_ground(target, card, shape)?;
+        assert_blend(&image, |x, y| {
+            coverage(&shape, x, y) * coverage(&card.rounded, x, y)
+        });
         Ok(())
     }
 }

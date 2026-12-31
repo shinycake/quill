@@ -15,6 +15,7 @@ use crate::state::{
     ChatSummary, DraftPreview, RowForum, RowStatusIcon, RowTopicsView, SearchMediaRowKind,
 };
 use crate::telegram::envelope::ChatKind;
+use crate::telegram::envelope::ChatList;
 
 fn title_badge_label(badge: TitleBadge, is_user: bool) -> Option<&'static str> {
     match badge {
@@ -41,7 +42,8 @@ pub struct ChatRowA11yInput<'a> {
     /// True for the account's own Saved Messages chat.
     pub self_chat: bool,
     /// True when rendered inside the Archive list (controls pinned check).
-    pub archived: bool,
+    /// The list the row is drawn in: its pin is the one announced.
+    pub pin_list: ChatList,
     /// True when the peer of a non-saved private chat is a bot (`user.is_bot`).
     pub is_bot: bool,
     /// True when the visual row shows an online dot (`!saved && session.chat_peer_online(chat)`).
@@ -219,7 +221,7 @@ pub fn format_chat_row_label(input: &ChatRowA11yInput<'_>) -> String {
     }
 
     // Segment 3: pinned in the current list.
-    if input.chat.is_pinned_in(input.archived) {
+    if input.chat.is_pinned_in(input.pin_list) {
         parts.push(tr(keys::SR_CHAT_PINNED).to_string());
     }
 

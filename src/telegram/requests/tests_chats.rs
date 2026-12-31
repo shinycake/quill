@@ -1,5 +1,6 @@
 use crate::composer::DraftTopic;
 use crate::ids::{ChatId, MessageId, RequestId, TopicId};
+use crate::telegram::envelope::ChatList;
 use crate::telegram::requests::*;
 use serde_json::{Value, json};
 
@@ -8,14 +9,14 @@ fn cl2_set_pinned_chats_shape_matches_1_8_67() {
     // Slice CL2: `setPinnedChats chat_list:ChatList
     // chat_ids:vector<int53> = Ok;` (schema 1.8.67, line 13681) —
     // the full new pinned order, not a delta.
-    let json = set_pinned_chats(RequestId(51), false, &[11, 12, 13]);
+    let json = set_pinned_chats(RequestId(51), ChatList::Main, &[11, 12, 13]);
     let v: serde_json::Value = serde_json::from_str(&json).unwrap();
     assert_eq!(v["@type"], "setPinnedChats");
     assert_eq!(v["@extra"], "51");
     assert_eq!(v["chat_list"]["@type"], "chatListMain");
     assert_eq!(v["chat_ids"], serde_json::json!([11, 12, 13]));
 
-    let archived = set_pinned_chats(RequestId(52), true, &[7]);
+    let archived = set_pinned_chats(RequestId(52), ChatList::Archive, &[7]);
     let v: serde_json::Value = serde_json::from_str(&archived).unwrap();
     assert_eq!(v["chat_list"]["@type"], "chatListArchive");
     assert_eq!(v["chat_ids"], serde_json::json!([7]));

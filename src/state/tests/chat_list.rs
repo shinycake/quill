@@ -1,6 +1,7 @@
 //! State reducer tests: chat_list.
 use super::common::*;
 use super::*;
+use crate::telegram::envelope::ChatList;
 
 #[test]
 fn chat_list_sorts_by_tdlib_order_then_id() {
@@ -539,7 +540,7 @@ fn cl1_pin_error_rolls_back_and_surfaces() {
         chat_id: 11,
         previous: false,
         shown: true,
-        archived: false,
+        list: ChatList::Main,
     });
     session
         .chats

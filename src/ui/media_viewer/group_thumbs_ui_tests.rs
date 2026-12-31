@@ -341,3 +341,95 @@ fn the_strip_stays_up_while_the_pointer_rests_on_it(cx: &mut TestAppContext) {
         "off the strip, the controls fade after the idle wait"
     );
 }
+
+fn left_of(vcx: &mut VisualTestContext, thumb: &'static str) -> f32 {
+    f32::from(vcx.debug_bounds(thumb).expect(thumb).left())
+}
+
+/// The strip as drawn now: each thumb's left edge.
+fn lefts(vcx: &mut VisualTestContext) -> [f32; 3] {
+    THUMBS.map(|thumb| left_of(vcx, thumb))
+}
+
+fn advance(vcx: &mut VisualTestContext, ms: u64) {
+    vcx.executor().advance_clock(Duration::from_millis(ms));
+    settle(vcx);
+}
+
+#[gpui_kit::test]
+fn a_settled_strip_does_not_slide_again_when_the_controls_hide_or_return(cx: &mut TestAppContext) {
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    album_of_three(&app, vcx);
+    let opened = lefts(vcx);
+    app.update_in(vcx, |app, _, cx| app.step_media_viewer(1, cx));
+    settle(vcx);
+    assert_eq!(lefts(vcx), opened, "the slide starts from the old layout");
+    slide(vcx);
+    let settled = lefts(vcx);
+    assert_ne!(settled, opened);
+
+    // The idle wait ends: the controls start to fade out.
+    advance(vcx, 1000);
+    assert!(app.read_with(vcx, |app, _| app.viewer.visibility.is_hidden()));
+    for _ in 0..4 {
+        assert_eq!(lefts(vcx), settled, "fading out");
+        advance(vcx, 40);
+    }
+    // Gone, then back: the strip is drawn anew, where it settled.
+    advance(vcx, 1000);
+    assert!(vcx.debug_bounds(THUMBS[0]).is_none(), "gone");
+    app.update(vcx, |app, cx| app.viewer_note_activity(cx));
+    settle(vcx);
+    assert_eq!(lefts(vcx), settled, "shown again");
+    advance(vcx, 75);
+    assert_eq!(lefts(vcx), settled, "fading in");
+}
+
+#[gpui_kit::test]
+fn a_step_during_the_fade_out_slides_once_and_fades_back_from_where_it_was(
+    cx: &mut TestAppContext,
+) {
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    album_of_three(&app, vcx);
+    advance(vcx, 1200);
+    advance(vcx, 300);
+    let opacity = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
+        let now = vcx.executor().now();
+        app.read_with(vcx, |app, _| app.viewer.visibility.opacity(now))
+    };
+    let fading = opacity(&app, vcx);
+    assert!(fading > 0.0 && fading < 1.0, "mid fade: {fading}");
+    app.update_in(vcx, |app, _, cx| app.step_media_viewer(1, cx));
+    settle(vcx);
+    assert_eq!(opacity(&app, vcx), fading, "no snap to 0");
+    let start = lefts(vcx);
+    advance(vcx, 75);
+    let middle = lefts(vcx);
+    assert_ne!(middle, start, "a real step still slides");
+    advance(vcx, 125);
+    let settled = lefts(vcx);
+    assert_ne!(settled, middle);
+    assert_eq!(opacity(&app, vcx), 1.0);
+    advance(vcx, 100);
+    assert_eq!(lefts(vcx), settled);
+}
+
+#[gpui_kit::test]
+fn with_reduced_motion_a_step_lands_at_once_and_stays(cx: &mut TestAppContext) {
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    vcx.update(|_, cx| cx.set_reduce_motion(true));
+    album_of_three(&app, vcx);
+    let opened = lefts(vcx);
+    app.update_in(vcx, |app, _, cx| app.step_media_viewer(1, cx));
+    settle(vcx);
+    let settled = lefts(vcx);
+    assert_ne!(settled, opened);
+    advance(vcx, 1200);
+    assert!(app.read_with(vcx, |app, _| app.viewer.visibility.is_hidden()));
+    app.update(vcx, |app, cx| app.viewer_note_activity(cx));
+    settle(vcx);
+    assert_eq!(lefts(vcx), settled);
+}

@@ -157,9 +157,9 @@ pub(crate) struct HistoryUi {
     /// Tests: trust `Session::revision` the way a live session does.
     #[cfg(test)]
     pub(super) follow_revision_in_tests: bool,
-    /// (ready files, downloading files) at the last history render; a
-    /// change remeasures the virtualized rows (media grew in place).
-    pub(super) media_signature: (u64, usize),
+    /// `(file_paths_revision, download_intents_revision)` at the last history
+    /// render; a change remeasures affected virtualized rows.
+    pub(super) media_signature: (u64, u64),
     /// The channel's ads drawn in the main history (`sponsored_spots`).
     pub(super) sponsored: super::sponsored_spots::SponsoredInHistory,
     /// Active jump-highlight pulse for the current jump serial.

@@ -137,12 +137,15 @@ impl QuillApp {
         }
     }
 
-    /// Classic or Floating, without a style over it.
+    /// Classic or Floating, without a style over it. With Custom Style off
+    /// the chosen style waits for it.
     pub(super) fn choose_layout(&mut self, layout: LayoutStyle, cx: &mut Context<Self>) {
         self.forget_failure();
         self.set_appearance(cx, |appearance| {
             appearance.layout = layout;
-            appearance.style_name = None;
+            if appearance.custom_style_on() {
+                appearance.drop_style_name();
+            }
             appearance.start_with = StartWith::Stored;
         });
     }
@@ -159,6 +162,17 @@ impl QuillApp {
                 appearance.layout = style.base();
             }
             appearance.style_name = Some(name);
+            appearance.custom_style = Some(true);
+            appearance.start_with = StartWith::Stored;
+        });
+    }
+
+    /// The Custom Style switch. Off keeps the chosen style and every file.
+    /// Using it is a choice of what to draw, so a start with Classic ends.
+    pub(super) fn set_custom_style(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.forget_failure();
+        self.set_appearance(cx, |appearance| {
+            appearance.custom_style = Some(on);
             appearance.start_with = StartWith::Stored;
         });
     }
@@ -336,7 +350,7 @@ impl QuillApp {
         }
         quill::wake::STYLE_FILE.poke();
         if self.appearance.style_name.as_deref() == Some(name) {
-            self.set_appearance(cx, |appearance| appearance.style_name = None);
+            self.set_appearance(cx, AppearancePrefs::drop_style_name);
         }
     }
 

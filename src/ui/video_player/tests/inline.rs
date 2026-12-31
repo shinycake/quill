@@ -23,7 +23,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 pub(super) const TILE: (i64, i64) = (11, 204);
-const ROUND: (i64, i64) = (11, 611);
+pub(super) const ROUND: (i64, i64) = (11, 611);
 
 pub(super) fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     new_app_sized(cx, 900.)

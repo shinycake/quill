@@ -33,6 +33,10 @@ pub(crate) const PLAY_BUTTON: Pixels = px(40.);
 /// `mediaviewPipButton` / `mediaviewVolumeToggle` / `mediaviewSpeedButton`
 /// size: every side button is this square.
 pub(crate) const SIDE_BUTTON: Pixels = px(32.);
+/// The right group's side buttons when a narrowed panel holds every one of
+/// them (Quill: quality, Repeat and snap-back beside the rest), with no gap
+/// between.
+pub(crate) const CROWDED_BUTTON: Pixels = px(28.);
 /// `mediaviewButtonsRight`: the right group's inset.
 pub(crate) const BUTTONS_RIGHT: Pixels = px(8.);
 /// `mediaviewPipButtonSkip` / `mediaviewFullScreenButtonSkip`: the gap

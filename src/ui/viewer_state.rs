@@ -67,6 +67,9 @@ pub(crate) struct ViewerUi {
     /// Keyed by chat and message: a bare id matched a later clip of
     /// another chat with the same id.
     pub(super) pending_seek: Option<(ChatMessage, f64)>,
+    /// Repeat video was on when a quality change closed this message's
+    /// player; the next player of it loops again.
+    pub(super) pending_repeat: Option<ChatMessage>,
     /// Last mouse movement over the viewer (controls auto-hide clock).
     pub(super) last_activity: quill::clock::Instant,
     /// Toolbar, arrows and caption: up, or faded out after the idle wait.
@@ -126,6 +129,7 @@ impl ViewerUi {
             hdr,
             album_pin: _,
             pending_seek: _,
+            pending_repeat: _,
             last_activity: _,
             visibility: _,
             controls: _,
@@ -165,6 +169,7 @@ impl ViewerUi {
             hdr,
             album_pin: _,
             pending_seek,
+            pending_repeat,
             last_activity: _,
             visibility: _,
             controls: _,
@@ -173,6 +178,7 @@ impl ViewerUi {
         // A timestamp link's start belongs to this open: a clip that never
         // played here must not start there the next time it opens.
         *pending_seek = None;
+        *pending_repeat = None;
         extra.saved_toast = Default::default();
         // Reopening the same item starts with its caption collapsed, and a
         // photo copy under way is dropped.
@@ -210,6 +216,7 @@ impl ViewerUi {
             reorient: Default::default(),
             hdr: Default::default(),
             pending_seek: None,
+            pending_repeat: None,
             last_activity: quill::clock::Instant::now(),
             visibility: Default::default(),
             album_pin: Default::default(),

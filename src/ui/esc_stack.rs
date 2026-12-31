@@ -261,7 +261,13 @@ pub(super) static ESC_LAYERS: &[EscLayer] = &[
     layer!(
         "forward-picker",
         |app| app.share.forward.picker_open(),
-        |app, window, cx| app.close_forward_picker(window, cx)
+        |app, window, cx| {
+            if app.forward_topic_step().is_some() {
+                app.leave_forward_topic_step(window, cx);
+            } else {
+                app.close_forward_picker(window, cx);
+            }
+        }
     ),
     // The chat list peeking over the conversation (`sidebar_reveal`).
     layer!(

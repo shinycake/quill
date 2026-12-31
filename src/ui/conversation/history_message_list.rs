@@ -190,26 +190,23 @@ impl QuillApp {
                 && count == self.history.rows.len()
                 && count == self.history.scroller.read(cx).item_count()
             {
-                if media_signature != self.history.media_signature {
-                    self.history.scroller.update(cx, |state, cx| {
-                        let _ = state.remeasure_items(0..count, cx);
-                    });
+                let plan = super::row_chrome::plan_media_remeasure_for(
+                    &rows,
+                    self.session(),
+                    self.history.media_signature,
+                    media_signature,
+                );
+                let changed = if plan == super::row_chrome::MediaRemeasure::All {
+                    Vec::new()
                 } else {
-                    let changed: Vec<usize> = rows
-                        .iter()
+                    rows.iter()
                         .zip(&self.history.rows)
                         .enumerate()
                         .filter(|(_, (new, old))| !new.renders_like(old))
                         .map(|(ix, _)| ix)
-                        .collect();
-                    if !changed.is_empty() {
-                        self.history.scroller.update(cx, |state, cx| {
-                            for ix in changed {
-                                let _ = state.remeasure_items(ix..ix + 1, cx);
-                            }
-                        });
-                    }
-                }
+                        .collect()
+                };
+                self.remeasure_history_rows(plan, changed, cx);
             }
             self.history.media_signature = media_signature;
             let same_chat = self.history.anchor.key() == Some(history_key);
@@ -365,7 +362,7 @@ impl QuillApp {
         match (highlight_id, jump_serial) {
             (Some(id), serial)
                 if self.history.highlight_fade.get().map(|h| h.serial) != Some(serial)
-                    && self.history.rows.iter().any(|row| row.contains(id)) =>
+                    && crate::ui::history_row::find_row_by_id(&self.history.rows, id).is_some() =>
             {
                 self.history
                     .highlight_fade

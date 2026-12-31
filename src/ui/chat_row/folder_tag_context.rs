@@ -87,16 +87,10 @@ impl QuillApp {
                 // archive has its own pinned set.
                 // (Pinned flag first: looking for a second pinned chat walks
                 // the chats, so only pinned rows pay for it.)
-                let pinned = if archived {
-                    chat.archive_is_pinned()
-                } else {
-                    chat.is_pinned()
-                };
-                let draggable = pinned
-                    && self.pinned_list_shown(archived)
-                    && self
-                        .session()
-                        .is_some_and(|s| s.has_two_pinned_chats(archived));
+                let list = row_input::row_pin_list(archived, self.chat_list.view.folder());
+                let draggable = chat.is_pinned_in(list)
+                    && self.pinned_list_shown(list)
+                    && self.session().is_some_and(|s| s.has_two_pinned_chats(list));
                 // The activity indicator is clock-driven: keep ticking while
                 // a visible row shows one (the chat list's animation layer
                 // ticks its own).
@@ -172,14 +166,8 @@ impl QuillApp {
                 .then(|| self.session().and_then(|s| s.chat_story_ring(chat.id.0)))
                 .flatten();
                 let muted_fg = cx.theme().muted_foreground;
-                let video = self.chat_row_userpic(
-                    chat.id,
-                    &chat.kind,
-                    selected,
-                    saved,
-                    self.shape().chat_row_photo,
-                    cx,
-                );
+                let video =
+                    self.chat_row_userpic(&chat.kind, saved, self.shape().chat_row_photo, cx);
                 // Swipe action for this row (none while selecting).
                 let swipe_label = if selecting {
                     quill::chat_swipe::SwipeLabel::Disabled

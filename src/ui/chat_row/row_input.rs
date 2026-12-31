@@ -9,6 +9,17 @@ use quill::peer_badge::TitleBadge;
 use quill::row_fx::RowFx;
 use quill::state::ChatSummary;
 use quill::story_ring::StoryRing;
+use quill::telegram::envelope::ChatList;
+
+/// The list a row is drawn in: the archive section, the viewed folder or the
+/// main list.
+pub(super) fn row_pin_list(archived: bool, viewing_folder: Option<i32>) -> ChatList {
+    match viewing_folder {
+        _ if archived => ChatList::Archive,
+        Some(folder_id) => ChatList::Folder(folder_id),
+        None => ChatList::Main,
+    }
+}
 
 /// Everything a chat-list row shows, gathered by the list.
 pub(in crate::ui) struct ChatRowInput<'a> {
@@ -28,8 +39,7 @@ pub(in crate::ui) struct ChatRowInput<'a> {
     /// unfiltered list with at least two pinned chats (TGX
     /// `ChatsAdapter`); the caller computes this.
     pub(in crate::ui) draggable: bool,
-    /// Slice CL2: which pinned list the row is in (`setPinnedChats`
-    /// takes main or archive).
+    /// The row is in the archive section.
     pub(in crate::ui) archived: bool,
     /// Slice CL3: multi-select mode — the row toggles selection instead
     /// of opening the chat, and shows the check circle.
@@ -97,6 +107,11 @@ pub(in crate::ui) struct ChatRowInput<'a> {
 }
 
 impl ChatRowInput<'_> {
+    /// The list the row is drawn in: its pin mark and drag are that list's.
+    pub(super) fn pin_list(&self) -> ChatList {
+        row_pin_list(self.archived, self.viewing_folder)
+    }
+
     /// Whether an arrow says that the last message was forwarded
     /// (`chat_row.forward.arrow`): only before that message itself.
     pub(super) fn forward_arrow(&self) -> bool {

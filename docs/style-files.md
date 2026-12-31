@@ -7,13 +7,18 @@ colors; those come from the theme, and any theme works with any style.
 
 ## Use a style
 
-Open **Settings > Appearance** and go to **Layout**. Behind Classic and Floating
-stand the styles you have.
+Open **Settings > Appearance**, go to the bottom to **Custom Style** and turn it
+on. The switch is off until you do, unless you already used a style. While it is
+off, Quill shows the Classic or Floating layout you chose; your style files stay.
+
+Your styles stand there as tiles. To have an AI agent make one with you, press
+**Copy Agent Setup Prompt** and paste it into the agent.
 
 - **Import a style** asks for a file. Quill checks it, keeps a copy of its own and
   uses it at once. The file you chose stays where it is and is no longer needed. If
   something is wrong with the file, nothing changes and the reason stands there.
-- **Choose another tile** to change the style, or go back to Classic or Floating.
+- **Choose another tile** to change the style, or go back to Classic or Floating
+  under **Layout**.
 - **Remove the style** deletes Quill's copy of the chosen one. The layout it is based
   on is left.
 
@@ -58,9 +63,18 @@ style.
 
 # Writing a style
 
-An AI agent such as Claude Code can write one for you from a description or a picture. Give
-it the skill [`skills/quill-style`](../skills/quill-style/SKILL.md): for Claude Code, copy
-that folder to `.claude/skills/` in your home folder.
+An AI agent such as Claude Code can write one for you from a description or a picture. The
+skill for it, [`skills/quill-style`](../skills/quill-style/SKILL.md), comes inside Quill.
+**Copy Agent Setup Prompt** in **Custom Style** gives an agent the steps, or install the skill
+yourself:
+
+```text
+quill agent install-style-skill
+```
+
+It writes `SKILL.md` and this guide, of your Quill's version, to `.claude/skills/quill-style/`
+in your home folder. `--dir FOLDER` chooses another place and `--print` writes both to the
+terminal. Neither this nor `check-style` needs Agent access.
 
 ## An example
 
@@ -438,6 +452,31 @@ music or voice message, or on the picture. A time too wide for that, with a long
 signature for example, keeps its own line, and so does one under a right-to-left
 line. A font named for code that is not installed is left out.
 
+## The Chats / Contacts / Calls bar
+
+Two values shape the bar at the top of the chat list. There is no switch for them in
+Settings; only a style file sets them.
+
+| Value | Takes | Default | What it does |
+| --- | --- | --- | --- |
+| `sidebar_tabs.mode` | `auto`, `icons` or `hidden` | `auto` | `auto` shows the labels, and icons where the labels do not fit. `icons` shows icons at any width. `hidden` takes the bar away. |
+| `sidebar_tabs.corner` | a number, 0 to 36, or `auto` or `round` | `auto` | The corners of the bar. `auto` is the theme's in Classic and a capsule in Floating; `round` is a capsule. |
+
+```text
+format: 1;
+name: "One row";
+base: floating;
+
+sidebar_tabs.mode: hidden;
+```
+
+With `hidden`, the main menu (with the lock and proxy buttons, if you have them) stands beside
+the search field in one row. Contacts and Calls open from the main menu, and have a button back
+to the chats; **Escape** goes back too.
+
+To keep capsules in a narrow Floating window, which draws Classic's corners otherwise, write
+`sidebar_tabs.corner: round;`.
+
 ## Font, presses, shadows and movement
 
 ```text
@@ -593,6 +632,8 @@ In a Floating window 600 wide or less, Quill draws one column without cards. The
 | `controls.size` | One of: medium, small | medium, compact small | medium, compact small | Buttons, tabs and fields of the side bar, the title bar and the message field. |
 | `title_bar.height` | A number, 24 to 48 | 34, compact 26 | 34, compact 26 | Height of every window's title bar. |
 | `title_bar.buttons` | One of: own, fit | own | own | The buttons in that bar: as large as `controls.size` has them, which the bar grows to hold, or as high as the bar where it is lower. |
+| `sidebar_tabs.mode` | One of: auto, icons, hidden | auto | auto | The Chats / Contacts / Calls bar: labels that turn into icons where they do not fit (`auto`), icons alone, or no bar, with the main menu beside the search field. Without the bar, Contacts and Calls open from the main menu and have a way back. |
+| `sidebar_tabs.corner` | A number, 0 to 36, or auto or round | auto | auto | Corners of that bar; auto is the theme's in Classic and a capsule in Floating, round is a capsule. |
 | `sidebar.side_padding` | A number, 4 to 20 | 12, compact 8 | 12, compact 8 | Space left and right of everything in the side bar but the chats. |
 | `sidebar.vertical_padding` | A number, 0 to 24 | 12, compact 8 | 12, compact 8 | Space above and below everything in the side bar. |
 | `sidebar.bottom_padding` | A number, 0 to 24 | 12, compact 8 | 12, compact 8 | Space under everything in the side bar; as `sidebar.vertical_padding` unless the file sets it. At 0 the list goes down to the edge. |

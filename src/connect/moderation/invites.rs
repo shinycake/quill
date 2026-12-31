@@ -38,17 +38,26 @@ impl<S: JsonSender> ConnectDriver<S> {
         if self.session.my_user_id.is_none() {
             return Ok(());
         }
-        let waiting = |lists: &std::collections::HashMap<i64, InviteLinkFetch>| {
-            lists
-                .iter()
-                .filter(|(_, fetch)| matches!(fetch, InviteLinkFetch::NeedsOwnId))
-                .map(|(chat, _)| ChatId(*chat))
-                .collect::<Vec<_>>()
-        };
-        for chat in waiting(&self.session.groups.invite_links) {
+        let active: Vec<ChatId> = self
+            .session
+            .groups
+            .invite_links
+            .iter()
+            .filter(|(_, fetch)| matches!(fetch, InviteLinkFetch::NeedsOwnId))
+            .map(|(chat, _)| ChatId(*chat))
+            .collect();
+        for chat in active {
             self.send_chat_invite_links(chat)?;
         }
-        for chat in waiting(&self.session.groups.revoked_invite_links) {
+        let revoked: Vec<ChatId> = self
+            .session
+            .groups
+            .revoked_invite_links
+            .iter()
+            .filter(|(_, fetch)| matches!(fetch, InviteLinkFetch::NeedsOwnId))
+            .map(|(chat, _)| ChatId(*chat))
+            .collect();
+        for chat in revoked {
             self.fetch_revoked_chat_invite_links(chat)?;
         }
         Ok(())
@@ -65,8 +74,7 @@ impl<S: JsonSender> ConnectDriver<S> {
         let Some(creator) = self.session.my_user_id else {
             self.session
                 .groups
-                .invite_links
-                .insert(chat_id.0, InviteLinkFetch::NeedsOwnId);
+                .set_invite_links(chat_id.0, InviteLinkFetch::NeedsOwnId);
             return Ok(None);
         };
         let extra = self
@@ -74,13 +82,12 @@ impl<S: JsonSender> ConnectDriver<S> {
             .request(RequestPurpose::GetChatInviteLinks, Some(chat_id));
         self.session
             .groups
-            .invite_links
-            .insert(chat_id.0, InviteLinkFetch::Loading(extra));
+            .set_invite_links(chat_id.0, InviteLinkFetch::Loading(extra));
         if let Err(err) = self.sender.send_json(&get_chat_invite_links(
             extra, chat_id.0, creator, false, 0, "", 100,
         )) {
             self.session.requests.take(extra);
-            self.session.groups.invite_links.insert(
+            self.session.groups.set_invite_links(
                 chat_id.0,
                 InviteLinkFetch::Failed(send_failed_line("Could not load invite links")),
             );

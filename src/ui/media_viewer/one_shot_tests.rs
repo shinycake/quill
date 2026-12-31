@@ -87,6 +87,7 @@ fn a_main_viewer_stop_keeps_a_chat_windows_parked_clip(cx: &mut gpui_kit::TestAp
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let theirs = PlayIntent {
+        wait: Default::default(),
         file: FileId(9),
         target: PlayTarget::Viewer {
             chat: ChatId(12),

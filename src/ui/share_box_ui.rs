@@ -18,19 +18,15 @@ use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::*;
 use gpui_kit::*;
 use quill::composer::ComposerSnapshot;
-use quill::ids::ChatId;
+use quill::connect::SendPlace;
+use quill::ids::{ChatId, TopicId};
 use quill::lang::{keys, tr, tr_with};
-use quill::share_box::{ChatSend, ShareSend, share_done_label};
+use quill::share_box::{ChatSend, ShareSend, ShareTick, share_done_label};
 use quill::telegram::envelope::ChatKind;
 
 use super::forward_stage::ForwardStage;
 use super::reply_options_ui::ReplyPanel;
 impl QuillApp {
-    pub(super) fn toggle_share_destination(&mut self, id: ChatId, cx: &mut Context<Self>) {
-        self.share.toggle_tick(id);
-        cx.notify();
-    }
-
     /// Switch the forward box's active folder filter (`None` = `All`) and
     /// request its chat list from TDLib if not yet exhausted.
     pub(super) fn select_forward_folder(&mut self, folder: Option<i32>, cx: &mut Context<Self>) {
@@ -65,7 +61,10 @@ impl QuillApp {
         {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        // The topic list filters locally; only the chat list asks the server.
+        if self.forward_topic_step().is_none()
+            && let Some(live) = self.live.as_mut()
+        {
             let _ = live.driver.search_share_chats(text);
         }
         cx.notify();
@@ -75,7 +74,17 @@ impl QuillApp {
     /// only result once the query narrows the list (tdesktop
     /// `ShareBox::Inner::selectActive`). Ctrl/Cmd+Enter sends instead
     /// (`setSubmittedCallback`), see `submit_share_from_search`.
-    pub(super) fn activate_first_forward_destination(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn activate_first_forward_destination(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(chat_id) = self.forward_topic_step() {
+            if let Some(choice) = self.forward_topic_choices(chat_id, cx).into_iter().next() {
+                self.pick_forward_topic(chat_id, choice.topic, window, cx);
+            }
+            return;
+        }
         let query = self.share.search_input.read(cx).value().to_string();
         let folder = self.active_forward_folder();
         let first = self
@@ -88,13 +97,13 @@ impl QuillApp {
             })
             .map(|chat| chat.id);
         if let Some(first) = first {
-            self.toggle_share_destination(first, cx);
+            self.toggle_share_destination(first, window, cx);
         }
     }
 
     /// Ctrl/Cmd+Enter in the share box search: send to the ticked chats.
     pub(super) fn submit_share_from_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.share.tick_count() > 0 {
+        if self.share.tick_count() > 0 && self.forward_topic_step().is_none() {
             self.submit_share(ShareSend::Normal, window, cx);
         }
     }
@@ -135,13 +144,13 @@ impl QuillApp {
         let Some(draft) = self.forward_draft() else {
             return;
         };
-        let entries: Vec<(ChatId, ChatSend)> = self
+        let entries: Vec<ShareTick> = self
             .share
             .forward
             .ticks()
             .map(|ticks| ticks.entries().to_vec())
             .unwrap_or_default();
-        let dests: Vec<ChatId> = entries.iter().map(|(id, _)| *id).collect();
+        let dests: Vec<ChatId> = entries.iter().map(|tick| tick.chat).collect();
         if dests.is_empty() {
             self.set_note(StatusNote::silent(tr(keys::Q_OPS_CHOOSE_A_CHAT_TO_FORWARD)));
             cx.notify();
@@ -161,7 +170,12 @@ impl QuillApp {
             .iter()
             .map(|dest| {
                 self.session()
-                    .and_then(|s| s.chats.get(&dest.0).map(|chat| chat.title.clone()))
+                    .and_then(|s| {
+                        if s.is_saved_messages(*dest) {
+                            return Some(tr(keys::SAVED_MESSAGES).to_string());
+                        }
+                        s.chats.get(&dest.0).map(|chat| chat.title.clone())
+                    })
                     .unwrap_or_else(|| format!("chat {}", dest.0))
             })
             .collect();
@@ -170,23 +184,32 @@ impl QuillApp {
         let mut unfinished: Vec<(ChatId, ChatSend)> = Vec::new();
         if let Some(live) = self.live.as_mut() {
             let view_generation = live.driver.session.view_generation;
-            for (dest, stage) in &entries {
-                let mut reached = *stage;
+            for tick in &entries {
+                let dest = tick.chat;
+                let mut reached = tick.stage;
+                // The comment and the forward go to the same place: the
+                // ticked topic, never whatever the chat happens to show.
+                let place = SendPlace {
+                    topic: (tick.topic != TopicId::None).then_some(tick.topic),
+                    thread: None,
+                };
                 if !comment.is_empty() && reached == ChatSend::Due {
-                    let snap = ComposerSnapshot::capture(*dest, view_generation, comment.clone())
+                    let snap = ComposerSnapshot::capture(dest, view_generation, comment.clone())
                         .with_send_options(options);
-                    if live.driver.send_snapshot(&snap).is_err() {
-                        unfinished.push((*dest, reached));
+                    if live.driver.send_snapshot_to(&place, &snap).is_err() {
+                        unfinished.push((dest, reached));
                         continue;
                     }
                     reached = ChatSend::CommentSent;
                 }
+                let mut forwarded = draft.clone();
+                forwarded.topic_id = tick.topic;
                 if live
                     .driver
-                    .forward_messages_with_options(*dest, &draft, &options)
+                    .forward_messages_with_options(dest, &forwarded, &options)
                     .is_err()
                 {
-                    unfinished.push((*dest, reached));
+                    unfinished.push((dest, reached));
                 }
             }
             let failed = unfinished.len();
@@ -202,14 +225,16 @@ impl QuillApp {
             // No client to send through (the connection closed, a remote
             // log-out, between accounts): nothing was queued, so the box and
             // the ticked chats stay for a retry.
-            unfinished = entries.clone();
+            unfinished = entries.iter().map(|t| (t.chat, t.stage)).collect();
             self.set_note(StatusNote::error(tr_with(
                 keys::Q_OPS_COULD_NOT_FORWARD_TO_CHAT,
                 &[("failed", &dests.len().to_string())],
             )));
         } else {
-            for dest in &dests {
-                self.apply_demo_forward(*dest, &draft);
+            for tick in &entries {
+                let mut forwarded = draft.clone();
+                forwarded.topic_id = tick.topic;
+                self.apply_demo_forward(tick.chat, &forwarded);
             }
             if let Some(result) = self
                 .demo_session
@@ -221,6 +246,9 @@ impl QuillApp {
         }
         if unfinished.is_empty() {
             self.share.forward = ForwardStage::None;
+            if !scheduled && let [only] = entries.as_slice() {
+                self.show_forward_destination(only.chat, only.topic, window, cx);
+            }
         } else {
             // Only the unfinished chats stay ticked. A chat whose comment
             // went out is marked, so the retry sends it only the forward.
@@ -237,6 +265,34 @@ impl QuillApp {
             }
         }
         cx.notify();
+    }
+
+    /// After a forward to one chat, that chat (or topic) is shown, as
+    /// tdesktop does. Saved Messages stays put (`ForwardToSelf` only toasts),
+    /// and a scheduled forward has nothing to show yet.
+    fn show_forward_destination(
+        &mut self,
+        dest: ChatId,
+        topic: TopicId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.session().is_some_and(|s| s.is_saved_messages(dest)) {
+            return;
+        }
+        // Leaving a chat that is recording asks first; "Discard" comes back
+        // here (`hold_queued_move` would drop the open instead).
+        let to = match topic {
+            TopicId::None => MoveTo::Chat(dest),
+            topic => MoveTo::Topic(dest, topic),
+        };
+        if self.hold_move(to, cx, move |this, window, cx| {
+            this.show_forward_destination(dest, topic, window, cx)
+        }) {
+            return;
+        }
+        let open = super::chat_window::ChatOpen::new(dest).in_conversation(topic);
+        self.select_chat_request(open, window, cx);
     }
 
     /// Copy the t.me link of the single selected message
@@ -267,13 +323,24 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.hold_move(MoveTo::Chat(dest), cx, Self::share_continue_in_chat) {
+        let topic = self
+            .share
+            .forward
+            .ticks()
+            .and_then(|ticks| ticks.topic_of(dest))
+            .unwrap_or_default();
+        let to = match topic {
+            TopicId::None => MoveTo::Chat(dest),
+            topic => MoveTo::Topic(dest, topic),
+        };
+        if self.hold_move(to, cx, Self::share_continue_in_chat) {
             return;
         }
         let comment = self.share.comment_input.read(cx).value().trim().to_string();
         let draft = self.share.forward.take_draft();
-        let mut open = super::chat_window::ChatOpen::new(dest);
-        if let Some(draft) = draft {
+        let mut open = super::chat_window::ChatOpen::new(dest).in_conversation(topic);
+        if let Some(mut draft) = draft {
+            draft.topic_id = topic;
             open = open.forwarding(draft);
         }
         if !comment.is_empty() {
@@ -622,9 +689,17 @@ impl QuillApp {
     /// ticked; Cancel there returns to the bar.
     pub(super) fn change_forward_recipient(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let dest = self.share.forward.bar_shown();
+        let topic = self
+            .share
+            .forward
+            .draft()
+            .map(|draft| draft.topic_id)
+            .unwrap_or_default();
         self.open_forward_picker(window, cx);
-        if let Some(dest) = dest {
-            self.share.toggle_tick(dest);
+        if let Some(dest) = dest
+            && let Some(ticks) = self.share.forward.ticks_mut()
+        {
+            ticks.tick(dest, topic);
         }
         cx.notify();
     }

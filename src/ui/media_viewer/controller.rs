@@ -72,6 +72,13 @@ impl QuillApp {
             cx,
         );
         let speed_dial = self.speed_dial("media-viewer-speed", trigger, MouseButton::Left, cx);
+        // Regular videos only: a GIF or video photo loops as it is.
+        let repeat_on = self
+            .viewer
+            .clip
+            .player()
+            .filter(|_| self.viewer_may_repeat(item))
+            .map(|player| player.is_looping());
         let narrow = place.home.w < PANEL_WIDTH.as_f32();
         let quality = self.viewer_quality_picker(item, row_id, narrow, cx);
         let view = cx.entity().downgrade();
@@ -81,6 +88,7 @@ impl QuillApp {
                 let _ = view.update(cx, |this, cx| run(this, window, cx));
             }) as crate::ui::video_player::controls::Handler
         };
+        let repeat = repeat_on.map(|on| (on, handler(|this, _, cx| this.toggle_viewer_repeat(cx))));
         let hover_view = view.clone();
         let actions = ControllerActions {
             toggle_play: handler(|this, _, cx| this.toggle_viewer_video(cx)),
@@ -124,6 +132,7 @@ impl QuillApp {
                 .clamp_bounds(Some(clamp_bounds))
                 .speed_dial(speed_dial)
                 .quality(quality)
+                .repeat(repeat)
                 .bare(docked)
                 .width(px(place.home.w))
                 .snap_back(

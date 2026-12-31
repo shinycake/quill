@@ -361,6 +361,7 @@ impl Session {
             }
             self.release_topic_history_now(chat_id, topic);
         }
+        self.prune_bounded_caches();
     }
 
     fn release_chat_history_now(&mut self, chat_id: ChatId) {
@@ -487,6 +488,8 @@ impl Session {
             rows.retain(|&(chat, _)| chat != chat_id.0);
             !rows.is_empty()
         });
+        self.messages.forget_chat_poll_voters(chat_id.0);
+        self.messages.summaries.forget_chat(chat_id);
         self.forget_info_panel_data(chat_id);
     }
 
@@ -517,6 +520,7 @@ impl Session {
             .supergroup_members
             .retain(|(chat, _), _| *chat != chat_id.0);
         groups.basic_group_members.remove(&chat_id.0);
+        groups.forget_chat_admin_caches(chat_id.0);
     }
 
     /// A chat that was left or deleted: its histories go when no view
@@ -599,4 +603,189 @@ impl Session {
                 .get(&chat_id.0)
                 .is_none_or(|history| !history.has_unsent())
     }
+
+    /// Chats currently shown in any window, held by the UI, open in an info
+    /// panel, or open in a shared-media gallery.
+    fn protected_chats(&self) -> HashSet<i64> {
+        let mut chats: HashSet<i64> = self.chats_shown().into_iter().map(|id| id.0).collect();
+        for view in self.views_shown() {
+            if let Some(chat) = view.open_chat {
+                chats.insert(chat.0);
+            }
+            if let Some(thread) = view.thread {
+                chats.insert(thread.chat_id.0);
+                chats.insert(thread.origin_chat_id.0);
+            }
+        }
+        for &chat in &self.history_pruning.holds {
+            chats.insert(chat.0);
+        }
+        if let Some(chat) = self.info_panel_chat() {
+            chats.insert(chat.0);
+        }
+        if let Some(InfoPanelTarget::Statistics(chat_id)) = self.users_state.open_info_panel {
+            chats.insert(chat_id);
+        }
+        for gallery in all_shared_media(&self.media, &self.window_chats) {
+            if let Some(chat) = gallery.chat_id() {
+                chats.insert(chat.0);
+            }
+        }
+        chats
+    }
+
+    fn protected_supergroups(&self, protected_chats: &HashSet<i64>) -> HashSet<i64> {
+        let mut ids = HashSet::new();
+        for &chat_id in protected_chats {
+            if let Some(chat) = self.chats.get(&chat_id)
+                && let ChatKind::Supergroup { supergroup_id, .. } = chat.kind
+            {
+                ids.insert(supergroup_id);
+            }
+        }
+        if let Some(InfoPanelTarget::Supergroup(sg_id)) = self.users_state.open_info_panel {
+            ids.insert(sg_id);
+        }
+        ids
+    }
+
+    pub(crate) fn protected_users(&self) -> HashSet<i64> {
+        let protected_chats = self.protected_chats();
+        self.protected_users_for(&protected_chats)
+    }
+
+    fn protected_users_for(&self, protected_chats: &HashSet<i64>) -> HashSet<i64> {
+        let mut users = HashSet::new();
+        if let Some(me) = self.my_user_id {
+            users.insert(me);
+        }
+        for &chat_id in protected_chats {
+            if let Some(chat) = self.chats.get(&chat_id) {
+                match chat.kind {
+                    ChatKind::Private { user_id } | ChatKind::Secret { user_id, .. } => {
+                        users.insert(user_id.0);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if let Some(InfoPanelTarget::User(user_id)) = self.users_state.open_info_panel {
+            users.insert(user_id);
+        }
+        for gallery in all_shared_media(&self.media, &self.window_chats) {
+            if let Some(user_id) = gallery.playlist_user() {
+                users.insert(user_id);
+            }
+        }
+        users
+    }
+
+    /// Stories referenced by open shared-media galleries (`SharedMediaTab::Stories`)
+    /// or messages currently shown on screen (story cards/mentions and story replies).
+    fn protected_story_sources(&self) -> HashSet<(i64, i32)> {
+        let mut stories = HashSet::new();
+        for gallery in all_shared_media(&self.media, &self.window_chats) {
+            let Some(chat_id) = gallery.chat_id() else {
+                continue;
+            };
+            if let Some(tab) = gallery.tab_at(SharedMediaTab::Stories) {
+                for item in &tab.items {
+                    if let SharedMediaAction::Story(story_id) = item.action {
+                        stories.insert((chat_id.0, story_id));
+                    }
+                }
+            }
+        }
+        for message in self.shown_messages() {
+            if let Some((poster_chat_id, story_id, _)) = message_story_key(&message.content) {
+                stories.insert((poster_chat_id, story_id));
+            }
+            if let Some(reply) = message.reply_to.as_ref()
+                && reply.is_story()
+                && reply.chat_id().0 != 0
+                && reply.story_id() != 0
+            {
+                stories.insert((reply.chat_id().0, reply.story_id()));
+            }
+        }
+        stories
+    }
+
+    /// Touch protected supergroups right before inserting `incoming` if and
+    /// only if the insert will trigger LRU eviction on `supergroup_full_infos`.
+    pub(crate) fn touch_protected_supergroups_for(&mut self, incoming: Option<i64>) {
+        let Some(incoming) = incoming else {
+            return;
+        };
+        if !self
+            .groups
+            .supergroup_full_infos
+            .needs_eviction_for(&incoming)
+        {
+            return;
+        }
+        let protected_chats = self.protected_chats();
+        for sg in self.protected_supergroups(&protected_chats) {
+            self.groups.supergroup_full_infos.touch(&sg);
+        }
+    }
+
+    /// Insert `story` into `self.stories.stories`, computing protected story
+    /// keys lazily ONLY when eviction will actually run. Never evicts the
+    /// newly inserted story (allowing temporary overflow if all cached stories
+    /// are protected).
+    pub(crate) fn insert_story_protected(&mut self, key: (i64, i32), story: ParsedStory) {
+        let protected = self.stories.stories.needs_eviction_for(&key).then(|| {
+            let protected_chats = self.protected_chats();
+            let extra = self.protected_story_sources();
+            self.stories
+                .protected_story_keys(&extra, &protected_chats, &self.requests)
+        });
+        self.stories.stories.insert_protecting_with(key, story, || {
+            move |k: &(i64, i32)| protected.as_ref().is_some_and(|set| set.contains(k))
+        });
+    }
+
+    /// Enforce story cache caps after a batch insert (`Stories` / `FoundStories`),
+    /// always preserving every key in `keep_keys` alongside active UI references.
+    pub(crate) fn prune_story_caches_keeping(&mut self, keep_keys: &[(i64, i32)]) {
+        if self.stories.stories.len() <= STORIES_CACHE_CAP
+            && self.stories.archived_stories.len() <= ARCHIVED_STORIES_CAP
+            && self.stories.chat_page_stories.len() <= CHAT_PAGE_STORIES_CAP
+        {
+            return;
+        }
+        let protected_chats = self.protected_chats();
+        let mut protected_stories = self.protected_story_sources();
+        protected_stories.extend(keep_keys.iter().copied());
+        self.stories
+            .prune_caches(&protected_stories, &protected_chats, &self.requests);
+    }
+
+    /// Enforce every bounded side-cache cap. Active views, held chats, open
+    /// profiles/viewers, shown story references and in-flight requests are
+    /// preserved.
+    pub fn prune_bounded_caches(&mut self) {
+        let protected_chats = self.protected_chats();
+        let protected_supergroups = self.protected_supergroups(&protected_chats);
+        let protected_users = self.protected_users_for(&protected_chats);
+        let protected_stories = self.protected_story_sources();
+        self.chat_list.prune_chat_previews();
+        self.groups
+            .prune_caches(&protected_chats, &protected_supergroups);
+        self.users_state
+            .prune_caches(&protected_users, &protected_chats);
+        self.stories
+            .prune_caches(&protected_stories, &protected_chats, &self.requests);
+        self.messages.prune_poll_voters();
+        self.messages.summaries.prune_to_cap();
+    }
+}
+
+pub(super) fn all_shared_media<'a>(
+    media: &'a MediaState,
+    window_chats: &'a WindowViews,
+) -> impl Iterator<Item = &'a SharedMediaState> {
+    std::iter::once(&media.shared_media)
+        .chain(window_chats.stored().map(|(_, view)| &view.shared_media))
 }

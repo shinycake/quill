@@ -1,6 +1,6 @@
 //! Appearance › Layout: the picker between Classic and Floating, shared by
-//! the Settings card, which adds the imported styles (`style_rows.rs`), and
-//! the onboarding card. A click writes the pref through `set_appearance`, so
+//! the Settings card and the onboarding card; `style_rows.rs` draws the
+//! imported styles with the same tiles. A click writes the pref through `set_appearance`, so
 //! the two cards and the pref cannot disagree
 //! (docs/decisions/floating-layout.md).
 
@@ -91,7 +91,7 @@ impl QuillApp {
     ) -> AnyElement {
         let chosen = LayoutChoice::Layout(self.layout_choice());
         let tiles = OPTIONS.map(LayoutTile::built_in).into();
-        self.layout_tiles(preview, tiles, &chosen, cx)
+        self.layout_tiles("appearance-layout", preview, tiles, &chosen, cx)
     }
 
     /// The tiles, each a radio, a `preview`-sized drawing, its name
@@ -99,6 +99,7 @@ impl QuillApp {
     /// Tab reaches it, the arrows move the choice.
     pub(super) fn layout_tiles(
         &self,
+        group: &'static str,
         preview: gpui_kit::Size<Pixels>,
         tiles: Vec<LayoutTile>,
         chosen: &LayoutChoice,
@@ -175,7 +176,7 @@ impl QuillApp {
                         ),
                 )
         });
-        RadioGroup::horizontal("appearance-layout")
+        RadioGroup::horizontal(group)
             // A centred parent would shrink the group to one tile's width.
             .w_full()
             .selected_index(selected)

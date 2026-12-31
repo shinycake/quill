@@ -7,6 +7,7 @@ use crate::state::{
     ChatLastMessage, ChatSummary, LastPreview, ListPosition, OwnMember, RowForum, RowTopic,
     RowTopicsView, VideoChatInfo,
 };
+use crate::telegram::envelope::ChatList;
 use crate::telegram::envelope::{
     ChatAction, ChatDraft, ChatKind, ChatNotificationSettings, DraftBody, DraftReply,
     MessageSendState, MessageSender,
@@ -82,7 +83,7 @@ fn input_for<'a>(chat: &'a ChatSummary) -> ChatRowA11yInput<'a> {
         chat,
         title: &chat.title,
         self_chat: false,
-        archived: false,
+        pin_list: ChatList::Main,
         is_bot: false,
         online: false,
         title_badge: None,
@@ -425,7 +426,7 @@ fn channel_announces_video_chat_archive_pin_and_marked_as_unread() {
     ));
 
     let mut ch_input = input_for(&channel);
-    ch_input.archived = true;
+    ch_input.pin_list = ChatList::Archive;
     assert_eq!(
         format_chat_row_label(&ch_input),
         "Channel, Quill News, Video chat active, Pinned, Marked as unread, Release notes, Received today at 14:30"

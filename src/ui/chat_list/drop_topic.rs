@@ -67,7 +67,7 @@ impl TopicChoice {
 
 /// How much of the chat's topic list has arrived.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ListedTopics {
+pub(in crate::ui) enum ListedTopics {
     /// The first page, or a page after it, is still to come: "nothing
     /// found" is not known yet.
     More,
@@ -117,7 +117,7 @@ impl QuillApp {
     /// Asks for the first page of the topics of `chat_id`, unless it is held
     /// or on its way. A request that cannot be sent marks the list failed
     /// in the session, which [`Self::listed_topics`] reads.
-    fn load_drop_topics(&mut self, chat_id: ChatId) {
+    pub(in crate::ui) fn load_drop_topics(&mut self, chat_id: ChatId) {
         let Some(live) = self.live.as_mut() else {
             return;
         };
@@ -155,33 +155,41 @@ impl QuillApp {
 
     /// The rows the chooser lists for what is typed, in the list's order.
     pub(in crate::ui) fn drop_topic_choices(&self, cx: &App) -> Vec<TopicChoice> {
-        let (Some(waiting), Some(session)) = (self.chat_list.drop_topic.as_ref(), self.session())
-        else {
+        let Some(waiting) = self.chat_list.drop_topic.as_ref() else {
             return Vec::new();
         };
         let query = waiting.search.read(cx).value().to_string();
-        if session.is_direct_messages_admin(waiting.chat_id) {
+        self.topic_choices(waiting.chat_id, &query)
+    }
+
+    /// The topics of `chat_id` (or the conversations of its direct messages)
+    /// that match `query`: what a drop or the forward box offers.
+    pub(in crate::ui) fn topic_choices(&self, chat_id: ChatId, query: &str) -> Vec<TopicChoice> {
+        let Some(session) = self.session() else {
+            return Vec::new();
+        };
+        if session.is_direct_messages_admin(chat_id) {
             return session
                 .threads
                 .direct
-                .ordered(waiting.chat_id.0)
+                .ordered(chat_id.0)
                 .into_iter()
                 .map(|topic| TopicChoice {
                     topic: TopicId::direct_messages(topic.id),
                     name: session.direct_topic_name(topic),
                     closed: false,
                 })
-                .filter(|choice| name_matches(&query, &choice.name))
+                .filter(|choice| name_matches(query, &choice.name))
                 .collect();
         }
         let mut choices = Vec::new();
-        if let Some(bot) = session.bot_topics(waiting.chat_id) {
+        if let Some(bot) = session.bot_topics(chat_id) {
             let name = if bot.allows_users_to_create_topics {
                 tr(keys::FORUM_CREATE_NEW_TOPIC)
             } else {
                 tr(keys::FORUM_ALL_MESSAGES)
             };
-            if name_matches(&query, name) {
+            if name_matches(query, name) {
                 choices.push(TopicChoice {
                     topic: TopicId::None,
                     name: name.to_string(),
@@ -189,9 +197,9 @@ impl QuillApp {
                 });
             }
         }
-        let topics = session.ordered_forum_topics(waiting.chat_id);
+        let topics = session.ordered_forum_topics(chat_id);
         choices.extend(
-            topics_for(&topics, &query)
+            topics_for(&topics, query)
                 .into_iter()
                 .map(|topic| TopicChoice {
                     topic: TopicId::forum(topic.forum_topic_id),
@@ -204,12 +212,10 @@ impl QuillApp {
 
     /// How much of the list has arrived (an empty list before it shows as
     /// loading, not as "No topics found").
-    fn listed_topics(&self) -> ListedTopics {
-        let (Some(waiting), Some(session)) = (self.chat_list.drop_topic.as_ref(), self.session())
-        else {
+    pub(in crate::ui) fn listed_topics(&self, chat_id: ChatId) -> ListedTopics {
+        let Some(session) = self.session() else {
             return ListedTopics::All;
         };
-        let chat_id = waiting.chat_id;
         if session.is_direct_messages_admin(chat_id) {
             return match session.threads.direct.loads.get(&chat_id.0) {
                 Some(TopicsLoad::Exhausted) => ListedTopics::All,
@@ -217,7 +223,7 @@ impl QuillApp {
                 Some(TopicsLoad::Loading { .. } | TopicsLoad::Loaded) | None => ListedTopics::More,
             };
         }
-        if self.drop_topic_failed() {
+        if session.threads.forum_topics_failed(chat_id.0) {
             return ListedTopics::Failed;
         }
         let loaded = session.threads.forum_topics.contains_key(&chat_id.0)
@@ -253,6 +259,7 @@ impl QuillApp {
     }
 
     /// The topics could not be asked for or TDLib answered with an error.
+    #[cfg(test)]
     pub(in crate::ui) fn drop_topic_failed(&self) -> bool {
         let Some(waiting) = self.chat_list.drop_topic.as_ref() else {
             return false;
@@ -358,7 +365,7 @@ impl QuillApp {
 
     /// Whether `topic` is still one of the topics of `chat_id`; the chat
     /// itself always is.
-    fn drop_topic_exists(&self, chat_id: ChatId, topic: TopicId) -> bool {
+    pub(in crate::ui) fn drop_topic_exists(&self, chat_id: ChatId, topic: TopicId) -> bool {
         self.session().is_some_and(|session| match topic {
             TopicId::DirectMessages {
                 direct_messages_chat_topic_id,
@@ -425,7 +432,7 @@ impl QuillApp {
             let choices = this.drop_topic_choices(cx);
             let mut list = div().id("drop-topic-list").flex().flex_col().gap_1();
             let chat_id = this.chat_list.drop_topic.as_ref().map(|w| w.chat_id);
-            let listed = this.listed_topics();
+            let listed = chat_id.map_or(ListedTopics::All, |id| this.listed_topics(id));
             if choices.is_empty() {
                 let text = match listed {
                     ListedTopics::Failed => tr(keys::Q_CHATLIST_TOPICS_COULD_NOT_LOAD),

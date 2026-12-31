@@ -14,6 +14,7 @@
 //! when it is clicked (`timed_viewer_item`), as in Telegram Desktop.
 #![deny(clippy::indexing_slicing)]
 
+use crate::clock::Instant;
 use crate::ids::{ChatId, FileId, MessageId};
 use crate::lang::{keys, tr};
 use crate::state::{HistoryMessage, PhotoOwner};
@@ -51,6 +52,7 @@ pub use files::{
     PICTURE_FILE_AUTO_DOWNLOAD_MAX, READ_BYTES_LIMIT, collect_file_items, file_viewer_item,
     is_image_file, opens_as_picture, picture_format_label, shows_as_photo,
 };
+use group_thumbs::StripSlide;
 pub use group_thumbs::{
     GROUP_STRIP_PADDING, GROUP_THUMB_HEIGHT, GROUP_THUMB_SLIDE_MS, GROUP_THUMB_WIDTH_MAX,
     GroupStrip, GroupThumb, ThumbFrame, ViewerGroup, group_strip, strip_frames, thumb_file_ids,
@@ -307,11 +309,8 @@ pub struct MediaViewer {
     items: Vec<MediaViewerItem>,
     index: usize,
     origin: Origin,
-    /// The item the last step (arrow, wheel, swipe or thumb) left, which
-    /// the album strip slides from.
-    arrived_from: Option<usize>,
-    /// Steps taken since opening, to key the strip's slide.
-    steps: u64,
+    /// The album strip's slide after the last step.
+    slide: StripSlide,
     /// The open this is, or the last one when closed.
     opened: ViewerOpen,
 }
@@ -467,7 +466,7 @@ impl MediaViewer {
         if added > 0 {
             self.items.splice(0..0, older);
             self.index += added;
-            self.arrived_from = self.arrived_from.map(|from| from + added);
+            self.slide.shift_items(added);
         }
         added
     }
@@ -486,9 +485,8 @@ impl MediaViewer {
     /// neighbour); out of range or the current one does nothing.
     pub fn go_to(&mut self, index: usize) {
         if index < self.items.len() && index != self.index {
-            self.arrived_from = Some(self.index);
+            self.slide = StripSlide::Due { from: self.index };
             self.index = index;
-            self.steps = self.steps.wrapping_add(1);
         }
     }
 
@@ -498,10 +496,22 @@ impl MediaViewer {
         group_strip(&self.items, self.index, available)
     }
 
-    /// The strip as it stood on the item the last step left, which the
-    /// current strip slides from (`None` before any step).
+    /// The strip the current one is sliding from: the one of the item the
+    /// last step left. `None` before any step and once the slide is over.
     pub fn group_strip_before(&self, available: f32) -> Option<GroupStrip> {
-        group_strip(&self.items, self.arrived_from?, available)
+        group_strip(&self.items, self.slide.from()?, available)
+    }
+
+    /// Move the strip's slide on to `now` and say how far it is (0 to 1).
+    /// The first call after a step starts it; a slide that is over stays
+    /// over, however often the strip is drawn anew.
+    pub fn advance_strip_slide(&mut self, now: Instant) -> f32 {
+        self.slide.advance(now)
+    }
+
+    /// End the slide now (reduced motion, still frames).
+    pub fn finish_strip_slide(&mut self) {
+        self.slide = StripSlide::Settled;
     }
 
     /// The files the strip laid out in `available` points still has to
@@ -522,11 +532,6 @@ impl MediaViewer {
             .filter_map(|item| thumb_file_ids(item).first().copied())
             .filter(|id| id.0 != 0)
             .collect()
-    }
-
-    /// Changes with every step, to key the strip's slide.
-    pub fn steps(&self) -> u64 {
-        self.steps
     }
 
     pub fn current(&self) -> Option<&MediaViewerItem> {
@@ -597,7 +602,7 @@ impl MediaViewer {
         if self.items.len() == before {
             return false;
         }
-        self.arrived_from = None;
+        self.finish_strip_slide();
         if self.items.is_empty() {
             self.index = 0;
             self.origin = Origin::Closed;

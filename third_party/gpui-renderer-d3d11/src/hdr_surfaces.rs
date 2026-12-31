@@ -40,9 +40,12 @@ pub(super) struct HdrSurfaceInstance {
     /// QUILL: the rounded part of the content mask
     /// (docs/decisions/rounded-content-masks.md).
     rounded_mask: RoundedMask<ScaledPixels>,
+    /// QUILL: the surface's own rounded corners (`PaintSurface::corner_mask`).
+    corner_mask: RoundedMask<ScaledPixels>,
 }
 
-const _: () = assert!(std::mem::size_of::<HdrSurfaceInstance>() == 80);
+const _: () = assert!(std::mem::size_of::<HdrSurfaceInstance>() == 112);
+const _: () = assert!(std::mem::offset_of!(HdrSurfaceInstance, corner_mask) == 80);
 
 pub(super) struct HdrSurfaces {
     pipeline: PipelineState<HdrSurfaceInstance>,
@@ -103,6 +106,7 @@ impl HdrSurfaces {
                     headroom: surface.frame.headroom(),
                     _pad: [0; 3],
                     rounded_mask: surface.content_mask.rounded,
+                    corner_mask: surface.corner_mask,
                 }],
             )?;
             self.pipeline.draw_with_texture(

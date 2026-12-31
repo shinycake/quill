@@ -18,8 +18,9 @@ rounding at all (GPUI clips children to rectangles only).
   album tiles by mosaic position.
 - Photo/GIF/video images, placeholders, spoiler covers and minithumbnails round
   themselves with per-corner radii.
-- Native video surfaces cannot be clipped, so `inline_video::corner_mask`
-  overlays a cached corner-cutout image in the bubble color (unit tested).
+- Native video surfaces could not be clipped, so a cached corner-cutout image
+  in the bubble color was laid over them. Since #1818 a surface is rounded by
+  its own corner radii (`rounded-content-masks.md`, "Surfaces' own corners").
 - The media-led bubble inset (`p_1`) is now `p_0`; captions get `py_1` so text
   keeps its spacing. Albums use the same corners per tile.
 - Sponsored/game media keep the small radius.

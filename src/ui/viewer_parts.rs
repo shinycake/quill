@@ -7,11 +7,14 @@
 use super::video_player::VideoPlayer;
 use super::viewer_state::DeferredOpen;
 use gpui_kit::*;
+use quill::clock::Instant;
 use quill::ids::MessageId;
 use quill::media_viewer::ViewerOrientation;
+use quill::media_viewer::controls_fade_ms;
 use quill::video_stream::StreamBuffer;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 /// Progressive streaming handle owned by the viewer (or PiP) while the
 /// clip is not yet fully on disk. Dropping it cancels the buffer and its
@@ -351,17 +354,38 @@ impl Pointer {
 }
 
 /// The toolbar, arrows and caption: up (maybe with the idle timer
-/// waiting), or faded out. `flips` counts the shows and hides and keys the
-/// fade.
+/// waiting), or faded out. Each stage carries the fade that led to it.
 pub(super) enum ControlsVisibility {
     Shown {
-        flips: u64,
+        fade: Fade,
         idle_task: Option<Task<()>>,
     },
     Hidden {
-        flips: u64,
-        fade: FadeOut,
+        fade: Fade,
+        out: FadeOut,
     },
+}
+
+/// The controls' opacity on the way to their stage's: none (they are
+/// there), or a linear fade from the opacity they had when it began.
+#[derive(Clone, Copy)]
+pub(super) enum Fade {
+    Done,
+    Running { from: f32, since: Instant },
+}
+
+impl Fade {
+    /// The opacity at `now` of a fade to `to` taking `length_ms`.
+    fn opacity(self, to: f32, length_ms: u64, now: Instant) -> f32 {
+        match self {
+            Self::Done => to,
+            Self::Running { from, since } => {
+                let elapsed = now.saturating_duration_since(since).as_secs_f32();
+                let length = Duration::from_millis(length_ms).as_secs_f32();
+                from + (to - from) * (elapsed / length).clamp(0.0, 1.0)
+            }
+        }
+    }
 }
 
 /// A hide's fade: the timer that ends it (showing the controls drops it),
@@ -374,7 +398,7 @@ pub(super) enum FadeOut {
 impl Default for ControlsVisibility {
     fn default() -> Self {
         Self::Shown {
-            flips: 0,
+            fade: Fade::Done,
             idle_task: None,
         }
     }
@@ -385,9 +409,23 @@ impl ControlsVisibility {
         matches!(self, Self::Hidden { .. })
     }
 
-    pub(super) fn flips(&self) -> u64 {
+    /// How opaque the controls are at `now`.
+    pub(super) fn opacity(&self, now: Instant) -> f32 {
         match self {
-            Self::Shown { flips, .. } | Self::Hidden { flips, .. } => *flips,
+            Self::Shown { fade, .. } => fade.opacity(1.0, controls_fade_ms(false), now),
+            Self::Hidden { fade, .. } => fade.opacity(0.0, controls_fade_ms(true), now),
+        }
+    }
+
+    /// Whether the opacity still moves at `now`.
+    pub(super) fn fading(&self, now: Instant) -> bool {
+        let (Self::Shown { fade, .. } | Self::Hidden { fade, .. }) = self;
+        match fade {
+            Fade::Done => false,
+            Fade::Running { since, .. } => {
+                let length = controls_fade_ms(self.is_hidden());
+                now.saturating_duration_since(*since) < Duration::from_millis(length)
+            }
         }
     }
 
@@ -396,7 +434,7 @@ impl ControlsVisibility {
         matches!(
             self,
             Self::Hidden {
-                fade: FadeOut::Gone,
+                out: FadeOut::Gone,
                 ..
             }
         )
@@ -404,32 +442,34 @@ impl ControlsVisibility {
 
     /// The fade-out timer ran out.
     pub(super) fn fade_ended(&mut self) {
-        if let Self::Hidden { fade, .. } = self {
-            *fade = FadeOut::Gone;
+        if let Self::Hidden { fade, out } = self {
+            *fade = Fade::Done;
+            *out = FadeOut::Gone;
         }
     }
 
-    /// Show them; `true` when they were hidden.
-    pub(super) fn show(&mut self) -> bool {
-        match self {
-            Self::Hidden { flips, .. } => {
-                *self = Self::Shown {
-                    flips: flips.wrapping_add(1),
-                    idle_task: None,
-                };
-                true
-            }
-            Self::Shown { .. } => false,
+    /// Show them, fading in from the opacity they have at `now`; `true`
+    /// when they were hidden.
+    pub(super) fn show(&mut self, now: Instant) -> bool {
+        if !self.is_hidden() {
+            return false;
         }
+        let from = self.opacity(now);
+        *self = Self::Shown {
+            fade: Fade::Running { from, since: now },
+            idle_task: None,
+        };
+        true
     }
 
-    /// Fade them out; `end` runs [`Self::fade_ended`] when the fade is
-    /// over (this drops the idle timer).
-    pub(super) fn hide(&mut self, end: Task<()>) {
-        let flips = self.flips().wrapping_add(1);
+    /// Fade them out from the opacity they have at `now`; `end` runs
+    /// [`Self::fade_ended`] when the fade is over (this drops the idle
+    /// timer).
+    pub(super) fn hide(&mut self, now: Instant, end: Task<()>) {
+        let from = self.opacity(now);
         *self = Self::Hidden {
-            flips,
-            fade: FadeOut::Fading { _end: end },
+            fade: Fade::Running { from, since: now },
+            out: FadeOut::Fading { _end: end },
         };
     }
 
@@ -572,21 +612,45 @@ impl PhotoEditorSlot {
 mod controls_tests {
     use super::ControlsVisibility;
     use gpui_kit::Task;
+    use quill::clock::Instant;
+    use std::time::Duration;
 
     #[test]
     fn a_fade_ends_in_gone_and_showing_the_controls_undoes_it() {
+        let t0 = Instant::now();
         let mut controls = ControlsVisibility::default();
         assert!(!controls.is_hidden() && !controls.is_gone());
-        controls.hide(Task::ready(()));
+        assert_eq!(controls.opacity(t0), 1.0);
+        controls.hide(t0, Task::ready(()));
         assert!(controls.is_hidden());
         assert!(!controls.is_gone(), "still fading");
         controls.fade_ended();
         assert!(controls.is_gone());
-        assert!(controls.show());
+        assert_eq!(controls.opacity(t0), 0.0);
+        assert!(controls.show(t0));
         assert!(!controls.is_hidden() && !controls.is_gone());
-        let flips = controls.flips();
         controls.fade_ended();
-        assert_eq!(controls.flips(), flips, "a late fade end does nothing");
-        assert!(!controls.is_gone());
+        assert!(!controls.is_gone(), "a late fade end does nothing");
+    }
+
+    #[test]
+    fn a_fade_turned_back_goes_on_from_the_opacity_it_had() {
+        let t0 = Instant::now();
+        let ms = |ms| t0 + Duration::from_millis(ms);
+        let mut controls = ControlsVisibility::default();
+        controls.hide(t0, Task::ready(()));
+        assert!((controls.opacity(ms(300)) - 0.5).abs() < 0.01);
+        assert!(controls.show(ms(300)));
+        assert!((controls.opacity(ms(300)) - 0.5).abs() < 0.01, "no snap");
+        assert!((controls.opacity(ms(400)) - 0.75).abs() < 0.01);
+        assert!(controls.fading(ms(400)));
+        assert_eq!(controls.opacity(ms(500)), 1.0);
+        assert!(!controls.fading(ms(500)));
+        assert!(
+            !controls.show(ms(450)),
+            "already up: the fade is left alone"
+        );
+        controls.hide(ms(400), Task::ready(()));
+        assert!((controls.opacity(ms(400)) - 0.75).abs() < 0.01);
     }
 }

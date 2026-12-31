@@ -19,8 +19,9 @@ ran under the scrollbar and off the window.
   calls it when the row is placed, because only then are the bubble's bounds
   known.
 - They stand in a column from the bubble's top: right of an incoming message,
-  left of one on the right. They keep stepping past the reaction button on the
+  left of one on the right. They step past the reaction button by the
   bubble's lower corner (reaction-hover-button.md).
+- They never lie on the bubble (2026-12-30): no text or time under them.
 - Scrolled partly out of sight, a long message keeps its buttons in sight.
 
 ## When a column does not fit
@@ -34,11 +35,12 @@ In this order:
    up over the row above. Up, not down, because a later row is drawn over an
    earlier one. The part over the other row belongs to the hovered message
    (`RowHover::reach`), so the pointer can go there without losing it.
-3. No room above (the top of the chat), or none beside the bubble (plain
-   messages fill the column). They come in over the message's own edge, on the
-   inner side of the reaction button.
+3. No room above (the top of the chat): they reach down instead.
+4. No room beside the bubble for one column (plain messages fill the row of a
+   narrow chat). They are not drawn; right-click opens the same menu.
 
 ## Screen readers
 
-Every row has the buttons in the accessibility tree, unseen. "React" lies over
+Every unhovered row has the buttons in the accessibility tree, unseen; a
+hovered row with no gutter has none. "React" lies over
 "…", which opens the same menu, whether or not the row is hovered.

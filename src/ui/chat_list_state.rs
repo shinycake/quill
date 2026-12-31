@@ -8,14 +8,15 @@ use gpui_kit::component::*;
 use gpui_kit::*;
 use quill::clock::Instant;
 use quill::ids::ChatId;
+use quill::telegram::envelope::ChatList;
 use std::collections::HashSet;
 use std::rc::Rc;
 
 /// A pinned-chat drag (or its release slide) and the pinned list it
-/// reorders: the main list's, or the archive's. One value, so the list
+/// reorders: the main list's, the archive's or a folder's. One value, so the list
 /// can never be kept apart from the drag by hand.
 pub(crate) struct PinDrag {
-    pub(super) archived: bool,
+    pub(super) list: ChatList,
     pub(super) reorder: quill::pin_reorder::PinReorder,
     /// A press on another pinned row that went down during the release
     /// slide: the slide goes on, and that row's drag starts under the pointer.
@@ -286,7 +287,7 @@ impl PinStage {
     /// list's side and the dragged order to save; `None` when no row was
     /// held, and then the stage stays as it is (one release reaches here
     /// more than once, and a slide or a press is not this release's).
-    pub(super) fn release(&mut self, now: Instant) -> Option<(bool, Vec<i64>)> {
+    pub(super) fn release(&mut self, now: Instant) -> Option<(ChatList, Vec<i64>)> {
         if !matches!(self, Self::Dragging(_)) {
             return None;
         }
@@ -294,9 +295,9 @@ impl PinStage {
             return None;
         };
         let order = drag.reorder.release(now);
-        let archived = drag.archived;
+        let list = drag.list;
         *self = Self::Sliding(drag);
-        Some((archived, order))
+        Some((list, order))
     }
 
     /// Ends a drag in either stage (a press is kept); true when one was
@@ -545,7 +546,7 @@ mod tests {
         assert!(reorder.is_some());
         if let Some(reorder) = reorder {
             let mut dragging = PinStage::Dragging(PinDrag {
-                archived: false,
+                list: ChatList::Main,
                 reorder,
                 next_press: None,
             });
@@ -566,7 +567,7 @@ mod tests {
         assert!(reorder.is_some());
         if let Some(reorder) = reorder {
             let mut pin = PinStage::Dragging(PinDrag {
-                archived: false,
+                list: ChatList::Main,
                 reorder,
                 next_press: None,
             });

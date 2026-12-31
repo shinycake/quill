@@ -177,23 +177,3 @@ fn still_frame() -> bool {
 fn controls_stay_up() -> bool {
     still_frame() && std::env::var_os("QUILL_DEMO_IDLE_HIDE").is_none()
 }
-
-/// Fade a group of viewer controls in over 200 ms or out over 600 ms
-/// (tdesktop `mediaviewShowDuration` / `mediaviewHideDuration`, linear).
-/// The animation id carries the flip generation, so each show/hide
-/// restarts it.
-fn fade_controls<E: Styled + IntoElement + 'static>(
-    element: E,
-    id: &'static str,
-    generation: u64,
-    hidden: bool,
-) -> AnimationElement<E> {
-    element.with_animation(
-        (id, generation as usize),
-        Animation::new(Duration::from_millis(controls_fade_ms(hidden))),
-        move |element, t| {
-            let t = if still_frame() { 1.0 } else { t };
-            element.opacity(if hidden { 1.0 - t } else { t })
-        },
-    )
-}

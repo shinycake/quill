@@ -20,6 +20,7 @@ use gpui_kit::assets::IconName;
 use gpui_kit::component::tooltip::Tooltip;
 use quill::community_row::{GroupedEntry, ListedChat, group_main_list};
 use quill::lang::{keys, tr};
+use quill::telegram::envelope::ChatList;
 
 impl QuillApp {
     pub(in crate::ui) fn sidebar(
@@ -138,10 +139,12 @@ impl QuillApp {
             .flex()
             .flex_col()
             .gap(px(m.sidebar_gap))
-            .child(if self.list_is_pictures() {
-                self.pictures_header(cx)
-            } else {
-                self.sidebar_header(mode, cx)
+            .when(!self.menu_in_search_row(), |this| {
+                this.child(if self.list_is_pictures() {
+                    self.pictures_header(cx)
+                } else {
+                    self.sidebar_header(mode, cx)
+                })
             })
             .when_some(
                 (self.chat_list.tab == SidebarTab::Chats && !self.list_is_pictures())
@@ -211,6 +214,19 @@ impl QuillApp {
             self.refresh_story_tiles();
             return self.sidebar_chats(list, focus_visible, window, cx);
         }
+        // Without the tabs the search field leads the column, with the menu
+        // beside it.
+        let menu_in_search_row = self.menu_in_search_row();
+        if menu_in_search_row {
+            // The stack and the field are built here, above the folder strip.
+            self.refresh_story_tiles();
+            self.follow_story_pull(window, cx);
+            let story_stack = self.story_search_slot(cx);
+            let search = self
+                .sidebar_search_field(story_stack, motion, cx)
+                .into_any_element();
+            list = list.child(self.search_row_with_menu(search, cx));
+        }
         if motion.open < 1. {
             let strip = div()
                 .flex()
@@ -225,15 +241,12 @@ impl QuillApp {
         // Stories strip: its tiles, and the collapsed stack that takes its
         // place beside the search field once the list scrolls the strip
         // away.
-        self.refresh_story_tiles();
-        self.follow_story_pull(window, cx);
-        let story_stack = if self.search_is_open() {
-            None
-        } else {
-            self.story_compact_stack(cx)
-                .or_else(|| self.add_story_search_button(cx))
-        };
-        list = list.child(self.sidebar_search_field(story_stack, motion, cx));
+        if !menu_in_search_row {
+            self.refresh_story_tiles();
+            self.follow_story_pull(window, cx);
+            let story_stack = self.story_search_slot(cx);
+            list = list.child(self.sidebar_search_field(story_stack, motion, cx));
+        }
         if self.search_is_open() {
             let results = self.search_results(window, cx);
             // The results fade in as the folder strip folds away.
@@ -366,7 +379,7 @@ impl QuillApp {
             // rows while dragging); stable, so unpinned rows keep their
             // place.
             if let Some(drag) = self.chat_list.pin.held()
-                && !drag.archived
+                && drag.list != ChatList::Archive
                 && let reorder = &drag.reorder
             {
                 chats.sort_by_key(|chat| reorder.position(chat.id.0).unwrap_or(usize::MAX));
@@ -415,7 +428,7 @@ impl QuillApp {
         if folder.is_none() && matches!(filter, ChatListFilter::Archived | ChatListFilter::Unread) {
             if filter != ChatListFilter::Unread
                 && let Some(drag) = self.chat_list.pin.held()
-                && drag.archived
+                && drag.list == ChatList::Archive
                 && let reorder = &drag.reorder
             {
                 archived.sort_by_key(|chat| reorder.position(chat.id.0).unwrap_or(usize::MAX));
@@ -456,16 +469,7 @@ impl QuillApp {
         // kit Phase 3: hand the flat item list to the kit `VirtualList`.
         // Item heights are fixed by construction (see `chat_row_height`),
         // so declared sizes always match the rendered rows.
-        let sizes: Rc<Vec<ItemSize<Pixels>>> = Rc::new(
-            items
-                .iter()
-                .map(|item| ItemSize::new(px(0.), item.height()))
-                .collect(),
-        );
-        let items_height: Pixels = items
-            .iter()
-            .map(ChatListItem::height)
-            .fold(px(0.), |acc, h| acc + h);
+        let (sizes, items_height, selectable_before) = build_list_metrics(&items);
         self.keep_top_over_form(folder_tags.form);
         self.restore_chat_list_top(&items);
         self.chat_list.begin_row_pass();
@@ -490,6 +494,8 @@ impl QuillApp {
             .filter(|_| pictures && total_selectable_rows == 0);
         let rows = self.chat_list_rows(
             sizes,
+            items_height,
+            selectable_before,
             focus_visible,
             rows_selecting,
             total_selectable_rows,
@@ -599,6 +605,8 @@ impl QuillApp {
     fn chat_list_rows(
         &mut self,
         sizes: Rc<Vec<ItemSize<Pixels>>>,
+        content_height: Pixels,
+        selectable_before: Rc<Vec<usize>>,
         focus_visible: bool,
         selecting: bool,
         total_selectable_rows: usize,
@@ -606,7 +614,6 @@ impl QuillApp {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let content_height = sizes.iter().fold(px(0.), |acc, s| acc + s.height);
         let pictures = self.chat_list.folder_tags.form == ListForm::Pictures;
         let story_tray_overlay = (!pictures)
             .then(|| self.story_tray_overlay(content_height, window, cx))
@@ -629,13 +636,11 @@ impl QuillApp {
             sizes,
             move |this: &mut QuillApp, range, _window, cx| {
                 this.chat_list.keys.note_rendered_items(&range);
-                let mut pos_in_set = this
-                    .chat_list
-                    .items
-                    .iter()
-                    .take(range.start)
-                    .filter(|item| item.list_row().is_some())
-                    .count();
+                let mut pos_in_set = selectable_before
+                    .get(range.start)
+                    .copied()
+                    .or_else(|| selectable_before.last().copied())
+                    .unwrap_or(0);
                 range
                     .map(|ix| {
                         if this
@@ -947,6 +952,29 @@ fn empty_mark_under(top: Pixels, reason: SharedString, cx: &App) -> impl IntoEle
         )
 }
 
+/// Compute virtual-list sizes, total content height, and selectable-row prefix
+/// sums (`selectable_before[i]` = count of selectable rows in `items[..i]`) in
+/// a single O(N) pass so scroll frames resolve `pos_in_set` in O(1).
+fn build_list_metrics(
+    items: &[ChatListItem],
+) -> (Rc<Vec<ItemSize<Pixels>>>, Pixels, Rc<Vec<usize>>) {
+    let mut sizes = Vec::with_capacity(items.len());
+    let mut selectable_before = Vec::with_capacity(items.len() + 1);
+    let mut total_height = px(0.);
+    let mut selectable = 0usize;
+    for item in items {
+        selectable_before.push(selectable);
+        if item.list_row().is_some() {
+            selectable += 1;
+        }
+        let height = item.height();
+        total_height += height;
+        sizes.push(ItemSize::new(px(0.), height));
+    }
+    selectable_before.push(selectable);
+    (Rc::new(sizes), total_height, Rc::new(selectable_before))
+}
+
 /// The two fixed rows of the synthetic (no account) column.
 #[inline(never)]
 fn sidebar_synthetic_rows(list: Stateful<Div>, cx: &mut Context<QuillApp>) -> Stateful<Div> {
@@ -962,4 +990,58 @@ fn sidebar_synthetic_rows(list: Stateful<Div>, cx: &mut Context<QuillApp>) -> St
         false,
         cx,
     ))
+}
+
+#[cfg(test)]
+mod metrics_tests {
+    use super::{ChatListItem, build_list_metrics};
+    use gpui_kit::px;
+    use quill::ids::ChatId;
+
+    #[test]
+    fn list_metrics_matches_heights_and_selectable_prefix_sums() {
+        let items = vec![
+            ChatListItem::StoryStrip,
+            ChatListItem::ArchiveBar,
+            ChatListItem::Chat {
+                id: ChatId(1),
+                archived: false,
+                height: px(64.),
+            },
+            ChatListItem::Community {
+                community_id: 9,
+                height: px(56.),
+            },
+            ChatListItem::Chat {
+                id: ChatId(2),
+                archived: true,
+                height: px(72.),
+            },
+        ];
+        let (sizes, total_height, selectable_before) = build_list_metrics(&items);
+        let expected_height = items
+            .iter()
+            .map(ChatListItem::height)
+            .fold(px(0.), |acc, h| acc + h);
+        assert_eq!(sizes.len(), items.len());
+        assert_eq!(total_height, expected_height);
+        // StoryStrip is not selectable; ArchiveBar, Chat(1), Community, Chat(2) are.
+        assert_eq!(selectable_before.as_slice(), &[0, 0, 1, 2, 3, 4]);
+        for start in 0..=items.len() {
+            let linear = items
+                .iter()
+                .take(start)
+                .filter(|item| item.list_row().is_some())
+                .count();
+            assert_eq!(selectable_before.get(start).copied(), Some(linear));
+        }
+    }
+
+    #[test]
+    fn empty_list_metrics_is_zero_with_single_prefix_entry() {
+        let (sizes, total_height, selectable_before) = build_list_metrics(&[]);
+        assert!(sizes.is_empty());
+        assert_eq!(total_height, px(0.));
+        assert_eq!(selectable_before.as_slice(), &[0]);
+    }
 }

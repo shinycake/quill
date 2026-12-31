@@ -152,6 +152,7 @@ fn help_comes_from_the_registry() {
         "describe",
         "guide",
         "install-skill",
+        "install-style-skill",
         "check-style",
         "connect",
         "setup-prompt",
@@ -232,9 +233,11 @@ fn the_skill_is_an_agent_skill_and_agrees_with_the_exit_codes() {
 fn install_skill_is_idempotent_and_keeps_edits_unless_forced() {
     let dir = crate::scratch::process_dir("quill-skill-install").join("quill");
     let _ = std::fs::remove_dir_all(&dir);
-    let report = skill::install(&dir, false).unwrap_or_else(|f| panic!("{}", f.message));
+    let report =
+        skill::install(&skill::FILES, &dir, false).unwrap_or_else(|f| panic!("{}", f.message));
     assert_eq!(report.written, words(&["SKILL.md", "guide.md"]));
-    let again = skill::install(&dir, false).unwrap_or_else(|f| panic!("{}", f.message));
+    let again =
+        skill::install(&skill::FILES, &dir, false).unwrap_or_else(|f| panic!("{}", f.message));
     assert_eq!(again.unchanged.len(), 2);
     assert!(again.written.is_empty());
 
@@ -243,13 +246,14 @@ fn install_skill_is_idempotent_and_keeps_edits_unless_forced() {
     let manifest = json!({"files": {"SKILL.md": sha_hex(old)}});
     std::fs::write(dir.join("SKILL.md"), old).unwrap_or_default();
     std::fs::write(dir.join(".quill-skill.json"), manifest.to_string()).unwrap_or_default();
-    let updated = skill::install(&dir, false).unwrap_or_else(|f| panic!("{}", f.message));
+    let updated =
+        skill::install(&skill::FILES, &dir, false).unwrap_or_else(|f| panic!("{}", f.message));
     assert_eq!(updated.updated, words(&["SKILL.md"]));
 
     // The user's own edit is kept, with a diff, until --force.
     let edited = skill::FILES[0].1.replace("# Quill", "# Quill (my notes)");
     std::fs::write(dir.join("SKILL.md"), &edited).unwrap_or_default();
-    let kept = skill::install(&dir, false)
+    let kept = skill::install(&skill::FILES, &dir, false)
         .err()
         .unwrap_or_else(|| panic!("kept"));
     assert_eq!(kept.exit, Exit::LocalFile);
@@ -263,7 +267,8 @@ fn install_skill_is_idempotent_and_keeps_edits_unless_forced() {
         std::fs::read_to_string(dir.join("SKILL.md")).ok(),
         Some(edited.clone())
     );
-    let forced = skill::install(&dir, true).unwrap_or_else(|f| panic!("{}", f.message));
+    let forced =
+        skill::install(&skill::FILES, &dir, true).unwrap_or_else(|f| panic!("{}", f.message));
     assert_eq!(
         forced.replaced,
         vec![("SKILL.md".to_string(), "SKILL.md.bak".to_string())]
@@ -363,4 +368,30 @@ fn connect_prints_the_setup_with_this_executable() {
     for app in [connect::App::ClaudeDesktop, connect::App::Cursor] {
         assert!(app.config_file().is_some(), "{app:?}");
     }
+}
+
+#[test]
+fn the_style_skill_prints_both_files_without_agent_access() {
+    let global = Global::default();
+    let printed = super::dispatch(&global, &words(&["install-style-skill", "--print"]));
+    let Ok(Output::Text(text)) = printed else {
+        panic!("printed");
+    };
+    let [(_, skill_md), (_, guide)] = skill::STYLE_FILES;
+    assert!(text.starts_with(skill_md), "SKILL.md comes first");
+    assert!(text.contains(guide), "then the guide");
+}
+
+#[test]
+fn the_style_skill_installs_into_the_folder_given() {
+    let dir = crate::scratch::process_dir("quill-style-skill").join("quill-style");
+    let _ = std::fs::remove_dir_all(&dir);
+    let args = words(&["install-style-skill", "--dir", &dir.to_string_lossy()]);
+    assert!(super::dispatch(&Global::default(), &args).is_ok());
+    for (name, bundled) in skill::STYLE_FILES {
+        let written = std::fs::read_to_string(dir.join(name)).unwrap_or_default();
+        assert_eq!(written, bundled, "{name}");
+    }
+    let again = super::dispatch(&Global::default(), &args);
+    assert!(matches!(again, Ok(Output::Text(ref text)) if text.contains("Already up to date")));
 }

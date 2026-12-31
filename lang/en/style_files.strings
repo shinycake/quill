@@ -1,12 +1,16 @@
-// style_files (Appearance → Layout: styles from files, and what is said about a file).
+// style_files (Appearance → Custom Style: styles from files, and what is said about a file).
 "qll_style_import" = "Import a style…";
 "qll_style_new_from" = "New style from {layout}";
 "qll_style_show_file" = "Show the file";
 "qll_style_remove" = "Remove the style";
 "qll_style_remove_title" = "Remove this style?";
 "qll_style_remove_text" = "Quill deletes its copy of “{style}”, with every change you made to it. A file you imported it from stays where it is.";
-"qll_style_from_files" = "Styles from files";
-"qll_style_experimental" = "They change sizes, spacing and corners, so any color theme goes with any style. A later Quill may read a file differently.";
+"qll_style_custom" = "Custom Style";
+"qll_style_copy_prompt" = "Copy Agent Setup Prompt";
+"qll_style_prompt_copied" = "Setup prompt copied. Paste it into your AI agent.";
+"qll_style_prompt_hint" = "Paste it into an AI agent and it helps you make a style.";
+"qll_style_back_to_chats" = "Back to chats";
+"qll_style_experimental" = "Style files change sizes, spacing and corners, so any color theme goes with any style. A later Quill may read a file differently.";
 "qll_style_based_on" = "Based on {layout}";
 "qll_style_unusable" = "Cannot be used";
 "qll_style_edit_hint" = "To change this style, edit its file and come back to Quill.";

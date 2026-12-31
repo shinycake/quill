@@ -311,7 +311,6 @@ impl Slot {
             player: self.player.clone(),
             remaining_secs: transport.remaining(),
             sound: self.audio.has_sound(),
-            backdrop: gpui_kit::black(),
             progress: transport.fraction(),
             seek_shown: self.seek_shown.value(SEEK_SHOW, SEEK_HIDE, true),
             seek_grabbed: self.seek_grabbed.value(SEEK_GRAB, SEEK_GRAB, false),

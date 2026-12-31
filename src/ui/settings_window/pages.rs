@@ -128,6 +128,7 @@ impl QuillApp {
                         std::iter::once(self.appearance_app_icon_section(cx))
                             .chain(self.appearance_tray_icon_section(cx)),
                     ))
+                    .children(cards([self.appearance_custom_style_section(cx)]))
             }
             Page::Power => column.children(cards([self.appearance_power_section(cx)])),
             Page::System => {

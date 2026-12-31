@@ -17,7 +17,7 @@ fn expected(session: &Session, folder: i32) -> Vec<i64> {
     let mut rows: Vec<(i64, i64)> = session
         .chats
         .values()
-        .filter_map(|chat| Some((*chat.folder_positions.get(&folder)?, chat.id.0)))
+        .filter_map(|chat| Some((chat.folder_positions.get(&folder)?.order, chat.id.0)))
         .collect();
     rows.sort_by(|a, b| b.cmp(a));
     rows.into_iter().map(|(_, id)| id).collect()

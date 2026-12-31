@@ -6,6 +6,7 @@
 use crate::premium_hub::promo::limit_pair;
 use crate::premium_limits::{LimitPair, PremiumLimitKind, shown_limit};
 use crate::state::*;
+use crate::telegram::envelope::ChatList;
 
 impl Session {
     /// Open the limit box for a request that failed on a Premium limit.
@@ -19,6 +20,21 @@ impl Session {
             return false;
         };
         if kind == PremiumLimitKind::Pins {
+            // A folder's pin limit is not the main list's, and the box would
+            // quote the wrong numbers: the plain error line says it.
+            if let Some(
+                RequestRollback::ChatPin {
+                    list: ChatList::Folder(_),
+                    ..
+                }
+                | RequestRollback::ChatPinOrder {
+                    list: ChatList::Folder(_),
+                    ..
+                },
+            ) = pending.and_then(|p| p.rollback.as_ref())
+            {
+                return false;
+            }
             let archived = pending
                 .and_then(|p| p.chat_id)
                 .and_then(|id| self.chats.get(&id.0))

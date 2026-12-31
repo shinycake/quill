@@ -93,6 +93,9 @@ impl Session {
         if from_file_update && !file.local.is_downloading_active() {
             self.media.downloads.confirm_cancel(id);
         }
+        if from_file_update && file.local.is_downloading_active() {
+            self.media.downloads.resume_stalled(id);
+        }
         let paused = self.media.downloads.is_paused(id);
         if from_file_update
             && idle_incomplete
@@ -104,7 +107,7 @@ impl Session {
             // not fail the request, or a stall): a user download offers
             // Retry, an automatic one is not re-sent per ingest. Explicit
             // cancels are no longer requested.
-            self.media.downloads.end(id);
+            self.media.downloads.stall(id);
         }
         if file.local.is_downloading_completed()
             || !file.local.can_be_downloaded()

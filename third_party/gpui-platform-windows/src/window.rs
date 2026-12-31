@@ -112,6 +112,11 @@ pub struct WindowsWindowState {
     frame_asked: Cell<bool>,
     /// Quill: whether this window's vsync invalidations are parked.
     frame_idle: Cell<FrameIdle>,
+    /// Quill: lifecycle of the idle VRAM trim timer (`idle_vram.rs`).
+    idle_vram: Cell<IdleVramState>,
+    /// Quill: whether this window last reported an idle/hidden trim state to
+    /// `WindowsPlatformState::session_vram`.
+    vram_reported_idle: Cell<bool>,
 }
 
 pub(crate) struct WindowsWindowInner {
@@ -224,6 +229,8 @@ impl WindowsWindowState {
             frame_drew: Cell::new(false),
             frame_asked: Cell::new(false),
             frame_idle: Cell::new(FrameIdle::new(Instant::now())),
+            idle_vram: Cell::new(IdleVramState::Active),
+            vram_reported_idle: Cell::new(false),
         })
     }
 
@@ -315,6 +322,7 @@ impl WindowsWindowInner {
     /// A parked window gets one `WM_PAINT` and stays parked;
     /// `frames_after_draw` unparks it if that frame asks for more.
     pub(crate) fn resume_frames(&self) {
+        self.disarm_idle_vram();
         let mut idle = self.state.frame_idle.get();
         let woken = idle.demand(Instant::now());
         self.state.frame_idle.set(idle);
@@ -337,6 +345,7 @@ impl WindowsWindowInner {
         self.state.frame_idle.set(idle);
         if resume {
             FRAME_GATE.unpark(self.hwnd);
+            self.disarm_idle_vram();
         }
     }
 
@@ -373,13 +382,196 @@ impl WindowsWindowInner {
             drew: self.state.frame_drew.take(),
             asked: self.state.frame_asked.take() || keep_running || !idle_frames_enabled(),
         };
+        let now = Instant::now();
         let mut idle = self.state.frame_idle.get();
-        match idle.frame(frame, Instant::now()) {
-            Transition::Park => FRAME_GATE.park(self.hwnd),
-            Transition::Resume => FRAME_GATE.unpark(self.hwnd),
+        let transition = idle.frame(frame, now);
+        let parked = idle.is_parked();
+        self.state.frame_idle.set(idle);
+        match transition {
+            Transition::Park => {
+                FRAME_GATE.park(self.hwnd);
+                self.arm_idle_vram(now);
+            }
+            Transition::Resume => {
+                FRAME_GATE.unpark(self.hwnd);
+                self.disarm_idle_vram();
+            }
+            Transition::Keep if parked => {
+                self.arm_idle_vram(now);
+            }
             Transition::Keep => {}
         }
-        self.state.frame_idle.set(idle);
+    }
+
+    /// Quill: tells `WindowsPlatformState::session_vram` that this window is
+    /// active again when it previously reported an idle/hidden trim state.
+    fn mark_session_vram_active(&self) {
+        if self.state.vram_reported_idle.replace(false)
+            && let Some(platform) = self.platform.upgrade()
+        {
+            platform.note_window_vram_active(self.hwnd);
+        }
+    }
+
+    /// Quill: marks a window that opened hidden as already hidden-trimmed so
+    /// its per-window state stays in lockstep with `SessionWindowState::HiddenTrimmed`.
+    pub(crate) fn mark_vram_hidden_initially(&self) {
+        let mut state = self.state.idle_vram.get();
+        state.mark_hidden_initially();
+        self.state.idle_vram.set(state);
+        self.state.vram_reported_idle.set(true);
+    }
+
+    /// Quill: applies a timer-only side effect decided by `IdleVramState`.
+    fn apply_idle_vram_timer_action(&self, action: IdleVramAction) {
+        const MAX_WIN32_TIMER_MS: u32 = i32::MAX as u32;
+        match action {
+            IdleVramAction::None => {}
+            IdleVramAction::SetTimer(delay) => {
+                let delay_ms = timer_delay_ms(delay, USER_TIMER_MINIMUM, MAX_WIN32_TIMER_MS);
+                // SAFETY: sets a window timer owned by this HWND on the UI thread.
+                let armed =
+                    unsafe { SetTimer(Some(self.hwnd), IDLE_VRAM_TRIM_TIMER_ID, delay_ms, None) };
+                if armed == 0 {
+                    let mut state = self.state.idle_vram.get();
+                    state.rollback_to_active();
+                    self.state.idle_vram.set(state);
+                    self.mark_session_vram_active();
+                    log::warn!("idle VRAM trim timer: {}", std::io::Error::last_os_error());
+                }
+            }
+            IdleVramAction::KillTimer => {
+                // SAFETY: cancels the timer owned by this HWND on the UI thread.
+                unsafe { KillTimer(Some(self.hwnd), IDLE_VRAM_TRIM_TIMER_ID) }.log_err();
+            }
+            IdleVramAction::TrimNow { kill_timer, scope } => {
+                if kill_timer {
+                    // SAFETY: cancels the timer owned by this HWND on the UI thread.
+                    unsafe { KillTimer(Some(self.hwnd), IDLE_VRAM_TRIM_TIMER_ID) }.log_err();
+                }
+                let mut state = self.state.idle_vram.get();
+                state.rollback_to_active();
+                self.state.idle_vram.set(state);
+                self.mark_session_vram_active();
+                self.defer_idle_vram_trim(scope);
+            }
+        }
+    }
+
+    /// Quill: applies any `IdleVramAction` while holding `draw_guard`, ensuring
+    /// no window is mid-draw on the shared D3D11 immediate context.
+    fn apply_idle_vram_action(&self, action: IdleVramAction, draw_guard: &DrawWindowGuard<'_>) {
+        let IdleVramAction::TrimNow { kill_timer, scope } = action else {
+            self.apply_idle_vram_timer_action(action);
+            return;
+        };
+        if kill_timer {
+            // SAFETY: cancels the timer owned by this HWND on the UI thread.
+            unsafe { KillTimer(Some(self.hwnd), IDLE_VRAM_TRIM_TIMER_ID) }.log_err();
+        }
+        let trimmed = if let Ok(mut renderer) = self.state.renderer.try_borrow_mut() {
+            match scope {
+                TrimScope::VisibleIdle => renderer.release_visible_idle_resources(),
+                TrimScope::Hidden => renderer.release_hidden_resources(),
+            }
+            true
+        } else {
+            false
+        };
+        if trimmed {
+            self.state.vram_reported_idle.set(true);
+            if let Some(platform) = self.platform.upgrade() {
+                platform.note_window_vram_trimmed(self.hwnd, scope, draw_guard);
+            }
+        } else {
+            let mut state = self.state.idle_vram.get();
+            state.rollback_to_active();
+            self.state.idle_vram.set(state);
+            self.mark_session_vram_active();
+            self.defer_idle_vram_trim(scope);
+        }
+    }
+
+    /// Quill: records a GPU render so a previously trimmed window can arm a
+    /// fresh idle trim once parked, an armed window pushes its deadline out,
+    /// and the shared session resets its device-trimmed flag.
+    pub(crate) fn note_vram_draw(&self) {
+        let mut state = self.state.idle_vram.get();
+        state.note_draw(Instant::now());
+        self.state.idle_vram.set(state);
+        self.mark_session_vram_active();
+    }
+
+    /// Quill: arms the one-shot `IDLE_TRIM_AFTER` timer while parked.
+    fn arm_idle_vram(&self, now: Instant) {
+        let mut state = self.state.idle_vram.get();
+        let action = state.on_parked(now);
+        self.state.idle_vram.set(state);
+        self.apply_idle_vram_timer_action(action);
+    }
+
+    /// Quill: cancels any armed idle VRAM timer when resuming active frames,
+    /// recovering from device loss, or tearing down the window.
+    pub(crate) fn disarm_idle_vram(&self) {
+        let mut state = self.state.idle_vram.get();
+        let action = state.on_resume();
+        self.state.idle_vram.set(state);
+        self.apply_idle_vram_timer_action(action);
+    }
+
+    /// Quill: defers a VRAM trim when the shared D3D11 immediate context is
+    /// currently held by an active draw on this or another window.
+    pub(crate) fn defer_idle_vram_trim(&self, scope: TrimScope) {
+        let mut state = self.state.idle_vram.get();
+        let was_visible_trimmed = matches!(state, IdleVramState::VisibleTrimmed);
+        let action = state.on_trim_deferred(Instant::now(), scope);
+        let left_visible_trimmed =
+            was_visible_trimmed && !matches!(state, IdleVramState::VisibleTrimmed);
+        self.state.idle_vram.set(state);
+        if left_visible_trimmed {
+            self.mark_session_vram_active();
+        }
+        self.apply_idle_vram_timer_action(action);
+    }
+
+    /// Quill: releases per-window transient D3D11 VRAM immediately on minimize
+    /// or hide (and triggers session-wide `IDXGIDevice3::Trim()` only if every
+    /// window sharing the session is idle or hidden), deferring via timer if
+    /// any window is currently drawing on the shared `ID3D11DeviceContext`.
+    pub(crate) fn trim_vram_now(&self) {
+        let Some(draw_guard) = self.state.draw_coordinator.try_begin_draw() else {
+            self.defer_idle_vram_trim(TrimScope::Hidden);
+            return;
+        };
+        let mut state = self.state.idle_vram.get();
+        let action = state.on_hide_or_minimize();
+        self.state.idle_vram.set(state);
+        self.apply_idle_vram_action(action, &draw_guard);
+    }
+
+    /// Quill: handles `WM_TIMER` for `IDLE_VRAM_TRIM_TIMER_ID`. Never touches
+    /// the shared D3D11 immediate context while a draw is in progress (e.g. a
+    /// nested modal pump or another window drawing).
+    pub(crate) fn on_idle_vram_timer(&self) {
+        let shown = is_window_shown(self.hwnd);
+        let scope = if shown {
+            TrimScope::VisibleIdle
+        } else {
+            TrimScope::Hidden
+        };
+        let Some(draw_guard) = self.state.draw_coordinator.try_begin_draw() else {
+            if self.state.frame_idle.get().is_parked() {
+                self.defer_idle_vram_trim(scope);
+            } else {
+                self.disarm_idle_vram();
+            }
+            return;
+        };
+        let parked = self.state.frame_idle.get().is_parked();
+        let mut state = self.state.idle_vram.get();
+        let action = state.on_timer(Instant::now(), parked, shown);
+        self.state.idle_vram.set(state);
+        self.apply_idle_vram_action(action, &draw_guard);
     }
 
     /// Whether the window is being presented: shown and not minimized. Windows
@@ -746,6 +938,7 @@ impl Drop for WindowsWindow {
         if self.inner.destroyed.get() {
             return;
         }
+        self.inner.disarm_idle_vram();
         self.inner.unregister();
         // Hiding the HWND can report deactivation and visibility changes after
         // the GPUI window is gone.
@@ -1224,6 +1417,7 @@ impl PlatformWindow for WindowsWindow {
     fn draw(&self, scene: &Scene) {
         // Quill: a drawn (or presented) frame keeps the vsync frames coming.
         self.state.frame_drew.set(true);
+        self.note_vram_draw();
         self.state
             .renderer
             .borrow_mut()
@@ -1233,19 +1427,25 @@ impl PlatformWindow for WindowsWindow {
 
     #[cfg(feature = "test-support")]
     fn render_to_image(&self, scene: &Scene) -> anyhow::Result<image::RgbaImage> {
-        self.state
+        let image = self
+            .state
             .renderer
             .borrow_mut()
-            .render_to_image(scene, self.state.background_appearance.get())
+            .render_to_image(scene, self.state.background_appearance.get())?;
+        self.note_vram_draw();
+        Ok(image)
     }
 
     // Quill: `Window::capture_frame`, offscreen with this window's renderer.
     fn capture_image(&self, scene: &Scene) -> anyhow::Result<image::RgbaImage> {
-        self.state
+        let image = self
+            .state
             .renderer
             .try_borrow_mut()
             .map_err(|_| anyhow::anyhow!("the renderer is busy drawing"))?
-            .render_to_image(scene, self.state.background_appearance.get())
+            .render_to_image(scene, self.state.background_appearance.get())?;
+        self.note_vram_draw();
+        Ok(image)
     }
 
     fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
@@ -1268,10 +1468,15 @@ impl PlatformWindow for WindowsWindow {
     }
 
     fn draw_snapshot(&self, snapshot: &gpui::SnapshotScene) -> bool {
-        self.state
+        let drawn = self
+            .state
             .renderer
             .try_borrow_mut()
-            .is_ok_and(|mut renderer| renderer.draw_snapshot(snapshot))
+            .is_ok_and(|mut renderer| renderer.draw_snapshot(snapshot));
+        if drawn {
+            self.note_vram_draw();
+        }
+        drawn
     }
 
     fn take_snapshot_losses(&self) -> gpui::SnapshotLosses {
@@ -1706,6 +1911,8 @@ unsafe extern "system" fn window_procedure(
     let inner = unsafe { &*ptr };
     let result = if let Some(inner) = inner.upgrade() {
         if msg == WM_NCDESTROY {
+            inner.disarm_idle_vram();
+            inner.unregister();
             inner.dialog_owner.close();
         }
         inner.handle_msg(hwnd, msg, wparam, lparam)

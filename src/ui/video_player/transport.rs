@@ -362,6 +362,10 @@ impl TransportMachine {
         self.looping = looping;
     }
 
+    pub(crate) fn looping(&self) -> bool {
+        self.looping
+    }
+
     pub(crate) fn rate(&self) -> f64 {
         self.rate
     }

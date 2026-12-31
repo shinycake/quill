@@ -4,6 +4,7 @@
 
 use super::saved_sender;
 use super::*;
+use crate::ui::bubble_header::ReplyGround;
 use quill::lang::{keys, tr_with};
 use quill::style::Shown;
 
@@ -30,7 +31,7 @@ pub(in crate::ui) fn row_header(
             header,
             thumb,
             pattern,
-            on_fill,
+            ReplyGround::of(look, message.is_outgoing),
             &look.sizes.reply,
             cx,
         )

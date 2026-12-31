@@ -528,7 +528,7 @@ impl QuillApp {
     }
 
     /// Slice CL3: per-selected-chat pin state, honoring the pinned flag
-    /// of the list the chat actually sits in (main vs archive).
+    /// of the list being shown (`chat_pin_list`).
     pub(super) fn selected_chat_pin_states(&self) -> Vec<(ChatId, bool)> {
         self.selected_chat_ids()
             .into_iter()
@@ -536,13 +536,7 @@ impl QuillApp {
                 let pinned = self
                     .session()
                     .and_then(|s| s.chats.get(&id.0))
-                    .is_some_and(|chat| {
-                        if chat.in_archive() {
-                            chat.archive_is_pinned()
-                        } else {
-                            chat.is_pinned()
-                        }
-                    });
+                    .is_some_and(|chat| chat.is_pinned_in(self.chat_pin_list(chat)));
                 (id, pinned)
             })
             .collect()
@@ -669,11 +663,11 @@ impl QuillApp {
         let now = quill::clock::Instant::now();
         // The view moved on under the drag (a folder, the archive): its
         // pinned list is off screen, so the drag goes, unsaved.
-        if !self.pinned_list_shown(drag.archived) {
+        if !self.pinned_list_shown(drag.list) {
             return;
         }
         if let Some(pin) = self.chat_list.pin.held_mut()
-            && pin.archived == drag.archived
+            && pin.list == drag.list
             && pin.reorder.dragged() == drag.chat_id.0
         {
             pin.reorder.drag_to(y, now);
@@ -681,7 +675,7 @@ impl QuillApp {
             let Some(session) = self.session() else {
                 return;
             };
-            let ids = session.pinned_chat_ids(drag.archived);
+            let ids = session.pinned_chat_ids(drag.list);
             let shown = &self.chat_list.folder_tags;
             let heights = ids
                 .iter()
@@ -697,7 +691,7 @@ impl QuillApp {
                         reorder.drag_to(y, now);
                         crate::ui::chat_list_state::PinStage::Dragging(
                             crate::ui::chat_list_state::PinDrag {
-                                archived: drag.archived,
+                                list: drag.list,
                                 reorder,
                                 next_press: None,
                             },
@@ -723,27 +717,26 @@ impl QuillApp {
     /// `savePinnedOrder`): the dragged row slides into its slot and the
     /// full order goes out as `setPinnedChats`.
     pub(super) fn finish_pin_drag(&mut self, cx: &mut Context<Self>) {
-        let Some((archived, dragged)) = self.chat_list.pin.release(quill::clock::Instant::now())
-        else {
+        let Some((list, dragged)) = self.chat_list.pin.release(quill::clock::Instant::now()) else {
             return;
         };
         // Another device may have pinned or unpinned chats while the row was
         // held: what is pinned now keeps its place, the dragged order only
         // decides the order of the chats both lists have.
         let now_pinned = match self.session() {
-            Some(session) => session.pinned_chat_ids(archived),
+            Some(session) => session.pinned_chat_ids(list),
             None => dragged.clone(),
         };
         let ids = quill::pin_reorder::merge_order(&dragged, &now_pinned);
         if let Some(live) = self.live.as_mut() {
-            if let Err(err) = live.driver.set_pinned_chat_order(archived, ids) {
+            if let Err(err) = live.driver.set_pinned_chat_order(list, ids) {
                 self.set_note(StatusNote::error(user_error_for(
                     keys::Q_NOTES_FAILED_PIN_REORDER,
                     &err,
                 )));
             }
         } else if let Some(session) = self.demo_session.as_mut() {
-            session.reorder_pinned_chats(archived, &ids);
+            session.reorder_pinned_chats(list, &ids);
         }
         cx.notify();
     }
@@ -854,16 +847,17 @@ impl QuillApp {
     // ------------------------------------------------------------------
 }
 
-mod drop_on_row;
+pub(in crate::ui) mod drop_on_row;
 mod drop_on_row_tests;
 pub(in crate::ui) mod drop_topic;
+mod folder_pin_tests;
 mod folder_slide;
 mod forward_drop_tests;
 mod media_drag_tests;
 pub(in crate::ui) mod pictures;
 mod pin_drag_tests;
 pub(in crate::ui) use drop_on_row::DropOnRow;
-pub(in crate::ui) use drop_topic::DropTopic;
+pub(in crate::ui) use drop_topic::{DropTopic, ListedTopics, TopicChoice};
 mod header_fit;
 mod header_glass;
 mod keep_top;
@@ -874,5 +868,8 @@ mod view;
 pub(in crate::ui) use view::ChatListView;
 mod select_bar;
 mod sidebar;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+mod sidebar_tabs_tests;
 mod step_open;
 mod toggle_chat_pin;

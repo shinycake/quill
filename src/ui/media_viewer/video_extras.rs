@@ -164,8 +164,17 @@ impl QuillApp {
     pub(in crate::ui) fn set_viewer_video_quality(&mut self, height: u32, cx: &mut Context<Self>) {
         self.set_media_pref(|prefs| prefs.video_quality = height, cx);
         let elapsed = self.viewer_transport().map(|transport| transport.position);
+        let repeats = self
+            .viewer
+            .clip
+            .player()
+            .is_some_and(|player| player.is_looping());
         if !self.viewer.state.apply_video_quality(height) {
             return;
+        }
+        if repeats && let Some(item) = self.viewer.state.current() {
+            self.viewer.pending_repeat =
+                Some(quill::ids::ChatMessage::new(item.chat_id, item.message_id));
         }
         if let (Some(item), Some(elapsed)) = (self.viewer.state.current(), elapsed) {
             let key = quill::ids::ChatMessage::new(item.chat_id, item.message_id);

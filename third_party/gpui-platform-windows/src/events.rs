@@ -113,7 +113,7 @@ impl DrawCoordinator {
         }
     }
 
-    fn try_begin_draw(&self) -> Option<DrawWindowGuard<'_>> {
+    pub(crate) fn try_begin_draw(&self) -> Option<DrawWindowGuard<'_>> {
         // This only covers the `draw_window` span (which extends past the GPUI
         // draw, through presentation and IME updates). Requests that arrive
         // re-entrantly during GPUI-initiated draws (e.g. key dispatch or
@@ -128,7 +128,7 @@ impl DrawCoordinator {
     }
 }
 
-struct DrawWindowGuard<'a> {
+pub(crate) struct DrawWindowGuard<'a> {
     coordinator: &'a DrawCoordinator,
 }
 
@@ -296,8 +296,10 @@ impl WindowsWindowInner {
                 .restore_from_minimized
                 .set(self.state.callbacks.request_frame.take());
             // Quill: without its frame callback a minimized window never runs
-            // the idle decision, so park its vsync invalidations here.
+            // the idle decision, so park its vsync invalidations and release
+            // transient D3D11 VRAM immediately.
             self.park_frames();
+            self.trim_vram_now();
             return Some(0);
         }
 
@@ -380,6 +382,9 @@ impl WindowsWindowInner {
         } else if wparam.0 == DM_CONTACT_TIMER_ID {
             self.poll_touchpad_contact(handle);
             Some(0)
+        } else if wparam.0 == IDLE_VRAM_TRIM_TIMER_ID {
+            self.poll_idle_vram_trim();
+            Some(0)
         } else {
             None
         }
@@ -409,6 +414,7 @@ impl WindowsWindowInner {
     fn handle_destroy_msg(&self) -> Option<isize> {
         self.destroyed.set(true);
         self.state.destroyed.store(true, Ordering::Relaxed);
+        self.disarm_idle_vram();
         // Windows also destroys owned windows when their owner is destroyed.
         self.unregister();
         let callback = { self.state.callbacks.close.take() };
@@ -493,8 +499,7 @@ impl WindowsWindowInner {
         }
 
         let virtual_key = VIRTUAL_KEY(wparam.loword());
-        let suppress_system_menu =
-            matches!(virtual_key, VK_MENU | VK_LMENU | VK_RMENU | VK_F10);
+        let suppress_system_menu = matches!(virtual_key, VK_MENU | VK_LMENU | VK_RMENU | VK_F10);
 
         let Some(input) = handle_key_event(wparam, lparam, &self.state, |keystroke, _| {
             PlatformInput::KeyUp(KeyUpEvent { keystroke })
@@ -1446,8 +1451,10 @@ impl WindowsWindowInner {
             }
         } else {
             // Quill: a hidden window gets no WM_PAINT, so the idle decision
-            // would never run; park it until it is shown.
+            // would never run; park it and release transient D3D11 VRAM until
+            // it is shown.
             self.park_frames();
+            self.trim_vram_now();
         }
         None
     }
@@ -1509,6 +1516,9 @@ impl WindowsWindowInner {
     }
 
     fn handle_device_lost(&self, handle: HWND, lparam: LPARAM) -> Option<isize> {
+        // Quill: cancel any armed idle VRAM trim timer before recovery or
+        // early error returns so it cannot fire against a lost device.
+        self.disarm_idle_vram();
         if lparam.0 == 0 {
             return None;
         }
@@ -1601,6 +1611,11 @@ impl WindowsWindowInner {
                 unsafe { KillTimer(Some(handle), DM_CONTACT_TIMER_ID) }.log_err();
             }
         }
+    }
+
+    /// Quill: handles the one-shot idle VRAM trim timer (`idle_vram.rs`).
+    fn poll_idle_vram_trim(&self) {
+        self.on_idle_vram_timer();
     }
 
     #[inline]

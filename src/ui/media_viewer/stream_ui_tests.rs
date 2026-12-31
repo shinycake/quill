@@ -156,6 +156,68 @@ fn streamable_video_opens_stream_and_cancels_on_close(cx: &mut gpui_kit::TestApp
     assert!(stream_buf.is_canceled());
 }
 
+/// One idle report is the stream's to retry, not the end of it: a failed
+/// stream ignores every later update, this one goes on taking bytes.
+#[gpui_kit::test]
+fn an_idle_report_does_not_fail_a_stream(cx: &mut gpui_kit::TestAppContext) {
+    crate::ui::video_player::tests::queue_scripted_ready();
+    let (app, mut vcx) = new_app(cx);
+    let vcx = &mut vcx;
+    seed_video_message(&app, vcx, 9103, 91030, true, 1_000_000);
+
+    let update = |app: &mut crate::ui::app::QuillApp, active: bool, prefix: u64| {
+        let update = serde_json::json!({
+            "@type": "updateFile",
+            "file": {
+                "@type": "file",
+                "id": 91030,
+                "size": 1_000_000,
+                "expected_size": 1_000_000,
+                "local": {
+                    "@type": "localFile",
+                    "path": "/tmp/part.mp4",
+                    "can_be_downloaded": true,
+                    "can_be_deleted": false,
+                    "is_downloading_active": active,
+                    "is_downloading_completed": false,
+                    "download_offset": 0,
+                    "downloaded_prefix_size": prefix,
+                    "downloaded_size": prefix
+                },
+                "remote": {
+                    "@type": "remoteFile",
+                    "id": "r",
+                    "unique_id": "u",
+                    "is_uploading_active": false,
+                    "is_uploading_completed": true,
+                    "uploaded_size": 1_000_000
+                }
+            }
+        })
+        .to_string();
+        if let Some(session) = app.demo_session.as_mut() {
+            let sink: Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
+            let parsed = quill::telegram::client::copy_and_parse(&update, &app.demo_ui.seq, &sink)
+                .expect("parse updateFile");
+            session.apply(parsed);
+        }
+    };
+
+    app.update(vcx, |app, cx| {
+        app.open_media_viewer(ChatId(11), MessageId(9103), cx);
+        let stream = app.viewer.clip.stream().expect("a stream").buffer.clone();
+        update(app, false, 0);
+        assert!(
+            app.session()
+                .is_some_and(|session| session.media.downloads.is_stalled(91030))
+        );
+        app.feed_active_video_streams(cx);
+        update(app, true, 250_000);
+        app.feed_active_video_streams(cx);
+        assert_eq!(stream.downloaded_bytes(), 250_000);
+    });
+}
+
 #[gpui_kit::test]
 fn non_streamable_video_falls_back_to_full_download(cx: &mut gpui_kit::TestAppContext) {
     let (app, mut vcx) = new_app(cx);

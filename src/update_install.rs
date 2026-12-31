@@ -27,6 +27,7 @@ mod parent;
 mod private_file;
 #[cfg(all(any(feature = "ui", test), not(target_arch = "wasm32")))]
 mod signature;
+mod spawn_path;
 mod staged;
 mod swap;
 
@@ -320,7 +321,7 @@ fn probe_binary(path: &Path, version: &str) -> std::io::Result<()> {
         ("--version", format!("Quill {version}")),
         ("--build-info", "ui".to_string()),
     ] {
-        let mut probe = Command::new(path)
+        let mut probe = Command::new(spawn_path::plain(path))
             .arg(arg)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -750,7 +751,10 @@ pub fn hand_off(plan: &Path) -> std::io::Result<()> {
 }
 
 fn launch_helper(plan: &Path) -> std::io::Result<()> {
-    let mut helper = Command::new(std::env::current_exe()?);
+    let exe = std::env::current_exe()?;
+    let mut helper = Command::new(spawn_path::plain(&exe));
+    // `plan` stays canonical: the helper compares its folder with the
+    // canonical `Layout::plans` before it installs.
     helper
         .arg("--apply-update")
         .arg(plan)
@@ -782,7 +786,7 @@ fn spawn_app(target: &Path, args: &[String]) -> std::io::Result<()> {
     if let Some(bundle) = macos::bundle_of(target) {
         return macos::launch(&bundle, args);
     }
-    Command::new(target)
+    Command::new(spawn_path::plain(target))
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

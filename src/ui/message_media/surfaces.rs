@@ -6,10 +6,8 @@ use crate::ui::render_decode::{OffRender, made_or_start};
 use quill::lang::{keys, tr};
 use quill::telegram::envelope::MessageContent;
 
-/// An autoplaying clip's picture, cropped to the media frame. A decoded
-/// image rounds itself; a GPU surface (AVPlayer), which GPUI can't clip,
-/// gets its corners painted over in the colors behind them
-/// (`video_frame`'s corner mask).
+/// An autoplaying clip's picture, cropped to the media frame and rounded to
+/// its corners.
 pub(super) fn inline_surface(
     inline: crate::ui::inline_video::InlineFrame,
     frame_w: Pixels,
@@ -28,14 +26,12 @@ pub(super) fn inline_surface(
         .child(
             crate::ui::video_player::video_frame(&inline.player)
                 .object_fit(ObjectFit::Cover)
-                .corner_radii_over(radii, corners.mask_colors(inline.backdrop)),
+                .corner_radii(radii),
         )
         .into_any_element()
 }
 
-/// A round video message's picture: the square video cut to a circle (an
-/// image clips itself; a GPU surface gets the history's color painted
-/// over the outside of the circle).
+/// A round video message's picture: the square video cut to a circle.
 pub(super) fn round_inline_surface(inline: crate::ui::inline_video::InlineFrame) -> AnyElement {
     let diameter = px(VIDEO_NOTE_DIAMETER);
     div()
@@ -43,7 +39,7 @@ pub(super) fn round_inline_surface(inline: crate::ui::inline_video::InlineFrame)
         .child(
             crate::ui::video_player::video_frame(&inline.player)
                 .object_fit(ObjectFit::Cover)
-                .corner_radii(Corners::all(diameter / 2.), inline.backdrop),
+                .corner_radii(Corners::all(diameter / 2.)),
         )
         .into_any_element()
 }

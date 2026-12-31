@@ -216,6 +216,7 @@ impl QuillApp {
         self.chat_list.downloads_panel_open = true;
         // Exercise failed playback recovery without a network request.
         let audio = |message, file| PlayIntent {
+            wait: Default::default(),
             file: FileId(file),
             target: PlayTarget::Audio {
                 chat: ChatId(11),

@@ -698,6 +698,7 @@ jobs:
         run: >-
           cargo test --no-default-features --locked --lib --
           export::copy::tests::windows_ settings::tests::windows_ platform::tests::windows_
+          update_install::spawn_path::tests
       # Right-to-left text on this OS's real text engine
       # (docs/decisions/rtl-sweep.md): one contract checked against CoreText,
       # DirectWrite and cosmic-text alike, and the input engine's own suite,

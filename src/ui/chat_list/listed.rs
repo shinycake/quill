@@ -5,6 +5,7 @@
 //! of every bulk action.
 
 use super::*;
+use quill::telegram::envelope::ChatList;
 use std::collections::HashSet;
 
 impl QuillApp {
@@ -87,12 +88,14 @@ impl QuillApp {
     /// The view shows the pinned list `archived` names, in its own order,
     /// so its pinned rows can be dragged: the unfiltered main list with no
     /// folder tab, or the archive (TGX `ChatsAdapter`).
-    pub(in crate::ui) fn pinned_list_shown(&self, archived: bool) -> bool {
-        if archived {
-            self.chat_list.view.filter() == ChatListFilter::Archived
-        } else {
-            self.chat_list.view.filter() == ChatListFilter::All
-                && self.chat_list.view.folder().is_none()
+    pub(in crate::ui) fn pinned_list_shown(&self, list: ChatList) -> bool {
+        match list {
+            ChatList::Archive => self.chat_list.view.filter() == ChatListFilter::Archived,
+            ChatList::Main | ChatList::Folder(_) => {
+                self.chat_list.view.filter() == ChatListFilter::All
+                    && self.chat_list.view.pin_list() == list
+            }
+            ChatList::Unknown => false,
         }
     }
 
