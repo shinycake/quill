@@ -10,6 +10,7 @@ use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::layout_style::LayoutStyle;
 use quill::settings_catalog::Page;
+use quill::style::start::StartWith;
 use quill::style::store;
 
 /// Every control of the styles, as the section draws them with one chosen.
@@ -168,4 +169,30 @@ fn the_floating_preview_centres_its_messages(cx: &mut TestAppContext) {
         floating.0 > classic.0 + px(8.) && floating.1 > classic.1 + px(8.),
         "classic {classic:?}, floating {floating:?}"
     );
+}
+
+/// Started with Classic, the switch is a choice again: what it turns on shows.
+#[gpui_kit::test]
+fn the_switch_ends_a_start_with_classic(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-custom-style-classic");
+    keep_a_style("base: floating; chat_row.height: 90;");
+    let (app, mut vcx) = open(cx);
+    let vcx = &mut vcx;
+    let row =
+        |vcx: &mut VisualTestContext| app.read_with(vcx, |app, _| app.shape().chat_row_height);
+    app.update(vcx, |app, cx| app.choose_style("Flat".into(), cx));
+    frames(vcx);
+    assert_eq!(row(vcx), 90.);
+    // As `--start-classic` leaves it.
+    app.update(vcx, |app, cx| app.start_with_classic(cx));
+    frames(vcx);
+    assert_eq!(row(vcx), 64.);
+
+    flip(vcx);
+    assert_eq!(row(vcx), 72., "off: the layout under the style");
+    app.read_with(vcx, |app, _| {
+        assert_eq!(app.appearance.start_with, StartWith::Stored);
+    });
+    flip(vcx);
+    assert_eq!(row(vcx), 90., "on: the style");
 }

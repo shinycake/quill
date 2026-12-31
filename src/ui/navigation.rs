@@ -185,8 +185,14 @@ impl QuillApp {
             NavigationAction::EmojiStatus => self.open_emoji_status_picker(window, cx),
             NavigationAction::MyGroups => self.open_my_chats(false, cx),
             NavigationAction::MyChannels => self.open_my_chats(true, cx),
-            NavigationAction::Contacts => self.open_contacts_tab(cx),
-            NavigationAction::Calls => self.open_calls_tab(cx),
+            NavigationAction::Contacts => {
+                self.open_contacts_tab(cx);
+                self.focus_chat_list(window, cx);
+            }
+            NavigationAction::Calls => {
+                self.open_calls_tab(cx);
+                self.focus_chat_list(window, cx);
+            }
             NavigationAction::NightMode => {
                 let dark = self.night_mode_on();
                 let (theme, auto_night) = quill::main_menu::night_mode_toggle(dark);

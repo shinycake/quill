@@ -168,9 +168,13 @@ impl QuillApp {
     }
 
     /// The Custom Style switch. Off keeps the chosen style and every file.
+    /// Using it is a choice of what to draw, so a start with Classic ends.
     pub(super) fn set_custom_style(&mut self, on: bool, cx: &mut Context<Self>) {
         self.forget_failure();
-        self.set_appearance(cx, |appearance| appearance.custom_style = Some(on));
+        self.set_appearance(cx, |appearance| {
+            appearance.custom_style = Some(on);
+            appearance.start_with = StartWith::Stored;
+        });
     }
 
     /// Classic for now, as when Quill is started with it. The choice stays

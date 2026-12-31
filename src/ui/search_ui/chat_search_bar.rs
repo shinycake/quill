@@ -682,12 +682,15 @@ impl QuillApp {
             .a11y_tag(quill::agent::ui_driver::redact::PART_SEARCH)
             .flex()
             .items_center()
+            .w_full()
+            .min_w_0()
             .child(
                 self.wire_search_field_interactions(
                     div()
                         .id("sidebar-search-field")
                         .key_context(crate::ui::chat_list_keys::CHAT_SEARCH_CONTEXT)
-                        .flex_1(),
+                        .flex_1()
+                        .min_w_0(),
                     cx,
                 )
                 .test_support()

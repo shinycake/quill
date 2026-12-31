@@ -22,6 +22,11 @@ use quill::main_menu::{Entry, Step, entries, matches_filter, step};
 /// Tiles per grid row.
 const COLUMNS: usize = 3;
 
+/// A tile's name for tests.
+fn tile_selector(entry: Entry) -> String {
+    format!("main-menu-tile-{entry:?}").to_lowercase()
+}
+
 /// Closed, or open with the tile Enter opens (moved with the arrow keys;
 /// `None` until an arrow is pressed or the filter has text).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -142,7 +147,8 @@ impl QuillApp {
             self.appearance.archive_in_main_menu,
         );
         let query = self.main_menu.filter.read(cx).value().to_string();
-        entries(archive_in_menu, self.list_is_pictures())
+        let without_tabs = self.list_is_pictures() || self.sidebar_tabs_hidden();
+        entries(archive_in_menu, without_tabs)
             .into_iter()
             .filter(|e| matches_filter(self.main_menu_label(*e), &query))
             .collect()
@@ -309,6 +315,7 @@ impl QuillApp {
         let glass = super::glass::lens(GlassRole::Highlight, cx);
         div()
             .id(("main-menu-tile", entry as usize))
+            .debug_selector(move || tile_selector(entry))
             .relative()
             .flex()
             .flex_col()

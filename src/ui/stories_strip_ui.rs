@@ -888,6 +888,7 @@ impl QuillApp {
         Some(
             div()
                 .id("story-compact")
+                .debug_selector(|| "story-compact".into())
                 .role(gpui_kit::Role::Button)
                 .aria_label(a11y_label)
                 .track_focus(&self.stories.strip.story_compact_focus)

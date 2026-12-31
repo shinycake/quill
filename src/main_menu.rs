@@ -23,7 +23,7 @@ pub enum Entry {
     MyProfile,
     MyStories,
     EmojiStatus,
-    /// Only while the chat list is narrow and has no tabs, as Calls is.
+    /// Only while the chat list shows no tabs, as Calls is.
     Contacts,
     Calls,
     NewGroup,
@@ -41,8 +41,9 @@ pub enum Entry {
 
 /// The grid's tiles; the archive pair only while the archive lives in
 /// the menu (tdesktop `archiveInMainMenu`), Contacts and Calls only
-/// while the chat list is narrow.
-pub fn entries(archive_in_menu: bool, narrow_list: bool) -> Vec<Entry> {
+/// while the chat list shows no tabs for them: it is narrow, or a style
+/// hides the tabs.
+pub fn entries(archive_in_menu: bool, without_tabs: bool) -> Vec<Entry> {
     use Entry::*;
     [
         MyProfile,
@@ -64,7 +65,7 @@ pub fn entries(archive_in_menu: bool, narrow_list: bool) -> Vec<Entry> {
     ]
     .into_iter()
     .filter(|e| archive_in_menu || !matches!(e, Archive | ArchiveToList))
-    .filter(|e| narrow_list || !matches!(e, Contacts | Calls))
+    .filter(|e| without_tabs || !matches!(e, Contacts | Calls))
     .collect()
 }
 

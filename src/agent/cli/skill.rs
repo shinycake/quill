@@ -94,13 +94,7 @@ fn run_skill(skill: &Bundled, global: &Global, args: &[String]) -> Result<Output
         }));
     }
     if dir.is_none() && crate::desktop_app_id::in_flatpak() {
-        let folder = skill.folder;
-        return Err(Failure::new(
-            Exit::LocalFile,
-            format!(
-                "Quill runs in a Flatpak sandbox and cannot write to your home folder. Run {command} --print and save what it prints as ~/.claude/skills/{folder}/SKILL.md yourself."
-            ),
-        ));
+        return Err(Failure::new(Exit::LocalFile, sandbox_message(skill)));
     }
     let dir = match dir {
         Some(dir) => dir,
@@ -116,6 +110,23 @@ fn run_skill(skill: &Bundled, global: &Global, args: &[String]) -> Result<Output
         return Ok(Output::Json(report.to_json(&dir)));
     }
     Ok(Output::Text(report.to_text(&dir)))
+}
+
+/// Why a Flatpak Quill cannot install into the home folder, and the ways on.
+fn sandbox_message(skill: &Bundled) -> String {
+    let Bundled {
+        command, folder, ..
+    } = skill;
+    let start = "Quill runs in a Flatpak sandbox and cannot write to your home folder.";
+    if !skill.print_all {
+        return format!(
+            "{start} Run {command} --print and save what it prints as ~/.claude/skills/{folder}/SKILL.md yourself."
+        );
+    }
+    let [(first, _), (second, _)] = skill.files;
+    format!(
+        "{start} Pass --dir with a folder the sandbox can write, such as --dir ~/Downloads/{folder}, and copy it to ~/.claude/skills/{folder} yourself. Or run {command} --print, which writes {first} and then {second}, and save each under its name."
+    )
 }
 
 /// `~/.claude/skills/<folder>`.
@@ -325,4 +336,20 @@ pub fn diff(old: &str, new: &str, name: &str) -> String {
         out.push(format!("  {line}"));
     }
     out.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sandbox_message_fits_what_print_writes() {
+        let style = sandbox_message(&STYLE_SKILL);
+        for part in ["--dir", "SKILL.md", "style-files.md", "install-style-skill"] {
+            assert!(style.contains(part), "{part}: {style}");
+        }
+        let agent = sandbox_message(&AGENT_SKILL);
+        assert!(agent.contains("~/.claude/skills/quill/SKILL.md"), "{agent}");
+        assert!(!agent.contains("guide.md"), "{agent}");
+    }
 }

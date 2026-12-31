@@ -6,17 +6,21 @@ use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::appearance::test_window::{Named, come_back, follow, frames};
 use crate::ui::chat_list_state::SidebarTab;
+use crate::ui::folders_stories_a11y_tests::seed_stories;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
+use quill::calls::proxy::ProxyKind;
 use quill::density::Density;
 use quill::folder_icons::FolderTabsView;
 use quill::glass::Material;
 use quill::layout_style::LayoutStyle;
-use quill::settings::ThemeChoice;
+use quill::main_menu::Entry;
+use quill::proxy::{ProxyDraft, ProxyEntry, ProxyState};
+use quill::settings::{MIN_SIDEBAR_WIDTH, ThemeChoice};
 
 const WIDE: f32 = 1100.;
 const NARROW: f32 = 420.;
@@ -191,4 +195,151 @@ fn shown_tabs_keep_contacts_on_escape(cx: &mut TestAppContext) {
         assert_eq!(tab(&app, vcx), SidebarTab::Contacts, "{mode}");
         open_tab(&app, vcx, SidebarTab::Chats);
     }
+}
+
+/// Clicks `tile` in the main menu, opened by its button.
+fn pick_in_menu(vcx: &mut VisualTestContext, tile: Entry) {
+    vcx.update(|window, cx| window.click("main-menu", cx));
+    frames(vcx);
+    // Selectors are static strings to the test window.
+    let selector: &'static str = match tile {
+        Entry::Contacts => "main-menu-tile-contacts",
+        Entry::Calls => "main-menu-tile-calls",
+        _ => unreachable!("only Contacts and Calls are picked"),
+    };
+    let bounds = vcx.debug_bounds(selector).expect(selector);
+    vcx.simulate_click(bounds.center(), gpui_kit::Modifiers::default());
+    frames(vcx);
+}
+
+fn hide_tabs(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, file: &Named) {
+    file.write("sidebar_tabs.mode: hidden;");
+    follow(app, vcx, file);
+}
+
+#[gpui_kit::test]
+fn the_main_menu_offers_contacts_and_calls_without_the_tabs(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-sidebar-tabs-menu");
+    let file = Named::new("sidebar-tabs-menu");
+    let (app, mut vcx) = open(cx, WIDE);
+    let vcx = &mut vcx;
+    hide_tabs(&app, vcx, &file);
+    for (tile, to) in [
+        (Entry::Contacts, SidebarTab::Contacts),
+        (Entry::Calls, SidebarTab::Calls),
+    ] {
+        pick_in_menu(vcx, tile);
+        assert_eq!(tab(&app, vcx), to);
+        open_tab(&app, vcx, SidebarTab::Chats);
+    }
+}
+
+/// From the composer of an open chat, Escape leads back to the chats and
+/// leaves the chat open; from inside the chat it closes the chat.
+#[gpui_kit::test]
+fn escape_after_the_menu_returns_to_chats_and_keeps_the_chat(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-sidebar-tabs-composer");
+    let file = Named::new("sidebar-tabs-composer");
+    let (app, mut vcx) = open(cx, WIDE);
+    let vcx = &mut vcx;
+    hide_tabs(&app, vcx, &file);
+    let open_chat = |vcx: &mut VisualTestContext| app.read_with(vcx, |app, _| app.open_chat_id());
+    let compose = |vcx: &mut VisualTestContext| {
+        app.update_in(vcx, |app, window, cx| {
+            app.composer.update(cx, |input, cx| input.focus(window, cx));
+        });
+        frames(vcx);
+    };
+    let escape = |vcx: &mut VisualTestContext| {
+        vcx.simulate_keystrokes("escape");
+        frames(vcx);
+    };
+    let chat = open_chat(vcx);
+    assert!(chat.is_some(), "the demo opens a chat");
+    for (tile, to) in [
+        (Entry::Contacts, SidebarTab::Contacts),
+        (Entry::Calls, SidebarTab::Calls),
+    ] {
+        compose(vcx);
+        pick_in_menu(vcx, tile);
+        assert_eq!(tab(&app, vcx), to);
+        escape(vcx);
+        assert_eq!(tab(&app, vcx), SidebarTab::Chats, "{to:?}");
+        assert_eq!(open_chat(vcx), chat, "{to:?} closed the chat");
+    }
+    // The shortcut for Contacts does the same.
+    compose(vcx);
+    app.update_in(vcx, |app, window, cx| app.open_contacts_by_key(window, cx));
+    frames(vcx);
+    escape(vcx);
+    assert_eq!(tab(&app, vcx), SidebarTab::Chats, "the shortcut");
+    assert_eq!(open_chat(vcx), chat, "the shortcut closed the chat");
+    // With the keyboard back in the chat, Escape closes the chat.
+    pick_in_menu(vcx, Entry::Calls);
+    compose(vcx);
+    escape(vcx);
+    assert_eq!(open_chat(vcx), None);
+    assert_eq!(tab(&app, vcx), SidebarTab::Calls);
+}
+
+/// At the narrowest column, everything the one row can hold stays inside it.
+#[gpui_kit::test]
+fn the_fullest_row_fits_the_narrowest_column(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-sidebar-tabs-full-row");
+    let file = Named::new("sidebar-tabs-full-row");
+    let (app, mut vcx) = open(cx, WIDE);
+    let vcx = &mut vcx;
+    hide_tabs(&app, vcx, &file);
+    let posters: Vec<(i64, i32, i32, bool, bool)> =
+        (0..4).map(|i| (11 + i, 0, 1, false, false)).collect();
+    seed_stories(&app, vcx, &posters);
+    app.update_in(vcx, |app, window, cx| {
+        app.account.passcode.enabled = true;
+        let mut proxy = ProxyDraft::empty(ProxyKind::Socks5);
+        proxy.server = "127.0.0.1".into();
+        proxy.port = 1080;
+        if let Some(session) = app.demo_session.as_mut() {
+            session.settings.proxy = ProxyState {
+                list: Some(vec![ProxyEntry {
+                    id: 1,
+                    last_used_date: 0,
+                    is_enabled: true,
+                    comment: String::new(),
+                    proxy,
+                }]),
+                ..ProxyState::default()
+            };
+        }
+        app.set_sidebar_width(px(MIN_SIDEBAR_WIDTH), window, cx);
+        app.notify_sidebar(cx);
+        cx.notify();
+    });
+    frames(vcx);
+    assert_eq!(
+        app.read_with(vcx, |app, _| app.list_width()),
+        px(MIN_SIDEBAR_WIDTH)
+    );
+    let row = vcx
+        .debug_bounds("sidebar-menu-search-row")
+        .expect("one row");
+    let stack = vcx.debug_bounds("story-compact").expect("the story stack");
+    let [menu, lock, search, proxy] = vcx.update(|window, _| {
+        [
+            "main-menu",
+            "lock-app",
+            "sidebar-search-field",
+            "proxy-shield",
+        ]
+        .map(|id| window.find(id).bounds())
+    });
+    let parts = ["menu", "lock", "search", "stories", "proxy"];
+    let bounds = [menu, lock, search, stack, proxy];
+    let mut right = row.left();
+    for (id, part) in parts.iter().zip(bounds) {
+        assert!(part.left() >= right - px(0.5), "{id} overlaps: {bounds:?}");
+        assert!(part.size.width > px(0.), "{id} has no room: {bounds:?}");
+        right = part.right();
+    }
+    assert!(right <= row.right() + px(0.5), "{row:?} {bounds:?}");
+    assert!(row.size.width <= px(MIN_SIDEBAR_WIDTH), "{row:?}");
 }
