@@ -728,6 +728,7 @@ impl QuillApp {
         let total_before = self.background.total_unread();
         let dot_before = poll::unread_dot(total_before);
         let accounts_ui_open = self.account.accounts.dialog.is_open() || self.main_menu_grid_open();
+        let menu_open = self.main_menu_grid_open();
         let mut backlog = false;
         let mut ui_changed = false;
         let mut unread_changed = false;
@@ -808,6 +809,8 @@ impl QuillApp {
                     tr(keys::Q_REST_CONNECTION_TO_TELEGRAM_WAS_CLOSED).into(),
                 );
             }
+            // The menu's account rows show names and pictures as well.
+            ui_changed |= menu_open && ingested;
             if ingested {
                 let unread = clients
                     .0

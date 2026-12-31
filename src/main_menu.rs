@@ -111,6 +111,54 @@ pub fn step(current: Option<usize>, step: Step, len: usize, columns: usize) -> O
     })
 }
 
+/// What the keyboard highlight is on: an account row at the top of the
+/// menu, or a tile of the grid under them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Spot<K> {
+    Account(K),
+    Tile(usize),
+}
+
+/// The highlight after `step` in a menu with the rows of `accounts` above a
+/// grid of `tiles`. The rows are one column, so Left/Right stay on a row;
+/// Down leaves the last row for the first tile and Up leaves the grid's
+/// first line for the last row. Without rows it is [`step`] on the grid.
+pub fn menu_step<K: Clone + PartialEq>(
+    current: Option<&Spot<K>>,
+    dir: Step,
+    accounts: &[K],
+    tiles: usize,
+    columns: usize,
+) -> Option<Spot<K>> {
+    let first = || {
+        accounts
+            .first()
+            .map(|key| Spot::Account(key.clone()))
+            .or_else(|| (tiles > 0).then_some(Spot::Tile(0)))
+    };
+    match current {
+        Some(Spot::Account(key)) => {
+            let Some(at) = accounts.iter().position(|k| k == key) else {
+                return first();
+            };
+            let to = match dir {
+                Step::Up => at.checked_sub(1).unwrap_or(at),
+                Step::Down if at + 1 < accounts.len() => at + 1,
+                Step::Down if tiles > 0 => return Some(Spot::Tile(0)),
+                _ => at,
+            };
+            accounts.get(to).map(|key| Spot::Account(key.clone()))
+        }
+        Some(&Spot::Tile(i)) if i < tiles => match accounts.last() {
+            Some(last) if dir == Step::Up && i < columns.max(1) => {
+                Some(Spot::Account(last.clone()))
+            }
+            _ => step(Some(i), dir, tiles, columns).map(Spot::Tile),
+        },
+        _ => first(),
+    }
+}
+
 /// What the Night Mode switch sets when it is flipped: the opposite of
 /// the theme in effect, with the schedule turned off so the choice sticks
 /// (tdesktop `ToggleNightMode` keeps the chosen palette the same way).
@@ -245,6 +293,34 @@ mod tests {
         assert!(!night_mode_on(Some(false), ThemeChoice::Dark));
         assert!(night_mode_on(None, ThemeChoice::HighContrast));
         assert!(!night_mode_on(None, ThemeChoice::Light));
+    }
+
+    #[test]
+    fn the_keyboard_walks_the_account_rows_then_the_grid() {
+        use Spot::{Account, Tile};
+        let rows = ["a", "b", "c"];
+        let go = |from: Option<Spot<&'static str>>, dir| menu_step(from.as_ref(), dir, &rows, 5, 3);
+        assert_eq!(go(None, Step::Down), Some(Account("a")));
+        assert_eq!(go(Some(Account("a")), Step::Up), Some(Account("a")));
+        assert_eq!(go(Some(Account("a")), Step::Down), Some(Account("b")));
+        assert_eq!(go(Some(Account("b")), Step::Right), Some(Account("b")));
+        assert_eq!(go(Some(Account("c")), Step::Down), Some(Tile(0)));
+        assert_eq!(go(Some(Tile(2)), Step::Up), Some(Account("c")));
+        assert_eq!(go(Some(Tile(4)), Step::Up), Some(Tile(1)));
+        assert_eq!(go(Some(Tile(1)), Step::Right), Some(Tile(2)));
+        // A row that signed out while the menu was open.
+        assert_eq!(go(Some(Account("gone")), Step::Down), Some(Account("a")));
+    }
+
+    #[test]
+    fn without_account_rows_the_keyboard_is_the_grids() {
+        use Spot::Tile;
+        let go =
+            |from: Option<usize>, dir| menu_step::<&str>(from.map(Tile).as_ref(), dir, &[], 5, 3);
+        assert_eq!(go(None, Step::Down), Some(Tile(0)));
+        assert_eq!(go(Some(1), Step::Up), Some(Tile(1)));
+        assert_eq!(go(Some(1), Step::Down), Some(Tile(4)));
+        assert_eq!(menu_step::<&str>(None, Step::Down, &[], 0, 3), None);
     }
 }
 

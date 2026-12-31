@@ -63,3 +63,12 @@ impl QuillApp {
 pub(in crate::ui) fn accounts_unread_pill(unread: AccountUnread, cx: &App) -> AnyElement {
     super::account_row::counter_pill("accounts-menu", unread, cx)
 }
+
+/// Another account's counter on its row at the top of the main menu.
+pub(in crate::ui) fn menu_account_pill(
+    key: &AccountKey,
+    unread: AccountUnread,
+    cx: &App,
+) -> AnyElement {
+    super::account_row::counter_pill(&format!("menu-account-unread-{key}"), unread, cx)
+}

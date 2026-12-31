@@ -263,6 +263,10 @@ enum From {
 enum Route {
     Keys,
     AccountMenu,
+    /// A click on the account's row at the top of the main menu.
+    MainMenu,
+    /// The arrows and Enter on that row.
+    MainMenuKeys,
 }
 
 impl Two {
@@ -303,6 +307,31 @@ impl Two {
         };
         match route {
             Route::Keys => self.keys(&account_chord(n)),
+            Route::MainMenu | Route::MainMenuKeys => {
+                self.app.update_in(&mut self.vcx, |app, window, cx| {
+                    app.set_main_menu_open(true, window, cx);
+                });
+                frames(&mut self.vcx);
+                if route == Route::MainMenu {
+                    // `debug_bounds` takes a `'static` name.
+                    let row: &'static str = match n {
+                        1 => "main-menu-account-primary",
+                        _ => "main-menu-account-account-1",
+                    };
+                    let at = self.vcx.debug_bounds(row).expect("the row").center();
+                    self.vcx.simulate_click(at, Default::default());
+                    frames(&mut self.vcx);
+                } else {
+                    let down = "down ".repeat(usize::from(n));
+                    self.keys(&format!("{down}enter"));
+                }
+                assert!(
+                    !self
+                        .app
+                        .read_with(&self.vcx, |app, _| app.main_menu_grid_open()),
+                    "{route:?} closes the menu"
+                );
+            }
             Route::AccountMenu => {
                 self.app.update_in(&mut self.vcx, |app, window, cx| {
                     let _ = window;
@@ -370,6 +399,16 @@ fn a_switch_by_key_keeps_the_keyboard(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_switch_from_the_accounts_box_keeps_the_keyboard(cx: &mut TestAppContext) {
     from_everywhere(cx, Route::AccountMenu);
+}
+
+#[gpui_kit::test]
+fn a_switch_from_the_main_menu_keeps_the_keyboard(cx: &mut TestAppContext) {
+    from_everywhere(cx, Route::MainMenu);
+}
+
+#[gpui_kit::test]
+fn a_switch_by_arrows_in_the_main_menu_keeps_the_keyboard(cx: &mut TestAppContext) {
+    from_everywhere(cx, Route::MainMenuKeys);
 }
 
 #[gpui_kit::test]
