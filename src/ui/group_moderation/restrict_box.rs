@@ -7,6 +7,7 @@ use super::super::groups::{CHAT_PERMISSION_LABELS, chat_permission_get, chat_per
 use super::super::scheduled::{new_date_time_picker, picked_unix};
 use super::super::shell::{DialogKind, QuillShell};
 use super::super::*;
+use super::restrict_durations::Durations;
 use super::restrict_narrow::{ByWidth, more_below_fade};
 use crate::ui::dialogs::RestrictStep;
 use crate::ui::status_note::StatusNote;
@@ -15,9 +16,7 @@ use gpui_kit::component::button::*;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::date_picker::DatePicker;
 use gpui_kit::component::dialog::{Dialog, DialogContent};
-use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::*;
 use gpui_kit::*;
 use quill::ids::ChatId;
@@ -609,34 +608,6 @@ impl QuillApp {
                 RestrictUntil::Custom(_) => 4,
             };
             let until_weak = cx.weak_entity();
-            let mut until_bar = TabBar::new("g1-restrict-until").segmented();
-            for preset in RestrictUntil::PRESETS {
-                until_bar = until_bar.child(Tab::new().label(preset.label()).disabled(!editable));
-            }
-            until_bar = until_bar.child(
-                Tab::new()
-                    .label(RestrictUntil::Custom(0).label())
-                    .disabled(!editable),
-            );
-            // The same choices where five tabs do not fit: they wrap.
-            let wrapped_weak = cx.weak_entity();
-            let mut until_wrapped = RadioGroup::horizontal("g1-restrict-until-wrapped")
-                .selected_index(Some(selected_until))
-                .disabled(!editable)
-                .on_click(move |ix: &usize, window, cx| {
-                    let _ = wrapped_weak.update(cx, |this, cx| {
-                        this.pick_restrict_until(until_choice(*ix), cx);
-                        this.close_kit_dialog_if_done(DialogKind::Restrict, window, cx);
-                    });
-                });
-            for (index, choice) in RestrictUntil::PRESETS
-                .into_iter()
-                .chain([RestrictUntil::Custom(0)])
-                .enumerate()
-            {
-                until_wrapped = until_wrapped
-                    .child(Radio::new(("g1-restrict-until-choice", index)).label(choice.label()));
-            }
             body = body
                 .child(
                     div()
@@ -648,17 +619,15 @@ impl QuillApp {
                             tr(keys::Q_PEOPLE_RESTRICTED_UNTIL)
                         }),
                 )
-                .child(ByWidth {
-                    wide: until_bar
-                        .selected_index(selected_until)
-                        .on_click(move |ix, window, cx| {
-                            let _ = until_weak.update(cx, |this, cx| {
-                                this.pick_restrict_until(until_choice(*ix), cx);
-                                this.close_kit_dialog_if_done(DialogKind::Restrict, window, cx);
-                            });
-                        })
-                        .into_any_element(),
-                    narrow: until_wrapped.into_any_element(),
+                .child(Durations {
+                    selected: selected_until,
+                    disabled: !editable,
+                    on_pick: std::rc::Rc::new(move |index, window, cx| {
+                        let _ = until_weak.update(cx, |this, cx| {
+                            this.pick_restrict_until(until_choice(index), cx);
+                            this.close_kit_dialog_if_done(DialogKind::Restrict, window, cx);
+                        });
+                    }),
                 });
             if matches!(until, RestrictUntil::Custom(_)) {
                 body = body.child(

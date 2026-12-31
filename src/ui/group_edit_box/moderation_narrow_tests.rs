@@ -1,5 +1,5 @@
-//! The Restrict box at the smallest window, in every language Quill ships, in
-//! Classic and Floating; a normal window draws as before.
+//! The Restrict box at the smallest and a normal window, in every language
+//! Quill ships: nothing lies outside it.
 
 use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
@@ -7,11 +7,13 @@ use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use crate::ui::shell_layout::{WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH};
 use gpui_kit::component::Root;
-use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
     AppContext as _, Bounds, Entity, Pixels, TestAppContext, VisualTestContext, Window, px, size,
 };
+use quill::ids::ChatId;
 use quill::lang::prefs::{LanguageChoice, build_snapshot};
+use quill::moderation::RestrictUntil;
 
 const LANGUAGES: [&str; 5] = ["en", "it", "ru", "zh-hans", "zh-hant"];
 
@@ -80,10 +82,6 @@ fn every_label_is_inside_the_narrow_box(cx: &mut TestAppContext) {
                     assert_eq!(bounds.left(), first.left(), "{case}: one column");
                     inside(format!("permission {index}"), bounds);
                 }
-                for index in 0..5_usize {
-                    let choice = window.find(("g1-restrict-until-choice", index)).bounds();
-                    inside(format!("duration {index}"), choice);
-                }
             });
             app.read_with(&vcx, |app, _| {
                 let dialog = app.admin.restrict_dialog.as_ref().expect("the box");
@@ -97,7 +95,7 @@ fn every_label_is_inside_the_narrow_box(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_normal_window_keeps_two_columns_and_one_row_of_tabs(cx: &mut TestAppContext) {
+fn a_normal_window_keeps_two_columns(cx: &mut TestAppContext) {
     let _prefs = own_appearance_prefs("quill-restrict-wide");
     cx.update(gpui_kit::init);
     speak("en");
@@ -108,10 +106,82 @@ fn a_normal_window_keeps_two_columns_and_one_row_of_tabs(cx: &mut TestAppContext
             let (first, second) = (permission(window, 0), permission(window, 1));
             assert_eq!(first.top(), second.top(), "two to a row");
             assert!(second.left() > first.right());
+        });
+    }
+}
+
+#[gpui_kit::test]
+fn every_duration_is_inside_the_box_in_every_language(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-restrict-durations");
+    cx.update(gpui_kit::init);
+    let mut outside = Vec::new();
+    for language in LANGUAGES {
+        speak(language);
+        for dimensions in [(1400., 1000.), (WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT)] {
+            for ban in [false, true] {
+                let (app, mut vcx) = restrict_box(cx, dimensions, false);
+                app.update_in(&mut vcx, |app, window, cx| {
+                    app.open_restrict_dialog(ChatId(62), 2, ban, window, cx);
+                });
+                vcx.run_until_parked();
+                vcx.update(|window, cx| {
+                    window.render_frame(cx);
+                    window.render_frame(cx);
+                    let area = window.find("dialog-body-scroll").bounds();
+                    for choice in RestrictUntil::PRESETS
+                        .into_iter()
+                        .chain([RestrictUntil::Custom(0)])
+                    {
+                        let shown = window.find_by_label(choice.label()).bounds();
+                        // The body ends a focus ring short of the area.
+                        if shown.right() > area.right() - px(3.) {
+                            outside.push(format!(
+                                "{language} {dimensions:?} ban={ban} {}: {:?} past {:?}",
+                                choice.label(),
+                                shown.right(),
+                                area.right() - px(3.),
+                            ));
+                        }
+                    }
+                });
+            }
+        }
+    }
+    assert!(outside.is_empty(), "{outside:#?}");
+}
+
+/// How wide the tabs are depends on the font, so English is checked at a text
+/// size at which this machine's font fits them, as the system fonts do at the
+/// normal one.
+#[gpui_kit::test]
+fn english_keeps_the_tabs_where_they_fit(cx: &mut TestAppContext) {
+    let _prefs = own_appearance_prefs("quill-restrict-tabs");
+    cx.update(gpui_kit::init);
+    speak("en");
+    for ban in [false, true] {
+        let (app, mut vcx) = restrict_box(cx, (1400., 1000.), false);
+        vcx.update(|_, cx| gpui_kit::component::Theme::global_mut(cx).font_size = px(13.));
+        app.update_in(&mut vcx, |app, window, cx| {
+            app.open_restrict_dialog(ChatId(62), 2, ban, window, cx);
+        });
+        vcx.run_until_parked();
+        vcx.update(|window, cx| {
+            window.refresh();
+            window.render_frame(cx);
+            window.render_frame(cx);
             assert!(
                 window
                     .try_find(("g1-restrict-until-choice", 0_usize))
-                    .is_none()
+                    .is_none(),
+                "the tabs, ban={ban}"
+            );
+            let area = window.find("dialog-body-scroll").bounds();
+            let last = window
+                .find_by_label(RestrictUntil::Custom(0).label())
+                .bounds();
+            assert!(
+                last.right() <= area.right() - px(3.),
+                "{last:?} in {area:?}"
             );
         });
     }

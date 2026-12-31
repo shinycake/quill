@@ -1,12 +1,11 @@
 //! What the Restrict box does in a narrow window (under [`NARROW`] wide):
-//! one column of permissions, durations that wrap, and a fade where the box
-//! goes on below. A wider window draws as it always has.
+//! one column of permissions, and a fade where the box goes on below. A wider window draws as it always has.
 #![deny(clippy::indexing_slicing)]
 
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::*;
 
-/// Below this width two columns and a row of five durations do not fit.
+/// Below this width two columns do not fit.
 const NARROW: Pixels = px(480.);
 /// How tall the fade over the cut-off content is.
 const FADE: Pixels = px(32.);

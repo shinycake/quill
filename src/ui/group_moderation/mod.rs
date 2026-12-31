@@ -537,6 +537,7 @@ mod add_special;
 mod permissions_box;
 mod promote_dialog_panel;
 mod restrict_box;
+mod restrict_durations;
 mod restrict_narrow;
 #[cfg(test)]
 pub(in crate::ui) use restrict_narrow::more_below;
