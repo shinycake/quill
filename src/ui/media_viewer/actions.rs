@@ -578,6 +578,22 @@ impl QuillApp {
         self.viewer.visibility.is_gone()
     }
 
+    /// The controls' opacity for this frame, asking for the next one while
+    /// they fade. The fade is timed by its stage, not by an element, so
+    /// showing and hiding never remount what the controls hold, and a fade
+    /// turned back goes on from the opacity on screen.
+    pub(super) fn viewer_controls_opacity(&self, window: &mut Window, cx: &App) -> f32 {
+        let visibility = &self.viewer.visibility;
+        if still_frame() || cx.reduce_motion() {
+            return if visibility.is_hidden() { 0.0 } else { 1.0 };
+        }
+        let now = cx.background_executor().now();
+        if visibility.fading(now) {
+            window.request_animation_frame();
+        }
+        visibility.opacity(now)
+    }
+
     /// The task that ends a fade-out: it draws again once the fade is over,
     /// so the faded controls drop out. The hidden stage owns it.
     fn viewer_fade_end(&self, cx: &mut Context<Self>) -> Task<()> {
@@ -597,7 +613,8 @@ impl QuillApp {
     /// pointer rests on one (`over_controls`).
     pub(in crate::ui) fn viewer_note_activity(&mut self, cx: &mut Context<Self>) {
         self.viewer.last_activity = cx.background_executor().now();
-        if self.viewer.visibility.show() {
+        let at = self.viewer.last_activity;
+        if self.viewer.visibility.show(at) {
             cx.notify();
         }
         if self.viewer.visibility.has_timer() || controls_stay_up() {
@@ -630,7 +647,8 @@ impl QuillApp {
         }
         if controls_should_hide(idle, held) {
             let end = self.viewer_fade_end(cx);
-            self.viewer.visibility.hide(end);
+            let now = cx.background_executor().now();
+            self.viewer.visibility.hide(now, end);
             cx.notify();
             return;
         }

@@ -10,8 +10,8 @@ use super::*;
 use crate::ui::image_budget::{Fit, sized_media};
 use quill::connect::THUMB_DOWNLOAD_PRIORITY;
 use quill::media_viewer::{
-    GROUP_STRIP_PADDING, GROUP_THUMB_HEIGHT, GROUP_THUMB_SLIDE_MS, GROUP_THUMB_WIDTH_MAX,
-    GroupStrip, ThumbFrame, strip_frames, thumb_file_ids,
+    GROUP_STRIP_PADDING, GROUP_THUMB_HEIGHT, GROUP_THUMB_WIDTH_MAX, GroupStrip, ThumbFrame,
+    strip_frames, thumb_file_ids,
 };
 
 /// What a thumb shows until its picture is local (or if it fails to load).
@@ -36,19 +36,27 @@ impl QuillApp {
     }
 
     /// The strip row for the bottom band, or `None` without one. After a
-    /// step it slides from the strip of the item the step left.
+    /// step it slides from the strip of the item the step left, once.
     pub(super) fn viewer_group_thumbs(
-        &self,
+        &mut self,
         viewport_w: f32,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let strip = self.viewer_group_strip(viewport_w)?;
+        if still_frame() || cx.reduce_motion() {
+            self.viewer.state.finish_strip_slide();
+        }
+        let now = cx.background_executor().now();
+        let t = self.viewer.state.advance_strip_slide(now);
+        if t < 1.0 {
+            window.request_animation_frame();
+        }
         let from = self
             .viewer
             .state
             .group_strip_before(lane_width(viewport_w))
             .filter(|from| from.group == strip.group);
-        let step = self.viewer.state.steps() as usize;
         let roots = self.media_display_roots();
         let files = self.session().map(|session| &session.media.files);
         let items = self.viewer.state.items();
@@ -82,18 +90,14 @@ impl QuillApp {
             .mt(px(GROUP_STRIP_PADDING - CAPTION_GAP))
             .w(px(2.0 * half))
             .h(px(GROUP_THUMB_HEIGHT))
-            .with_animation(
-                ("viewer-group-strip", step),
-                Animation::new(Duration::from_millis(GROUP_THUMB_SLIDE_MS)),
-                move |row, t| {
-                    let t = if still_frame() { 1.0 } else { t };
-                    let frames = strip_frames(from.as_ref(), &strip, t);
-                    row.children(frames.into_iter().filter_map(|frame| {
+            .children(
+                strip_frames(from.as_ref(), &strip, t)
+                    .into_iter()
+                    .filter_map(|frame| {
                         let picture = pictures.get(&frame.position)?;
                         let index = strip.start.saturating_add(frame.position);
                         Some(thumb(frame, half, picture, index, view.clone()))
-                    }))
-                },
+                    }),
             );
         Some(row.into_any_element())
     }

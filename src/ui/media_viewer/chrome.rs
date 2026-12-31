@@ -70,7 +70,7 @@ impl QuillApp {
             .or_else(|| self.viewer_view_once_badge());
         let has_local_clip = self.viewer_clip_path(item).is_some();
         let hidden = self.viewer.visibility.is_hidden();
-        let fade_gen = self.viewer.visibility.flips();
+        let opacity = self.viewer_controls_opacity(window, cx);
         let (position, total) = self.viewer.state.position().unwrap_or((0, 0));
         let sender_line = (!profile_view)
             .then(|| self.viewer_sender_line(item))
@@ -152,7 +152,7 @@ impl QuillApp {
         self.viewer
             .extra
             .set_strip_lane_waking(lane, &quill::wake::UPDATES);
-        let group_thumbs = self.viewer_group_thumbs(safe.w, cx);
+        let group_thumbs = self.viewer_group_thumbs(safe.w, window, cx);
         // An expanded caption stops short of the top bar with the strip
         // under it too.
         let viewport_h = safe.h
@@ -436,44 +436,34 @@ impl QuillApp {
             return parts;
         }
         if !fullscreen {
-            parts.push(
-                fade_controls(top_bar, "viewer-top-fade", fade_gen, hidden).into_any_element(),
-            );
+            parts.push(top_bar.opacity(opacity).into_any_element());
         }
         if let Some(prev) = prev {
             parts.push(
-                fade_controls(
-                    div()
-                        .id("media-viewer-prev-lane")
-                        .on_mouse_move(over_controls(cx))
-                        .occlude()
-                        .absolute()
-                        .left(px(safe.x + 16.))
-                        .top(arrow_top)
-                        .child(prev),
-                    "viewer-prev-fade",
-                    fade_gen,
-                    hidden,
-                )
-                .into_any_element(),
+                div()
+                    .id("media-viewer-prev-lane")
+                    .on_mouse_move(over_controls(cx))
+                    .occlude()
+                    .absolute()
+                    .left(px(safe.x + 16.))
+                    .top(arrow_top)
+                    .child(prev)
+                    .opacity(opacity)
+                    .into_any_element(),
             );
         }
         if let Some(next) = next {
             parts.push(
-                fade_controls(
-                    div()
-                        .id("media-viewer-next-lane")
-                        .on_mouse_move(over_controls(cx))
-                        .occlude()
-                        .absolute()
-                        .right(px(viewport_w - safe.right() + 16.))
-                        .top(arrow_top)
-                        .child(next),
-                    "viewer-next-fade",
-                    fade_gen,
-                    hidden,
-                )
-                .into_any_element(),
+                div()
+                    .id("media-viewer-next-lane")
+                    .on_mouse_move(over_controls(cx))
+                    .occlude()
+                    .absolute()
+                    .right(px(viewport_w - safe.right() + 16.))
+                    .top(arrow_top)
+                    .child(next)
+                    .opacity(opacity)
+                    .into_any_element(),
             );
         }
         let error = self
@@ -601,13 +591,9 @@ impl QuillApp {
                     linear_color_stop(gpui_kit::black().opacity(0.), 0.),
                     linear_color_stop(gpui_kit::black().opacity(0.6), 1.),
                 ));
-            parts.push(
-                fade_controls(scrim, "viewer-scrim-fade", fade_gen, hidden).into_any_element(),
-            );
+            parts.push(scrim.opacity(opacity).into_any_element());
         }
-        parts.push(
-            fade_controls(bottom_bar, "viewer-bottom-fade", fade_gen, hidden).into_any_element(),
-        );
+        parts.push(bottom_bar.opacity(opacity).into_any_element());
         parts.extend(drag_layer);
         parts.extend(ttl_badge);
         parts.extend(saved_toast);
