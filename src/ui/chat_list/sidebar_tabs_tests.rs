@@ -18,7 +18,6 @@ use quill::density::Density;
 use quill::folder_icons::FolderTabsView;
 use quill::glass::Material;
 use quill::layout_style::LayoutStyle;
-use quill::main_menu::Entry;
 use quill::proxy::{ProxyDraft, ProxyEntry, ProxyState};
 use quill::settings::{MIN_SIDEBAR_WIDTH, ThemeChoice};
 
@@ -197,17 +196,14 @@ fn shown_tabs_keep_contacts_on_escape(cx: &mut TestAppContext) {
     }
 }
 
+const CONTACTS_TILE: &str = "main-menu-tile-contacts";
+const CALLS_TILE: &str = "main-menu-tile-calls";
+
 /// Clicks `tile` in the main menu, opened by its button.
-fn pick_in_menu(vcx: &mut VisualTestContext, tile: Entry) {
+fn pick_in_menu(vcx: &mut VisualTestContext, tile: &'static str) {
     vcx.update(|window, cx| window.click("main-menu", cx));
     frames(vcx);
-    // Selectors are static strings to the test window.
-    let selector: &'static str = match tile {
-        Entry::Contacts => "main-menu-tile-contacts",
-        Entry::Calls => "main-menu-tile-calls",
-        _ => unreachable!("only Contacts and Calls are picked"),
-    };
-    let bounds = vcx.debug_bounds(selector).expect(selector);
+    let bounds = vcx.debug_bounds(tile).expect(tile);
     vcx.simulate_click(bounds.center(), gpui_kit::Modifiers::default());
     frames(vcx);
 }
@@ -225,8 +221,8 @@ fn the_main_menu_offers_contacts_and_calls_without_the_tabs(cx: &mut TestAppCont
     let vcx = &mut vcx;
     hide_tabs(&app, vcx, &file);
     for (tile, to) in [
-        (Entry::Contacts, SidebarTab::Contacts),
-        (Entry::Calls, SidebarTab::Calls),
+        (CONTACTS_TILE, SidebarTab::Contacts),
+        (CALLS_TILE, SidebarTab::Calls),
     ] {
         pick_in_menu(vcx, tile);
         assert_eq!(tab(&app, vcx), to);
@@ -257,8 +253,8 @@ fn escape_after_the_menu_returns_to_chats_and_keeps_the_chat(cx: &mut TestAppCon
     let chat = open_chat(vcx);
     assert!(chat.is_some(), "the demo opens a chat");
     for (tile, to) in [
-        (Entry::Contacts, SidebarTab::Contacts),
-        (Entry::Calls, SidebarTab::Calls),
+        (CONTACTS_TILE, SidebarTab::Contacts),
+        (CALLS_TILE, SidebarTab::Calls),
     ] {
         compose(vcx);
         pick_in_menu(vcx, tile);
@@ -275,7 +271,7 @@ fn escape_after_the_menu_returns_to_chats_and_keeps_the_chat(cx: &mut TestAppCon
     assert_eq!(tab(&app, vcx), SidebarTab::Chats, "the shortcut");
     assert_eq!(open_chat(vcx), chat, "the shortcut closed the chat");
     // With the keyboard back in the chat, Escape closes the chat.
-    pick_in_menu(vcx, Entry::Calls);
+    pick_in_menu(vcx, CALLS_TILE);
     compose(vcx);
     escape(vcx);
     assert_eq!(open_chat(vcx), None);
