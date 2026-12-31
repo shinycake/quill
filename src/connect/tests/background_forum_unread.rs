@@ -175,33 +175,70 @@ fn background_preloads_stay_capped_with_many_forums() {
     assert_eq!(unread(&h, &mut UnreadMemo::default()), 12);
 }
 
+/// Past the time an unanswered ask is swept; `sweep` counts later sweeps.
+fn after_sweep(sweep: u64) -> crate::clock::Instant {
+    crate::clock::Instant::now()
+        + crate::state::PENDING_REQUEST_TTL
+        + std::time::Duration::from_secs(60 * sweep)
+}
+
+fn connection(h: &mut Harness, state: &str) {
+    h.ingest(&json!({"@type": "updateConnectionState", "state": {"@type": state}}));
+}
+
+/// Answer every `getForumTopics` sent after the first `skip`, each forum
+/// with one topic holding one unread message, until none is out.
+fn answer_from(h: &mut Harness, mut skip: usize) {
+    while let Some(ask) = h.sent("getForumTopics").get(skip).cloned() {
+        let forum = ask["chat_id"].as_i64().expect("chat id");
+        answer_list(h, &ask, vec![forum_topic_json(forum, 3, "General", 1, 10)]);
+        skip += 1;
+    }
+}
+
+fn asked_from(h: &Harness, skip: usize) -> Vec<i64> {
+    h.sent("getForumTopics")
+        .iter()
+        .skip(skip)
+        .filter_map(|ask| ask["chat_id"].as_i64())
+        .collect()
+}
+
 #[test]
 fn a_swept_preload_frees_its_background_slot() {
     let mut h = Harness::new();
     h.driver.set_driver_mode(DriverMode::Background);
-    h.ingest(&json!({
-        "@type": "updateConnectionState",
-        "state": {"@type": "connectionStateReady"}
-    }));
+    connection(&mut h, "connectionStateReady");
     let forums: Vec<i64> = (0..3)
         .map(|i| seed_forum(&mut h, 200 + i, "chatListMain", 500 - i))
         .collect();
     h.ready();
-    assert_eq!(
-        h.sent("getForumTopics").len(),
-        MAX_IN_FLIGHT_BACKGROUND_FORUM_PRELOADS
-    );
+    assert_eq!(asked_from(&h, 0), forums[..2]);
 
-    let later = crate::clock::Instant::now()
-        + crate::state::PENDING_REQUEST_TTL
-        + std::time::Duration::from_secs(1);
-    assert!(h.driver.request_tick(later));
-    let asks = h.sent("getForumTopics");
-    assert!(
-        asks.iter()
-            .any(|ask| ask["chat_id"].as_i64() == forums.last().copied()),
-        "the queued forum goes out once the unanswered asks are swept"
-    );
+    assert!(h.driver.request_tick(after_sweep(0)));
+    // The forum still waiting goes first, then the swept ones, two at once.
+    assert_eq!(asked_from(&h, 2), [forums[2], forums[0]]);
+    answer_from(&mut h, 2);
+    assert_eq!(asked_from(&h, 2), [forums[2], forums[0], forums[1]]);
+    assert_eq!(unread(&h, &mut UnreadMemo::default()), 3);
+}
+
+#[test]
+fn preloads_sent_before_the_connection_is_ready_are_asked_again() {
+    let mut h = Harness::new();
+    h.driver.set_driver_mode(DriverMode::Background);
+    connection(&mut h, "connectionStateConnecting");
+    let forum = seed_forum(&mut h, 210, "chatListMain", 500);
+    h.ready();
+    assert_eq!(asked_from(&h, 0), [forum]);
+
+    // Nothing is swept while there is no connection.
+    assert!(!h.driver.request_tick(after_sweep(0)));
+    connection(&mut h, "connectionStateReady");
+    assert!(h.driver.request_tick(after_sweep(1)));
+    assert_eq!(asked_from(&h, 1), [forum]);
+    answer_from(&mut h, 1);
+    assert_eq!(unread(&h, &mut UnreadMemo::default()), 1);
 }
 
 fn archive_loads(h: &Harness) -> Vec<Value> {

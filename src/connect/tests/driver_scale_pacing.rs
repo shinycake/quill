@@ -467,10 +467,42 @@ fn stale_forum_preload_sweep_drains_queued_preloads() {
         + crate::state::PENDING_REQUEST_TTL
         + std::time::Duration::from_secs(1);
     assert!(h.driver.request_tick(later));
-    assert!(
-        asked(&h).contains(&f5),
-        "sweeping stale GetForumTopics must drain queued forum preloads"
+    // The forum still waiting goes first, then the swept ones up to the cap.
+    assert_eq!(asked(&h), vec![f1, f2, f3, f4, f5, f1, f2, f3]);
+
+    let mut answered = 4;
+    while let Some(ask) = h.sent("getForumTopics").get(answered).cloned() {
+        let forum = ask["chat_id"].as_i64().expect("chat id");
+        h.ingest(&json!({
+            "@type": "forumTopics",
+            "@extra": ask["@extra"],
+            "total_count": 2,
+            "topics": [forum_topic_json(forum, 3, "General", 1, 10)],
+            "next_offset_date": 1,
+            "next_offset_message_id": 1,
+            "next_offset_forum_topic_id": 1
+        }));
+        answered += 1;
+    }
+    assert_eq!(asked(&h), vec![f1, f2, f3, f4, f5, f1, f2, f3, f4]);
+    let session = &h.driver.session;
+    assert_eq!(
+        crate::tray::badge_count(session, &session.settings.badge_prefs),
+        5
     );
+
+    // A swept later page is left for the list's Retry, not loading for good.
+    h.driver.load_more_forum_topics(ChatId(f1)).expect("sent");
+    assert!(
+        h.driver
+            .request_tick(later + std::time::Duration::from_secs(60))
+    );
+    assert!(matches!(
+        h.driver.session.threads.forum_topics.more(f1),
+        crate::state::MoreTopics::Failed { .. }
+    ));
+    let retried = h.driver.load_more_forum_topics(ChatId(f1)).expect("sent");
+    assert!(retried.is_some());
 }
 
 #[test]
@@ -955,4 +987,80 @@ fn scoped_media_scan_leaves_a_users_download_outside_the_window_alone() {
     assert!(h.sent("cancelDownloadFile").is_empty());
     let downloads = &h.driver.session.media.downloads;
     assert!(downloads.is_requested(10) && downloads.is_user(10));
+}
+
+#[test]
+fn a_background_notification_asks_for_its_chats_picture_only() {
+    let mut h = Harness::new();
+    h.driver.set_driver_mode(DriverMode::Background);
+    h.ready();
+    for (chat, file) in [(61i64, 610), (62, 620)] {
+        h.ingest(&chat_with_avatar(chat, file));
+        h.ingest(&chat_position(chat, "chatListMain", chat));
+    }
+    assert!(h.sent("downloadFile").is_empty());
+
+    for id in [1i64, 2] {
+        h.ingest(&json!({
+            "@type": "updateNewMessage",
+            "message": {
+                "@type": "message",
+                "id": id,
+                "chat_id": 61,
+                "is_outgoing": false,
+                "content": {"@type": "messageText", "text": {"@type": "formattedText", "text": "hi", "entities": []}}
+            }
+        }));
+    }
+    assert!(!h.driver.session.settings.pending_notifications.is_empty());
+    let asked: Vec<i64> = h
+        .sent("downloadFile")
+        .iter()
+        .filter_map(|ask| ask["file_id"].as_i64())
+        .collect();
+    assert_eq!(asked, [610]);
+
+    h.ingest(&json!({
+        "@type": "updateFile",
+        "file": remote_file(610, false, true, "/tmp/avatar-610.jpg")
+    }));
+    assert_eq!(
+        h.driver.session.chat_photo_path(ChatId(61)),
+        Some("/tmp/avatar-610.jpg")
+    );
+}
+
+#[test]
+fn the_emoji_pass_runs_when_a_rate_limit_hold_ends() {
+    let mut h = Harness::new();
+    h.ready();
+    h.ingest(&chat_with_avatar(63, 630));
+    h.driver.session.open_chat(ChatId(63));
+    h.ingest(&json!({
+        "@type": "updateNewMessage",
+        "message": {
+            "@type": "message",
+            "id": 1,
+            "chat_id": 63,
+            "is_outgoing": false,
+            "content": {"@type": "messageText", "text": {"@type": "formattedText", "text": "\u{1F600}", "entities": [
+                {"@type": "textEntity", "offset": 0, "length": 2, "type": {"@type": "textEntityTypeCustomEmoji", "custom_emoji_id": "41"}}
+            ]}}
+        }
+    }));
+    let ask = h.sent("getCustomEmojiStickers").pop().expect("looked up");
+    h.ingest(&json!({
+        "@type": "error",
+        "@extra": ask["@extra"],
+        "code": 429,
+        "message": "Too Many Requests: retry after 3600"
+    }));
+    assert_eq!(h.sent("getCustomEmojiStickers").len(), 1);
+
+    // The chat stays quiet: the hold ending is the only event.
+    let later = crate::clock::Instant::now() + std::time::Duration::from_secs(3700);
+    assert!(h.driver.request_tick(later));
+    let asks = h.sent("getCustomEmojiStickers");
+    assert_eq!(asks.len(), 2);
+    assert_eq!(asks[1]["custom_emoji_ids"], json!(["41"]));
 }
