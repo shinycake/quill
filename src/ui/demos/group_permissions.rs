@@ -255,6 +255,7 @@ impl QuillApp {
             self.apply_demo_update(&json);
             ids.push(quill::ids::MessageId(id));
         }
+        // window-scope: a demo's one window, before it has drawn.
         // The box needs the window's root, which is not up yet.
         cx.defer_in(window, move |this, window, cx| {
             this.confirm_delete_ids(ChatId(GROUP), ids, false, window, cx);
