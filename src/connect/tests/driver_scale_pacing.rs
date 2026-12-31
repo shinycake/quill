@@ -897,3 +897,58 @@ fn attach_bot_gating_and_idle_call_media_short_circuit() {
     assert!(h.driver.call_media_idle());
     assert!(!h.driver.pump_call_media(crate::clock::Instant::now()));
 }
+
+#[test]
+fn scoped_media_scan_leaves_a_users_download_outside_the_window_alone() {
+    let mut h = Harness::new();
+    h.ready();
+    let chat_id = 78i64;
+    h.ingest(&json!({
+        "@type": "updateNewChat",
+        "chat": {
+            "id": chat_id,
+            "title": "Large Media Chat",
+            "unread_count": 0,
+            "type": {"@type": "chatTypePrivate", "user_id": chat_id}
+        }
+    }));
+    h.driver.session.open_chat(ChatId(chat_id));
+    for i in 1..=200i64 {
+        h.ingest(&json!({
+            "@type": "updateNewMessage",
+            "message": {
+                "@type": "message",
+                "id": i,
+                "chat_id": chat_id,
+                "is_outgoing": false,
+                "date": i,
+                "content": {
+                    "@type": "messageDocument",
+                    "document": {
+                        "@type": "document",
+                        "file_name": "notes.pdf",
+                        "mime_type": "application/pdf",
+                        "document": remote_file(i as i32, false, false, "")
+                    },
+                    "caption": {"@type": "formattedText", "text": "", "entities": []}
+                }
+            }
+        }));
+    }
+    let key = (chat_id, None, 0);
+    let away = |top| crate::state::ReaderPosition::Away {
+        top: crate::ids::MessageId(top),
+    };
+
+    // Message 10 is far outside the newest 80 the automatic scan covers.
+    let file = crate::ids::FileId(10);
+    h.driver.session.begin_user_download(file);
+    h.driver.download_file(file, 32).expect("sent");
+    h.ingest(&json!({"@type": "updateFile", "file": remote_file(10, true, false, "")}));
+    h.driver.note_history_reader(key, away(190));
+    h.driver.note_history_reader(key, away(100));
+
+    assert!(h.sent("cancelDownloadFile").is_empty());
+    let downloads = &h.driver.session.media.downloads;
+    assert!(downloads.is_requested(10) && downloads.is_user(10));
+}
