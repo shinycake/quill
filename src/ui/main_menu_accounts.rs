@@ -135,7 +135,7 @@ impl QuillApp {
             );
         }
         if account.active {
-            heard = format!("{heard}, {}", tr(keys::Q_CHATLIST_A11Y_ACCOUNT_ACTIVE));
+            heard = format!("{heard}, {}", tr(keys::USERNAMES_ACTIVE));
         }
         let shortcut = window
             .highest_precedence_binding_for_action(&ShowAccount {
@@ -217,3 +217,9 @@ impl QuillApp {
             }))
     }
 }
+
+/// The rows, their keyboard and their switch, in the real window.
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
+#[path = "main_menu_accounts_tests.rs"]
+mod tests;

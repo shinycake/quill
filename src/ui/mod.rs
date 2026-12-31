@@ -518,9 +518,6 @@ mod link_info_boxes;
 mod live_location_tick;
 mod location_picker;
 mod main_menu_accounts;
-#[cfg(test)]
-#[cfg(feature = "demo-capture")]
-mod main_menu_accounts_tests;
 mod main_menu_extras;
 mod main_menu_grid;
 mod main_title_bar;

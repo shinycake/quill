@@ -149,4 +149,3 @@
 "qll_chatlist_a11y_account" = "Account: {name}";
 "qll_chatlist_a11y_account_unread#one" = "{count} non letto";
 "qll_chatlist_a11y_account_unread#other" = "{count} non letti";
-"qll_chatlist_a11y_account_active" = "attivo";

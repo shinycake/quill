@@ -155,4 +155,3 @@
 "qll_chatlist_a11y_account_unread#few" = "{count} непрочитанных";
 "qll_chatlist_a11y_account_unread#many" = "{count} непрочитанных";
 "qll_chatlist_a11y_account_unread#other" = "{count} непрочитанных";
-"qll_chatlist_a11y_account_active" = "активный";
