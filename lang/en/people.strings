@@ -229,6 +229,8 @@
 "qll_people_couldnt_load_permissions" = "Couldn't load their current permissions: {reason}";
 "qll_people_loading_permissions" = "Loading their current permissions…";
 "qll_people_member_badge_restricted" = "restricted";
+"qll_people_mute_everything" = "Mute everything";
+"qll_people_mute_everything_about" = "Text, media, stickers and GIFs, polls, link previews and reactions.";
 "qll_people_suggest_birthday" = "Suggest Birthday";
 "qll_people_suggest_birthday_about" = "Suggest a birthday for {user}. The year is optional.";
 "qll_people_block_this_user_they_wont" = "Block this user? They won't be able to send you messages.";

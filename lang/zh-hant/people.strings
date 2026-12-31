@@ -142,6 +142,8 @@
 "qll_people_couldnt_load_permissions" = "無法載入目前權限：{reason}";
 "qll_people_loading_permissions" = "正在載入目前權限…";
 "qll_people_member_badge_restricted" = "受限";
+"qll_people_mute_everything" = "全部禁言";
+"qll_people_mute_everything_about" = "文字、媒體、貼圖和 GIF、投票、連結預覽和回應。";
 "qll_people_permissions_partial" = "有些改動已儲存，但{part}改不了";
 "qll_people_permissions_part_slow_mode" = "慢速模式";
 "qll_people_permissions_part_boosts" = "繞過限制所需的助推數";

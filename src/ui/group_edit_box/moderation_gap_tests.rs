@@ -649,3 +649,38 @@ fn the_delete_box_offers_no_ban_of_an_administrator_you_cannot_edit(cx: &mut Tes
     );
     assert!(!offered(&mut rig), "an administrator you cannot edit");
 }
+
+// Point 10: one switch that mutes everything.
+
+#[gpui_kit::test]
+fn the_mute_switch_turns_off_everything_that_sends_and_back(cx: &mut TestAppContext) {
+    let mut rig = Rig::new(cx, Viewer::Owner);
+    let group = ChatPermissions {
+        can_send_polls: false,
+        ..ChatPermissions::all()
+    };
+    defaults(&mut rig, group);
+    rig.member_menu("Restrict user");
+    let shown = |rig: &mut Rig| {
+        rig.app.read_with(&rig.vcx, |app, _| {
+            app.admin
+                .restrict_dialog
+                .as_ref()
+                .map(|dialog| dialog.permissions)
+                .expect("the box")
+        })
+    };
+    rig.click_label("Mute everything");
+    let muted = shown(&mut rig);
+    assert!(!muted.can_send_basic_messages && !muted.can_send_photos);
+    assert!(!muted.can_add_link_previews && !muted.can_react_to_messages);
+    assert!(muted.can_invite_users && muted.can_pin_messages && muted.can_edit_tag);
+    // Off again: what the group allows, so polls stay off.
+    rig.click_label("Mute everything");
+    assert_eq!(shown(&mut rig), group);
+    rig.click_label("Mute everything");
+    rig.click("g1-restrict-submit");
+    answer_lookup(&mut rig, plain(ADA));
+    let asks = statuses(&mut rig);
+    assert_eq!(asks[0]["status"]["permissions"], muted.to_json());
+}

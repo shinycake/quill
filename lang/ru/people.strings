@@ -144,6 +144,8 @@
 "qll_people_couldnt_load_permissions" = "Не удалось загрузить текущие разрешения: {reason}";
 "qll_people_loading_permissions" = "Загрузка текущих разрешений…";
 "qll_people_member_badge_restricted" = "ограничен";
+"qll_people_mute_everything" = "Запретить всё";
+"qll_people_mute_everything_about" = "Текст, медиа, стикеры и GIF, опросы, предпросмотр ссылок и реакции.";
 "qll_people_permissions_partial" = "Часть изменений сохранена, но не удалось изменить {part}";
 "qll_people_permissions_part_slow_mode" = "медленный режим";
 "qll_people_permissions_part_boosts" = "бусты, необходимые для обхода ограничений";

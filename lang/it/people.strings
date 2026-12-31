@@ -142,6 +142,8 @@
 "qll_people_couldnt_load_permissions" = "Impossibile caricare i permessi attuali: {reason}";
 "qll_people_loading_permissions" = "Caricamento dei permessi attuali…";
 "qll_people_member_badge_restricted" = "limitato";
+"qll_people_mute_everything" = "Silenzia tutto";
+"qll_people_mute_everything_about" = "Testo, contenuti multimediali, sticker e GIF, sondaggi, anteprime dei link e reazioni.";
 "qll_people_permissions_partial" = "Alcune modifiche sono state salvate, ma non è stato possibile modificare: {part}";
 "qll_people_permissions_part_slow_mode" = "modalità lenta";
 "qll_people_permissions_part_boosts" = "i boost necessari per aggirare le limitazioni";

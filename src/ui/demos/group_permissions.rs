@@ -34,6 +34,18 @@ register_demos![
         .setup(QuillApp::demo_group_exceptions),
     DemoSpec::chats("group-add-exception", "screenshot demo — add exception")
         .setup(QuillApp::demo_group_add_exception),
+    DemoSpec::chats(
+        "group-restrict",
+        "screenshot demo — restrict a restricted member"
+    )
+    .setup(QuillApp::demo_group_restrict),
+    DemoSpec::chats("group-restrict-muted", "screenshot demo — mute everything")
+        .setup(QuillApp::demo_group_restrict_muted),
+    DemoSpec::chats(
+        "group-restrict-lookup-failed",
+        "screenshot demo — permissions could not be loaded"
+    )
+    .setup(QuillApp::demo_group_restrict_lookup_failed),
 ];
 
 fn user(id: i64, first: &str, last: &str) -> String {
@@ -195,6 +207,22 @@ impl QuillApp {
         self.demo_group_permissions(window, cx);
         self.open_member_dialog(ChatId(GROUP), window, cx);
         self.member_dialog_tab(MemberTab::Restricted, cx);
+    }
+
+    fn demo_group_restrict(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.demo_group_exceptions(window, cx);
+        self.open_restrict_dialog(ChatId(GROUP), 2, false, window, cx);
+    }
+
+    fn demo_group_restrict_muted(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.demo_group_restrict(window, cx);
+        self.mute_everything(true, cx);
+    }
+
+    /// Someone no loaded list holds, with no connection to ask over.
+    fn demo_group_restrict_lookup_failed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.demo_group_exceptions(window, cx);
+        self.open_restrict_dialog(ChatId(GROUP), 99, false, window, cx);
     }
 
     fn demo_group_add_exception(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -13,13 +13,15 @@ use gpui_kit::component::button::*;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::date_picker::DatePicker;
 use gpui_kit::component::dialog::Dialog;
+use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::*;
 use gpui_kit::*;
 use quill::ids::ChatId;
 use quill::lang::{keys, tr, tr_with};
 use quill::moderation::{
-    MIN_RESTRICT_SECS, RestrictUntil, UntilError, restriction_takes_away, validate_restrict_until,
+    MIN_RESTRICT_SECS, RestrictUntil, UntilError, is_muted_entirely, restriction_takes_away,
+    set_muted_entirely, validate_restrict_until,
 };
 use quill::moderation_exceptions::initial_until;
 use quill::state::{BoxLookup, RefusalShownIn, SubmitView};
@@ -162,6 +164,18 @@ impl QuillApp {
         if let Some(dialog) = self.admin.restrict_dialog.as_mut() {
             let enabled = chat_permission_get(&dialog.permissions, index);
             chat_permission_set(&mut dialog.permissions, index, !enabled);
+            cx.notify();
+        }
+    }
+
+    /// The switch at the top of the box.
+    pub(in crate::ui) fn mute_everything(&mut self, muted: bool, cx: &mut Context<Self>) {
+        let Some(chat_id) = self.admin.restrict_dialog.as_ref().map(|d| d.chat_id) else {
+            return;
+        };
+        let group = self.group_permissions(chat_id);
+        if let Some(dialog) = self.admin.restrict_dialog.as_mut() {
+            set_muted_entirely(&mut dialog.permissions, muted, &group);
             cx.notify();
         }
     }
@@ -373,6 +387,27 @@ impl QuillApp {
                 RestrictStart::Ready(_) => {}
             }
             if !dialog_state.ban && ready {
+                body = body.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(
+                            Switch::new("g1-restrict-mute-all")
+                                .label(tr(keys::Q_PEOPLE_MUTE_EVERYTHING))
+                                .checked(is_muted_entirely(dialog_state.permissions))
+                                .accessibility_label(tr(keys::Q_PEOPLE_MUTE_EVERYTHING))
+                                .on_click(cx.listener(|this, &muted: &bool, _, cx| {
+                                    this.mute_everything(muted, cx);
+                                })),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(tr(keys::Q_PEOPLE_MUTE_EVERYTHING_ABOUT)),
+                        ),
+                );
                 body = body
                     .child(
                         div()

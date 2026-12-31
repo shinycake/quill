@@ -185,6 +185,41 @@ pub fn restriction_takes_away(defaults: &ChatPermissions, kept: &ChatPermissions
     })
 }
 
+/// The permissions that send something: text, every media kind, stickers
+/// and GIFs, polls, link previews and reactions. Not invite, pin, change
+/// info, tags or topics.
+fn sending(permissions: &mut ChatPermissions) -> [&mut bool; 11] {
+    [
+        &mut permissions.can_send_basic_messages,
+        &mut permissions.can_send_audios,
+        &mut permissions.can_send_documents,
+        &mut permissions.can_send_photos,
+        &mut permissions.can_send_videos,
+        &mut permissions.can_send_video_notes,
+        &mut permissions.can_send_voice_notes,
+        &mut permissions.can_send_polls,
+        &mut permissions.can_send_other_messages,
+        &mut permissions.can_add_link_previews,
+        &mut permissions.can_react_to_messages,
+    ]
+}
+
+/// Whether `permissions` let the member send nothing at all (the "Mute
+/// everything" switch is on).
+pub fn is_muted_entirely(mut permissions: ChatPermissions) -> bool {
+    sending(&mut permissions).iter().all(|allowed| !**allowed)
+}
+
+/// The "Mute everything" switch: on takes away everything that sends; off
+/// gives back what the `group` itself allows, not more. The other
+/// permissions stay as they are.
+pub fn set_muted_entirely(permissions: &mut ChatPermissions, muted: bool, group: &ChatPermissions) {
+    let mut group = *group;
+    for (field, allowed) in sending(permissions).into_iter().zip(sending(&mut group)) {
+        *field = !muted && *allowed;
+    }
+}
+
 /// The items of a member's context menu, in tdesktop's order: info rows
 /// first (Mention, Search messages), the tag, then Promote / Restrict /
 /// Remove, with Ban beside them where TDLib allows it.
@@ -712,5 +747,32 @@ mod tests {
             Some(&ModerationStep::Restrict)
         );
         assert!(plan_moderation(ModerateChoice::default()).is_empty());
+    }
+
+    #[test]
+    fn mute_everything_takes_what_sends_and_gives_back_only_what_the_group_allows() {
+        let group = ChatPermissions {
+            can_send_polls: false,
+            can_pin_messages: false,
+            ..ChatPermissions::all()
+        };
+        let mut member = ChatPermissions {
+            can_invite_users: false,
+            ..group
+        };
+        assert!(!is_muted_entirely(member));
+        set_muted_entirely(&mut member, true, &group);
+        assert!(is_muted_entirely(member));
+        assert!(!member.can_send_basic_messages && !member.can_react_to_messages);
+        assert!(member.can_change_info && member.can_edit_tag && member.can_create_topics);
+        assert!(!member.can_invite_users && !member.can_pin_messages);
+        set_muted_entirely(&mut member, false, &group);
+        assert_eq!(
+            member,
+            ChatPermissions {
+                can_invite_users: false,
+                ..group
+            }
+        );
     }
 }
