@@ -162,6 +162,8 @@ impl ParsedChatMember {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MemberRestriction {
     pub until_date: i32,
+    /// Whether the person is in the chat now.
+    pub is_member: bool,
     pub permissions: ChatPermissions,
 }
 
@@ -495,6 +497,10 @@ pub(crate) fn parse_member_restriction(value: Option<&Value>) -> Option<MemberRe
         return None;
     }
     Some(MemberRestriction {
+        is_member: value
+            .get("is_member")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
         until_date: value
             .get("restricted_until_date")
             .and_then(Value::as_i64)

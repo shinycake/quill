@@ -141,6 +141,9 @@
 "qll_people_could_not_update_community_permissions" = "Не удалось обновить разрешения сообщества";
 "qll_people_could_not_update_member_status" = "Не удалось обновить статус участника";
 "qll_people_could_not_update_permissions" = "Не удалось обновить разрешения";
+"qll_people_couldnt_load_permissions" = "Не удалось загрузить текущие разрешения: {reason}";
+"qll_people_loading_permissions" = "Загрузка текущих разрешений…";
+"qll_people_member_badge_restricted" = "ограничен";
 "qll_people_permissions_partial" = "Часть изменений сохранена, но не удалось изменить {part}";
 "qll_people_permissions_part_slow_mode" = "медленный режим";
 "qll_people_permissions_part_boosts" = "бусты, необходимые для обхода ограничений";
@@ -443,6 +446,7 @@
 "qll_people_subscribers_can_use_any_emoji" = "Подписчики могут использовать любые эмодзи как реакции на публикации.";
 "qll_people_subscribers_can_use_only_certain" = "Подписчики могут использовать только определённые одобренные эмодзи как реакции на публикации.";
 "qll_people_subscribers_cant_add_any_reactions" = "Подписчики не могут добавлять реакции на публикации.";
+"qll_people_switch_a_permission_off_first" = "Ничего не будет ограничено. Сначала отключите какое-нибудь разрешение.";
 "qll_people_switch_this_on_to_let" = "Включите, чтобы подписчики могли реагировать на публикации звёздами Telegram.";
 "qll_people_tag" = "Тег {name}";
 "qll_people_tag_2" = "Тег";

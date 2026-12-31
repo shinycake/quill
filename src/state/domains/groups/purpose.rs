@@ -1,6 +1,8 @@
 //! Request purposes for groups and channels: members, admin rights, invite links, join requests, boosts, communities.
+use crate::ids::RequestId;
 use crate::state::request_purpose::flat_purposes;
 use crate::state::*;
+use crate::telegram::envelope::ChatPermissions;
 
 /// In-flight requests for groups and channels: members, admin rights, invite links, join requests, boosts, communities; wrapped as
 /// [`RequestPurpose::Groups`].
@@ -121,6 +123,20 @@ pub enum GroupsPurpose {
     /// dialog). Response is `chatMember`; `user_id` identifies the admin,
     /// correlated to the chat via `PendingRequest::chat_id`.
     GetAdminRights {
+        user_id: i64,
+    },
+    /// `getChatMember` before a restriction is sent: `is_member` must say
+    /// whether the person is in the group, or TDLib adds them. The
+    /// `setChatMemberStatus` it leads to is already registered.
+    MemberBeforeRestrict {
+        user_id: i64,
+        until_date: i32,
+        permissions: ChatPermissions,
+        status_request: RequestId,
+    },
+    /// `getChatMember` for the Restrict box, when no current member list
+    /// holds the person. Answered into `GroupsState::box_lookup`.
+    MemberForRestrictBox {
         user_id: i64,
     },
     /// `getChatMember` in a channel for a user who writes to its direct

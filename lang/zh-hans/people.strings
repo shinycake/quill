@@ -139,6 +139,9 @@
 "qll_people_could_not_update_community_permissions" = "没能更新社群权限";
 "qll_people_could_not_update_member_status" = "没能更新成员状态";
 "qll_people_could_not_update_permissions" = "没能更新权限";
+"qll_people_couldnt_load_permissions" = "没能加载当前权限：{reason}";
+"qll_people_loading_permissions" = "正在加载当前权限…";
+"qll_people_member_badge_restricted" = "受限";
 "qll_people_permissions_partial" = "有些改动已经保存，但{part}没能改";
 "qll_people_permissions_part_slow_mode" = "慢速模式";
 "qll_people_permissions_part_boosts" = "绕过限制需要的助推次数";
@@ -432,6 +435,7 @@
 "qll_people_subscribers_can_use_any_emoji" = "订阅者可以用任何表情回应帖子。";
 "qll_people_subscribers_can_use_only_certain" = "订阅者只能用指定的几个表情回应帖子。";
 "qll_people_subscribers_cant_add_any_reactions" = "订阅者不能给帖子添加回应。";
+"qll_people_switch_a_permission_off_first" = "这样什么都不会限制。请先关闭一项权限。";
 "qll_people_switch_this_on_to_let" = "打开这个，订阅者就能用 Telegram 星星回应帖子。";
 "qll_people_tag" = "标签 {name}";
 "qll_people_tag_2" = "标签";

@@ -29,6 +29,7 @@ use crate::telegram::requests::{
 
 mod admins;
 mod invites;
+mod member_lookup;
 mod members;
 mod members_more;
 mod ownership_open;

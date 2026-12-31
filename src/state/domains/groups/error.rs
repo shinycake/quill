@@ -581,14 +581,33 @@ impl Session {
             Some(RequestPurpose::Groups(GroupsPurpose::SetChatMemberStatus { .. })) => {
                 if let Some(chat_id) = pending.and_then(|p| p.chat_id) {
                     let line = call_request_error_line(err, "Could not update member status");
-                    // The member-management dialog and the Administrators
-                    // page both show it from here; the loaded administrators
-                    // list stays as it was (a refused change is not a
-                    // failed load).
+                    // Shown where the change was asked from; the loaded
+                    // administrators list stays as it was (a refused change
+                    // is not a failed load).
                     if let Some(pending) = pending {
-                        self.groups
-                            .member_action_failed(chat_id.0, pending.id, line);
+                        self.refuse_member_status(chat_id.0, pending.id, line);
                     }
+                }
+            }
+            Some(RequestPurpose::Groups(GroupsPurpose::MemberBeforeRestrict {
+                status_request,
+                ..
+            })) => {
+                if let Some(chat_id) = pending.and_then(|p| p.chat_id) {
+                    self.fail_unsent_restriction(
+                        chat_id,
+                        status_request,
+                        crate::state::request_errors::error_reason(err),
+                        call_request_error_line(err, "Could not update member status"),
+                    );
+                }
+            }
+            Some(RequestPurpose::Groups(GroupsPurpose::MemberForRestrictBox { .. })) => {
+                if let Some(pending) = pending {
+                    self.groups.box_lookup.answer(
+                        pending.id,
+                        Err(crate::state::request_errors::error_reason(err)),
+                    );
                 }
             }
             // Slice G1: failed `setChatMemberTag` (custom title)

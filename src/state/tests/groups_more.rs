@@ -1285,6 +1285,7 @@ fn the_own_restriction_is_unknown_then_one_of_two_answers() {
     assert_eq!(chat.restriction(), None);
     // A member record: the status and its restriction land together.
     let restriction = crate::telegram::envelope::MemberRestriction {
+        is_member: true,
         until_date: 0,
         permissions: Default::default(),
     };

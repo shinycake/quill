@@ -47,21 +47,26 @@ impl QuillApp {
             return None;
         };
         let actions = actions?;
-        // The sender's standing, when the admin list is loaded; a plain
-        // member otherwise (TDLib rejects a ban it does not allow).
+        // The sender's standing, from the admin list or else a current member
+        // list; a plain member when neither holds them (a ban TDLib refuses
+        // then shows its reason).
+        let held = session.groups.held_member(chat_id.0, user_id);
+        let held = held.map_or((ChannelMemberStatus::Member, false), |member| {
+            (member.status(), member.can_be_edited())
+        });
         let (sender_status, sender_can_be_edited) = match session.groups.admin_lists.get(&chat_id.0)
         {
             Some(quill::state::AdminListFetch::Loaded(list)) => list
                 .iter()
                 .find(|entry| entry.user_id == user_id)
-                .map_or((ChannelMemberStatus::Member, false), |entry| {
+                .map_or(held, |entry| {
                     if entry.is_owner {
                         (ChannelMemberStatus::Creator, false)
                     } else {
                         (ChannelMemberStatus::Administrator, entry.can_be_edited)
                     }
                 }),
-            _ => (ChannelMemberStatus::Member, false),
+            _ => held,
         };
         let options = moderate_options(&ModerateInput {
             flavor,

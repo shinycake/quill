@@ -271,8 +271,9 @@ impl<S: JsonSender> ConnectDriver<S> {
     /// 1.8.67, line 2510) via `setChatMemberStatus` (line 13592), which
     /// requires the `can_restrict_members` administrator right (lines
     /// 13586-13587). Not supported in basic groups and channels (line
-    /// 2510) — non-channel supergroups only. The change itself arrives as
-    /// `updateChatMember`.
+    /// 2510) — non-channel supergroups only. The returned request is the
+    /// `setChatMemberStatus`, sent once `getChatMember` has said whether the
+    /// person is in the group (see `finish_member_lookup`).
     pub fn restrict_chat_member(
         &mut self,
         chat_id: ChatId,
@@ -296,22 +297,33 @@ impl<S: JsonSender> ConnectDriver<S> {
         if !is_group || !self.session.chat_can_restrict_members(chat_id) {
             return Ok(None);
         }
-        let status = chat_member_status_restricted_json(true, until_date, &permissions.to_json());
-        let purpose = RequestPurpose::Groups(GroupsPurpose::SetChatMemberStatus {
-            user_id,
-            kind: MemberStatusChange::Restrict,
-        });
-        if self.session.requests.has_purpose_for_chat(purpose, chat_id) {
+        // Whether the person is in the group is asked first: `is_member`
+        // true adds someone who left, false removes someone who is in.
+        let Some(status_request) = self
+            .session
+            .register_restriction(chat_id, user_id, permissions)
+        else {
             return Ok(None);
-        }
+        };
+        let purpose = RequestPurpose::Groups(GroupsPurpose::MemberBeforeRestrict {
+            user_id,
+            until_date,
+            permissions: *permissions,
+            status_request,
+        });
         let extra = self.session.request(purpose, Some(chat_id));
-        let member_id = MessageSenderRef::User(user_id).to_value();
-        self.send_member_action(
-            chat_id,
-            extra,
-            &set_chat_member_status(extra, chat_id.0, &member_id, &status),
-        )
-        .map(Some)
+        match self.send_json_request(extra, &get_chat_member(extra, chat_id, user_id)) {
+            Ok(_) => {
+                self.session
+                    .groups
+                    .member_action_sent(chat_id.0, status_request);
+                Ok(Some(status_request))
+            }
+            Err(err) => {
+                self.session.requests.take(status_request);
+                Err(err)
+            }
+        }
     }
 
     /// Slice G1: ban a member (`chatMemberStatusBanned`, schema 1.8.67,

@@ -337,6 +337,9 @@ impl QuillApp {
             return;
         }
         let mut exit_request = None;
+        // The open member box has a line for a refused removal; the info
+        // panel's members have none.
+        let member_box = self.admin.member_dialog.as_ref().map(|d| d.chat_id);
         let note = match self.live.as_mut() {
             Some(live) => {
                 let result = match dialog.action {
@@ -463,10 +466,22 @@ impl QuillApp {
                         .map(|sent| sent_note(sent, tr(keys::Q_PEOPLE_DELETING_COMMUNITY))),
                     // Settled before the live path, above.
                     GroupConfirmAction::DiscardGroupEdit(_) => return,
-                    GroupConfirmAction::RemoveMember { chat_id, user_id } => live
-                        .driver
-                        .remove_chat_member(chat_id, user_id)
-                        .map(|id| sent_note(id, tr(keys::Q_PEOPLE_REMOVING_MEMBER))),
+                    GroupConfirmAction::RemoveMember { chat_id, user_id } => {
+                        let has_line = member_box == Some(chat_id);
+                        live.driver
+                            .remove_chat_member(chat_id, user_id)
+                            .map(|sent| {
+                                if let Some(request) = sent
+                                    && !has_line
+                                {
+                                    live.driver.session.show_member_refusal_in(
+                                        request,
+                                        quill::state::RefusalShownIn::Note,
+                                    );
+                                }
+                                sent_note(sent, tr(keys::Q_PEOPLE_REMOVING_MEMBER))
+                            })
+                    }
                 };
                 match result {
                     Ok(note) => {

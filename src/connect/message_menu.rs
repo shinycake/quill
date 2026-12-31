@@ -3,6 +3,7 @@
 use super::*;
 use crate::ids::{ChatId, MessageId, RequestId};
 use crate::moderation::ModerationStep;
+use crate::state::RefusalShownIn;
 use crate::state::RequestPurpose;
 use crate::state::{Audience, MessagesPurpose, PackTitle, StickersPurpose};
 use crate::telegram::envelope::{ChatKind, ChatPermissions, MessageActions, MessageSender};
@@ -470,11 +471,11 @@ impl<S: JsonSender> ConnectDriver<S> {
                 // goes last; both are gated on `can_restrict_members`.
                 ModerationStep::Ban => self
                     .ban_chat_member(chat_id, user_id, 0)
-                    .map(|sent| sent.is_some()),
+                    .map(|sent| self.note_moderation_refusal(sent)),
                 // View-only: the member stays and can read, nothing else.
                 ModerationStep::Restrict => self
                     .restrict_chat_member(chat_id, user_id, 0, &ChatPermissions::default())
-                    .map(|sent| sent.is_some()),
+                    .map(|sent| self.note_moderation_refusal(sent)),
             };
             match sent {
                 Ok(sent) => went |= sent,
@@ -489,6 +490,22 @@ impl<S: JsonSender> ConnectDriver<S> {
             }
         }
         Ok(())
+    }
+
+    /// The delete box is closed by the time a ban or restriction answers,
+    /// so TDLib's refusal is a note; one the driver would not send says so
+    /// at once. Whether it went out.
+    fn note_moderation_refusal(&mut self, sent: Option<RequestId>) -> bool {
+        match sent {
+            Some(request) => self
+                .session
+                .show_member_refusal_in(request, RefusalShownIn::Note),
+            None => self.session.chats_state.chat_action_error.push(
+                crate::lang::tr(crate::lang::keys::Q_PEOPLE_COULD_NOT_UPDATE_MEMBER_STATUS)
+                    .to_string(),
+            ),
+        }
+        sent.is_some()
     }
 
     /// An admin removes one member's reactions from a message

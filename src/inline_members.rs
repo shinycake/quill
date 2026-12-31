@@ -76,6 +76,19 @@ pub fn member_badge(status: ChannelMemberStatus, tag: &str) -> Option<MemberBadg
     let owner = status == ChannelMemberStatus::Creator;
     let admin = owner || status == ChannelMemberStatus::Administrator;
     let tag = tag.trim();
+    // A restriction shows beside the tag: after a mute the row must say so.
+    if status == ChannelMemberStatus::Restricted {
+        let restricted = crate::lang::tr(crate::lang::keys::Q_PEOPLE_MEMBER_BADGE_RESTRICTED);
+        return Some(MemberBadge {
+            text: if tag.is_empty() {
+                restricted.to_string()
+            } else {
+                format!("{tag} · {restricted}")
+            },
+            pill: false,
+            owner: false,
+        });
+    }
     if !tag.is_empty() {
         return Some(MemberBadge {
             text: tag.to_string(),
@@ -265,7 +278,8 @@ mod tests {
         let tagged = member_badge(ChannelMemberStatus::Member, "Regular").unwrap();
         assert_eq!((tagged.text.as_str(), tagged.pill), ("Regular", false));
         assert_eq!(member_badge(ChannelMemberStatus::Member, ""), None);
-        assert_eq!(member_badge(ChannelMemberStatus::Restricted, "  "), None);
+        let muted = member_badge(ChannelMemberStatus::Restricted, "  ").unwrap();
+        assert_eq!((muted.text.as_str(), muted.pill), ("restricted", false));
     }
 
     #[test]

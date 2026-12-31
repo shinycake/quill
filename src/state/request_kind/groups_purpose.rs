@@ -27,6 +27,8 @@ impl GroupsPurpose {
             | Self::GetChatAdministrators
             | Self::GetAdminRights { .. }
             | Self::GetDirectMessagesMember { .. }
+            | Self::MemberBeforeRestrict { .. }
+            | Self::MemberForRestrictBox { .. }
             | Self::GetSupergroupMembers { .. }
             | Self::GetSupergroupMembersMore { .. }
             | Self::GetBasicGroupFullInfo

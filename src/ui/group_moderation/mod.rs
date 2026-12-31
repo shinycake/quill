@@ -2,32 +2,22 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
+use super::groups::admin_rights_summary;
 use super::groups::{ADMIN_RIGHT_LABELS, admin_right_get, admin_right_set};
-use super::groups::{
-    CHAT_PERMISSION_LABELS, admin_rights_summary, chat_permission_get, chat_permission_set,
-};
-use super::scheduled::picked_unix;
-use super::shell::{DialogKind, QuillShell};
 use super::*;
 use crate::ui::status_note::StatusNote;
-use crate::ui::wall_clock::WallClock;
 use gpui_kit::component::button::*;
 use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::date_picker::DatePicker;
-use gpui_kit::component::dialog::Dialog;
 use gpui_kit::component::input::{Textarea, TextareaState};
 use gpui_kit::component::radio::{Radio, RadioGroup};
-use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::*;
 use gpui_kit::*;
 use quill::ids::ChatId;
-use quill::lang::{keys, tr, tr_with};
-use quill::moderation::{MIN_RESTRICT_SECS, RestrictUntil, UntilError, validate_restrict_until};
-use quill::moderation_exceptions::initial_until;
+use quill::lang::{keys, tr};
 use quill::state::{
     AdminListFetch, AdminRightsFetch, MemberListFilter, SubmitView, SupergroupMembersFetch,
 };
-use quill::telegram::envelope::{ChatAdminRights, ChatKind, ChatPermissions, MessageSender};
+use quill::telegram::envelope::{ChatAdminRights, ChatKind, MessageSender};
 /// A member change that went out and waits for its answer: the note and
 /// the box that follow it say what TDLib answered, not what was queued.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -304,136 +294,17 @@ impl QuillApp {
         cx.notify();
     }
 
-    /// Slice G1: group/supergroup/channel management handlers. Every
-    /// action is capability-gated in the driver (`chat_can_restrict_`
-    /// `members`, `chat_is_owner`, `chat_can_add_members`,
-    /// `can_be_deleted_for_all_users`); the UI mirrors the gates so
-    /// buttons only appear when the action can succeed.
-    /// Slice G1: open the restrict/ban dialog. Restrict starts from the
-    /// chat's current default permissions block (that's what a new
-    /// restricted status loosens/tightens); ban needs no permissions.
-    pub(super) fn open_restrict_dialog(
-        &mut self,
-        chat_id: ChatId,
-        user_id: i64,
-        ban: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let defaults = self
-            .session()
-            .and_then(|session| session.chats.get(&chat_id.0))
-            .and_then(|chat| chat.permissions)
-            .unwrap_or_else(ChatPermissions::all);
-        // Editing an existing exception starts from its own rights and
-        // end date (tdesktop `EditRestrictedBox` with the old rights).
-        let existing = if ban {
-            None
-        } else {
-            self.restricted_member_entry(chat_id, user_id)
-        };
-        let current = existing.map_or(defaults, |r| r.permissions);
-        let until = existing.map(|r| initial_until(r.until_date, WallClock::of(cx).now()));
-        self.admin.restrict_dialog = Some(RestrictDialog::new(
-            window, cx, chat_id, user_id, ban, current, until,
-        ));
-        self.open_box(DialogKind::Restrict);
-        cx.notify();
-    }
-
-    pub(super) fn close_restrict_dialog(&mut self, cx: &mut Context<Self>) {
-        self.admin.restrict_dialog = None;
-        cx.notify();
-    }
-
-    pub(super) fn toggle_restrict_permission(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(dialog) = self.admin.restrict_dialog.as_mut() {
-            let enabled = chat_permission_get(&dialog.permissions, index);
-            chat_permission_set(&mut dialog.permissions, index, !enabled);
-            cx.notify();
-        }
-    }
-
-    /// Choose how long the restriction or ban lasts.
-    pub(super) fn pick_restrict_until(&mut self, until: RestrictUntil, cx: &mut Context<Self>) {
-        if let Some(dialog) = self.admin.restrict_dialog.as_mut() {
-            dialog.until = until;
-            cx.notify();
-        }
-    }
-
-    /// Slice G1: submit restrict/ban (`setChatMemberStatus`, schema
-    /// 1.8.67 line 13592). Duration is now + days; 0 = forever.
-    pub(super) fn submit_restrict_dialog(&mut self, cx: &mut Context<Self>) {
-        let requests = self.session().map(|session| &session.requests);
-        let Some(dialog) = self.admin.restrict_dialog.as_ref() else {
-            return;
-        };
-        if dialog.submit.is_sending(requests) {
-            return;
-        }
-        // A custom time is read from the picker and bounded like
-        // tdesktop's `ChooseDateTimeBox` (30 seconds to 366 days ahead);
-        // a bad pick keeps the dialog open with the reason.
-        let now = WallClock::of(cx).now();
-        let until_date = match dialog.until {
-            RestrictUntil::Custom(_) => match picked_unix(&dialog.custom, MIN_RESTRICT_SECS, cx)
-                .ok_or(UntilError::Invalid)
-                .and_then(|unix| validate_restrict_until(unix, now))
-            {
-                Ok(unix) => RestrictUntil::Custom(unix).until_date(now),
-                Err(err) => {
-                    let picked = picked_unix(&dialog.custom, MIN_RESTRICT_SECS, cx);
-                    if let Some(dialog) = self.admin.restrict_dialog.as_mut() {
-                        dialog.error = Some(TimeRefusal {
-                            picked,
-                            reason: err.message(),
-                        });
-                    }
-                    cx.notify();
-                    return;
-                }
-            },
-            preset => preset.until_date(now),
-        };
-        let (chat_id, user_id, ban) = (dialog.chat_id, dialog.user_id, dialog.ban);
-        let permissions = dialog.permissions;
-        let sent = match self.live.as_mut() {
-            Some(live) => {
-                let result = if ban {
-                    live.driver.ban_chat_member(chat_id, user_id, until_date)
-                } else {
-                    live.driver
-                        .restrict_chat_member(chat_id, user_id, until_date, &permissions)
-                };
-                match result {
-                    // `Ok(None)` means the driver refused to send (no
-                    // rights, or restrict in a channel): not success.
-                    Ok(Some(id)) => Ok(id),
-                    Ok(None) | Err(_) => Err(StatusNote::error(tr(
-                        keys::Q_PEOPLE_COULD_NOT_UPDATE_MEMBER_STATUS,
-                    ))),
-                }
-            }
-            None => Err(StatusNote::info(tr(
-                keys::Q_PEOPLE_MEMBER_ACTIONS_NEED_A_LIVE,
-            ))),
-        };
-        match sent {
-            Ok(id) => {
-                if let Some(dialog) = self.admin.restrict_dialog.as_mut() {
-                    dialog.submit = quill::state::Submit::sent(vec![id]);
-                }
-            }
-            Err(note) => self.set_note(note),
-        }
-        cx.notify();
-    }
-
     /// The moderation boxes that sent a request leave their Sending stage
     /// on its answer: the box closes with its note, or stays with the
     /// reason TDLib gave. Called from `poll_live`.
     pub(in crate::ui) fn settle_moderation_submits(&mut self, cx: &mut Context<Self>) {
+        // The Restrict box takes its lookup's answer on the next frame.
+        if self
+            .session()
+            .is_some_and(|s| matches!(s.groups.box_lookup, quill::state::BoxLookup::Answered(..)))
+        {
+            cx.notify();
+        }
         let requests = self.session().map(|session| &session.requests);
         let admin = self
             .admin
@@ -465,38 +336,7 @@ impl QuillApp {
             }
             _ => {}
         }
-        match restrict {
-            Some(SubmitView::Done) => {
-                let done = self.admin.restrict_dialog.take();
-                let ban = done.as_ref().is_some_and(|d| d.ban);
-                // The picker the restriction came from closes with it; the
-                // picker of another group stays.
-                if let Some(done) = done
-                    && self
-                        .admin
-                        .add_special
-                        .as_ref()
-                        .is_some_and(|picker| picker.chat_id == done.chat_id)
-                {
-                    self.admin.add_special = None;
-                }
-                self.set_note(StatusNote::silent(tr(if ban {
-                    keys::Q_PEOPLE_MEMBER_BANNED
-                } else {
-                    keys::Q_PEOPLE_MEMBER_RESTRICTED
-                })));
-                cx.notify();
-            }
-            Some(SubmitView::Failed(reason)) => {
-                if let Some(dialog) = self.admin.restrict_dialog.as_mut()
-                    && dialog.submit != quill::state::Submit::Failed(reason.clone())
-                {
-                    dialog.submit = quill::state::Submit::Failed(reason);
-                    cx.notify();
-                }
-            }
-            _ => {}
-        }
+        self.settle_restrict_box(restrict, cx);
     }
 
     /// Slice G1: lift a restriction or ban (`setChatMemberStatus` →
@@ -547,24 +387,16 @@ impl QuillApp {
         }
         self.admin.member_changes = waiting;
         for (change, view) in settled {
-            let kind = change.kind;
-            let note = match (kind, view) {
-                (MemberChangeKind::Unban, SubmitView::Failed(_)) => {
-                    StatusNote::error(tr(keys::Q_PEOPLE_COULD_NOT_UNBAN_MEMBER))
+            let failed = matches!(view, SubmitView::Failed(_));
+            match change.kind {
+                MemberChangeKind::Unban if failed => {
+                    self.set_note(StatusNote::error(tr(keys::Q_PEOPLE_COULD_NOT_UNBAN_MEMBER)))
                 }
-                (MemberChangeKind::Kick, SubmitView::Failed(_)) => {
-                    self.reopen_special_picker(change.request);
-                    StatusNote::error(tr(keys::Q_PEOPLE_COULD_NOT_UPDATE_MEMBER_STATUS))
-                }
-                (MemberChangeKind::Unban, _) => {
-                    StatusNote::silent(tr(keys::Q_PEOPLE_MEMBER_UNBANNED))
-                }
-                (MemberChangeKind::Kick, _) => {
-                    self.close_special_picker_of(change.request);
-                    StatusNote::silent(tr(keys::Q_PEOPLE_MEMBER_BANNED))
-                }
-            };
-            self.set_note(note);
+                // TDLib's reason is the session's note (`RefusalShownIn`).
+                MemberChangeKind::Kick if failed => self.reopen_special_picker(change.request),
+                MemberChangeKind::Kick => self.close_special_picker_of(change.request),
+                MemberChangeKind::Unban => {}
+            }
             cx.notify();
         }
     }
@@ -589,210 +421,6 @@ impl QuillApp {
         if matches!(picker.stage, SpecialStage::Kicking { request: sent } if sent == request) {
             picker.stage = SpecialStage::Picking;
         }
-    }
-
-    /// kit Phase 2 (redo): restrict/ban hosted in a kit `Dialog` via
-    /// `window.open_dialog`. Esc / backdrop / ✕ clear state via `on_close`.
-    pub(super) fn build_restrict_dialog(
-        app: &Entity<QuillApp>,
-        shell: &Entity<QuillShell>,
-        dialog: Dialog,
-        cx: &mut App,
-    ) -> Dialog {
-        let on_close =
-            QuillShell::on_close_kind(app, shell, DialogKind::Restrict, |this, _, cx| {
-                this.close_restrict_dialog(cx);
-            });
-        app.update(cx, |this, cx| {
-            let dialog = dialog.overlay(true);
-            let Some(dialog_state) = this.admin.restrict_dialog.as_ref() else {
-                return dialog
-                    .title(crate::ui::shell::dialog_title(tr(keys::Q_PEOPLE_RESTRICT)))
-                    .on_close(on_close);
-            };
-            let name = this
-                .session()
-                .and_then(|session| session.user(dialog_state.user_id))
-                .map(|user| user.display_name())
-                .unwrap_or_else(|| {
-                    tr_with(
-                        keys::Q_PEOPLE_USER,
-                        &[("user_id", &dialog_state.user_id.to_string())],
-                    )
-                });
-            let title = format!(
-                "{} {name}",
-                if dialog_state.ban {
-                    tr(keys::Q_PEOPLE_BAN)
-                } else {
-                    tr(keys::Q_PEOPLE_RESTRICT)
-                }
-            );
-            let mut body = div().flex().flex_col().gap_2();
-            if !dialog_state.ban {
-                body = body
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(tr(keys::Q_PEOPLE_ALLOWED_WHILE_RESTRICTED)),
-                    )
-                    .child(this.restrict_permission_checkboxes(&dialog_state.permissions, cx));
-            }
-            let until = dialog_state.until;
-            let selected_until = match until {
-                RestrictUntil::Forever => 0,
-                RestrictUntil::Day => 1,
-                RestrictUntil::Week => 2,
-                RestrictUntil::Month => 3,
-                RestrictUntil::Custom(_) => 4,
-            };
-            let until_weak = cx.weak_entity();
-            let mut until_bar = TabBar::new("g1-restrict-until").segmented();
-            for preset in RestrictUntil::PRESETS {
-                until_bar = until_bar.child(Tab::new().label(preset.label()));
-            }
-            until_bar = until_bar.child(Tab::new().label(RestrictUntil::Custom(0).label()));
-            body = body
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(if dialog_state.ban {
-                            tr(keys::Q_PEOPLE_BANNED_UNTIL)
-                        } else {
-                            tr(keys::Q_PEOPLE_RESTRICTED_UNTIL)
-                        }),
-                )
-                .child(
-                    until_bar
-                        .selected_index(selected_until)
-                        .on_click(move |ix, window, cx| {
-                            let choice = match *ix {
-                                0 => RestrictUntil::Forever,
-                                1 => RestrictUntil::Day,
-                                2 => RestrictUntil::Week,
-                                3 => RestrictUntil::Month,
-                                _ => RestrictUntil::Custom(0),
-                            };
-                            let _ = until_weak.update(cx, |this, cx| {
-                                this.pick_restrict_until(choice, cx);
-                                this.close_kit_dialog_if_done(DialogKind::Restrict, window, cx);
-                            });
-                        }),
-                );
-            if matches!(until, RestrictUntil::Custom(_)) {
-                body = body.child(
-                    DatePicker::new(&dialog_state.custom.state)
-                        .accessibility_label(tr(keys::Q_PEOPLE_PICK_A_DATE_AND_TIME))
-                        .placeholder(tr(keys::Q_PEOPLE_PICK_A_DATE_AND_TIME)),
-                );
-            }
-            if !dialog_state.ban
-                && let Some(line) =
-                    this.restricted_by_line(dialog_state.chat_id, dialog_state.user_id)
-            {
-                body = body.child(
-                    div()
-                        .text_xs()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(line),
-                );
-            }
-            if let Some(refusal) = dialog_state.error
-                && refusal.picked == picked_unix(&dialog_state.custom, MIN_RESTRICT_SECS, cx)
-            {
-                body = body.child(
-                    div()
-                        .id("g1-restrict-error")
-                        .text_xs()
-                        .text_color(cx.theme().danger)
-                        .child(refusal.reason),
-                );
-            }
-            if let quill::state::Submit::Failed(reason) = &dialog_state.submit {
-                body = body.child(
-                    div()
-                        .id("g1-restrict-refused")
-                        .text_xs()
-                        .text_color(cx.theme().danger)
-                        .child(tr_with(
-                            keys::Q_PEOPLE_COULDNT_SAVE_REASON,
-                            &[("reason", reason)],
-                        )),
-                );
-            }
-            let sending = dialog_state
-                .submit
-                .is_sending(this.session().map(|session| &session.requests));
-            let footer = div()
-                .flex()
-                .justify_end()
-                .gap_2()
-                .child(
-                    Button::new("g1-restrict-cancel")
-                        .label(tr(keys::CANCEL))
-                        .ghost()
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.close_restrict_dialog(cx);
-                            this.close_kit_dialog_if_done(DialogKind::Restrict, window, cx);
-                        })),
-                )
-                .child(
-                    Button::new("g1-restrict-submit")
-                        .label(if dialog_state.ban {
-                            tr(keys::Q_PEOPLE_BAN)
-                        } else {
-                            tr(keys::Q_PEOPLE_RESTRICT)
-                        })
-                        .loading(sending)
-                        .disabled(sending)
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.submit_restrict_dialog(cx);
-                            this.close_kit_dialog_if_done(DialogKind::Restrict, window, cx);
-                        })),
-                );
-            let body = body.into_any_element();
-            dialog
-                .title(crate::ui::shell::dialog_title(title))
-                .content(crate::ui::shell::one_shot_dialog_content(
-                    body.into_any_element(),
-                ))
-                .footer(footer)
-                .on_close(on_close)
-        })
-    }
-
-    /// Slice G1: permission checkboxes for the restrict dialog (same
-    /// labels, separate toggle handler).
-    pub(super) fn restrict_permission_checkboxes(
-        &self,
-        permissions: &ChatPermissions,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let mut list = div().flex().flex_col().gap_1();
-        let mut row = div().flex().gap_2();
-        for (index, label) in CHAT_PERMISSION_LABELS.iter().enumerate() {
-            let enabled = chat_permission_get(permissions, index);
-            row = row.child(
-                div().flex_1().child(
-                    // Phase 6: kit Checkbox (was: ghost button with ☑/☐ label).
-                    Checkbox::new(format!("g1-restrict-permission-{index}"))
-                        .checked(enabled)
-                        .label(tr(*label))
-                        .on_click(cx.listener(move |this, &on, _, cx| {
-                            if on != enabled {
-                                this.toggle_restrict_permission(index, cx);
-                            }
-                        })),
-                ),
-            );
-            if index % 2 == 1 {
-                list = list.child(row);
-                row = div().flex().gap_2();
-            }
-        }
-        list.into_any_element()
     }
 
     /// Phase D3b: 18 rights checkboxes for a dialog's staged rights, bound
@@ -921,6 +549,7 @@ crate::ui::shell::register_dialogs! {
 mod add_special;
 mod permissions_box;
 mod promote_dialog_panel;
+mod restrict_box;
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
 mod rights_editor_tests;

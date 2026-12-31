@@ -191,7 +191,18 @@ fn restrict_instead_leaves_the_member_view_only() {
         .unwrap();
     let delete = sent_request(&recorder, "deleteChatMessagesBySender");
     assert_eq!(delete["sender_id"]["user_id"], 8);
+    // Whether they are still in the group decides `is_member`.
+    assert_eq!(count_sent(&recorder, "setChatMemberStatus"), 0);
+    answer(
+        &mut driver,
+        &recorder,
+        &seq,
+        &sink,
+        "getChatMember",
+        r#"{"@type":"chatMember","member_id":{"@type":"messageSenderUser","user_id":8},"status":{"@type":"chatMemberStatusLeft"}}"#,
+    );
     let status = sent_request(&recorder, "setChatMemberStatus");
+    assert_eq!(status["status"]["is_member"], false);
     assert_eq!(status["status"]["@type"], "chatMemberStatusRestricted");
     assert_eq!(status["status"]["restricted_until_date"], 0);
     assert_eq!(

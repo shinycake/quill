@@ -104,6 +104,7 @@ impl<S: JsonSender> ConnectDriver<S> {
                     .iter()
                     .any(|action| action == crate::chatlist_suggestions::ACTION_SET_LOGIN_EMAIL)
         );
+        let member_answer = self.member_answer(&owned.envelope);
         let view_purpose = owned
             .envelope
             .extra
@@ -537,6 +538,9 @@ impl<S: JsonSender> ConnectDriver<S> {
                 ))?;
         }
         self.session.apply(owned);
+        if let Some(answer) = member_answer {
+            self.finish_member_lookup(answer);
+        }
         self.session.stickers.manager.step_answered(answer_extra);
         self.run_deferred_caption(caption_event);
         // The answers captured above are stashed before any step that can

@@ -139,6 +139,9 @@
 "qll_people_could_not_update_community_permissions" = "Impossibile aggiornare i permessi della community";
 "qll_people_could_not_update_member_status" = "Impossibile aggiornare lo stato del membro";
 "qll_people_could_not_update_permissions" = "Impossibile aggiornare i permessi";
+"qll_people_couldnt_load_permissions" = "Impossibile caricare i permessi attuali: {reason}";
+"qll_people_loading_permissions" = "Caricamento dei permessi attuali…";
+"qll_people_member_badge_restricted" = "limitato";
 "qll_people_permissions_partial" = "Alcune modifiche sono state salvate, ma non è stato possibile modificare: {part}";
 "qll_people_permissions_part_slow_mode" = "modalità lenta";
 "qll_people_permissions_part_boosts" = "i boost necessari per aggirare le limitazioni";
@@ -435,6 +438,7 @@
 "qll_people_subscribers_can_use_any_emoji" = "Gli iscritti possono usare qualsiasi emoji come reazione ai post.";
 "qll_people_subscribers_can_use_only_certain" = "Gli iscritti possono usare solo alcune emoji approvate come reazione ai post.";
 "qll_people_subscribers_cant_add_any_reactions" = "Gli iscritti non possono aggiungere reazioni ai post.";
+"qll_people_switch_a_permission_off_first" = "Non verrebbe limitato nulla. Disattiva prima un permesso.";
 "qll_people_switch_this_on_to_let" = "Attiva per permettere ai tuoi iscritti di reagire ai post con le Stelle di Telegram.";
 "qll_people_tag" = "Tag {name}";
 "qll_people_tag_2" = "Tag";

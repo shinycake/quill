@@ -143,6 +143,17 @@ impl ToastQueue {
         }
     }
 
+    /// The texts on screen and waiting, in order.
+    #[cfg(test)]
+    pub(crate) fn texts(&self) -> Vec<String> {
+        self.showing
+            .iter()
+            .map(|showing| &showing.toast)
+            .chain(&self.waiting)
+            .map(|toast| toast.note.text().to_string())
+            .collect()
+    }
+
     /// Replaces the current note, toasting in the window `host` (`None`: the
     /// main window). Progress chatter ([`NoteKind::Silent`]) never replaces a
     /// note the toast still shows, so "pinned" or "sending" cannot wipe an

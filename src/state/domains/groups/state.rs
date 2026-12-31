@@ -433,6 +433,11 @@ pub struct GroupsState {
     /// member-management dialog and the Administrators page (see
     /// [`MemberActions`]).
     pub member_actions: HashMap<i64, MemberActions>,
+    /// Member actions whose refusal is shown somewhere else than the line
+    /// of `member_actions`, by their request.
+    pub refusal_places: HashMap<RequestId, super::RefusalShownIn>,
+    /// The `getChatMember` of the open Restrict box.
+    pub box_lookup: super::BoxLookup,
     /// Phase D3b: one administrator's parsed `chatAdministratorRights`
     /// fetch state, keyed by (chat_id, user_id). Filled by `getChatMember`
     /// (purpose `GetAdminRights`); drives the edit-rights dialog.
@@ -671,6 +676,8 @@ impl GroupsState {
             basic_group_active: HashMap::new(),
             admin_followups: Vec::new(),
             member_actions: HashMap::new(),
+            refusal_places: HashMap::new(),
+            box_lookup: Default::default(),
             admin_rights: LruMap::with_evict_guard(ADMIN_RIGHTS_CAP, |fetch| {
                 !matches!(fetch, AdminRightsFetch::Loading(_))
             }),

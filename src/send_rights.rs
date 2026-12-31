@@ -538,6 +538,7 @@ mod tests {
         let r = SendRights {
             status: Some(ChannelMemberStatus::Restricted),
             restriction: Some(MemberRestriction {
+                is_member: true,
                 until_date: 0,
                 permissions: only(|p| p.can_send_basic_messages = true),
             }),
@@ -560,6 +561,7 @@ mod tests {
         let r = SendRights {
             status: Some(ChannelMemberStatus::Restricted),
             restriction: Some(MemberRestriction {
+                is_member: true,
                 until_date: until,
                 permissions: ChatPermissions::default(),
             }),
@@ -583,6 +585,7 @@ mod tests {
         for until in [0, (NOW + 400 * 24 * 3600) as i32] {
             let r = SendRights {
                 restriction: Some(MemberRestriction {
+                    is_member: true,
                     until_date: until,
                     permissions: ChatPermissions::default(),
                 }),
@@ -600,6 +603,7 @@ mod tests {
     fn an_expired_restriction_no_longer_applies() {
         let r = SendRights {
             restriction: Some(MemberRestriction {
+                is_member: true,
                 until_date: (NOW - 5) as i32,
                 permissions: ChatPermissions::default(),
             }),
@@ -614,6 +618,7 @@ mod tests {
         let r = SendRights {
             defaults: Some(ChatPermissions::default()),
             restriction: Some(MemberRestriction {
+                is_member: true,
                 until_date: (NOW + 60) as i32,
                 permissions: ChatPermissions::default(),
             }),
@@ -645,6 +650,7 @@ mod tests {
         let r = SendRights {
             defaults: Some(only(|p| p.can_send_photos = true)),
             restriction: Some(MemberRestriction {
+                is_member: true,
                 until_date: 0,
                 permissions: only(|p| p.can_send_videos = true),
             }),

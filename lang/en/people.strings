@@ -226,6 +226,9 @@
 "qll_people_birthday_saved" = "Birthday saved";
 "qll_people_birthday_suggested" = "Birthday suggested";
 "qll_people_could_not_suggest_birthday" = "Could not suggest birthday";
+"qll_people_couldnt_load_permissions" = "Couldn't load their current permissions: {reason}";
+"qll_people_loading_permissions" = "Loading their current permissions…";
+"qll_people_member_badge_restricted" = "restricted";
 "qll_people_suggest_birthday" = "Suggest Birthday";
 "qll_people_suggest_birthday_about" = "Suggest a birthday for {user}. The year is optional.";
 "qll_people_block_this_user_they_wont" = "Block this user? They won't be able to send you messages.";
@@ -621,6 +624,7 @@
 "qll_people_subscribers_can_use_any_emoji" = "Subscribers can use any emoji as reactions to posts.";
 "qll_people_subscribers_can_use_only_certain" = "Subscribers can use only certain approved emoji as reactions to posts.";
 "qll_people_subscribers_cant_add_any_reactions" = "Subscribers can't add any reactions to posts.";
+"qll_people_switch_a_permission_off_first" = "Nothing would be restricted. Switch off a permission first.";
 "qll_people_switch_this_on_to_let" = "Switch this on to let your subscribers react to posts with Telegram Stars.";
 "qll_people_tag" = "Tag {name}";
 "qll_people_tag_2" = "Tag";

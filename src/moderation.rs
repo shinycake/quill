@@ -7,7 +7,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use crate::lang::{keys, tr};
-use crate::telegram::envelope::ChannelMemberStatus;
+use crate::telegram::envelope::{ChannelMemberStatus, ChatPermissions};
 
 /// TDLib treats a ban shorter than 30 seconds or longer than 366 days as
 /// "forever" (`banChatMember` docs); tdesktop caps the picker the same way
@@ -170,6 +170,19 @@ impl MemberMenuContext {
             && (self.target_status != ChannelMemberStatus::Administrator
                 || self.target_can_be_edited)
     }
+}
+
+/// Whether restricting an unrestricted member to `kept` stops them doing
+/// anything the group's `defaults` let them do. When not, the restriction
+/// takes nothing away (TDLib turns an all-allowed one into plain
+/// membership).
+pub fn restriction_takes_away(defaults: &ChatPermissions, kept: &ChatPermissions) -> bool {
+    let (defaults, kept) = (defaults.to_json(), kept.to_json());
+    defaults.as_object().is_some_and(|fields| {
+        fields
+            .iter()
+            .any(|(name, allowed)| allowed == true && kept.get(name) != Some(allowed))
+    })
 }
 
 /// The items of a member's context menu, in tdesktop's order: info rows
