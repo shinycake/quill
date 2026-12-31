@@ -635,6 +635,8 @@ impl Element for SelectableRichText {
             .with_rendered_element(handle, window, cx);
         handle.register(registration, window, cx);
         let layout = self.laid(bounds);
+        let lines = || layout.range_rects(0..self.text.len());
+        super::keep_clear::note_text(self.message.map(|_| &*self.text), lines, window);
         // The message of the text the selection started in is kept with the
         // window's selection record (one entry, replaced by the next
         // anchor), not in a table of every text ever painted.

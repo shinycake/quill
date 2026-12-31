@@ -389,6 +389,7 @@ pub(in crate::ui) fn time_pill(footer: AnyElement) -> Div {
         .bg(gpui_kit::black().opacity(0.45))
         .text_color(gpui_kit::white())
         .child(footer)
+        .child(super::keep_clear::probe())
 }
 
 /// The time on a picture: a dark pill in the bottom-right corner of the

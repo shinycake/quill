@@ -1,8 +1,10 @@
 # The reaction button on the hovered message
 
-Owner decision: it works as in Telegram Desktop, except for where it stands:
-it never covers the timestamp, ticks, views, "edited", text, caption,
-reaction chips or anything else the hovered bubble holds (2026-12-30).
+Owner decision: it works as in Telegram Desktop, on the bubble's lower outer
+corner, except that it never covers the timestamp, ticks, views, "edited",
+text, caption, reaction chips or other information (2026-12-30). Overlapping
+the empty edge of a bubble, a picture or a sticker is wanted: moving it wholly
+outside the bubble (#1825) was too far (2026-12-31).
 
 ## What tdesktop does
 
@@ -42,20 +44,29 @@ reaction chips or anything else the hovered bubble holds (2026-12-30).
 
 ## Where it stands
 
-- Wholly beside the bubble, 4px off it, its bottom level with the bubble's:
-  right of an incoming message, left of one on the right (mirrored in a
-  right-to-left interface). The open column stays in the same strip, so it
-  is off the bubble too. The share button makes no difference.
-- Only where the gutter, inside what is readable of the history and clear of
-  its scrollbar, holds the button and a column of the corner buttons beyond
-  it (72px with the gaps). It is never pushed back over the bubble.
-- With less room there is no button (`Geometry::new` returns `None`):
-  right-click, the message menu and "…" still react. The corner buttons keep
-  the gutter down to 36px; below that they are not drawn either
-  (quick-action-column.md). This is the case for wide rows without bubbles in
-  a narrow chat.
-- The open column and corner buttons reaching past a short bubble's height
-  can lie over the rows above, as in Telegram Desktop.
+- Telegram Desktop's place: its center 7px outside and 9px up from the lower
+  outer corner (flush beside the round share button; mirrored right to left),
+  held 22px inside what is readable of the history and clear of its scrollbar.
+- Only when its rounded shape there would touch something drawn does it move:
+  the nearest spot, outwards before inwards, that leaves 2px. A time at the
+  very edge (sticker, dice, round video) takes 13px; a time or badge on a
+  picture 3 to 9px.
+- What counts, as last painted by the history rows (`ui/keep_clear.rs`): the
+  time line with views, "edited" and ticks, the pill behind it, each line of
+  message text, reaction chips, video and GIF badges, and Reply and "…".
+  Large emoji on their own count as a picture. It is what is drawn that
+  counts, never the kind of message.
+- It moves at most 40px and never past the room the corner buttons stand
+  beyond. With nothing clear that near there is no button (right-click and
+  "…" still react); this happens in a narrow chat with bubbles off.
+- The column, as it opens, steps aside by at most 16px when that is what it
+  takes to clear a time or a chip; otherwise it opens where the button is.
+- Where the gutter holds it, Reply and "…" keep the room beside the bubble
+  they had for the button (quick-action-column.md). With less gutter they
+  stand beside the bubble and the button moves off them.
+- Not counted: sender names, reply quotes, inline keyboards, the comments bar
+  and the inside of file, voice and poll rows. Their edges under the button
+  are bubble padding or decoration.
 
 ## Differences
 
@@ -65,7 +76,7 @@ reaction chips or anything else the hovered bubble holds (2026-12-30).
   Settings.
 - Service messages get no button, though tdesktop gives one to a few that
   allow reactions.
-- The button stands clear of the bubble, not on its corner, and a narrow
-  row has none (above).
+- The button moves off the time and other information (above); Telegram
+  Desktop covers them.
 - The column does not ease closed when the pointer leaves it for good; it
   fades with the button.

@@ -64,6 +64,7 @@ pub(in crate::ui) fn painted_now(id: ChatMessage) -> Option<Painted> {
 /// The window `closed` went: its frame counter and the rows painted in it
 /// are of no use any more (one entry per window ever shown would stay).
 pub(in crate::ui) fn window_closed(closed: WindowId) {
+    crate::ui::keep_clear::window_closed(closed);
     LATEST.with(|latest| {
         if let Ok(mut latest) = latest.try_borrow_mut() {
             latest.remove(&closed);

@@ -19,8 +19,8 @@ ran under the scrollbar and off the window.
   calls it when the row is placed, because only then are the bubble's bounds
   known.
 - They stand in a column from the bubble's top: right of an incoming message,
-  left of one on the right. They step past the reaction button by the
-  bubble's lower corner (reaction-hover-button.md).
+  left of one on the right. They step past the room kept for the reaction
+  button beside the bubble's lower corner (reaction-hover-button.md).
 - They never lie on the bubble (2026-12-30): no text or time under them.
 - Scrolled partly out of sight, a long message keeps its buttons in sight.
 
