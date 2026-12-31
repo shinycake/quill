@@ -102,7 +102,7 @@ impl<S: JsonSender> ConnectDriver<S> {
     }
 
     /// `setChatMemberStatus` banned for a chat that comments as itself.
-    fn ban_chat_sender(
+    pub(crate) fn ban_chat_sender(
         &mut self,
         chat_id: ChatId,
         sender: i64,

@@ -744,6 +744,10 @@ mod moderation_gap_tests;
 
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
+mod moderation_selection_tests;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
 mod admin_row_tests;
 
 #[cfg(test)]

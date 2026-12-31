@@ -19,7 +19,7 @@ mod supergroup_answer;
 pub use community_full_infos::CommunityFullInfos;
 pub use group_type::*;
 pub use invite_pages::InvitePages;
-pub use member_outcomes::{BoxLookup, RefusalShownIn};
+pub use member_outcomes::{BoxLookup, ModerationBatch, RefusalShownIn};
 pub use new_chat::*;
 pub use private_sharing::*;
 pub use purpose::*;

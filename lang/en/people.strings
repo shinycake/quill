@@ -219,7 +219,12 @@
 "qll_people_back_to_topics" = "Back to topics";
 "qll_people_background" = "Background {index_1}";
 "qll_people_ban" = "Ban";
+"qll_people_ban_senders" = "Ban them";
 "qll_people_banned_until" = "Banned until";
+"qll_people_batch_banned" = "Banned: {names}";
+"qll_people_batch_not_banned" = "Couldn't ban: {names}";
+"qll_people_batch_not_restricted" = "Couldn't restrict: {names}";
+"qll_people_batch_restricted" = "Restricted: {names}";
 "qll_people_bio_copied_to_clipboard" = "Bio copied to clipboard";
 "qll_people_birthday" = "Birthday";
 "qll_people_birthday_removed" = "Birthday removed";
@@ -227,10 +232,12 @@
 "qll_people_birthday_suggested" = "Birthday suggested";
 "qll_people_could_not_suggest_birthday" = "Could not suggest birthday";
 "qll_people_couldnt_load_permissions" = "Couldn't load their current permissions: {reason}";
+"qll_people_delete_all_from_senders" = "Delete all messages from them";
 "qll_people_loading_permissions" = "Loading their current permissions…";
 "qll_people_member_badge_restricted" = "restricted";
 "qll_people_mute_everything" = "Mute everything";
 "qll_people_mute_everything_about" = "Text, media, stickers and GIFs, polls, link previews and reactions.";
+"qll_people_senders" = "Selected senders: {count}";
 "qll_people_suggest_birthday" = "Suggest Birthday";
 "qll_people_suggest_birthday_about" = "Suggest a birthday for {user}. The year is optional.";
 "qll_people_block_this_user_they_wont" = "Block this user? They won't be able to send you messages.";

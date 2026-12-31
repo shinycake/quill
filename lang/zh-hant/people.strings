@@ -38,7 +38,12 @@
 "qll_people_back_to_topics" = "返回話題";
 "qll_people_background" = "背景 {index_1}";
 "qll_people_ban" = "封鎖";
+"qll_people_ban_senders" = "封鎖他們";
 "qll_people_banned_until" = "封鎖至";
+"qll_people_batch_banned" = "已封鎖：{names}";
+"qll_people_batch_not_banned" = "無法封鎖：{names}";
+"qll_people_batch_not_restricted" = "無法限制：{names}";
+"qll_people_batch_restricted" = "已限制：{names}";
 "qll_people_bio_copied_to_clipboard" = "個人簡介已複製到剪貼簿";
 "qll_people_birthday" = "生日";
 "qll_people_birthday_removed" = "生日已移除";
@@ -140,6 +145,7 @@
 "qll_people_could_not_update_member_status" = "成員狀態更新不了";
 "qll_people_could_not_update_permissions" = "權限更新不了";
 "qll_people_couldnt_load_permissions" = "無法載入目前權限：{reason}";
+"qll_people_delete_all_from_senders" = "刪除他們的所有訊息";
 "qll_people_loading_permissions" = "正在載入目前權限…";
 "qll_people_member_badge_restricted" = "受限";
 "qll_people_mute_everything" = "全部禁言";
@@ -420,6 +426,7 @@
 "qll_people_send_video_notes" = "傳送視訊訊息";
 "qll_people_send_videos" = "傳送影片";
 "qll_people_send_voice_notes" = "傳送語音訊息";
+"qll_people_senders" = "已選傳送者：{count}";
 "qll_people_set_username" = "設定使用者名稱";
 "qll_people_share_contact" = "分享聯絡人";
 "qll_people_sharon" = "Sharon";

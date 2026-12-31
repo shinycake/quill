@@ -38,7 +38,12 @@
 "qll_people_back_to_topics" = "Torna ai topic";
 "qll_people_background" = "Sfondo {index_1}";
 "qll_people_ban" = "Banna";
+"qll_people_ban_senders" = "Bannali";
 "qll_people_banned_until" = "Bannato fino al";
+"qll_people_batch_banned" = "Bannati: {names}";
+"qll_people_batch_not_banned" = "Impossibile bannare: {names}";
+"qll_people_batch_not_restricted" = "Impossibile limitare: {names}";
+"qll_people_batch_restricted" = "Limitati: {names}";
 "qll_people_bio_copied_to_clipboard" = "Bio copiata negli appunti";
 "qll_people_birthday" = "Compleanno";
 "qll_people_birthday_removed" = "Compleanno rimosso";
@@ -140,6 +145,7 @@
 "qll_people_could_not_update_member_status" = "Impossibile aggiornare lo stato del membro";
 "qll_people_could_not_update_permissions" = "Impossibile aggiornare i permessi";
 "qll_people_couldnt_load_permissions" = "Impossibile caricare i permessi attuali: {reason}";
+"qll_people_delete_all_from_senders" = "Elimina tutti i loro messaggi";
 "qll_people_loading_permissions" = "Caricamento dei permessi attuali…";
 "qll_people_member_badge_restricted" = "limitato";
 "qll_people_mute_everything" = "Silenzia tutto";
@@ -423,6 +429,7 @@
 "qll_people_send_video_notes" = "Invia videomessaggi";
 "qll_people_send_videos" = "Invia video";
 "qll_people_send_voice_notes" = "Invia messaggi vocali";
+"qll_people_senders" = "Mittenti selezionati: {count}";
 "qll_people_set_username" = "Imposta username";
 "qll_people_share_contact" = "Condividi contatto";
 "qll_people_sharon" = "Sharon";

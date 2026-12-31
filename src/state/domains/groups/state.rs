@@ -436,6 +436,8 @@ pub struct GroupsState {
     /// Member actions whose refusal is shown somewhere else than the line
     /// of `member_actions`, by their request.
     pub refusal_places: HashMap<RequestId, super::RefusalShownIn>,
+    /// Bans and restrictions of several people, waiting for their answers.
+    pub batches: Vec<super::ModerationBatch>,
     /// The `getChatMember` of the open Restrict box.
     pub box_lookup: super::BoxLookup,
     /// Phase D3b: one administrator's parsed `chatAdministratorRights`
@@ -678,6 +680,7 @@ impl GroupsState {
             member_actions: HashMap::new(),
             refusal_places: HashMap::new(),
             box_lookup: Default::default(),
+            batches: Vec::new(),
             admin_rights: LruMap::with_evict_guard(ADMIN_RIGHTS_CAP, |fetch| {
                 !matches!(fetch, AdminRightsFetch::Loading(_))
             }),

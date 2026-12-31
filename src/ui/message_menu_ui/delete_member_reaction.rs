@@ -31,6 +31,39 @@ impl QuillApp {
         cx.notify();
     }
 
+    /// What the sender of a message is, from the admin list or else a
+    /// current member list, with whether the viewer may edit them; a plain
+    /// member when neither holds them (a ban TDLib refuses then shows its
+    /// reason).
+    pub(in crate::ui) fn sender_standing(
+        &self,
+        chat_id: ChatId,
+        user_id: i64,
+    ) -> (ChannelMemberStatus, bool) {
+        let Some(session) = self.session() else {
+            return (ChannelMemberStatus::Member, false);
+        };
+        let held = session
+            .groups
+            .held_member(chat_id.0, user_id)
+            .map_or((ChannelMemberStatus::Member, false), |member| {
+                (member.status(), member.can_be_edited())
+            });
+        match session.groups.admin_lists.get(&chat_id.0) {
+            Some(quill::state::AdminListFetch::Loaded(list)) => list
+                .iter()
+                .find(|entry| entry.user_id == user_id)
+                .map_or(held, |entry| {
+                    if entry.is_owner {
+                        (ChannelMemberStatus::Creator, false)
+                    } else {
+                        (ChannelMemberStatus::Administrator, entry.can_be_edited)
+                    }
+                }),
+            _ => held,
+        }
+    }
+
     /// The admin checkboxes the delete box adds for `message_id`
     /// (`boxes/moderate_messages_box.cpp`): Report Spam, Delete all from
     /// the user, Ban the user. `None` when nothing applies.
@@ -47,27 +80,7 @@ impl QuillApp {
             return None;
         };
         let actions = actions?;
-        // The sender's standing, from the admin list or else a current member
-        // list; a plain member when neither holds them (a ban TDLib refuses
-        // then shows its reason).
-        let held = session.groups.held_member(chat_id.0, user_id);
-        let held = held.map_or((ChannelMemberStatus::Member, false), |member| {
-            (member.status(), member.can_be_edited())
-        });
-        let (sender_status, sender_can_be_edited) = match session.groups.admin_lists.get(&chat_id.0)
-        {
-            Some(quill::state::AdminListFetch::Loaded(list)) => list
-                .iter()
-                .find(|entry| entry.user_id == user_id)
-                .map_or(held, |entry| {
-                    if entry.is_owner {
-                        (ChannelMemberStatus::Creator, false)
-                    } else {
-                        (ChannelMemberStatus::Administrator, entry.can_be_edited)
-                    }
-                }),
-            _ => held,
-        };
+        let (sender_status, sender_can_be_edited) = self.sender_standing(chat_id, user_id);
         let options = moderate_options(&ModerateInput {
             flavor,
             sender_is_user: true,

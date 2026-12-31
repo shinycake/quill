@@ -74,7 +74,7 @@ fn moderation_requests_match_the_schema() {
     let delete = parse(&delete_chat_messages_by_sender(
         RequestId(1),
         ChatId(-100),
-        42,
+        &crate::telegram::requests::MessageSenderRef::User(42),
     ));
     assert_eq!(delete["@type"], "deleteChatMessagesBySender");
     assert_eq!(delete["sender_id"]["@type"], "messageSenderUser");

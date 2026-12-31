@@ -42,6 +42,16 @@ register_demos![
     DemoSpec::chats("group-restrict-muted", "screenshot demo — mute everything")
         .setup(QuillApp::demo_group_restrict_muted),
     DemoSpec::chats(
+        "group-moderate-selection",
+        "screenshot demo — delete messages of several senders"
+    )
+    .setup(QuillApp::demo_group_moderate_selection),
+    DemoSpec::chats(
+        "group-moderate-selection-one",
+        "screenshot demo — delete several messages of one sender"
+    )
+    .setup(QuillApp::demo_group_moderate_selection_one),
+    DemoSpec::chats(
         "group-restrict-lookup-failed",
         "screenshot demo — permissions could not be loaded"
     )
@@ -223,6 +233,41 @@ impl QuillApp {
     fn demo_group_restrict_lookup_failed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.demo_group_exceptions(window, cx);
         self.open_restrict_dialog(ChatId(GROUP), 99, false, window, cx);
+    }
+
+    fn demo_group_moderate_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.demo_selection_box(&[5, 2, 6], window, cx);
+    }
+
+    fn demo_group_moderate_selection_one(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.demo_selection_box(&[5, 5], window, cx);
+    }
+
+    /// The selection's delete box over one message per sender of `senders`.
+    fn demo_selection_box(&mut self, senders: &[i64], window: &mut Window, cx: &mut Context<Self>) {
+        self.demo_permissions_fixture(GROUP);
+        let mut ids = Vec::new();
+        for (sender, id) in senders.iter().zip(1_i64..) {
+            let id = id << 20;
+            let json = format!(
+                r#"{{"@type":"updateNewMessage","message":{{"@type":"message","id":{id},"chat_id":{GROUP},"date":1760000000,"sender_id":{{"@type":"messageSenderUser","user_id":{sender}}},"content":{{"@type":"messageText","text":{{"@type":"formattedText","text":"Buy followers now","entities":[]}}}}}}}}"#
+            );
+            self.apply_demo_update(&json);
+            ids.push(quill::ids::MessageId(id));
+        }
+        // The box needs the window's root, which is not up yet.
+        cx.defer_in(window, move |this, window, cx| {
+            this.confirm_delete_ids(ChatId(GROUP), ids, false, window, cx);
+        });
+    }
+
+    fn apply_demo_update(&mut self, json: &str) {
+        let sink: Arc<dyn DiagnosticSink> = self.demo_ui.sink.clone();
+        if let Some(session) = self.demo_session.as_mut()
+            && let Some(owned) = copy_and_parse(json, &self.demo_ui.seq, &sink)
+        {
+            session.apply(owned);
+        }
     }
 
     fn demo_group_add_exception(&mut self, window: &mut Window, cx: &mut Context<Self>) {

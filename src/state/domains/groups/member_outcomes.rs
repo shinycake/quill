@@ -3,7 +3,7 @@
 //! accepted, and the Restrict box's `getChatMember`.
 
 use crate::ids::{ChatId, RequestId};
-use crate::lang::{keys, tr};
+use crate::lang::{keys, tr, tr_with};
 use crate::state::{MemberStatusChange, RequestPurpose, Session, SupergroupMembersFetch};
 use crate::telegram::envelope::{ChatPermissions, MessageSender, ParsedChatMember};
 
@@ -20,6 +20,19 @@ pub enum RefusalShownIn {
     /// The box that asked is still up and reads the reason from the request
     /// registry.
     Asker,
+}
+
+/// One "ban these people" from the delete box: each person's outcome is
+/// reported by name once all of them have answered.
+#[derive(Debug, Clone)]
+pub struct ModerationBatch {
+    /// Bans, else restrictions.
+    pub ban: bool,
+    /// Requests still out, with whom each is for.
+    pub waiting: Vec<(RequestId, String)>,
+    pub done: Vec<String>,
+    /// Name and reason.
+    pub refused: Vec<(String, String)>,
 }
 
 /// The `getChatMember` of the open Restrict box.
@@ -79,6 +92,73 @@ impl GroupsState {
 }
 
 impl Session {
+    /// `batch` has its last answer: say who it worked for and who not.
+    pub(crate) fn report_moderation_batch(&mut self, batch: ModerationBatch) {
+        if !batch.done.is_empty() {
+            let key = if batch.ban {
+                keys::Q_PEOPLE_BATCH_BANNED
+            } else {
+                keys::Q_PEOPLE_BATCH_RESTRICTED
+            };
+            let line = tr_with(key, &[("names", &batch.done.join(", "))]);
+            self.messages.message_action_note.push(line);
+        }
+        if !batch.refused.is_empty() {
+            let key = if batch.ban {
+                keys::Q_PEOPLE_BATCH_NOT_BANNED
+            } else {
+                keys::Q_PEOPLE_BATCH_NOT_RESTRICTED
+            };
+            let names: Vec<String> = batch
+                .refused
+                .iter()
+                .map(|(name, reason)| format!("{name} ({reason})"))
+                .collect();
+            let line = tr_with(key, &[("names", &names.join(", "))]);
+            self.chats_state.chat_action_error.push(line);
+        }
+    }
+
+    /// `request` answered (`refusal` is TDLib's reason): `true` when it
+    /// belongs to a batch, which then speaks for it.
+    fn settle_in_batch(&mut self, request: RequestId, refusal: Option<String>) -> bool {
+        let Some((index, at)) =
+            self.groups
+                .batches
+                .iter()
+                .enumerate()
+                .find_map(|(index, batch)| {
+                    let at = batch.waiting.iter().position(|(id, _)| *id == request)?;
+                    Some((index, at))
+                })
+        else {
+            return false;
+        };
+        let Some(batch) = self.groups.batches.get_mut(index) else {
+            return false;
+        };
+        let (_, name) = batch.waiting.remove(at);
+        match refusal {
+            Some(reason) => batch.refused.push((name, reason)),
+            None => batch.done.push(name),
+        }
+        if batch.waiting.is_empty() {
+            let batch = self.groups.batches.remove(index);
+            self.report_moderation_batch(batch);
+        }
+        true
+    }
+
+    /// Wait for every request of `batch`; one with nothing to wait for is
+    /// reported at once.
+    pub(crate) fn watch_moderation_batch(&mut self, batch: ModerationBatch) {
+        if batch.waiting.is_empty() {
+            self.report_moderation_batch(batch);
+        } else {
+            self.groups.batches.push(batch);
+        }
+    }
+
     /// The refusal of `request`, when one comes, is shown in `place`. A
     /// request that already answered is left alone.
     pub fn show_member_refusal_in(&mut self, request: RequestId, place: RefusalShownIn) {
@@ -89,6 +169,14 @@ impl Session {
 
     /// TDLib refused the member action `request` of `chat_id`.
     pub(crate) fn refuse_member_status(&mut self, chat_id: i64, request: RequestId, line: String) {
+        let reason = self
+            .requests
+            .failure(request)
+            .map_or_else(|| line.clone(), str::to_string);
+        if self.settle_in_batch(request, Some(reason)) {
+            self.groups.member_action_confirmed(request);
+            return;
+        }
         match self.groups.refusal_places.remove(&request) {
             None => self.groups.member_action_failed(chat_id, request, line),
             Some(place) => {
@@ -114,6 +202,9 @@ impl Session {
         self.groups.refusal_places.remove(&request);
         self.groups.admin_rights.remove(&(chat_id.0, user_id));
         self.groups.members_changed(chat_id.0);
+        if self.settle_in_batch(request, None) {
+            return;
+        }
         let confirmation = match kind {
             MemberStatusChange::Ban => keys::Q_PEOPLE_MEMBER_BANNED,
             MemberStatusChange::Restrict => keys::Q_PEOPLE_MEMBER_RESTRICTED,

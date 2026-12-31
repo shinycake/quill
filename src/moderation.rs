@@ -6,8 +6,9 @@
 //! is pure so the permission gating can be tested without a session.
 #![deny(clippy::indexing_slicing)]
 
+use crate::ids::MessageId;
 use crate::lang::{keys, tr};
-use crate::telegram::envelope::{ChannelMemberStatus, ChatPermissions};
+use crate::telegram::envelope::{ChannelMemberStatus, ChatPermissions, MessageSender};
 
 /// TDLib treats a ban shorter than 30 seconds or longer than 366 days as
 /// "forever" (`banChatMember` docs); tdesktop caps the picker the same way
@@ -369,6 +370,101 @@ pub fn moderate_options(input: &ModerateInput) -> ModerateOptions {
         delete_reactions: input.can_delete_reactions,
         ban_or_restrict: input.viewer_can_restrict && sender_touchable,
     }
+}
+
+/// One message of a selection, as the delete box judges it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SelectedMessage {
+    pub id: MessageId,
+    pub sender: Option<MessageSender>,
+    /// Sent by the viewer.
+    pub outgoing: bool,
+}
+
+/// Who the viewer is in the selection's chat.
+#[derive(Debug, Clone, Copy)]
+pub struct SelectionViewer {
+    pub flavor: GroupFlavor,
+    pub chat_id: i64,
+    /// A group's discussion channel.
+    pub linked_chat_id: Option<i64>,
+    pub me: Option<i64>,
+    pub can_delete_messages: bool,
+    pub can_restrict: bool,
+}
+
+/// One person or channel of a selection, with their selected messages.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SelectionSender {
+    pub sender: MessageSender,
+    pub message_ids: Vec<MessageId>,
+}
+
+/// What the delete box of a selection offers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SelectionModeration {
+    pub senders: Vec<SelectionSender>,
+    pub options: ModerateOptions,
+    /// "Only restrict" needs people: a channel can only be banned.
+    pub can_restrict_instead: bool,
+}
+
+/// Telegram Desktop's `CalculateModerateOptions`: an action is offered only
+/// when it applies to every selected message. Nothing at all outside a
+/// supergroup, or when one was sent as the chat itself (an anonymous
+/// administrator) or as its linked channel. `untouchable` says whether a
+/// user is known to be an owner or administrator the viewer cannot edit.
+pub fn selection_moderation(
+    viewer: &SelectionViewer,
+    messages: &[SelectedMessage],
+    untouchable: impl Fn(i64) -> bool,
+) -> Option<SelectionModeration> {
+    if viewer.flavor != GroupFlavor::Supergroup || messages.is_empty() {
+        return None;
+    }
+    let mut senders: Vec<SelectionSender> = Vec::new();
+    let mut delete_all = viewer.can_delete_messages;
+    let mut ban = viewer.can_restrict;
+    let mut only_people = true;
+    for message in messages {
+        let sender = message.sender?;
+        match sender {
+            MessageSender::Chat { chat_id } => {
+                if chat_id == viewer.chat_id || Some(chat_id) == viewer.linked_chat_id {
+                    return None;
+                }
+                only_people = false;
+            }
+            MessageSender::User { user_id } => {
+                if viewer.me == Some(user_id) {
+                    return None;
+                }
+                ban &= !untouchable(user_id);
+            }
+        }
+        if message.outgoing {
+            return None;
+        }
+        match senders.iter_mut().find(|known| known.sender == sender) {
+            Some(known) => known.message_ids.push(message.id),
+            None => senders.push(SelectionSender {
+                sender,
+                message_ids: vec![message.id],
+            }),
+        }
+    }
+    delete_all &= !senders.is_empty();
+    let options = ModerateOptions {
+        report_spam: delete_all || ban,
+        delete_all,
+        delete_reactions: false,
+        ban_or_restrict: ban,
+    };
+    options.any().then_some(SelectionModeration {
+        senders,
+        options,
+        can_restrict_instead: ban && only_people,
+    })
 }
 
 /// What the admin ticked in the delete box.
@@ -774,5 +870,77 @@ mod tests {
                 ..group
             }
         );
+    }
+
+    fn viewer() -> SelectionViewer {
+        SelectionViewer {
+            flavor: GroupFlavor::Supergroup,
+            chat_id: -100,
+            linked_chat_id: Some(-200),
+            me: Some(1),
+            can_delete_messages: true,
+            can_restrict: true,
+        }
+    }
+
+    fn from(id: i64, sender: MessageSender) -> SelectedMessage {
+        SelectedMessage {
+            id: MessageId(id),
+            sender: Some(sender),
+            outgoing: false,
+        }
+    }
+
+    fn user(user_id: i64) -> MessageSender {
+        MessageSender::User { user_id }
+    }
+
+    #[test]
+    fn a_selection_offers_what_applies_to_every_message() {
+        let messages = [from(1, user(5)), from(2, user(6)), from(3, user(5))];
+        let offer = selection_moderation(&viewer(), &messages, |_| false).unwrap();
+        assert_eq!(offer.senders.len(), 2);
+        assert_eq!(offer.senders[0].message_ids, [MessageId(1), MessageId(3)]);
+        assert!(offer.options.report_spam && offer.options.delete_all);
+        assert!(offer.options.ban_or_restrict && offer.can_restrict_instead);
+
+        // One untouchable administrator takes the ban from all of them.
+        let offer = selection_moderation(&viewer(), &messages, |id| id == 6).unwrap();
+        assert!(!offer.options.ban_or_restrict && offer.options.delete_all);
+    }
+
+    #[test]
+    fn your_own_message_or_the_chats_own_takes_every_option() {
+        let none =
+            |messages: &[SelectedMessage]| selection_moderation(&viewer(), messages, |_| false);
+        let mut own = from(2, user(1));
+        own.outgoing = true;
+        assert_eq!(none(&[from(1, user(5)), own]), None);
+        for chat_id in [-100, -200] {
+            let as_chat = from(2, MessageSender::Chat { chat_id });
+            assert_eq!(none(&[from(1, user(5)), as_chat]), None);
+        }
+    }
+
+    #[test]
+    fn another_channel_can_be_banned_but_not_restricted() {
+        let messages = [from(1, MessageSender::Chat { chat_id: -300 })];
+        let offer = selection_moderation(&viewer(), &messages, |_| false).unwrap();
+        assert!(offer.options.ban_or_restrict && !offer.can_restrict_instead);
+    }
+
+    #[test]
+    fn rights_and_chat_kind_bound_the_offer() {
+        let messages = [from(1, user(5))];
+        for flavor in [GroupFlavor::BasicGroup, GroupFlavor::Channel] {
+            let viewer = SelectionViewer { flavor, ..viewer() };
+            assert_eq!(selection_moderation(&viewer, &messages, |_| false), None);
+        }
+        let member = SelectionViewer {
+            can_delete_messages: false,
+            can_restrict: false,
+            ..viewer()
+        };
+        assert_eq!(selection_moderation(&member, &messages, |_| false), None);
     }
 }

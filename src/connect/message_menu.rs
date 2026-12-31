@@ -1,18 +1,17 @@
 //! Connect driver: the message context menu's Report flow, its seen /
 //! reacted lists, and the admin moderation actions.
+use super::moderation::MemberRequest;
 use super::*;
 use crate::ids::{ChatId, MessageId, RequestId};
-use crate::moderation::ModerationStep;
 use crate::state::RefusalShownIn;
 use crate::state::RequestPurpose;
 use crate::state::{Audience, MessagesPurpose, PackTitle, StickersPurpose};
-use crate::telegram::envelope::{ChatKind, ChatPermissions, MessageActions, MessageSender};
+use crate::telegram::envelope::{ChatKind, MessageActions, MessageSender};
 use crate::telegram::requests::{
-    MessageSenderRef, add_profile_audio, delete_chat_messages_by_sender,
-    delete_message_reactions_from_sender, delete_messages, delete_poll_option,
-    get_installed_sticker_sets, get_message_added_reactions, get_message_author,
-    get_message_link_to_item, get_message_read_date, get_message_viewers,
-    get_poll_option_properties, get_sticker_set, report_chat_messages, report_supergroup_spam,
+    MessageSenderRef, add_profile_audio, delete_message_reactions_from_sender, delete_messages,
+    delete_poll_option, get_installed_sticker_sets, get_message_added_reactions,
+    get_message_author, get_message_link_to_item, get_message_read_date, get_message_viewers,
+    get_poll_option_properties, get_sticker_set, report_chat_messages,
 };
 
 /// One page of reactors the menu list asks for (Telegram Desktop loads 50
@@ -434,78 +433,18 @@ impl<S: JsonSender> ConnectDriver<S> {
         if !self.chats_path_active() {
             return Err(ConnectSendError::InvalidRequest);
         }
-        let supergroup_id = match self.session.chats.get(&chat_id.0).map(|c| &c.kind) {
-            Some(ChatKind::Supergroup { supergroup_id, .. }) => *supergroup_id,
-            _ => return Err(ConnectSendError::InvalidRequest),
-        };
-        // A refusal after a step went out is a note, not a failure of the
-        // whole call: the report or the delete is already running.
+        let sender = MessageSender::User { user_id };
         let mut went = false;
-        for step in crate::moderation::plan_moderation(choice) {
-            let sent = match step {
-                ModerationStep::ReportSpam => {
-                    let extra = self
-                        .session
-                        .request(RequestPurpose::ReportSupergroupSpam, Some(chat_id));
-                    let json = report_supergroup_spam(extra, supergroup_id, message_ids);
-                    self.send_audience(extra, &json).map(|()| true)
-                }
-                ModerationStep::DeleteAllFromSender => {
-                    let extra = self
-                        .session
-                        .request(RequestPurpose::DeleteChatMessagesBySender, Some(chat_id));
-                    let json = delete_chat_messages_by_sender(extra, chat_id, user_id);
-                    self.send_audience(extra, &json).map(|()| true)
-                }
-                ModerationStep::DeleteReactionsFromSender => match message_ids.first() {
-                    Some(message_id) => self
-                        .delete_message_reactions_from(
-                            chat_id,
-                            *message_id,
-                            MessageSender::User { user_id },
-                        )
-                        .map(|sent| sent.is_some()),
-                    None => Ok(false),
-                },
-                // Reports and deletes name the user's messages, so the ban
-                // goes last; both are gated on `can_restrict_members`.
-                ModerationStep::Ban => self
-                    .ban_chat_member(chat_id, user_id, 0)
-                    .map(|sent| self.note_moderation_refusal(sent)),
-                // View-only: the member stays and can read, nothing else.
-                ModerationStep::Restrict => self
-                    .restrict_chat_member(chat_id, user_id, 0, &ChatPermissions::default())
-                    .map(|sent| self.note_moderation_refusal(sent)),
-            };
-            match sent {
-                Ok(sent) => went |= sent,
-                Err(err) if !went => return Err(err),
-                Err(err) => {
-                    self.session
-                        .chats_state
-                        .chat_action_error
-                        .push(err.stage_line());
-                    return Ok(());
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// The delete box is closed by the time a ban or restriction answers,
-    /// so TDLib's refusal is a note; one the driver would not send says so
-    /// at once. Whether it went out.
-    fn note_moderation_refusal(&mut self, sent: Option<RequestId>) -> bool {
+        let sent = self.moderate_sender(chat_id, message_ids, sender, choice, &mut went)?;
         match sent {
-            Some(request) => self
+            MemberRequest::Sent(request) => self
                 .session
                 .show_member_refusal_in(request, RefusalShownIn::Note),
-            None => self.session.chats_state.chat_action_error.push(
-                crate::lang::tr(crate::lang::keys::Q_PEOPLE_COULD_NOT_UPDATE_MEMBER_STATUS)
-                    .to_string(),
-            ),
+            // One the driver would not send says so at once.
+            MemberRequest::Dropped => self.say_not_updated(),
+            MemberRequest::NotAsked | MemberRequest::Failed(_) => {}
         }
-        sent.is_some()
+        Ok(())
     }
 
     /// An admin removes one member's reactions from a message

@@ -1,6 +1,7 @@
 //! Requests behind the message context menu: reporting messages, the
 //! seen / reacted lists, and the admin moderation actions.
 
+use super::MessageSenderRef;
 use crate::ids::{ChatId, MessageId, RequestId};
 use crate::telegram::envelope::ReactionType;
 use serde_json::{Value, json};
@@ -130,12 +131,16 @@ pub fn get_message_added_reactions(
 
 /// `deleteChatMessagesBySender chat_id:int53 sender_id:MessageSender = Ok`
 /// (schema 1.8.67, line 12291): Telegram Desktop's "Delete all from user".
-pub fn delete_chat_messages_by_sender(extra: RequestId, chat_id: ChatId, user_id: i64) -> String {
+pub fn delete_chat_messages_by_sender(
+    extra: RequestId,
+    chat_id: ChatId,
+    sender: &MessageSenderRef,
+) -> String {
     json!({
         "@type": "deleteChatMessagesBySender",
         "@extra": extra.as_extra(),
         "chat_id": chat_id.0,
-        "sender_id": { "@type": "messageSenderUser", "user_id": user_id },
+        "sender_id": sender.to_value(),
     })
     .to_string()
 }
