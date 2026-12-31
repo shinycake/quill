@@ -28,6 +28,7 @@ fn restrict_box(cx: &mut TestAppContext) -> Rig {
     rig.click(SharedString::from("g1-member-more-5"));
     rig.click_label("Restrict user");
     assert_eq!(rig.shown(), Some("Restrict"));
+    rig.answer("getChatMember", member(ADA));
     rig
 }
 
@@ -116,15 +117,19 @@ fn confirming_upgrades_then_restricts_in_the_new_group(cx: &mut TestAppContext) 
 #[gpui_kit::test]
 fn a_refused_upgrade_sends_nothing_else_and_says_why(cx: &mut TestAppContext) {
     let mut rig = warned(cx);
+    let lookups = rig.sent("getChatMember").len();
     rig.click("g1-restrict-upgrade-confirm");
     rig.answer("upgradeBasicGroupChatToSupergroupChat", error());
     assert!(rig.sent("setChatMemberStatus").is_empty());
-    assert!(rig.sent("getChatMember").is_empty());
+    assert_eq!(rig.sent("getChatMember").len(), lookups, "nothing else");
     let shown = toasts(&mut rig);
+    let errors: Vec<_> = shown
+        .iter()
+        .filter(|t| t.contains("upgrade") || t.contains("group setting"))
+        .collect();
+    assert_eq!(errors.len(), 1, "{shown:?}");
     assert!(
-        shown
-            .iter()
-            .any(|t| t.starts_with("Couldn't upgrade the group: ")),
+        errors[0].starts_with("Couldn't upgrade the group: "),
         "{shown:?}"
     );
 }

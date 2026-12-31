@@ -298,22 +298,10 @@ impl QuillApp {
     /// on its answer: the box closes with its note, or stays with the
     /// reason TDLib gave. Called from `poll_live`.
     pub(in crate::ui) fn settle_moderation_submits(&mut self, cx: &mut Context<Self>) {
-        // The Restrict box takes its lookup's answer on the next frame.
-        if self
-            .session()
-            .is_some_and(|s| matches!(s.groups.box_lookup, quill::state::BoxLookup::Answered(..)))
-        {
-            cx.notify();
-        }
         let requests = self.session().map(|session| &session.requests);
         let admin = self
             .admin
             .admin_dialog
-            .as_ref()
-            .map(|dialog| dialog.submit.view(requests));
-        let restrict = self
-            .admin
-            .restrict_dialog
             .as_ref()
             .map(|dialog| dialog.submit.view(requests));
         match admin {
@@ -336,7 +324,6 @@ impl QuillApp {
             }
             _ => {}
         }
-        self.settle_restrict_box(restrict, cx);
     }
 
     /// Slice G1: lift a restriction or ban (`setChatMemberStatus` →

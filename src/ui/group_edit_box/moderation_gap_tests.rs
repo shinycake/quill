@@ -5,6 +5,7 @@
 
 use super::admin_ui_tests::{ADA, BASIC, BOB, GROUP, Rig, Viewer, admin, member};
 use crate::ui::message_menu_ui::ModerationOffer;
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{SharedString, TestAppContext};
 use quill::add_special::SpecialRole;
 use quill::composer::DeleteConfirm;
@@ -109,6 +110,7 @@ fn an_untouched_restrict_of_an_unrestricted_member_sends_nothing(cx: &mut TestAp
     let mut rig = Rig::new(cx, Viewer::Owner);
     defaults(&mut rig, ChatPermissions::all());
     rig.member_menu("Restrict user");
+    answer_lookup(&mut rig, plain(ADA));
     assert_nothing_sent_and_box_stays(&mut rig);
 }
 
@@ -124,6 +126,7 @@ fn so_does_one_in_a_group_whose_defaults_already_forbid_something(cx: &mut TestA
         },
     );
     rig.member_menu("Restrict user");
+    answer_lookup(&mut rig, plain(ADA));
     assert_nothing_sent_and_box_stays(&mut rig);
     // Allowing what the group forbids takes nothing away either.
     rig.app.update(&mut rig.vcx, |app, cx| {
@@ -156,6 +159,7 @@ fn so_does_one_in_a_basic_group(cx: &mut TestAppContext) {
         app.open_restrict_dialog(BASIC, ADA, false, window, cx);
     });
     rig.frame();
+    answer_lookup(&mut rig, plain(ADA));
     assert_nothing_sent_and_box_stays(&mut rig);
 }
 
@@ -164,6 +168,7 @@ fn switching_one_permission_off_sends_that_restriction(cx: &mut TestAppContext) 
     let mut rig = Rig::new(cx, Viewer::Owner);
     defaults(&mut rig, ChatPermissions::all());
     rig.member_menu("Restrict user");
+    answer_lookup(&mut rig, plain(ADA));
     rig.click("g1-restrict-permission-0");
     rig.click("g1-restrict-submit");
     answer_lookup(&mut rig, plain(ADA));
@@ -306,6 +311,7 @@ fn member_box(cx: &mut TestAppContext, item: &str) -> Rig {
     defaults(&mut rig, ChatPermissions::all());
     rig.member_menu(item);
     if item == "Restrict user" {
+        answer_lookup(&mut rig, plain(ADA));
         rig.click("g1-restrict-permission-0");
     }
     rig.click("g1-restrict-submit");
@@ -424,6 +430,7 @@ fn open_on_a_muted_row(cx: &mut TestAppContext) -> Rig {
     );
     rig.click(SharedString::from("g1-member-more-5"));
     rig.click_label("Restrict user");
+    answer_lookup(&mut rig, restricted(ADA));
     rig
 }
 
@@ -514,7 +521,14 @@ fn an_unheld_member_is_looked_up_before_anything_can_be_saved(cx: &mut TestAppCo
     let mut rig = Rig::new(cx, Viewer::Owner);
     open_unheld(&mut rig);
     assert_eq!(rig.sent("getChatMember").len(), 1);
-    assert!(!rig.has("g1-restrict-permission-0"), "nothing to edit yet");
+    rig.click("g1-restrict-permission-0");
+    rig.app.read_with(&rig.vcx, |app, _| {
+        let dialog = app.admin.restrict_dialog.as_ref().expect("the box");
+        assert!(
+            dialog.permissions.can_send_basic_messages,
+            "nothing to edit yet"
+        );
+    });
     rig.click("g1-restrict-submit");
     assert_eq!(statuses(&mut rig), Vec::<Value>::new());
 
@@ -572,6 +586,7 @@ fn a_confirmed_mute_shows_and_survives_an_untouched_save(cx: &mut TestAppContext
     );
     rig.click(SharedString::from("g1-member-more-5"));
     rig.click_label("Restrict user");
+    answer_lookup(&mut rig, muted.clone());
     rig.click("g1-restrict-submit");
     answer_lookup(&mut rig, muted);
     let asks = statuses(&mut rig);
@@ -661,6 +676,7 @@ fn the_mute_switch_turns_off_everything_that_sends_and_back(cx: &mut TestAppCont
     };
     defaults(&mut rig, group);
     rig.member_menu("Restrict user");
+    answer_lookup(&mut rig, plain(ADA));
     let shown = |rig: &mut Rig| {
         rig.app.read_with(&rig.vcx, |app, _| {
             app.admin
@@ -683,4 +699,48 @@ fn the_mute_switch_turns_off_everything_that_sends_and_back(cx: &mut TestAppCont
     answer_lookup(&mut rig, plain(ADA));
     let asks = statuses(&mut rig);
     assert_eq!(asks[0]["status"]["permissions"], muted.to_json());
+}
+
+// The box never starts from a list alone: another moderator's change does not
+// reach a loaded list.
+
+#[gpui_kit::test]
+fn a_current_list_is_only_a_preview_until_the_lookup_answers(cx: &mut TestAppContext) {
+    let mut rig = Rig::new(cx, Viewer::Owner);
+    defaults(&mut rig, ChatPermissions::all());
+    rig.member_menu("Restrict user");
+    assert_eq!(rig.sent("getChatMember").len(), 1, "asked on opening");
+    let permissions = |rig: &mut Rig| {
+        rig.app.read_with(&rig.vcx, |app, _| {
+            app.admin
+                .restrict_dialog
+                .as_ref()
+                .map(|dialog| dialog.permissions)
+                .expect("the box")
+        })
+    };
+    let submit_at = |rig: &mut Rig| {
+        rig.vcx.update(|window, cx| {
+            window.render_frame(cx);
+            window.find("g1-restrict-submit").bounds()
+        })
+    };
+    // Nothing can be edited or saved on the preview.
+    let preview = submit_at(&mut rig);
+    rig.click("g1-restrict-permission-7");
+    rig.click_label("Mute everything");
+    rig.click("g1-restrict-submit");
+    assert_eq!(permissions(&mut rig), ChatPermissions::all());
+    assert_eq!(statuses(&mut rig), Vec::<Value>::new());
+
+    // Another moderator muted her meanwhile.
+    answer_lookup(&mut rig, restricted(ADA));
+    assert!(!permissions(&mut rig).can_send_photos);
+    assert_eq!(submit_at(&mut rig), preview, "the box keeps its size");
+    rig.click("g1-restrict-permission-7");
+    rig.click("g1-restrict-submit");
+    answer_lookup(&mut rig, restricted(ADA));
+    let sent = &statuses(&mut rig)[0]["status"]["permissions"];
+    assert_eq!(sent["can_send_polls"], false);
+    assert_eq!(sent["can_send_photos"], false, "the other mute stays");
 }

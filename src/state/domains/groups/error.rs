@@ -206,6 +206,11 @@ impl Session {
             }
             // B7: refused group admin changes were rolled back above; say
             // so instead of showing the old value as if nothing happened.
+            Some(RequestPurpose::UpgradeBasicGroup)
+                if pending.is_some_and(|p| self.take_restrictions_after_upgrade(p.id)) =>
+            {
+                self.say_upgrade_failed(&crate::state::request_errors::error_reason(err));
+            }
             Some(
                 RequestPurpose::ToggleSupergroupIsForum
                 | RequestPurpose::ToggleSupergroupIsAllHistoryAvailable

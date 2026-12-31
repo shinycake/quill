@@ -13,7 +13,7 @@ use std::collections::HashMap;
 struct Noted {
     /// A history row is painting.
     in_row: bool,
-    /// The frame last noted in, and its boxes.
+    /// The frame last painted in, and its boxes.
     frame: u64,
     boxes: Vec<Bounds<Pixels>>,
 }
@@ -36,14 +36,9 @@ pub(in crate::ui) fn note(bounds: Bounds<Pixels>, window: &Window) {
     if bounds.is_empty() {
         return;
     }
-    let frame = window.frame_number();
     noted(window, |noted| {
         if !noted.in_row {
             return;
-        }
-        if noted.frame != frame {
-            noted.frame = frame;
-            noted.boxes.clear();
         }
         noted.boxes.push(bounds);
     });
@@ -187,7 +182,16 @@ impl Element for Marked {
     ) {
         match self.role {
             Role::Row => {
-                let outer = noted(window, |noted| std::mem::replace(&mut noted.in_row, true));
+                // A new frame's first row drops the boxes of the last one,
+                // whether or not anything is noted in this one.
+                let frame = window.frame_number();
+                let outer = noted(window, |noted| {
+                    if noted.frame != frame {
+                        noted.frame = frame;
+                        noted.boxes.clear();
+                    }
+                    std::mem::replace(&mut noted.in_row, true)
+                });
                 self.child.paint(window, cx);
                 noted(window, |noted| noted.in_row = outer.unwrap_or(false));
             }
@@ -198,3 +202,7 @@ impl Element for Marked {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "keep_clear_tests.rs"]
+mod tests;

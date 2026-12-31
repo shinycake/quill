@@ -46,14 +46,24 @@ impl QuillApp {
             window, cx, chat_id, user_id, ban, defaults,
         ));
         if !ban {
-            // The status a current member list holds, else ask TDLib.
+            // What a current member list holds is only a preview: a change
+            // another moderator made never reaches it, so TDLib is asked
+            // every time.
             let held = self
                 .session()
                 .and_then(|session| session.groups.held_member(chat_id.0, user_id))
                 .cloned();
+            if let Some(member) = &held {
+                self.show_restrict_status(member, window, cx);
+            }
             match held {
-                Some(member) => self.start_restrict_from(&member, window, cx),
-                None => self.ask_restrict_start(),
+                // The offline demos have nobody to ask (and nowhere to save).
+                Some(member) if self.live.is_none() => {
+                    if let Some(dialog) = self.admin.restrict_dialog.as_mut() {
+                        dialog.start = RestrictStart::Ready(member.status());
+                    }
+                }
+                _ => self.ask_restrict_start(),
             }
         }
         self.open_box(DialogKind::Restrict);
@@ -67,26 +77,41 @@ impl QuillApp {
             .unwrap_or_else(ChatPermissions::all)
     }
 
-    /// The box can be edited: it shows what `member` is now.
-    fn start_restrict_from(
+    /// The box shows what `member` is: their own rights and end date, else
+    /// the group's permissions. Replaces whatever a preview showed.
+    fn show_restrict_status(
         &mut self,
         member: &ParsedChatMember,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let now = WallClock::of(cx).now();
-        let Some(dialog) = self.admin.restrict_dialog.as_mut() else {
+        let Some(chat_id) = self.admin.restrict_dialog.as_ref().map(|d| d.chat_id) else {
             return;
         };
-        if let Some(restriction) = member.restriction() {
-            dialog.permissions = restriction.permissions;
-            dialog.until = initial_until(restriction.until_date, now);
-            if let RestrictUntil::Custom(unix) = dialog.until {
-                dialog.custom = new_date_time_picker(window, cx, unix, 366 * 86_400);
-            }
+        let defaults = self.group_permissions(chat_id);
+        let restriction = member.restriction();
+        let until =
+            restriction.map_or(RestrictUntil::Forever, |r| initial_until(r.until_date, now));
+        let custom = match until {
+            RestrictUntil::Custom(unix) => unix,
+            _ => now + 86_400,
+        };
+        let custom = new_date_time_picker(window, cx, custom, 366 * 86_400);
+        if let Some(dialog) = self.admin.restrict_dialog.as_mut() {
+            dialog.permissions = restriction.map_or(defaults, |r| r.permissions);
+            dialog.until = until;
+            dialog.custom = custom;
         }
-        dialog.start = RestrictStart::Ready(member.status());
         cx.notify();
+    }
+
+    /// The box can be edited once TDLib has said what the person is.
+    fn restrict_editable(&self) -> bool {
+        self.admin
+            .restrict_dialog
+            .as_ref()
+            .is_some_and(|dialog| matches!(dialog.start, RestrictStart::Ready(_)))
     }
 
     /// Ask TDLib what the person is; also the box's Retry.
@@ -136,7 +161,12 @@ impl QuillApp {
             return;
         };
         match answer {
-            Ok(member) => self.start_restrict_from(&member, window, cx),
+            Ok(member) => {
+                self.show_restrict_status(&member, window, cx);
+                if let Some(dialog) = self.admin.restrict_dialog.as_mut() {
+                    dialog.start = RestrictStart::Ready(member.status());
+                }
+            }
             Err(reason) => {
                 if let Some(dialog) = self.admin.restrict_dialog.as_mut() {
                     dialog.start = RestrictStart::Failed(reason);
@@ -162,6 +192,9 @@ impl QuillApp {
     }
 
     pub(super) fn toggle_restrict_permission(&mut self, index: usize, cx: &mut Context<Self>) {
+        if !self.restrict_editable() {
+            return;
+        }
         if let Some(dialog) = self.admin.restrict_dialog.as_mut() {
             let enabled = chat_permission_get(&dialog.permissions, index);
             chat_permission_set(&mut dialog.permissions, index, !enabled);
@@ -247,6 +280,9 @@ impl QuillApp {
 
     /// The switch at the top of the box.
     pub(in crate::ui) fn mute_everything(&mut self, muted: bool, cx: &mut Context<Self>) {
+        if !self.restrict_editable() {
+            return;
+        }
         let Some(chat_id) = self.admin.restrict_dialog.as_ref().map(|d| d.chat_id) else {
             return;
         };
@@ -259,6 +295,11 @@ impl QuillApp {
 
     /// Choose how long the restriction or ban lasts.
     pub(super) fn pick_restrict_until(&mut self, until: RestrictUntil, cx: &mut Context<Self>) {
+        // A ban needs no status; a restriction does.
+        let ban = self.admin.restrict_dialog.as_ref().is_some_and(|d| d.ban);
+        if !ban && !self.restrict_editable() {
+            return;
+        }
         if let Some(dialog) = self.admin.restrict_dialog.as_mut() {
             dialog.until = until;
             cx.notify();
@@ -367,9 +408,23 @@ impl QuillApp {
         cx.notify();
     }
 
-    /// The Restrict box's Submit answered. TDLib's acceptance is confirmed
-    /// by the session (`confirm_member_status`), for every way of asking.
-    pub(super) fn settle_restrict_box(&mut self, view: Option<SubmitView>, cx: &mut Context<Self>) {
+    /// The Restrict box's answers, pumped by `settle_box_submits`: its
+    /// lookup's is taken on the next frame, its Submit's here. TDLib's
+    /// acceptance is confirmed by the session (`confirm_member_status`), for
+    /// every way of asking.
+    pub(in crate::ui) fn settle_restrict_box(&mut self, cx: &mut Context<Self>) {
+        if self
+            .session()
+            .is_some_and(|s| matches!(s.groups.box_lookup, BoxLookup::Answered(..)))
+        {
+            cx.notify();
+        }
+        let requests = self.session().map(|session| &session.requests);
+        let view = self
+            .admin
+            .restrict_dialog
+            .as_ref()
+            .map(|dialog| dialog.submit.view(requests));
         match view {
             Some(SubmitView::Done) => {
                 let done = self.admin.restrict_dialog.take();
@@ -440,20 +495,11 @@ impl QuillApp {
             }
             let mut body = div().flex().flex_col().gap_2();
             let ready = matches!(dialog_state.start, RestrictStart::Ready(_));
+            let failed = matches!(dialog_state.start, RestrictStart::Failed(_));
+            // Drawn disabled while the lookup is out, so the answer changes
+            // what the box says and not its size.
+            let editable = dialog_state.ban || ready;
             match &dialog_state.start {
-                RestrictStart::Asking(_) => {
-                    body = body.child(
-                        div()
-                            .id("g1-restrict-loading")
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .text_sm()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(gpui_kit::component::spinner::Spinner::new().small())
-                            .child(tr(keys::Q_PEOPLE_LOADING_PERMISSIONS)),
-                    );
-                }
                 RestrictStart::Failed(reason) => {
                     body = body
                         .child(
@@ -475,9 +521,9 @@ impl QuillApp {
                                 })),
                         );
                 }
-                RestrictStart::Ready(_) => {}
+                RestrictStart::Asking(_) | RestrictStart::Ready(_) => {}
             }
-            if !dialog_state.ban && ready {
+            if !dialog_state.ban && !failed {
                 body = body.child(
                     div()
                         .flex()
@@ -485,6 +531,7 @@ impl QuillApp {
                         .gap_1()
                         .child(
                             Switch::new("g1-restrict-mute-all")
+                                .disabled(!ready)
                                 .label(tr(keys::Q_PEOPLE_MUTE_EVERYTHING))
                                 .checked(is_muted_entirely(dialog_state.permissions))
                                 .accessibility_label(tr(keys::Q_PEOPLE_MUTE_EVERYTHING))
@@ -499,14 +546,33 @@ impl QuillApp {
                                 .child(tr(keys::Q_PEOPLE_MUTE_EVERYTHING_ABOUT)),
                         ),
                 );
+                // One row, whether it says what the boxes mean or that they
+                // are still loading.
+                let caption = div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .min_h_5()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground);
+                let caption = if ready {
+                    caption
+                        .child(tr(keys::Q_PEOPLE_ALLOWED_WHILE_RESTRICTED))
+                        .into_any_element()
+                } else {
+                    caption
+                        .id("g1-restrict-loading")
+                        .child(gpui_kit::component::spinner::Spinner::new().xsmall())
+                        .child(tr(keys::Q_PEOPLE_LOADING_PERMISSIONS))
+                        .into_any_element()
+                };
                 body = body
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(tr(keys::Q_PEOPLE_ALLOWED_WHILE_RESTRICTED)),
-                    )
-                    .child(this.restrict_permission_checkboxes(&dialog_state.permissions, cx));
+                    .child(caption)
+                    .child(this.restrict_permission_checkboxes(
+                        &dialog_state.permissions,
+                        !ready,
+                        cx,
+                    ));
             }
             let until = dialog_state.until;
             let selected_until = match until {
@@ -519,9 +585,13 @@ impl QuillApp {
             let until_weak = cx.weak_entity();
             let mut until_bar = TabBar::new("g1-restrict-until").segmented();
             for preset in RestrictUntil::PRESETS {
-                until_bar = until_bar.child(Tab::new().label(preset.label()));
+                until_bar = until_bar.child(Tab::new().label(preset.label()).disabled(!editable));
             }
-            until_bar = until_bar.child(Tab::new().label(RestrictUntil::Custom(0).label()));
+            until_bar = until_bar.child(
+                Tab::new()
+                    .label(RestrictUntil::Custom(0).label())
+                    .disabled(!editable),
+            );
             body = body
                 .child(
                     div()
@@ -553,6 +623,7 @@ impl QuillApp {
             if matches!(until, RestrictUntil::Custom(_)) {
                 body = body.child(
                     DatePicker::new(&dialog_state.custom.state)
+                        .disabled(!editable)
                         .accessibility_label(tr(keys::Q_PEOPLE_PICK_A_DATE_AND_TIME))
                         .placeholder(tr(keys::Q_PEOPLE_PICK_A_DATE_AND_TIME)),
                 );
@@ -652,6 +723,7 @@ impl QuillApp {
     pub(super) fn restrict_permission_checkboxes(
         &self,
         permissions: &ChatPermissions,
+        disabled: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let mut list = div().flex().flex_col().gap_1();
@@ -662,6 +734,7 @@ impl QuillApp {
                 div().flex_1().child(
                     // Phase 6: kit Checkbox (was: ghost button with ☑/☐ label).
                     Checkbox::new(format!("g1-restrict-permission-{index}"))
+                        .disabled(disabled)
                         .checked(enabled)
                         .label(tr(*label))
                         .on_click(cx.listener(move |this, &on, _, cx| {

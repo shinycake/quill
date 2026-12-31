@@ -489,3 +489,93 @@ fn logout_does_not_leave_a_failed_save_note() {
     assert!(session.requests.is_empty(), "the edit was settled");
     assert!(session.messages.save_failed_note.is_empty());
 }
+
+fn settle_lost(session: &mut Session, request: RequestId) {
+    let pending = session.requests.take(request).expect("registered");
+    session.settle_lost_request(pending);
+}
+
+fn upgrade(session: &mut Session, restricting: bool) -> RequestId {
+    let chat = ChatId(-77);
+    let request = session.request(RequestPurpose::UpgradeBasicGroup, Some(chat));
+    if restricting {
+        session.queue_admin_followup(
+            request,
+            AdminFollowup::RestrictAfterUpgrade {
+                old: chat,
+                user_id: 5,
+                until_date: 0,
+                permissions: Default::default(),
+            },
+        );
+    }
+    request
+}
+
+#[test]
+fn a_lost_upgrade_for_a_restriction_says_one_thing() {
+    let mut session = ready_session();
+    let request = upgrade(&mut session, true);
+    settle_lost(&mut session, request);
+    let notes = session.chats_state.chat_action_error.take_all();
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(
+        notes[0].starts_with("Couldn't upgrade the group: "),
+        "{notes:?}"
+    );
+    assert!(session.take_admin_followup(request).is_none());
+}
+
+#[test]
+fn any_other_lost_upgrade_keeps_the_general_note() {
+    let mut session = ready_session();
+    let request = upgrade(&mut session, false);
+    settle_lost(&mut session, request);
+    let notes = session.chats_state.chat_action_error.take_all();
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(!notes[0].starts_with("Couldn't upgrade"), "{notes:?}");
+}
+
+#[test]
+fn a_restrict_box_lookup_that_never_answers_ends_its_loading() {
+    let mut session = ready_session();
+    let request = session.request(
+        RequestPurpose::Groups(GroupsPurpose::MemberForRestrictBox { user_id: 5 }),
+        Some(ChatId(-100)),
+    );
+    session.groups.box_lookup = BoxLookup::Asking(request);
+    assert!(sweep(&mut session));
+    assert!(
+        matches!(&session.groups.box_lookup, BoxLookup::Answered(id, Err(_)) if *id == request),
+        "{:?}",
+        session.groups.box_lookup
+    );
+}
+
+#[test]
+fn a_membership_lookup_that_never_answers_frees_the_next_restrict() {
+    let mut session = ready_session();
+    let chat = ChatId(-100);
+    let permissions = Default::default();
+    let status_request = session
+        .register_restriction(chat, 5, &permissions)
+        .expect("registered");
+    session.request(
+        RequestPurpose::Groups(GroupsPurpose::MemberBeforeRestrict {
+            user_id: 5,
+            until_date: 0,
+            permissions,
+            status_request,
+        }),
+        Some(chat),
+    );
+    assert_eq!(session.register_restriction(chat, 5, &permissions), None);
+    assert!(sweep(&mut session));
+    assert!(session.requests.is_empty());
+    assert!(session.requests.failure(status_request).is_some());
+    assert!(
+        session
+            .register_restriction(chat, 5, &permissions)
+            .is_some()
+    );
+}

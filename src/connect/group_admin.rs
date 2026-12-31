@@ -515,13 +515,17 @@ impl<S: JsonSender> ConnectDriver<S> {
             return None;
         }
         let ok = !matches!(owned.envelope.payload, EnvelopePayload::Error(_));
-        if let EnvelopePayload::Error(err) = &owned.envelope.payload
-            && followups
-                .iter()
-                .any(|f| matches!(f, AdminFollowup::RestrictAfterUpgrade { .. }))
-        {
-            self.session
-                .say_upgrade_failed(&crate::state::error_reason(err));
+        let mut followups = followups;
+        if !ok {
+            // A restriction waiting on a refused upgrade stays queued: the
+            // error arm says it, instead of the general note.
+            followups.retain(|followup| {
+                let restriction = matches!(followup, AdminFollowup::RestrictAfterUpgrade { .. });
+                if restriction {
+                    self.session.queue_admin_followup(extra, *followup);
+                }
+                !restriction
+            });
         }
         Some((followups, ok))
     }

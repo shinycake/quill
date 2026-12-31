@@ -15,7 +15,7 @@ pub(crate) enum MemberRequest {
     Sent(RequestId),
     /// The driver would not send it (no right, or already out).
     Dropped,
-    /// It could not be sent; the status note has said why.
+    /// It could not be sent, for this reason; the caller says so.
     Failed(String),
 }
 
@@ -56,7 +56,12 @@ impl<S: JsonSender> ConnectDriver<S> {
                     .session
                     .show_member_refusal_in(*request, RefusalShownIn::Note),
                 MemberRequest::Dropped => self.say_not_updated(),
-                MemberRequest::NotAsked | MemberRequest::Failed(_) => {}
+                MemberRequest::Failed(reason) => self
+                    .session
+                    .chats_state
+                    .chat_action_error
+                    .push(reason.clone()),
+                MemberRequest::NotAsked => {}
             }
             return Ok(());
         }
@@ -149,16 +154,14 @@ impl<S: JsonSender> ConnectDriver<S> {
                 Err(err) if !*went => return Err(err),
                 Err(err) => {
                     let line = err.stage_line();
-                    self.session
-                        .chats_state
-                        .chat_action_error
-                        .push(line.clone());
-                    return Ok(match step {
-                        ModerationStep::Ban | ModerationStep::Restrict => {
-                            MemberRequest::Failed(line)
-                        }
-                        _ => member,
-                    });
+                    // With a ban or restriction asked, the caller says it for
+                    // this sender: this step or an earlier one kept it from
+                    // going out.
+                    if choice.ban {
+                        return Ok(MemberRequest::Failed(line));
+                    }
+                    self.session.chats_state.chat_action_error.push(line);
+                    return Ok(member);
                 }
             }
         }

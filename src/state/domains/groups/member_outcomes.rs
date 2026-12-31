@@ -10,6 +10,21 @@ use crate::telegram::envelope::{ChatPermissions, MessageSender, ParsedChatMember
 use super::GroupsPurpose;
 use super::state::GroupsState;
 
+impl RequestPurpose {
+    /// The `getChatMember` asked before a restriction and for the Restrict
+    /// box: one that never answers must not leave the box loading, or the
+    /// person's next restriction taken for still out.
+    pub(crate) fn is_member_lookup(self) -> bool {
+        matches!(
+            self,
+            RequestPurpose::Groups(
+                GroupsPurpose::MemberBeforeRestrict { .. }
+                    | GroupsPurpose::MemberForRestrictBox { .. }
+            )
+        )
+    }
+}
+
 /// Where the refusal of one member action is shown. The member list and the
 /// Administrators page show a line unless the asker says otherwise.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

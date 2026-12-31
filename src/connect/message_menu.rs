@@ -442,7 +442,10 @@ impl<S: JsonSender> ConnectDriver<S> {
                 .show_member_refusal_in(request, RefusalShownIn::Note),
             // One the driver would not send says so at once.
             MemberRequest::Dropped => self.say_not_updated(),
-            MemberRequest::NotAsked | MemberRequest::Failed(_) => {}
+            MemberRequest::Failed(reason) => {
+                self.session.chats_state.chat_action_error.push(reason);
+            }
+            MemberRequest::NotAsked => {}
         }
         Ok(())
     }

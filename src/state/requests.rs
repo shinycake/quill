@@ -181,6 +181,7 @@ impl RequestPurpose {
                     BotsPurpose::GetWidgetPublicData | BotsPurpose::GetBotProfileWidgetPublicData,
                 )
         ) || self.is_style_preview_lookup()
+            || self.is_member_lookup()
     }
 }
 
