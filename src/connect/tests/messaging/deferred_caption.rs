@@ -238,9 +238,15 @@ fn edit_second(s: &mut Setup) {
     s.driver.edit_pending_caption(&edit, "second").unwrap();
 }
 
+/// Any update that arrives while the upload runs.
+fn unrelated_update(s: &mut Setup) {
+    s.ingest(r#"{"@type":"updateChatTitle","chat_id":7,"title":"Alice"}"#);
+}
+
 /// The user jumps to a message that is not loaded: the window is replaced.
 fn jump_away(s: &mut Setup) {
     s.driver.jump_to_message_from_outside(MessageId(5)).unwrap();
+    unrelated_update(s);
     assert!(
         s.driver
             .session
@@ -513,6 +519,7 @@ fn a_forum_topic_message_keeps_its_held_caption() {
         history.messages.clear();
     }
     s.driver.session.threads.topic_histories.clear();
+    unrelated_update(&mut s);
     let sent = in_topic(photo_json("0", SENT + 2, "first", false).replace(r#","@extra":"0""#, ""));
     s.ingest(&format!(
         r#"{{"@type":"updateMessageSendSucceeded","message":{sent},"old_message_id":{}}}"#,
