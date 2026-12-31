@@ -38,7 +38,7 @@
 "qll_people_back_to_topics" = "Torna ai topic";
 "qll_people_background" = "Sfondo {index_1}";
 "qll_people_ban" = "Banna";
-"qll_people_ban_senders" = "Bannali";
+"qll_people_ban_senders" = "Banna i mittenti selezionati";
 "qll_people_banned_until" = "Bannato fino al";
 "qll_people_batch_banned" = "Bannati: {names}";
 "qll_people_batch_not_banned" = "Impossibile bannare: {names}";
@@ -145,7 +145,7 @@
 "qll_people_could_not_update_member_status" = "Impossibile aggiornare lo stato del membro";
 "qll_people_could_not_update_permissions" = "Impossibile aggiornare i permessi";
 "qll_people_couldnt_load_permissions" = "Impossibile caricare i permessi attuali: {reason}";
-"qll_people_delete_all_from_senders" = "Elimina tutti i loro messaggi";
+"qll_people_delete_all_from_senders" = "Elimina tutto dai mittenti selezionati";
 "qll_people_loading_permissions" = "Caricamento dei permessi attuali…";
 "qll_people_member_badge_restricted" = "limitato";
 "qll_people_mute_everything" = "Silenzia tutto";

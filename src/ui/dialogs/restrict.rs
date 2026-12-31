@@ -22,6 +22,8 @@ pub struct RestrictDialog {
     pub(crate) error: Option<RestrictRefusal>,
     /// What the person is now, which the box starts from.
     pub(crate) start: RestrictStart,
+    /// Where the box's body is scrolled, which says whether more is below.
+    pub(crate) scroll: ScrollHandle,
     /// Editing, or asking before a basic group is upgraded.
     pub(crate) step: RestrictStep,
     pub(crate) permissions: ChatPermissions,
@@ -89,6 +91,7 @@ impl RestrictDialog {
             custom: new_date_time_picker(window, cx, tomorrow, 366 * 86_400),
             error: None,
             start: RestrictStart::Ready(ChannelMemberStatus::Unknown),
+            scroll: ScrollHandle::new(),
             step: RestrictStep::Editing,
             permissions: current,
             submit: Default::default(),

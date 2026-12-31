@@ -748,6 +748,10 @@ mod moderation_layout_tests;
 
 #[cfg(test)]
 #[cfg(feature = "demo-capture")]
+mod moderation_narrow_tests;
+
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
 mod moderation_selection_tests;
 
 #[cfg(test)]

@@ -38,7 +38,7 @@
 "qll_people_back_to_topics" = "返回話題";
 "qll_people_background" = "背景 {index_1}";
 "qll_people_ban" = "封鎖";
-"qll_people_ban_senders" = "封鎖他們";
+"qll_people_ban_senders" = "封鎖所選傳送者";
 "qll_people_banned_until" = "封鎖至";
 "qll_people_batch_banned" = "已封鎖：{names}";
 "qll_people_batch_not_banned" = "無法封鎖：{names}";
@@ -145,7 +145,7 @@
 "qll_people_could_not_update_member_status" = "成員狀態更新不了";
 "qll_people_could_not_update_permissions" = "權限更新不了";
 "qll_people_couldnt_load_permissions" = "無法載入目前權限：{reason}";
-"qll_people_delete_all_from_senders" = "刪除他們的所有訊息";
+"qll_people_delete_all_from_senders" = "刪除所選傳送者的全部訊息";
 "qll_people_loading_permissions" = "正在載入目前權限…";
 "qll_people_member_badge_restricted" = "受限";
 "qll_people_mute_everything" = "全部禁言";

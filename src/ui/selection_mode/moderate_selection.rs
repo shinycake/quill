@@ -209,7 +209,7 @@ pub(in crate::ui) fn selection_checkboxes(
     if single.is_none() {
         let unticked = ticks.unticked();
         let count = offer.names.len().to_string();
-        let mut people = div().flex().flex_col().gap_1();
+        let mut people = div().flex().flex_col().gap_2();
         for (index, (person, name)) in offer
             .moderation
             .senders

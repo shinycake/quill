@@ -219,7 +219,7 @@
 "qll_people_back_to_topics" = "Back to topics";
 "qll_people_background" = "Background {index_1}";
 "qll_people_ban" = "Ban";
-"qll_people_ban_senders" = "Ban them";
+"qll_people_ban_senders" = "Ban selected senders";
 "qll_people_banned_until" = "Banned until";
 "qll_people_batch_banned" = "Banned: {names}";
 "qll_people_batch_not_banned" = "Couldn't ban: {names}";
@@ -232,7 +232,7 @@
 "qll_people_birthday_suggested" = "Birthday suggested";
 "qll_people_could_not_suggest_birthday" = "Could not suggest birthday";
 "qll_people_couldnt_load_permissions" = "Couldn't load their current permissions: {reason}";
-"qll_people_delete_all_from_senders" = "Delete all messages from them";
+"qll_people_delete_all_from_senders" = "Delete all from selected senders";
 "qll_people_loading_permissions" = "Loading their current permissions…";
 "qll_people_member_badge_restricted" = "restricted";
 "qll_people_mute_everything" = "Mute everything";

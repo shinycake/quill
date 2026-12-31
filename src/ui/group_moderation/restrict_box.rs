@@ -7,13 +7,15 @@ use super::super::groups::{CHAT_PERMISSION_LABELS, chat_permission_get, chat_per
 use super::super::scheduled::{new_date_time_picker, picked_unix};
 use super::super::shell::{DialogKind, QuillShell};
 use super::super::*;
+use super::restrict_narrow::{ByWidth, more_below_fade};
 use crate::ui::dialogs::RestrictStep;
 use crate::ui::status_note::StatusNote;
 use crate::ui::wall_clock::WallClock;
 use gpui_kit::component::button::*;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::date_picker::DatePicker;
-use gpui_kit::component::dialog::Dialog;
+use gpui_kit::component::dialog::{Dialog, DialogContent};
+use gpui_kit::component::radio::{Radio, RadioGroup};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::*;
@@ -27,6 +29,30 @@ use quill::moderation::{
 use quill::moderation_exceptions::initial_until;
 use quill::state::{BoxLookup, RefusalShownIn, SubmitView};
 use quill::telegram::envelope::{ChannelMemberStatus, ChatPermissions, ParsedChatMember};
+
+/// The duration at `index` of the tabs.
+fn until_choice(index: usize) -> RestrictUntil {
+    match index {
+        0 => RestrictUntil::Forever,
+        1 => RestrictUntil::Day,
+        2 => RestrictUntil::Week,
+        3 => RestrictUntil::Month,
+        _ => RestrictUntil::Custom(0),
+    }
+}
+
+/// The box's scrolling body, with the fade that says it goes on.
+fn tracked_content(
+    body: AnyElement,
+    scroll: ScrollHandle,
+) -> impl Fn(DialogContent, &mut Window, &mut App) -> DialogContent {
+    let slot = std::rc::Rc::new(std::cell::Cell::new(Some(body)));
+    let area = crate::ui::shell::scrollable_dialog_content_tracked(
+        Some(scroll.clone()),
+        move |c, _, _| c.child(slot.take().unwrap_or_else(|| div().into_any_element())),
+    );
+    move |content, window, cx| area(content, window, cx).child(more_below_fade(scroll.clone()))
+}
 
 impl QuillApp {
     /// Slice G1: open the restrict/ban dialog. A restriction starts from
@@ -592,6 +618,25 @@ impl QuillApp {
                     .label(RestrictUntil::Custom(0).label())
                     .disabled(!editable),
             );
+            // The same choices where five tabs do not fit: they wrap.
+            let wrapped_weak = cx.weak_entity();
+            let mut until_wrapped = RadioGroup::horizontal("g1-restrict-until-wrapped")
+                .selected_index(Some(selected_until))
+                .disabled(!editable)
+                .on_click(move |ix: &usize, window, cx| {
+                    let _ = wrapped_weak.update(cx, |this, cx| {
+                        this.pick_restrict_until(until_choice(*ix), cx);
+                        this.close_kit_dialog_if_done(DialogKind::Restrict, window, cx);
+                    });
+                });
+            for (index, choice) in RestrictUntil::PRESETS
+                .into_iter()
+                .chain([RestrictUntil::Custom(0)])
+                .enumerate()
+            {
+                until_wrapped = until_wrapped
+                    .child(Radio::new(("g1-restrict-until-choice", index)).label(choice.label()));
+            }
             body = body
                 .child(
                     div()
@@ -603,23 +648,18 @@ impl QuillApp {
                             tr(keys::Q_PEOPLE_RESTRICTED_UNTIL)
                         }),
                 )
-                .child(
-                    until_bar
+                .child(ByWidth {
+                    wide: until_bar
                         .selected_index(selected_until)
                         .on_click(move |ix, window, cx| {
-                            let choice = match *ix {
-                                0 => RestrictUntil::Forever,
-                                1 => RestrictUntil::Day,
-                                2 => RestrictUntil::Week,
-                                3 => RestrictUntil::Month,
-                                _ => RestrictUntil::Custom(0),
-                            };
                             let _ = until_weak.update(cx, |this, cx| {
-                                this.pick_restrict_until(choice, cx);
+                                this.pick_restrict_until(until_choice(*ix), cx);
                                 this.close_kit_dialog_if_done(DialogKind::Restrict, window, cx);
                             });
-                        }),
-                );
+                        })
+                        .into_any_element(),
+                    narrow: until_wrapped.into_any_element(),
+                });
             if matches!(until, RestrictUntil::Custom(_)) {
                 body = body.child(
                     DatePicker::new(&dialog_state.custom.state)
@@ -708,11 +748,10 @@ impl QuillApp {
                         })),
                 );
             let body = body.into_any_element();
+            let scroll = dialog_state.scroll.clone();
             dialog
                 .title(crate::ui::shell::dialog_title(title))
-                .content(crate::ui::shell::one_shot_dialog_content(
-                    body.into_any_element(),
-                ))
+                .content(tracked_content(body.into_any_element(), scroll))
                 .footer(footer)
                 .on_close(on_close)
         })
@@ -726,29 +765,34 @@ impl QuillApp {
         disabled: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let mut list = div().flex().flex_col().gap_1();
-        let mut row = div().flex().gap_2();
-        for (index, label) in CHAT_PERMISSION_LABELS.iter().enumerate() {
+        let one = |index: usize, label: quill::lang::Key| {
             let enabled = chat_permission_get(permissions, index);
-            row = row.child(
-                div().flex_1().child(
-                    // Phase 6: kit Checkbox (was: ghost button with ☑/☐ label).
-                    Checkbox::new(format!("g1-restrict-permission-{index}"))
-                        .disabled(disabled)
-                        .checked(enabled)
-                        .label(tr(*label))
-                        .on_click(cx.listener(move |this, &on, _, cx| {
-                            if on != enabled {
-                                this.toggle_restrict_permission(index, cx);
-                            }
-                        })),
-                ),
-            );
+            // Phase 6: kit Checkbox (was: ghost button with ☑/☐ label).
+            Checkbox::new(format!("g1-restrict-permission-{index}"))
+                .disabled(disabled)
+                .checked(enabled)
+                .label(tr(label))
+                .on_click(cx.listener(move |this, &on, _, cx| {
+                    if on != enabled {
+                        this.toggle_restrict_permission(index, cx);
+                    }
+                }))
+        };
+        let mut pairs = div().flex().flex_col().gap_1();
+        let mut row = div().flex().gap_2();
+        let mut column = div().flex().flex_col().gap_2();
+        for (index, label) in CHAT_PERMISSION_LABELS.iter().enumerate() {
+            row = row.child(div().flex_1().child(one(index, *label)));
+            column = column.child(one(index, *label));
             if index % 2 == 1 {
-                list = list.child(row);
+                pairs = pairs.child(row);
                 row = div().flex().gap_2();
             }
         }
-        list.into_any_element()
+        ByWidth {
+            wide: pairs.into_any_element(),
+            narrow: column.into_any_element(),
+        }
+        .into_any_element()
     }
 }

@@ -40,7 +40,7 @@
 "qll_people_back_to_topics" = "Назад к темам";
 "qll_people_background" = "Фон {index_1}";
 "qll_people_ban" = "Заблокировать";
-"qll_people_ban_senders" = "Заблокировать их";
+"qll_people_ban_senders" = "Заблокировать выбранных отправителей";
 "qll_people_banned_until" = "Заблокирован до";
 "qll_people_batch_banned" = "Заблокированы: {names}";
 "qll_people_batch_not_banned" = "Не удалось заблокировать: {names}";
@@ -147,7 +147,7 @@
 "qll_people_could_not_update_member_status" = "Не удалось обновить статус участника";
 "qll_people_could_not_update_permissions" = "Не удалось обновить разрешения";
 "qll_people_couldnt_load_permissions" = "Не удалось загрузить текущие разрешения: {reason}";
-"qll_people_delete_all_from_senders" = "Удалить все их сообщения";
+"qll_people_delete_all_from_senders" = "Удалить всё от выбранных отправителей";
 "qll_people_loading_permissions" = "Загрузка текущих разрешений…";
 "qll_people_member_badge_restricted" = "ограничен";
 "qll_people_mute_everything" = "Запретить всё";
