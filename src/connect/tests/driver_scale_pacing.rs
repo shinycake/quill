@@ -21,8 +21,8 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
 
-struct Harness {
-    driver: ConnectDriver<Arc<RecordingSender>>,
+pub(super) struct Harness {
+    pub(super) driver: ConnectDriver<Arc<RecordingSender>>,
     recorder: Arc<RecordingSender>,
     seq: AtomicU64,
     sink: Arc<dyn DiagnosticSink>,
@@ -36,7 +36,7 @@ impl Drop for Harness {
 }
 
 impl Harness {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let (dir, prepared) = prepared_tmp(&MemorySecretStore::new());
         let sink: Arc<dyn DiagnosticSink> = Arc::new(DiscardSink);
         let recorder = Arc::new(RecordingSender::new());
@@ -51,19 +51,19 @@ impl Harness {
         }
     }
 
-    fn ingest(&mut self, value: &Value) {
+    pub(super) fn ingest(&mut self, value: &Value) {
         let parsed = copy_and_parse(&value.to_string(), &self.seq, &self.sink).unwrap();
         self.driver.ingest(parsed).unwrap();
     }
 
-    fn ready(&mut self) {
+    pub(super) fn ready(&mut self) {
         self.ingest(&json!({
             "@type": "updateAuthorizationState",
             "authorization_state": {"@type": "authorizationStateReady"}
         }));
     }
 
-    fn sent(&self, kind: &str) -> Vec<Value> {
+    pub(super) fn sent(&self, kind: &str) -> Vec<Value> {
         self.recorder
             .snapshot()
             .iter()
@@ -131,7 +131,7 @@ fn chat_position(chat_id: i64, list: &str, order: i64) -> Value {
     })
 }
 
-fn seed_forum(h: &mut Harness, sg_id: i64, list: &str, order: i64) -> i64 {
+pub(super) fn seed_forum(h: &mut Harness, sg_id: i64, list: &str, order: i64) -> i64 {
     let chat_id = ChatId::from_supergroup(sg_id).0;
     h.ingest(&json!({
         "@type": "updateSupergroup",
@@ -267,7 +267,7 @@ fn forum_preloads_cap_in_flight_and_prioritize_main_over_archive() {
     assert!(asked_chats(&h).contains(&arch_3));
 }
 
-fn forum_topic_json(
+pub(super) fn forum_topic_json(
     forum: i64,
     topic_id: i32,
     name: &str,
@@ -294,7 +294,7 @@ fn forum_topic_json(
     })
 }
 
-fn new_forum_message(forum: i64, topic_id: i32, msg_id: i64) -> Value {
+pub(super) fn new_forum_message(forum: i64, topic_id: i32, msg_id: i64) -> Value {
     json!({
         "@type": "updateNewMessage",
         "message": {

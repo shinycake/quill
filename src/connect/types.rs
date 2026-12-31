@@ -47,6 +47,9 @@ pub const MAX_IN_FLIGHT_AVATARS: usize = 8;
 /// once. Shown forums bypass the cap; main-list forums run before archived
 /// forums.
 pub const MAX_IN_FLIGHT_FORUM_PRELOADS: usize = 4;
+/// The same cap for an account in the background, where the preloads only
+/// feed its unread counts.
+pub const MAX_IN_FLIGHT_BACKGROUND_FORUM_PRELOADS: usize = 2;
 /// `downloadFile.priority` for automatic photo thumbs and the avatars a
 /// view is showing: above the chat-list avatars.
 pub const THUMB_DOWNLOAD_PRIORITY: i32 = 2;
