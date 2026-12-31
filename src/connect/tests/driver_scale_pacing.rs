@@ -1,7 +1,7 @@
 //! Deterministic unit tests for driver scale & pacing optimizations:
 //! - bounded chat-list avatar downloads prioritized by `main_order`
 //! - bounded forum topic preloads prioritized by shown/main over archive
-//! - preloaded off-screen forum topic refreshes, background owed catch-up, stale sweep drain
+//! - preloaded off-screen forum topic refreshes, in the background too, stale sweep drain
 //! - `DriverMode::{OnScreen, Background}` skipping UI work & catching up on promote
 //! - viewport media download catch-up on scroll-up over already-loaded rows
 //! - exhaustive `adds_no_custom_emoji`, comment-thread reaction resolution, caption coverage
@@ -372,7 +372,7 @@ fn preloaded_offscreen_forum_refreshes_on_new_message_and_preserves_read_anti_lo
 }
 
 #[test]
-fn background_preloaded_forum_owes_topic_refreshes_until_promoted_on_screen() {
+fn background_preloaded_forum_refreshes_topics_and_promotion_asks_nothing_twice() {
     let mut h = Harness::new();
     h.ready();
     let forum = seed_forum(&mut h, 21, "chatListMain", 60);
@@ -422,21 +422,21 @@ fn background_preloaded_forum_owes_topic_refreshes_until_promoted_on_screen() {
             "is_hidden": false
         }
     }));
-    assert!(
-        h.sent("getForumTopic").is_empty(),
-        "background mode must defer getForumTopic calls"
-    );
+    let refreshed = |h: &Harness| -> Vec<i64> {
+        let mut ids: Vec<i64> = h
+            .sent("getForumTopic")
+            .iter()
+            .filter(|req| req["chat_id"] == forum)
+            .filter_map(|req| req["forum_topic_id"].as_i64())
+            .collect();
+        ids.sort_unstable();
+        ids
+    };
+    assert_eq!(refreshed(&h), vec![3, 4, 9]);
 
-    // Promoting back to OnScreen drains every owed topic refresh immediately.
+    // Promoting back to OnScreen finds those asks out and repeats none.
     h.driver.set_driver_mode(DriverMode::OnScreen);
-    let mut refreshed: Vec<i64> = h
-        .sent("getForumTopic")
-        .iter()
-        .filter(|req| req["chat_id"] == forum)
-        .filter_map(|req| req["forum_topic_id"].as_i64())
-        .collect();
-    refreshed.sort_unstable();
-    assert_eq!(refreshed, vec![3, 4, 9]);
+    assert_eq!(refreshed(&h), vec![3, 4, 9]);
 }
 
 #[test]
@@ -641,9 +641,10 @@ fn background_driver_mode_skips_ui_work_and_catches_up_on_promotion() {
         h.sent("loadQuickReplyShortcuts").is_empty(),
         "no quick reply shortcuts in background"
     );
-    assert!(
-        h.sent("getForumTopics").is_empty(),
-        "no forum preloads in background"
+    assert_eq!(
+        h.sent("getForumTopics").len(),
+        1,
+        "forum preloads run in background: the badge counts them"
     );
     assert!(
         h.sent("downloadFile").is_empty(),

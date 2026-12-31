@@ -174,6 +174,31 @@ fn background_preloads_stay_capped_with_many_forums() {
 }
 
 #[test]
+fn a_swept_preload_frees_its_background_slot() {
+    let mut h = Harness::new();
+    h.driver.set_driver_mode(DriverMode::Background);
+    let forums: Vec<i64> = (0..3)
+        .map(|i| seed_forum(&mut h, 200 + i, "chatListMain", 500 - i))
+        .collect();
+    h.ready();
+    assert_eq!(
+        h.sent("getForumTopics").len(),
+        MAX_IN_FLIGHT_BACKGROUND_FORUM_PRELOADS
+    );
+
+    let later = crate::clock::Instant::now()
+        + crate::state::PENDING_REQUEST_TTL
+        + std::time::Duration::from_secs(1);
+    assert!(h.driver.request_tick(later));
+    let asks = h.sent("getForumTopics");
+    assert!(
+        asks.iter()
+            .any(|ask| ask["chat_id"].as_i64() == forums.last().copied()),
+        "the queued forum goes out once the unanswered asks are swept"
+    );
+}
+
+#[test]
 fn promotion_does_not_ask_again_for_what_the_background_already_asked() {
     let (mut h, forum, _) = retired_with(|forum| forum_topic_json(forum, 3, "General", 0, 10));
     // Two messages while the first refresh is out: one ask now, one owed.

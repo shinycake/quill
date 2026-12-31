@@ -79,13 +79,16 @@ impl<S: JsonSender> ConnectDriver<S> {
     /// is known, so its chat row can list the titles before the chat is
     /// opened (tdesktop `Forum::preloadTopics`). The private chat id of a
     /// bot equals the bot's user id. Off-screen preloads are bounded by
-    /// [`MAX_IN_FLIGHT_FORUM_PRELOADS`].
+    /// [`MAX_IN_FLIGHT_FORUM_PRELOADS`], and a background account's by
+    /// [`MAX_IN_FLIGHT_BACKGROUND_FORUM_PRELOADS`]: its badge counts them.
     pub(crate) fn maybe_preload_topics(&mut self, chat: Option<ChatId>, supergroup: Option<i64>) {
         // A supergroup's chat id is derived from its id (the bot API id).
         let from_supergroup = supergroup.map(ChatId::from_supergroup);
         let mut enqueued = false;
         for chat_id in chat.into_iter().chain(from_supergroup) {
-            self.maybe_preload_direct_topics(chat_id);
+            if !self.is_background() {
+                self.maybe_preload_direct_topics(chat_id);
+            }
             if self.wants_forum_preload(chat_id) {
                 self.queued_forum_preloads.insert(chat_id);
                 enqueued = true;
@@ -102,7 +105,9 @@ impl<S: JsonSender> ConnectDriver<S> {
     pub(crate) fn preload_known_forums(&mut self) {
         let ids: Vec<ChatId> = self.session.chats.keys().map(|id| ChatId(*id)).collect();
         for chat_id in ids {
-            self.maybe_preload_direct_topics(chat_id);
+            if !self.is_background() {
+                self.maybe_preload_direct_topics(chat_id);
+            }
             if self.wants_forum_preload(chat_id) {
                 self.queued_forum_preloads.insert(chat_id);
             }
@@ -124,7 +129,7 @@ impl<S: JsonSender> ConnectDriver<S> {
         })
     }
 
-    /// Launch queued forum preloads up to [`MAX_IN_FLIGHT_FORUM_PRELOADS`],
+    /// Launch queued forum preloads up to the driver mode's in-flight cap,
     /// prioritizing shown chats and main-list forums ahead of archived forums.
     /// Shown forums always fetch immediately without waiting behind off-screen
     /// preloads.
@@ -134,13 +139,15 @@ impl<S: JsonSender> ConnectDriver<S> {
                 .requests
                 .has_purpose_for_chat(RequestPurpose::GetForumTopics, *chat_id)
         });
-        if !self.chats_path_active()
-            || self.is_background()
-            || self.queued_forum_preloads.is_empty()
-        {
+        if !self.chats_path_active() || self.queued_forum_preloads.is_empty() {
             return;
         }
-        if self.active_forum_preloads.len() >= MAX_IN_FLIGHT_FORUM_PRELOADS {
+        let cap = if self.is_background() {
+            MAX_IN_FLIGHT_BACKGROUND_FORUM_PRELOADS
+        } else {
+            MAX_IN_FLIGHT_FORUM_PRELOADS
+        };
+        if self.active_forum_preloads.len() >= cap {
             // At capacity for off-screen preloads: only shown forums bypass
             // the cap, so avoid building `main_rank` or sorting off-screen
             // candidates until a slot opens.
@@ -205,7 +212,7 @@ impl<S: JsonSender> ConnectDriver<S> {
         });
         for chat_id in candidates {
             let shown = self.session.chat_is_shown(chat_id);
-            if !shown && self.active_forum_preloads.len() >= MAX_IN_FLIGHT_FORUM_PRELOADS {
+            if !shown && self.active_forum_preloads.len() >= cap {
                 break;
             }
             self.queued_forum_preloads.remove(&chat_id);
@@ -391,29 +398,12 @@ impl<S: JsonSender> ConnectDriver<S> {
 
     /// `getForumTopic` for one topic of a loaded topic list, so its unread
     /// count and read position come from TDLib (deduped while in flight).
-    /// While in [`DriverMode::Background`], changes on already-preloaded
-    /// forums are recorded as owed so [`Self::ask_owed_topics`] refreshes
-    /// them when the account returns to [`DriverMode::OnScreen`].
+    /// Runs in the background too: that account's badge counts its topics.
     pub(crate) fn maybe_refresh_forum_topic(&mut self, target: Option<(ChatId, i32, TopicChange)>) {
         let Some((chat_id, forum_topic_id, change)) = target else {
             return;
         };
         if !self.chats_path_active() {
-            return;
-        }
-        if self.is_background() {
-            if self.session.threads.forum_row_asked(chat_id.0)
-                && !self.session.threads.forum_topics_failed(chat_id.0)
-            {
-                let deferred = match change {
-                    TopicChange::Unlisted => TopicChange::Message,
-                    other => other,
-                };
-                self.session
-                    .threads
-                    .forum_topics
-                    .owe_refresh(chat_id.0, forum_topic_id, deferred);
-            }
             return;
         }
         if !self.session.threads.forum_topics.contains_key(&chat_id.0) {

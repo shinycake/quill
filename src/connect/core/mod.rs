@@ -617,19 +617,15 @@ impl<S: JsonSender> ConnectDriver<S> {
             self.run_new_chat_created(extra);
         }
         self.close_dropped_web_apps();
-        if !self.is_background() {
-            self.maybe_preload_topics(topic_chat, forum_supergroup);
-            if answered == Some(RequestPurpose::GetForumTopics) || listed_topics {
-                self.drain_forum_preloads();
-            }
-            if listed_topics {
-                self.ask_unlisted_open_topics();
-            }
+        self.maybe_preload_topics(topic_chat, forum_supergroup);
+        if answered == Some(RequestPurpose::GetForumTopics) || listed_topics {
+            self.drain_forum_preloads();
+        }
+        if listed_topics && !self.is_background() {
+            self.ask_unlisted_open_topics();
         }
         self.maybe_refresh_forum_topics(topic_refresh);
-        if !self.is_background() {
-            self.ask_owed_topics();
-        }
+        self.ask_owed_topics();
         self.sync_recent_emoji_prefs(recent_emoji_snapshot, previous_seq, &used_emoji);
         self.persist_data_storage_if_dirty();
         if cleared_download_cache {
@@ -736,9 +732,7 @@ impl<S: JsonSender> ConnectDriver<S> {
         }
         let became_ready = !was_ready && matches!(self.session.auth, AuthorizationState::Ready);
         if became_ready {
-            if !self.is_background() {
-                self.preload_known_forums();
-            }
+            self.preload_known_forums();
             self.check_export_leftovers();
         }
         if became_ready || load_chats_ok {

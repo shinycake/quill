@@ -3,10 +3,11 @@
 //! Background accounts stay connected to TDLib so they can raise notifications,
 //! track unread counts, and switch to the screen without restarting, while
 //! skipping UI-only work (chat-list avatars, profile thumbs, attach-bot icons,
-//! forum topic preloads/refreshes, archive paging, active story paging, and
-//! quick-reply shortcuts). Promoting a driver from [`DriverMode::Background`]
-//! to [`DriverMode::OnScreen`] triggers a catch-up refresh so everything the
-//! screen shows populates immediately.
+//! direct-messages topic preloads, archive paging, active story paging, and
+//! quick-reply shortcuts). Forum topics are still preloaded (fewer at once)
+//! and refreshed, because the unread badges count them. Promoting a driver
+//! from [`DriverMode::Background`] to [`DriverMode::OnScreen`] triggers a
+//! catch-up refresh so everything the screen shows populates immediately.
 use super::*;
 
 /// Whether a [`ConnectDriver`] currently drives the account on screen or a

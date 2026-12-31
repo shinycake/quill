@@ -166,9 +166,11 @@ impl<S: JsonSender> ConnectDriver<S> {
             changed |= swept;
             self.forget_flood_attempts_of_gone_requests();
         }
-        if (swept || dropped_pending) && !self.is_background() {
+        if swept || dropped_pending {
             self.drain_forum_preloads();
-            let _ = self.maybe_download_chat_list_photos();
+            if !self.is_background() {
+                let _ = self.maybe_download_chat_list_photos();
+            }
         }
         changed
     }
