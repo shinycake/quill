@@ -17,6 +17,8 @@ pub enum RefusalShownIn {
     /// A status note: where it was asked from is closed, or has no line of
     /// its own.
     Note,
+    /// A status note that also says the group was upgraded for it.
+    AfterUpgrade,
     /// The box that asked is still up and reads the reason from the request
     /// registry.
     Asker,
@@ -119,6 +121,21 @@ impl Session {
         }
     }
 
+    /// The upgrade a restriction needed was refused.
+    pub(crate) fn say_upgrade_failed(&mut self, reason: &str) {
+        let line = tr_with(keys::Q_PEOPLE_UPGRADE_FAILED, &[("reason", reason)]);
+        self.chats_state.chat_action_error.push(line);
+    }
+
+    /// The group is a supergroup now, and the restriction did not happen.
+    pub(crate) fn say_refused_after_upgrade(&mut self, reason: &str) {
+        let line = tr_with(
+            keys::Q_PEOPLE_UPGRADED_BUT_NOT_RESTRICTED,
+            &[("reason", reason)],
+        );
+        self.chats_state.chat_action_error.push(line);
+    }
+
     /// `request` answered (`refusal` is TDLib's reason): `true` when it
     /// belongs to a batch, which then speaks for it.
     fn settle_in_batch(&mut self, request: RequestId, refusal: Option<String>) -> bool {
@@ -173,7 +190,7 @@ impl Session {
             .requests
             .failure(request)
             .map_or_else(|| line.clone(), str::to_string);
-        if self.settle_in_batch(request, Some(reason)) {
+        if self.settle_in_batch(request, Some(reason.clone())) {
             self.groups.member_action_confirmed(request);
             return;
         }
@@ -181,8 +198,10 @@ impl Session {
             None => self.groups.member_action_failed(chat_id, request, line),
             Some(place) => {
                 self.groups.member_action_confirmed(request);
-                if place == RefusalShownIn::Note {
-                    self.chats_state.chat_action_error.push(line);
+                match place {
+                    RefusalShownIn::Note => self.chats_state.chat_action_error.push(line),
+                    RefusalShownIn::AfterUpgrade => self.say_refused_after_upgrade(&reason),
+                    RefusalShownIn::Asker => {}
                 }
             }
         }

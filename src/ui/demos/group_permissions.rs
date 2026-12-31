@@ -5,7 +5,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use crate::ui::app::QuillApp;
-use crate::ui::dialogs::MemberTab;
+use crate::ui::dialogs::{MemberTab, RestrictStart, RestrictStep};
 use crate::ui::screenshot_demo::{DemoSpec, register_demos};
 use crate::ui::status_note::StatusNote;
 use gpui_kit::*;
@@ -15,6 +15,7 @@ use quill::ids::ChatId;
 use quill::lang::{keys, tr};
 use quill::state::{GroupsPurpose, MemberListFilter, RequestPurpose, Session};
 use quill::telegram::client::copy_and_parse;
+use quill::telegram::envelope::ChannelMemberStatus;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -41,6 +42,11 @@ register_demos![
     .setup(QuillApp::demo_group_restrict),
     DemoSpec::chats("group-restrict-muted", "screenshot demo — mute everything")
         .setup(QuillApp::demo_group_restrict_muted),
+    DemoSpec::chats(
+        "group-restrict-upgrade",
+        "screenshot demo — restricting upgrades a basic group"
+    )
+    .setup(QuillApp::demo_group_restrict_upgrade),
     DemoSpec::chats(
         "group-moderate-selection",
         "screenshot demo — delete messages of several senders"
@@ -233,6 +239,24 @@ impl QuillApp {
     fn demo_group_restrict_lookup_failed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.demo_group_exceptions(window, cx);
         self.open_restrict_dialog(ChatId(GROUP), 99, false, window, cx);
+    }
+
+    /// The owner's basic group, at the warning before its upgrade.
+    fn demo_group_restrict_upgrade(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.demo_permissions_fixture(GROUP);
+        for json in [
+            r#"{"@type":"updateBasicGroup","basic_group":{"@type":"basicGroup","id":64,"member_count":3,"is_active":true,"status":{"@type":"chatMemberStatusCreator","is_member":true}}}"#,
+            r#"{"@type":"updateNewChat","chat":{"id":64,"title":"Family","type":{"@type":"chatTypeBasicGroup","basic_group_id":64},"unread_count":0}}"#,
+        ] {
+            self.apply_demo_update(json);
+        }
+        self.open_restrict_dialog(ChatId(64), 5, false, window, cx);
+        // Nobody is held and nothing is connected: show the warning as a
+        // ready box would.
+        if let Some(dialog) = self.admin.restrict_dialog.as_mut() {
+            dialog.start = RestrictStart::Ready(ChannelMemberStatus::Member);
+            dialog.step = RestrictStep::ConfirmUpgrade { until_date: 0 };
+        }
     }
 
     fn demo_group_moderate_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {

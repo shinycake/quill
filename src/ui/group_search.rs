@@ -259,7 +259,9 @@ impl QuillApp {
             .unwrap_or_default();
         if actions.contains(&MemberAction::EditAdminRights) {
             self.open_rights_editor(chat_id, user_id, cx);
-        } else if actions.contains(&MemberAction::Restrict) {
+        } else if actions.contains(&MemberAction::Restrict) && !self.chat_is_basic_group(chat_id) {
+            // In a basic group a row opens the profile; Restrict, which
+            // upgrades the group, is chosen from the menu.
             self.open_restrict_dialog(chat_id, user_id, false, window, cx);
         } else {
             self.open_member_profile(user_id, window, cx);

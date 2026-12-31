@@ -35,6 +35,7 @@ mod members_more;
 mod ownership_open;
 mod permissions;
 mod selection;
+mod upgrade_restrict;
 pub(crate) use selection::MemberRequest;
 
 impl<S: JsonSender> ConnectDriver<S> {

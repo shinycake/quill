@@ -153,6 +153,8 @@ pub struct MemberMenuContext {
     pub viewer_can_restrict: bool,
     pub viewer_can_manage_tags: bool,
     pub viewer_can_add: bool,
+    /// Owner of a basic group: restricting there upgrades it first.
+    pub viewer_can_upgrade: bool,
     /// The member list belongs to the chat that is open in the composer
     /// (needed for Mention and Search messages).
     pub chat_is_open: bool,
@@ -270,7 +272,9 @@ pub fn member_menu_actions(ctx: &MemberMenuContext) -> Vec<MemberAction> {
     if ctx.viewer_can_restrict && is_member_now {
         // `chatMemberStatusRestricted` is not supported in basic groups
         // and channels (schema 2510).
-        if ctx.flavor == GroupFlavor::Supergroup {
+        if ctx.flavor == GroupFlavor::Supergroup
+            || (ctx.flavor == GroupFlavor::BasicGroup && ctx.viewer_can_upgrade)
+        {
             out.push(MemberAction::Restrict);
         }
         if ctx.target_status == ChannelMemberStatus::Restricted {
@@ -538,6 +542,7 @@ mod tests {
 
     fn ctx(flavor: GroupFlavor, status: S) -> MemberMenuContext {
         MemberMenuContext {
+            viewer_can_upgrade: false,
             flavor,
             target_is_user: true,
             target_is_self: false,
@@ -942,5 +947,14 @@ mod tests {
             ..viewer()
         };
         assert_eq!(selection_moderation(&member, &messages, |_| false), None);
+    }
+
+    #[test]
+    fn a_basic_group_offers_restrict_only_to_who_can_upgrade_it() {
+        let mut ctx = ctx(GroupFlavor::BasicGroup, S::Member);
+        ctx.viewer_can_restrict = true;
+        assert!(!member_menu_actions(&ctx).contains(&MemberAction::Restrict));
+        ctx.viewer_can_upgrade = true;
+        assert!(member_menu_actions(&ctx).contains(&MemberAction::Restrict));
     }
 }

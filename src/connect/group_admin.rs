@@ -515,6 +515,14 @@ impl<S: JsonSender> ConnectDriver<S> {
             return None;
         }
         let ok = !matches!(owned.envelope.payload, EnvelopePayload::Error(_));
+        if let EnvelopePayload::Error(err) = &owned.envelope.payload
+            && followups
+                .iter()
+                .any(|f| matches!(f, AdminFollowup::RestrictAfterUpgrade { .. }))
+        {
+            self.session
+                .say_upgrade_failed(&crate::state::error_reason(err));
+        }
         Some((followups, ok))
     }
 
@@ -539,6 +547,16 @@ impl<S: JsonSender> ConnectDriver<S> {
                 .send_discussion_link(channel, group)
                 .map(|sent| sent.is_some()),
             _ if !ok => return,
+            AdminFollowup::RestrictAfterUpgrade {
+                old,
+                user_id,
+                until_date,
+                permissions,
+            } => {
+                // Says its own outcome.
+                self.restrict_after_upgrade(old, user_id, until_date, &permissions);
+                return;
+            }
             AdminFollowup::LinkAfterUpgrade { old, channel } => {
                 match self.session.upgraded_chat_for(old) {
                     Some(new) => self

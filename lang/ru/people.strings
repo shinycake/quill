@@ -411,6 +411,7 @@
 "qll_people_restarting_bot" = "Перезапуск бота…";
 "qll_people_restrict" = "Ограничить";
 "qll_people_restrict_members" = "Ограничивать участников";
+"qll_people_restrict_upgrades_the_group" = "Ограничение участника превратит эту группу в супергруппу. Это нельзя отменить.";
 "qll_people_restricted_until" = "Ограничен до";
 "qll_people_retake" = "Переснять";
 "qll_people_retry" = "Повторить";
@@ -506,7 +507,10 @@
 "qll_people_unpin" = "Открепить";
 "qll_people_updating_community_permissions" = "Обновление разрешений сообщества…";
 "qll_people_upgrade" = "Обновить";
+"qll_people_upgrade_and_restrict" = "Преобразовать и ограничить";
+"qll_people_upgrade_failed" = "Не удалось преобразовать группу: {reason}. Больше ничего не изменено.";
 "qll_people_upgrade_to_supergroup" = "Обновить до супергруппы";
+"qll_people_upgraded_but_not_restricted" = "Группа стала супергруппой, но ограничение отклонено: {reason}";
 "qll_people_use_an_emoji" = "Использовать эмодзи…";
 "qll_people_use_an_emoji_or_sticker" = "Используйте эмодзи или стикер как фото";
 "qll_people_user" = "Пользователь {user_id}";

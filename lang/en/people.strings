@@ -237,6 +237,7 @@
 "qll_people_member_badge_restricted" = "restricted";
 "qll_people_mute_everything" = "Mute everything";
 "qll_people_mute_everything_about" = "Text, media, stickers and GIFs, polls, link previews and reactions.";
+"qll_people_restrict_upgrades_the_group" = "Restricting someone in this group upgrades it to a supergroup. This can't be undone.";
 "qll_people_senders" = "Selected senders: {count}";
 "qll_people_suggest_birthday" = "Suggest Birthday";
 "qll_people_suggest_birthday_about" = "Suggest a birthday for {user}. The year is optional.";
@@ -693,7 +694,10 @@
 "qll_people_unpin" = "Unpin";
 "qll_people_updating_community_permissions" = "Updating community permissions…";
 "qll_people_upgrade" = "Upgrade";
+"qll_people_upgrade_and_restrict" = "Upgrade and restrict";
+"qll_people_upgrade_failed" = "Couldn't upgrade the group: {reason}. Nothing else was changed.";
 "qll_people_upgrade_to_supergroup" = "Upgrade to supergroup";
+"qll_people_upgraded_but_not_restricted" = "The group was upgraded to a supergroup, but the restriction was refused: {reason}";
 "qll_people_use_an_emoji" = "Use an emoji…";
 "qll_people_use_an_emoji_or_sticker" = "Use an emoji or sticker as your photo";
 "qll_people_user" = "User {user_id}";

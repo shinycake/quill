@@ -400,6 +400,7 @@
 "qll_people_restarting_bot" = "正在重啟機器人…";
 "qll_people_restrict" = "限制";
 "qll_people_restrict_members" = "限制成員";
+"qll_people_restrict_upgrades_the_group" = "限制本群成員會將群組升級為超級群組，且無法復原。";
 "qll_people_restricted_until" = "限制至";
 "qll_people_retake" = "重拍";
 "qll_people_retry" = "重試";
@@ -496,7 +497,10 @@
 "qll_people_unpin" = "取消置頂";
 "qll_people_updating_community_permissions" = "正在更新社群權限…";
 "qll_people_upgrade" = "升級";
+"qll_people_upgrade_and_restrict" = "升級並限制";
+"qll_people_upgrade_failed" = "無法升級群組：{reason}。其他內容沒有更動。";
 "qll_people_upgrade_to_supergroup" = "升級為超級群組";
+"qll_people_upgraded_but_not_restricted" = "群組已升級為超級群組，但限制遭拒：{reason}";
 "qll_people_use_an_emoji" = "使用表情符號…";
 "qll_people_use_an_emoji_or_sticker" = "用表情符號或貼圖當你的照片";
 "qll_people_user" = "使用者 {user_id}";

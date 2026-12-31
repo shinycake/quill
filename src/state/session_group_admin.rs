@@ -41,6 +41,14 @@ pub enum AdminFollowup {
     /// The basic group `old` was upgraded: link the new supergroup to
     /// `channel` (tdesktop migrates first, `EditDiscussionLinkBox`).
     LinkAfterUpgrade { old: ChatId, channel: ChatId },
+    /// The basic group `old` was upgraded: restrict `user_id` in the new
+    /// supergroup, the only kind of group that can.
+    RestrictAfterUpgrade {
+        old: ChatId,
+        user_id: i64,
+        until_date: i32,
+        permissions: crate::telegram::envelope::ChatPermissions,
+    },
 }
 
 /// Why the Topics control can't be switched on.
@@ -447,6 +455,10 @@ impl Session {
     pub fn drop_admin_followups_of_lost(&mut self, request: RequestId) {
         let mut linking = None;
         while let Some(followup) = self.take_admin_followup(request) {
+            if matches!(followup, AdminFollowup::RestrictAfterUpgrade { .. }) {
+                self.say_upgrade_failed(crate::lang::tr(crate::lang::keys::Q_PEOPLE_ACTION_FAILED));
+                continue;
+            }
             let is_link = matches!(
                 followup,
                 AdminFollowup::LinkAfterHistory { .. } | AdminFollowup::LinkAfterUpgrade { .. }

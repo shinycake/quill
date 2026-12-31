@@ -7,6 +7,7 @@ use super::super::groups::{CHAT_PERMISSION_LABELS, chat_permission_get, chat_per
 use super::super::scheduled::{new_date_time_picker, picked_unix};
 use super::super::shell::{DialogKind, QuillShell};
 use super::super::*;
+use crate::ui::dialogs::RestrictStep;
 use crate::ui::status_note::StatusNote;
 use crate::ui::wall_clock::WallClock;
 use gpui_kit::component::button::*;
@@ -168,6 +169,82 @@ impl QuillApp {
         }
     }
 
+    /// The warning's "Upgrade and restrict": the box closes and the
+    /// outcome is a status note.
+    pub(super) fn confirm_group_upgrade(&mut self, cx: &mut Context<Self>) {
+        let Some(dialog) = self.admin.restrict_dialog.as_ref() else {
+            return;
+        };
+        let RestrictStep::ConfirmUpgrade { until_date } = dialog.step else {
+            return;
+        };
+        let (chat_id, user_id, permissions) = (dialog.chat_id, dialog.user_id, dialog.permissions);
+        let note = match self.live.as_mut() {
+            Some(live) => {
+                match live
+                    .driver
+                    .upgrade_and_restrict(chat_id, user_id, until_date, &permissions)
+                {
+                    Ok(true) => None,
+                    Ok(false) | Err(_) => Some(StatusNote::error(tr(
+                        keys::Q_PEOPLE_COULD_NOT_UPDATE_MEMBER_STATUS,
+                    ))),
+                }
+            }
+            None => Some(StatusNote::info(tr(
+                keys::Q_PEOPLE_MEMBER_ACTIONS_NEED_A_LIVE,
+            ))),
+        };
+        match note {
+            Some(note) => self.set_note(note),
+            None => self.admin.restrict_dialog = None,
+        }
+        cx.notify();
+    }
+
+    /// The warning's "Cancel": back to the box, nothing sent.
+    pub(super) fn cancel_group_upgrade(&mut self, cx: &mut Context<Self>) {
+        if let Some(dialog) = self.admin.restrict_dialog.as_mut() {
+            dialog.step = RestrictStep::Editing;
+            cx.notify();
+        }
+    }
+
+    /// The box's page before a basic group is upgraded.
+    fn upgrade_warning(dialog: Dialog, title: String, cx: &mut Context<Self>) -> Dialog {
+        let body = div()
+            .id("g1-restrict-upgrade-warning")
+            .text_sm()
+            .child(tr(keys::Q_PEOPLE_RESTRICT_UPGRADES_THE_GROUP))
+            .test_support();
+        let footer = div()
+            .flex()
+            .flex_wrap()
+            .justify_end()
+            .gap_2()
+            .child(
+                Button::new("g1-restrict-upgrade-cancel")
+                    .label(tr(keys::CANCEL))
+                    .ghost()
+                    .on_click(cx.listener(|this, _, _, cx| this.cancel_group_upgrade(cx))),
+            )
+            .child(
+                Button::new("g1-restrict-upgrade-confirm")
+                    .label(tr(keys::Q_PEOPLE_UPGRADE_AND_RESTRICT))
+                    .danger()
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.confirm_group_upgrade(cx);
+                        this.close_kit_dialog_if_done(DialogKind::Restrict, window, cx);
+                    })),
+            );
+        dialog
+            .title(crate::ui::shell::dialog_title(title))
+            .content(crate::ui::shell::one_shot_dialog_content(
+                body.into_any_element(),
+            ))
+            .footer(footer)
+    }
+
     /// The switch at the top of the box.
     pub(in crate::ui) fn mute_everything(&mut self, muted: bool, cx: &mut Context<Self>) {
         let Some(chat_id) = self.admin.restrict_dialog.as_ref().map(|d| d.chat_id) else {
@@ -229,15 +306,26 @@ impl QuillApp {
         let permissions = dialog.permissions;
         // TDLib turns an all-allowed restriction into plain membership, so
         // saving this one would change nothing for them.
+        // A basic group is never upgraded for a save that changes nothing,
+        // whoever the person is.
+        let basic = self.chat_is_basic_group(chat_id);
         if !ban
-            && matches!(
-                standing,
-                ChannelMemberStatus::Member | ChannelMemberStatus::Left
-            )
+            && (basic
+                || matches!(
+                    standing,
+                    ChannelMemberStatus::Member | ChannelMemberStatus::Left
+                ))
             && !restriction_takes_away(&self.group_permissions(chat_id), &permissions)
         {
             if let Some(dialog) = self.admin.restrict_dialog.as_mut() {
                 dialog.error = Some(RestrictRefusal::NothingSwitchedOff);
+            }
+            cx.notify();
+            return;
+        }
+        if !ban && basic {
+            if let Some(dialog) = self.admin.restrict_dialog.as_mut() {
+                dialog.step = RestrictStep::ConfirmUpgrade { until_date };
             }
             cx.notify();
             return;
@@ -347,6 +435,9 @@ impl QuillApp {
                     tr(keys::Q_PEOPLE_RESTRICT)
                 }
             );
+            if matches!(dialog_state.step, RestrictStep::ConfirmUpgrade { .. }) {
+                return Self::upgrade_warning(dialog, title, cx).on_close(on_close);
+            }
             let mut body = div().flex().flex_col().gap_2();
             let ready = matches!(dialog_state.start, RestrictStart::Ready(_));
             match &dialog_state.start {

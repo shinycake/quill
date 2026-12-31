@@ -403,6 +403,7 @@
 "qll_people_restarting_bot" = "riavvio del bot…";
 "qll_people_restrict" = "Limita";
 "qll_people_restrict_members" = "Limita membri";
+"qll_people_restrict_upgrades_the_group" = "Limitare qualcuno in questo gruppo lo trasforma in un supergruppo. L'operazione non può essere annullata.";
 "qll_people_restricted_until" = "Limitato fino al";
 "qll_people_retake" = "Rifai";
 "qll_people_retry" = "Riprova";
@@ -500,7 +501,10 @@
 "qll_people_unpin" = "Togli";
 "qll_people_updating_community_permissions" = "Aggiornamento dei permessi della community…";
 "qll_people_upgrade" = "Converti";
+"qll_people_upgrade_and_restrict" = "Trasforma e limita";
+"qll_people_upgrade_failed" = "Impossibile trasformare il gruppo: {reason}. Non è stato modificato altro.";
 "qll_people_upgrade_to_supergroup" = "Converti in supergruppo";
+"qll_people_upgraded_but_not_restricted" = "Il gruppo è diventato un supergruppo, ma la limitazione è stata rifiutata: {reason}";
 "qll_people_use_an_emoji" = "Usa un'emoji…";
 "qll_people_use_an_emoji_or_sticker" = "Usa un'emoji o uno sticker come foto";
 "qll_people_user" = "Utente {user_id}";

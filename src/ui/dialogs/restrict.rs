@@ -22,6 +22,8 @@ pub struct RestrictDialog {
     pub(crate) error: Option<RestrictRefusal>,
     /// What the person is now, which the box starts from.
     pub(crate) start: RestrictStart,
+    /// Editing, or asking before a basic group is upgraded.
+    pub(crate) step: RestrictStep,
     pub(crate) permissions: ChatPermissions,
     /// The last Submit: the box closes on its answer, stays on its error.
     pub(crate) submit: quill::state::Submit,
@@ -38,6 +40,16 @@ pub enum RestrictStart {
     Failed(String),
     /// What the person is; a ban needs no standing and says `Unknown`.
     Ready(ChannelMemberStatus),
+}
+
+/// Which page the box shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RestrictStep {
+    Editing,
+    /// The group is basic: nothing is sent before the upgrade is confirmed.
+    ConfirmUpgrade {
+        until_date: i32,
+    },
 }
 
 /// Why Submit sent nothing.
@@ -77,6 +89,7 @@ impl RestrictDialog {
             custom: new_date_time_picker(window, cx, tomorrow, 366 * 86_400),
             error: None,
             start: RestrictStart::Ready(ChannelMemberStatus::Unknown),
+            step: RestrictStep::Editing,
             permissions: current,
             submit: Default::default(),
         }
