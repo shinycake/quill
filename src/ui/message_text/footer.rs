@@ -70,7 +70,8 @@ pub(in crate::ui) fn message_footer(
             )
         });
     // Pressing the time and moving picks the message up for a chat row.
-    Some(crate::ui::forward_drag_source::draggable(footer, drag).into_any_element())
+    let footer = crate::ui::forward_drag_source::draggable(footer, drag);
+    Some(crate::ui::keep_clear::mark(footer).into_any_element())
 }
 
 /// Where an outgoing message stands as the footer draws it (a view derived
@@ -148,64 +149,66 @@ pub(in crate::ui) fn message_footer_meta(meta: &FooterMeta) -> Option<AnyElement
     let alpha = meta.ink.alpha(meta.delivery.is_outgoing());
     let label = meta.label();
     Some(
-        div()
-            .id("message-footer")
-            .flex()
-            .items_center()
-            .gap(px(META_GAP))
-            .text_size(px(meta.size))
-            .when_some(meta.ink.time, |this, color| this.text_color(color))
-            .when_some(tooltip, |this, text| {
-                this.tooltip(move |window, cx| {
-                    gpui_kit::component::tooltip::Tooltip::new(text.clone()).build(window, cx)
+        crate::ui::keep_clear::mark(
+            div()
+                .id("message-footer")
+                .flex()
+                .items_center()
+                .gap(px(META_GAP))
+                .text_size(px(meta.size))
+                .when_some(meta.ink.time, |this, color| this.text_color(color))
+                .when_some(tooltip, |this, text| {
+                    this.tooltip(move |window, cx| {
+                        gpui_kit::component::tooltip::Tooltip::new(text.clone()).build(window, cx)
+                    })
                 })
-            })
-            .children(
-                meta.effect
-                    .as_ref()
-                    .map(crate::ui::message_effect_badge::badge),
-            )
-            .when_some(meta.signature.clone(), |this, signature| {
-                this.child(
-                    div()
-                        .opacity(alpha)
-                        .max_w(px(SIGNATURE_MAX))
-                        .truncate()
-                        .child(signature),
+                .children(
+                    meta.effect
+                        .as_ref()
+                        .map(crate::ui::message_effect_badge::badge),
                 )
-            })
-            .when(meta.pinned, |this| {
-                this.child(
-                    div()
-                        .id("message-pinned")
-                        .role(Role::Label)
-                        .aria_label(tr(keys::PINNED_MESSAGE))
-                        .opacity(alpha)
-                        .child(Icon::new(gpui_kit::assets::IconName::Pin).size(px(META_ICON))),
-                )
-            })
-            .when_some(meta.views, |this, views| {
-                this.child(
-                    div()
-                        .id("message-views")
-                        .role(Role::Label)
-                        .aria_label(format!(
-                            "{} views",
-                            crate::ui::statistics::format_view_count(views)
-                        ))
-                        .flex()
-                        .items_center()
-                        .gap_0p5()
-                        .opacity(alpha)
-                        .child(Icon::new(gpui_kit::assets::IconName::Eye).size(px(META_ICON)))
-                        .child(crate::ui::statistics::format_view_count(views)),
-                )
-            })
-            .when_some(label, |this, label| {
-                this.child(div().opacity(alpha).child(label))
-            })
-            .children(time)
-            .into_any_element(),
+                .when_some(meta.signature.clone(), |this, signature| {
+                    this.child(
+                        div()
+                            .opacity(alpha)
+                            .max_w(px(SIGNATURE_MAX))
+                            .truncate()
+                            .child(signature),
+                    )
+                })
+                .when(meta.pinned, |this| {
+                    this.child(
+                        div()
+                            .id("message-pinned")
+                            .role(Role::Label)
+                            .aria_label(tr(keys::PINNED_MESSAGE))
+                            .opacity(alpha)
+                            .child(Icon::new(gpui_kit::assets::IconName::Pin).size(px(META_ICON))),
+                    )
+                })
+                .when_some(meta.views, |this, views| {
+                    this.child(
+                        div()
+                            .id("message-views")
+                            .role(Role::Label)
+                            .aria_label(format!(
+                                "{} views",
+                                crate::ui::statistics::format_view_count(views)
+                            ))
+                            .flex()
+                            .items_center()
+                            .gap_0p5()
+                            .opacity(alpha)
+                            .child(Icon::new(gpui_kit::assets::IconName::Eye).size(px(META_ICON)))
+                            .child(crate::ui::statistics::format_view_count(views)),
+                    )
+                })
+                .when_some(label, |this, label| {
+                    this.child(div().opacity(alpha).child(label))
+                })
+                .children(time),
+        )
+        .into_any_element(),
     )
 }
 

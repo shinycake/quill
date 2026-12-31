@@ -98,6 +98,8 @@ fn untabbed(button: AnyElement, seen: bool) -> AnyElement {
         .skip_tab_stops(true)
         .when(!seen, |this| this.invisible())
         .child(button)
+        // The reaction button keeps off the ones a reader sees.
+        .when(seen, |this| this.child(crate::ui::keep_clear::probe()))
         .into_any_element()
 }
 

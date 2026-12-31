@@ -104,6 +104,7 @@ pub(super) fn gif_badge() -> Div {
         .text_xs()
         .text_color(gpui_kit::white())
         .child("GIF")
+        .child(crate::ui::keep_clear::probe())
 }
 
 /// A video tile's duration (time left while it autoplays, with a muted
@@ -122,6 +123,7 @@ pub(in crate::ui) fn video_badge(duration: String, muted: bool) -> Div {
         .items_center()
         .gap_1()
         .child(duration)
+        .child(crate::ui::keep_clear::probe())
         .when(muted, |this| {
             this.child(
                 Icon::new(gpui_kit::assets::IconName::VolumeX)

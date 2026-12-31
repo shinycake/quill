@@ -767,6 +767,12 @@ pub(in crate::ui) use reaction_chip_row::{ChipPlace, chip_box, message_reactions
 pub(crate) use reaction_flight::ReactionFlight;
 pub(in crate::ui) use star_reaction::{StarBurst, star_chip_glyph, star_on_picture, star_picture};
 
+/// Whether the round share button stands beside `message`'s bubble.
+pub(in crate::ui) fn fast_share_shown(message: &HistoryMessage, session: &Session) -> bool {
+    fast_share::facts(message, Some(session))
+        .and_then(quill::corner_buttons::fast_share)
+        .is_some()
+}
 pub(in crate::ui) use reaction_flight::{PressedCell, press_probe};
 pub(crate) use reaction_stills::ReactionStills;
 mod album_tile;

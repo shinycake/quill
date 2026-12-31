@@ -125,6 +125,7 @@ mod inline_players;
 mod inline_video;
 pub(crate) mod interface_zoom;
 mod invite_to_bot_box;
+mod keep_clear;
 mod layer_defer;
 mod layer_draws;
 mod lean_buttons;

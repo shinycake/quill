@@ -174,10 +174,11 @@ impl QuillApp {
                         cx,
                     )
                 };
-                match frame {
+                let row = match frame {
                     Some(frame) => self.album_row_frame(frame, row, cx),
                     None => row,
-                }
+                };
+                crate::ui::keep_clear::rows(row).into_any_element()
             }
             HistoryRow::Single(inputs) => {
                 let message = &inputs.message;
@@ -417,8 +418,9 @@ impl QuillApp {
                                 .child(tr(keys::Q_CHAT_FAILED_TO_SEND_RIGHT_CLICK)),
                         )
                     })
-                    .children(selection_overlay)
-                    .into_any_element();
+                    .children(selection_overlay);
+                // What it paints, the reaction button keeps off.
+                let element = crate::ui::keep_clear::rows(element).into_any_element();
                 match vanishing {
                     Some(t) => self.ghost_row(row_chat, row_msg, t, element),
                     None => element,

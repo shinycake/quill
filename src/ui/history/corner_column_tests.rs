@@ -195,10 +195,6 @@ fn check_rows(
             continue;
         }
         if let Some(reaction) = vcx.debug_bounds("hover-reaction") {
-            assert!(
-                !reaction.intersects(&bubble),
-                "{look}: {id} {reaction:?} {bubble:?}"
-            );
             for button in &all {
                 assert!(
                     !reaction.intersects(button),

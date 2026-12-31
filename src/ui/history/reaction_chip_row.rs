@@ -404,6 +404,7 @@ fn reaction_chip_row(
                     }
                 }
             }))
+            .child(crate::ui::keep_clear::probe())
             .child(glyph)
             .map(|this| {
                 if are_tags {
