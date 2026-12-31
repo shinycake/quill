@@ -509,11 +509,9 @@ fn a_forum_topic_message_keeps_its_held_caption() {
         ComposerEdit::from_pending_media(ChatId(16), MessageId(PENDING + 20), &content).unwrap();
     s.driver.edit_pending_caption(&edit, "second").unwrap();
     s.driver.select_chat(ChatId(7)).unwrap();
-    s.driver
-        .session
-        .histories
-        .get_mut(&16)
-        .map(|history| history.messages.clear());
+    if let Some(history) = s.driver.session.histories.get_mut(&16) {
+        history.messages.clear();
+    }
     s.driver.session.threads.topic_histories.clear();
     let sent = in_topic(photo_json("0", SENT + 2, "first", false).replace(r#","@extra":"0""#, ""));
     s.ingest(&format!(
