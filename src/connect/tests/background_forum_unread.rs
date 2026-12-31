@@ -177,6 +177,10 @@ fn background_preloads_stay_capped_with_many_forums() {
 fn a_swept_preload_frees_its_background_slot() {
     let mut h = Harness::new();
     h.driver.set_driver_mode(DriverMode::Background);
+    h.ingest(&json!({
+        "@type": "updateConnectionState",
+        "state": {"@type": "connectionStateReady"}
+    }));
     let forums: Vec<i64> = (0..3)
         .map(|i| seed_forum(&mut h, 200 + i, "chatListMain", 500 - i))
         .collect();
