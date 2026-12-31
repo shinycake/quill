@@ -460,7 +460,7 @@ fn stale_forum_preload_sweep_drains_queued_preloads() {
             .collect()
     };
     assert_eq!(asked(&h), vec![f1, f2, f3, f4]);
-    assert!(h.driver.queued_forum_preloads.contains(&ChatId(f5)));
+    assert!(h.driver.queued_forum_preloads.contains_key(&ChatId(f5)));
 
     // Expire the in-flight GetForumTopics requests via request_tick's stale sweep.
     let later = crate::clock::Instant::now()
@@ -532,7 +532,7 @@ fn shown_forum_bypasses_preload_cap_while_offscreen_candidates_wait() {
     assert_eq!(asked.len(), MAX_IN_FLIGHT_FORUM_PRELOADS + 1);
     assert!(asked.contains(&f5));
     assert!(!asked.contains(&f6));
-    assert!(h.driver.queued_forum_preloads.contains(&ChatId(f6)));
+    assert!(h.driver.queued_forum_preloads.contains_key(&ChatId(f6)));
 }
 
 #[test]

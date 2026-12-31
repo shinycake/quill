@@ -90,7 +90,7 @@ impl<S: JsonSender> ConnectDriver<S> {
                 self.maybe_preload_direct_topics(chat_id);
             }
             if self.wants_forum_preload(chat_id) {
-                self.queued_forum_preloads.insert(chat_id);
+                self.queued_forum_preloads.entry(chat_id).or_insert(0);
                 enqueued = true;
             }
         }
@@ -109,10 +109,26 @@ impl<S: JsonSender> ConnectDriver<S> {
                 self.maybe_preload_direct_topics(chat_id);
             }
             if self.wants_forum_preload(chat_id) {
-                self.queued_forum_preloads.insert(chat_id);
+                self.queued_forum_preloads.entry(chat_id).or_insert(0);
             }
         }
         self.drain_forum_preloads();
+    }
+
+    /// Forums whose ask the sweep dropped join the queue again, behind
+    /// every forum already waiting.
+    pub(crate) fn requeue_lost_forum_preloads(&mut self) {
+        let lost = self.session.threads.forum_topics.take_lost();
+        let turn = self
+            .queued_forum_preloads
+            .values()
+            .max()
+            .map_or(1, |turn| turn.saturating_add(1));
+        for chat_id in lost.into_iter().map(ChatId) {
+            if self.wants_forum_preload(chat_id) {
+                self.queued_forum_preloads.insert(chat_id, turn);
+            }
+        }
     }
 
     fn wants_forum_preload(&self, chat_id: ChatId) -> bool {
@@ -152,7 +168,7 @@ impl<S: JsonSender> ConnectDriver<S> {
             // the cap, so avoid building `main_rank` or sorting off-screen
             // candidates until a slot opens.
             let mut shown_candidates = Vec::new();
-            for &chat_id in &self.queued_forum_preloads {
+            for &chat_id in self.queued_forum_preloads.keys() {
                 if self.session.chat_is_shown(chat_id) {
                     shown_candidates.push(chat_id);
                 }
@@ -167,7 +183,7 @@ impl<S: JsonSender> ConnectDriver<S> {
         }
         let mut candidates: Vec<ChatId> = Vec::with_capacity(self.queued_forum_preloads.len());
         let mut drop_ids: Vec<ChatId> = Vec::new();
-        for &chat_id in &self.queued_forum_preloads {
+        for &chat_id in self.queued_forum_preloads.keys() {
             if self.wants_forum_preload(chat_id) {
                 candidates.push(chat_id);
             } else {
@@ -190,8 +206,9 @@ impl<S: JsonSender> ConnectDriver<S> {
             .collect();
         candidates.sort_by_key(|chat_id| {
             let shown = self.session.chat_is_shown(*chat_id);
+            let turn = self.queued_forum_preloads.get(chat_id).copied();
             let Some(chat) = self.session.chats.get(&chat_id.0) else {
-                return (4u8, usize::MAX, Reverse(0i64), chat_id.0);
+                return (!shown, turn, 4u8, usize::MAX, Reverse(0i64), chat_id.0);
             };
             let tier = if shown {
                 0
@@ -208,7 +225,7 @@ impl<S: JsonSender> ConnectDriver<S> {
             } else {
                 chat.archive_order()
             };
-            (tier, pos, Reverse(order), chat_id.0)
+            (!shown, turn, tier, pos, Reverse(order), chat_id.0)
         });
         for chat_id in candidates {
             let shown = self.session.chat_is_shown(chat_id);

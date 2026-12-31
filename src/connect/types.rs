@@ -359,7 +359,9 @@ pub struct ConnectDriver<S: JsonSender> {
     pub(crate) active_avatar_downloads: std::collections::HashSet<i32>,
     /// Off-screen forum/bot chats waiting for a preload slot behind
     /// [`MAX_IN_FLIGHT_FORUM_PRELOADS`].
-    pub(crate) queued_forum_preloads: std::collections::HashSet<ChatId>,
+    /// The value is the forum's turn: 0 until asked, higher for each sweep
+    /// that dropped its ask, so it goes behind the ones still waiting.
+    pub(crate) queued_forum_preloads: std::collections::HashMap<ChatId, u32>,
     /// Automatic `getForumTopics` preload chats currently in flight, pruned
     /// against `session.requests`.
     pub(crate) active_forum_preloads: std::collections::HashSet<ChatId>,

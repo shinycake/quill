@@ -182,7 +182,7 @@ impl<S: JsonSender> ConnectDriver<S> {
 
     /// After an envelope that may show a new custom emoji: resolve and download the open chat's custom
     /// emoji now, or once at the end of the batch.
-    pub(super) fn sync_open_chat_custom_emoji(&mut self) -> Result<(), ConnectSendError> {
+    pub(crate) fn sync_open_chat_custom_emoji(&mut self) -> Result<(), ConnectSendError> {
         if self.batch.stage.hold(|set| set.emoji = true) {
             return Ok(());
         }

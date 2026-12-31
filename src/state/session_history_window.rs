@@ -211,6 +211,14 @@ impl Session {
             // The mute toggle only guards a local flag: dropping it is
             // the whole settlement, its errors would be user-facing.
             self.settle_participant_mute_toggle(Some(&pending));
+            if pending.purpose == RequestPurpose::GetForumTopics
+                && let Some(chat_id) = pending.chat_id
+            {
+                // No answer is not a refusal: the forum is asked again.
+                self.threads
+                    .forum_topics
+                    .lost_first_page(chat_id.0, pending.id);
+            }
             if pending.purpose.is_sweepable() {
                 self.settle_lost_request(pending);
             }

@@ -139,6 +139,9 @@ pub struct ForumTopicsMap {
     /// answer may predate the change: asked once more. Only
     /// [`TopicChange::Message`] and [`TopicChange::ReadUpTo`] are held.
     owed: HashMap<(i64, i32), TopicChange>,
+    /// Forums whose first page the sweep dropped, until the driver queues
+    /// them again ([`ForumTopicsMap::take_lost`]).
+    lost: Vec<i64>,
 }
 
 impl ForumTopicsMap {
@@ -252,6 +255,25 @@ impl ForumTopicsMap {
                 held.more.abandon();
             }
         }
+    }
+
+    /// The sweep dropped `request`: a forum whose first page it was keeps
+    /// what it holds and wants a fetch again. A later page is left to the
+    /// refusal that follows, and its Retry.
+    pub fn lost_first_page(&mut self, chat_id: i64, request: RequestId) {
+        if self
+            .lists
+            .get(&chat_id)
+            .is_some_and(|list| list.waits_for(request))
+        {
+            self.outdate(chat_id);
+            self.lost.push(chat_id);
+        }
+    }
+
+    /// The forums [`Self::lost_first_page`] recorded, once.
+    pub fn take_lost(&mut self) -> Vec<i64> {
+        std::mem::take(&mut self.lost)
     }
 
     /// A first page is owed: never asked, or outdated by a change.
@@ -368,12 +390,14 @@ impl ForumTopicsMap {
     /// Forget `chat_id`'s list, asked or not: the chat list asks again.
     pub fn remove(&mut self, chat_id: &i64) {
         self.owed.retain(|(chat, _), _| chat != chat_id);
+        self.lost.retain(|chat| chat != chat_id);
         self.unread.remove(chat_id);
         self.lists.remove(chat_id);
     }
 
     pub fn clear(&mut self) {
         self.owed.clear();
+        self.lost.clear();
         self.unread.clear();
         self.lists.clear();
     }

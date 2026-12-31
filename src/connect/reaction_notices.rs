@@ -64,6 +64,10 @@ impl<S: JsonSender> ConnectDriver<S> {
     /// The poll loop's turn: a notice that waited long enough for its
     /// emoji shows without it.
     pub(super) fn reaction_notice_tick(&mut self, now: Instant) -> bool {
-        self.session.settle_reaction_notices(now)
+        let queued = self.session.settle_reaction_notices(now);
+        if queued {
+            self.maybe_download_notification_photos();
+        }
+        queued
     }
 }

@@ -143,6 +143,8 @@ impl<S: JsonSender> ConnectDriver<S> {
         }
         if self.custom_emoji_hold.is_some_and(|until| until <= now) {
             self.custom_emoji_hold = None;
+            // Nothing else may arrive in a quiet chat to look again.
+            let _ = self.sync_open_chat_custom_emoji();
             changed = true;
         }
         // A ringing conference invitation whose settling update never came.
@@ -167,6 +169,7 @@ impl<S: JsonSender> ConnectDriver<S> {
             self.forget_flood_attempts_of_gone_requests();
         }
         if swept || dropped_pending {
+            self.requeue_lost_forum_preloads();
             self.drain_forum_preloads();
             if !self.is_background() {
                 let _ = self.maybe_download_chat_list_photos();

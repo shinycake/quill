@@ -886,6 +886,7 @@ impl<S: JsonSender> ConnectDriver<S> {
             self.maybe_download_chat_list_photos()?;
             self.maybe_download_profile_thumbs()?;
         }
+        self.maybe_download_notification_photos();
         let _ = self.refresh_stale_playlists();
         self.pump_sticker_manager();
         if !self.is_background() && (attach_bots_changed || became_ready) {

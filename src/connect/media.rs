@@ -217,6 +217,25 @@ impl<S: JsonSender> ConnectDriver<S> {
         });
     }
 
+    /// A background account downloads no chat-list avatars, but a queued
+    /// notification shows its chat's picture: ask for that one. Failures
+    /// leave the notification without a picture.
+    pub(crate) fn maybe_download_notification_photos(&mut self) {
+        if !self.is_background() {
+            return;
+        }
+        let photos: Vec<i32> = self
+            .session
+            .settings
+            .pending_notifications
+            .iter()
+            .filter_map(|queued| self.session.chats.get(&queued.chat_id.0)?.photo_file_id)
+            .collect();
+        for file_id in photos {
+            let _ = self.download_file(FileId(file_id), THUMB_DOWNLOAD_PRIORITY);
+        }
+    }
+
     /// Parity slice: auto-download chat-list avatar photos
     /// (`chat.photo.small`, the cheap 160px thumbnail, for every chat type),
     /// bounded to [`MAX_IN_FLIGHT_AVATARS`] concurrent downloads with chats

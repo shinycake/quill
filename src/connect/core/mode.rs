@@ -6,6 +6,8 @@
 //! direct-messages topic preloads, active story paging, and quick-reply
 //! shortcuts). What the unread badges count is kept: the archive is paged as
 //! on screen, and forum topics are preloaded (fewer at once) and refreshed.
+//! Of the chat pictures, only those of chats with a queued notification are
+//! downloaded.
 //! Promoting a driver from [`DriverMode::Background`] to
 //! [`DriverMode::OnScreen`] triggers a catch-up refresh so everything the
 //! screen shows populates immediately.
