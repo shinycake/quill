@@ -265,15 +265,6 @@ impl QuillApp {
         self.sidebar_chats(list, focus_visible, window, cx)
     }
 
-    /// What stands beside the search field for stories.
-    fn story_search_slot(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if self.search_is_open() {
-            return None;
-        }
-        self.story_compact_stack(cx)
-            .or_else(|| self.add_story_search_button(cx))
-    }
-
     /// The rows' own space at the sides: they may reach further out than the
     /// header and search field over them, or less far.
     fn chat_list_inset(&self, body: Div) -> Div {

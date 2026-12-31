@@ -56,6 +56,15 @@ impl QuillApp {
             && !self.list_is_pictures()
     }
 
+    /// What stands beside the search field for stories.
+    pub(super) fn story_search_slot(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.search_is_open() {
+            return None;
+        }
+        self.story_compact_stack(cx)
+            .or_else(|| self.add_story_search_button(cx))
+    }
+
     /// The main menu, the lock and the proxy shield around the search field.
     pub(super) fn search_row_with_menu(
         &self,

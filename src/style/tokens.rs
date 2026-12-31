@@ -124,7 +124,7 @@ const SERVICE_PADDING: Paddings = Paddings {
 /// The Quill version style files came with.
 const FIRST: &str = "2026.1227";
 /// The Chats / Contacts / Calls bar's own values.
-pub(super) const BARS: &str = "after 2026.1229.7587";
+pub(super) const BARS: &str = "after 2026.1230.7601";
 /// Bots, channels, the chat list's own icons and words, the pills between
 /// messages and a low title bar.
 pub(super) const REST: &str = "later than 2026.1228.7576";
