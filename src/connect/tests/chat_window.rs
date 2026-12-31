@@ -749,3 +749,46 @@ fn a_first_page_that_cannot_be_sent_ends_in_the_failed_row_and_is_not_asked_agai
     // Rendering again asks nothing: a failed page waits for its Retry.
     assert!(matches!(broken.fetch_history(), Ok(None)));
 }
+
+/// A discussion group already shown in a chat window: moving the main
+/// window there for a comment thread adds no second `openChat` (TDLib
+/// counts opens per chat), so one `closeChat` ends it whichever window
+/// goes first.
+#[test]
+fn a_thread_in_a_window_chat_opens_and_closes_it_once() {
+    const CHANNEL: ChatId = ChatId(13);
+    const GROUP: ChatId = ChatId(14);
+    for window_first in [true, false] {
+        let mut h = Harness::two_chats();
+        for (id, is_channel) in [(CHANNEL.0, true), (GROUP.0, false)] {
+            h.ingest(&format!(
+                r#"{{"@type":"updateNewChat","chat":{{"id":{id},"title":"News","type":{{"@type":"chatTypeSupergroup","supergroup_id":{id},"is_channel":{is_channel}}}}}}}"#
+            ));
+        }
+        h.driver.select_chat(CHANNEL).unwrap();
+        h.driver.open_chat_window(GROUP).unwrap();
+        let extra = h
+            .driver
+            .open_thread(CHANNEL, MessageId(101))
+            .unwrap()
+            .expect("getMessageThread");
+        h.ingest(&format!(
+            r#"{{"@type":"messageThreadInfo","@extra":"{}","chat_id":14,"message_thread_id":501,"reply_info":{{"@type":"messageReplyInfo","reply_count":0,"recent_replier_ids":[],"last_read_inbox_message_id":0,"last_read_outbox_message_id":0,"last_message_id":0}},"unread_message_count":0,"messages":[{}]}}"#,
+            extra.0,
+            message_json(GROUP.0, 501, false)
+        ));
+        h.driver.switch_to_thread_chat().unwrap();
+        assert_eq!(h.driver.session.open_chat_id(), Some(GROUP));
+        if window_first {
+            h.driver.close_chat_window(GROUP).unwrap();
+            assert!(h.sent("closeChat", GROUP).is_empty(), "still shown");
+            h.driver.select_chat(ALICE).unwrap();
+        } else {
+            h.driver.select_chat(ALICE).unwrap();
+            assert!(h.sent("closeChat", GROUP).is_empty(), "still shown");
+            h.driver.close_chat_window(GROUP).unwrap();
+        }
+        assert_eq!(h.sent("openChat", GROUP).len(), 1, "{window_first}");
+        assert_eq!(h.sent("closeChat", GROUP).len(), 1, "{window_first}");
+    }
+}
