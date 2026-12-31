@@ -318,6 +318,11 @@ fn check_placement(
         tally.old_covered.join("\n"),
     );
     assert!(
+        tally.column.is_empty(),
+        "the open column covers: {:?}",
+        tally.column
+    );
+    assert!(
         tally.shown > 4 * tally.hidden.len(),
         "the button shows beside most"
     );
