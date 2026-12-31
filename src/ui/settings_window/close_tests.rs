@@ -171,7 +171,7 @@ fn a_chat_window_menu_action_leaves_the_main_windows_settings_open(cx: &mut Test
     cx.run_until_parked();
     cx.update_window(chat_window, |_, window, cx| {
         app.update(cx, |app, cx| {
-            app.in_window_scope(Some(OTHER), cx, |app, cx| {
+            app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
                 app.navigate(NavigationAction::ChatMute, window, cx);
             });
         });
@@ -194,7 +194,7 @@ fn agent_access_from_a_chat_window_opens_in_the_main_window(cx: &mut TestAppCont
         .expect("the chat window");
     cx.run_until_parked();
     let ran_in = app.update(cx, |app, cx| {
-        app.in_window_scope(Some(OTHER), cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
             app.open_agent_access_for_chat(OTHER.0, cx);
             app.settings.open()
         })
@@ -223,7 +223,7 @@ fn a_settings_link_in_a_chat_windows_box_opens_in_the_main_window(cx: &mut TestA
         .expect("the chat window");
     cx.run_until_parked();
     let ran_in = app.update(cx, |app, cx| {
-        app.in_window_scope(Some(OTHER), cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
             app.open_notification_settings(cx);
             app.settings.open()
         })

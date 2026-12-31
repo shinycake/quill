@@ -37,6 +37,23 @@ impl fmt::Display for AccountKey {
     }
 }
 
+/// One opened client and its session. The name for "which account" while
+/// the app runs: an [`AccountKey`] is the account's folder, which the next
+/// account signed in takes over after a log-out or a removal
+/// (`account_data`), so an answer or a window kept by key could reach the
+/// new occupant. An id is new for every client opened and never used
+/// again, so once its client is gone it names nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct AccountId(u64);
+
+impl AccountId {
+    /// An id no client had before.
+    pub fn next() -> Self {
+        static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        Self(LAST.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
+}
+
 /// TDLib `int53` chat identifier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, PartialOrd, Ord)]
 pub struct ChatId(pub i64);
@@ -279,6 +296,14 @@ mod tests {
     fn message_id_from_server_id_scales() {
         assert_eq!(MessageId::from_server_id(42).0, 42 << 20);
         assert_eq!(MessageId::from_server_id(1).0, 1_048_576);
+    }
+
+    #[test]
+    fn an_account_id_is_never_used_twice() {
+        let first = AccountId::next();
+        let second = AccountId::next();
+        assert_ne!(first, second);
+        assert_ne!(AccountId::next(), first);
     }
 
     #[test]

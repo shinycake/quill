@@ -114,7 +114,7 @@ fn a_chat_window_behind_its_viewer_holds_still(cx: &mut TestAppContext) {
     assert!(count(&playing, "chat window layer") > 10, "{playing:?}");
 
     app.update(vcx, |app, cx| {
-        app.in_window_scope(Some(ChatId(11)), cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(ChatId(11))), cx, |app, cx| {
             app.open_media_viewer(ChatId(11), MessageId(PHOTO), cx);
         });
     });
@@ -126,7 +126,9 @@ fn a_chat_window_behind_its_viewer_holds_still(cx: &mut TestAppContext) {
     assert_eq!(count(&hidden, "chat window layer"), 0, "{hidden:?}");
 
     app.update(vcx, |app, cx| {
-        app.in_window_scope(Some(ChatId(11)), cx, |app, cx| app.close_media_viewer(cx));
+        app.in_window_scope(app.window_at(Some(ChatId(11))), cx, |app, cx| {
+            app.close_media_viewer(cx)
+        });
     });
     vcx.run_until_parked();
     let back = frames_over(vcx, 2);

@@ -361,7 +361,7 @@ fn the_shortcuts_answer_skips_another_topic(cx: &mut TestAppContext) {
             account: quill::ids::AccountKey::primary(),
             field: "the topic's own draft".into(),
             conversation,
-            window: None,
+            window: app.window_at(None),
             selection: None,
             cursor: 0,
         });
@@ -399,7 +399,7 @@ fn the_shortcuts_answer_skips_a_draft_typed_on_meanwhile(cx: &mut TestAppContext
             account: quill::ids::AccountKey::primary(),
             field: "Hello there".into(),
             conversation,
-            window: None,
+            window: app.window_at(None),
             selection: None,
             cursor: 0,
         });
@@ -459,7 +459,7 @@ fn the_shortcut_is_in_flight_until_its_answer_lands(cx: &mut TestAppContext) {
             account: quill::ids::AccountKey::primary(),
             field: String::new(),
             conversation,
-            window: Some(quill::ids::ChatId(999)),
+            window: app.window_at(Some(quill::ids::ChatId(999))),
             selection: None,
             cursor: 0,
         });
@@ -534,7 +534,7 @@ fn the_shortcut_waits_for_its_rewrite_in_flight(cx: &mut TestAppContext) {
             account: quill::ids::AccountKey::primary(),
             field: String::new(),
             conversation,
-            window: None,
+            window: app.window_at(None),
             selection: None,
             cursor: 0,
         });

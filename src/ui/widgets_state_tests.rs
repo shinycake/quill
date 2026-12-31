@@ -4,6 +4,7 @@ use super::{
     Contact, Lander, Live, Presence, PresenceChange, Showing, WidgetEntry, prune_hidden, ticks,
     write_pending,
 };
+use crate::ui::chat_window::WindowKey;
 use quill::ids::ChatId;
 use quill::message_widget::WidgetKey;
 use quill::message_widget::storage::Stored;
@@ -22,16 +23,28 @@ fn at(width: f32) -> Showing {
 #[test]
 fn a_second_window_never_moves_the_owners_width() {
     let mut presence = Presence::Hidden { since: 0 };
-    assert_eq!(presence.show(MAIN, at(400.0)), PresenceChange::CameBack);
+    assert_eq!(
+        presence.show(WindowKey::for_tests(MAIN), at(400.0)),
+        PresenceChange::CameBack
+    );
     for _ in 0..3 {
-        assert_eq!(presence.show(OTHER, at(260.0)), PresenceChange::Same);
-        assert_eq!(presence.show(MAIN, at(400.0)), PresenceChange::Same);
+        assert_eq!(
+            presence.show(WindowKey::for_tests(OTHER), at(260.0)),
+            PresenceChange::Same
+        );
+        assert_eq!(
+            presence.show(WindowKey::for_tests(MAIN), at(400.0)),
+            PresenceChange::Same
+        );
     }
     assert_eq!(presence.width(), 400.0);
-    assert_eq!(presence.owner(), Some(MAIN));
-    assert!(presence.drawn_in(OTHER));
+    assert_eq!(presence.owner(), Some(WindowKey::for_tests(MAIN)));
+    assert!(presence.drawn_in(WindowKey::for_tests(OTHER)));
     // The owner's own resize does move it.
-    assert_eq!(presence.show(MAIN, at(380.0)), PresenceChange::Width(380.0));
+    assert_eq!(
+        presence.show(WindowKey::for_tests(MAIN), at(380.0)),
+        PresenceChange::Width(380.0)
+    );
 }
 
 /// The owner stops drawing it: the other window owns it at its width; the
@@ -39,13 +52,22 @@ fn a_second_window_never_moves_the_owners_width() {
 #[test]
 fn the_owner_leaving_hands_the_widget_on() {
     let mut presence = Presence::Hidden { since: 0 };
-    presence.show(MAIN, at(400.0));
-    presence.show(OTHER, at(260.0));
-    assert_eq!(presence.leave(MAIN, 5), PresenceChange::Width(260.0));
-    assert_eq!(presence.owner(), Some(OTHER));
-    assert!(!presence.drawn_in(MAIN));
-    assert_eq!(presence.leave(MAIN, 6), PresenceChange::Same);
-    assert_eq!(presence.leave(OTHER, 7), PresenceChange::Hid);
+    presence.show(WindowKey::for_tests(MAIN), at(400.0));
+    presence.show(WindowKey::for_tests(OTHER), at(260.0));
+    assert_eq!(
+        presence.leave(WindowKey::for_tests(MAIN), 5),
+        PresenceChange::Width(260.0)
+    );
+    assert_eq!(presence.owner(), Some(WindowKey::for_tests(OTHER)));
+    assert!(!presence.drawn_in(WindowKey::for_tests(MAIN)));
+    assert_eq!(
+        presence.leave(WindowKey::for_tests(MAIN), 6),
+        PresenceChange::Same
+    );
+    assert_eq!(
+        presence.leave(WindowKey::for_tests(OTHER), 7),
+        PresenceChange::Hid
+    );
     assert_eq!(presence, Presence::Hidden { since: 7 });
     assert_eq!(presence.hidden_since(), 7);
 }
@@ -54,10 +76,13 @@ fn the_owner_leaving_hands_the_widget_on() {
 #[test]
 fn another_window_leaving_keeps_the_owner() {
     let mut presence = Presence::Hidden { since: 0 };
-    presence.show(MAIN, at(400.0));
-    presence.show(OTHER, at(260.0));
-    assert_eq!(presence.leave(OTHER, 3), PresenceChange::Same);
-    assert_eq!(presence.owner(), Some(MAIN));
+    presence.show(WindowKey::for_tests(MAIN), at(400.0));
+    presence.show(WindowKey::for_tests(OTHER), at(260.0));
+    assert_eq!(
+        presence.leave(WindowKey::for_tests(OTHER), 3),
+        PresenceChange::Same
+    );
+    assert_eq!(presence.owner(), Some(WindowKey::for_tests(MAIN)));
     assert_eq!(presence.views().len(), 1);
 }
 
@@ -116,19 +141,22 @@ fn a_hidden_animated_widget_ticks_only_while_shown() {
     live.wants_frames = true;
     let mut presence = Presence::Hidden { since: 0 };
     assert!(!ticks(&presence, Some(&live)), "hidden");
-    assert_eq!(presence.show(MAIN, at(300.0)), PresenceChange::CameBack);
+    assert_eq!(
+        presence.show(WindowKey::for_tests(MAIN), at(300.0)),
+        PresenceChange::CameBack
+    );
     assert!(
         ticks(&presence, Some(&live)),
         "back on screen it ticks again"
     );
-    presence.leave(MAIN, 1);
+    presence.leave(WindowKey::for_tests(MAIN), 1);
     assert!(!ticks(&presence, Some(&live)));
     assert!(
         live.wants_frames,
         "the runtime's ask is kept for the return"
     );
     // A widget with no runtime asks for nothing.
-    presence.show(MAIN, at(300.0));
+    presence.show(WindowKey::for_tests(MAIN), at(300.0));
     assert!(!ticks::<()>(&presence, None));
 }
 

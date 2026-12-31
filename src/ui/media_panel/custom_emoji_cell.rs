@@ -272,7 +272,10 @@ impl QuillApp {
                     .into_any_element(),
             })
             .children(premium_mark)
-            .child(crate::ui::send_fly::cell_probe(self.windows.scope, file_id))
+            .child(crate::ui::send_fly::cell_probe(
+                self.windows.here(),
+                file_id,
+            ))
             .into_any_element()
     }
 

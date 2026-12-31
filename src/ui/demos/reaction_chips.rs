@@ -465,8 +465,8 @@ impl QuillApp {
                     .timer(std::time::Duration::from_millis(700))
                     .await;
                 let _ = this.update_in(cx, |this, _, cx| {
-                    this.in_window_scope(None, cx, |this, cx| {
-                        this.as_asked_by(None, |this| {
+                    this.in_window_scope(this.windows.main(), cx, |this, cx| {
+                        this.as_asked_by_main(|this| {
                             this.pick_reaction(
                                 quill::ids::ChatId(CHAT),
                                 quill::ids::MessageId(CHIPS_MESSAGE + 2),

@@ -31,7 +31,7 @@ fn window_of(
     let handle = app.read_with(vcx, |app, _| {
         app.windows
             .open_windows()
-            .find_map(|(shown, handle)| (shown == chat).then_some(handle))
+            .find_map(|(shown, handle)| (shown == app.window_at(chat)).then_some(handle))
     });
     let handle = handle.expect("the chat has its window");
     VisualTestContext::from_window(handle, vcx)
@@ -46,7 +46,7 @@ fn in_window<R>(
 ) -> Option<R> {
     let mut window = window_of(app, vcx, chat);
     let out = app.update_in(&mut window, |app, window, cx| {
-        app.in_window_scope(Some(chat), cx, |app, cx| f(app, window, cx))
+        app.in_window_scope(app.window_at(Some(chat)), cx, |app, cx| f(app, window, cx))
     });
     frames(&mut window);
     out
@@ -157,7 +157,7 @@ fn a_click_in_a_chat_window_asks_about_the_main_windows_recording(cx: &mut TestA
     frames(&mut rig.vcx);
     assert_eq!(rig.sent("sendMessage").len(), 1, "once");
     let main = rig.app.update(&mut rig.vcx, |app, cx| {
-        app.in_window_scope(None, cx, |app, _| app.open_chat_id())
+        app.in_window_scope(app.window_at(None), cx, |app, _| app.open_chat_id())
     });
     assert_eq!(main, Some(Some(BOT_CHAT)));
 }
@@ -283,7 +283,14 @@ fn a_start_is_cancelled_by_a_topic_change(cx: &mut TestAppContext) {
             .app
             .read_with(&forum.vcx, |app, _| app.recording.opening_origin())
     };
-    assert_eq!(opening(&mut forum), Some(None));
+    assert_eq!(
+        opening(&mut forum),
+        Some(
+            forum
+                .app
+                .read_with(&forum.vcx, |app, _| app.window_at(None))
+        )
+    );
     forum.open_topic(PHOTOS);
     assert_eq!(opening(&mut forum), None);
 }
@@ -370,7 +377,7 @@ fn resolve_comments(rig: &mut Live) {
 
 fn main_chat(rig: &mut Live) -> Option<Option<ChatId>> {
     rig.app.update(&mut rig.vcx, |app, cx| {
-        app.in_window_scope(None, cx, |app, _| app.open_chat_id())
+        app.in_window_scope(app.window_at(None), cx, |app, _| app.open_chat_id())
     })
 }
 
@@ -477,7 +484,7 @@ fn an_upgraded_groups_window_takes_its_recording_along(cx: &mut TestAppContext) 
     app.read_with(&rig.vcx, |app, _| {
         assert!(app.windows.has_window(new) && !app.windows.has_window(GROUP));
         assert!(app.recording_active() && app.recording.question().is_none());
-        assert_eq!(app.recording.origin(), Some(Some(new)));
+        assert_eq!(app.recording.origin(), Some(app.window_at(Some(new))));
         let home = app.recording.home().map(|home| home.conversation.chat_id);
         assert_eq!(home, Some(new));
     });

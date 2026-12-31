@@ -207,7 +207,7 @@ impl QuillApp {
         });
         // The slider belongs to the window that built it: its events act
         // on that window's viewer player.
-        let scope = self.windows.scope;
+        let scope = self.windows.in_place;
         cx.subscribe(&slider, move |this, _, event: &SliderEvent, cx| {
             let (value, dragging) = match event {
                 SliderEvent::Change(value) => (value.end(), true),

@@ -20,7 +20,7 @@ fn in_window<R>(
     let result = cx
         .update_window(handle, |_, window, cx| {
             app.update(cx, |app, cx| {
-                app.in_window_scope(chat, cx, |app, cx| f(app, window, cx))
+                app.in_window_scope(app.window_at(chat), cx, |app, cx| f(app, window, cx))
             })
         })
         .unwrap()
@@ -43,7 +43,9 @@ fn read<R>(
     f: impl FnOnce(&mut QuillApp, &mut Context<QuillApp>) -> R,
 ) -> R {
     h.app
-        .update(cx, |app, cx| app.in_window_scope(chat, cx, f))
+        .update(cx, |app, cx| {
+            app.in_window_scope(app.window_at(chat), cx, f)
+        })
         .expect("the window's state")
 }
 
@@ -234,14 +236,14 @@ fn a_main_dialog_stays_open_while_the_pointer_is_in_a_chat_window(cx: &mut TestA
             suspicious: Vec::new(),
             from_poll_option: false,
         });
-        app.note_window_press(None);
+        app.note_window_press(app.window_at(None));
         cx.notify();
     });
     draw(h.main, cx);
     assert!(h.shell.read_with(cx, |shell, _| shell.dialog_open()));
     // The pointer moves into the chat window, then the main window draws.
     h.app.update(cx, |app, cx| {
-        app.note_window_press(Some(OTHER));
+        app.note_window_press(app.window_at(Some(OTHER)));
         cx.notify();
     });
     draw(h.main, cx);
@@ -408,7 +410,7 @@ fn a_saved_messages_window_is_titled_saved_messages(cx: &mut TestAppContext) {
         if let Some(session) = app.session_mut() {
             session.my_user_id = Some(OTHER.0);
         }
-        app.chat_window_title(OTHER, cx)
+        app.chat_window_title(app.window_at(OTHER), cx)
     });
     let saved = quill::lang::tr(quill::lang::keys::SAVED_MESSAGES).to_string();
     assert!(title.starts_with(&saved), "{title:?}");
@@ -431,8 +433,8 @@ fn a_forum_windows_title_names_its_open_topic(cx: &mut TestAppContext) {
             .map(|topic| topic.name)
     })
     .expect("the window's open topic");
-    let title = h
-        .app
-        .update(cx, |app, cx| app.chat_window_title(FORUM_CHAT, cx));
+    let title = h.app.update(cx, |app, cx| {
+        app.chat_window_title(app.window_at(FORUM_CHAT), cx)
+    });
     assert!(title.starts_with(&topic), "{title:?} names {topic:?}");
 }

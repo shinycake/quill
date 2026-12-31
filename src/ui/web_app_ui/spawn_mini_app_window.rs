@@ -9,7 +9,7 @@ impl QuillApp {
     pub(super) fn spawn_mini_app_window(
         &mut self,
         launch: WebAppLaunch,
-        window: Option<quill::ids::ChatId>,
+        window: WindowKey,
         cx: &mut Context<Self>,
     ) {
         // An app whose URL lands while Quill is locked (asked for just
@@ -232,6 +232,7 @@ impl QuillApp {
                         .map(|user| user.display_name())
                         .unwrap_or_else(|| tr(keys::Q_MEDIA_MINI_APP).into());
                     self.connection.clear_note();
+                    let window = self.window_named(window);
                     self.spawn_mini_app_window(
                         WebAppLaunch {
                             bot_user_id,
@@ -562,7 +563,7 @@ impl QuillApp {
         if is_telegram_link(url) {
             // Mini apps open over the main window, and so do their links:
             // the main window comes forward to run the resolved step.
-            self.as_asked_by(None, |this| this.queue_deep_link(url.to_string()));
+            self.as_asked_by_main(|this| this.queue_deep_link(url.to_string()));
             self.raise_main_window_later(cx);
             cx.notify();
             return;
@@ -688,7 +689,7 @@ impl QuillApp {
             }),
             WebAppEvent::OpenLink { url, .. } => self.open_from_mini_app(&url, cx),
             WebAppEvent::OpenTgLink { url } => {
-                self.as_asked_by(None, |this| this.queue_deep_link(url));
+                self.as_asked_by_main(|this| this.queue_deep_link(url));
                 cx.activate(true);
                 cx.notify();
             }

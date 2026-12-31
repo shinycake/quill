@@ -88,9 +88,7 @@ impl QuillApp {
         };
         let (file_id, host) = (pending.file_id, pending.window);
         // The box closed, or the window it was chosen in: nobody wants it.
-        if self.sticker_box.host != super::state::SetBoxHost::In(host)
-            || host.is_some_and(|chat| !self.windows.has(chat))
-        {
+        if self.sticker_box.host != super::state::SetBoxHost::In(host) || !self.windows.has(host) {
             self.sticker_box.editing.end_wait();
             return true;
         }
@@ -144,11 +142,11 @@ impl QuillApp {
             return;
         };
         let host = pending.window;
-        if host.is_some_and(|chat| !self.windows.has(chat)) {
+        if !self.windows.has(host) {
             self.sticker_box.editing.end_wait();
             return;
         }
-        if host != self.windows.scope {
+        if host != self.windows.here() {
             return;
         }
         if !self.sticker_set_open() {

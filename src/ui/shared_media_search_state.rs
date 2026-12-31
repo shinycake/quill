@@ -96,7 +96,7 @@ impl GallerySearch {
                 {
                     let text = state.read(cx).value().to_string();
                     // The gallery is drawn in the main window only.
-                    this.in_window_scope(None, cx, |this, cx| {
+                    this.in_window_scope(this.windows.main(), cx, |this, cx| {
                         this.shared_media_search_typed(&text, cx);
                     });
                 }

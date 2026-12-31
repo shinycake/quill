@@ -167,7 +167,7 @@ fn add_photo(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, timed: bool) {
 /// redraws after it pass.
 fn open_viewer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, window: Option<ChatId>) {
     app.update(vcx, |app, cx| {
-        app.in_window_scope(window, cx, |app, cx| {
+        app.in_window_scope(app.window_at(window), cx, |app, cx| {
             app.open_media_viewer(ChatId(11), MessageId(PHOTO), cx);
         });
     });
@@ -177,7 +177,9 @@ fn open_viewer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, window: Opti
 
 fn close_viewer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, window: Option<ChatId>) {
     app.update(vcx, |app, cx| {
-        app.in_window_scope(window, cx, |app, cx| app.close_media_viewer(cx));
+        app.in_window_scope(app.window_at(window), cx, |app, cx| {
+            app.close_media_viewer(cx)
+        });
     });
     vcx.run_until_parked();
 }

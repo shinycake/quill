@@ -8,21 +8,21 @@
 //! chat list was).
 
 use super::super::app::QuillApp;
+use super::WindowKey;
 use crate::ui::dismiss_layer::DismissLayer;
 use gpui_kit::TestSupportExt;
 
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use quill::ids::ChatId;
 use quill::state::ForumColumn;
 
 impl QuillApp {
-    /// The window's content for `chat_id`. Runs with the window's slot
-    /// swapped in (`open_chat` is `chat_id` there), so the shared
+    /// The content of the chat window `key`. Runs with the window's slot
+    /// swapped in (`open_chat` is its chat there), so the shared
     /// conversation, composer and overlay code serves the window.
     pub(super) fn chat_window_body(
         &mut self,
-        chat_id: ChatId,
+        key: WindowKey,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -47,7 +47,7 @@ impl QuillApp {
         // Rows this window painted last frame are what the user saw.
         self.report_visible_history(window.is_window_active(), cx);
         self.report_visible_sponsored(window.is_window_active());
-        self.sync_window_userpic_videos(chat_id);
+        self.sync_window_userpic_videos(key);
         // Before anything behind the viewer is built.
         self.follow_viewer_cover(cx);
         let effects = self.behind_viewer(cx, |this, cx| {
@@ -66,9 +66,7 @@ impl QuillApp {
                     chats_button: false,
                     width: self.chat_window_forum_width(window),
                 };
-                self.behind_viewer(cx, |this, cx| {
-                    this.forum_column_view(Some(chat_id), pane, cx)
-                })
+                self.behind_viewer(cx, |this, cx| this.forum_column_view(key.chat(), pane, cx))
             });
         let drop_state = self.visible_drop_state(cx);
         let drop_overlay = drop_state.map(|state| self.drop_zone_overlay(state, cx));
@@ -76,7 +74,7 @@ impl QuillApp {
         // Without a conversation there is no compose box to sit above.
         let toast_in_body = viewer_open || topics_only;
         let toast = self
-            .status_toast_in(Some(chat_id), cx)
+            .status_toast_in(key, cx)
             .map(|note| self.chat_window_toast(&note, toast_in_body, window, cx));
         let (composer_toast, body_toast) = if toast_in_body {
             (None, toast)

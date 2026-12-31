@@ -427,7 +427,7 @@ fn stopping_a_gif_stops_its_decode(cx: &mut TestAppContext) {
         );
         app.playback.animation = GifPlayback::Waiting {
             playing: PlayingGif {
-                window: None,
+                window: app.window_at(None),
                 message: ChatMessage::new(chat, message),
             },
             run,
@@ -458,7 +458,7 @@ fn a_gif_stage_cancels_its_decode_when_it_goes(cx: &mut TestAppContext) {
         let task = cx.spawn(async |_, _| {});
         app.playback.animation = GifPlayback::Waiting {
             playing: PlayingGif {
-                window: None,
+                window: app.window_at(None),
                 message: ChatMessage::new(ChatId(LABELLED_GIF.0), MessageId(LABELLED_GIF.1)),
             },
             run: GifRun::new(cancel, task),

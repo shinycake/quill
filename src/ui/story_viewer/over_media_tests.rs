@@ -82,7 +82,7 @@ fn watch(cx: &mut TestAppContext, over_media: bool, from_chat_window: bool) -> V
         open_media_viewer(&app, vcx);
     }
     app.update(vcx, |app, cx| {
-        app.in_window_scope(window, cx, |app, cx| {
+        app.in_window_scope(app.window_at(window), cx, |app, cx| {
             app.open_story_viewer(ChatId(chat), story, StoryOpenScope::Tray, cx);
         });
     });

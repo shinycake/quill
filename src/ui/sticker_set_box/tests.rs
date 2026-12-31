@@ -616,7 +616,7 @@ fn a_still_decoding_behind_a_later_animated_pick_opens_no_editor(cx: &mut TestAp
                 file_id: still.file_id,
                 file: PickedFile::Video,
                 emoji: None,
-                window: None,
+                window: app.window_at(None),
             }),
         );
     });
@@ -672,14 +672,15 @@ fn a_chosen_video_still_downloading_opens_the_editor_when_it_arrives(cx: &mut Te
         })
         .expect("a demo sticker");
     app.update(vcx, |app, cx| {
-        app.sticker_box.host = crate::ui::sticker_set_box::state::SetBoxHost::In(None);
+        app.sticker_box.host =
+            crate::ui::sticker_set_box::state::SetBoxHost::In(app.window_at(None));
         app.sticker_box.editing = crate::ui::sticker_set_box::state::SetEditing::Waiting(
             crate::ui::sticker_set_box::state::PickWait::Downloading(PendingVideo {
                 pick,
                 file_id,
                 file: PickedFile::Video,
                 emoji: Some("🎉".into()),
-                window: None,
+                window: app.window_at(None),
             }),
         );
         cx.notify();
@@ -727,7 +728,8 @@ fn a_download_that_ends_without_the_file_ends_the_wait_with_a_note(cx: &mut Test
     let vcx = &mut vcx;
     let file_id = FileId(48_001);
     app.update(vcx, |app, _| {
-        app.sticker_box.host = crate::ui::sticker_set_box::state::SetBoxHost::In(None);
+        app.sticker_box.host =
+            crate::ui::sticker_set_box::state::SetBoxHost::In(app.window_at(None));
         app.sticker_box.editing = crate::ui::sticker_set_box::state::SetEditing::Waiting(
             PickWait::Downloading(PendingVideo {
                 pick: PickExisting {
@@ -738,7 +740,7 @@ fn a_download_that_ends_without_the_file_ends_the_wait_with_a_note(cx: &mut Test
                 file_id,
                 file: PickedFile::Video,
                 emoji: None,
-                window: None,
+                window: app.window_at(None),
             }),
         );
         if let Some(session) = app.demo_session.as_mut() {
@@ -773,7 +775,8 @@ fn a_pick_whose_download_sent_nothing_ends_the_wait_with_a_note(cx: &mut TestApp
     let vcx = &mut vcx;
     let file_id = FileId(48_002);
     app.update(vcx, |app, _| {
-        app.sticker_box.host = crate::ui::sticker_set_box::state::SetBoxHost::In(None);
+        app.sticker_box.host =
+            crate::ui::sticker_set_box::state::SetBoxHost::In(app.window_at(None));
         // No transfer was begun: the tracker holds no record of the file.
         app.sticker_box.editing = crate::ui::sticker_set_box::state::SetEditing::Waiting(
             PickWait::Downloading(PendingVideo {
@@ -785,7 +788,7 @@ fn a_pick_whose_download_sent_nothing_ends_the_wait_with_a_note(cx: &mut TestApp
                 file_id,
                 file: PickedFile::Video,
                 emoji: None,
-                window: None,
+                window: app.window_at(None),
             }),
         );
     });

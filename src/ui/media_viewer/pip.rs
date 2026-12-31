@@ -13,12 +13,13 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::*;
+use crate::ui::chat_window::WindowKey;
 use crate::ui::status_note::StatusNote;
 use crate::ui::video_player::VideoPlayer;
 use crate::ui::video_player::controls::pip::{
     PipHooks, PipOpen, PipWindow, PipWindowStage, open_pip_window,
 };
-use quill::ids::{AccountKey, ChatId};
+use quill::ids::AccountKey;
 use quill::lang::{keys, tr};
 use quill::media_viewer::pip::reopen::{ClipRef, reopen_index};
 use std::rc::Rc;
@@ -94,7 +95,7 @@ impl QuillApp {
         let account = self.session().map(|session| session.account.clone());
         let weak = cx.entity().downgrade();
         // The link belongs to the viewer of the window that opened it.
-        let scope = self.windows.scope;
+        let scope = self.windows.here();
         let hooks = pip_hooks(weak.clone(), scope);
         let screen = self.screen_epoch();
         // Window creation draws at once: let this update finish first.
@@ -413,7 +414,7 @@ fn close_pip_window(link: PipLink, cx: &mut App) {
 /// is the window whose viewer opened it (`None`: the main window): its
 /// link sits in that window's slot, and "back to the viewer" reopens
 /// that window's viewer.
-fn pip_hooks(app: WeakEntity<QuillApp>, scope: Option<ChatId>) -> PipHooks {
+fn pip_hooks(app: WeakEntity<QuillApp>, scope: WindowKey) -> PipHooks {
     let closed = app.clone();
     let enlarge = app.clone();
     PipHooks {

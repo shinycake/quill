@@ -37,10 +37,10 @@
 #![deny(clippy::indexing_slicing)]
 
 mod see_through;
+use super::chat_window::OsWindow;
 use super::image_decode::{self, DecodeSize};
 use gpui_kit::*;
 use quill::clock::Instant;
-use quill::ids::ChatId;
 use quill::telegram::envelope::MiniThumbnail;
 pub(super) use see_through::{is_see_through, note_see_through, to_bgra};
 use smallvec::SmallVec;
@@ -98,9 +98,8 @@ pub(super) const IDLE_AFTER: Duration = Duration::from_secs(2);
 thread_local! {
     /// Frames drawn so far, in every window ([`next_frame`]).
     static FRAME: Cell<u64> = const { Cell::new(0) };
-    /// Each window's frames that drew everything (`None`: the main
-    /// window). A window that closed has no entry.
-    static WHOLE: RefCell<HashMap<Option<ChatId>, WholeFrames>> = RefCell::new(HashMap::new());
+    /// Each window's frames that drew everything. A window that closed has no entry.
+    static WHOLE: RefCell<HashMap<OsWindow, WholeFrames>> = RefCell::new(HashMap::new());
     /// Each slice's window, its last render frame, the last frame it was
     /// shown, and the render before the last one.
     static SLICES: RefCell<HashMap<EntityId, SliceFrames>> = RefCell::new(HashMap::new());
@@ -113,12 +112,12 @@ thread_local! {
     static SCOPE: RefCell<Option<Rc<Cell<Option<EntityId>>>>> = const { RefCell::new(None) };
     /// The cache of the `CacheScope` being drawn (display-size loads), and
     /// its window.
-    static SCOPED: RefCell<Vec<(Entity<BoundedImageCache>, Option<ChatId>)>> = const { RefCell::new(Vec::new()) };
+    static SCOPED: RefCell<Vec<(Entity<BoundedImageCache>, OsWindow)>> = const { RefCell::new(Vec::new()) };
 }
 
 #[derive(Clone, Copy, Debug, Default)]
 struct SliceFrames {
-    window: Option<ChatId>,
+    window: OsWindow,
     rendered: u64,
     shown: u64,
     previous_render: u64,
@@ -150,21 +149,21 @@ pub(super) enum WindowDraw {
 /// Start a main window frame that draws everything (`begin_main_frame`,
 /// before anything renders).
 pub(super) fn begin_frame() -> u64 {
-    next_frame(None, WindowDraw::Whole)
+    next_frame(OsWindow::Main, WindowDraw::Whole)
 }
 
 /// Start a main window frame that draws only the animation layers.
 pub(super) fn begin_patch_frame() -> u64 {
-    next_frame(None, WindowDraw::Patch)
+    next_frame(OsWindow::Main, WindowDraw::Patch)
 }
 
-/// Start a frame of `chat`'s window, before anything in it renders.
-pub(super) fn begin_chat_frame(chat: ChatId, draw: WindowDraw) -> u64 {
-    next_frame(Some(chat), draw)
+/// Start a frame of a chat window, before anything in it renders.
+pub(super) fn begin_chat_frame(window: OsWindow, draw: WindowDraw) -> u64 {
+    next_frame(window, draw)
 }
 
-fn next_frame(window: Option<ChatId>, draw: WindowDraw) -> u64 {
-    if window.is_none() {
+fn next_frame(window: OsWindow, draw: WindowDraw) -> u64 {
+    if window.is_main() {
         super::frame_clock::trace_slice_render("(window frame)");
     }
     retired::close_frame();
@@ -183,17 +182,15 @@ fn next_frame(window: Option<ChatId>, draw: WindowDraw) -> u64 {
 }
 
 /// What `window`'s frames drew in full; `None` once it closed.
-fn whole_of(window: Option<ChatId>) -> Option<WholeFrames> {
+fn whole_of(window: OsWindow) -> Option<WholeFrames> {
     let whole = read_cell(&WHOLE, |whole| whole.get(&window).copied()).flatten();
-    whole.or_else(|| window.is_none().then(WholeFrames::default))
+    whole.or_else(|| window.is_main().then(WholeFrames::default))
 }
 
-/// `chat`'s window closed: nothing it drew shows any more.
-pub(super) fn forget_window(chat: ChatId) {
-    with_cell(&WHOLE, |whole| whole.remove(&Some(chat)));
-    with_cell(&SLICES, |slices| {
-        slices.retain(|_, s| s.window != Some(chat))
-    });
+/// The chat window `window` closed: nothing it drew shows any more.
+pub(super) fn forget_window(window: OsWindow) {
+    with_cell(&WHOLE, |whole| whole.remove(&window));
+    with_cell(&SLICES, |slices| slices.retain(|_, s| s.window != window));
 }
 
 /// The id the next `RenderImage` will get. GPUI numbers images from one
@@ -208,7 +205,7 @@ pub(super) fn frame() -> u64 {
 }
 
 /// A slice of `window` rendered its content this frame.
-pub(super) fn slice_rendered(id: EntityId, window: Option<ChatId>) {
+pub(super) fn slice_rendered(id: EntityId, window: OsWindow) {
     let now = frame();
     with_cell(&SLICES, |slices| {
         let entry = slices.entry(id).or_default();
@@ -223,7 +220,7 @@ pub(super) fn slice_rendered(id: EntityId, window: Option<ChatId>) {
 }
 
 /// A slice of `window` is part of this frame (rendered or replayed).
-pub(super) fn slice_shown(id: EntityId, window: Option<ChatId>) {
+pub(super) fn slice_shown(id: EntityId, window: OsWindow) {
     let now = frame();
     with_cell(&SLICES, |slices| {
         let entry = slices.entry(id).or_default();
@@ -235,7 +232,7 @@ pub(super) fn slice_shown(id: EntityId, window: Option<ChatId>) {
 /// Whether an image last used at `used` in `scope` (a slice, or `window`'s
 /// own view for `None`) can still be on screen, as of the start of the
 /// current frame.
-fn may_be_visible(window: Option<ChatId>, scope: Option<EntityId>, used: u64) -> bool {
+fn may_be_visible(window: OsWindow, scope: Option<EntityId>, used: u64) -> bool {
     match scope {
         None => whole_of(window).is_some_and(|whole| used >= whole.on_screen),
         Some(id) => read_cell(&SLICES, |slices| {
@@ -253,7 +250,7 @@ fn may_be_visible(window: Option<ChatId>, scope: Option<EntityId>, used: u64) ->
 /// something was painted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct PaintStamp {
-    window: Option<ChatId>,
+    window: OsWindow,
     scope: Option<EntityId>,
     frame: u64,
 }
@@ -267,14 +264,13 @@ impl PaintStamp {
 /// A stamp for content painted now.
 pub(super) fn paint_stamp() -> PaintStamp {
     paint_stamp_in(
-        read_cell(&SCOPED, |scoped| {
-            scoped.last().and_then(|(_, window)| *window)
-        })
-        .flatten(),
+        read_cell(&SCOPED, |scoped| scoped.last().map(|(_, window)| *window))
+            .flatten()
+            .unwrap_or_default(),
     )
 }
 
-pub(super) fn paint_stamp_in(window: Option<ChatId>) -> PaintStamp {
+pub(super) fn paint_stamp_in(window: OsWindow) -> PaintStamp {
     PaintStamp {
         window,
         scope: read_cell(&SCOPE, |scope| scope.as_ref().and_then(|scope| scope.get())).flatten(),
@@ -310,7 +306,7 @@ pub(super) fn shows_now(stamp: PaintStamp) -> bool {
 /// Whether an image used now in `scope` (of `window`, for its own view),
 /// last used there at `previous`, wasn't on screen just before (it
 /// scrolled in, or is new).
-fn newly_shown(window: Option<ChatId>, scope: Option<EntityId>, previous: Option<u64>) -> bool {
+fn newly_shown(window: OsWindow, scope: Option<EntityId>, previous: Option<u64>) -> bool {
     let Some(previous) = previous else {
         return true;
     };
@@ -694,7 +690,7 @@ impl Entry {
         self.uses.iter().map(|(_, at)| *at).max().unwrap_or(0)
     }
 
-    fn may_be_visible(&self, window: Option<ChatId>) -> bool {
+    fn may_be_visible(&self, window: OsWindow) -> bool {
         self.uses
             .iter()
             .any(|(scope, used)| may_be_visible(window, *scope, *used))
@@ -714,21 +710,21 @@ pub(super) struct BoundedImageCache {
     shown: usize,
     /// The slice being drawn (shared with `app_slice`).
     scope: Rc<Cell<Option<EntityId>>>,
-    /// The window it serves (`None`: the main window).
-    window: Option<ChatId>,
+    /// The window it serves.
+    window: OsWindow,
 }
 
 impl BoundedImageCache {
     pub(super) fn new(scope: Rc<Cell<Option<EntityId>>>) -> Self {
         with_cell(&SCOPE, |current| *current = Some(scope.clone()));
-        Self::in_window(scope, None)
+        Self::in_window(scope, OsWindow::Main)
     }
 
-    pub(super) fn for_window(chat: ChatId, scope: Rc<Cell<Option<EntityId>>>) -> Self {
-        Self::in_window(scope, Some(chat))
+    pub(super) fn for_window(window: OsWindow, scope: Rc<Cell<Option<EntityId>>>) -> Self {
+        Self::in_window(scope, window)
     }
 
-    fn in_window(scope: Rc<Cell<Option<EntityId>>>, window: Option<ChatId>) -> Self {
+    fn in_window(scope: Rc<Cell<Option<EntityId>>>, window: OsWindow) -> Self {
         Self {
             entries: HashMap::new(),
             variants: HashMap::new(),
@@ -749,8 +745,8 @@ impl BoundedImageCache {
         window: &mut Window,
         cx: &mut App,
     ) {
-        if let Some(chat) = self.window {
-            begin_chat_frame(chat, draw);
+        if !self.window.is_main() {
+            begin_chat_frame(self.window, draw);
         }
         self.trim(window, cx);
         retired::wake();
@@ -1017,39 +1013,41 @@ mod tests {
     use super::{
         Fit, Sharpness, VariantPick, atlas_cost, bucket_edge, pick_variant, shorter_side_in_frame,
     };
+    use crate::ui::chat_window::OsWindow;
     use gpui_kit::{EntityId, RenderImage};
-    use quill::ids::ChatId;
     use smallvec::SmallVec;
     use std::sync::Arc;
+
+    const MAIN: OsWindow = OsWindow::Main;
 
     #[test]
     fn app_images_stay_for_one_frame() {
         let used = begin_frame();
-        assert!(may_be_visible(None, None, used));
+        assert!(may_be_visible(MAIN, None, used));
         begin_frame();
         assert!(
-            may_be_visible(None, None, used),
+            may_be_visible(MAIN, None, used),
             "last frame may still show it"
         );
         begin_frame();
-        assert!(!may_be_visible(None, None, used));
+        assert!(!may_be_visible(MAIN, None, used));
     }
 
     #[test]
     fn slice_images_stay_until_the_slice_renders_again() {
         let slice = EntityId::from((1_u64 << 32) | 7);
         let used = begin_frame();
-        slice_rendered(slice, None);
+        slice_rendered(slice, MAIN);
         // Replayed (shown, not rendered) for a while: still on screen.
         for _ in 0..5 {
             begin_frame();
-            assert!(may_be_visible(None, Some(slice), used));
-            slice_shown(slice, None);
+            assert!(may_be_visible(MAIN, Some(slice), used));
+            slice_shown(slice, MAIN);
         }
         // Rendered again without it: gone from the next frame on.
-        slice_rendered(slice, None);
+        slice_rendered(slice, MAIN);
         begin_frame();
-        assert!(!may_be_visible(None, Some(slice), used));
+        assert!(!may_be_visible(MAIN, Some(slice), used));
     }
 
     /// A frame that redraws only an animation layer leaves all else on
@@ -1060,73 +1058,73 @@ mod tests {
         let slice = EntityId::from((1_u64 << 32) | 23);
         let layer = EntityId::from((1_u64 << 32) | 25);
         let whole = begin_frame();
-        slice_rendered(slice, None);
-        slice_rendered(layer, None);
+        slice_rendered(slice, MAIN);
+        slice_rendered(layer, MAIN);
         for _ in 0..10 {
             begin_patch_frame();
-            slice_rendered(layer, None);
+            slice_rendered(layer, MAIN);
         }
         let painted = |scope| PaintStamp {
-            window: None,
+            window: MAIN,
             scope,
             frame: whole,
         };
         for scope in [None, Some(slice)] {
-            assert!(may_be_visible(None, scope, whole), "{scope:?} may show");
+            assert!(may_be_visible(MAIN, scope, whole), "{scope:?} may show");
             assert!(shows_now(painted(scope)), "{scope:?} shows");
         }
-        assert!(!newly_shown(None, None, Some(whole)), "and was not away");
+        assert!(!newly_shown(MAIN, None, Some(whole)), "and was not away");
         assert!(
-            !may_be_visible(None, Some(layer), whole),
+            !may_be_visible(MAIN, Some(layer), whole),
             "the layer drew since"
         );
         assert!(!shows_now(painted(Some(layer))));
         let next = begin_frame();
-        slice_shown(slice, None);
-        slice_rendered(layer, None);
+        slice_shown(slice, MAIN);
+        slice_rendered(layer, MAIN);
         assert!(
-            may_be_visible(None, None, whole),
+            may_be_visible(MAIN, None, whole),
             "until the next one is done"
         );
         assert!(!shows_now(painted(None)));
         assert!(shows_now(painted(Some(slice))), "the slice replays it");
         begin_patch_frame();
         assert!(
-            !may_be_visible(None, None, whole),
+            !may_be_visible(MAIN, None, whole),
             "whole frame {next} is on"
         );
-        assert!(may_be_visible(None, Some(slice), whole));
+        assert!(may_be_visible(MAIN, Some(slice), whole));
     }
 
     #[test]
     fn what_a_chat_windows_slice_replays_stays_on_screen() {
-        let chat = ChatId(5);
+        let chat = OsWindow::for_tests(quill::ids::ChatId(5));
         let slice = EntityId::from(0x51_u64);
         let used = begin_chat_frame(chat, WindowDraw::Whole);
-        slice_rendered(slice, Some(chat));
+        slice_rendered(slice, chat);
         for _ in 0..3 {
             begin_frame();
         }
-        assert!(may_be_visible(Some(chat), Some(slice), used));
+        assert!(may_be_visible(chat, Some(slice), used));
         for _ in 0..3 {
             begin_chat_frame(chat, WindowDraw::Whole);
-            slice_shown(slice, Some(chat));
+            slice_shown(slice, chat);
         }
-        assert!(may_be_visible(Some(chat), Some(slice), used));
+        assert!(may_be_visible(chat, Some(slice), used));
         let rendered = begin_chat_frame(chat, WindowDraw::Whole);
-        slice_rendered(slice, Some(chat));
+        slice_rendered(slice, chat);
         begin_chat_frame(chat, WindowDraw::Whole);
-        slice_shown(slice, Some(chat));
-        assert!(!may_be_visible(Some(chat), Some(slice), used));
-        assert!(may_be_visible(Some(chat), Some(slice), rendered));
+        slice_shown(slice, chat);
+        assert!(!may_be_visible(chat, Some(slice), used));
+        assert!(may_be_visible(chat, Some(slice), rendered));
     }
 
     #[test]
     fn a_chat_window_counts_its_own_whole_frames() {
-        let chat = ChatId(5);
+        let chat = OsWindow::for_tests(quill::ids::ChatId(5));
         let used = begin_chat_frame(chat, WindowDraw::Whole);
         let stamp = PaintStamp {
-            window: Some(chat),
+            window: chat,
             scope: None,
             frame: used,
         };
@@ -1134,7 +1132,7 @@ mod tests {
             begin_chat_frame(chat, WindowDraw::Patch);
             begin_frame();
         }
-        assert!(may_be_visible(Some(chat), None, used));
+        assert!(may_be_visible(chat, None, used));
         assert!(shows_now(stamp));
         begin_chat_frame(chat, WindowDraw::Whole);
         assert!(!shows_now(stamp));
@@ -1142,18 +1140,18 @@ mod tests {
 
     #[test]
     fn a_closed_window_shows_nothing() {
-        let chat = ChatId(5);
+        let chat = OsWindow::for_tests(quill::ids::ChatId(5));
         let slice = EntityId::from(0x51_u64);
         let frame = begin_chat_frame(chat, WindowDraw::Whole);
-        slice_rendered(slice, Some(chat));
+        slice_rendered(slice, chat);
         let (own, in_slice) = (
             PaintStamp {
-                window: Some(chat),
+                window: chat,
                 scope: None,
                 frame,
             },
             PaintStamp {
-                window: Some(chat),
+                window: chat,
                 scope: Some(slice),
                 frame,
             },
@@ -1170,26 +1168,26 @@ mod tests {
     fn shows_now_is_the_latest_frame_or_the_slice_it_replays() {
         let slice = EntityId::from((1_u64 << 32) | 17);
         let first = begin_frame();
-        slice_rendered(slice, None);
+        slice_rendered(slice, MAIN);
         let painted = |scope| PaintStamp {
-            window: None,
+            window: MAIN,
             scope,
             frame: first,
         };
         assert!(shows_now(painted(None)) && shows_now(painted(Some(slice))));
         begin_frame();
-        slice_shown(slice, None);
+        slice_shown(slice, MAIN);
         assert!(
             !shows_now(painted(None)),
             "the latest frame drew without it"
         );
         assert!(
-            may_be_visible(None, None, first),
+            may_be_visible(MAIN, None, first),
             "unlike at the start of a frame"
         );
         assert!(shows_now(painted(Some(slice))), "the slice replays it");
         begin_frame();
-        slice_rendered(slice, None);
+        slice_rendered(slice, MAIN);
         assert!(
             !shows_now(painted(Some(slice))),
             "rendered again without it"
@@ -1200,35 +1198,35 @@ mod tests {
     fn hidden_slices_show_nothing() {
         let slice = EntityId::from((1_u64 << 32) | 9);
         let used = begin_frame();
-        slice_rendered(slice, None);
+        slice_rendered(slice, MAIN);
         begin_frame();
         begin_frame();
-        assert!(!may_be_visible(None, Some(slice), used));
+        assert!(!may_be_visible(MAIN, Some(slice), used));
     }
 
     #[test]
     fn rerendering_the_same_images_is_not_activity() {
         let slice = EntityId::from((1_u64 << 32) | 11);
         let first = begin_frame();
-        slice_rendered(slice, None);
-        assert!(newly_shown(None, Some(slice), None), "a new image");
+        slice_rendered(slice, MAIN);
+        assert!(newly_shown(MAIN, Some(slice), None), "a new image");
         // Replayed for a while, then rendered again showing it: unchanged.
         for _ in 0..10 {
             begin_frame();
-            slice_shown(slice, None);
+            slice_shown(slice, MAIN);
         }
         let second = begin_frame();
-        slice_rendered(slice, None);
-        assert!(!newly_shown(None, Some(slice), Some(first)));
+        slice_rendered(slice, MAIN);
+        assert!(!newly_shown(MAIN, Some(slice), Some(first)));
         // An image last shown two renders ago scrolled back in.
         begin_frame();
-        slice_rendered(slice, None);
-        assert!(newly_shown(None, Some(slice), Some(first)));
-        assert!(!newly_shown(None, Some(slice), Some(second)));
+        slice_rendered(slice, MAIN);
+        assert!(newly_shown(MAIN, Some(slice), Some(first)));
+        assert!(!newly_shown(MAIN, Some(slice), Some(second)));
         // App-level images: shown last frame, or not.
         let now = begin_frame();
-        assert!(!newly_shown(None, None, Some(now - 1)));
-        assert!(newly_shown(None, None, Some(now - 2)));
+        assert!(!newly_shown(MAIN, None, Some(now - 1)));
+        assert!(newly_shown(MAIN, None, Some(now - 2)));
     }
 
     /// The browse finding: photos of a chat left for one without stayed at
@@ -1238,12 +1236,12 @@ mod tests {
     fn leaving_a_chat_of_photos_schedules_the_idle_trim() {
         let chat = EntityId::from((1_u64 << 32) | 17);
         let photos = begin_frame();
-        slice_rendered(chat, None);
+        slice_rendered(chat, MAIN);
         begin_frame();
-        slice_shown(chat, None);
+        slice_shown(chat, MAIN);
         let on_screen = |used: &[u64]| {
             used.iter()
-                .filter(|u| may_be_visible(None, Some(chat), **u))
+                .filter(|u| may_be_visible(MAIN, Some(chat), **u))
                 .count()
         };
         let used = [photos; 3];
@@ -1257,13 +1255,13 @@ mod tests {
         );
         // Replayed for a while: nothing changed.
         begin_frame();
-        slice_shown(chat, None);
+        slice_shown(chat, MAIN);
         note_departures(&mut shown, on_screen(&used));
         assert_eq!(idle_trim_due(), None);
         // Another chat opens: the slice renders without the photos.
-        slice_rendered(chat, None);
+        slice_rendered(chat, MAIN);
         begin_frame();
-        slice_shown(chat, None);
+        slice_shown(chat, MAIN);
         note_departures(&mut shown, on_screen(&used));
         assert_eq!(shown, 0);
         assert!(
@@ -1443,8 +1441,12 @@ mod tests {
         }
         let view_paths = (on_screen.clone(), left.clone());
         let handle = cx.open_window(size(px(200.), px(200.)), move |_, cx| ChatWindow {
-            cache: cx
-                .new(|_| BoundedImageCache::for_window(quill::ids::ChatId(1), Default::default())),
+            cache: cx.new(|_| {
+                BoundedImageCache::for_window(
+                    OsWindow::for_tests(quill::ids::ChatId(1)),
+                    Default::default(),
+                )
+            }),
             on_screen: view_paths.0,
             left: view_paths.1,
             show_left: true,
@@ -1705,8 +1707,12 @@ mod tests {
 
         cx.update(gpui_kit::init);
         let handle = cx.open_window(size(px(200.), px(200.)), |_, cx| Broken {
-            cache: cx
-                .new(|_| BoundedImageCache::for_window(quill::ids::ChatId(1), Default::default())),
+            cache: cx.new(|_| {
+                BoundedImageCache::for_window(
+                    OsWindow::for_tests(quill::ids::ChatId(1)),
+                    Default::default(),
+                )
+            }),
         });
         let view = handle.root(cx).expect("the view");
         let cache = view.read_with(cx, |view, _| view.cache.clone());

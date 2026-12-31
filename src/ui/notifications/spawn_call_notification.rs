@@ -116,12 +116,12 @@ impl QuillApp {
         if self.routed_to_chat_window(chat_id, cx) {
             // The text typed into the toast goes to that window's composer.
             if let Some(account) = self.current_account() {
-                self.in_window_scope(Some(chat_id), cx, |app, cx| {
+                self.in_chat_window(chat_id, cx, |app, cx| {
                     app.compose_unsent_reply(&account, chat_id, None, cx);
                 });
             }
             if let Some(message_id) = reacted {
-                self.in_window_scope(Some(chat_id), cx, |app, cx| {
+                self.in_chat_window(chat_id, cx, |app, cx| {
                     app.jump_to_message_from_outside(message_id, cx);
                 });
             }

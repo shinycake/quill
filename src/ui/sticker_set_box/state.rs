@@ -86,7 +86,7 @@ pub(crate) struct PendingVideo {
     pub emoji: Option<String>,
     /// The chat window the pick was made in (`None`: the main window):
     /// the editor opens there, in that window's composer state.
-    pub window: Option<quill::ids::ChatId>,
+    pub window: crate::ui::chat_window::WindowKey,
 }
 
 /// What a chosen file becomes once it is downloaded.
@@ -505,7 +505,7 @@ pub(crate) enum SetBoxHost {
     #[default]
     Closed,
     /// Open in this window (`None`: the main window).
-    In(Option<quill::ids::ChatId>),
+    In(crate::ui::chat_window::WindowKey),
 }
 
 impl StickerSetBoxUi {
@@ -637,7 +637,7 @@ mod confirm_tests {
             file_id: FileId(3),
             file: PickedFile::Video,
             emoji: None,
-            window: None,
+            window: crate::ui::chat_window::WindowKey::for_tests(None),
         };
         let mut editing = SetEditing::Waiting(PickWait::Downloading(pending.clone()));
         assert!(editing.downloading().is_some());

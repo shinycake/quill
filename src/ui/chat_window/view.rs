@@ -11,9 +11,12 @@ use super::super::shell::QuillShell;
 use super::super::window_actions::WindowActions;
 use super::cover::WindowPlace;
 use super::slot::{SharedSlot, WindowSlot, scope_probe};
+use super::window_key::{InPlace, WindowKey};
 use gpui_kit::component::{Root, StyledExt, TitleBar};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
+#[cfg(test)]
+#[cfg(feature = "demo-capture")]
 use quill::ids::ChatId;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -22,7 +25,7 @@ use std::rc::Rc;
 /// slot swapped in; see `slot` and [`WindowScope`].
 pub(crate) struct ChatWindowView {
     owner: WeakEntity<QuillApp>,
-    chat_id: ChatId,
+    key: WindowKey,
     pub(super) slot: SharedSlot,
     /// The window's image cache, the one its slot holds, kept here so the
     /// render scopes the body to it without reading the shared slot.
@@ -50,11 +53,11 @@ pub(crate) struct ChatWindowView {
 impl ChatWindowView {
     fn new(
         owner: Entity<QuillApp>,
-        chat_id: ChatId,
+        key: WindowKey,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let slot = owner.update(cx, |app, cx| WindowSlot::new(app, chat_id, window, cx));
+        let slot = owner.update(cx, |app, cx| WindowSlot::new(app, key, window, cx));
         let composer_focus = slot.composer.read(cx).focus_handle(cx);
         let history_focus = slot.message_ui.history_focus.clone();
         let shell = cx.new(|_| QuillShell::new(owner.clone()));
@@ -77,11 +80,9 @@ impl ChatWindowView {
                 if !window.is_window_active() {
                     // A pointer held on the video editor's strip loses its
                     // mouse-up to another window.
-                    let chat_id = this.chat_id;
+                    let key = this.key;
                     let _ = this.owner.update(cx, |app, cx| {
-                        app.in_window_scope(Some(chat_id), cx, |app, cx| {
-                            app.release_lost_video_drag(cx)
-                        })
+                        app.in_window_scope(key, cx, |app, cx| app.release_lost_video_drag(cx))
                     });
                 }
                 this.placed(window, cx);
@@ -91,7 +92,7 @@ impl ChatWindowView {
         ];
         Self {
             owner: owner.downgrade(),
-            chat_id,
+            key,
             images: slot.images.clone(),
             composer_focus,
             history_focus,
@@ -109,18 +110,18 @@ impl ChatWindowView {
     /// another display: the app learns it at once, whether or not the
     /// window draws (a minimized one may not).
     fn placed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (chat_id, active) = (self.chat_id, window.is_window_active());
+        let (key, active) = (self.key, window.is_window_active());
         let place = WindowPlace::of(window, window.display(cx).map(|display| display.id()));
         let bounds = window.bounds();
         let _ = self.owner.update(cx, |app, cx| {
-            app.chat_window_placed(chat_id, active, place, bounds, cx);
+            app.chat_window_placed(key, active, place, bounds, cx);
         });
     }
 
     #[cfg(test)]
     #[cfg(feature = "demo-capture")]
     pub(crate) fn chat_id(&self) -> ChatId {
-        self.chat_id
+        self.key.chat().expect("a chat window")
     }
 
     /// The window is going away: close its boxes, flush the draft and tell
@@ -134,7 +135,7 @@ impl ChatWindowView {
         cx: &mut Context<Self>,
     ) {
         let me = cx.entity_id();
-        let chat_id = self.chat_id;
+        let key = self.key;
         let _ = self.owner.update(cx, |app, cx| {
             // The app lists the window until its bookkeeping runs (the
             // bookkeeping unlists it): one that is not listed was closed
@@ -146,12 +147,12 @@ impl ChatWindowView {
             }
             // Its boxes close against its own state, before it goes.
             if let Some(window) = window {
-                app.close_window_boxes(chat_id, window, cx);
+                app.close_window_boxes(key, window, cx);
             }
-            app.in_window_scope(Some(chat_id), cx, |app, cx| app.flush_leaving_draft(cx));
+            app.in_window_scope(key, cx, |app, cx| app.flush_leaving_draft(cx));
             // Where the window stood, for "Reopen closed window".
-            let bounds = app.windows.window_bounds(chat_id).filter(|_| reopenable);
-            app.chat_window_closed(chat_id, bounds, cx);
+            let bounds = app.windows.window_bounds(key).filter(|_| reopenable);
+            app.chat_window_closed(key, bounds, cx);
         });
     }
 
@@ -174,7 +175,7 @@ impl Render for ChatWindowView {
             window.remove_window();
             return div().into_any_element();
         };
-        let chat_id = self.chat_id;
+        let key = self.key;
         // The chat or the session went away: the window goes with it
         // (Telegram Desktop `closeChatFromWindows`, and a separate window
         // closes when its peer becomes unavailable). So does a window the
@@ -182,10 +183,11 @@ impl Render for ChatWindowView {
         let (alive, title) = app.update(cx, |app, cx| {
             let alive = app.pane_mode() == super::super::app::PaneMode::Ready
                 && app.session().is_some_and(|session| {
-                    session.chats.contains_key(&chat_id.0)
-                        && session.window_chats.contains(&chat_id)
+                    key.chat().is_some_and(|chat| {
+                        session.chats.contains_key(&chat.0) && session.window_chats.contains(&chat)
+                    })
                 });
-            (alive, app.chat_window_title(chat_id, cx))
+            (alive, app.chat_window_title(key, cx))
         });
         if !alive {
             self.closing(false, Some(window), cx);
@@ -199,7 +201,7 @@ impl Render for ChatWindowView {
             // The lock draws no history: this window's widgets go off
             // screen, so they stop running and polling (round 18 C #8), as
             // the main window's do.
-            app.update(cx, |app, _| app.widgets_left_window(Some(chat_id)));
+            app.update(cx, |app, _| app.widgets_left_window(key));
             return self.render_locked(&app, window, cx);
         }
         if self.title_shown != title {
@@ -213,13 +215,13 @@ impl Render for ChatWindowView {
         // A window may draw in the middle of another window's input: the
         // scope in place then is restored afterwards.
         let (outer, outer_tick) = app.update(cx, |app, cx| {
-            let placed = app.windows.note_place(chat_id, active, place, bounds);
+            let placed = app.windows.note_place(key, active, place, bounds);
             if placed.activation_changed {
                 // The gate follows it now, not at the main window's next
                 // render, which a minimized main window never draws.
                 app.follow_windows(cx);
             }
-            app.set_window_chat_active(chat_id, active);
+            app.set_window_chat_active(key, active);
             // The call windows follow the call while this window is the one
             // drawing: the main window may be hidden or minimized.
             app.sync_call_windows(cx);
@@ -227,10 +229,10 @@ impl Render for ChatWindowView {
                 app.schedule_chat_windows_save(cx);
             }
             // First: what follows asks whether the viewer still covers.
-            app.in_window_scope(Some(chat_id), cx, |app, cx| app.follow_viewer_cover(cx));
-            app.chat_frame_starts(chat_id, WindowDraw::Whole, window, cx);
-            let outer = app.windows.scope;
-            app.set_window_scope(Some(chat_id));
+            app.in_window_scope(key, cx, |app, cx| app.follow_viewer_cover(cx));
+            app.chat_frame_starts(key, WindowDraw::Whole, window, cx);
+            let outer = app.windows.in_place;
+            app.set_window_scope(key);
             let outer_tick = app.frame.tick_view.replace(Some(view_id));
             // Spoiler specks this window painted last frame keep drifting.
             if super::super::spoiler_fx::take_text_painted(window) && app.specks_in_sight(cx)
@@ -243,9 +245,8 @@ impl Render for ChatWindowView {
             (outer, outer_tick)
         });
         // The kit dialog this window hosts, built with its state in place.
-        self.shell.update(cx, |shell, cx| {
-            shell.sync_kit_dialogs_in(Some(chat_id), window, cx)
-        });
+        self.shell
+            .update(cx, |shell, cx| shell.sync_kit_dialogs_in(key, window, cx));
         let dialog_open = self.shell.read(cx).dialog_open();
         let (body, autoscroll, capture_blocked, (strip, backdrop)) = app.update(cx, |app, cx| {
             app.release_viewer_key_probe(window, cx);
@@ -256,11 +257,11 @@ impl Render for ChatWindowView {
             // place (a window whose view is gone runs none of it). Its
             // viewer may draw an HDR frame: this window goes to extended
             // range for it, as the main window does.
-            if app.windows.scope == Some(chat_id) {
+            if app.windows.here() == key {
                 app.sync_viewer_hdr(window);
                 app.per_window_upkeep(window, cx);
             }
-            let body = app.chat_window_body(chat_id, window, cx);
+            let body = app.chat_window_body(key, window, cx);
             // What a key asked to focus is drawn now.
             app.menu_frame_end(window, cx);
             let capture_blocked = app.capture_block_wanted();
@@ -279,9 +280,13 @@ impl Render for ChatWindowView {
             app.disk_low_banner(cx)
         });
         let view = cx.weak_entity();
-        let (native_frame, show_title_bar) = {
+        let (native_frame, show_title_bar, main) = {
             let app = app.read(cx);
-            (app.appearance.native_window_frame, app.shows_title_bar())
+            (
+                app.appearance.native_window_frame,
+                app.shows_title_bar(),
+                app.windows.main(),
+            )
         };
         super::super::window_frame::sync(window, cx, native_frame);
         let title_bar = show_title_bar.then(|| {
@@ -315,13 +320,13 @@ impl Render for ChatWindowView {
                     let _ = view.update(cx, |this, cx| this.close(window, cx));
                 }
             })
-            .chat_window_command_actions(self.owner.clone(), chat_id)
+            .chat_window_command_actions(self.owner.clone(), key)
             // The composer, history, selection, in-chat search and viewer
             // actions, as on the main root.
-            .window_actions(self.owner.clone(), Some(chat_id))
+            .window_actions(self.owner.clone(), key)
             // The app's own commands (lock, quit, theme, Settings) and the
             // window's chrome, as from the main window.
-            .chat_window_app_actions(self.owner.clone(), Some(chat_id))
+            .chat_window_app_actions(self.owner.clone(), key, main)
             // The viewer's Space release (a tap or the end of a hold), as on
             // the main root; key-downs reach it through the interceptor.
             .capture_key_up({
@@ -329,7 +334,7 @@ impl Render for ChatWindowView {
                 move |event: &KeyUpEvent, _, cx| {
                     let handled = app
                         .update(cx, |app, cx| {
-                            app.note_window_press(Some(chat_id));
+                            app.note_window_press(key);
                             app.viewer_key_up(&event.keystroke.key, cx)
                         })
                         .unwrap_or(false);
@@ -340,7 +345,7 @@ impl Render for ChatWindowView {
             })
             // Window-wide text selection, as in the main window.
             .child(gpui_kit::base::TextSelectionLayer)
-            .child(scope_probe(self.owner.clone(), Some(chat_id)))
+            .child(scope_probe(self.owner.clone(), key))
             .child(self.keyboard.anchor())
             // Input here keeps the user online and the auto-lock away, as
             // input in the main window does.
@@ -349,7 +354,7 @@ impl Render for ChatWindowView {
             .children(disk_bar)
             .child(WindowScope {
                 app: self.owner.clone(),
-                target: Some(chat_id),
+                target: key,
                 child: CacheScope::new(self.images.clone(), body).into_any_element(),
             });
         // Middle-click autoscroll's mark and stop-on-press, as on the main
@@ -387,7 +392,7 @@ impl ChatWindowView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let chat_id = self.chat_id;
+        let key = self.key;
         let title = "Quill".to_string();
         if self.title_shown != title {
             window.set_window_title(&title);
@@ -396,13 +401,13 @@ impl ChatWindowView {
         let (body, (strip, backdrop)) = app.update(cx, |app, cx| {
             // A locked window is not looked at, focused or not: its chat
             // notifies and sounds (`shown_in_active_window`).
-            app.set_window_chat_active(chat_id, false);
-            let outer = app.windows.scope;
-            app.set_window_scope(Some(chat_id));
+            app.set_window_chat_active(key, false);
+            let outer = app.windows.in_place;
+            app.set_window_scope(key);
             // The viewer the lock closed gives the window back its full
             // screen Space here too, before its deadline passes unseen.
             app.viewer_follow_window_fullscreen(window);
-            let body = app.chat_window_body(chat_id, window, cx);
+            let body = app.chat_window_body(key, window, cx);
             let strip = (app.look(), app.window_backdrop_layer(cx));
             app.set_window_scope(outer);
             (body, strip)
@@ -435,25 +440,24 @@ impl ChatWindowView {
                 let _ = view.update(cx, |this, cx| this.close(window, cx));
             })
             .children(backdrop)
-            .child(scope_probe(self.owner.clone(), Some(chat_id)))
+            .child(scope_probe(self.owner.clone(), key))
             .children(title_bar)
             .child(WindowScope {
                 app: self.owner.clone(),
-                target: Some(chat_id),
+                target: key,
                 child: body,
             })
             .into_any_element()
     }
 }
 
-/// Marks a window body's layout and paint as `target`'s window's
-/// (`None`: the main window's): rows the message scroller builds lazily,
+/// Marks a window body's layout and paint as the window `target`'s: rows the message scroller builds lazily,
 /// and everything else that renders during layout or paint, read that
 /// window's state. The scope in place before each phase is restored after
 /// it, since a window may draw in the middle of another window's input.
 pub(in crate::ui) struct WindowScope {
     app: WeakEntity<QuillApp>,
-    target: Option<ChatId>,
+    target: WindowKey,
     child: AnyElement,
 }
 
@@ -461,7 +465,7 @@ impl WindowScope {
     /// Wrap a window's content.
     pub(in crate::ui) fn new(
         app: WeakEntity<QuillApp>,
-        target: Option<ChatId>,
+        target: WindowKey,
         child: AnyElement,
     ) -> Self {
         Self { app, target, child }
@@ -472,12 +476,12 @@ impl WindowScope {
         let (outer, outer_tick) = self
             .app
             .update(cx, |app, _| {
-                let outer = app.windows.scope;
+                let outer = app.windows.in_place;
                 app.set_window_scope(target);
-                let view = target.and_then(|chat| app.windows.view_id_for(chat));
+                let view = app.windows.view_id_for(target);
                 (outer, app.frame.tick_view.replace(view))
             })
-            .unwrap_or((None, None));
+            .unwrap_or((InPlace::Rest, None));
         let result = f(cx);
         let _ = self.app.update(cx, |app, _| {
             app.set_window_scope(outer);
@@ -542,14 +546,14 @@ impl Element for WindowScope {
     }
 }
 
-/// Open the window for `chat_id` at `bounds`. The kit `Root` hosts the
+/// Open the chat window `key` at `bounds`. The kit `Root` hosts the
 /// window's own dialog and notification layers; the title bar is Quill's
 /// (kit `TitleBar`, like the main window's). Returns the window, its view
 /// and its slot; the caller registers them before the window first draws.
 pub(super) fn open_chat_window(
     owner: Entity<QuillApp>,
     screen: super::super::on_screen::ScreenEpoch,
-    chat_id: ChatId,
+    key: WindowKey,
     bounds: Bounds<Pixels>,
     cx: &mut App,
 ) -> Task<Result<AnyWindowHandle, String>> {
@@ -570,14 +574,14 @@ pub(super) fn open_chat_window(
         ..Default::default()
     };
     let task = cx.open_window(options, move |window, cx| {
-        let view = cx.new(|cx| ChatWindowView::new(owner.clone(), chat_id, window, cx));
+        let view = cx.new(|cx| ChatWindowView::new(owner.clone(), key, window, cx));
         let handle = window.window_handle();
         let slot = view.read(cx).slot.clone();
         // Attach the slot before open_window's initial draw/flush_effects runs.
         owner.update(cx, |app, _| {
             if app.screen_epoch() == screen {
                 app.windows
-                    .attach_opening_window(chat_id, handle, view.downgrade(), slot);
+                    .attach_opening_window(key, handle, view.downgrade(), slot);
             }
         });
         let weak = view.downgrade();

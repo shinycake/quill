@@ -108,7 +108,9 @@ fn a_recording_holds_the_marked_chat_window_until_it_ends(cx: &mut TestAppContex
     assert!(is_open(cx, window));
     assert!(h.app.read_with(cx, |app, _| app.recording_active()));
     h.app.update(cx, |app, cx| {
-        app.in_window_scope(Some(OTHER), cx, |app, cx| app.cancel_recording(cx))
+        app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
+            app.cancel_recording(cx)
+        })
     });
     frame(cx, window);
     assert!(!is_open(cx, window));
@@ -200,7 +202,7 @@ fn typed_text_outlives_the_closed_window(cx: &mut TestAppContext) {
     let window = h.open_in_new_window(OTHER, cx);
     cx.update_window(window, |_, window, cx| {
         h.app.update(cx, |app, cx| {
-            app.in_window_scope(Some(OTHER), cx, |app, cx| {
+            app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
                 app.set_composer_markup("typed", window, cx);
             });
         });
@@ -212,7 +214,9 @@ fn typed_text_outlives_the_closed_window(cx: &mut TestAppContext) {
     let kept = cx
         .update_window(again, |_, _, cx| {
             h.app.update(cx, |app, cx| {
-                app.in_window_scope(Some(OTHER), cx, |app, cx| app.composer_markup(cx))
+                app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
+                    app.composer_markup(cx)
+                })
             })
         })
         .unwrap();

@@ -75,7 +75,7 @@ pub(crate) struct PaymentUi {
     /// screen, so a switch drops it.
     pub(super) limit_toast: Option<(
         quill::premium_limits::PremiumLimitKind,
-        Option<quill::ids::ChatId>,
+        super::chat_window::WindowKey,
     )>,
     pub(super) grams_withdraw_password: super::fragment_password::PasswordField,
     /// The transfer picker's people for the current search

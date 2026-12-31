@@ -378,7 +378,7 @@ impl QuillApp {
     pub(in crate::ui) fn viewer_scale_factor(&self) -> f32 {
         self.widgets
             .scales
-            .get(&self.windows.scope)
+            .get(&self.windows.here())
             .copied()
             .filter(|s| s.is_finite() && *s > 0.0)
             .unwrap_or(1.0)

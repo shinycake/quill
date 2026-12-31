@@ -193,7 +193,7 @@ impl QuillApp {
             let chat_id = item.chat_id;
             // The press runs later, with no window's state in place: it
             // parks the clip for the viewer of the window drawing it.
-            let scope = self.windows.scope;
+            let scope = self.windows.here();
             if file_is_downloading(play_id, files, downloading) {
                 let progress = files
                     .get(&play_id.0)
@@ -278,7 +278,7 @@ impl QuillApp {
     ) {
         if !window.is_window_active() {
             // The viewer of the window that went to the background.
-            let scope = self.window_scope_of(window);
+            let scope = self.windows.key_of(window);
             self.in_window_scope(scope, cx, Self::cancel_viewer_boost);
         }
     }

@@ -26,7 +26,7 @@ impl QuillApp {
     /// Whether the chat list column can be hidden in this layout: the
     /// signed-in main window, with the list beside the chat.
     fn sidebar_hideable(&self, layout: &ShellLayout) -> bool {
-        self.windows.scope.is_none()
+        !self.windows.in_window()
             && self.pane_mode() == PaneMode::Ready
             && layout.sidebar_toggle()
             && layout.list.is_some()

@@ -34,12 +34,32 @@
 use super::super::app::QuillApp;
 pub(in crate::ui) use super::super::on_screen::ScreenEpoch;
 use super::dialog_hosts::Asker;
+use super::window_key::{InPlace, WindowKey};
 use gpui_kit::*;
 use quill::ids::ChatId;
 
 /// The task's app, screen or window is gone: the update did not run.
 #[derive(Debug)]
 pub(in crate::ui) struct Gone;
+
+/// The window a task's updates run as.
+#[derive(Clone, Copy, Debug)]
+enum Runs {
+    /// The main window, as it is when the update runs (the task's screen
+    /// says which account's turn that has to be).
+    Main,
+    /// What was in place when the task started: a window, or nothing.
+    As(InPlace),
+}
+
+impl Runs {
+    fn in_place(self, app: &QuillApp) -> InPlace {
+        match self {
+            Self::Main => app.windows.main().into(),
+            Self::As(in_place) => in_place,
+        }
+    }
+}
 
 /// The app, as a task started on one screen and in one window sees it.
 #[derive(Clone)]
@@ -48,8 +68,8 @@ pub(in crate::ui) struct ScopedApp {
     /// The screen the task belongs to (`None`: the app's own work, which
     /// runs whichever account is on screen).
     screen: Option<ScreenEpoch>,
-    /// The window the task belongs to (`None`: the main window).
-    window: Option<ChatId>,
+    /// The window the task's updates run as.
+    runs: Runs,
     /// Who asked for the task: what its updates open goes there.
     asker: Asker,
 }
@@ -63,14 +83,14 @@ impl ScopedApp {
         f: impl FnOnce(&mut QuillApp, &mut Context<QuillApp>) -> R,
     ) -> Result<R, Gone> {
         let screen = self.screen;
-        let window = self.window;
+        let runs = self.runs;
         let asker = self.asker;
         self.app
             .update(cx, |app, cx| {
                 if screen.is_some_and(|screen| app.screen_epoch() != screen) {
                     return None;
                 }
-                app.in_window_scope(window, cx, |app, cx| {
+                app.in_window_scope(runs.in_place(app), cx, |app, cx| {
                     app.with_asker(asker, |app| f(app, cx))
                 })
             })
@@ -86,14 +106,14 @@ impl ScopedApp {
         f: impl FnOnce(&mut QuillApp, &mut Window, &mut Context<QuillApp>) -> R,
     ) -> Result<R, Gone> {
         let screen = self.screen;
-        let scope = self.window;
+        let runs = self.runs;
         let asker = self.asker;
         self.app
             .update_in(cx, |app, window, cx| {
                 if screen.is_some_and(|screen| app.screen_epoch() != screen) {
                     return None;
                 }
-                app.in_window_scope(scope, cx, |app, cx| {
+                app.in_window_scope(runs.in_place(app), cx, |app, cx| {
                     app.with_asker(asker, |app| f(app, window, cx))
                 })
             })
@@ -109,7 +129,7 @@ impl ScopedApp {
         ScopedApp {
             app: self.app.clone(),
             screen: self.screen,
-            window: None,
+            runs: Runs::Main,
             asker: Asker::Nobody,
         }
     }
@@ -121,7 +141,7 @@ impl ScopedApp {
         ScopedApp {
             app: self.app.clone(),
             screen: None,
-            window: None,
+            runs: Runs::Main,
             asker: Asker::Nobody,
         }
     }
@@ -141,7 +161,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
         f: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) -> R,
     ) -> Option<R> {
-        let scope = self.window_scope_of(window);
+        let scope = self.windows.key_of(window);
         self.in_window_scope(scope, cx, |app, cx| f(app, window, cx))
     }
 
@@ -158,7 +178,7 @@ impl QuillApp {
         if self.screen_epoch() != screen {
             return None;
         }
-        self.in_window_scope(None, cx, f)
+        self.in_window_scope(self.windows.main(), cx, f)
     }
 
     /// `cx.defer` for work that continues the account on screen now: the
@@ -174,7 +194,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
         f: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> bool {
-        if self.windows.scope.is_none() {
+        if !self.windows.in_window() {
             return false;
         }
         let Some(main) = self.main_window.handle else {
@@ -187,7 +207,7 @@ impl QuillApp {
                 crate::ui::link_inbox::raise_main_window(window, cx);
                 let _ = app.update(cx, |this, cx| {
                     this.in_screen_scope(screen, cx, |this, cx| {
-                        this.in_window_scope(None, cx, |this, cx| f(this, window, cx));
+                        f(this, window, cx);
                     });
                 });
             });
@@ -210,10 +230,11 @@ impl QuillApp {
         cx: &mut Context<Self>,
         f: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> bool {
-        let Some(handle) = self
+        let shows = self.windows.window_of(chat);
+        let Some((key, handle)) = self
             .windows
             .open_windows()
-            .find_map(|(open, handle)| (open == chat).then_some(handle))
+            .find(|(open, _)| Some(*open) == shows)
         else {
             return false;
         };
@@ -224,7 +245,7 @@ impl QuillApp {
                 window.activate_window();
                 let _ = app.update(cx, |this, cx| {
                     this.in_screen_scope(screen, cx, |this, cx| {
-                        this.in_window_scope(Some(chat), cx, |this, cx| f(this, window, cx));
+                        this.in_window_scope(key, cx, |this, cx| f(this, window, cx));
                     });
                 });
             });
@@ -234,7 +255,7 @@ impl QuillApp {
 
     /// The first window (the main one, then the chat windows) whose state
     /// `shows` now, with that window's state in place, and its handle:
-    /// `None` for the main window. For work whose own window is gone that
+    /// For work whose own window is gone that
     /// still owes something to whichever window shows its target now (a
     /// send whose chat was reopened in another window clears that
     /// window's composer).
@@ -242,13 +263,12 @@ impl QuillApp {
         &mut self,
         cx: &mut Context<Self>,
         shows: impl Fn(&Self) -> bool,
-    ) -> Option<(Option<ChatId>, AnyWindowHandle)> {
-        let main = self.main_window.handle.map(|handle| (None, handle));
-        let chats: Vec<(Option<ChatId>, AnyWindowHandle)> = self
-            .windows
-            .open_windows()
-            .map(|(chat, handle)| (Some(chat), handle))
-            .collect();
+    ) -> Option<(WindowKey, AnyWindowHandle)> {
+        let main = self
+            .main_window
+            .handle
+            .map(|handle| (self.windows.main(), handle));
+        let chats: Vec<(WindowKey, AnyWindowHandle)> = self.windows.open_windows().collect();
         main.into_iter().chain(chats).find(|(scope, _)| {
             self.in_window_scope(*scope, cx, |app, _| shows(app))
                 .unwrap_or(false)
@@ -290,7 +310,7 @@ impl QuillApp {
         ScopedApp {
             app: cx.weak_entity(),
             screen: Some(self.screen_epoch()),
-            window: self.windows.scope,
+            runs: Runs::As(self.windows.in_place),
             asker: self.windows.asker,
         }
     }
@@ -301,7 +321,7 @@ impl QuillApp {
         ScopedApp {
             app: cx.weak_entity(),
             screen: Some(self.screen_epoch()),
-            window: None,
+            runs: Runs::Main,
             asker: Asker::Nobody,
         }
     }
@@ -312,7 +332,7 @@ impl QuillApp {
         ScopedApp {
             app: cx.weak_entity(),
             screen: None,
-            window: None,
+            runs: Runs::Main,
             asker: Asker::Nobody,
         }
     }

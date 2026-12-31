@@ -83,7 +83,7 @@ fn open_window(
         settings_button: false,
         popups: Default::default(),
         popup_seq: 0,
-        launch_window: None,
+        launch_window: crate::ui::chat_window::WindowKey::for_tests(None),
         write_access: crate::ui::web_app_ui::launch_flow::WriteAccess::Idle,
         privacy_policy_url: None,
         in_attachment_menu: false,

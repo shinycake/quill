@@ -9,7 +9,7 @@ const SENT: i64 = 9_999;
 /// Whether the history of `window` follows its newest row.
 fn at_latest(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, window: Option<ChatId>) -> bool {
     app.update(vcx, |app, cx| {
-        app.in_window_scope(window, cx, |app, cx| {
+        app.in_window_scope(app.window_at(window), cx, |app, cx| {
             app.history.scroller.read(cx).is_following_tail()
         })
         .expect("the window")
@@ -42,7 +42,7 @@ fn a_send_shows_the_message_in_every_window_that_was_filtering(cx: &mut TestAppC
         scroll_back(vcx);
         scroll_back(vcx);
         app.update(vcx, |app, cx| {
-            app.in_window_scope(window, cx, |app, cx| {
+            app.in_window_scope(app.window_at(window), cx, |app, cx| {
                 app.click_saved_tag(ReactionType::emoji("👍"), None, cx);
             });
         });

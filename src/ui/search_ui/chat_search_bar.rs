@@ -387,7 +387,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.in_window_scope(None, cx, |this, cx| {
+        self.in_window_scope(self.windows.main(), cx, |this, cx| {
             this.activate_first_search_result_in_main(window, cx)
         });
     }

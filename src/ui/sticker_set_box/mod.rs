@@ -82,12 +82,12 @@ impl QuillApp {
             app.close_set_editors_not_for(set_id, cx);
         });
         self.sticker_box.reset();
-        self.sticker_box.host = SetBoxHost::In(self.windows.scope);
+        self.sticker_box.host = SetBoxHost::In(self.windows.here());
     }
 
     /// The sticker set dialog is open in the window in place.
     pub(in crate::ui) fn sticker_set_open(&self) -> bool {
-        self.sticker_box.host == SetBoxHost::In(self.windows.scope)
+        self.sticker_box.host == SetBoxHost::In(self.windows.here())
     }
 
     /// This window's photo or video editor closes when it makes a sticker

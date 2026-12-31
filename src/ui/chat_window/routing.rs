@@ -157,14 +157,14 @@ impl QuillApp {
             return None;
         }
         let chat_id = open.chat_id;
-        let here = self.windows.scope;
-        if here == Some(chat_id) {
+        if self.windows.in_place.chat() == Some(chat_id) {
             // The window shows it already.
             self.land_chat_open(open, cx);
             return None;
         }
         if !open.thread_switch && self.routed_to_chat_window(chat_id, cx) {
-            let landed = self.in_window_scope(Some(chat_id), cx, |app, cx| {
+            // A window still opening has nothing to land in yet.
+            let landed = self.in_chat_window(chat_id, cx, |app, cx| {
                 app.land_chat_open(open, cx);
             });
             if landed.is_none() {
@@ -173,7 +173,7 @@ impl QuillApp {
             }
             return None;
         }
-        if here.is_none() {
+        if !self.windows.in_window() {
             return Some(open);
         }
         let Some(main) = self.main_window.handle else {
@@ -264,7 +264,7 @@ impl QuillApp {
             newsfeed_return,
         } = carry;
         if let Some(ret) = newsfeed_return
-            && self.windows.scope.is_none()
+            && !self.windows.in_window()
         {
             self.chat_ui.newsfeed_return = Some(ret);
         }

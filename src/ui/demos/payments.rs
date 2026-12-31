@@ -81,7 +81,7 @@ impl QuillApp {
         ));
         match demo {
             VideoPlaybackDemo::VideoPip => {
-                let scope = self.windows.scope;
+                let scope = self.windows.in_place;
                 self.defer_screen(cx, move |this, cx| {
                     this.in_window_scope(scope, cx, |this, cx| this.open_video_pip(cx));
                 });

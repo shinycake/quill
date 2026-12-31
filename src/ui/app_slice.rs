@@ -35,13 +35,13 @@
 
 use super::anim_layer::{AnimationLayer, Layer};
 use super::app::QuillApp;
+use super::chat_window::OsWindow;
 use super::conversation::ConversationPart;
 use super::frame_clock::TickDraw;
 use crate::ui::chrome::frame::ConversationFrame;
 use gpui_kit::component::theme::ActiveTheme;
 use gpui_kit::*;
 use quill::clock::Instant;
-use quill::ids::ChatId;
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -83,12 +83,12 @@ pub(super) enum SliceKind {
 pub(super) struct AppSlice {
     app: WeakEntity<QuillApp>,
     kind: SliceKind,
-    /// The chat window it belongs to (`None`: the main window).
-    window: Option<ChatId>,
+    /// The window it belongs to.
+    window: OsWindow,
 }
 
 impl AppSlice {
-    fn new(app: WeakEntity<QuillApp>, kind: SliceKind, window: Option<ChatId>) -> Self {
+    fn new(app: WeakEntity<QuillApp>, kind: SliceKind, window: OsWindow) -> Self {
         Self { app, kind, window }
     }
 }
@@ -259,15 +259,17 @@ impl QuillApp {
         let app = cx.entity().downgrade();
         let layer = Layer::default();
         let sidebar = SliceParts {
-            slice: cx.new(|_| AppSlice::new(app.clone(), SliceKind::Sidebar, None)),
-            painter: cx.new(|_| AnimationLayer::new(layer.clone(), app.clone(), None)),
+            slice: cx.new(|_| AppSlice::new(app.clone(), SliceKind::Sidebar, OsWindow::Main)),
+            painter: cx.new(|_| AnimationLayer::new(layer.clone(), app.clone(), OsWindow::Main)),
             layer,
         };
-        self.slices.window = WindowSlices::new(None, cx);
-        self.slices.viewer = Some(cx.new(|_| AppSlice::new(app.clone(), SliceKind::Viewer, None)));
+        self.slices.window = WindowSlices::new(OsWindow::Main, cx);
+        self.slices.viewer =
+            Some(cx.new(|_| AppSlice::new(app.clone(), SliceKind::Viewer, OsWindow::Main)));
         self.slices.viewer_chrome =
-            Some(cx.new(|_| AppSlice::new(app.clone(), SliceKind::ViewerChrome, None)));
-        self.slices.story = Some(cx.new(|_| AppSlice::new(app.clone(), SliceKind::Story, None)));
+            Some(cx.new(|_| AppSlice::new(app.clone(), SliceKind::ViewerChrome, OsWindow::Main)));
+        self.slices.story =
+            Some(cx.new(|_| AppSlice::new(app.clone(), SliceKind::Story, OsWindow::Main)));
         self.slices.app_only = Some(cx.new(|_| AppOnly));
         self.slices.main_views = [sidebar.slice.entity_id(), sidebar.painter.entity_id()]
             .into_iter()
@@ -609,7 +611,7 @@ impl QuillApp {
         );
         match &self.slices.sidebar {
             Some(parts) => {
-                super::image_budget::slice_shown(parts.slice.entity_id(), None);
+                super::image_budget::slice_shown(parts.slice.entity_id(), OsWindow::Main);
                 column
                     .child(
                         card.child(parts.slice.clone().cached(full()))
@@ -684,7 +686,7 @@ impl QuillApp {
             return column;
         };
         slices.mark_conversation_shown();
-        let window = self.windows.scope;
+        let window = self.windows.here().os();
         super::image_budget::slice_shown(parts.slice.entity_id(), window);
         super::image_budget::slice_shown(composer.entity_id(), window);
         let height = slices.composer_height.get();
@@ -747,8 +749,8 @@ impl QuillApp {
     pub(super) fn viewer_slots(&self) -> Option<(AnyElement, AnyElement)> {
         let media = self.slices.viewer.as_ref()?;
         let chrome = self.slices.viewer_chrome.as_ref()?;
-        super::image_budget::slice_shown(media.entity_id(), None);
-        super::image_budget::slice_shown(chrome.entity_id(), None);
+        super::image_budget::slice_shown(media.entity_id(), OsWindow::Main);
+        super::image_budget::slice_shown(chrome.entity_id(), OsWindow::Main);
         // Stacked, not side by side in the overlay's row.
         let layer = || {
             StyleRefinement::default()
@@ -767,7 +769,7 @@ impl QuillApp {
     /// (`None` before the slices exist).
     pub(super) fn story_slot(&self) -> Option<AnyElement> {
         let story = self.slices.story.as_ref()?;
-        super::image_budget::slice_shown(story.entity_id(), None);
+        super::image_budget::slice_shown(story.entity_id(), OsWindow::Main);
         Some(
             div()
                 .absolute()
@@ -901,12 +903,12 @@ impl Render for AppSlice {
         let (kind, slice_window) = (self.kind, self.window);
         super::frame_clock::trace_slice_render(match (kind, slice_window) {
             (SliceKind::Sidebar, _) => "sidebar",
-            (SliceKind::Conversation, None) => "conversation",
-            (SliceKind::Conversation, Some(_)) => "chat window conversation",
-            (SliceKind::Header, None) => "header",
-            (SliceKind::Header, Some(_)) => "chat window header",
-            (SliceKind::Composer, None) => "composer",
-            (SliceKind::Composer, Some(_)) => "chat window composer",
+            (SliceKind::Conversation, OsWindow::Main) => "conversation",
+            (SliceKind::Conversation, OsWindow::Chat(_)) => "chat window conversation",
+            (SliceKind::Header, OsWindow::Main) => "header",
+            (SliceKind::Header, OsWindow::Chat(_)) => "chat window header",
+            (SliceKind::Composer, OsWindow::Main) => "composer",
+            (SliceKind::Composer, OsWindow::Chat(_)) => "chat window composer",
             (SliceKind::Viewer, _) => "viewer",
             (SliceKind::ViewerChrome, _) => "viewer-chrome",
             (SliceKind::Story, _) => "story",
@@ -915,7 +917,7 @@ impl Render for AppSlice {
             return Empty.into_any_element();
         };
         app.update(cx, |app, cx| {
-            if app.windows.scope != slice_window {
+            if app.windows.here().os() != slice_window {
                 return Empty.into_any_element();
             }
             super::image_budget::slice_rendered(id, slice_window);

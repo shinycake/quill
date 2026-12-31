@@ -139,7 +139,9 @@ impl Forum {
             .cx
             .update_window(at.handle, |_, _, cx| {
                 app.update(cx, |app, cx| {
-                    app.in_window_scope(scope, cx, |app, cx| app.select_topic_ui(LONG, cx));
+                    app.in_window_scope(app.window_at(scope), cx, |app, cx| {
+                        app.select_topic_ui(LONG, cx)
+                    });
                 });
             })
             .expect("the window");
@@ -150,7 +152,7 @@ impl Forum {
         self.serve();
         let scope = at.scope;
         self.app.update(&mut self.vcx, |app, cx| {
-            app.in_window_scope(scope, cx, |app, _| {
+            app.in_window_scope(app.window_at(scope), cx, |app, _| {
                 let (first, last) = app.history.scroll_view_probe.get().expect("painted");
                 let rows = &app.history.rows;
                 let visible = rows

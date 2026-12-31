@@ -144,7 +144,7 @@ impl QuillApp {
     /// button as high.
     pub(super) fn header_photo(&self, chat_id: ChatId, title: &str) -> Option<AnyElement> {
         if self.shape().header_narrow_photo == Shown::Hidden
-            || self.windows.scope.is_some()
+            || self.windows.in_window()
             || !self.shell_layout().chat_back()
         {
             return None;

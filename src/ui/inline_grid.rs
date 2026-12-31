@@ -121,7 +121,7 @@ impl QuillApp {
             return None;
         }
         let frame = self.players.inline_videos.frame(
-            self.windows.scope,
+            self.windows.here().os(),
             (panel.chat(), i64::from(clip.0)),
             tile,
             None,
@@ -142,7 +142,7 @@ impl QuillApp {
         // Clips whose cells do not render in this pass stop.
         self.players
             .inline_videos
-            .begin_panel_render(self.windows.scope, Panel::InlineResults);
+            .begin_panel_render(self.windows.here().os(), Panel::InlineResults);
         let mut panel = div()
             .id("inline-results")
             .flex()

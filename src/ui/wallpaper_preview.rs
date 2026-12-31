@@ -139,7 +139,7 @@ impl QuillApp {
         });
         // The preview opens for the account on screen now, in the window
         // that chose the file.
-        let from = self.asking_window().flatten();
+        let from = self.asking_or_main();
         self.spawn_screen(cx, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = picker.await
                 && let Some(path) = paths.into_iter().next()

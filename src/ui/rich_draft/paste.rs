@@ -91,7 +91,7 @@ impl QuillApp {
         }
         let was = self.composer.read(cx).value().to_string();
         // The field takes the paste after this handler: compare once it has.
-        let scope = self.window_scope_of(window);
+        let scope = self.windows.key_of(window);
         self.defer_screen_in(window, cx, move |this, window, cx| {
             this.in_window_scope(scope, cx, |this, cx| {
                 this.show_rich_paste_notice(&was, locked, window, cx);

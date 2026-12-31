@@ -813,7 +813,7 @@ fn a_chat_windows_sticker_click_is_not_the_start_pages(cx: &mut TestAppContext) 
         app.open_chat_in_new_window(other, window, cx)
     });
     let taken = app.update(vcx, |app, cx| {
-        app.in_window_scope(Some(other), cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(other)), cx, |app, cx| {
             app.route_business_start_page_sticker(file_id, cx)
         })
     });

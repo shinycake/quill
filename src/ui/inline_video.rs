@@ -14,6 +14,7 @@ use super::inline_players::{Demand, InlineVideos, Panel};
 use super::media_panel::PanelTab;
 use super::play_intent::PlayTarget;
 use super::video_player::VideoPlayer;
+use crate::ui::chat_window::WindowKey;
 use gpui_kit::*;
 use quill::ids::{ChatId, FileId, MessageId};
 use quill::settings::AutoDownloadKind;
@@ -249,7 +250,7 @@ impl QuillApp {
         host: &Window,
         cx: &mut App,
     ) {
-        let window = self.windows.scope;
+        let window = self.windows.here().os();
         let videos = &self.players.inline_videos;
         if let Some(session) = self.session() {
             videos.own(&session.account);
@@ -386,7 +387,7 @@ impl QuillApp {
         let duration = (duration > 0).then_some(f64::from(duration));
         let videos = &self.players.inline_videos;
         let mut frame = videos.frame(
-            self.windows.scope,
+            self.windows.here().os(),
             key,
             tile,
             duration,
@@ -401,7 +402,7 @@ impl QuillApp {
                     videos.demand_started(key);
                     let viewed = viewed.unwrap_or(true);
                     // The history drawing it is the window's.
-                    let scope = self.windows.scope;
+                    let scope = self.windows.in_place;
                     self.defer_screen(cx, move |this, cx| {
                         this.in_window_scope(scope, cx, |this, cx| {
                             this.round_sound_started(key, cx);
@@ -457,7 +458,7 @@ impl QuillApp {
     /// window), whose viewer cancels it.
     pub(super) fn play_inline_on_demand(
         &mut self,
-        window: Option<ChatId>,
+        window: WindowKey,
         chat_id: ChatId,
         message_id: MessageId,
         file_id: FileId,
@@ -486,7 +487,7 @@ impl QuillApp {
         self.playback.intent = None;
         self.players
             .inline_videos
-            .request(window, (chat_id.0, message_id.0), demand);
+            .request(window.os(), (chat_id.0, message_id.0), demand);
         self.notify_conversation(cx);
         cx.notify();
     }
@@ -521,7 +522,7 @@ impl QuillApp {
             return;
         };
         self.press_media(play_id, cx, |this, cx| {
-            let window = this.windows.scope;
+            let window = this.windows.here();
             this.play_inline_on_demand(window, chat_id, message_id, play_id, Demand::Sound, cx);
         });
     }

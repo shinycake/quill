@@ -20,7 +20,7 @@ impl QuillApp {
                 RenderAction::OpenBotChat { bot_id } => self.open_user_chat(bot_id, window, cx),
                 // The checkout opens over the main window, as the mini app
                 // does; the main frame runs this, so that window asks.
-                RenderAction::OpenInvoice { slug } => self.as_asked_by(None, |this| {
+                RenderAction::OpenInvoice { slug } => self.as_asked_by_main(|this| {
                     this.open_mini_app_invoice(slug, window, cx);
                 }),
             }

@@ -17,7 +17,9 @@ fn scoped<R>(
     f: impl FnOnce(&mut QuillApp, &mut Context<QuillApp>) -> R,
 ) -> R {
     h.app
-        .update(cx, |app, cx| app.in_window_scope(chat, cx, f))
+        .update(cx, |app, cx| {
+            app.in_window_scope(app.window_at(chat), cx, f)
+        })
         .expect("the window's state")
 }
 

@@ -10,6 +10,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
+use crate::ui::chat_window::WindowKey;
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
@@ -40,7 +41,7 @@ struct Slide {
 
 /// The window the gesture happened in and its chat-window scope: the jump
 /// runs there.
-type PullWindow = (AnyWindowHandle, Option<ChatId>);
+type PullWindow = (AnyWindowHandle, WindowKey);
 
 /// What the pull in the shown history leads to (`setHistory` /
 /// `setTopic`).
@@ -288,7 +289,7 @@ impl QuillApp {
         let delta_down = if dx.abs() >= dy.abs() { 0. } else { -dy };
         let at_bottom = self.pull_at_bottom(target, cx);
         let active = self.pull_can_start(target, cx);
-        let gesture_window = (window.window_handle(), self.windows.scope);
+        let gesture_window = (window.window_handle(), self.windows.here());
         let now = self.pull_now(cx);
         let step = self
             .history
@@ -907,7 +908,7 @@ impl QuillApp {
 /// still ends the jump, or the machine would hold the indicator full.
 fn end_jump_without_window(
     app: &super::chat_window::ScopedApp,
-    scope: Option<ChatId>,
+    scope: WindowKey,
     cx: &mut AsyncApp,
 ) {
     let _ = app.update(cx, |this, cx| {

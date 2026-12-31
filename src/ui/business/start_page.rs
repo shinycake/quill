@@ -114,7 +114,7 @@ impl QuillApp {
         if self.business_view() != Some(View::StickerPick)
             || !self
                 .windows
-                .dialog_may_show_in(crate::ui::shell::DialogKind::Business, self.windows.scope)
+                .dialog_may_show_in(crate::ui::shell::DialogKind::Business, self.windows.here())
         {
             return false;
         }

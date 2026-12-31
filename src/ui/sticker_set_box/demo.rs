@@ -89,7 +89,7 @@ impl QuillApp {
             };
             session.stickers.sticker_set_view = Some(view);
         }
-        self.sticker_box.host = super::state::SetBoxHost::In(self.windows.scope);
+        self.sticker_box.host = super::state::SetBoxHost::In(self.windows.here());
         // `QUILL_DEMO_STICKER_BOX=<state>` opens one of the editing states
         // for its screenshot: reorder, rename, delete, create, editor, video, panel.
         match std::env::var("QUILL_DEMO_STICKER_BOX").as_deref() {

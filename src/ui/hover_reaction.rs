@@ -12,6 +12,7 @@ use super::app::QuillApp;
 use super::menu_surface::MenuSurface;
 use super::reaction_strip::{Centering, StripState};
 use super::vanish::painted_now;
+use crate::ui::chat_window::WindowKey;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -214,7 +215,7 @@ fn around(at: Bounds<Pixels>, window: WindowId) -> Vec<Bounds<Pixels>> {
 /// history.
 pub(super) fn listen(
     app: WeakEntity<QuillApp>,
-    window_chat: Option<ChatId>,
+    window_chat: WindowKey,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -692,7 +693,7 @@ impl QuillApp {
         // Settings or another page in the conversation's place: the history
         // no longer paints under it, so it goes.
         if !self.slices.window.conversation_shown() {
-            let window = self.windows.scope;
+            let window = self.windows.in_place;
             self.defer_screen(cx, move |this, cx| {
                 this.in_window_scope(window, cx, |this, cx| this.hover_reaction_drop(cx));
             });
@@ -733,7 +734,7 @@ impl QuillApp {
             None => 1.,
         };
         if leaving.is_some() && presence <= 0. {
-            let window = self.windows.scope;
+            let window = self.windows.in_place;
             self.defer_screen(cx, move |this, cx| {
                 this.in_window_scope(window, cx, |this, cx| {
                     if matches!(this.chat_ui.hover_reaction, HoverReaction::Leaving { .. }) {

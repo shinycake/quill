@@ -142,7 +142,7 @@ fn install_story_tray_focus(
 ) -> Subscription {
     cx.on_focus_in(handle, window, |this, window, cx| {
         this.defer_screen_in(window, cx, |this, window, cx| {
-            this.in_window_scope(None, cx, |this, cx| {
+            this.in_window_scope(this.windows.main(), cx, |this, cx| {
                 this.story_tray_focus_in(window, cx);
             });
         });

@@ -83,7 +83,7 @@ impl QuillApp {
             account,
             field: self.composer.read(cx).value().to_string(),
             conversation,
-            window: self.windows.scope,
+            window: self.windows.here(),
             selection,
             cursor: selected.end,
         });
@@ -95,14 +95,12 @@ impl QuillApp {
     /// is minimized). An answer nothing waits for, or whose window closed,
     /// is dropped in any window's frame.
     pub(super) fn ai_apply_in_place_upkeep(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let here = self.windows.scope;
+        let here = self.windows.here();
         let elsewhere = self
             .ai_compose
             .apply_in_place
             .as_ref()
-            .is_some_and(|asked| {
-                asked.window != here && asked.window.is_none_or(|chat| self.windows.has(chat))
-            });
+            .is_some_and(|asked| asked.window != here && self.windows.has(asked.window));
         if elsewhere {
             return;
         }

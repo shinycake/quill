@@ -363,7 +363,7 @@ impl QuillApp {
                 .default_value(self.players.speed as f32)
         });
         // The slider is this viewer's: its events act on this window's.
-        let scope = self.windows.scope;
+        let scope = self.windows.in_place;
         cx.subscribe(&slider, move |this, _, event, cx| {
             this.in_window_scope(scope, cx, |this, cx| match event {
                 SliderEvent::Change(value) => {
@@ -425,7 +425,7 @@ impl QuillApp {
         let current = self.players.speed;
         let shown = self.viewer.controls.speed_preview().unwrap_or(current);
         let view = cx.entity().downgrade();
-        let scope = self.windows.scope;
+        let scope = self.windows.in_place;
         Popover::new((id, 1usize))
             .anchor(Anchor::BottomRight)
             .mouse_button(button)

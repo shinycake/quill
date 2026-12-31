@@ -87,7 +87,7 @@ impl QuillApp {
     /// What a panel opened from this window is about: a chat window's chat
     /// and topic, or (in the main window) whatever the view shows.
     pub(super) fn panel_subject_here(&self) -> Option<(ChatId, quill::ids::TopicId)> {
-        self.windows.scope?;
+        self.windows.in_place.chat()?;
         let session = self.session()?;
         let chat_id = session.open_chat_id()?;
         Some((chat_id, session.open_topic_scope(chat_id)))

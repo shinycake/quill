@@ -147,7 +147,7 @@ fn turning_widgets_off_stops_every_widget(cx: &mut TestAppContext) {
         app.set_chat_prefs(cx, |prefs| prefs.message_widgets = Permission::On);
         let mut entry = WidgetEntry::new(Stored::default(), 120.);
         entry.presence.show(
-            None,
+            app.window_at(None),
             Showing {
                 width: 300.,
                 view: None,

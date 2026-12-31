@@ -17,7 +17,9 @@ fn scoped<R>(
     f: impl FnOnce(&mut QuillApp, &mut Context<QuillApp>) -> R,
 ) -> R {
     h.app
-        .update(cx, |app, cx| app.in_window_scope(chat, cx, f))
+        .update(cx, |app, cx| {
+            app.in_window_scope(app.window_at(chat), cx, f)
+        })
         .expect("the window's state")
 }
 
@@ -29,7 +31,7 @@ fn in_main(
     let app = h.app.clone();
     cx.update_window(h.main, |_, window, cx| {
         app.update(cx, |app, cx| {
-            app.in_window_scope(None, cx, |app, cx| f(app, window, cx));
+            app.in_window_scope(app.window_at(None), cx, |app, cx| f(app, window, cx));
         });
     })
     .expect("the main window");
@@ -91,8 +93,9 @@ fn a_sticker_flies_only_in_the_window_it_was_sent_from(cx: &mut TestAppContext) 
     let image = std::sync::Arc::new(gpui_kit::RenderImage::new(smallvec::SmallVec::from_buf([
         image::Frame::new(image::RgbaImage::new(2, 2)),
     ])));
+    let sent_from = h.app.read_with(cx, |app, _| app.window_at(OTHER));
     crate::ui::send_fly::arm_for_test(
-        Some(OTHER),
+        sent_from,
         OTHER,
         gpui_kit::ImageSource::Render(image),
         cx.executor().now(),
@@ -115,8 +118,9 @@ fn ending_the_flight_and_a_refused_send_leave_nothing_to_fly(cx: &mut TestAppCon
         image::Frame::new(image::RgbaImage::new(2, 2)),
     ])));
     crate::ui::send_fly::reset();
+    let sent_from = h.app.read_with(cx, |app, _| app.window_at(None));
     crate::ui::send_fly::arm_for_test(
-        None,
+        sent_from,
         OTHER,
         gpui_kit::ImageSource::Render(image.clone()),
         cx.executor().now(),
@@ -200,7 +204,7 @@ fn a_chat_windows_title_emoji_opens_its_panel(cx: &mut TestAppContext) {
     let app = h.app.clone();
     cx.update_window(chat_window, |_, window, cx| {
         app.update(cx, |app, cx| {
-            app.in_window_scope(Some(OTHER), cx, |app, cx| {
+            app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
                 app.open_group_edit_box(CHANNEL, window, cx);
             });
         });

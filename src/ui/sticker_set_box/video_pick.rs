@@ -98,7 +98,7 @@ impl QuillApp {
                     file_id,
                     file: PickedFile::Video,
                     emoji,
-                    window: self.windows.scope,
+                    window: self.windows.here(),
                 }),
             );
             cx.notify();

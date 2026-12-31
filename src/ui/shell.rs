@@ -3,12 +3,12 @@
 
 use super::app::QuillApp;
 use super::chat_window::{Shown, ShownDialog};
+use crate::ui::chat_window::WindowKey;
 use crate::ui::scroll_bar::ScrollBarred as _;
 use gpui_kit::component::dialog::{Dialog, DialogContent};
 use gpui_kit::component::*;
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use quill::ids::ChatId;
 use quill::lang::{keys, tr};
 // kit Phase 2 (redo): dialog/notification shell.
 // Thin view between the kit [`Root`] and [`QuillApp`] that mounts the
@@ -246,7 +246,7 @@ impl QuillShell {
     /// own close, before the winner is picked: it never shows.
     fn close_blocked_dialogs(
         app: &Entity<QuillApp>,
-        host: Option<ChatId>,
+        host: WindowKey,
         window: &mut Window,
         cx: &mut App,
     ) {
@@ -324,7 +324,8 @@ impl QuillShell {
     /// Runs inside the shell's render: the app is not leased here, so
     /// `open_dialog`/`close_dialog` (which lease only `Root`) are safe.
     fn sync_kit_dialogs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.sync_kit_dialogs_in(None, window, cx);
+        let main = self.app.read(cx).windows.main();
+        self.sync_kit_dialogs_in(main, window, cx);
     }
 
     /// Whether this shell shows a kit dialog now.
@@ -339,7 +340,7 @@ impl QuillShell {
     /// host window's state in place, so the flags and builders read it.
     pub(super) fn sync_kit_dialogs_in(
         &mut self,
-        host: Option<ChatId>,
+        host: WindowKey,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -347,7 +348,7 @@ impl QuillShell {
         // The host's state goes in place for the flags and the builders,
         // whatever the last input left there.
         let outer = app.update(cx, |app, _| {
-            let outer = app.windows.scope;
+            let outer = app.windows.in_place;
             app.set_window_scope(host);
             outer
         });
@@ -355,12 +356,7 @@ impl QuillShell {
         app.update(cx, |app, _| app.set_window_scope(outer));
     }
 
-    fn sync_host_dialogs(
-        &mut self,
-        host: Option<ChatId>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn sync_host_dialogs(&mut self, host: WindowKey, window: &mut Window, cx: &mut Context<Self>) {
         let app = self.app.clone();
         // Locked, the kit dialogs stay as they are, in the window that
         // shows them: none is drawn (`passcode::lock_layer`), and none
@@ -372,7 +368,7 @@ impl QuillShell {
         Self::close_blocked_dialogs(&app, host, window, cx);
         // A closed window's leftovers are session-wide: the main window's
         // own state is in place for their close.
-        if host.is_none() {
+        if host.is_main() {
             Self::close_left_dialogs(&app, window, cx);
         }
         // The closers of an account switch or an action that finished the
@@ -454,7 +450,7 @@ impl QuillShell {
                     // restored the scope: the host's state goes in place
                     // again for the builder.
                     let outer = app_c.update(cx, |app, _| {
-                        let outer = app.windows.scope;
+                        let outer = app.windows.in_place;
                         app.set_window_scope(host);
                         outer
                     });
@@ -571,12 +567,12 @@ impl QuillApp {
     /// window's is touched, and nothing moves (`chat_window::dialog_hosts`).
     pub(super) fn close_window_boxes(
         &mut self,
-        chat: ChatId,
+        key: WindowKey,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let hosted = self.windows.dialogs_of_window(chat);
-        self.in_window_scope(Some(chat), cx, |app, cx| {
+        let hosted = self.windows.dialogs_of_window(key);
+        self.in_window_scope(key, cx, |app, cx| {
             for spec in registry() {
                 if !(spec.per_window || hosted.contains(&spec.kind)) {
                     continue;

@@ -41,7 +41,7 @@ impl QuillApp {
         }
         // Both screens are the main window's; a chat window's keys are its
         // own (the observer sees every window's).
-        if self.window_scope_of(window).is_some() {
+        if !self.windows.key_of(window).is_main() {
             return;
         }
         let Some(text) = keystroke.key_char.as_deref() else {
@@ -62,7 +62,7 @@ impl QuillApp {
             return;
         }
         if let Some(code) = self.preferences.advanced.codes.feed(text) {
-            self.in_window_scope(None, cx, |this, cx| {
+            self.in_window_scope(self.windows.main(), cx, |this, cx| {
                 this.run_secret_code(code, screen, window, cx)
             });
         }

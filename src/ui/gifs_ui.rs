@@ -457,7 +457,7 @@ impl QuillApp {
         // Clips whose tiles do not render in this pass stop.
         self.players
             .inline_videos
-            .begin_panel_render(self.windows.scope, Panel::Gifs);
+            .begin_panel_render(self.windows.here().os(), Panel::Gifs);
         let no_panel = GifPanel::default();
         let panel = self
             .session()

@@ -1,6 +1,7 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::*;
+use crate::ui::chat_window::WindowKey;
 use quill::style::{OwnPost, PostLook, Shown};
 
 pub(in crate::ui) struct ChromeInputs<'a> {
@@ -341,7 +342,7 @@ impl QuillApp {
             let app = cx.weak_entity();
             // The flag lives in this window's history: reset it in the
             // window that set it, not whichever one is in place later.
-            let scope = self.windows.scope;
+            let scope = self.windows.here();
             let screen = self.screen_epoch();
             cx.defer(move |cx| {
                 let _ = app.update(cx, |this, cx| {
@@ -356,11 +357,7 @@ impl QuillApp {
     /// Clear `scope`'s pending-notify flag and notify. When the window
     /// cannot be scoped in (it is live but its session view is gone), the
     /// flag is cleared on its slot directly so chrome notifies cannot stop.
-    pub(in crate::ui) fn finish_chrome_notify(
-        &mut self,
-        scope: Option<ChatId>,
-        cx: &mut Context<Self>,
-    ) {
+    pub(in crate::ui) fn finish_chrome_notify(&mut self, scope: WindowKey, cx: &mut Context<Self>) {
         let scoped = self.in_window_scope(scope, cx, |this, cx| {
             this.history.chrome_notify_done();
             cx.notify();
@@ -368,9 +365,7 @@ impl QuillApp {
         if scoped.is_some() {
             return;
         }
-        if let Some(chat_id) = scope {
-            self.clear_slot_chrome_notify(chat_id);
-        }
+        self.clear_slot_chrome_notify(scope);
     }
 
     /// Apply targeted or full height remeasurement to the history scroller.

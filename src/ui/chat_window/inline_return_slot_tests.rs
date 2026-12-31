@@ -15,7 +15,7 @@ fn waiting_in_window(
 ) -> bool {
     h.app
         .update(cx, |app, cx| {
-            app.in_window_scope(Some(chat), cx, |app, _| {
+            app.in_window_scope(app.window_at(Some(chat)), cx, |app, _| {
                 app.composer_ui.inline_return.is_some()
             })
         })
@@ -27,7 +27,7 @@ fn a_link_ending_elsewhere_ends_a_chat_windows_round_trip(cx: &mut TestAppContex
     let h = new_app(cx);
     let _chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, cx| {
-        app.in_window_scope(Some(OTHER), cx, |app, _| {
+        app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
             app.begin_inline_return(BOT, "somebot", "param");
         });
     });
@@ -55,7 +55,7 @@ fn a_failed_lookup_ends_a_chat_windows_round_trip(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let _chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, cx| {
-        app.in_window_scope(Some(OTHER), cx, |app, _| {
+        app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
             app.begin_inline_return(BOT, "somebot", "param");
         });
     });

@@ -17,18 +17,20 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
+use super::chat_window::{InPlace, WindowKey};
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::*;
 use quill::composer::should_send_on_enter;
 use quill::connect::LiveConnect;
+use quill::ids::AccountId;
 use quill::lang::{keys, tr};
 use quill::settings::ChatPrefs;
 
 /// One account's turn on screen. Monotonic per process: A → B → A gives A a
 /// new epoch, so a continuation from its first turn (a box that is gone)
 /// does not run in its second. A key would match again.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Hash, PartialOrd, Ord)]
 pub(crate) struct ScreenEpoch(u64);
 
 impl ScreenEpoch {
@@ -327,8 +329,11 @@ impl OnScreen {
         let member_search_input = QuillApp::new_member_search_field(window, cx);
         let forward_search_input = QuillApp::new_forward_search_field(window, cx);
         let history = super::history_state::HistoryUi::new(cx);
+        // Nobody's yet: the client that fills the screen gives its own id
+        // (`put_on_screen`).
+        let main = WindowKey::main(AccountId::next(), epoch);
         // The scroller notifies on every scroll: drives the floating date.
-        QuillApp::observe_history_scroll(&history, None, cx);
+        QuillApp::observe_history_scroll(&history, main, cx);
         let message_ui = super::message_state::MessageUi::new(window, cx);
         Self {
             epoch,
@@ -404,7 +409,7 @@ impl OnScreen {
             auth_ui: super::auth_state::AuthUi::new(window, cx),
             agent_ui: super::agent_state::AgentUi::new(),
             connection: super::connection_state::ConnectionUi::new(status_note),
-            windows: super::chat_window::ChatWindows::new(),
+            windows: super::chat_window::ChatWindows::new(main),
         }
     }
 }
@@ -444,7 +449,7 @@ impl QuillApp {
     /// screen ([`Self::put_on_screen`]), because nothing on it was any
     /// account's while there was no client.
     pub(in crate::ui) fn replace_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.set_window_scope(None);
+        self.set_window_scope(InPlace::Rest);
         let epoch = self.screen.epoch.next();
         // So is the status line's note: a restart set "Connecting" before
         // the deferred replacement runs (`screen_leaves_later`).
@@ -544,6 +549,7 @@ impl QuillApp {
             "a client is put on screen before the last one's goodbyes ran"
         );
         self.screen.client = ScreenClient::Filled;
+        self.screen.windows.filled_by(live.driver.session.id);
         // The private media scratch is this account's from here on.
         quill::local_path::set_media_cache_scope(&live.driver.session.account);
         quill::telegram::name_accent::set_active_account(&live.driver.session.account);
@@ -578,8 +584,8 @@ impl QuillApp {
     /// and reply go with it. Without this the text stayed in the composer
     /// for the next account to send. `HistoryUi`'s farewell.
     pub(super) fn leave_chat_for_switch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let outer = self.windows.scope;
-        if self.set_window_scope(None) {
+        let outer = self.windows.in_place;
+        if self.set_window_scope(self.windows.main()) {
             self.leave_open_chat(window, cx);
         }
         self.set_window_scope(outer);

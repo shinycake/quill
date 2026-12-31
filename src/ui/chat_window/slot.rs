@@ -35,6 +35,7 @@ use super::super::share_state::ShareUi;
 use super::super::sticker_player;
 use super::super::surface_reveal::Surfaces;
 use super::super::viewer_state::ViewerUi;
+use super::window_key::{InPlace, WindowKey};
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::*;
 use quill::ids::{ChatId, ChatMessage};
@@ -224,7 +225,7 @@ impl WindowSlot {
     /// its own picker search fields.
     pub(super) fn new(
         app: &QuillApp,
-        chat_id: ChatId,
+        key: WindowKey,
         window: &mut Window,
         cx: &mut Context<QuillApp>,
     ) -> Self {
@@ -249,13 +250,13 @@ impl WindowSlot {
         }
         let forward_search_input = QuillApp::new_forward_search_field(window, cx);
         let history = HistoryUi::new(cx);
-        QuillApp::observe_history_scroll(&history, Some(chat_id), cx);
+        QuillApp::observe_history_scroll(&history, key, cx);
         let message_ui = MessageUi::new(window, cx);
         Self {
             history,
             composer,
             composer_ui: Box::new(ComposerUi::new()),
-            chat_ui: Box::new(ChatUi::for_chat(Some(chat_id))),
+            chat_ui: Box::new(ChatUi::for_chat(key.chat())),
             message_ui,
             pickers: PickerUi::new(window, cx, emoji_search_input, reaction_search_input),
             viewer: ViewerUi::new(),
@@ -267,9 +268,9 @@ impl WindowSlot {
             surfaces: Surfaces::new(quill::clock::Instant::now()),
             motion: MotionState::default(),
             menu: MenuFocus::new(cx),
-            slices: WindowSlices::new(Some(chat_id), cx)
+            slices: WindowSlices::new(key.os(), cx)
                 .with_composer_height(app.slices.composer_height()),
-            images: cx.new(|_| BoundedImageCache::for_window(chat_id, app.slices.scope())),
+            images: cx.new(|_| BoundedImageCache::for_window(key.os(), app.slices.scope())),
             frame_started: Cell::new(0),
             stand: Default::default(),
         }
@@ -277,44 +278,61 @@ impl WindowSlot {
 }
 
 impl QuillApp {
-    /// Put `target`'s window state in place (`None`: the main window's).
-    /// A no-op when it already is. A chat with no window, or a window
-    /// whose session view is gone (the session records a diagnostic, and
-    /// the window closes at its next render), puts the main window's state
-    /// in place: a window never shows its own slot over another view.
-    /// Returns whether `target`'s state is in place.
-    pub(in crate::ui) fn set_window_scope(&mut self, target: Option<ChatId>) -> bool {
-        if self.windows.scope == target {
+    /// Put `target`'s window state in place. A no-op when it already is.
+    /// A window that is gone (closed, or another account's turn in the
+    /// main window), or whose session view is gone (the session records a
+    /// diagnostic, and the window closes at its next render), puts nothing
+    /// in place: a window never shows its own slot over another view, and
+    /// what its code asks for next has no window to act in. Returns
+    /// whether `target`'s state is in place.
+    pub(in crate::ui) fn set_window_scope(&mut self, target: impl Into<InPlace>) -> bool {
+        let target = target.into();
+        if self.windows.in_place == target {
             return true;
         }
-        if let Some(current) = self.windows.scope {
-            // A slot in use cannot take its state back: the scope stays
-            // where it is, and the caller sees `target` is not in place.
-            if let Some(slot) = self.windows.slot_for(current)
+        if self.windows.in_window() {
+            // A slot in use cannot take its state back: the window stays
+            // in place, and the caller sees `target` is not.
+            if let Some(slot) = self.windows.slot_for(self.windows.here())
                 && !self.swap_slot(&slot)
             {
                 return false;
             }
-            self.windows.scope = None;
+            self.enter_session_view(None);
         }
-        let slot = target.and_then(|chat_id| Some((chat_id, self.windows.slot_for(chat_id)?)));
-        let view = slot.as_ref().map(|(chat_id, _)| *chat_id);
-        if self.enter_session_view(view)
-            && let Some((chat_id, slot)) = slot
-        {
-            if self.swap_slot(&slot) {
-                self.windows.scope = Some(chat_id);
-            } else {
-                // The window's state could not come in place: the session
-                // goes back to the main window's view, like a window with
-                // no view.
-                self.enter_session_view(None);
-            }
+        self.windows.in_place = InPlace::Rest;
+        let InPlace::Window(window) = target else {
+            return true;
+        };
+        if self.window_comes_in(window) {
+            self.windows.in_place = target;
         }
-        self.windows.scope == target
+        self.windows.in_place == target
     }
 
-    /// Put `target`'s view in the session's place. `false` when the
+    /// Bring `window`'s view state into the fields, which hold the main
+    /// window's now. `false`, with nothing exchanged, when it cannot come.
+    fn window_comes_in(&mut self, window: WindowKey) -> bool {
+        let Some(chat) = window.chat() else {
+            return window == self.windows.main();
+        };
+        let Some(slot) = self.windows.slot_for(window) else {
+            return false;
+        };
+        if !self.enter_session_view(Some(chat)) {
+            return false;
+        }
+        if self.swap_slot(&slot) {
+            return true;
+        }
+        // The session goes back to the main window's view, like a window
+        // with no view.
+        self.enter_session_view(None);
+        false
+    }
+
+    /// Put the view of `target`'s window (`None`: the main window's) in
+    /// the session's place. `false` when the
     /// session has no view for it (the main window's is in place then).
     fn enter_session_view(&mut self, target: Option<ChatId>) -> bool {
         if let Some(live) = self.live.as_mut() {
@@ -354,26 +372,38 @@ impl QuillApp {
         true
     }
 
-    /// Run `f` as `window_chat`'s window (`None`: the main window), for
-    /// work deferred from a window's render or finishing later, then
-    /// restore the scope that was in place. `None`, without running `f`,
-    /// when that window has closed (or lost its session view): its work
-    /// must not land in the state of whichever window is in place instead.
+    /// Run `f` as the window `scope`, for work deferred from a window's
+    /// render or finishing later, then restore what was in place. Work
+    /// that started with no window in place runs with none. `None`,
+    /// without running `f`, when that window has closed (or lost its
+    /// session view): its work must not land in the state of whichever
+    /// window is in place instead.
     pub(in crate::ui) fn in_window_scope<R>(
         &mut self,
-        window_chat: Option<ChatId>,
+        scope: impl Into<InPlace>,
         cx: &mut Context<Self>,
         f: impl FnOnce(&mut Self, &mut Context<Self>) -> R,
     ) -> Option<R> {
-        let outer = self.windows.scope;
-        self.set_window_scope(window_chat);
-        if self.windows.scope != window_chat {
+        let outer = self.windows.in_place;
+        if !self.set_window_scope(scope) {
             self.set_window_scope(outer);
             return None;
         }
         let result = f(self, cx);
         self.set_window_scope(outer);
         Some(result)
+    }
+
+    /// Run `f` in `chat`'s own window, on the account of the window in
+    /// place. `None`, without running `f`, when it has none.
+    pub(in crate::ui) fn in_chat_window<R>(
+        &mut self,
+        chat: ChatId,
+        cx: &mut Context<Self>,
+        f: impl FnOnce(&mut Self, &mut Context<Self>) -> R,
+    ) -> Option<R> {
+        let window = self.windows.window_of(chat)?;
+        self.in_window_scope(window, cx, f)
     }
 
     /// Whether a menu, the full selector or the hover button, in any
@@ -422,11 +452,11 @@ impl QuillApp {
         }
     }
 
-    /// Every window's scope for [`Self::in_window_scope`]: the main
-    /// window's (`None`), then each chat window's.
-    pub(in crate::ui) fn every_window(&self) -> Vec<Option<ChatId>> {
-        std::iter::once(None)
-            .chain(self.windows.open_windows().map(|(chat, _)| Some(chat)))
+    /// Every window, for [`Self::in_window_scope`]: the main one, then each
+    /// chat window.
+    pub(in crate::ui) fn every_window(&self) -> Vec<WindowKey> {
+        std::iter::once(self.windows.main())
+            .chain(self.windows.open_windows().map(|(key, _)| key))
             .collect()
     }
 
@@ -504,17 +534,17 @@ impl QuillApp {
         taken
     }
 
-    /// What each frame of `chat`'s window starts with, whether its view
+    /// What each frame of the chat window `key` starts with, whether its view
     /// renders or only its animation layers redraw, as `main_frame_starts`
     /// for the main window. The first call of a frame counts.
     pub(in crate::ui) fn chat_frame_starts(
         &mut self,
-        chat: ChatId,
+        key: WindowKey,
         draw: WindowDraw,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(slot) = self.windows.slot_for(chat) else {
+        let Some(slot) = self.windows.slot_for(key) else {
             return;
         };
         let frame = window.frame_number();
@@ -529,12 +559,10 @@ impl QuillApp {
             return;
         }
         let display = window.display(cx).map(|display| u64::from(display.id()));
-        sticker_player::note_display(Some(chat), display, window, cx);
+        sticker_player::note_display(key.os(), display, window, cx);
         self.sticker_frame_starts(cx);
-        self.widgets
-            .scales
-            .insert(Some(chat), window.scale_factor());
-        self.widgets_frame_start(Some(chat), cx);
+        self.widgets.scales.insert(key, window.scale_factor());
+        self.widgets_frame_start(key, cx);
         images.update(cx, |images, cx| {
             images.begin_window_frame(draw, window, cx);
         });
@@ -542,30 +570,29 @@ impl QuillApp {
         self.schedule_idle_image_trim(cx);
     }
 
-    /// Clear the pending chrome notify on `chat_id`'s slot without putting
+    /// Clear the pending chrome notify on `key`'s slot without putting
     /// the window in scope (it cannot be, or its state is not in place).
-    pub(in crate::ui) fn clear_slot_chrome_notify(&self, chat_id: ChatId) {
-        if let Some(slot) = self.windows.slot_for(chat_id)
+    pub(in crate::ui) fn clear_slot_chrome_notify(&self, key: WindowKey) {
+        if let Some(slot) = self.windows.slot_for(key)
             && let Ok(slot) = slot.try_borrow()
         {
             slot.history.chrome_notify_done();
         }
     }
 
-    /// A press or key started in `chat`'s window (`None`: the main
-    /// window): its state goes in place, and a toast or a box that names
-    /// no window shows there.
-    pub(super) fn note_window_press(&mut self, chat: Option<ChatId>) {
-        self.windows.last_press = chat;
-        self.set_window_scope(chat);
+    /// A press or key started in `window`: its state goes in place, and a
+    /// toast or a box that names no window shows there.
+    pub(super) fn note_window_press(&mut self, window: WindowKey) {
+        self.windows.last_press = window;
+        self.set_window_scope(window);
     }
 
-    /// The pointer moved or scrolled over `chat`'s window: its state goes
+    /// The pointer moved or scrolled over `window`: its state goes
     /// in place for the handlers. An inactive window under the pointer
     /// gets these too, so they say nothing about where a box or a toast
     /// goes.
-    pub(super) fn note_window_pointer(&mut self, chat: Option<ChatId>) {
-        self.set_window_scope(chat);
+    pub(super) fn note_window_pointer(&mut self, window: WindowKey) {
+        self.set_window_scope(window);
     }
 }
 
@@ -573,10 +600,7 @@ impl QuillApp {
 /// run before any handler in the window, so the window's state is in
 /// place for them (`QuillApp::note_window_press`,
 /// `QuillApp::note_window_pointer`). Draws nothing.
-pub(in crate::ui) fn scope_probe(
-    app: WeakEntity<QuillApp>,
-    chat: Option<ChatId>,
-) -> impl IntoElement {
+pub(in crate::ui) fn scope_probe(app: WeakEntity<QuillApp>, key: WindowKey) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |_, _, window, _| {
@@ -584,11 +608,11 @@ pub(in crate::ui) fn scope_probe(
             let press = {
                 let app = app.clone();
                 move |cx: &mut App| {
-                    let _ = app.update(cx, |app, _| app.note_window_press(chat));
+                    let _ = app.update(cx, |app, _| app.note_window_press(key));
                 }
             };
             let pointer = move |cx: &mut App| {
-                let _ = app.update(cx, |app, _| app.note_window_pointer(chat));
+                let _ = app.update(cx, |app, _| app.note_window_pointer(key));
             };
             let on = press.clone();
             window.on_mouse_event(move |_: &MouseDownEvent, phase, _, cx| {

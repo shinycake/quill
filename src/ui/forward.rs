@@ -255,11 +255,7 @@ impl QuillApp {
     /// else the main window.
     pub(super) fn present_forward_answer(&mut self, result: ForwardResult, cx: &mut Context<Self>) {
         let source = result.from_chat_id;
-        let window = self
-            .windows
-            .open_windows()
-            .any(|(chat, _)| chat == source)
-            .then_some(source);
+        let window = self.window_showing(source);
         self.in_window_scope(window, cx, |app, cx| app.present_forward_result(result, cx));
     }
 
@@ -269,7 +265,7 @@ impl QuillApp {
     /// same chat and topic: the answer leaves it alone (round 18 B #5).
     pub(super) fn present_forward_result(&mut self, result: ForwardResult, cx: &mut Context<Self>) {
         let label = result.success_label();
-        let host = self.windows.scope;
+        let host = self.windows.here();
         // note-host: the result shows in the window whose forward it is,
         // put in place by the caller (`present_forward_answer`, the share box).
         self.connection.set_note_in(

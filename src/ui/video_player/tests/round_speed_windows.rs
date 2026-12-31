@@ -93,7 +93,7 @@ fn right_click(chat: &mut VisualTestContext, at: Bounds<Pixels>) {
 fn state(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (bool, bool, f64) {
     app.update_in(vcx, |app, _, cx| {
         let reply = app
-            .in_window_scope(Some(CHAT), cx, |app, _| app.chat_ui.has_reply())
+            .in_window_scope(app.window_at(CHAT), cx, |app, _| app.chat_ui.has_reply())
             .expect("the chat window's scope");
         let heard = app.players.inline_videos.is_sounding(ROUND);
         (reply, heard, app.players.speed)
@@ -161,7 +161,7 @@ fn escape_in_a_chat_window_closes_the_dial_before_its_layers(cx: &mut TestAppCon
     // The round video plays with sound in the chat window, a reply waits
     // in its composer (a window layer).
     app.update_in(vcx, |app, _, cx| {
-        app.in_window_scope(Some(CHAT), cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(CHAT)), cx, |app, cx| {
             app.play_video_note(CHAT, MessageId(ROUND.1), &note, cx);
             app.chat_ui
                 .set_reply(Some(ComposerReplyTo::new(CHAT, REPLY_TO)));

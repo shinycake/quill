@@ -299,13 +299,14 @@ fn a_blocked_dialog_waits_for_the_shell_of_its_window(cx: &mut TestAppContext) {
             crate::ui::agent_driver_surface::block_opened_by_agent(app, &[]);
         });
         // Another window's shell finds nothing of its own.
-        let other = Some(quill::ids::ChatId(99));
+        let other = app.read(cx).window_at(quill::ids::ChatId(99));
+        let main = app.read(cx).window_at(None);
         let taken =
             crate::ui::agent_driver_surface::take_blocked_closing_layers(&app, other, window, cx);
         assert!(taken.is_empty(), "{taken:?}");
         // The window the step ran in (the main one) takes it.
         let taken =
-            crate::ui::agent_driver_surface::take_blocked_closing_layers(&app, None, window, cx);
+            crate::ui::agent_driver_surface::take_blocked_closing_layers(&app, main, window, cx);
         assert_eq!(taken, vec!["PaidReaction"]);
     });
     app.update(vcx, |app, cx| {
@@ -328,20 +329,17 @@ fn a_blocked_entry_ends_with_its_window(cx: &mut TestAppContext) {
     let chat = quill::ids::ChatId(11);
     vcx.update(|window, cx| {
         app.update(cx, |app, cx| {
-            app.windows.scope = Some(chat);
+            app.windows.in_place = app.window_at(Some(chat)).into();
             app.open_paid_box(chat, quill::ids::MessageId(message_id), cx);
             crate::ui::agent_driver_surface::block_opened_by_agent(app, &[]);
-            app.windows.scope = None;
+            app.windows.in_place = app.window_at(None).into();
             // The window closes before its next frame.
-            crate::ui::agent_driver_surface::window_closed(chat);
+            crate::ui::agent_driver_surface::window_closed(app.window_at(chat));
         });
         // A new window for the same chat finds nothing queued.
-        let taken = crate::ui::agent_driver_surface::take_blocked_closing_layers(
-            &app,
-            Some(chat),
-            window,
-            cx,
-        );
+        let again = app.read(cx).window_at(chat);
+        let taken =
+            crate::ui::agent_driver_surface::take_blocked_closing_layers(&app, again, window, cx);
         assert!(taken.is_empty(), "{taken:?}");
     });
     app.update(vcx, |app, cx| {

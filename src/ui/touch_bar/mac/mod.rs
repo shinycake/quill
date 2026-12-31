@@ -241,7 +241,7 @@ pub(super) fn install(demo: bool, window: &mut Window, cx: &mut Context<QuillApp
                         return;
                     }
                     // The press is the touch bar's window's.
-                    let from = this.window_scope_of(window);
+                    let from = this.windows.key_of(window);
                     this.as_asked_by(from, |this| this.run_touch_bar_command(command, window, cx));
                 })
                 .is_ok();
@@ -307,7 +307,8 @@ pub(super) fn install(demo: bool, window: &mut Window, cx: &mut Context<QuillApp
 fn follow_composer(app: &mut QuillApp, cx: &mut Context<QuillApp>, state: &SyncState) {
     // screen-scope: only schedules a sync, which reads the screen's state
     // when it runs
-    let Some(composer) = app.in_window_scope(None, cx, |app, _| app.composer.clone()) else {
+    let Some(composer) = app.in_window_scope(app.windows.main(), cx, |app, _| app.composer.clone())
+    else {
         return;
     };
     let followed = state.follow.take();

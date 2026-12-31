@@ -18,6 +18,7 @@
 use super::app::QuillApp;
 use super::attach_bots::AttachMenuEntry;
 use super::shell::{DialogKind, QuillShell};
+use crate::ui::chat_window::WindowKey;
 use crate::ui::status_note::StatusNote;
 use awaited::Awaited;
 use gpui_kit::component::button::*;
@@ -151,9 +152,9 @@ pub(super) struct MiniAppWindow {
     /// popup is not here: the stage holds the id.
     popups: HashMap<PopupId, PopupPurpose>,
     popup_seq: u64,
-    /// The window (`None`: the main window) whose flow opened the app: the
+    /// The window whose flow opened the app: the
     /// poll's steps and the helper's events open their boxes and notes there.
-    launch_window: Option<ChatId>,
+    launch_window: WindowKey,
     write_access: launch_flow::WriteAccess,
     privacy_policy_url: Option<String>,
     in_attachment_menu: bool,
@@ -208,16 +209,17 @@ impl QuillApp {
         self.mini_apps
             .window
             .as_ref()
-            .and_then(|window| window.launch_window)
+            .and_then(|window| window.launch_window.chat())
     }
 
-    /// The chat window `chat` closed: a mini-app flow started there goes
+    /// The chat window `key` closed: a mini-app flow started there goes
     /// on as the main window's (its boxes and toasts show there).
-    pub(in crate::ui) fn mini_app_window_closed(&mut self, chat: quill::ids::ChatId) {
+    pub(in crate::ui) fn mini_app_window_closed(&mut self, key: WindowKey) {
+        let main = self.windows.main();
         if let Some(window) = self.mini_apps.window.as_mut()
-            && window.launch_window == Some(chat)
+            && window.launch_window == key
         {
-            window.launch_window = None;
+            window.launch_window = main;
         }
     }
 
@@ -611,9 +613,9 @@ impl QuillApp {
     }
 
     /// The window a launch pressed now opens its app in: the chat window
-    /// of the press (`None`: the main window).
-    fn launch_window(&self) -> Option<quill::ids::ChatId> {
-        self.asking_window().flatten()
+    /// of the press, else the main window.
+    fn launch_window(&self) -> WindowKey {
+        self.asking_or_main()
     }
 
     /// The TDLib call for a launch.
@@ -628,7 +630,7 @@ impl QuillApp {
         let theme = theme_params(cx);
         // The window the person pressed in: it rides with the request, so
         // the app opens there whatever pass lands the answer.
-        let window = self.launch_window();
+        let asker = self.launch_window().chat();
         let sent = self.live.as_mut().map(|live| match &open {
             PendingOpen::Open {
                 chat_id,
@@ -637,7 +639,7 @@ impl QuillApp {
                 source,
             } => live
                 .driver
-                .open_web_app(*chat_id, *bot_id, url, source.clone(), &theme, window),
+                .open_web_app(*chat_id, *bot_id, url, source.clone(), &theme, asker),
             PendingOpen::Simple {
                 chat_id,
                 bot_id,
@@ -645,7 +647,7 @@ impl QuillApp {
                 button_text,
             } => live
                 .driver
-                .get_web_app_url(*chat_id, *bot_id, url, button_text, &theme, window),
+                .get_web_app_url(*chat_id, *bot_id, url, button_text, &theme, asker),
             PendingOpen::Main {
                 chat_id,
                 bot_id,
@@ -655,7 +657,7 @@ impl QuillApp {
                 *bot_id,
                 start_parameter,
                 &theme,
-                window,
+                asker,
             ),
             PendingOpen::Link {
                 chat_id,
@@ -668,7 +670,7 @@ impl QuillApp {
                 (short_name, start_parameter),
                 allow_write,
                 &theme,
-                window,
+                asker,
             ),
             PendingOpen::Attach {
                 chat_id,
@@ -682,7 +684,7 @@ impl QuillApp {
                 LaunchSource::AttachmentMenu,
                 (place, reply.as_ref()),
                 &theme,
-                window,
+                asker,
             ),
         });
         if let Some(Ok(_)) = sent {

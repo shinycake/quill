@@ -377,7 +377,7 @@ impl QuillApp {
         // The revenue and affiliate pages are the main window's
         // (`earn_frame_upkeep`): a Telegram link from them opens there.
         if let Some(url) = url {
-            self.as_asked_by(None, |this| this.open_link(&url, cx));
+            self.as_asked_by_main(|this| this.open_link(&url, cx));
         }
         if closed
             && matches!(

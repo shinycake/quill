@@ -345,7 +345,7 @@ MAIN_FRAME = ("src/ui/app_render/frame_upkeep.rs", "frame_upkeep")
 IN_PLACE_STEPS = {"per_window_upkeep", "asked_in_place", "lock_waits"}
 ASKER_SENSITIVE = re.compile(r"\b(open_box|queue_deep_link)\(")
 METHOD_CALL = re.compile(r"\b(?:self|this|app)\s*\.\s*([a-z_][a-z0-9_]*)\s*\(")
-NAMED_ASKER = re.compile(r"\b(?:as_asked_by|asked_in_place)\s*\(")
+NAMED_ASKER = re.compile(r"\b(?:as_asked_by|as_asked_by_main|asked_in_place)\s*\(")
 # Calls whose closures run later, in input or in a task (a click handler, a
 # toast's link, a spawned job): what they do is not this pass's.
 LATER = re.compile(

@@ -293,7 +293,7 @@ impl QuillApp {
                             .icon(IconName::Eye)
                             .on_click(move |_, window, cx| {
                                 let _ = owner.update(cx, |this, cx| {
-                                    let scope = this.window_scope_of(window);
+                                    let scope = this.windows.key_of(window);
                                     this.in_window_scope(scope, cx, |this, cx| {
                                         this.preview_send_card_item(&item, window, cx)
                                     });

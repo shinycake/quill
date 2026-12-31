@@ -186,15 +186,15 @@ impl QuillApp {
         if self.windows.pressed_here()
             && let Some(kind) = self.hub_mut().and_then(|hub| hub.take_limit_toast())
         {
-            let here = self.windows.scope;
+            let here = self.windows.here();
             self.screen.payments.limit_toast = Some((kind, here));
         }
-        let here = self.windows.scope;
+        let here = self.windows.here();
         let Some((kind, _)) = self
             .screen
             .payments
             .limit_toast
-            .filter(|(_, window)| window.filter(|chat| self.windows.has(*chat)) == here)
+            .filter(|(_, window)| self.windows.or_main(*window) == here)
         else {
             return;
         };

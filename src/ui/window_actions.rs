@@ -29,6 +29,7 @@ use super::actions::{
 };
 use super::app::QuillApp;
 use super::shortcut_pack::HistoryKey;
+use crate::ui::chat_window::WindowKey;
 use gpui_kit::component::input::{Copy as CopyAction, Paste as PasteAction};
 use gpui_kit::*;
 use quill::agent::ui_driver::guard::{self, HardSurface};
@@ -40,11 +41,11 @@ use quill::settings::ThemeChoice;
 /// the key go on to whatever else wants it.
 type Handler<A> = fn(&mut QuillApp, &A, &mut Window, &mut Context<QuillApp>) -> bool;
 
-/// Run `f` for `action` as the window `scope` (`None`: the main window).
+/// Run `f` for `action` as the window `scope`.
 /// `None` when the app or that window is gone.
 fn run<A>(
     owner: &WeakEntity<QuillApp>,
-    scope: Option<ChatId>,
+    scope: WindowKey,
     f: Handler<A>,
     action: &A,
     window: &mut Window,
@@ -62,7 +63,7 @@ fn run<A>(
 fn on<E: InteractiveElement, A: Action>(
     el: E,
     owner: &WeakEntity<QuillApp>,
-    scope: Option<ChatId>,
+    scope: WindowKey,
     f: Handler<A>,
 ) -> E {
     let owner = owner.clone();
@@ -78,7 +79,7 @@ fn on<E: InteractiveElement, A: Action>(
 fn capture<E: InteractiveElement, A: Action>(
     el: E,
     owner: &WeakEntity<QuillApp>,
-    scope: Option<ChatId>,
+    scope: WindowKey,
     f: Handler<A>,
 ) -> E {
     let owner = owner.clone();
@@ -93,7 +94,7 @@ fn capture<E: InteractiveElement, A: Action>(
 fn format<E: InteractiveElement, A: Action>(
     el: E,
     owner: &WeakEntity<QuillApp>,
-    scope: Option<ChatId>,
+    scope: WindowKey,
     shortcut: ComposerShortcut,
 ) -> E {
     let owner = owner.clone();
@@ -110,7 +111,7 @@ fn format<E: InteractiveElement, A: Action>(
 pub(super) trait WindowActions: InteractiveElement + Sized {
     /// Every action of a window that shows a chat, run as the window
     /// `scope` (`None`: the main window).
-    fn window_actions(self, owner: WeakEntity<QuillApp>, scope: Option<ChatId>) -> Self {
+    fn window_actions(self, owner: WeakEntity<QuillApp>, scope: WindowKey) -> Self {
         let el = self;
         let o = &owner;
         // With message text selected, ⌘C copies it even while the composer
@@ -216,7 +217,7 @@ pub(super) trait WindowActions: InteractiveElement + Sized {
     /// there while picked files wait (`send_card`), in the kit's dialog
     /// layer, which no window root is above. Paste (more files join the
     /// box), the attach key and the field's own actions.
-    fn caption_actions(self, owner: WeakEntity<QuillApp>, scope: Option<ChatId>) -> Self {
+    fn caption_actions(self, owner: WeakEntity<QuillApp>, scope: WindowKey) -> Self {
         let o = &owner;
         let el = paste_action(self, o, scope);
         // The box is a dialog, which blocks the window's own attach key.
@@ -233,19 +234,24 @@ pub(super) trait WindowActions: InteractiveElement + Sized {
     /// forward), and Minimize, Zoom and Full Screen of this window. Bound
     /// on the main root only, they did nothing while a chat window had
     /// the focus.
-    fn chat_window_app_actions(self, owner: WeakEntity<QuillApp>, scope: Option<ChatId>) -> Self {
+    fn chat_window_app_actions(
+        self,
+        owner: WeakEntity<QuillApp>,
+        scope: WindowKey,
+        main: WindowKey,
+    ) -> Self {
         let o = &owner;
         // The lock is the app's: it runs as the main window, and reaches
         // every window from there.
-        let el = on::<_, LockApp>(self, o, None, |app, _, _, cx| {
+        let el = on::<_, LockApp>(self, o, main, |app, _, _, cx| {
             app.lock_by_passcode(cx);
             true
         });
-        let el = on::<_, ToggleTheme>(el, o, None, |app, _, _, cx| {
+        let el = on::<_, ToggleTheme>(el, o, main, |app, _, _, cx| {
             app.cycle_theme_by_key(cx);
             true
         });
-        let el = on::<_, OpenHelp>(el, o, None, |app, _, _, cx| {
+        let el = on::<_, OpenHelp>(el, o, main, |app, _, _, cx| {
             app.open_link("https://github.com/shinycake/quill", cx);
             true
         });
@@ -298,11 +304,7 @@ impl<E: InteractiveElement + Sized> WindowActions for E {}
 /// first handler, so this one captures (runs before the focused textarea):
 /// clipboard images and copied files become attachments; anything else
 /// falls through to the text paste.
-fn paste_action<E: InteractiveElement>(
-    el: E,
-    o: &WeakEntity<QuillApp>,
-    scope: Option<ChatId>,
-) -> E {
+fn paste_action<E: InteractiveElement>(el: E, o: &WeakEntity<QuillApp>, scope: WindowKey) -> E {
     capture::<_, PasteAction>(el, o, scope, |app, _, window, cx| {
         if app.paste_image_from_clipboard(window, cx) {
             return true;
@@ -317,11 +319,7 @@ fn paste_action<E: InteractiveElement>(
 /// is open: otherwise the key reaches the focused input (an action handler
 /// stops propagation unless told to propagate, which used to eat the
 /// composer's arrow keys and "0").
-fn viewer_actions<E: InteractiveElement>(
-    el: E,
-    o: &WeakEntity<QuillApp>,
-    scope: Option<ChatId>,
-) -> E {
+fn viewer_actions<E: InteractiveElement>(el: E, o: &WeakEntity<QuillApp>, scope: WindowKey) -> E {
     let el = on::<_, ViewerPrev>(el, o, scope, |app, _, window, cx| {
         app.step_viewer_by_key(-1, window, cx)
     });
@@ -378,11 +376,7 @@ fn viewer_actions<E: InteractiveElement>(
 /// The composer's spelling, emoji-word, formatting and paste items. The
 /// formatting shortcuts apply only while the composer has focus
 /// (otherwise the key belongs to whatever is focused).
-fn composer_actions<E: InteractiveElement>(
-    el: E,
-    o: &WeakEntity<QuillApp>,
-    scope: Option<ChatId>,
-) -> E {
+fn composer_actions<E: InteractiveElement>(el: E, o: &WeakEntity<QuillApp>, scope: WindowKey) -> E {
     // codex:spellcheck-native: composer context-menu spelling items.
     let el = on::<_, SpellingReplace>(el, o, scope, |app, action, window, cx| {
         app.on_spelling_replace(action, window, cx);

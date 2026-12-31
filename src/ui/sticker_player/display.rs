@@ -2,8 +2,8 @@
 //! the window starts a frame, before anything in it renders.
 #![deny(clippy::indexing_slicing)]
 
+use super::super::chat_window::OsWindow;
 use gpui_kit::*;
-use quill::ids::ChatId;
 use smallvec::SmallVec;
 use std::cell::RefCell;
 
@@ -23,12 +23,12 @@ impl WindowDisplay {
 }
 
 thread_local! {
-    static DISPLAYS: RefCell<SmallVec<[(Option<ChatId>, WindowDisplay); 4]>> =
+    static DISPLAYS: RefCell<SmallVec<[(OsWindow, WindowDisplay); 4]>> =
         const { RefCell::new(SmallVec::new_const()) };
 }
 
-/// The display `window` (`None`: the main window) shows on.
-pub(in crate::ui) fn display_of(window: Option<ChatId>) -> WindowDisplay {
+/// The display `window` shows on.
+pub(in crate::ui) fn display_of(window: OsWindow) -> WindowDisplay {
     DISPLAYS.with(|displays| {
         displays
             .try_borrow()
@@ -38,7 +38,7 @@ pub(in crate::ui) fn display_of(window: Option<ChatId>) -> WindowDisplay {
     })
 }
 
-pub(in crate::ui) fn set_display(window: Option<ChatId>, display: WindowDisplay) {
+pub(in crate::ui) fn set_display(window: OsWindow, display: WindowDisplay) {
     DISPLAYS.with(|displays| {
         let Ok(mut displays) = displays.try_borrow_mut() else {
             return;
@@ -52,12 +52,7 @@ pub(in crate::ui) fn set_display(window: Option<ChatId>, display: WindowDisplay)
 
 /// `surface`, the window of `window`, starts a frame on the display `id`
 /// names, if known.
-pub(in crate::ui) fn note_display(
-    window: Option<ChatId>,
-    id: Option<u64>,
-    surface: &Window,
-    cx: &App,
-) {
+pub(in crate::ui) fn note_display(window: OsWindow, id: Option<u64>, surface: &Window, cx: &App) {
     let hz = surface
         .refresh_interval(cx)
         .map(|interval| 1.0 / interval.as_secs_f64())
@@ -67,7 +62,7 @@ pub(in crate::ui) fn note_display(
     set_display(window, WindowDisplay { scale, hz, id });
 }
 
-pub(super) fn forget_display(window: Option<ChatId>) {
+pub(super) fn forget_display(window: OsWindow) {
     DISPLAYS.with(|displays| {
         if let Ok(mut displays) = displays.try_borrow_mut() {
             displays.retain(|(of, _)| *of != window);

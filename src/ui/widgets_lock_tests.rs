@@ -32,7 +32,7 @@ fn locking_takes_every_widget_off_screen(cx: &mut TestAppContext) {
     app.update(&mut vcx, |app, cx| {
         let mut entry = WidgetEntry::new(Stored::default(), 120.);
         entry.presence.show(
-            None,
+            app.window_at(None),
             Showing {
                 width: 300.,
                 view: None,
@@ -75,7 +75,7 @@ fn a_poll_whose_request_was_dropped_is_due_again(cx: &mut TestAppContext) {
     app.update(&mut vcx, |app, cx| {
         let mut entry = WidgetEntry::new(Stored::default(), 120.);
         entry.presence.show(
-            None,
+            app.window_at(None),
             Showing {
                 width: 300.,
                 view: None,
@@ -122,7 +122,7 @@ fn an_answer_waiting_for_the_drain_is_not_a_dropped_poll(cx: &mut TestAppContext
     app.update(&mut vcx, |app, cx| {
         let mut entry = WidgetEntry::new(Stored::default(), 120.);
         entry.presence.show(
-            None,
+            app.window_at(None),
             Showing {
                 width: 300.,
                 view: None,

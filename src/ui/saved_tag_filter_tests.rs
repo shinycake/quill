@@ -489,7 +489,7 @@ fn a_chat_windows_filter_keeps_its_composer(cx: &mut TestAppContext) {
     own.simulate_click(at.center(), Modifiers::default());
     settle(&mut own);
     let (filtered, available) = app.update(&mut own, |app, cx| {
-        app.in_window_scope(Some(CHAT), cx, |app, _| {
+        app.in_window_scope(app.window_at(Some(CHAT)), cx, |app, _| {
             (app.saved_mode(), app.composer_available(app.pane_mode()))
         })
         .expect("the window")

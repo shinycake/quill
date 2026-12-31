@@ -40,7 +40,7 @@ fn a_right_swipe_in_a_narrow_forum_window_goes_back_to_the_topics(cx: &mut TestA
     cx.update_window(chat_window, |_, window, cx| {
         window.activate_window();
         app.update(cx, |app, cx| {
-            app.in_window_scope(Some(FORUM_CHAT), cx, |app, cx| {
+            app.in_window_scope(app.window_at(Some(FORUM_CHAT)), cx, |app, cx| {
                 app.select_topic_ui(RELEASES_TOPIC, cx);
                 // The topic's one message, as its history answer brings it.
                 let session = app.demo_session.as_mut().expect("demo session");
@@ -64,7 +64,7 @@ fn a_right_swipe_in_a_narrow_forum_window_goes_back_to_the_topics(cx: &mut TestA
     let topic = |cx: &mut TestAppContext| {
         h.app
             .update(cx, |app, cx| {
-                app.in_window_scope(Some(FORUM_CHAT), cx, |app, _| {
+                app.in_window_scope(app.window_at(Some(FORUM_CHAT)), cx, |app, _| {
                     app.session().and_then(|s| s.open_forum_topic())
                 })
             })
@@ -88,7 +88,9 @@ fn a_right_swipe_in_a_narrow_forum_window_goes_back_to_the_topics(cx: &mut TestA
     draw(chat_window, cx);
     assert_eq!(topic(cx), None, "back to the topics");
     let forum = h.app.update(cx, |app, cx| {
-        app.in_window_scope(Some(FORUM_CHAT), cx, |app, _| app.open_chat_id())
+        app.in_window_scope(app.window_at(Some(FORUM_CHAT)), cx, |app, _| {
+            app.open_chat_id()
+        })
     });
     assert_eq!(forum, Some(Some(FORUM_CHAT)), "the forum stays open");
 }

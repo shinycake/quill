@@ -804,7 +804,8 @@ fn accesskit_actions_focus_scroll_and_click_drive_chat_and_archive_rows(cx: &mut
     });
     vcx.run_until_parked();
     assert!(
-        app.update(vcx, |app, _| app.set_window_scope(Some(ids[2]))),
+        app.update(vcx, |app, _| app
+            .set_window_scope(app.window_at(Some(ids[2])))),
         "separate chat window slot must be active before AccessKit Click arrives on main window"
     );
     let target_click_node = node_by_tag(&scrolled_tree, &target_tag);
@@ -814,12 +815,12 @@ fn accesskit_actions_focus_scroll_and_click_drive_chat_and_archive_rows(cx: &mut
     frames(vcx);
     assert_eq!(
         app.update(vcx, |app, cx| app
-            .in_window_scope(None, cx, |app, _| app.open_chat_id())
+            .in_window_scope(app.window_at(None), cx, |app, _| app.open_chat_id())
             .flatten()),
         Some(target)
     );
     app.update(vcx, |app, _| {
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
     });
 
     // Direct AccessKit row actions must be blocked while an overlay (e.g. Settings)

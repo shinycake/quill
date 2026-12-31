@@ -170,7 +170,7 @@ impl QuillApp {
             .update(cx, |search, cx| search.set_value("", window, cx));
         self.ai_compose.open = Some(AiComposeOpen {
             conversation,
-            window: self.windows.scope,
+            window: self.windows.here(),
             ai,
             view: AiComposeView::card(),
             style_names: self.ai_compose_style_names(),

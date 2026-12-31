@@ -462,7 +462,7 @@ impl QuillApp {
     /// chat's).
     pub(in crate::ui) fn viewer_can_view_all(&self) -> bool {
         self.viewer.state.source() == ViewerSource::Chat
-            && self.windows.scope.is_none()
+            && !self.windows.in_window()
             && self
                 .viewer
                 .state

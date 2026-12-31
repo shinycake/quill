@@ -952,7 +952,7 @@ fn schedule_focus_sync(
         return;
     }
     queued_frame.set(Some(frame));
-    let scope = this.window_scope_of(window);
+    let scope = this.windows.key_of(window);
     let queued = queued_frame.clone();
     this.defer_screen_in(window, cx, move |this, window, cx| {
         if queued.get() == Some(frame) {
@@ -986,7 +986,7 @@ pub(crate) fn install(
     });
     let q_out = queued_frame;
     let on_out = cx.on_focus_out(handle, window, move |this, _, window, cx| {
-        let scope = this.window_scope_of(window);
+        let scope = this.windows.key_of(window);
         this.in_window_scope(scope, cx, |this, _| {
             this.message_ui.a11y.focus = HistoryFocus::Away;
         });

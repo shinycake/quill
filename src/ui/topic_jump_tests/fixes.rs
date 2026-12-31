@@ -72,7 +72,9 @@ fn group_info_from_a_window_on_talk(cx: &mut TestAppContext) -> Forum {
         .cx
         .update_window(other, |_, _, cx| {
             app.update(cx, |app, cx| {
-                app.in_window_scope(Some(FORUM), cx, |app, cx| app.select_topic_ui(TALK, cx));
+                app.in_window_scope(app.window_at(Some(FORUM)), cx, |app, cx| {
+                    app.select_topic_ui(TALK, cx)
+                });
             });
         })
         .expect("the chat window's topic");
@@ -148,7 +150,7 @@ fn group_info_from_a_chat_window_is_about_that_windows_topic(cx: &mut TestAppCon
     forum.serve();
     // The window that shows the chat takes the jump.
     let (topic, row, highlighted) = forum.app.update(&mut forum.vcx, |app, cx| {
-        app.in_window_scope(Some(FORUM), cx, |app, _| {
+        app.in_window_scope(app.window_at(Some(FORUM)), cx, |app, _| {
             (
                 app.session().and_then(|s| s.open_forum_topic()),
                 app.history

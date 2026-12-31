@@ -18,7 +18,7 @@ impl QuillApp {
     /// would need media, the card says so honestly (audio transport is
     /// the C2 libtgvoip spike, not faked here).
     pub(super) fn call_overlay(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if self.call_card_window() != self.windows.scope || !self.call_overlay_card_pending() {
+        if self.call_card_window() != self.windows.here() || !self.call_overlay_card_pending() {
             return None;
         }
         Some(self.call_card(cx).into_any_element())
@@ -42,16 +42,16 @@ impl QuillApp {
 
     /// True when the call overlay (rating or start failure) is active on the main window.
     pub(in crate::ui) fn call_overlay_open(&self) -> bool {
-        self.call_card_window().is_none() && self.call_overlay_card_pending()
+        self.call_card_window().is_main() && self.call_overlay_card_pending()
     }
 
-    /// The window that draws the call card (`None`: the main window): the
+    /// The window that draws the call card: the
     /// one that pressed Call, while it is open. A chat window's call that
     /// fails to start says so there, not as a scrim over a main window the
     /// user may not look at for hours.
     /// A call that came in reached no chat window that pressed Call: its
     /// card is the main window's, whatever window pressed Call before.
-    pub(super) fn call_card_window(&self) -> Option<quill::ids::ChatId> {
+    pub(super) fn call_card_window(&self) -> super::chat_window::WindowKey {
         let calls = self.session().map(|session| &session.calls);
         let incoming = calls.is_some_and(|calls| {
             calls
@@ -62,11 +62,12 @@ impl QuillApp {
                 == Some(true)
         });
         if incoming {
-            return None;
+            return self.windows.main();
         }
-        self.call_boxes
-            .card_window
-            .filter(|chat| self.windows.has(*chat))
+        self.call_boxes.card_window.map_or_else(
+            || self.windows.main(),
+            |window| self.windows.or_main(window),
+        )
     }
 
     /// Phase C1: format a call clock as `m:ss`.

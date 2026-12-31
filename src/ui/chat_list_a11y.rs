@@ -24,14 +24,14 @@ pub(super) fn install_chat_list_focus(
 ) -> [Subscription; 2] {
     let on_in = cx.on_focus_in(handle, window, |this, window, cx| {
         this.defer_screen_in(window, cx, |this, window, cx| {
-            this.in_window_scope(None, cx, |this, cx| {
+            this.in_window_scope(this.windows.main(), cx, |this, cx| {
                 this.chat_list_focus_in(window, cx);
             });
         });
     });
     let on_out = cx.on_focus_out(handle, window, |this, _, window, cx| {
         this.defer_screen_in(window, cx, |this, window, cx| {
-            this.in_window_scope(None, cx, |this, cx| {
+            this.in_window_scope(this.windows.main(), cx, |this, cx| {
                 if !this.chat_list.focus_chat_list.is_focused(window) {
                     this.chat_list.keys.clear_reenter_view();
                     let _ = this.chat_list.keys.take_preserve_scroll_on_focus();

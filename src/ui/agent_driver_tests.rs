@@ -900,7 +900,7 @@ fn a_link_resolved_after_the_step_opens_a_granted_chat_only(cx: &mut TestAppCont
                     from_agent,
                     flow: None,
                 },
-                None,
+                app.window_at(None),
             ));
             cx.notify();
         });
@@ -965,7 +965,7 @@ fn a_share_the_user_picks_replaces_an_agents_waiting_open(cx: &mut TestAppContex
                 from_agent: true,
                 flow: None,
             },
-            None,
+            app.window_at(None),
         ));
         // Before the next frame the user shares a link to chat 12.
         app.share.link_text = Some("https://example.com/shared".into());

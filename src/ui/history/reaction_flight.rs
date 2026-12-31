@@ -194,7 +194,7 @@ impl QuillApp {
     /// [`Self::end_flight`] after this render, in the window that drew it.
     fn defer_end_flight(&self, path: Rc<Cell<FlightPath>>, cx: &mut Context<Self>) {
         path.set(FlightPath::Over);
-        let window = self.windows.scope;
+        let window = self.windows.in_place;
         self.defer_screen(cx, move |this, cx| {
             this.in_window_scope(window, cx, |this, cx| this.end_flight(&path, cx));
         });

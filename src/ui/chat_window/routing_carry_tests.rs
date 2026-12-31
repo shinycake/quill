@@ -19,7 +19,7 @@ fn in_window(
     let app = h.app.clone();
     cx.update_window(handle, |_, window, cx| {
         app.update(cx, |app, cx| {
-            app.in_window_scope(chat, cx, |app, cx| f(app, window, cx));
+            app.in_window_scope(app.window_at(chat), cx, |app, cx| f(app, window, cx));
         });
     })
     .unwrap();
@@ -35,7 +35,7 @@ fn forward_bar(
 ) -> (Option<ChatId>, Option<ChatId>) {
     h.app
         .update(cx, |app, cx| {
-            app.in_window_scope(chat, cx, |app, _| {
+            app.in_window_scope(app.window_at(chat), cx, |app, _| {
                 (
                     app.share.forward.bar_dest(),
                     app.share.forward.draft().map(|d| d.from_chat_id),
@@ -144,8 +144,12 @@ fn files_dropped_for_a_chat_with_its_own_window_attach_there(cx: &mut TestAppCon
         );
     });
     let counts = h.app.update(cx, |app, cx| {
-        let window = app.in_window_scope(Some(OTHER), cx, |app, _| app.pending_attachments().len());
-        let main = app.in_window_scope(None, cx, |app, _| app.pending_attachments().len());
+        let window = app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
+            app.pending_attachments().len()
+        });
+        let main = app.in_window_scope(app.window_at(None), cx, |app, _| {
+            app.pending_attachments().len()
+        });
         (window, main)
     });
     assert_eq!(counts, (Some(1), Some(0)));

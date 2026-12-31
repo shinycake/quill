@@ -339,15 +339,16 @@ fn a_chat_windows_menus_close_while_settings_is_open(cx: &mut TestAppContext) {
     let mut vcx = VisualTestContext::from_window(chat, &ui.vcx.cx);
     let app = ui.app.clone();
     app.update(&mut vcx, |app, cx| {
-        app.in_window_scope(Some(other), cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(other)), cx, |app, cx| {
             app.toggle_media_panel(PanelTab::Emoji, cx);
         });
     });
     vcx.run_until_parked();
     let is_open = |vcx: &mut VisualTestContext| {
         app.update(vcx, |app, cx| {
-            app.in_window_scope(Some(other), cx, |app, _| app.pickers.media_panel.is_open())
-                == Some(true)
+            app.in_window_scope(app.window_at(Some(other)), cx, |app, _| {
+                app.pickers.media_panel.is_open()
+            }) == Some(true)
         })
     };
     assert!(is_open(&mut vcx), "the panel opened in the chat window");

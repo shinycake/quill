@@ -572,18 +572,24 @@ fn the_account_chord_types_nothing_in_a_chat_window(cx: &mut TestAppContext) {
     let app = two.app.clone();
     chat.update(|window, cx| {
         app.update(cx, |app, cx| {
-            app.in_window_scope(Some(quill::ids::ChatId(100)), cx, |app, cx| {
-                app.composer.update(cx, |input, cx| input.focus(window, cx));
-            });
+            app.in_window_scope(
+                app.window_at(Some(quill::ids::ChatId(100))),
+                cx,
+                |app, cx| {
+                    app.composer.update(cx, |input, cx| input.focus(window, cx));
+                },
+            );
         });
     });
     frames(&mut chat);
     chat.simulate_keystrokes(&format!("{} {}", typing_chord(1), typing_chord(2)));
     frames(&mut chat);
     let typed = two.app.update(&mut chat, |app, cx| {
-        app.in_window_scope(Some(quill::ids::ChatId(100)), cx, |app, cx| {
-            app.composer_markup(cx)
-        })
+        app.in_window_scope(
+            app.window_at(Some(quill::ids::ChatId(100))),
+            cx,
+            |app, cx| app.composer_markup(cx),
+        )
     });
     assert_eq!(typed.as_deref(), Some(""));
     assert_eq!(two.on_screen(), AccountKey::primary(), "nothing switched");

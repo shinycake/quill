@@ -38,7 +38,9 @@ fn a_keystroke_in_a_chat_window_builds_no_history(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_caret_blink_in_a_chat_window_builds_no_history(cx: &mut TestAppContext) {
     let (app, _vcx, mut chat) = opened(cx);
-    app.update(&mut chat, |app, _| app.set_window_scope(Some(OPEN)));
+    app.update(&mut chat, |app, _| {
+        app.set_window_scope(app.window_at(Some(OPEN)))
+    });
     let field = app.read_with(&chat, |app, _| app.composer.clone());
     chat.run_until_parked();
     let _ = take_slice_renders();

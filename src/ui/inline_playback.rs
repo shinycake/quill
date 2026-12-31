@@ -10,6 +10,7 @@ use super::inline_video::InlineTile;
 use super::message_media::MediaFrameKind;
 use super::play_intent::{PlayKind, PlayTarget};
 use super::playback_state::{ChatMessage, GifPlayback, GifRun, PlayingGif};
+use crate::ui::chat_window::WindowKey;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::*;
 use quill::clock::Instant;
@@ -96,7 +97,7 @@ impl QuillApp {
     pub(super) fn gif_playing(&self, chat: ChatId, message_id: MessageId) -> bool {
         self.playback.animation.playing()
             == Some(PlayingGif {
-                window: self.windows.scope,
+                window: self.windows.here(),
                 message: ChatMessage::new(chat, message_id),
             })
     }
@@ -105,7 +106,7 @@ impl QuillApp {
     /// a GIF it waits to play goes, and `chat`'s GIFs may autoplay again
     /// when it comes back. A GIF another window plays goes on.
     pub(super) fn leave_gifs_here(&mut self, chat: Option<ChatId>) {
-        let here = self.windows.scope;
+        let here = self.windows.here();
         if self
             .playback
             .animation
@@ -115,26 +116,28 @@ impl QuillApp {
             self.stop_animation_playback();
         }
         self.playback.intent.take_if(|intent| {
-            intent.target.kind() == PlayKind::Gif && intent.target.window() == here
+            intent.target.kind() == PlayKind::Gif && intent.target.window() == Some(here)
         });
         if let Some(chat) = chat {
             self.playback.autoplayed_gifs.retain(|gif| gif.chat != chat);
         }
     }
 
-    /// The window `chat` closed: a GIF its row played stops, its clip
+    /// The chat window `key` closed: a GIF its row played stops, its clip
     /// goes, and the chat's autoplay marks go, so its GIFs autoplay when
     /// it opens in another window (left marked, they would not).
-    pub(in crate::ui) fn stop_gif_of_window(&mut self, chat: ChatId) {
+    pub(in crate::ui) fn stop_gif_of_window(&mut self, key: WindowKey) {
         if self
             .playback
             .animation
             .playing()
-            .is_some_and(|playing| playing.window == Some(chat))
+            .is_some_and(|playing| playing.window == key)
         {
             self.stop_animation_playback();
         }
-        self.playback.autoplayed_gifs.retain(|gif| gif.chat != chat);
+        self.playback
+            .autoplayed_gifs
+            .retain(|gif| !key.is_of(gif.chat));
     }
 
     pub(super) fn stop_animation_playback(&mut self) {
@@ -183,7 +186,7 @@ impl QuillApp {
         let Some(chat_id) = self.session().and_then(|session| session.open_chat_id()) else {
             return;
         };
-        let window = self.windows.scope;
+        let window = self.windows.here();
         self.play_inline_on_demand(window, chat_id, message_id, file_id, demand, cx);
     }
 
@@ -204,7 +207,7 @@ impl QuillApp {
                 file_id,
                 PlayTarget::Gif {
                     message: message_id,
-                    window: self.windows.scope,
+                    window: self.windows.here(),
                 },
                 cx,
             );
@@ -224,7 +227,7 @@ impl QuillApp {
         let run = self.spawn_gif_decode(chat_id, message_id, file_id, safe, cx);
         self.playback.animation = GifPlayback::Waiting {
             playing: PlayingGif {
-                window: self.windows.scope,
+                window: self.windows.here(),
                 message: ChatMessage::new(chat_id, message_id),
             },
             run,

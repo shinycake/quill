@@ -1,6 +1,7 @@
 //! Voice and round video recording.
 #![deny(clippy::indexing_slicing)]
 
+use crate::ui::chat_window::WindowKey;
 use quill::composer::DraftTopic;
 use std::sync::Arc;
 
@@ -48,7 +49,7 @@ pub(super) enum RecordStage {
     Opening {
         start: StartId,
         video: bool,
-        origin: Option<ChatId>,
+        origin: WindowKey,
         purpose: CaptureFor,
         home: Option<Box<Home>>,
         _opening: gpui_kit::Task<()>,
@@ -83,7 +84,7 @@ pub(crate) struct Capture {
     /// The chat window it was started in (`None`: the main window). It is
     /// sent to that window's chat and ends when that window closes
     /// (`chat_window::recording`).
-    origin: Option<ChatId>,
+    origin: WindowKey,
     purpose: CaptureFor,
     /// The conversation it was started in (`recording_leave`).
     home: Option<Home>,
@@ -185,7 +186,7 @@ impl RecordingUi {
         &mut self,
         start: StartId,
         video: bool,
-        origin: Option<ChatId>,
+        origin: WindowKey,
         purpose: CaptureFor,
         home: Option<Home>,
         opening: gpui_kit::Task<()>,
@@ -424,7 +425,7 @@ impl RecordingUi {
         matches!(self.stage, RecordStage::Opening { video: true, .. })
     }
 
-    pub(super) fn opening_origin(&self) -> Option<Option<ChatId>> {
+    pub(super) fn opening_origin(&self) -> Option<WindowKey> {
         match &self.stage {
             RecordStage::Opening { origin, .. } => Some(*origin),
             _ => None,
@@ -453,16 +454,15 @@ impl RecordingUi {
     }
 
     /// `old` became the chat `new` (a basic group turned supergroup): the
-    /// recording, running or starting, belongs to the new chat.
+    /// recording, running or starting, belongs to the new chat. A chat
+    /// window of the old one is replaced by one of the new
+    /// ([`Self::move_window`]).
     pub(super) fn move_chat(&mut self, old: ChatId, new: ChatId) {
-        let (origin, home) = match &mut self.stage {
-            RecordStage::Recording(capture) => (&mut capture.origin, capture.home.as_mut()),
-            RecordStage::Opening { origin, home, .. } => (origin, home.as_deref_mut()),
+        let home = match &mut self.stage {
+            RecordStage::Recording(capture) => capture.home.as_mut(),
+            RecordStage::Opening { home, .. } => home.as_deref_mut(),
             RecordStage::Idle | RecordStage::Asking { .. } => return,
         };
-        if *origin == Some(old) {
-            *origin = Some(new);
-        }
         if let Some(home) = home.filter(|home| home.conversation.chat_id == old) {
             home.conversation.chat_id = new;
             // A basic group has no topics.
@@ -470,9 +470,21 @@ impl RecordingUi {
         }
     }
 
-    /// The window the recording belongs to (`Some(None)`: the main
-    /// window); `None` when nothing records.
-    pub(super) fn origin(&self) -> Option<Option<ChatId>> {
+    /// The window `to` took the place of `from`: what records there goes on
+    /// in it.
+    pub(super) fn move_window(&mut self, from: WindowKey, to: WindowKey) {
+        let origin = match &mut self.stage {
+            RecordStage::Recording(capture) => &mut capture.origin,
+            RecordStage::Opening { origin, .. } => origin,
+            RecordStage::Idle | RecordStage::Asking { .. } => return,
+        };
+        if *origin == from {
+            *origin = to;
+        }
+    }
+
+    /// The window the recording belongs to; `None` when nothing records.
+    pub(super) fn origin(&self) -> Option<WindowKey> {
         self.capture().map(|capture| capture.origin)
     }
 
@@ -566,7 +578,7 @@ impl QuillApp {
         purpose: CaptureFor,
         opening: gpui_kit::Task<()>,
     ) {
-        let origin = self.windows.scope;
+        let origin = self.windows.here();
         let home = self.recording_home();
         self.recording
             .begin_opening(start, video, origin, purpose, home, opening);
@@ -588,14 +600,14 @@ impl QuillApp {
     ) {
         // A chat an answer opens from here on waits (`recording_leave`).
         if purpose == CaptureFor::Message
-            && self.windows.scope.is_none()
+            && !self.windows.in_window()
             && let Some(session) = self.session_mut()
         {
             session.chats_state.opens.set_waiting(true);
         }
         self.recording.stage = RecordStage::Recording(Box::new(Capture {
             media,
-            origin: self.windows.scope,
+            origin: self.windows.here(),
             purpose,
             home,
             mode: RecordMode::Held,

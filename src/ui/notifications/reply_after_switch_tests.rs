@@ -103,7 +103,7 @@ fn an_unsent_reply_goes_to_the_chat_windows_composer(cx: &mut TestAppContext) {
             "not the main window's composer"
         );
         let waiting = app
-            .in_window_scope(Some(CHAT), cx, |app, _| {
+            .in_window_scope(app.window_at(CHAT), cx, |app, _| {
                 app.chat_ui.compose_after_open.clone()
             })
             .expect("the chat window's state");

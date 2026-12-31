@@ -172,7 +172,7 @@ METHOD = re.compile(r"\bfn\s+([a-z_0-9]+)\s*(<[^>]*>)?\s*\(\s*&(mut\s+)?self")
 CLOSURE_APP = re.compile(r"\|\s*(?:mut\s+)?([a-z][a-z0-9_]*)\s*(?::[^,|]*)?,")
 CLOSURE_START = re.compile(r"(?:\basync\s+)?(?:\bmove\s+)?\|")
 MARKER = re.compile(r"//\s*window-scope:\s*\S")
-SCOPE_CALL = re.compile(r"\b(?:in_window_scope|in_window_of)\s*\(")
+SCOPE_CALL = re.compile(r"\b(?:in_window_scope|in_chat_window|in_window_of)\s*\(")
 # The scope machinery itself and GPUI's entity methods, which every
 # closure calls.
 NOT_WINDOW_STATE = {
@@ -181,6 +181,9 @@ NOT_WINDOW_STATE = {
     "read_with",
     "read",
     "in_window_scope",
+    "in_chat_window",
+    "in_window_of",
+    "in_screen_scope",
     "set_window_scope",
     "note_window_input",
     "swap_slot",

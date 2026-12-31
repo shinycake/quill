@@ -344,7 +344,7 @@ impl QuillApp {
                 });
             }
             InputEvent::Blur => {
-                self.in_window_scope(None, cx, |this, _| {
+                self.in_window_scope(self.windows.main(), cx, |this, _| {
                     this.chat_list.keys.clear_search_initial_focus();
                     if !this.context_menu_open() {
                         this.chat_list.keys.set_search_keyboard(None);

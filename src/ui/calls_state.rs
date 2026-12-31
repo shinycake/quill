@@ -184,7 +184,7 @@ pub(crate) struct CallBoxes {
     /// to start and the rating afterwards show there
     /// (`QuillApp::call_card_window`). An answered call's card is the
     /// main window's.
-    pub(super) card_window: Option<quill::ids::ChatId>,
+    pub(super) card_window: Option<super::chat_window::WindowKey>,
 }
 
 impl CallBoxes {

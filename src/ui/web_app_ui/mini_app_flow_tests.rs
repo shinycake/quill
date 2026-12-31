@@ -72,7 +72,7 @@ fn open_window(app: &mut QuillApp, cx: &mut gpui_kit::App) -> mpsc::Receiver<Hos
         settings_button: false,
         popups: Default::default(),
         popup_seq: 0,
-        launch_window: None,
+        launch_window: app.window_at(None),
         write_access: crate::ui::web_app_ui::launch_flow::WriteAccess::Idle,
         privacy_policy_url: None,
         in_attachment_menu: false,
@@ -314,7 +314,7 @@ fn an_account_switch_closes_the_mini_app_and_what_waits(cx: &mut TestAppContext)
         let awaited = Awaited {
             request: quill::ids::RequestId(3),
             then: waiting,
-            window: None,
+            window: app.window_at(None),
         };
         app.mini_apps.flow.add(awaited);
         app.ensure_mini_app_poll(cx);
@@ -375,14 +375,15 @@ fn the_open_app_keeps_the_window_its_flow_started_in(cx: &mut TestAppContext) {
     app.update(&mut vcx, |app, cx| {
         let _received = open_window(app, cx);
         assert_eq!(app.mini_app_window(), None);
-        app.with_window(|window| window.launch_window = Some(quill::ids::ChatId(12)));
+        let asked = app.window_at(quill::ids::ChatId(12));
+        app.with_window(|window| window.launch_window = asked);
         assert_eq!(app.mini_app_window(), window);
         // A mini-app link started from another window does not move it.
-        app.as_asked_by(Some(quill::ids::ChatId(13)), |app| {
+        app.as_asked_by(app.window_at(Some(quill::ids::ChatId(13))), |app| {
             app.ensure_mini_app_poll(cx)
         });
         assert_eq!(app.mini_app_window(), window, "the app's own window");
-        app.mini_app_window_closed(quill::ids::ChatId(12));
+        app.mini_app_window_closed(app.window_at(quill::ids::ChatId(12)));
         assert_eq!(app.mini_app_window(), None, "its window closed");
     });
 }
@@ -398,9 +399,11 @@ fn a_launch_takes_the_window_it_was_pressed_in(cx: &mut TestAppContext) {
     });
     vcx.run_until_parked();
     app.update(&mut vcx, |app, _| {
-        assert_eq!(app.launch_window(), None, "the main window");
-        let pressed = app.as_asked_by(Some(quill::ids::ChatId(12)), |app| app.launch_window());
-        assert_eq!(pressed, Some(quill::ids::ChatId(12)));
+        assert_eq!(app.launch_window(), app.window_at(None), "the main window");
+        let pressed = app.as_asked_by(app.window_at(Some(quill::ids::ChatId(12))), |app| {
+            app.launch_window()
+        });
+        assert_eq!(pressed, app.window_at(Some(quill::ids::ChatId(12))));
     });
 }
 

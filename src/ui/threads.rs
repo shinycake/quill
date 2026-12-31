@@ -182,7 +182,7 @@ impl QuillApp {
         // opened from: save it there before TDLib resolves the thread.
         self.flush_leaving_draft(cx);
         // The session resolves it for this window.
-        let asker = ThreadAsker::of(self.windows.scope);
+        let asker = ThreadAsker::of(self.windows.in_place.chat());
         let opened = self.live.as_mut().map(|live| {
             live.driver
                 .open_thread_for(chat_id, message_id, asker)
@@ -231,13 +231,14 @@ impl QuillApp {
             self.leave_deleted_thread(window, cx);
             return;
         }
-        let in_chat_window = self.windows.scope.is_some();
-        let scope = self.windows.scope;
+        let in_chat_window = self.windows.in_window();
+        let scope = self.windows.in_place.chat();
         let asker = self
             .session()
             .and_then(|session| session.threads.thread.as_ref())
             .map_or(ThreadAsker::Nobody, |thread| thread.asker);
-        let asker_is_here = thread_asker_is_here(asker, scope, |chat| self.windows.has(chat));
+        let asker_is_here =
+            thread_asker_is_here(asker, scope, |chat| self.windows.has_window(chat));
         let Some(live) = self.live.as_mut() else {
             return;
         };
@@ -682,7 +683,7 @@ pub(super) fn replier_avatars(
         .collect()
 }
 
-/// Whether the frame of the window `scope` takes on the thread the session
+/// Whether the frame of `scope`'s window (`None`: the main one) takes on the thread the session
 /// resolved: the window that asked for it does, and any window does when
 /// nobody asked (a link) or the window that asked has closed.
 fn thread_asker_is_here(

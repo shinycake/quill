@@ -158,7 +158,7 @@ impl QuillApp {
     /// while it is fine, or while the pill says it instead.
     pub(super) fn header_connection(&self) -> Option<ConnectionIndicator> {
         // Chat windows are left as they were.
-        if self.windows.scope.is_some()
+        if self.windows.in_window()
             || !matches!(self.connection.outage, Outage::Shown)
             || self.connection_place() != Place::Header
         {

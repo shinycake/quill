@@ -62,7 +62,7 @@ impl QuillApp {
     /// to Newsfeed and is not inside a deeper sub-navigation view (thread,
     /// saved sublist, or channel direct messages).
     pub(in crate::ui) fn has_newsfeed_return(&self) -> bool {
-        self.windows.scope.is_none()
+        !self.windows.in_window()
             && !self.newsfeed.is_open()
             && self.newsfeed_tab_visible()
             && self.chat_ui.newsfeed_return.is_some()

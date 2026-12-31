@@ -328,7 +328,7 @@ fn a_jump_whose_window_closed_still_ends(cx: &mut TestAppContext) {
     frames(vcx);
     open_channel_with_a_next_one(&app, vcx);
     app.update(vcx, |app, cx| {
-        app.pull_jump_when_ready(ChatId(14), (gone_handle, None), cx);
+        app.pull_jump_when_ready(ChatId(14), (gone_handle, app.window_at(None)), cx);
         assert!(app.history.pull.machine_for_tests().jumping());
     });
     vcx.run_until_parked();
@@ -349,7 +349,11 @@ fn a_jump_started_behind_the_lock_opens_nothing_and_ends(cx: &mut TestAppContext
     app.update_in(vcx, |app, window, cx| {
         // As a release does, then Quill locks within the wait.
         app.set_locked(true, cx);
-        app.pull_jump_when_ready(ChatId(14), (window.window_handle(), None), cx);
+        app.pull_jump_when_ready(
+            ChatId(14),
+            (window.window_handle(), app.window_at(None)),
+            cx,
+        );
     });
     vcx.run_until_parked();
     app.read_with(vcx, |app, _| {

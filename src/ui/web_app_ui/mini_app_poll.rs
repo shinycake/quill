@@ -53,13 +53,13 @@ impl QuillApp {
     }
 
     /// The window the open app's flow started in: its answers and events
-    /// open their boxes and links there (`None`: the main window, also
-    /// while no app is open).
-    fn mini_app_asker(&self) -> Option<quill::ids::ChatId> {
+    /// open their boxes and links there (the main window while no app
+    /// is open).
+    fn mini_app_asker(&self) -> WindowKey {
         self.mini_apps
             .window
             .as_ref()
-            .and_then(|window| window.launch_window)
+            .map_or_else(|| self.windows.main(), |window| window.launch_window)
     }
 
     /// One poll step; `true` while there is still something to wait for.

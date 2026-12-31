@@ -339,7 +339,7 @@ impl QuillApp {
     /// and scroll preload.
     pub(super) fn observe_history_scroll(
         history: &super::history_state::HistoryUi,
-        window: Option<quill::ids::ChatId>,
+        window: super::chat_window::WindowKey,
         cx: &mut Context<Self>,
     ) {
         cx.observe(&history.scroller, move |this, _, cx| {
@@ -360,11 +360,14 @@ impl QuillApp {
         .detach();
     }
 
-    /// The history list of the window `window` (`None`: the main window)
-    /// scrolled (or its rows moved): refresh its pill. Observed on that
+    /// The history list of the window `window` scrolled (or its rows moved): refresh its pill. Observed on that
     /// list's scroller, so it puts that window's state in place whatever
     /// state is there; a closed window's list runs nothing.
-    fn note_history_scroll(&mut self, window: Option<quill::ids::ChatId>, cx: &mut Context<Self>) {
+    fn note_history_scroll(
+        &mut self,
+        window: super::chat_window::WindowKey,
+        cx: &mut Context<Self>,
+    ) {
         self.in_window_scope(window, cx, |this, cx| {
             // A link tooltip belongs to the text under the pointer: the rows
             // moved, and a wheel sends no mouse move to end it.

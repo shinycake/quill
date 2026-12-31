@@ -317,7 +317,7 @@ impl QuillApp {
         };
 
         let weak = cx.weak_entity();
-        let window_chat = self.windows.scope;
+        let window_chat = self.windows.here();
         let screen = self.screen_epoch();
         // Auto-load on scroll ONLY for `PinnedOlder::More` — never `Failed`,
         // which must wait for an explicit Retry click so row 0 cannot loop.

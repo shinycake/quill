@@ -37,7 +37,7 @@ impl QuillApp {
             {
                 let _ = this.update(cx, |this, cx| {
                     // The composer is the main window's.
-                    this.in_window_scope(None, cx, |this, cx| {
+                    this.in_window_scope(this.windows.main(), cx, |this, cx| {
                         this.read_story_music(asked, path, cx);
                     });
                 });
@@ -64,7 +64,7 @@ impl QuillApp {
         let task = self.spawn_screen(cx, async move |this, cx| {
             let read = probe.await;
             let _ = this.update(cx, |this, cx| {
-                this.in_window_scope(None, cx, |this, cx| {
+                this.in_window_scope(this.windows.main(), cx, |this, cx| {
                     this.story_music_read(asked, &reading, read, cx);
                 });
             });

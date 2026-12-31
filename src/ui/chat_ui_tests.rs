@@ -125,7 +125,7 @@ fn another_chat_drops_a_round_video_waiting_to_play(cx: &mut TestAppContext) {
                     chat: CHAT,
                     message: MessageId(5),
                     demand: crate::ui::inline_players::Demand::Sound,
-                    window: None,
+                    window: app.window_at(None),
                     visit: app.chat_ui.visit(),
                 },
             });

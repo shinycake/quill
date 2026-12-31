@@ -75,7 +75,7 @@ fn the_text_goes_to_the_chats_own_window(cx: &mut TestAppContext) {
     assert_eq!(app.read_with(cx, |app, _| app.open_chat_id()), before);
     assert!(!composer(&app, cx).contains(QUERY));
     let in_window = app.update(cx, |app, cx| {
-        app.in_window_scope(Some(FROM), cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(FROM)), cx, |app, cx| {
             app.composer.read(cx).value().to_string()
         })
     });

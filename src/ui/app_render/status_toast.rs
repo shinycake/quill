@@ -4,13 +4,13 @@
 //! state (`ui/toast_queue.rs`); this file only wires them to the frame.
 
 use super::*;
+use crate::ui::chat_window::WindowKey;
 use crate::ui::glass::{GlassRole, GlassSurface as _};
 use crate::ui::status_note::{NoteClick, NoteKind, StatusNote};
 use crate::ui::surface_reveal;
 use gpui_kit::TestSupportExt;
 use gpui_kit::component::link::Link;
 use gpui_kit::component::live_region::LiveRegion;
-use quill::ids::ChatId;
 
 /// The pill's widest line, so a long failure wraps instead of stretching.
 const TOAST_MAX_WIDTH: f32 = 440.;
@@ -84,12 +84,11 @@ impl QuillApp {
         self.connection.toasts.visible().cloned()
     }
 
-    /// The toast `host`'s window shows this frame (`None`: the main
-    /// window). A note toasts in the window the input that set it happened
+    /// The toast the window `host` shows this frame. A note toasts in the window the input that set it happened
     /// in, so it answers the window that asked and stays there.
     pub(in crate::ui) fn status_toast_in(
         &mut self,
-        host: Option<ChatId>,
+        host: WindowKey,
         cx: &mut Context<Self>,
     ) -> Option<StatusNote> {
         let note = self
@@ -104,7 +103,7 @@ impl QuillApp {
             let Ok(mut toasts) = self.frame.surfaces.toasts.try_borrow_mut() else {
                 return None;
             };
-            let toast = toasts.entry(host.map(|chat| chat.0)).or_insert_with(|| {
+            let toast = toasts.entry(host.os()).or_insert_with(|| {
                 surface_reveal::Presence::new(
                     crate::ui::motion::TOAST_ENTER_DURATION,
                     surface_reveal::EXIT,

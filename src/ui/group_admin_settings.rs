@@ -298,7 +298,7 @@ impl QuillApp {
             // routed: this runs as the main window, whose own chat moves in
             // place; a chat window showing the old group is replaced by
             // one for the new chat (`move_upgraded_chat_window`).
-            self.in_window_scope(None, cx, |app, cx| {
+            self.in_window_scope(self.windows.main(), cx, |app, cx| {
                 if let Some(live) = app.live.as_mut()
                     && live.driver.session.open_chat_id() == Some(old)
                 {
@@ -316,10 +316,11 @@ impl QuillApp {
     /// for the new chat opens where it was, as the main window's own chat
     /// moves in place.
     fn move_upgraded_chat_window(&mut self, old: ChatId, new: ChatId, cx: &mut Context<Self>) {
-        let Some(handle) = self
+        let moved = self.windows.window_of(old);
+        let Some((from, handle)) = self
             .windows
             .open_windows()
-            .find_map(|(chat, handle)| (chat == old).then_some(handle))
+            .find(|(open, _)| Some(*open) == moved)
         else {
             return;
         };
@@ -338,6 +339,9 @@ impl QuillApp {
                 let _ = app.update(cx, |this, cx| {
                     this.in_screen_scope(screen, cx, |this, cx| {
                         this.open_chat_window_at(new, Some(bounds), window, cx);
+                        if let Some(to) = this.windows.opened_or_opening(new) {
+                            this.recording.move_window(from, to);
+                        }
                     });
                 });
             });

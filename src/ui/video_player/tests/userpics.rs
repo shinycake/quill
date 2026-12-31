@@ -7,6 +7,7 @@
 
 use super::{Script, calls, queue_backend};
 use crate::ui::app::QuillApp;
+use crate::ui::chat_window::OsWindow;
 use crate::ui::frame_clock::take_video_targets;
 use crate::ui::inline_players::RELEASE_AFTER;
 use crate::ui::keybindings::bind_keys;
@@ -103,9 +104,12 @@ fn userpics_play_muted_beside_messages_and_in_the_chat_list(cx: &mut TestAppCont
     vcx.update(|window, _| window.activate_window());
     settle(vcx);
 
-    let senders = keys(&app, vcx, Surface::History(None));
+    let senders = keys(&app, vcx, Surface::History(OsWindow::Main));
     assert_eq!(senders.len(), 10, "one player per sender: {senders:?}");
-    assert_eq!(playing(&app, vcx, Surface::History(None)), senders);
+    assert_eq!(
+        playing(&app, vcx, Surface::History(OsWindow::Main)),
+        senders
+    );
     assert_eq!(keys(&app, vcx, Surface::ChatList), [FIRST_MEMBER]);
     assert_eq!(playing(&app, vcx, Surface::ChatList), [FIRST_MEMBER]);
     let opened: Vec<Vec<String>> = scripts
@@ -133,22 +137,28 @@ fn userpics_play_muted_beside_messages_and_in_the_chat_list(cx: &mut TestAppCont
 
     vcx.deactivate_window();
     settle(vcx);
-    assert!(playing(&app, vcx, Surface::History(None)).is_empty());
+    assert!(playing(&app, vcx, Surface::History(OsWindow::Main)).is_empty());
     assert!(playing(&app, vcx, Surface::ChatList).is_empty());
     vcx.update(|window, _| window.activate_window());
     settle(vcx);
-    assert_eq!(playing(&app, vcx, Surface::History(None)), senders);
+    assert_eq!(
+        playing(&app, vcx, Surface::History(OsWindow::Main)),
+        senders
+    );
 
     app.update_in(vcx, |app, _, cx| app.open_media_panel(PanelTab::Emoji, cx));
     settle(vcx);
     assert!(app.read_with(vcx, |app, _| app.media_panel_open()));
-    assert!(playing(&app, vcx, Surface::History(None)).is_empty());
+    assert!(playing(&app, vcx, Surface::History(OsWindow::Main)).is_empty());
     assert!(playing(&app, vcx, Surface::ChatList).is_empty());
     app.update_in(vcx, |app, _, cx| {
         app.close_media_panel(cx);
     });
     settle(vcx);
-    assert_eq!(playing(&app, vcx, Surface::History(None)), senders);
+    assert_eq!(
+        playing(&app, vcx, Surface::History(OsWindow::Main)),
+        senders
+    );
 
     let before: usize = scripts.iter().filter(|s| s.borrow().dropped).count();
     app.update_in(vcx, |app, window, cx| {
@@ -159,7 +169,7 @@ fn userpics_play_muted_beside_messages_and_in_the_chat_list(cx: &mut TestAppCont
         app.update_in(vcx, |app, _, cx| app.notify_conversation(cx));
         vcx.run_until_parked();
     }
-    assert!(keys(&app, vcx, Surface::History(None)).is_empty());
+    assert!(keys(&app, vcx, Surface::History(OsWindow::Main)).is_empty());
     let after: usize = scripts.iter().filter(|s| s.borrow().dropped).count();
     assert!(
         after >= before + 10,
@@ -175,7 +185,7 @@ fn with_autoplay_off_userpics_stay_still(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     vcx.update(|window, _| window.activate_window());
     settle(vcx);
-    assert_eq!(keys(&app, vcx, Surface::History(None)).len(), 10);
+    assert_eq!(keys(&app, vcx, Surface::History(OsWindow::Main)).len(), 10);
     app.update_in(vcx, |app, _, cx| {
         if let Some(session) = app.demo_session.as_mut() {
             session.settings.media_prefs.autoplay_gifs = false;
@@ -183,7 +193,7 @@ fn with_autoplay_off_userpics_stay_still(cx: &mut TestAppContext) {
         cx.notify();
     });
     settle(vcx);
-    assert!(keys(&app, vcx, Surface::History(None)).is_empty());
+    assert!(keys(&app, vcx, Surface::History(OsWindow::Main)).is_empty());
     assert!(keys(&app, vcx, Surface::ChatList).is_empty());
     assert!(
         scripts
@@ -243,7 +253,7 @@ fn a_chat_in_its_own_window_plays_its_senders_userpics(cx: &mut TestAppContext) 
     let vcx = &mut vcx;
     vcx.update(|window, _| window.activate_window());
     settle(vcx);
-    assert_eq!(keys(&app, vcx, Surface::History(None)).len(), 10);
+    assert_eq!(keys(&app, vcx, Surface::History(OsWindow::Main)).len(), 10);
 
     app.update_in(vcx, |app, window, cx| {
         app.open_chat_in_new_window(USERPIC_GROUP, window, cx)
@@ -266,7 +276,7 @@ fn a_chat_in_its_own_window_plays_its_senders_userpics(cx: &mut TestAppContext) 
         }
     };
     draw(vcx);
-    let surface = Surface::History(Some(USERPIC_GROUP));
+    let surface = Surface::History(app.read_with(vcx, |app, _| app.window_at(USERPIC_GROUP).os()));
     let senders = keys(&app, vcx, surface);
     assert!(
         senders.len() >= 5,
@@ -274,7 +284,7 @@ fn a_chat_in_its_own_window_plays_its_senders_userpics(cx: &mut TestAppContext) 
     );
     assert_eq!(playing(&app, vcx, surface), senders);
     settle(vcx);
-    assert!(keys(&app, vcx, Surface::History(None)).is_empty());
+    assert!(keys(&app, vcx, Surface::History(OsWindow::Main)).is_empty());
     draw(vcx);
     assert_eq!(playing(&app, vcx, surface), senders);
 

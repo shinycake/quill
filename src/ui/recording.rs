@@ -7,6 +7,7 @@ use super::message_media::waveform_row;
 use super::recording_leave::Question;
 use super::recording_state::CaptureFor;
 use super::*;
+use crate::ui::chat_window::WindowKey;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::component::button::*;
 use gpui_kit::component::*;
@@ -381,7 +382,11 @@ impl QuillApp {
 
     /// Self-destructing messages exist only in private chats.
     fn once_allowed(&self) -> bool {
-        let recording_chat = self.recording.origin().flatten().or(self.viewed_chat());
+        let recording_chat = self
+            .recording
+            .origin()
+            .and_then(WindowKey::chat)
+            .or(self.viewed_chat());
         self.once_allowed_in(recording_chat)
     }
 
@@ -564,7 +569,7 @@ impl QuillApp {
             .unwrap_or(0);
         // The recording's own window decides the chat, not the main
         // window's open chat.
-        let origin = self.recording.origin().flatten();
+        let origin = self.recording.origin().and_then(WindowKey::chat);
         if let Some(live) = self.live.as_mut() {
             if video {
                 let _ = live.driver.sync_video_note_recording(origin, true, now_ms);

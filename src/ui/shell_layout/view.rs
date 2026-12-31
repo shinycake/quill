@@ -403,7 +403,7 @@ impl QuillApp {
     /// One column with the chat on screen: the header's way back to the
     /// topics of the open forum, or to the chat list.
     pub(in crate::ui) fn chat_back_button(&self, cx: &mut Context<Self>) -> Option<Button> {
-        if self.windows.scope.is_some() || !self.shell_layout().chat_back() {
+        if self.windows.in_window() || !self.shell_layout().chat_back() {
             return None;
         }
         Some(

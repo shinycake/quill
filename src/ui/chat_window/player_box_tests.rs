@@ -24,7 +24,7 @@ fn in_window<R>(
     let result = cx
         .update_window(handle, |_, window, cx| {
             app.update(cx, |app, cx| {
-                app.in_window_scope(chat, cx, |app, cx| f(app, window, cx))
+                app.in_window_scope(app.window_at(chat), cx, |app, cx| f(app, window, cx))
             })
         })
         .unwrap()
@@ -55,7 +55,7 @@ fn the_bar_title_jumps_in_the_tracks_own_window(cx: &mut TestAppContext) {
     let main_jump = h
         .app
         .update(cx, |app, cx| {
-            app.in_window_scope(None, cx, |app, _| jump(app))
+            app.in_window_scope(app.window_at(None), cx, |app, _| jump(app))
         })
         .flatten();
     assert_eq!(
@@ -66,7 +66,7 @@ fn the_bar_title_jumps_in_the_tracks_own_window(cx: &mut TestAppContext) {
     let window_jump = h
         .app
         .update(cx, |app, cx| {
-            app.in_window_scope(Some(OTHER), cx, |app, _| jump(app))
+            app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| jump(app))
         })
         .flatten();
     assert_eq!(
@@ -85,7 +85,7 @@ fn a_main_window_chat_change_leaves_a_chat_windows_gif(cx: &mut TestAppContext) 
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     let gif = PlayingGif {
-        window: Some(OTHER),
+        window: h.app.read_with(cx, |app, _| app.window_at(OTHER)),
         message: ChatMessage::new(OTHER, MessageId(7)),
     };
     in_window(&h, chat_window, Some(OTHER), cx, |app, _, _| {
@@ -113,7 +113,7 @@ fn a_main_window_chat_change_leaves_a_chat_windows_gif(cx: &mut TestAppContext) 
     in_window(&h, h.main, None, cx, |app, window, cx| {
         app.playback.animation =
             crate::ui::playback_state::GifPlayback::waiting_in_tests(PlayingGif {
-                window: None,
+                window: app.window_at(None),
                 message: ChatMessage::new(ChatId(13), MessageId(5)),
             });
         app.select_listed_chat(OPEN, window, cx);
@@ -147,9 +147,10 @@ fn a_chat_windows_gift_box_goes_on_without_the_main_window(cx: &mut TestAppConte
     let chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, _| {
         // The box was opened from the chat window, its last input.
-        app.windows.last_press = Some(OTHER);
+        app.windows.last_press = app.window_at(Some(OTHER));
+        let other = app.window_at(OTHER);
         app.windows
-            .dialog_opened_in(crate::ui::shell::DialogKind::GiftMarket, Some(OTHER));
+            .dialog_opened_in(crate::ui::shell::DialogKind::GiftMarket, other);
         app.gift_market.flow.begin_opening(
             quill::ids::RequestId(7),
             crate::ui::gift_market_state::OpeningFrom::Elsewhere,
@@ -192,7 +193,7 @@ fn viewing_a_set_closes_the_box_in_the_other_window(cx: &mut TestAppContext) {
     let open_in = |chat: Option<ChatId>, cx: &mut TestAppContext| {
         h.app
             .update(cx, |app, cx| {
-                app.in_window_scope(chat, cx, |app, _| app.sticker_set_open())
+                app.in_window_scope(app.window_at(chat), cx, |app, _| app.sticker_set_open())
             })
             .unwrap_or(false)
     };
@@ -220,7 +221,7 @@ fn a_closed_boxs_video_pick_opens_no_editor(cx: &mut TestAppContext) {
                     file_id: quill::ids::FileId(5),
                     file: PickedFile::Video,
                     emoji: None,
-                    window: None,
+                    window: app.window_at(None),
                 },
                 path: String::new(),
             },
@@ -257,7 +258,9 @@ fn viewing_another_set_closes_the_other_windows_sticker_editor(cx: &mut TestAppC
     let editor_open = h
         .app
         .update(cx, |app, cx| {
-            app.in_window_scope(Some(OTHER), cx, |app, _| app.viewer.photo_editor.is_some())
+            app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
+                app.viewer.photo_editor.is_some()
+            })
         })
         .unwrap_or(true);
     assert!(!editor_open, "the old set's editor closed");
@@ -302,7 +305,7 @@ fn attached_stickers_close_the_box_in_the_other_window(cx: &mut TestAppContext) 
     let open_in = |chat: Option<ChatId>, cx: &mut TestAppContext| {
         h.app
             .update(cx, |app, cx| {
-                app.in_window_scope(chat, cx, |app, _| app.sticker_set_open())
+                app.in_window_scope(app.window_at(chat), cx, |app, _| app.sticker_set_open())
             })
             .unwrap_or(false)
     };
@@ -376,8 +379,9 @@ fn a_closed_chat_windows_gif_marks_go(cx: &mut TestAppContext) {
             .autoplayed_gifs
             .insert(ChatMessage::new(OPEN, MessageId(3)));
     });
-    h.app
-        .update(cx, |app, cx| app.chat_window_closed(OTHER, None, cx));
+    h.app.update(cx, |app, cx| {
+        app.chat_window_closed(app.window_at(OTHER), None, cx)
+    });
     h.app.read_with(cx, |app, _| {
         let marks = &app.playback.autoplayed_gifs;
         assert!(!marks.contains(&ChatMessage::new(OTHER, MessageId(7))));
@@ -400,8 +404,9 @@ fn the_checkout_prefills_in_the_window_that_hosts_it(cx: &mut TestAppContext) {
             session.payments.checkout = quill::state::CheckoutForm::Closed;
         }
         app.open_payment_dialog(window, cx);
+        let other = app.window_at(OTHER);
         app.windows
-            .dialog_opened_in(crate::ui::shell::DialogKind::PaymentForm, Some(OTHER));
+            .dialog_opened_in(crate::ui::shell::DialogKind::PaymentForm, other);
     });
     h.app.update(cx, |app, _| {
         if let Some(session) = app.demo_session.as_mut() {

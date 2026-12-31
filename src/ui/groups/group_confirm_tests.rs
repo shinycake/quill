@@ -119,13 +119,13 @@ fn a_chat_windows_menus_use_its_own_chat(cx: &mut TestAppContext) {
             session.open = quill::state::OpenView::of(Some(main));
         }
         assert_eq!(app.viewed_chat(), Some(main));
-        app.windows.scope = Some(window_chat);
+        app.windows.in_place = app.window_at(Some(window_chat)).into();
         assert_eq!(
             app.viewed_chat(),
             Some(window_chat),
             "the window in scope, not the main window's chat"
         );
-        app.windows.scope = None;
+        app.windows.in_place = app.window_at(None).into();
     });
 }
 

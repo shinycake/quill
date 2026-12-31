@@ -33,7 +33,7 @@ impl QuillApp {
                     let target = PlayTarget::Viewer {
                         chat: item.chat_id,
                         message: item.message_id,
-                        window: self.windows.scope,
+                        window: self.windows.here(),
                     };
                     self.play_when_ready(play_id, target, cx);
                 }
@@ -420,7 +420,7 @@ impl QuillApp {
                 .label(tr(keys::Q_AV_VOLUME_2))
         });
         // The sliders are this viewer's: their events act on this window's.
-        let scope = self.windows.scope;
+        let scope = self.windows.in_place;
         cx.subscribe(&volume, move |this, _, event, cx| {
             this.in_window_scope(scope, cx, |this, cx| this.on_viewer_volume_event(event, cx));
         })
@@ -445,7 +445,7 @@ impl QuillApp {
                 .default_value(position.min(max) as f32)
                 .label(tr(keys::Q_AV_SEEK))
         });
-        let scope = self.windows.scope;
+        let scope = self.windows.in_place;
         cx.subscribe(&slider, move |this, _, event, cx| {
             this.in_window_scope(scope, cx, |this, cx| this.on_viewer_seek_event(event, cx));
         })

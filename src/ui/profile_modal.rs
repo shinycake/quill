@@ -199,7 +199,7 @@ impl QuillApp {
             let _ = main.update(cx, |_, window, cx| {
                 let _ = app.update(cx, |this, cx| {
                     this.in_screen_scope(screen, cx, |this, cx| {
-                        this.in_window_scope(None, cx, |this, cx| {
+                        this.in_window_scope(this.windows.main(), cx, |this, cx| {
                             this.open_info_panel_for(previous, subject, window, cx);
                         });
                     });
@@ -213,7 +213,7 @@ impl QuillApp {
     /// was before the modal, so the chat open's "the column follows the
     /// chat" sees a column only when the user had one open.
     pub(super) fn profile_modal_leaves_chat(&mut self, cx: &mut Context<Self>) {
-        if self.windows.scope.is_some() {
+        if self.windows.in_window() {
             return;
         }
         self.dismiss_profile_modal();

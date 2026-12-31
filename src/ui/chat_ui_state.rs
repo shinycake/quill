@@ -884,7 +884,7 @@ impl QuillApp {
             return;
         };
         // Opened by an answer (`open_from_answer`), not by a view's own open.
-        if self.windows.scope.is_none() && self.chat_ui.chat != Some(chat) {
+        if !self.windows.in_window() && self.chat_ui.chat != Some(chat) {
             self.reveal_opened_chat(chat);
         }
         let topic = self.open_topic_id(chat);
@@ -913,7 +913,7 @@ impl QuillApp {
                 self.replace_chat_ui(next, cx);
                 // A microphone or camera still coming up was asked for in
                 // the conversation left.
-                if self.recording.opening_origin() == Some(self.windows.scope) {
+                if self.recording.opening_origin() == Some(self.windows.here()) {
                     self.cancel_recording(cx);
                 }
                 if field_is_not_the_draft {

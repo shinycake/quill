@@ -15,6 +15,7 @@
 //!   takes the first way.
 #![deny(clippy::indexing_slicing)]
 
+use crate::ui::chat_window::WindowKey;
 use gpui_kit::component::button::*;
 use gpui_kit::component::dialog::Dialog;
 use gpui_kit::*;
@@ -61,7 +62,7 @@ pub(super) type AfterKeep = Box<dyn FnOnce(&mut QuillApp, &mut Context<QuillApp>
 /// The question a move asks. The box shows in the window the move was asked
 /// in, and what it holds runs as that window.
 pub(super) struct Question {
-    pub(super) asker: Option<ChatId>,
+    pub(super) asker: WindowKey,
     pub(super) then: AfterDiscard,
     pub(super) keep: Option<AfterKeep>,
 }
@@ -92,12 +93,17 @@ impl QuillApp {
         let (chat_id, topic, target) = match to {
             MoveTo::Account => return true,
             MoveTo::Elsewhere => return self.recording_here(),
-            MoveTo::Main => return self.recording.origin() == Some(None),
+            MoveTo::Main => return self.recording.origin() == Some(self.windows.main()),
             MoveTo::Chat(chat_id) => (chat_id, None, self.window_taking(chat_id)),
             MoveTo::Topic(chat_id, topic) => (chat_id, Some(topic), self.window_taking(chat_id)),
             // The group's own window is passed over (`route_chat_open`).
             MoveTo::ThreadSwitch(chat_id, topic) => {
-                let here = self.windows.scope.filter(|here| *here == chat_id);
+                let here = self.windows.here();
+                let here = if here.is_of(chat_id) {
+                    here
+                } else {
+                    self.windows.main()
+                };
                 (chat_id, topic, here)
             }
         };
@@ -111,15 +117,15 @@ impl QuillApp {
                     Some(topic) => from.topic != topic,
                     // Opening the shown chat again keeps its topic. Only the
                     // main window then leaves a comment thread.
-                    None => target.is_none() && matches!(from.topic, TopicId::Thread { .. }),
+                    None => target.is_main() && matches!(from.topic, TopicId::Thread { .. }),
                 }
         })
     }
 
     /// The window a chat asked for now shows in (`route_chat_open`): its
     /// own, else the main window.
-    fn window_taking(&self, chat_id: ChatId) -> Option<ChatId> {
-        (self.windows.scope == Some(chat_id) || self.windows.has_window(chat_id)).then_some(chat_id)
+    fn window_taking(&self, chat_id: ChatId) -> WindowKey {
+        self.window_showing(chat_id)
     }
 
     /// Where `open` leads.
@@ -182,7 +188,7 @@ impl QuillApp {
         if self.recording.question().is_some() {
             return;
         }
-        let asker = self.windows.scope;
+        let asker = self.windows.here();
         self.recording
             .ask_discard(Some(Question { asker, then, keep }));
         let waits = self.ask_waits();
@@ -195,7 +201,7 @@ impl QuillApp {
     /// waits instead of opening; what waited opens now, through the question.
     pub(super) fn sync_later_opens(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let wait = self.recording.purpose() == Some(CaptureFor::Message)
-            && self.recording.origin() == Some(None);
+            && self.recording.origin() == Some(self.windows.main());
         let waited = self
             .session_mut()
             .map(|session| session.chats_state.opens.set_waiting(wait))

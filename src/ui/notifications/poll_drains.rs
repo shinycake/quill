@@ -19,7 +19,8 @@ impl QuillApp {
     /// toast host. True when a note was set.
     pub(crate) fn say_date_jumps_failed(&mut self, failed: Vec<Option<ChatId>>) -> bool {
         let any = !failed.is_empty();
-        for window in failed {
+        for chat in failed {
+            let window = self.window_named(chat);
             self.as_asked_by(window, |this| {
                 this.set_note(StatusNote::error(tr(keys::Q_MISC_COULD_NOT_JUMP_TO_THAT)));
             });
@@ -257,7 +258,7 @@ impl QuillApp {
             .unwrap_or_default();
         for quill::state::CallbackAnswer { answer, chat } in callback_answers {
             // A URL in it opens as a link clicked where the button was.
-            let asker = chat.and_then(|chat| self.window_showing(chat));
+            let asker = self.window_named(chat);
             self.as_asked_by(asker, |this| this.present_callback_answer(answer, cx));
             progressed = true;
         }

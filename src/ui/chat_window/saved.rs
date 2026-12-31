@@ -145,9 +145,9 @@ impl QuillApp {
             self.save_chat_windows_now(cx);
         }
         self.windows.save = SaveTimer::Idle;
-        for (chat_id, handle) in windows {
-            self.in_window_scope(Some(chat_id), cx, |app, cx| app.flush_leaving_draft(cx));
-            self.forget_chat_window(chat_id, cx);
+        for (key, handle) in windows {
+            self.in_window_scope(key, cx, |app, cx| app.flush_leaving_draft(cx));
+            self.forget_chat_window(key, cx);
             if let Some(handle) = handle {
                 // The switch may run inside this window's own update, which
                 // holds it: the removal waits until it is let go.

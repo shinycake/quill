@@ -26,7 +26,7 @@ impl QuillApp {
         // A window that lost focus lets go of its trackpad swipes.
         self.cancel_unfocused_section_swipes(window, cx);
         // Chats answers opened while something recorded.
-        if self.windows.scope.is_none() {
+        if !self.windows.in_window() {
             self.sync_later_opens(window, cx);
         }
         // A resolved comment thread moves the view into its discussion group.
@@ -52,7 +52,7 @@ impl QuillApp {
             live.driver.sync_shown_pins();
         }
         // The info panel is the main window's.
-        if self.windows.scope.is_none()
+        if !self.windows.in_window()
             && let Some(live) = self.live.as_mut()
         {
             live.driver.sync_panel_media_counts();
@@ -145,7 +145,7 @@ impl QuillApp {
         // An edit-contact box opened before the full user info: its note.
         if self.windows.dialog_may_show_in(
             crate::ui::shell::DialogKind::ProfilePanel,
-            self.windows.scope,
+            self.windows.here(),
         ) {
             self.edit_contact_note_upkeep(window, cx);
             // A profile box that sent its request: the answer closes it.
@@ -156,14 +156,14 @@ impl QuillApp {
         // window that hosts the box (its inputs need that window).
         if self
             .windows
-            .dialog_may_show_in(crate::ui::shell::DialogKind::Business, self.windows.scope)
+            .dialog_may_show_in(crate::ui::shell::DialogKind::Business, self.windows.here())
         {
             self.business_info_upkeep(window, cx);
         }
         // A proxy editor that sent its request: the answer closes it.
         if self
             .windows
-            .dialog_may_show_in(crate::ui::shell::DialogKind::ProxyEdit, self.windows.scope)
+            .dialog_may_show_in(crate::ui::shell::DialogKind::ProxyEdit, self.windows.here())
         {
             self.proxy_saving_upkeep(window, cx);
         }
@@ -171,7 +171,7 @@ impl QuillApp {
         // the first frame after they land, in the window that hosts it.
         if self
             .windows
-            .dialog_may_show_in(crate::ui::shell::DialogKind::BotEdit, self.windows.scope)
+            .dialog_may_show_in(crate::ui::shell::DialogKind::BotEdit, self.windows.here())
         {
             self.fill_bot_edit(window, cx);
         }
@@ -179,7 +179,7 @@ impl QuillApp {
         // it to the list, a refusal shows its reason.
         if self
             .windows
-            .dialog_may_show_in(crate::ui::shell::DialogKind::BotVerify, self.windows.scope)
+            .dialog_may_show_in(crate::ui::shell::DialogKind::BotVerify, self.windows.here())
         {
             self.pump_bot_verify(cx);
         }
@@ -189,14 +189,14 @@ impl QuillApp {
         // window that hosts it (its date picker belongs there).
         if self
             .windows
-            .dialog_may_show_in(crate::ui::shell::DialogKind::Restrict, self.windows.scope)
+            .dialog_may_show_in(crate::ui::shell::DialogKind::Restrict, self.windows.here())
         {
             self.restrict_box_upkeep(window, cx);
         }
         self.boxes_under_profile_upkeep(window, cx);
         if self.windows.dialog_may_show_in(
             crate::ui::shell::DialogKind::GroupSettings,
-            self.windows.scope,
+            self.windows.here(),
         ) {
             self.event_log_search_upkeep(window, cx);
             self.admin_search_upkeep(window, cx);
@@ -212,7 +212,7 @@ impl QuillApp {
     /// the main window minimized, and their error toasts show there.
     fn call_boxes_upkeep(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use crate::ui::shell::DialogKind;
-        let here = self.windows.scope;
+        let here = self.windows.here();
         // Starting a video chat: the "join as" list, a refused create.
         if self
             .windows
@@ -230,7 +230,7 @@ impl QuillApp {
     /// them: the folder editor's spec, a collectible's failed lookup.
     fn box_answers_upkeep(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use crate::ui::shell::DialogKind;
-        let here = self.windows.scope;
+        let here = self.windows.here();
         // Parity slice: prefill the folder editor once its `getChatFolder`
         // spec arrives.
         if self
@@ -273,7 +273,7 @@ impl QuillApp {
     /// window does not wait for a main window that may be minimized). It
     /// can't live in `poll_live`: the inputs need a `&mut Window`.
     fn checkout_prefill_upkeep(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let here = self.windows.scope;
+        let here = self.windows.here();
         if !self
             .payments
             .dialog
@@ -299,7 +299,7 @@ impl QuillApp {
     /// toasts and password field are that window's.
     fn gift_boxes_upkeep(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use crate::ui::shell::DialogKind;
-        let here = self.windows.scope;
+        let here = self.windows.here();
         self.drop_orphaned_gift_value();
         // Gift market: an auction whose state arrived, the followed
         // auction, the forge, toasts and sticker downloads.
@@ -440,7 +440,7 @@ impl QuillApp {
         if !session.is_some_and(|session| session.leave_marked_chat(holding)) {
             return;
         }
-        if self.windows.scope.is_some() {
+        if self.windows.in_window() {
             window.defer(cx, |window, _| window.remove_window());
         } else {
             self.leave_open_chat(window, cx);
@@ -452,7 +452,7 @@ impl QuillApp {
     /// The field's text and the attachment tray are kept per chat.
     fn holds_the_shown_chat(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         self.recording_here()
-            || self.recording.opening_origin() == Some(self.windows.scope)
+            || self.recording.opening_origin() == Some(self.windows.here())
             || self.chat_ui.is_editing()
             // Asking a window with no kit `Root` for its boxes panics.
             || (window.root::<gpui_kit::component::Root>().flatten().is_some()

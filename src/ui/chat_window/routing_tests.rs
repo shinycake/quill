@@ -27,7 +27,7 @@ fn window_view(
 ) -> (Option<ChatId>, Option<MessageId>) {
     h.app
         .update(cx, |app, cx| {
-            app.in_window_scope(chat, cx, |app, _| {
+            app.in_window_scope(app.window_at(chat), cx, |app, _| {
                 let session = app.session()?;
                 let jump = match session.search.chat_search.jump {
                     ChatSearchJump::Ready { message_id }
@@ -56,7 +56,7 @@ fn in_window(
     let app = h.app.clone();
     cx.update_window(handle, |_, window, cx| {
         app.update(cx, |app, cx| {
-            app.in_window_scope(chat, cx, |app, cx| f(app, window, cx));
+            app.in_window_scope(app.window_at(chat), cx, |app, cx| f(app, window, cx));
         });
     })
     .unwrap();
@@ -127,7 +127,7 @@ fn reply_in_another_chat_from_a_chat_window_reaches_the_destination(cx: &mut Tes
     });
     h.settle(cx);
     let (main_reply, window_reply) = h.app.read_with(cx, |app, _| {
-        let slot = app.windows.slot_for(OTHER).expect("slot");
+        let slot = app.windows.slot_for(app.window_at(OTHER)).expect("slot");
         let window_reply = slot.borrow().chat_ui.reply().cloned();
         (app.chat_ui.reply().cloned(), window_reply)
     });
@@ -154,10 +154,10 @@ fn a_topic_chip_for_a_forum_with_its_own_window_opens_the_topic_there(cx: &mut T
         );
     });
     let topics = h.app.update(cx, |app, cx| {
-        let window = app.in_window_scope(Some(FORUM_CHAT), cx, |app, _| {
+        let window = app.in_window_scope(app.window_at(Some(FORUM_CHAT)), cx, |app, _| {
             app.session().and_then(|session| session.open_forum_topic())
         });
-        let main = app.in_window_scope(None, cx, |app, _| {
+        let main = app.in_window_scope(app.window_at(None), cx, |app, _| {
             app.session().and_then(|session| session.open_forum_topic())
         });
         (window.flatten(), main.flatten())

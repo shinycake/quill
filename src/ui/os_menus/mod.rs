@@ -286,8 +286,8 @@ impl QuillApp {
         cx: &mut Context<Self>,
         f: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>),
     ) {
-        self.in_window_scope(None, cx, |this, cx| {
-            this.as_asked_by(None, |this| f(this, window, cx))
+        self.in_window_scope(self.windows.main(), cx, |this, cx| {
+            this.as_asked_by_main(|this| f(this, window, cx))
         });
     }
 }

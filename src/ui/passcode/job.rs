@@ -86,7 +86,7 @@ impl QuillApp {
         cx.defer(move |cx| {
             let _ = main.update(cx, |_, window, cx| {
                 let _ = app.update(cx, |this, cx| {
-                    this.in_window_scope(None, cx, |this, cx| {
+                    this.in_window_scope(this.windows.main(), cx, |this, cx| {
                         done(this, out, window, cx);
                         this.lock_held_for_job(fate, cx);
                     });

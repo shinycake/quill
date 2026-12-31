@@ -75,7 +75,7 @@ impl QuillApp {
     /// (`per_window_upkeep`), so it opens while the main window is
     /// minimized too.
     pub(in crate::ui) fn pump_promo_request(&mut self, cx: &mut Context<Self>) {
-        let here = self.windows.scope;
+        let here = self.windows.here();
         let Some(request) = self
             .hub_mut()
             .and_then(|hub| hub.promo_request)

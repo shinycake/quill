@@ -28,7 +28,7 @@ impl QuillApp {
         // The story viewer, the title box and the send box hold the panel
         // anywhere in their window.
         let window = f32::from(self.slices.window.width.get());
-        let room = if self.windows.scope.is_none() && self.media_panel_over_composer() {
+        let room = if !self.windows.in_window() && self.media_panel_over_composer() {
             chat_pane_width(self.shell_input(), &self.shell_layout())
         } else {
             window

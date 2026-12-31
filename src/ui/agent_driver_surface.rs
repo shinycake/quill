@@ -18,6 +18,7 @@ use super::esc_stack::ESC_LAYERS;
 use super::first_run_state::FirstRun;
 use super::on_screen::ScreenEpoch;
 use super::shell::QuillShell;
+use crate::ui::chat_window::WindowKey;
 use gpui_kit::{App, Entity, Window};
 use quill::agent::grants::{self, ChatClass, Scope};
 use quill::agent::ui_driver::guard;
@@ -112,7 +113,7 @@ pub(super) enum Opened {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Blocked {
     screen: ScreenEpoch,
-    host: Option<ChatId>,
+    host: WindowKey,
     opened: Opened,
 }
 
@@ -151,7 +152,7 @@ pub(super) fn block_opened_by_agent(app: &QuillApp, before: &[Opened]) {
         return;
     }
     guard::refuse_hard_dialog();
-    let (screen, host) = (app.screen_epoch(), app.windows.scope);
+    let (screen, host) = (app.screen_epoch(), app.windows.here());
     let mut queue = BLOCKED.with(std::cell::Cell::take);
     for opened in opened {
         let entry = Blocked {
@@ -168,13 +169,13 @@ pub(super) fn block_opened_by_agent(app: &QuillApp, before: &[Opened]) {
 
 /// A chat window closed: what was queued for it ends with it, so a later
 /// window for the same chat never takes the entry.
-pub(super) fn window_closed(chat: ChatId) {
+pub(super) fn window_closed(key: WindowKey) {
     let queue = BLOCKED.with(std::cell::Cell::take);
     BLOCKED.with(|blocked| {
         blocked.set(
             queue
                 .into_iter()
-                .filter(|entry| entry.host != Some(chat))
+                .filter(|entry| entry.host != key)
                 .collect(),
         );
     });
@@ -186,7 +187,7 @@ pub(super) fn window_closed(chat: ChatId) {
 /// of an earlier screen are dropped.
 pub(super) fn take_blocked_closing_layers(
     app: &Entity<QuillApp>,
-    host: Option<ChatId>,
+    host: WindowKey,
     window: &mut Window,
     cx: &mut App,
 ) -> Vec<&'static str> {

@@ -33,11 +33,11 @@ use opening::{Opening, open_gave_up};
 pub(super) use spec::{ClipSpec, HeadId, Part};
 pub(super) use view::StickerView;
 
+use super::chat_window::OsWindow;
 use super::image_budget::PaintStamp;
 use futures_channel::oneshot;
 use gpui_kit::*;
 use quill::clock::Instant;
-use quill::ids::ChatId;
 use quill::sticker_playback::player::{
     AHEAD, ClipKey, ClipView, Engine, PlayHead, PlayMode, Timeline, edge_for,
 };
@@ -73,9 +73,9 @@ fn trace_stickers() -> bool {
     *ON.get_or_init(|| std::env::var_os("QUILL_TRACE_STICKERS").is_some_and(|v| v == "1"))
 }
 
-/// Whether views in `window` (`None`: the main window) may play on the
+/// Whether views in `window` may play on the
 /// fine grid now.
-fn high_rate(window: Option<ChatId>, window_active: bool) -> bool {
+fn high_rate(window: OsWindow, window_active: bool) -> bool {
     window_active
         && display_of(window).hz > 61.0
         && !quill::power_saving::on(quill::power_saving::Flag::Animations)
@@ -184,13 +184,13 @@ struct Head {
 /// window of that chat) and the part of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Place {
-    window: Option<ChatId>,
+    window: OsWindow,
     part: Part,
 }
 
 impl Place {
     /// Where the view of `head` in `window` shows.
-    pub(super) fn of(head: HeadId, window: Option<ChatId>) -> Self {
+    pub(super) fn of(head: HeadId, window: OsWindow) -> Self {
         Self {
             window,
             part: head.part(),
@@ -508,7 +508,7 @@ impl Player {
         mode: PlayMode,
         edge: u32,
         high_rate: bool,
-        window: Option<ChatId>,
+        window: OsWindow,
         now: Instant,
     ) -> Option<Arc<RenderImage>> {
         self.drain();
@@ -776,8 +776,8 @@ impl Player {
     }
 
     /// A chat window closed: what it showed is gone.
-    pub(super) fn window_closed(&self, chat: ChatId) {
-        super::image_budget::forget_window(chat);
+    pub(super) fn window_closed(&self, window: OsWindow) {
+        super::image_budget::forget_window(window);
         self.screen_changes();
     }
 
@@ -862,11 +862,11 @@ impl Player {
             stats.store_bytes as f64 / 1_048_576.0,
             stats.source_bytes as f64 / 1_048_576.0,
             stats.evicted,
-            display_of(None).hz.round(),
+            display_of(OsWindow::Main).hz.round(),
         );
     }
 
-    /// `window` (`None`: the main window) let go of its chat, or of all
+    /// `window` let go of its chat, or of all
     /// of it (`what`): another chat opened there, or the window closed.
     /// The heads only views there drew are forgotten, so the chat plays
     /// from the start when it shows again (tdesktop clears the played set
@@ -875,7 +875,7 @@ impl Player {
     /// window, or in the rest of this one when only its chat goes (the
     /// chat list keeps its emoji where they are, on their frames).
     /// Returns the frames of the clips it closed, each once.
-    pub(super) fn leave(&self, window: Option<ChatId>, what: Leaving) -> Vec<Arc<RenderImage>> {
+    pub(super) fn leave(&self, window: OsWindow, what: Leaving) -> Vec<Arc<RenderImage>> {
         if what == Leaving::Window {
             forget_display(window);
         }

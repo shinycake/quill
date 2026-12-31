@@ -704,14 +704,14 @@ fn a_chat_window_scrolls_to_the_message_in_its_topic(cx: &mut TestAppContext) {
     forum.open_forum();
     forum.update(|app, window, cx| app.open_chat_in_new_window(FORUM, window, cx));
     forum.update(|app, _, cx| {
-        app.in_window_scope(Some(FORUM), cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(FORUM)), cx, |app, cx| {
             app.jump_to_message_from_outside(MessageId(OLD_PHOTO), cx)
         })
         .expect("the forum has a window");
     });
     forum.serve();
     let (topic, row, top) = forum.app.update(&mut forum.vcx, |app, cx| {
-        app.in_window_scope(Some(FORUM), cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(FORUM)), cx, |app, cx| {
             (
                 app.session().and_then(|s| s.open_forum_topic()),
                 app.history
@@ -837,8 +837,10 @@ fn set_unread(forum: &mut Forum, topic: i32, read: i64, unread: i32) {
 /// The button's own handler in the window in place: where it took the view.
 fn press_down(forum: &mut Forum, window: Option<ChatId>) -> Vec<i64> {
     forum.update(|app, _, cx| {
-        app.in_window_scope(window, cx, |app, cx| app.jump_down_messages(cx))
-            .expect("the window");
+        app.in_window_scope(app.window_at(window), cx, |app, cx| {
+            app.jump_down_messages(cx)
+        })
+        .expect("the window");
     });
     forum.app.read_with(&forum.vcx, |app, _| {
         let histories = &app.session().expect("session").threads.topic_histories;
@@ -867,7 +869,7 @@ fn the_down_button_of_a_topic_goes_by_its_own_unread(cx: &mut TestAppContext) {
             forum.update(|app, window, cx| app.open_chat_in_new_window(FORUM, window, cx));
         }
         forum.update(|app, _, cx| {
-            app.in_window_scope(scope, cx, |app, cx| {
+            app.in_window_scope(app.window_at(scope), cx, |app, cx| {
                 app.select_topic_ui(PHOTOS, cx);
                 app.jump_to_message_from_outside(MessageId(OLD_PHOTO), cx);
             })

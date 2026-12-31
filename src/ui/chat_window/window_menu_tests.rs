@@ -16,7 +16,9 @@ fn scoped<R>(
     f: impl FnOnce(&mut QuillApp, &mut Context<QuillApp>) -> R,
 ) -> R {
     h.app
-        .update(cx, |app, cx| app.in_window_scope(Some(OTHER), cx, f))
+        .update(cx, |app, cx| {
+            app.in_window_scope(app.window_at(Some(OTHER)), cx, f)
+        })
         .expect("the chat window's state")
 }
 
@@ -175,7 +177,7 @@ fn a_menu_closed_by_another_window_or_by_its_window_forgets_its_options(cx: &mut
     );
     assert!(book_state(&h, cx, window_message).is_some());
     h.app.update(cx, |app, cx| {
-        app.chat_window_closed(OTHER, None, cx);
+        app.chat_window_closed(app.window_at(OTHER), None, cx);
     });
     assert_eq!(
         book_state(&h, cx, window_message),

@@ -157,7 +157,7 @@ fn beside() -> Bounds<Pixels> {
 /// mode puts the main window's back at every poll (`poll_live`); input in
 /// a chat window leaves that window's until then.
 fn scope(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: Option<ChatId>) {
-    app.update(vcx, |app, _| app.set_window_scope(chat));
+    app.update(vcx, |app, _| app.set_window_scope(app.window_at(chat)));
 }
 
 /// A window like the group call's: its view follows the app, and its
@@ -297,7 +297,7 @@ fn a_covered_main_window_animates_once_resized_past_or_closed(cx: &mut TestAppCo
     .expect("the chat window");
     vcx.run_until_parked();
     assert!(
-        !app.read_with(vcx, |app, _| app.windows.has(OTHER)),
+        !app.read_with(vcx, |app, _| app.windows.has_window(OTHER)),
         "closed"
     );
     vcx.update(|window, _| window.activate_window());

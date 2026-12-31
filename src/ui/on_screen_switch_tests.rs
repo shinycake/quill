@@ -424,21 +424,22 @@ fn a_switch_settles_the_side_column_instead_of_sliding_the_old_panel_out(cx: &mu
 fn closing_a_chat_window_drops_its_toast_entry(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     app.update(&mut vcx, |app, cx| {
-        app.status_toast_in(Some(CHAT), cx);
+        let window = app.window_at(CHAT);
+        app.status_toast_in(window, cx);
         assert!(
             app.frame
                 .surfaces
                 .toasts
                 .borrow()
-                .contains_key(&Some(CHAT.0))
+                .contains_key(&window.os())
         );
-        app.chat_window_closed(CHAT, None, cx);
+        app.chat_window_closed(window, None, cx);
         assert!(
             !app.frame
                 .surfaces
                 .toasts
                 .borrow()
-                .contains_key(&Some(CHAT.0))
+                .contains_key(&window.os())
         );
     });
 }
@@ -503,9 +504,9 @@ fn the_story_viewer_blocks_shortcuts_in_the_main_window_only(cx: &mut TestAppCon
     app.update_in(&mut vcx, |app, window, cx| {
         app.stories.viewer.show(StoryViewer::open(vec![item], 0));
         assert!(app.shortcut_blocked(window, cx), "main window");
-        app.windows.scope = Some(CHAT);
+        app.windows.in_place = app.window_at(Some(CHAT)).into();
         assert!(!app.shortcut_blocked(window, cx), "a chat window");
-        app.windows.scope = None;
+        app.windows.in_place = app.window_at(None).into();
     });
 }
 

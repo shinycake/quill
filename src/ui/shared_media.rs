@@ -362,7 +362,7 @@ impl QuillApp {
             let _ = main.update(cx, |_, window, cx| {
                 let _ = app.update(cx, |this, cx| {
                     this.in_screen_scope(screen, cx, |this, cx| {
-                        this.in_window_scope(None, cx, |this, cx| {
+                        this.in_window_scope(this.windows.main(), cx, |this, cx| {
                             this.go_to_message_in(chat_id, message_id, window, cx);
                         });
                     });

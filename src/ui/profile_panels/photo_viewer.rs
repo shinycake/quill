@@ -4,6 +4,7 @@
 //! `SharedMediaType::ChatPhoto`).
 
 use super::*;
+use crate::ui::chat_window::WindowKey;
 use crate::ui::status_note::StatusNote;
 use quill::lang::{keys, tr, tr_with};
 use quill::media_viewer::{MediaViewer, MediaViewerItem, profile_photo_items};
@@ -33,7 +34,7 @@ fn gallery_items(gallery: &PhotoGallery) -> Vec<MediaViewerItem> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::ui) struct PendingGallery {
     owner: PhotoOwner,
-    window: Option<ChatId>,
+    window: WindowKey,
     chat: Option<ChatId>,
     panel: Option<InfoPanelTarget>,
     viewer_opens: quill::media_viewer::ViewerOpen,

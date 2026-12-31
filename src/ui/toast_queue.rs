@@ -7,9 +7,9 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::status_note::{NoteKind, StatusNote};
+use crate::ui::chat_window::WindowKey;
 use gpui_kit::Task;
 use quill::clock::Instant;
-use quill::ids::ChatId;
 use std::collections::VecDeque;
 use std::rc::Rc;
 use std::sync::LazyLock;
@@ -22,12 +22,11 @@ static NO_NOTE: LazyLock<StatusNote> = LazyLock::new(StatusNote::default);
 /// confirmation is dropped; when only failures wait, the oldest of them goes.
 const MAX_WAITING: usize = 8;
 
-/// A note and the window it toasts in (`None`: the main window), fixed
-/// when it was queued.
+/// A note and the window it toasts in, fixed when it was queued.
 #[derive(Clone, Debug, PartialEq)]
 struct Toast {
     note: StatusNote,
-    host: Option<ChatId>,
+    host: WindowKey,
 }
 
 /// The toast on screen and its remaining time.
@@ -159,7 +158,7 @@ impl ToastQueue {
     /// note the toast still shows, so "pinned" or "sending" cannot wipe an
     /// unread failure; the toast's own timer clears that one.
     // note-host: the queue's own write; `ConnectionUi::set_note_in` passes the window the Asker named.
-    pub(crate) fn set_note_in(&mut self, note: StatusNote, host: Option<ChatId>, now: Instant) {
+    pub(crate) fn set_note_in(&mut self, note: StatusNote, host: WindowKey, now: Instant) {
         if note.kind() == NoteKind::Silent && self.note().is_toast() {
             return;
         }
@@ -247,14 +246,14 @@ impl ToastQueue {
     /// Queues a note for the main window.
     #[cfg(test)]
     pub(crate) fn push(&mut self, note: StatusNote, now: Instant) {
-        self.push_in(note, None, now);
+        self.push_in(note, WindowKey::for_tests(None), now);
     }
 
     /// Queues a note for the window `host` (`None`: the main window).
     /// Silent and empty notes never toast. The note already showing (or
     /// last in line) is not repeated: the visible one just gets its full
     /// time back. A failure goes ahead of waiting confirmations.
-    pub(crate) fn push_in(&mut self, note: StatusNote, host: Option<ChatId>, now: Instant) {
+    pub(crate) fn push_in(&mut self, note: StatusNote, host: WindowKey, now: Instant) {
         if !note.is_toast() {
             return;
         }
@@ -314,19 +313,19 @@ impl ToastQueue {
 
     /// The window `closed` went: its toasts move to the main window, and a
     /// hover there can never end, so the visible toast's timer runs again.
-    pub(crate) fn window_closed(&mut self, closed: ChatId, now: Instant) {
+    pub(crate) fn window_closed(&mut self, closed: WindowKey, main: WindowKey, now: Instant) {
         let showing_there = self
             .showing
             .as_ref()
-            .is_some_and(|showing| showing.toast.host == Some(closed));
+            .is_some_and(|showing| showing.toast.host == closed);
         for toast in self
             .showing
             .iter_mut()
             .map(|showing| &mut showing.toast)
             .chain(self.waiting.iter_mut())
-            .filter(|toast| toast.host == Some(closed))
+            .filter(|toast| toast.host == closed)
         {
-            toast.host = None;
+            toast.host = main;
         }
         if showing_there {
             self.set_hovered(false, now);
@@ -388,8 +387,8 @@ impl ToastQueue {
         self.showing.as_ref().map(|showing| &showing.toast.note)
     }
 
-    /// The window the note on screen toasts in (`None`: the main window).
-    pub(crate) fn visible_host(&self) -> Option<Option<ChatId>> {
+    /// The window the note on screen toasts in.
+    pub(crate) fn visible_host(&self) -> Option<WindowKey> {
         self.showing.as_ref().map(|showing| showing.toast.host)
     }
 
@@ -433,6 +432,7 @@ impl ToastQueue {
 #[cfg(test)]
 mod tests {
     use super::ToastQueue;
+    use crate::ui::chat_window::WindowKey;
     use crate::ui::status_note::StatusNote;
     use quill::clock::Instant;
     use std::time::Duration;
@@ -613,20 +613,39 @@ mod tests {
         let t0 = Instant::now();
         let window = quill::ids::ChatId(12);
         let mut queue = ToastQueue::default();
-        queue.push_in(StatusNote::error("one"), Some(window), t0);
-        queue.push_in(StatusNote::info("two"), Some(window), t0);
-        assert_eq!(queue.visible_host(), Some(Some(window)));
+        queue.push_in(
+            StatusNote::error("one"),
+            WindowKey::for_tests(Some(window)),
+            t0,
+        );
+        queue.push_in(
+            StatusNote::info("two"),
+            WindowKey::for_tests(Some(window)),
+            t0,
+        );
+        assert_eq!(
+            queue.visible_host(),
+            Some(WindowKey::for_tests(Some(window)))
+        );
         queue.set_hovered(true, secs(t0, 1));
         assert_eq!(queue.deadline(secs(t0, 2)), None, "paused");
-        queue.window_closed(window, secs(t0, 2));
-        assert_eq!(queue.visible_host(), Some(None), "in the main window");
+        queue.window_closed(
+            WindowKey::for_tests(window),
+            WindowKey::for_tests(None),
+            secs(t0, 2),
+        );
+        assert_eq!(
+            queue.visible_host(),
+            Some(WindowKey::for_tests(None)),
+            "in the main window"
+        );
         assert!(
             queue.deadline(secs(t0, 2)).is_some(),
             "the timer runs again"
         );
         queue.dismiss(secs(t0, 3));
         assert_eq!(text(&queue), Some("two"));
-        assert_eq!(queue.visible_host(), Some(None));
+        assert_eq!(queue.visible_host(), Some(WindowKey::for_tests(None)));
         assert!(
             queue.deadline(secs(t0, 3)).is_some(),
             "the next is not paused"
@@ -637,8 +656,12 @@ mod tests {
     fn the_same_note_for_two_windows_shows_in_each() {
         let t0 = Instant::now();
         let mut queue = ToastQueue::default();
-        queue.push_in(StatusNote::error("boom"), Some(quill::ids::ChatId(12)), t0);
-        queue.push_in(StatusNote::error("boom"), None, t0);
+        queue.push_in(
+            StatusNote::error("boom"),
+            WindowKey::for_tests(Some(quill::ids::ChatId(12))),
+            t0,
+        );
+        queue.push_in(StatusNote::error("boom"), WindowKey::for_tests(None), t0);
         assert_eq!(queue.waiting(), 1);
     }
 
@@ -654,21 +677,29 @@ mod tests {
     fn the_note_its_toast_and_its_wake_end_together() {
         let t0 = Instant::now();
         let mut queue = ToastQueue::default();
-        queue.set_note_in(StatusNote::error("boom"), None, t0);
+        queue.set_note_in(StatusNote::error("boom"), WindowKey::for_tests(None), t0);
         assert_eq!(queue.note().text(), "boom");
         // A wake-up is wanted once for the visible toast's deadline.
         let deadline = queue.wanted_wake(t0).expect("a wake");
         queue.scheduled(deadline, gpui_kit::Task::ready(()));
         assert_eq!(queue.wanted_wake(t0), None, "already scheduled");
         // Progress chatter does not replace a note its toast still shows.
-        queue.set_note_in(StatusNote::silent("sending"), None, t0);
+        queue.set_note_in(
+            StatusNote::silent("sending"),
+            WindowKey::for_tests(None),
+            t0,
+        );
         assert_eq!(queue.note().text(), "boom");
         // The toast's time is up: the note goes with it, and so does the wake.
         queue.advance(secs(t0, 60));
         assert!(queue.note().text().is_empty());
         assert_eq!(queue.wanted_wake(secs(t0, 60)), None);
         // A click sends the toast and its wake-up away at once.
-        queue.set_note_in(StatusNote::error("again"), None, secs(t0, 61));
+        queue.set_note_in(
+            StatusNote::error("again"),
+            WindowKey::for_tests(None),
+            secs(t0, 61),
+        );
         let later = queue.wanted_wake(secs(t0, 61)).expect("a wake");
         queue.scheduled(later, gpui_kit::Task::ready(()));
         queue.dismiss_by_click(secs(t0, 62));
@@ -680,7 +711,7 @@ mod tests {
     fn dropping_toasts_keeps_the_note_the_footer_shows() {
         let t0 = Instant::now();
         let mut queue = ToastQueue::default();
-        queue.set_note_in(StatusNote::error("boom"), None, t0);
+        queue.set_note_in(StatusNote::error("boom"), WindowKey::for_tests(None), t0);
         queue.drop_toasts();
         assert_eq!(queue.note().text(), "boom");
         assert_eq!(queue.visible(), None);
@@ -692,12 +723,20 @@ mod tests {
     fn a_note_kept_before_sign_in_is_blank_with_a_session_and_progress_shows() {
         let t0 = Instant::now();
         let mut queue = ToastQueue::default();
-        queue.set_note_in(StatusNote::error("sign-in failed"), None, t0);
+        queue.set_note_in(
+            StatusNote::error("sign-in failed"),
+            WindowKey::for_tests(None),
+            t0,
+        );
         queue.drop_toasts();
         assert_eq!(queue.note().text(), "sign-in failed");
         queue.advance(secs(t0, 1));
         assert!(queue.note().text().is_empty());
-        queue.set_note_in(StatusNote::silent("sending"), None, secs(t0, 2));
+        queue.set_note_in(
+            StatusNote::silent("sending"),
+            WindowKey::for_tests(None),
+            secs(t0, 2),
+        );
         assert_eq!(queue.note().text(), "sending");
     }
 }

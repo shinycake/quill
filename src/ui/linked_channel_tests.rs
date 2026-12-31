@@ -51,7 +51,7 @@ fn frames(vcx: &mut VisualTestContext) {
 
 fn open_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<ChatId> {
     app.update(vcx, |app, _| {
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         app.session().and_then(|s| s.open_chat_id())
     })
 }

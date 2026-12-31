@@ -5,6 +5,7 @@
 //! zero.
 
 use super::*;
+use crate::ui::chat_window::WindowKey;
 use gpui_kit::component::input::{InputState, MaskPattern, NumberInput};
 use quill::lang::{keys, trn};
 use quill::mute_menu::{CustomMute, MAX_DAYS, MAX_HOURS, MAX_MINUTES};
@@ -14,7 +15,7 @@ pub(in crate::ui) struct MuteTimeInputs {
     /// The window the fields were made in (`None`: the main window): their
     /// focus and blur subscriptions belong to it, so another window's box
     /// makes its own.
-    window: Option<ChatId>,
+    window: WindowKey,
     days: Entity<InputState>,
     hours: Entity<InputState>,
     minutes: Entity<InputState>,
@@ -63,13 +64,11 @@ impl QuillApp {
         // The window that asked for the box draws it, so the fields are
         // made with that window: the main window when none asked, or when
         // the asking window is gone.
-        let asked = self.asking_window_or_last_press().and_then(|chat| {
-            self.windows
-                .open_windows()
-                .find_map(|(open, handle)| (open == chat).then_some((Some(chat), handle)))
-        });
+        let asked = self.asking_window_or_last_press();
+        let asked = self.windows.open_windows().find(|(open, _)| *open == asked);
+        let main = self.windows.main();
         let Some((scope, handle)) =
-            asked.or_else(|| self.main_window.handle.map(|handle| (None, handle)))
+            asked.or_else(|| self.main_window.handle.map(|handle| (main, handle)))
         else {
             return;
         };
@@ -95,7 +94,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let start = CustomMute::default();
-        let scope = self.windows.scope;
+        let scope = self.windows.here();
         match &self.notify.mute_time {
             Some(inputs) if inputs.window == scope => {
                 for (input, value) in [

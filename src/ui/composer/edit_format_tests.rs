@@ -465,7 +465,7 @@ fn an_edit_in_a_chat_window_keeps_formatting(cx: &mut gpui_kit::TestAppContext) 
     let app = chat.0.app.clone();
     vcx.update(|window, cx| {
         app.update(cx, |app, cx| {
-            app.in_window_scope(Some(ChatId(ALICE)), cx, |app, cx| {
+            app.in_window_scope(app.window_at(Some(ChatId(ALICE))), cx, |app, cx| {
                 let edit = app
                     .session()
                     .and_then(|s| s.last_editable_message(ChatId(ALICE)))

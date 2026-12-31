@@ -393,7 +393,7 @@ impl QuillApp {
         let target = self.history_redraw_target();
         self.prepare_speed_pill(cx);
         self.players.inline_videos.begin_render(
-            self.windows.scope,
+            self.windows.here().os(),
             target,
             self.history.measure.get().pane(),
             cx,
@@ -448,7 +448,7 @@ impl QuillApp {
         // Built for a chat window: the work the rows defer (paging, GIF
         // autoplay, the jump button) runs with that window's state in
         // place (`in_window_scope`).
-        let window_chat = self.windows.scope;
+        let window_chat = self.windows.here();
         // The deferred work also belongs to the account on screen now.
         let screen = self.screen_epoch();
         super::selectable_text::selection_viewport(

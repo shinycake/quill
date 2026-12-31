@@ -29,6 +29,7 @@ mod view_model;
 mod demo;
 
 use super::app::QuillApp;
+use crate::ui::chat_window::WindowKey;
 use crate::ui::status_note::StatusNote;
 use gpui_kit::*;
 use quill::clock::Instant;
@@ -201,7 +202,7 @@ pub(super) enum QrShare {
     /// The chooser of the window `window` (`None`: the main window), with
     /// the card image to attach in the chat it picks.
     Chooser {
-        window: Option<ChatId>,
+        window: WindowKey,
         image: Option<PathBuf>,
     },
 }
@@ -796,7 +797,7 @@ impl QuillApp {
     /// The box hides under the share chooser; a cancelled share brings it
     /// back as it was, and its card file goes.
     pub(super) fn qr_share_cancelled(&mut self, cx: &mut Context<Self>) {
-        let asker = self.asking_window().flatten();
+        let asker = self.asking_or_main();
         let ours = |open: &OpenQr| matches!(&open.share, QrShare::Chooser { window, .. } if *window == asker);
         if let Some(path) = self
             .peer_qr
@@ -812,7 +813,7 @@ impl QuillApp {
     /// A chat was picked for the shared link: the box is done, and the
     /// card waits to go into that chat's composer.
     pub(super) fn qr_share_chosen(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        let asker = self.asking_window().flatten();
+        let asker = self.asking_or_main();
         let Some(open) = self.peer_qr.open.as_mut() else {
             return;
         };

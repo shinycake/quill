@@ -372,7 +372,7 @@ impl QuillApp {
         let moved = before != scale && before != 0. && self.appearance.style.is_some();
         // The chat list is the main window's. Its place is noted before the
         // scale is: this frame may build the rows in their new heights.
-        if moved && self.windows.scope.is_none() {
+        if moved && !self.windows.in_window() {
             self.keep_chat_list_top();
         }
         self.slices.window.scale.set(scale);

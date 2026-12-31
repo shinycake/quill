@@ -38,7 +38,7 @@ fn show_menu(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, window_chat: O
     vcx.run_until_parked();
     vcx.update(|window, cx| {
         app.update(cx, |app, cx| {
-            app.in_window_scope(window_chat, cx, |app, cx| {
+            app.in_window_scope(app.window_at(window_chat), cx, |app, cx| {
                 if let Some(session) = app.demo_session.as_mut() {
                     crate::ui::demos::reaction_fixtures::seed_reaction_options(
                         session, CHAT, COUNTS,
@@ -67,7 +67,7 @@ fn focused(
 ) -> Option<usize> {
     vcx.update(|window, cx| {
         app.update(cx, |app, cx| {
-            app.in_window_scope(window_chat, cx, |app, _| {
+            app.in_window_scope(app.window_at(window_chat), cx, |app, _| {
                 app.message_ui
                     .menu
                     .open()

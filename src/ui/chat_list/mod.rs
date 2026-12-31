@@ -203,14 +203,14 @@ impl QuillApp {
         // Any direct chat open outside Newsfeed clears any stale Newsfeed
         // return target (even re-selecting the same chat from the chat list);
         // Newsfeed-originated opens install their new return point via carry.
-        if self.windows.scope.is_none() {
+        if !self.windows.in_window() {
             self.chat_ui.newsfeed_return = None;
         }
         // Voice notes and music keep playing across chats (the player bar
         // follows, as in Telegram Desktop).
         self.leave_gifs_here(self.open_chat_id());
         self.leave_sticker_chat(
-            None,
+            self.windows.main(),
             self.open_chat_id(),
             super::sticker_player::Leaving::Chat,
             cx,

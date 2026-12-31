@@ -3,6 +3,7 @@
 //! are the app's (`players_state`).
 #![deny(clippy::indexing_slicing)]
 
+use crate::ui::chat_window::WindowKey;
 use gpui_kit::component::slider::SliderState;
 use gpui_kit::*;
 use quill::clock::Instant;
@@ -248,7 +249,7 @@ pub(super) enum MediaSeek {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PlayingGif {
     /// The window whose row plays it (`None`: the main window).
-    pub(super) window: Option<ChatId>,
+    pub(super) window: WindowKey,
     pub(super) message: ChatMessage,
 }
 

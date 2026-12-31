@@ -220,11 +220,11 @@ impl QuillApp {
     /// its locate and search tasks gone.
     pub(in crate::ui) fn close_location_picker_of_window(
         &mut self,
-        chat: quill::ids::ChatId,
+        key: crate::ui::chat_window::WindowKey,
         cx: &mut Context<Self>,
     ) {
         if self.location_picker_open()
-            && self.windows.window_of_box(DialogKind::LocationPicker) == Some(chat)
+            && self.windows.window_of_box(DialogKind::LocationPicker) == key
         {
             self.close_location_picker(cx);
         }

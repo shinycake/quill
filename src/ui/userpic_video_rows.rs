@@ -9,7 +9,7 @@ use super::app::QuillApp;
 use super::history_row::{RowChrome, SenderAvatar};
 use super::userpic_videos::{Surface, UserpicFrame};
 use gpui_kit::*;
-use quill::ids::{ChatId, FileId};
+use quill::ids::FileId;
 use quill::state::UserpicVideo;
 use quill::telegram::envelope::{ChatKind, MessageSender};
 
@@ -117,7 +117,7 @@ impl QuillApp {
     /// or that of the chat window in scope (each history keeps its own
     /// players, as each tdesktop history widget does).
     pub(super) fn history_userpic_surface(&self) -> Surface {
-        Surface::History(self.windows.scope)
+        Surface::History(self.windows.here().os())
     }
 
     /// The view to redraw for the history being built: its window's
@@ -154,12 +154,12 @@ impl QuillApp {
         );
     }
 
-    /// At each render of `chat`'s window, its state in place: its clips
+    /// At each render of the chat window `key`, its state in place: its clips
     /// hold still while something covers its chat.
-    pub(super) fn sync_window_userpic_videos(&self, chat: ChatId) {
+    pub(super) fn sync_window_userpic_videos(&self, key: super::chat_window::WindowKey) {
         self.players
             .userpic_videos
-            .cover_window(chat, self.userpics_covered());
+            .cover_window(key.os(), self.userpics_covered());
     }
 }
 

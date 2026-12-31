@@ -33,14 +33,14 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let here = self.windows.scope;
+        let here = self.windows.here();
         if let Some((asked, owner)) = self
             .ai_compose
             .open
             .as_ref()
             .map(|o| (o.conversation.clone(), o.window))
         {
-            let closed = owner.is_some_and(|chat| !self.windows.has(chat));
+            let closed = !self.windows.has(owner);
             let left = owner == here && self.open_conversation() != Some(asked);
             if closed || left {
                 self.close_ai_compose(cx);
@@ -98,12 +98,11 @@ impl QuillApp {
         if self.ai_compose.preview.is_none() {
             return false;
         }
-        let here = self.windows.scope;
+        let here = self.windows.here();
         let owner = self
             .windows
-            .window_of_box(crate::ui::shell::DialogKind::AiStylePreview)
-            .filter(|chat| self.windows.has(*chat));
-        owner == here
+            .window_of_box(crate::ui::shell::DialogKind::AiStylePreview);
+        self.windows.or_main(owner) == here
     }
 
     /// The box's answers, in its own window's frame (or any, with no box

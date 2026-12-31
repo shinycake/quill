@@ -5,10 +5,11 @@
 #![deny(clippy::indexing_slicing)]
 
 use super::app::QuillApp;
+use crate::ui::chat_window::WindowKey;
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::*;
 use quill::ai_compose::{AiComposeBox, StyleExample, StyleExamples, TextCompositionStyle};
-use quill::ids::{AccountKey, ChatId, ConversationKey, RequestId};
+use quill::ids::{AccountKey, ConversationKey, RequestId};
 use quill::lang::{keys, tr};
 use std::ops::Range;
 
@@ -239,7 +240,7 @@ pub(crate) struct ApplyInPlace {
     pub(super) conversation: ConversationKey,
     /// The window whose composer asked (`None`: the main window's); the
     /// answer rewrites that composer.
-    pub(super) window: Option<ChatId>,
+    pub(super) window: WindowKey,
     /// The rewritten selection; `None` for the whole field.
     pub(super) selection: Option<Range<usize>>,
     /// The caret when the request was sent (kept after a whole-field
@@ -255,7 +256,7 @@ pub(crate) struct AiComposeOpen {
     /// The window whose composer the box was opened over (`None`: the
     /// main window's). The box closes when that window shows another
     /// chat, not when the main window does.
-    pub(super) window: Option<ChatId>,
+    pub(super) window: WindowKey,
     pub(super) ai: AiComposeBox,
     pub(super) view: AiComposeView,
     /// The style names the box last refreshed against.

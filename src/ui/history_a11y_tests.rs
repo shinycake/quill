@@ -1468,7 +1468,7 @@ fn secondary_chat_window_supports_history_focus_navigation_and_keyboard_home(
     // Verify secondary window's own history_focus is distinct from main window's,
     // is a tab stop, and arrow navigation updates its own ChatUi::focus without
     // touching the main window's ChatUi::focus.
-    app.update(cx, |app, _| app.set_window_scope(None));
+    app.update(cx, |app, _| app.set_window_scope(app.window_at(None)));
     let main_history_focus = app.read_with(cx, |app, _| app.message_ui.history_focus.clone());
     let mut sec_vcx = VisualTestContext::from_window(secondary, cx);
     sec_vcx.simulate_keystrokes("tab");
@@ -1476,7 +1476,7 @@ fn secondary_chat_window_supports_history_focus_navigation_and_keyboard_home(
 
     let (secondary_history_focus, secondary_composer_focus) = app
         .update(&mut sec_vcx, |app, cx| {
-            app.in_window_scope(Some(chat), cx, |app, cx| {
+            app.in_window_scope(app.window_at(Some(chat)), cx, |app, cx| {
                 (
                     app.message_ui.history_focus.clone(),
                     app.composer.focus_handle(cx),
@@ -1499,10 +1499,10 @@ fn secondary_chat_window_supports_history_focus_navigation_and_keyboard_home(
     frames(&mut sec_vcx);
 
     let (sec_focus, main_focus) = app.update(&mut sec_vcx, |app, cx| {
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         let main_focus = app.chat_ui.focus.focus();
         let sec_focus = app
-            .in_window_scope(Some(chat), cx, |app, _| app.chat_ui.focus.focus())
+            .in_window_scope(app.window_at(chat), cx, |app, _| app.chat_ui.focus.focus())
             .expect("secondary window scope");
         (sec_focus, main_focus)
     });

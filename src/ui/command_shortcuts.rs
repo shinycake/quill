@@ -20,8 +20,8 @@ use super::actions::{
 };
 use super::app::QuillApp;
 use super::composer_sends::SendOnce;
+use crate::ui::chat_window::WindowKey;
 use gpui_kit::*;
-use quill::ids::ChatId;
 use quill::schedule::ScheduleKind;
 use quill::state::InfoPanelTarget;
 use quill::telegram::envelope::ChatKind;
@@ -234,13 +234,13 @@ macro_rules! command {
 
 /// The same for a chat window: its chat's state is put in place first.
 macro_rules! window_command {
-    ($el:expr, $owner:expr, $chat:expr, $action:ty, $method:ident) => {{
+    ($el:expr, $owner:expr, $key:expr, $action:ty, $method:ident) => {{
         let owner = $owner.clone();
-        let chat_id = $chat;
+        let key = $key;
         $el.on_action(move |_: &$action, window, cx| {
             let handled = owner
                 .update(cx, |app, cx| {
-                    app.in_window_scope(Some(chat_id), cx, |app, cx| app.$method(window, cx))
+                    app.in_window_scope(key, cx, |app, cx| app.$method(window, cx))
                 })
                 .ok()
                 .flatten()
@@ -269,31 +269,25 @@ pub(super) trait CommandActions: InteractiveElement + Sized {
     }
 
     /// A chat window: no chat list (archiving) and no recording bar.
-    fn chat_window_command_actions(self, owner: WeakEntity<QuillApp>, chat_id: ChatId) -> Self {
-        let el = window_command!(self, owner, chat_id, JustSend, just_send_by_key);
-        let el = window_command!(el, owner, chat_id, SendSilently, send_silently_by_key);
-        let el = window_command!(el, owner, chat_id, ScheduleSend, schedule_send_by_key);
+    fn chat_window_command_actions(self, owner: WeakEntity<QuillApp>, key: WindowKey) -> Self {
+        let el = window_command!(self, owner, key, JustSend, just_send_by_key);
+        let el = window_command!(el, owner, key, SendSilently, send_silently_by_key);
+        let el = window_command!(el, owner, key, ScheduleSend, schedule_send_by_key);
+        let el = window_command!(el, owner, key, ShowScheduledMessages, show_scheduled_by_key);
         let el = window_command!(
             el,
             owner,
-            chat_id,
-            ShowScheduledMessages,
-            show_scheduled_by_key
-        );
-        let el = window_command!(
-            el,
-            owner,
-            chat_id,
+            key,
             ToggleLinkPreview,
             toggle_link_preview_by_key
         );
-        let el = window_command!(el, owner, chat_id, ShowAdminLog, admin_log_by_key);
+        let el = window_command!(el, owner, key, ShowAdminLog, admin_log_by_key);
         // Escape closes the topmost of the window's own layers.
-        let el = window_command!(el, owner, chat_id, CancelSearch, dismiss_window_layer);
+        let el = window_command!(el, owner, key, CancelSearch, dismiss_window_layer);
         window_command!(
             el,
             owner,
-            chat_id,
+            key,
             ReopenClosedWindow,
             reopen_closed_window_by_key
         )

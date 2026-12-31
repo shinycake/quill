@@ -37,8 +37,7 @@ impl ConnectionUi {
 impl super::on_screen::Farewell for ConnectionUi {}
 
 impl ConnectionUi {
-    /// Replaces the current note, toasting in the window `host` (`None`:
-    /// the main window). Progress chatter ([`NoteKind::Silent`]) never
+    /// Replaces the current note, toasting in the window `host`. Progress chatter ([`NoteKind::Silent`]) never
     /// replaces a note the toast still shows, so "pinned" or "sending"
     /// cannot wipe an unread failure; the toast's own timer clears that one.
     /// Code in `src/ui` sets a note with [`QuillApp::set_note`], which
@@ -55,7 +54,7 @@ impl ConnectionUi {
         self.set_note_in(windows.asking_window_or_last_press(), note);
     }
 
-    pub(super) fn set_note_in(&mut self, host: Option<quill::ids::ChatId>, note: StatusNote) {
+    pub(super) fn set_note_in(&mut self, host: super::chat_window::WindowKey, note: StatusNote) {
         self.toasts.set_note_in(note, host, Instant::now());
     }
 
@@ -168,6 +167,7 @@ pub(super) fn auth_for_bridge(
 #[cfg(test)]
 mod tests {
     use super::{ConnectGeneration, ConnectionUi, StatusNote, auth_for_bridge};
+    use crate::ui::chat_window::WindowKey;
     use quill::telegram::envelope::AuthorizationState;
 
     #[test]
@@ -207,24 +207,30 @@ mod tests {
     #[test]
     fn progress_chatter_cannot_wipe_a_shown_failure() {
         let mut c = connection();
-        c.set_note_in(None, StatusNote::error("Senden fehlgeschlagen"));
-        c.set_note_in(None, StatusNote::silent("sending…"));
+        c.set_note_in(
+            WindowKey::for_tests(None),
+            StatusNote::error("Senden fehlgeschlagen"),
+        );
+        c.set_note_in(WindowKey::for_tests(None), StatusNote::silent("sending…"));
         assert_eq!(c.status_note(), "Senden fehlgeschlagen");
         assert!(c.note().is_toast(), "a German failure still toasts");
-        c.set_note_in(None, StatusNote::info("Link kopiert"));
+        c.set_note_in(WindowKey::for_tests(None), StatusNote::info("Link kopiert"));
         assert_eq!(c.status_note(), "Link kopiert");
         c.clear_note();
-        c.set_note_in(None, StatusNote::silent("sending…"));
+        c.set_note_in(WindowKey::for_tests(None), StatusNote::silent("sending…"));
         assert_eq!(c.status_note(), "sending…");
     }
 
     #[test]
     fn a_finished_toast_frees_the_note() {
         let mut c = connection();
-        c.set_note_in(None, StatusNote::error("Couldn't send"));
+        c.set_note_in(
+            WindowKey::for_tests(None),
+            StatusNote::error("Couldn't send"),
+        );
         c.advance_toasts(quill::clock::Instant::now() + std::time::Duration::from_secs(7));
         assert!(c.note().is_empty());
-        c.set_note_in(None, StatusNote::silent("sending…"));
+        c.set_note_in(WindowKey::for_tests(None), StatusNote::silent("sending…"));
         assert_eq!(c.status_note(), "sending…");
     }
 }

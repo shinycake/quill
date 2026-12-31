@@ -119,7 +119,7 @@ fn a_link_resolved_while_locked_opens_after_the_unlock(cx: &mut TestAppContext) 
     app.update(&mut vcx, |app, cx| {
         app.links.resolved = Some(crate::ui::links_state::ResolvedLink::open(
             PendingOpen::user(OTHER, DeepLinkAction::OpenUser { user_id: OTHER.0 }),
-            None,
+            app.window_at(None),
         ));
         cx.notify();
     });

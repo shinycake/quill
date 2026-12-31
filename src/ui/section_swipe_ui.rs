@@ -149,7 +149,7 @@ impl QuillApp {
             return;
         }
         let at = cx.background_executor().now();
-        let surfaces: &[SwipeSurface] = if self.windows.scope.is_some() {
+        let surfaces: &[SwipeSurface] = if self.windows.in_window() {
             &[SwipeSurface::History]
         } else {
             &[
@@ -333,7 +333,7 @@ impl QuillApp {
         if direction == Direction::Right {
             // A chat's own window has nothing behind it but a thread, or
             // the topics a narrow forum window hides behind a topic.
-            return (self.windows.scope.is_none()
+            return (!self.windows.in_window()
                 || self.thread_active()
                 || self.window_topic_back(window))
             .then(|| arrow(SwipeTarget::Back))
@@ -410,7 +410,7 @@ impl QuillApp {
     /// conversation, shows a topic: back goes to the topics, as the topic
     /// strip's button does. (The main window decides in `step_back`.)
     fn window_topic_back(&self, window: &Window) -> bool {
-        self.windows.scope.is_some()
+        self.windows.in_window()
             && self
                 .session()
                 .is_some_and(|session| session.open_forum_topic().is_some())
@@ -495,7 +495,7 @@ impl QuillApp {
         window: &Window,
         _: &App,
     ) -> Option<Offer<SwipeTarget>> {
-        if direction == Direction::Left || self.windows.scope.is_some() {
+        if direction == Direction::Left || self.windows.in_window() {
             return None;
         }
         let forum = self.open_chat_id()?;
@@ -528,7 +528,7 @@ impl QuillApp {
                 }
             }
             SwipeTarget::Back if self.thread_active() => self.leave_thread_view(window, cx),
-            SwipeTarget::Back if self.windows.scope.is_none() => self.step_back(window, cx),
+            SwipeTarget::Back if !self.windows.in_window() => self.step_back(window, cx),
             SwipeTarget::Back => {
                 if self.window_topic_back(window) {
                     self.deselect_topic_ui(cx);

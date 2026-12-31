@@ -200,7 +200,7 @@ impl QuillApp {
     /// view, whatever the tray holds.
     fn send_box_footer(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let owner = cx.entity().downgrade();
-        let scope = self.windows.scope;
+        let scope = self.windows.here();
         div()
             .id("send-box-footer")
             .w_full()

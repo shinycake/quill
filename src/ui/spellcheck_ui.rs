@@ -373,13 +373,13 @@ impl QuillApp {
         // main window's composer, text and spelling instead.
         let scope = owner
             .upgrade()
-            .and_then(|app| app.read(cx).window_scope_of(window));
+            .map(|app| app.read(cx).windows.key_of(window));
         deferred_input_menu(window, cx, move |cx| {
             let Some(app) = owner.upgrade() else {
                 return edit_menu_items(NativeMenu::new(), false, false);
             };
             app.update(cx, |this, cx| {
-                this.in_window_scope(scope, cx, |this, cx| Self::build_composer_menu(this, cx))
+                this.in_window_scope(scope?, cx, |this, cx| Self::build_composer_menu(this, cx))
             })
             .unwrap_or_else(|| edit_menu_items(NativeMenu::new(), false, false))
         })

@@ -462,7 +462,7 @@ impl QuillApp {
     /// The first frame of `ask`'s sticker, kept for the session once drawn.
     fn reaction_still(&self, ask: ViewAsk, cx: &mut Context<QuillApp>) -> Option<Arc<RenderImage>> {
         let account = self.session()?.account.clone();
-        let window = self.windows.scope;
+        let window = self.windows.here().os();
         let key = (account, ask.file, ask.key(window).edge);
         if let Some(frame) = self
             .players

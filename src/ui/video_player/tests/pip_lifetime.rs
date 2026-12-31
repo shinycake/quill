@@ -147,21 +147,25 @@ fn another_sound_closes_pip_opened_from_a_chat_window(cx: &mut TestAppContext) {
     vcx.run_until_parked();
     // Move the link where a chat window's viewer would have put it.
     let placed = app.update(vcx, |app, cx| {
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         let link = app.viewer.pip.take();
         let had = link.is_some();
-        app.in_window_scope(Some(chat), cx, move |app, _| app.viewer.pip = link)
-            .is_some()
+        app.in_window_scope(app.window_at(Some(chat)), cx, move |app, _| {
+            app.viewer.pip = link
+        })
+        .is_some()
             && had
     });
     assert!(placed, "the chat window holds the link");
     app.update(vcx, |app, cx| {
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         app.sound_starts(cx);
     });
     vcx.run_until_parked();
     let left = app.update(vcx, |app, cx| {
-        app.in_window_scope(Some(chat), cx, |app, _| app.viewer.pip.is_some())
+        app.in_window_scope(app.window_at(Some(chat)), cx, |app, _| {
+            app.viewer.pip.is_some()
+        })
     });
     assert_eq!(left, Some(false), "the chat window's link went");
     assert!(script.borrow().dropped, "the player stopped");
@@ -181,22 +185,26 @@ fn locking_closes_pip_opened_from_a_chat_window(cx: &mut TestAppContext) {
     });
     vcx.run_until_parked();
     let placed = app.update(vcx, |app, cx| {
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         let link = app.viewer.pip.take();
         let had = link.is_some();
-        app.in_window_scope(Some(chat), cx, move |app, _| app.viewer.pip = link)
-            .is_some()
+        app.in_window_scope(app.window_at(Some(chat)), cx, move |app, _| {
+            app.viewer.pip = link
+        })
+        .is_some()
             && had
     });
     assert!(placed, "the chat window holds the link");
     app.update(vcx, |app, cx| {
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         app.account.passcode.enabled = true;
         app.lock_by_passcode(cx);
     });
     vcx.run_until_parked();
     let left = app.update(vcx, |app, cx| {
-        app.in_window_scope(Some(chat), cx, |app, _| app.viewer.pip.is_some())
+        app.in_window_scope(app.window_at(Some(chat)), cx, |app, _| {
+            app.viewer.pip.is_some()
+        })
     });
     assert_eq!(left, Some(false), "the chat window's link went");
     assert!(script.borrow().dropped, "the player stopped");
@@ -320,7 +328,9 @@ fn pip_from_a_chat_window_closes_with_the_window(cx: &mut TestAppContext) {
     // As if the window's own viewer had opened it.
     app.update(vcx, |app, cx| {
         let link = app.viewer.pip.take();
-        app.in_window_scope(Some(ChatId(11)), cx, move |app, _| app.viewer.pip = link);
+        app.in_window_scope(app.window_at(Some(ChatId(11))), cx, move |app, _| {
+            app.viewer.pip = link
+        });
     });
     cx.update_window(chat_window, |_, window, cx| {
         window.render_frame(cx);

@@ -16,7 +16,7 @@ const AWAITING: &str = "reaction-art-9603-0-still-awaiting";
 
 fn pick_in(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, window: Option<ChatId>) {
     app.update(vcx, |app, cx| {
-        app.in_window_scope(window, cx, |app, cx| {
+        app.in_window_scope(app.window_at(window), cx, |app, cx| {
             app.pick_reaction(
                 CHAT,
                 MessageId(COUNTS),

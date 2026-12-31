@@ -245,13 +245,13 @@ fn a_chat_window_keys_its_choices_by_chat_not_by_window(cx: &mut TestAppContext)
         .unwrap();
     app.update(cx, |app, _| {
         // B's window: B's (empty) tray, then a file attached there.
-        app.set_window_scope(Some(B));
+        app.set_window_scope(app.window_at(Some(B)));
         assert_eq!(open_chat(app), Some(B));
         assert!(app.pending_attachments().is_empty());
         app.update_pending_attachments(|tray| tray.push(photo("b.jpg")))
             .expect("B is open in its window");
         // The main window still shows A's tray only.
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         assert_eq!(open_chat(app), Some(A));
         let names: Vec<_> = app
             .pending_attachments()

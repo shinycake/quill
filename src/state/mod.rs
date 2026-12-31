@@ -9,7 +9,7 @@ use crate::data_settings::{AutoDownloadNetSettings, DataStoragePrefs, NetworkKin
 use crate::diagnostics::{Diagnostic, DiagnosticSink};
 use crate::emoji::EmojiPanel;
 use crate::ids::{
-    AccountGeneration, AccountKey, ChatId, FileId, MessageId, RequestId, ViewGeneration,
+    AccountGeneration, AccountId, AccountKey, ChatId, FileId, MessageId, RequestId, ViewGeneration,
 };
 use crate::notify::{self, OsNotification, QueuedNotification};
 use crate::privacy::{PrivacyKeyState, PrivacyRuleDetail};

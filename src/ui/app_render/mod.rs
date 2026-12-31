@@ -69,7 +69,12 @@ impl QuillApp {
         super::image_budget::begin_main_frame(window, draw, cx);
         self.note_frame_timing(window, cx);
         let display = self.frame.clock_timing.get().map(|timing| timing.display);
-        super::sticker_player::note_display(None, display, window, cx);
+        super::sticker_player::note_display(
+            super::chat_window::OsWindow::Main,
+            display,
+            window,
+            cx,
+        );
         super::glyph_sweep::start_frame(window, cx);
         if let Some(cache) = self.slices.image_cache() {
             cache.update(cx, |cache, cx| cache.trim(window, cx));
@@ -86,8 +91,9 @@ impl Render for QuillApp {
         // (`WindowScope`).
         quill::startup_trace::mark("first_render");
         super::frame_clock::trace_slice_render("app");
-        let outer_scope = self.windows.scope;
-        self.set_window_scope(None);
+        let main = self.windows.main();
+        let outer_scope = self.windows.in_place;
+        self.set_window_scope(main);
         self.main_window.handle = Some(window.window_handle());
         self.release_viewer_key_probe(window, cx);
         self.sync_update_pill();
@@ -115,15 +121,15 @@ impl Render for QuillApp {
         // A main window that drew no history (no chat open, a gated pane)
         // shows none of its message widgets; profile widgets have their own pass.
         if !self.slices.window.conversation_shown() {
-            self.widgets_left_history(None);
+            self.widgets_left_history(main);
         }
         self.begin_profile_widget_pass(cx);
         let history_drawn = self.slices.window.history_drawn();
         self.players.inline_videos.set_scale(window.scale_factor());
-        self.widgets.scales.insert(None, window.scale_factor());
+        self.widgets.scales.insert(main, window.scale_factor());
         // First: what follows asks whether the viewer still covers.
         self.follow_viewer_cover(cx);
-        self.widgets_frame_start(None, cx);
+        self.widgets_frame_start(main, cx);
         // Picture-in-Picture outlives neither its message, the account
         // nor an unlocked app.
         self.check_video_pip(cx);
@@ -150,7 +156,7 @@ impl Render for QuillApp {
         {
             self.request_animation_tick(30, cx);
         }
-        let status_toast = self.status_toast_in(None, cx);
+        let status_toast = self.status_toast_in(main, cx);
         let story_editor = self.story_editor_layer(window, cx);
         // The menus' and layers' focus hand-off runs first in
         // `per_window_upkeep`, so a chat window's frame runs its own.
@@ -208,7 +214,7 @@ impl Render for QuillApp {
             // copied within a message (Telegram Desktop).
             .child(gpui_kit::base::TextSelectionLayer)
             // Input in the main window puts its own state in place.
-            .child(super::chat_window::scope_probe(cx.weak_entity(), None))
+            .child(super::chat_window::scope_probe(cx.weak_entity(), main))
             .child(self.frame.keyboard.anchor())
             // Batch 4: input clock for the online/idle presence.
             .child(super::presence::input_probe())
@@ -221,7 +227,7 @@ impl Render for QuillApp {
             }))
             // The composer, history, selection, in-chat search and viewer
             // actions, the same list every chat window binds.
-            .window_actions(cx.weak_entity(), None)
+            .window_actions(cx.weak_entity(), main)
             .on_action(cx.listener(|this, _: &LockApp, _, cx| {
                 this.dismiss_menu_bar_if_active(cx);
                 this.lock_by_passcode(cx);
@@ -679,7 +685,7 @@ impl Render for QuillApp {
         // Back to the scope this draw interrupted; the layout and paint of
         // the root run as the main window's again.
         self.set_window_scope(outer_scope);
-        super::chat_window::WindowScope::new(cx.weak_entity(), None, root)
+        super::chat_window::WindowScope::new(cx.weak_entity(), main, root)
     }
 }
 

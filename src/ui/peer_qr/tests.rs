@@ -636,7 +636,7 @@ fn a_card_whose_chat_did_not_open_is_not_attached_later(cx: &mut TestAppContext)
                 quill::ids::ChatId(GROUP_CHAT),
                 quill::state::DeepLinkAction::ShareDraft { text: "hi".into() },
             ),
-            None,
+            app.window_at(None),
         ));
         cx.notify();
     });

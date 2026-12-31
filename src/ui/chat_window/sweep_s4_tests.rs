@@ -59,7 +59,7 @@ fn activating_the_window_in_place_focuses_its_own_compose_field(cx: &mut TestApp
     // The chat window's state is in place, as inside its own input.
     let composer = app
         .update(cx, |app, cx| {
-            app.in_window_scope(Some(OTHER), cx, |app, cx| {
+            app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
                 let composer = app.composer.clone();
                 app.windows.activate(OTHER, &composer, cx);
                 composer

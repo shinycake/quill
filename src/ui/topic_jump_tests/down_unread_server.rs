@@ -575,7 +575,7 @@ impl Run {
             .cx
             .update_window(self.handle, |_, window, cx| {
                 app.update(cx, |app, cx| {
-                    app.in_window_scope(scope, cx, |app, cx| f(app, window, cx))
+                    app.in_window_scope(app.window_at(scope), cx, |app, cx| f(app, window, cx))
                         .expect("the window's state")
                 })
             })

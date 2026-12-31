@@ -373,7 +373,7 @@ fn a_chat_windows_selector_drags_too(cx: &mut TestAppContext) {
     frames(&mut chat);
     chat.update(|window, cx| {
         app.update(cx, |app, cx| {
-            app.in_window_scope(Some(CHAT), cx, |app, cx| {
+            app.in_window_scope(app.window_at(Some(CHAT)), cx, |app, cx| {
                 if let Some(session) = app.demo_session.as_mut() {
                     crate::ui::demos::reaction_fixtures::seed_reaction_options(
                         session, CHAT, MESSAGE,

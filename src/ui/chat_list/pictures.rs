@@ -99,7 +99,7 @@ impl QuillApp {
     /// Whether the list shows plain chat rows, which have a narrow form.
     pub(in crate::ui) fn list_can_be_pictures(&self) -> bool {
         self.pane_mode() == PaneMode::Ready
-            && self.windows.scope.is_none()
+            && !self.windows.in_window()
             && self.chat_list.tab == SidebarTab::Chats
             && !self.newsfeed.is_open()
             && !self.search_is_open()

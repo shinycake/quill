@@ -179,7 +179,7 @@ impl QuillApp {
     /// with no window comes up in the main window, which comes forward.
     pub(super) fn choose_share_chat(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
         if let Some(text) = self.share.link_text.take() {
-            let asker = self.asking_window().flatten();
+            let asker = self.asking_or_main();
             self.hold_resolved_link(
                 super::links_state::ResolvedStep::Open(PendingOpen::user(
                     chat_id,

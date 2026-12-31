@@ -5,6 +5,7 @@ impl Session {
     pub fn new(account: AccountKey, diagnostics: Arc<dyn DiagnosticSink>) -> Self {
         let auth = AuthorizationState::WaitTdlibParameters;
         Self {
+            id: AccountId::next(),
             account,
             account_generation: AccountGeneration(1),
             auth_view: view_for(&auth),

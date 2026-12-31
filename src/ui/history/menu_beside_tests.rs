@@ -46,7 +46,7 @@ fn show(
     vcx.run_until_parked();
     vcx.update(|window, cx| {
         app.update(cx, |app, cx| {
-            app.in_window_scope(window_chat, cx, |app, cx| {
+            app.in_window_scope(app.window_at(window_chat), cx, |app, cx| {
                 let session = app.demo_session.as_mut().expect("demo");
                 crate::ui::demos::reaction_fixtures::seed_reaction_options(session, CHAT, MESSAGE);
                 if strip == Strip::Short {
@@ -160,7 +160,7 @@ fn check(
     // The history of the window the menu is in.
     let history = |vcx: &mut VisualTestContext| {
         app.update(vcx, |app, cx| {
-            app.in_window_scope(window_chat, cx, |app, _| {
+            app.in_window_scope(app.window_at(window_chat), cx, |app, _| {
                 app.history.painted_row_center(MESSAGE)
             })
         })

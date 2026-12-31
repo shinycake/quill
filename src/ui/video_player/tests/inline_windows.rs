@@ -453,7 +453,7 @@ fn a_viewer_in_the_main_window_leaves_a_click_in_a_chat_window_alone(cx: &mut Te
     // A click on the round video in the chat window; both windows draw,
     // the main one first.
     app.update_in(vcx, |app, _, cx| {
-        app.in_window_scope(Some(CHAT), cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(CHAT)), cx, |app, cx| {
             app.play_video_note(CHAT, MessageId(ROUND.1), &note, cx);
         })
         .expect("the chat window's scope");
@@ -493,7 +493,7 @@ fn a_gif_panel_closed_in_the_main_window_leaves_the_chat_windows_open(cx: &mut T
     settle(vcx);
     // The GIF tab opens in both windows, then closes in the main one.
     app.update_in(vcx, |app, _, cx| {
-        app.in_window_scope(Some(CHAT), cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(CHAT)), cx, |app, cx| {
             app.open_media_panel(PanelTab::Gifs, cx);
         })
         .expect("the chat window's scope");
@@ -720,7 +720,7 @@ fn the_gate_goes_off_as_the_active_chat_window_closes_over_a_minimized_main_wind
     // inactive, and the minimized main window draws nothing. The test
     // platform would draw it after the update, so the gate is read in it.
     app.update(vcx, |app, cx| {
-        app.chat_window_closed(CHAT, None, cx);
+        app.chat_window_closed(app.window_at(CHAT), None, cx);
         let global = cx.try_global::<AppGate>().map(|gate| gate.active.get());
         assert!(
             !app.frame.window_active.get() && global == Some(false),
@@ -832,7 +832,7 @@ fn a_click_in_a_chat_window_closed_before_its_clip_lands_plays_nothing(cx: &mut 
 
     // A click on the round video in the chat window waits for its file.
     app.update_in(vcx, |app, _, cx| {
-        app.in_window_scope(Some(CHAT), cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(CHAT)), cx, |app, cx| {
             app.play_video_note(CHAT, MessageId(ROUND.1), &note, cx);
         })
         .expect("the chat window's scope");
@@ -925,7 +925,7 @@ fn a_press_in_a_chat_window_waits_through_an_idle_report(cx: &mut TestAppContext
         panic!("message 611 is a round video");
     };
     app.update_in(vcx, |app, _, cx| {
-        app.in_window_scope(Some(CHAT), cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(CHAT)), cx, |app, cx| {
             app.play_video_note(CHAT, MessageId(ROUND.1), &note, cx);
         })
         .expect("the chat window's scope");

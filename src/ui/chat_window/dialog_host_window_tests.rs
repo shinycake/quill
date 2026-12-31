@@ -61,7 +61,7 @@ fn mute_asked_again_from_a_chat_window_moves_there(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, cx| {
-        app.note_window_press(None);
+        app.note_window_press(app.window_at(None));
         app.open_mute_menu(cx);
     });
     draw_both(&h, chat_window, cx);
@@ -69,7 +69,7 @@ fn mute_asked_again_from_a_chat_window_moves_there(cx: &mut TestAppContext) {
     let in_chat_window = chat_window_shell(&h, cx);
     assert_eq!(shown(&in_chat_window, cx), None);
     h.app.update(cx, |app, cx| {
-        app.note_window_press(Some(OTHER));
+        app.note_window_press(app.window_at(Some(OTHER)));
         app.open_mute_menu(cx);
     });
     draw_both(&h, chat_window, cx);
@@ -96,7 +96,7 @@ fn an_open_names_the_window_in_place_not_the_last_press(cx: &mut TestAppContext)
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, cx| {
-        app.note_window_press(Some(OTHER));
+        app.note_window_press(app.window_at(Some(OTHER)));
         app.open_mute_menu(cx);
     });
     draw_both(&h, chat_window, cx);
@@ -105,7 +105,7 @@ fn an_open_names_the_window_in_place_not_the_last_press(cx: &mut TestAppContext)
     // The main window's open runs with its state in place, while the last
     // press is still the chat window's.
     h.app.update(cx, |app, cx| {
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         app.open_mute_menu(cx);
     });
     draw_both(&h, chat_window, cx);
@@ -120,7 +120,7 @@ fn each_window_shows_its_own_per_window_box(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, _| {
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         app.chat_ui.scheduled_box.open_fresh();
     });
     draw_both(&h, chat_window, cx);
@@ -128,7 +128,7 @@ fn each_window_shows_its_own_per_window_box(cx: &mut TestAppContext) {
     let in_chat_window = chat_window_shell(&h, cx);
     assert_eq!(shown(&in_chat_window, cx), None, "its own flag is clear");
     h.app.update(cx, |app, cx| {
-        app.in_window_scope(Some(OTHER), cx, |app, _| {
+        app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
             app.chat_ui.scheduled_box.open_fresh();
         });
     });
@@ -149,9 +149,9 @@ fn a_closing_window_closes_only_its_own_boxes(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, cx| {
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         app.chat_ui.scheduled_box.open_fresh();
-        app.in_window_scope(Some(OTHER), cx, |app, _| {
+        app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
             app.chat_ui.scheduled_box.open_fresh();
         });
     });
@@ -161,7 +161,7 @@ fn a_closing_window_closes_only_its_own_boxes(cx: &mut TestAppContext) {
     draw(h.main, cx);
     assert_eq!(shown(&h.shell, cx), Some(DialogKind::Scheduled));
     h.app.update(cx, |app, _| {
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         assert!(
             app.chat_ui.scheduled_box.is_open(),
             "the main window's own box was not closed"
@@ -176,7 +176,7 @@ fn a_session_box_closes_with_the_window_that_shows_it(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, cx| {
-        app.note_window_press(Some(OTHER));
+        app.note_window_press(app.window_at(Some(OTHER)));
         app.open_mute_menu(cx);
     });
     draw_both(&h, chat_window, cx);
@@ -197,13 +197,13 @@ fn an_answer_shows_in_the_window_that_asked(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, cx| {
-        app.note_window_press(Some(OTHER));
-        app.in_window_scope(Some(OTHER), cx, |app, _| {
+        app.note_window_press(app.window_at(Some(OTHER)));
+        app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
             app.open_box(DialogKind::BotAlert);
         });
-        app.note_window_pointer(None);
+        app.note_window_pointer(app.window_at(None));
         // The answer, from the poll loop.
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         app.links.bot_alert = Some("TDLib's text".into());
     });
     draw_both(&h, chat_window, cx);
@@ -220,13 +220,17 @@ fn a_pointer_move_is_not_a_press(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, _| {
-        app.note_window_press(None);
-        app.note_window_pointer(Some(OTHER));
-        assert_eq!(app.windows.last_press, None);
+        app.note_window_press(app.window_at(None));
+        app.note_window_pointer(app.window_at(Some(OTHER)));
+        assert_eq!(app.windows.last_press, app.window_at(None));
         app.unasked(|app| {
-            assert_eq!(app.asking_window_or_last_press(), None, "toasts stay too");
+            assert_eq!(
+                app.asking_window_or_last_press(),
+                app.window_at(None),
+                "toasts stay too"
+            );
         });
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         app.links.bot_alert = Some("TDLib's text".into());
     });
     draw_both(&h, chat_window, cx);
@@ -242,13 +246,13 @@ fn a_typed_link_opens_its_box_in_the_window_it_was_clicked_in(cx: &mut TestAppCo
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, _| {
-        app.note_window_pointer(None);
-        app.set_window_scope(None);
+        app.note_window_pointer(app.window_at(None));
+        app.set_window_scope(app.window_at(None));
         app.links.resolved = Some(crate::ui::links_state::ResolvedLink::ui(
             quill::deep_link_types::DeepLinkUi::ConferenceCall {
                 link: "https://t.me/call/abc".into(),
             },
-            Some(OTHER),
+            app.window_at(Some(OTHER)),
         ));
     });
     let app = h.app.clone();

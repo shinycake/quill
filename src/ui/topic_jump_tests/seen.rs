@@ -106,7 +106,7 @@ impl Forum {
             .cx
             .update_window(pane.window, |_, window, cx| {
                 app.update(cx, |app, cx| {
-                    app.in_window_scope(pane.scope, cx, |app, cx| f(app, window, cx))
+                    app.in_window_scope(app.window_at(pane.scope), cx, |app, cx| f(app, window, cx))
                         .expect("the window's state")
                 })
             })

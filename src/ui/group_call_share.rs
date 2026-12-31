@@ -174,7 +174,7 @@ impl QuillApp {
             return;
         }
         self.links.resolved = Some(super::links_state::ResolvedLink {
-            window: None,
+            window: self.windows.main(),
             step: super::links_state::ResolvedStep::Open(super::links_state::PendingOpen::user(
                 chat_id,
                 DeepLinkAction::ShareDraft { text },

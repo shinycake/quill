@@ -450,7 +450,7 @@ impl QuillApp {
                             file_id,
                             file: super::state::PickedFile::Still(item.format),
                             emoji: None,
-                            window: self.windows.scope,
+                            window: self.windows.here(),
                         }),
                     );
                     cx.notify();

@@ -2,9 +2,9 @@
 //! whatever the autoplay and data saver settings say.
 #![deny(clippy::indexing_slicing)]
 
+use super::super::chat_window::OsWindow;
 use super::windows::List;
 use super::{InlineVideos, Key, Slot, State};
-use quill::ids::ChatId;
 use std::collections::HashMap;
 
 /// A clip asked to play by a click, whatever the autoplay settings.
@@ -31,14 +31,14 @@ pub(super) struct OnDemand {
     demand: Demand,
     pub(super) stage: DemandStage,
     /// The window it was asked in (`None`: the main window).
-    pub(super) window: Option<ChatId>,
+    pub(super) window: OsWindow,
 }
 
 impl State {
     /// `window` ended a pass of `list` (`pass` is its number now): the
     /// clicks asked before the last full pass that no player carries out
     /// (their row never rendered them) expire.
-    pub(super) fn expire_demands(&mut self, window: Option<ChatId>, list: List, pass: u64) {
+    pub(super) fn expire_demands(&mut self, window: OsWindow, list: List, pass: u64) {
         let players = &self.players;
         self.on_demand.retain(|key, asked| {
             let stale = asked.window == window
@@ -51,7 +51,7 @@ impl State {
 
     /// `window`'s history drew nothing, or a list of it is left: the
     /// clicks asked there that no player carries out expire.
-    pub(super) fn expire_waiting_demands(&mut self, window: Option<ChatId>, list: Option<List>) {
+    pub(super) fn expire_waiting_demands(&mut self, window: OsWindow, list: Option<List>) {
         let players = &self.players;
         self.on_demand.retain(|key, asked| {
             let stale = asked.window == window
@@ -79,7 +79,7 @@ impl InlineVideos {
 
     /// Ask for `key`'s clip to play (`demand`) once its row renders it
     /// downloaded, whatever the autoplay settings; asked in `window`.
-    pub(in crate::ui) fn request(&self, window: Option<ChatId>, key: Key, demand: Demand) {
+    pub(in crate::ui) fn request(&self, window: OsWindow, key: Key, demand: Demand) {
         self.with(|state| {
             let pass = state.pass(window, List::of(key));
             state.on_demand.insert(

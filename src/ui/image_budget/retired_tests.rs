@@ -66,15 +66,15 @@ fn frames_retired_while_a_slice_replays_leave_after_the_next_frame() {
     let sidebar = EntityId::from((1_u64 << 32) | 13);
     begin_frame();
     let painted_by_sidebar = next_image_id();
-    slice_rendered(sidebar, None);
+    slice_rendered(sidebar, crate::ui::chat_window::OsWindow::for_tests(None));
     // Layer-only frames: `QuillApp` renders, the sidebar replays.
     begin_frame();
-    slice_shown(sidebar, None);
+    slice_shown(sidebar, crate::ui::chat_window::OsWindow::for_tests(None));
     let mut pictures = Vec::new();
     for _ in 0..30 {
         let picture = next_image_id();
         let retired = begin_frame();
-        slice_shown(sidebar, None);
+        slice_shown(sidebar, crate::ui::chat_window::OsWindow::for_tests(None));
         pictures.push((picture, retired));
     }
     let main = latest(true);
@@ -93,7 +93,7 @@ fn frames_retired_while_a_slice_replays_leave_after_the_next_frame() {
     // sidebar renders again.
     assert!(main.may_show(painted_by_sidebar, frame() - 1));
     begin_frame();
-    slice_rendered(sidebar, None);
+    slice_rendered(sidebar, crate::ui::chat_window::OsWindow::for_tests(None));
     assert!(!latest(true).may_show(painted_by_sidebar, frame() - 2));
 }
 
@@ -106,17 +106,17 @@ fn a_patch_frame_lets_go_of_the_layer_alone() {
     let layer = EntityId::from((1_u64 << 32) | 21);
     let in_slice = next_image_id();
     let rendered = begin_frame();
-    slice_rendered(slice, None);
+    slice_rendered(slice, crate::ui::chat_window::OsWindow::for_tests(None));
     let in_app = next_image_id();
     let whole = begin_frame();
-    slice_shown(slice, None);
-    slice_rendered(layer, None);
+    slice_shown(slice, crate::ui::chat_window::OsWindow::for_tests(None));
+    slice_rendered(layer, crate::ui::chat_window::OsWindow::for_tests(None));
     latest(true);
     let mut drawn = Vec::new();
     for _ in 0..30 {
         let picture = next_image_id();
         begin_patch_frame();
-        slice_rendered(layer, None);
+        slice_rendered(layer, crate::ui::chat_window::OsWindow::for_tests(None));
         latest(true);
         drawn.push((picture, frame()));
     }
@@ -141,10 +141,10 @@ fn images_made_after_a_whole_frame_leave_on_patch_frames_alone() {
     let layer = EntityId::from((1_u64 << 32) | 23);
     let on_screen = picture();
     begin_frame();
-    slice_rendered(layer, None);
+    slice_rendered(layer, crate::ui::chat_window::OsWindow::for_tests(None));
     latest(true);
     begin_patch_frame();
-    slice_rendered(layer, None);
+    slice_rendered(layer, crate::ui::chat_window::OsWindow::for_tests(None));
     latest(true);
     let held = on_screen.id;
     retire_all([on_screen]);
@@ -154,14 +154,14 @@ fn images_made_after_a_whole_frame_leave_on_patch_frames_alone() {
         let shown = picture();
         let id = shown.id;
         begin_patch_frame();
-        slice_rendered(layer, None);
+        slice_rendered(layer, crate::ui::chat_window::OsWindow::for_tests(None));
         latest(true);
         begin_patch_frame();
-        slice_rendered(layer, None);
+        slice_rendered(layer, crate::ui::chat_window::OsWindow::for_tests(None));
         latest(true);
         retire_all([shown]);
         begin_patch_frame();
-        slice_rendered(layer, None);
+        slice_rendered(layer, crate::ui::chat_window::OsWindow::for_tests(None));
         latest(true);
         left.extend(main_sweep().iter().map(|image| image.id));
         assert!(left.contains(&id), "a picture after the whole frame left");
@@ -180,16 +180,16 @@ fn images_made_after_a_whole_frame_leave_on_patch_frames_alone() {
 fn a_slice_render_covers_what_was_made_until_its_frame_was_done() {
     let slice = EntityId::from((1_u64 << 32) | 15);
     begin_frame();
-    slice_rendered(slice, None);
+    slice_rendered(slice, crate::ui::chat_window::OsWindow::for_tests(None));
     let during = next_image_id();
     // Between frames: the frame of the render is done.
     latest(true);
     let after = next_image_id();
     begin_frame();
-    slice_shown(slice, None);
+    slice_shown(slice, crate::ui::chat_window::OsWindow::for_tests(None));
     let retired = frame();
     begin_frame();
-    slice_shown(slice, None);
+    slice_shown(slice, crate::ui::chat_window::OsWindow::for_tests(None));
     let main = latest(true);
     assert!(main.may_show(during, retired), "the render may show it");
     assert!(!main.may_show(after, retired), "made after the render");
@@ -199,18 +199,33 @@ fn a_slice_render_covers_what_was_made_until_its_frame_was_done() {
 fn a_replaying_chat_slice_keeps_what_it_painted_until_its_window_closes() {
     let chat = ChatId(5);
     let slice = EntityId::from(0x61_u64);
-    begin_chat_frame(chat, WindowDraw::Whole);
-    slice_rendered(slice, Some(chat));
+    begin_chat_frame(
+        crate::ui::chat_window::OsWindow::for_tests(chat),
+        WindowDraw::Whole,
+    );
+    slice_rendered(
+        slice,
+        crate::ui::chat_window::OsWindow::for_tests(Some(chat)),
+    );
     let painted = picture();
-    begin_chat_frame(chat, WindowDraw::Patch);
+    begin_chat_frame(
+        crate::ui::chat_window::OsWindow::for_tests(chat),
+        WindowDraw::Patch,
+    );
     let retired = frame();
     let id = painted.id.0;
     for _ in 0..3 {
-        begin_chat_frame(chat, WindowDraw::Whole);
-        slice_shown(slice, Some(chat));
+        begin_chat_frame(
+            crate::ui::chat_window::OsWindow::for_tests(chat),
+            WindowDraw::Whole,
+        );
+        slice_shown(
+            slice,
+            crate::ui::chat_window::OsWindow::for_tests(Some(chat)),
+        );
     }
     assert!(latest(false).may_show(id, retired));
-    forget_window(chat);
+    forget_window(crate::ui::chat_window::OsWindow::for_tests(chat));
     assert!(!latest(false).may_show(id, retired));
 }
 
@@ -280,11 +295,14 @@ mod windows {
         fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             begin_main_frame(window, WindowDraw::Whole, cx);
             if std::mem::take(&mut self.slice_renders) {
-                slice_rendered(slice(), None);
+                slice_rendered(slice(), crate::ui::chat_window::OsWindow::for_tests(None));
             } else {
-                slice_shown(slice(), None);
+                slice_shown(slice(), crate::ui::chat_window::OsWindow::for_tests(None));
             }
-            slice_rendered(busy_slice(), None);
+            slice_rendered(
+                busy_slice(),
+                crate::ui::chat_window::OsWindow::for_tests(None),
+            );
             let pictures = [&self.own, &self.in_slice];
             div().children(
                 pictures
@@ -474,8 +492,12 @@ mod windows {
         retire_all([picture()]);
         cx.run_until_parked();
         let chat = cx.open_window(size(px(200.), px(200.)), |_, cx| StillWindow {
-            cache: cx
-                .new(|_| BoundedImageCache::for_window(quill::ids::ChatId(1), Default::default())),
+            cache: cx.new(|_| {
+                BoundedImageCache::for_window(
+                    crate::ui::chat_window::OsWindow::for_tests(quill::ids::ChatId(1)),
+                    Default::default(),
+                )
+            }),
             shown: Some(picture()),
         });
         let chat_view = chat.root(cx).expect("the chat view");

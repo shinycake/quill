@@ -53,7 +53,7 @@ fn open_chat_window(
 
 fn lock(app: &Entity<QuillApp>, cx: &mut TestAppContext) {
     app.update(cx, |app, cx| {
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         app.account.passcode.enabled = true;
         app.lock_by_passcode(cx);
     });
@@ -61,7 +61,7 @@ fn lock(app: &Entity<QuillApp>, cx: &mut TestAppContext) {
 
 fn typed(app: &Entity<QuillApp>, scope: Option<ChatId>, cx: &mut TestAppContext) -> String {
     app.update(cx, |app, cx| {
-        app.in_window_scope(scope, cx, |app, cx| {
+        app.in_window_scope(app.window_at(scope), cx, |app, cx| {
             app.account.passcode.lock.input.read(cx).value().to_string()
         })
     })
@@ -100,7 +100,7 @@ fn each_window_types_into_its_own_lock_field(cx: &mut TestAppContext) {
     cx.run_until_parked();
     cx.update_window(chat_window, |_, window, cx| {
         app.update(cx, |app, cx| {
-            app.in_window_scope(Some(OTHER), cx, |app, cx| {
+            app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
                 let input = app.account.passcode.lock.input.clone();
                 input.update(cx, |input, cx| input.set_value("1234", window, cx));
             })
@@ -125,7 +125,7 @@ fn type_into(
 ) {
     cx.update_window(window, |_, window, cx| {
         app.update(cx, |app, cx| {
-            app.in_window_scope(scope, cx, |app, cx| {
+            app.in_window_scope(app.window_at(scope), cx, |app, cx| {
                 let input = app.account.passcode.lock.input.clone();
                 input.update(cx, |input, cx| input.set_value(text, window, cx));
             })
@@ -158,7 +158,7 @@ fn a_wrong_passcode_empties_the_field_it_was_typed_in(cx: &mut TestAppContext) {
         })
     })
     .expect("the chat window");
-    app.update(cx, |app, _| app.set_window_scope(None));
+    app.update(cx, |app, _| app.set_window_scope(app.window_at(None)));
     cx.run_until_parked();
     assert_eq!(typed(&app, Some(OTHER), cx), "", "the wrong passcode went");
     assert_eq!(typed(&app, None, cx), "99", "the main window's text stays");
@@ -180,7 +180,7 @@ fn unlocking_empties_every_windows_field(cx: &mut TestAppContext) {
     type_into(&app, main, None, "99", cx);
     cx.update_window(main, |_, window, cx| {
         app.update(cx, |app, cx| {
-            app.set_window_scope(None);
+            app.set_window_scope(app.window_at(None));
             app.unlock_answered(Ok(()), window, cx);
         })
     })
@@ -203,7 +203,7 @@ fn locking_closes_a_chat_windows_media_viewer(cx: &mut TestAppContext) {
     let (app, main) = new_app_on(cx, "ready-video-inline");
     let _chat_window = open_chat_window(&app, main, cx);
     let opened = app.update(cx, |app, cx| {
-        app.in_window_scope(Some(OTHER), cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
             app.open_media_viewer(ChatId(11), quill::ids::MessageId(204), cx);
             app.viewer.state.is_open()
         })
@@ -212,7 +212,9 @@ fn locking_closes_a_chat_windows_media_viewer(cx: &mut TestAppContext) {
     lock(&app, cx);
     cx.run_until_parked();
     let open = app.update(cx, |app, cx| {
-        app.in_window_scope(Some(OTHER), cx, |app, _| app.viewer.state.is_open())
+        app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
+            app.viewer.state.is_open()
+        })
     });
     assert_eq!(open, Some(false));
 }
@@ -229,7 +231,7 @@ fn a_system_unlock_answered_after_its_window_closed_ends_the_wait(cx: &mut TestA
     let _ = answer.send(false);
     cx.update_window(chat_window, |_, window, cx| {
         app.update(cx, |app, cx| {
-            app.in_window_scope(Some(OTHER), cx, |app, cx| {
+            app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
                 let master = quill::passcode::MasterKey::from_bytes([7; 32]);
                 app.spawn_system_unlock_wait(
                     crate::ui::system_unlock::Prompt::without_prompt(receiver),
@@ -261,7 +263,7 @@ fn locking_stops_a_chat_windows_round_video(cx: &mut TestAppContext) {
     let key = (OTHER.0, 77);
     app.update(cx, |app, _| {
         app.players.inline_videos.request(
-            Some(OTHER),
+            app.window_at(Some(OTHER)).os(),
             key,
             crate::ui::inline_players::Demand::Sound,
         );
@@ -287,15 +289,17 @@ fn an_unlock_intent_runs_as_its_window_and_only_for_its_account(cx: &mut TestApp
     let ran = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let (first, second) = (ran.clone(), ran.clone());
     app.update(cx, |app, cx| {
-        app.in_window_scope(Some(OTHER), cx, |app, _| {
+        app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
             app.wait_for_unlock(move |app, _| {
-                first.borrow_mut().push(app.asking_window_or_last_press())
+                first
+                    .borrow_mut()
+                    .push(app.asking_window_or_last_press().chat())
             });
         });
     });
     cx.update_window(main, |_, window, cx| {
         app.update(cx, |app, cx| {
-            app.set_window_scope(None);
+            app.set_window_scope(app.window_at(None));
             app.unlock_answered(Ok(()), window, cx);
         })
     })
@@ -311,7 +315,9 @@ fn an_unlock_intent_runs_as_its_window_and_only_for_its_account(cx: &mut TestApp
     cx.run_until_parked();
     app.update(cx, |app, _| {
         app.wait_for_unlock(move |app, _| {
-            second.borrow_mut().push(app.asking_window_or_last_press())
+            second
+                .borrow_mut()
+                .push(app.asking_window_or_last_press().chat())
         });
         if let Some(session) = app.demo_session.as_deref_mut() {
             session.account = quill::ids::AccountKey::new("account-2").expect("a key");
@@ -347,7 +353,7 @@ fn a_passcode_job_answer_lands_when_its_window_closed(cx: &mut TestAppContext) {
         })
     })
     .expect("the chat window");
-    app.update(cx, |app, _| app.set_window_scope(None));
+    app.update(cx, |app, _| app.set_window_scope(app.window_at(None)));
     cx.update_window(chat_window, |_, window, _| window.remove_window())
         .expect("the chat window");
     cx.run_until_parked();

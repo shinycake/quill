@@ -1,5 +1,4 @@
-//! Which windows show each clip (`None`: the main window, else the chat
-//! window showing that chat). Every window renders its history and its
+//! Which windows show each clip. Every window renders its history and its
 //! panels in passes of its own, so a clip leaves a window when its row did
 //! not render in that window's previous pass of its list, when the
 //! window's frame drew no history, when a viewer covers the window's chat,
@@ -17,9 +16,9 @@
 //! one window, nothing changes.
 #![deny(clippy::indexing_slicing)]
 
+use super::super::chat_window::OsWindow;
 use super::{InlineVideos, Key, Panel, Slot, State};
 use gpui_kit::{App, Pixels, Window};
-use quill::ids::ChatId;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -68,12 +67,12 @@ pub(super) struct Unopenable {
 }
 
 /// The windows a slot shows in.
-pub(super) type Windows = HashMap<Option<ChatId>, Seen>;
+pub(super) type Windows = HashMap<OsWindow, Seen>;
 
 /// A render pass of one window's list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Pass {
-    pub(super) window: Option<ChatId>,
+    pub(super) window: OsWindow,
     pub(super) list: List,
     pub(super) number: u64,
     /// The list's width changed in its last [`RESIZE_PASSES`] passes. Rows
@@ -101,7 +100,7 @@ pub(super) fn survives(key: Key, windows: &mut Windows, pass: Pass) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Sweep {
     /// Those the history pass of this window just painted.
-    Pass(Option<ChatId>),
+    Pass(OsWindow),
     /// Every one (the release timer).
     Timer,
     /// Every one, by what the windows last found, as a window is hidden
@@ -117,7 +116,7 @@ pub(super) fn note_sweep(
     windows: &mut Windows,
     sweep: Sweep,
     count: u64,
-    unseen: &HashSet<Option<ChatId>>,
+    unseen: &HashSet<OsWindow>,
 ) -> bool {
     for (window, seen) in windows.iter_mut() {
         if sweep == Sweep::Timer || sweep == Sweep::Pass(*window) {
@@ -133,9 +132,9 @@ pub(super) fn note_sweep(
 /// those the platform does not present (`unpresented`), while another
 /// window is presented. With none presented, none.
 fn unseen<'a>(
-    mut watched: impl Iterator<Item = &'a Option<ChatId>>,
-    unpresented: &HashSet<Option<ChatId>>,
-) -> HashSet<Option<ChatId>> {
+    mut watched: impl Iterator<Item = &'a OsWindow>,
+    unpresented: &HashSet<OsWindow>,
+) -> HashSet<OsWindow> {
     if watched.any(|window| !unpresented.contains(window)) {
         unpresented.clone()
     } else {
@@ -145,16 +144,16 @@ fn unseen<'a>(
 
 impl State {
     /// [`unseen`] now; a covered main window counts as not presented.
-    pub(super) fn unseen(&self) -> HashSet<Option<ChatId>> {
+    pub(super) fn unseen(&self) -> HashSet<OsWindow> {
         let mut out_of_sight = self.unpresented.clone();
         if self.main_covered {
-            out_of_sight.insert(None);
+            out_of_sight.insert(OsWindow::Main);
         }
         unseen(self.watched.keys(), &out_of_sight)
     }
 
     /// The number of `window`'s current pass of `list`.
-    pub(super) fn pass(&self, window: Option<ChatId>, list: List) -> u64 {
+    pub(super) fn pass(&self, window: OsWindow, list: List) -> u64 {
         self.passes.get(&(window, list)).copied().unwrap_or(0)
     }
 
@@ -162,7 +161,7 @@ impl State {
     /// resizing.
     pub(super) fn note_history_width(
         &mut self,
-        window: Option<ChatId>,
+        window: OsWindow,
         width: Pixels,
         number: u64,
     ) -> bool {
@@ -182,7 +181,7 @@ impl State {
     /// any more, to drop once the borrow is released.
     pub(super) fn begin_pass(
         &mut self,
-        window: Option<ChatId>,
+        window: OsWindow,
         list: List,
         resizing: bool,
     ) -> HashMap<Key, Slot> {
@@ -204,7 +203,7 @@ impl State {
         &mut self,
         key: Key,
         path: &std::path::Path,
-        window: Option<ChatId>,
+        window: OsWindow,
         pass: u64,
     ) -> bool {
         let Some(failed) = self.unopenable.get_mut(&key).filter(|f| f.path == path) else {
@@ -219,13 +218,7 @@ impl State {
     }
 
     /// Opening `key` from `path` failed in `window` at `pass`.
-    pub(super) fn unopenable_at(
-        &mut self,
-        key: Key,
-        path: PathBuf,
-        window: Option<ChatId>,
-        pass: u64,
-    ) {
+    pub(super) fn unopenable_at(&mut self, key: Key, path: PathBuf, window: OsWindow, pass: u64) {
         self.unopenable.insert(
             key,
             Unopenable {
@@ -236,7 +229,7 @@ impl State {
     }
 
     /// The slots of `list` (`None`: of every list) leave `window`.
-    fn leave(&mut self, window: Option<ChatId>, list: Option<List>) -> HashMap<Key, Slot> {
+    fn leave(&mut self, window: OsWindow, list: Option<List>) -> HashMap<Key, Slot> {
         self.expire_waiting_demands(window, list);
         self.retire(|key, windows| {
             if list.is_none_or(|list| list == List::of(key)) {
@@ -264,7 +257,7 @@ impl InlineVideos {
     /// Start a render pass of `panel` in `window`: its clips whose cells
     /// did not render in the last one there (results that left the panel)
     /// leave it. Called at the top of the panel's render.
-    pub(in crate::ui) fn begin_panel_render(&self, window: Option<ChatId>, panel: Panel) {
+    pub(in crate::ui) fn begin_panel_render(&self, window: OsWindow, panel: Panel) {
         self.count_taken_over();
         let dropped = self.with(|state| state.begin_pass(window, List::Panel(panel), false));
         drop(dropped);
@@ -278,7 +271,7 @@ impl InlineVideos {
     /// presents the window.
     pub(in crate::ui) fn frame_start(
         self: &Rc<Self>,
-        window: Option<ChatId>,
+        window: OsWindow,
         history_drawn: bool,
         host: &Window,
         cx: &mut App,
@@ -353,13 +346,13 @@ impl InlineVideos {
 
     /// A viewer covers `window`'s chat: every clip leaves it, and so do
     /// the clicks to play asked for there that no player carries out yet.
-    pub(in crate::ui) fn leave_window(&self, window: Option<ChatId>) {
+    pub(in crate::ui) fn leave_window(&self, window: OsWindow) {
         let dropped = self.with(|state| state.leave(window, None));
         drop(dropped);
     }
 
     /// `panel` is closed in `window`: its clips leave it.
-    pub(in crate::ui) fn leave_panel(&self, window: Option<ChatId>, panel: Panel) {
+    pub(in crate::ui) fn leave_panel(&self, window: OsWindow, panel: Panel) {
         let list = List::Panel(panel);
         let dropped = self.with(|state| {
             if !state.players.keys().any(|key| List::of(*key) == list) {
@@ -370,9 +363,8 @@ impl InlineVideos {
         drop(dropped);
     }
 
-    /// The chat window showing `chat` closed: its clips leave it.
-    pub(in crate::ui) fn forget_window(self: &Rc<Self>, chat: ChatId, cx: &mut App) {
-        let window = Some(chat);
+    /// The chat window `window` closed: its clips leave it.
+    pub(in crate::ui) fn forget_window(self: &Rc<Self>, window: OsWindow, cx: &mut App) {
         let dropped = self.with(|state| {
             state.passes.retain(|(on, _), _| *on != window);
             state.views.remove(&window);
@@ -395,18 +387,20 @@ impl InlineVideos {
 
 #[cfg(test)]
 mod tests {
+    use super::OsWindow;
     use super::{
         List, Panel, Pass, RESIZE_PASSES, Seen, State, Sweep, Windows, note_sweep, survives, unseen,
     };
     use gpui_kit::{Pixels, px};
-    use quill::ids::ChatId;
     use std::collections::HashSet;
 
-    const MAIN: Option<ChatId> = None;
-    const CHAT_WINDOW: Option<ChatId> = Some(ChatId(11));
+    const MAIN: OsWindow = OsWindow::Main;
+    fn chat_window() -> OsWindow {
+        OsWindow::for_tests(quill::ids::ChatId(11))
+    }
 
     /// A slot shown in each of `windows` since that window's pass.
-    fn shown(windows: &[(Option<ChatId>, u64)]) -> Windows {
+    fn shown(windows: &[(OsWindow, u64)]) -> Windows {
         windows
             .iter()
             .map(|(window, pass)| {
@@ -422,7 +416,7 @@ mod tests {
             .collect()
     }
 
-    fn pass(window: Option<ChatId>, list: List, number: u64) -> Pass {
+    fn pass(window: OsWindow, list: List, number: u64) -> Pass {
         Pass {
             window,
             list,
@@ -518,7 +512,7 @@ mod tests {
         let row = (11, 611);
         // The main window passes many times while a chat window shows the
         // clip: it stays, however old the chat window's pass count is.
-        let mut windows = shown(&[(CHAT_WINDOW, 4)]);
+        let mut windows = shown(&[(chat_window(), 4)]);
         for number in 1..100 {
             assert!(survives(
                 row,
@@ -526,38 +520,38 @@ mod tests {
                 pass(MAIN, List::History, number)
             ));
         }
-        assert_eq!(windows, shown(&[(CHAT_WINDOW, 4)]));
+        assert_eq!(windows, shown(&[(chat_window(), 4)]));
         // The chat window's own next pass without its row: it goes.
         assert!(!survives(
             row,
             &mut windows,
-            pass(CHAT_WINDOW, List::History, 6)
+            pass(chat_window(), List::History, 6)
         ));
     }
 
     #[test]
     fn a_clip_both_windows_show_stays_until_the_last_one_stops() {
         let row = (11, 611);
-        let mut windows = shown(&[(MAIN, 3), (CHAT_WINDOW, 9)]);
+        let mut windows = shown(&[(MAIN, 3), (chat_window(), 9)]);
         // The main window's row went: the clip leaves it, not the other.
         assert!(survives(row, &mut windows, pass(MAIN, List::History, 5)));
-        assert_eq!(windows, shown(&[(CHAT_WINDOW, 9)]));
+        assert_eq!(windows, shown(&[(chat_window(), 9)]));
         assert!(survives(
             row,
             &mut windows,
-            pass(CHAT_WINDOW, List::History, 10)
+            pass(chat_window(), List::History, 10)
         ));
         assert!(!survives(
             row,
             &mut windows,
-            pass(CHAT_WINDOW, List::History, 11)
+            pass(chat_window(), List::History, 11)
         ));
     }
 
     #[test]
     fn a_clip_stays_in_view_while_any_window_shows_it_in_view() {
         let none = HashSet::new();
-        let mut windows = shown(&[(MAIN, 1), (CHAT_WINDOW, 1)]);
+        let mut windows = shown(&[(MAIN, 1), (chat_window(), 1)]);
         let mark = |windows: &mut Windows, window, count| {
             if let Some(seen) = windows.get_mut(&window) {
                 seen.mark = count;
@@ -566,21 +560,21 @@ mod tests {
         // The chat window's pass began at 10 paints and painted it in
         // view; the main window's began at 11 and painted it only off
         // screen (overdraw).
-        mark(&mut windows, CHAT_WINDOW, 10);
+        mark(&mut windows, chat_window(), 10);
         mark(&mut windows, MAIN, 11);
         assert!(note_sweep(
             &mut windows,
-            Sweep::Pass(CHAT_WINDOW),
+            Sweep::Pass(chat_window()),
             11,
             &none
         ));
         assert!(note_sweep(&mut windows, Sweep::Pass(MAIN), 11, &none));
         // Each window's pass is judged from its own mark: the main
         // window's starting does not undo the chat window's paints.
-        mark(&mut windows, CHAT_WINDOW, 11);
+        mark(&mut windows, chat_window(), 11);
         assert!(!note_sweep(
             &mut windows,
-            Sweep::Pass(CHAT_WINDOW),
+            Sweep::Pass(chat_window()),
             11,
             &none
         ));
@@ -591,14 +585,14 @@ mod tests {
 
     #[test]
     fn a_clip_only_a_window_out_of_sight_shows_is_out_of_view() {
-        let mut windows = shown(&[(MAIN, 1), (CHAT_WINDOW, 1)]);
-        let hidden = HashSet::from([CHAT_WINDOW]);
+        let mut windows = shown(&[(MAIN, 1), (chat_window(), 1)]);
+        let hidden = HashSet::from([chat_window()]);
         // Painted in view in the chat window, which the platform does not
         // present: out of view, until it is presented again (a recheck
         // reads what the windows last found).
         assert!(!note_sweep(
             &mut windows,
-            Sweep::Pass(CHAT_WINDOW),
+            Sweep::Pass(chat_window()),
             1,
             &hidden
         ));
@@ -610,13 +604,12 @@ mod tests {
 
     #[test]
     fn only_a_window_out_of_sight_beside_one_presented_counts_unseen() {
-        let both = [MAIN, CHAT_WINDOW];
-        let hidden = |windows: &[Option<ChatId>]| -> HashSet<Option<ChatId>> {
-            windows.iter().copied().collect()
-        };
+        let both = [MAIN, chat_window()];
+        let hidden =
+            |windows: &[OsWindow]| -> HashSet<OsWindow> { windows.iter().copied().collect() };
         assert_eq!(
-            unseen(both.iter(), &hidden(&[CHAT_WINDOW])),
-            hidden(&[CHAT_WINDOW])
+            unseen(both.iter(), &hidden(&[chat_window()])),
+            hidden(&[chat_window()])
         );
         assert_eq!(unseen(both.iter(), &hidden(&[MAIN])), hidden(&[MAIN]));
         // None presented (the app in the background), or a lone window

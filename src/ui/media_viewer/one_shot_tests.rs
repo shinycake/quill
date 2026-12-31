@@ -92,18 +92,22 @@ fn a_main_viewer_stop_keeps_a_chat_windows_parked_clip(cx: &mut gpui_kit::TestAp
         target: PlayTarget::Viewer {
             chat: ChatId(12),
             message: MessageId(5),
-            window: Some(ChatId(12)),
+            window: crate::ui::chat_window::WindowKey::for_tests(Some(ChatId(12))),
         },
     };
     app.update(vcx, |app, _| {
-        assert_eq!(app.windows.scope, None, "the main window is in place");
+        assert_eq!(
+            app.windows.in_place.chat(),
+            None,
+            "the main window is in place"
+        );
         app.playback.intent = Some(theirs.clone());
         app.stop_viewer_video();
         assert_eq!(app.playback.intent.as_ref(), Some(&theirs));
         // Its own window's stop drops it.
-        app.windows.scope = Some(ChatId(12));
+        app.windows.in_place = app.window_at(Some(ChatId(12))).into();
         app.stop_viewer_video();
-        app.windows.scope = None;
+        app.windows.in_place = app.window_at(None).into();
         assert_eq!(app.playback.intent, None);
     });
 }

@@ -6,9 +6,9 @@
 
 use super::owned_image::OwnedImage;
 use super::widget_runtime::Runtime;
+use crate::ui::chat_window::WindowKey;
 use gpui_kit::{EntityId, Task};
 use quill::clock::Instant;
-use quill::ids::ChatId;
 use quill::message_widget::storage::{Area, Stored};
 use quill::message_widget::surface::ContentSafeArea;
 use quill::message_widget::{Lifecycle, WidgetKey};
@@ -61,11 +61,11 @@ pub(super) struct Showing {
 pub(super) enum Presence {
     /// No window draws it, since this count of `WidgetsUi::clock`.
     Hidden { since: u64 },
-    /// Drawn by `owner` (`None`: the main window) and by `others`.
+    /// Drawn by `owner` and by `others`.
     Shown {
-        owner: Option<ChatId>,
+        owner: WindowKey,
         at: Showing,
-        others: HashMap<Option<ChatId>, Showing>,
+        others: HashMap<WindowKey, Showing>,
     },
 }
 
@@ -96,7 +96,7 @@ impl Presence {
     }
 
     /// The window that lays it out, while shown.
-    pub(super) fn owner(&self) -> Option<Option<ChatId>> {
+    pub(super) fn owner(&self) -> Option<WindowKey> {
         match self {
             Self::Shown { owner, .. } => Some(*owner),
             Self::Hidden { .. } => None,
@@ -112,7 +112,7 @@ impl Presence {
     }
 
     /// `window` draws it.
-    pub(super) fn drawn_in(&self, window: Option<ChatId>) -> bool {
+    pub(super) fn drawn_in(&self, window: WindowKey) -> bool {
         match self {
             Self::Shown { owner, others, .. } => *owner == window || others.contains_key(&window),
             Self::Hidden { .. } => false,
@@ -131,7 +131,7 @@ impl Presence {
 
     /// `window`'s pass drew it with `showing`. The first window to show it
     /// owns it; a width change counts from the owner only.
-    pub(super) fn show(&mut self, window: Option<ChatId>, showing: Showing) -> PresenceChange {
+    pub(super) fn show(&mut self, window: WindowKey, showing: Showing) -> PresenceChange {
         match self {
             Self::Hidden { .. } => {
                 *self = Self::Shown {
@@ -167,7 +167,7 @@ impl Presence {
     /// `window` stopped drawing it (its pass left it out, or the window
     /// went). The owner leaving hands it to another window that draws it,
     /// at that window's width; the last one leaving hides it at `clock`.
-    pub(super) fn leave(&mut self, window: Option<ChatId>, clock: u64) -> PresenceChange {
+    pub(super) fn leave(&mut self, window: WindowKey, clock: u64) -> PresenceChange {
         let Self::Shown { owner, at, others } = self else {
             return PresenceChange::Same;
         };
@@ -284,10 +284,10 @@ pub(super) struct WidgetEntry {
     /// For profile widgets, the latest `(viewport_height, content_safe_area)`.
     pub profile_layout: Option<(f64, ContentSafeArea)>,
     pub presence: Presence,
-    /// The window of its last press (`None`: the main one), where the
+    /// The window of its last press (none before the first), where the
     /// links it opens and the copies it makes show while that window draws
     /// it ([`Self::asking_window`]).
-    pub input_window: Option<ChatId>,
+    pub input_window: Option<WindowKey>,
     pub poll: Poll,
     pub stored: Stored,
     /// The stored copy changed since the last write.
@@ -372,12 +372,12 @@ impl WidgetEntry {
     }
 
     /// The window its links and copies show in: the window of its last
-    /// press while that window still draws it, else its owner.
-    pub(super) fn asking_window(&self) -> Option<ChatId> {
-        if self.presence.drawn_in(self.input_window) {
-            return self.input_window;
-        }
-        self.presence.owner().flatten()
+    /// press while that window still draws it, else its owner (`None` when
+    /// no window draws it).
+    pub(super) fn asking_window(&self) -> Option<WindowKey> {
+        self.input_window
+            .filter(|window| self.presence.drawn_in(*window))
+            .or_else(|| self.presence.owner())
     }
 }
 
@@ -427,11 +427,11 @@ pub(super) enum ProfilePass {
 #[derive(Default)]
 pub(super) struct Passes {
     /// The widgets each window's pass drew, with the width it gave them.
-    pub seen: HashMap<Option<ChatId>, HashMap<WidgetKey, Noted>>,
+    pub seen: HashMap<WindowKey, HashMap<WidgetKey, Noted>>,
     /// Windows whose pass waits for its reconcile.
-    pub queued: HashSet<Option<ChatId>>,
+    pub queued: HashSet<WindowKey>,
     /// The view each window's history draws in, to redraw it alone.
-    pub views: HashMap<Option<ChatId>, Option<EntityId>>,
+    pub views: HashMap<WindowKey, Option<EntityId>>,
 }
 
 #[derive(Default)]
@@ -460,7 +460,7 @@ pub(crate) struct WidgetsUi {
     pub(super) save_timer: Option<Task<()>>,
     /// The device-pixel ratio each window drew its last frame at: a widget
     /// starts at the scale of the window that shows it (none before a frame).
-    pub(super) scales: HashMap<Option<ChatId>, f32>,
+    pub(super) scales: HashMap<WindowKey, f32>,
     /// Whether this screen's account still has a widget folder.
     pub(super) storage: WidgetStorage,
     /// The warning before widgets turn on (`ui/widget_consent.rs`).

@@ -53,9 +53,9 @@ impl QuillApp {
     /// menu opened in another window closes this window's first, as a
     /// native context menu does when focus moves.
     pub(in crate::ui) fn close_message_menus_of_other_windows(&mut self, cx: &mut Context<Self>) {
-        let here = self.windows.scope;
+        let here = self.windows.here();
         self.in_every_window(cx, |app, _| {
-            if app.windows.scope != here {
+            if app.windows.here() != here {
                 app.close_message_menu();
             }
         });

@@ -53,16 +53,20 @@ fn the_asker_follows_the_flow_not_the_window_in_place(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let _chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, _| {
-        app.set_window_scope(Some(OTHER));
-        assert_eq!(app.asking_window(), Some(Some(OTHER)));
-        app.set_window_scope(None);
-        assert_eq!(app.asking_window(), Some(None));
-        app.as_asked_by(Some(OTHER), |app| {
-            assert_eq!(app.asking_window(), Some(Some(OTHER)));
+        app.set_window_scope(app.window_at(Some(OTHER)));
+        assert_eq!(app.asking_window(), Some(app.window_at(Some(OTHER))));
+        app.set_window_scope(app.window_at(None));
+        assert_eq!(app.asking_window(), Some(app.window_at(None)));
+        app.as_asked_by(app.window_at(Some(OTHER)), |app| {
+            assert_eq!(app.asking_window(), Some(app.window_at(Some(OTHER))));
             app.unasked(|app| assert_eq!(app.asking_window(), None));
-            assert_eq!(app.asking_window(), Some(Some(OTHER)), "put back");
+            assert_eq!(
+                app.asking_window(),
+                Some(app.window_at(Some(OTHER))),
+                "put back"
+            );
         });
-        assert_eq!(app.asking_window(), Some(None));
+        assert_eq!(app.asking_window(), Some(app.window_at(None)));
     });
 }
 
@@ -74,19 +78,21 @@ fn a_queued_link_takes_the_asking_window_not_the_pointers(cx: &mut TestAppContex
     let h = new_app(cx);
     let _chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, _| {
-        app.note_window_pointer(Some(OTHER));
-        app.as_asked_by(None, |app| app.queue_deep_link("https://t.me/os".into()));
+        app.note_window_pointer(app.window_at(Some(OTHER)));
+        app.as_asked_by(app.window_at(None), |app| {
+            app.queue_deep_link("https://t.me/os".into())
+        });
         let queued = |app: &crate::ui::app::QuillApp| {
             app.pending_deep_link
                 .as_ref()
-                .map(|q| (q.link.clone(), q.window))
+                .map(|q| (q.link.clone(), q.window.and_then(|window| window.chat())))
         };
         assert_eq!(queued(app), Some(("https://t.me/os".to_string(), None)));
         // The poll loop runs with the main window in place; the answer
         // carries the chat window that pressed.
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         app.unasked(|app| {
-            app.as_asked_by(Some(OTHER), |app| {
+            app.as_asked_by(app.window_at(Some(OTHER)), |app| {
                 app.queue_deep_link("https://t.me/answer".into());
             });
         });
@@ -95,7 +101,7 @@ fn a_queued_link_takes_the_asking_window_not_the_pointers(cx: &mut TestAppContex
             Some(("https://t.me/answer".to_string(), Some(OTHER)))
         );
         // A click in the chat window, with its state in place.
-        app.note_window_press(Some(OTHER));
+        app.note_window_press(app.window_at(Some(OTHER)));
         app.queue_deep_link("https://t.me/click".into());
         assert_eq!(
             queued(app),
@@ -111,10 +117,10 @@ fn two_windows_keep_their_own_deep_link_text(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let _chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, cx| {
-        app.set_window_scope(None);
-        app.show_deep_link_info("first".into(), Some(OTHER), cx);
-        app.show_deep_link_info("second".into(), None, cx);
-        let in_chat_window = app.in_window_scope(Some(OTHER), cx, |app, _| {
+        app.set_window_scope(app.window_at(None));
+        app.show_deep_link_info("first".into(), app.window_at(Some(OTHER)), cx);
+        app.show_deep_link_info("second".into(), app.window_at(None), cx);
+        let in_chat_window = app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
             app.message_ui.deep_link_info.clone()
         });
         assert_eq!(in_chat_window, Some(Some("first".to_string())));
@@ -130,8 +136,8 @@ fn a_box_no_window_asked_for_shows_where_the_user_pressed(cx: &mut TestAppContex
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, _| {
-        app.note_window_press(Some(OTHER));
-        app.set_window_scope(None);
+        app.note_window_press(app.window_at(Some(OTHER)));
+        app.set_window_scope(app.window_at(None));
         app.unasked(|app| {
             app.links.bot_alert = Some("TDLib's text".into());
             app.open_box(DialogKind::BotAlert);
@@ -150,15 +156,15 @@ fn a_link_clicked_in_a_chat_window_does_not_wait_for_the_main_window(cx: &mut Te
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, cx| {
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         app.hold_resolved_link(
             ResolvedStep::Ui(DeepLinkUi::ConferenceCall {
                 link: "https://t.me/call/abc".into(),
             }),
-            Some(OTHER),
+            app.window_at(Some(OTHER)),
             cx,
         );
-        assert_eq!(app.resolved_link_frame(), Some(OTHER));
+        assert_eq!(app.resolved_link_frame(), app.window_at(Some(OTHER)));
     });
     for _ in 0..2 {
         draw(chat_window, cx);
@@ -178,12 +184,12 @@ fn a_resolved_link_runs_in_the_frame_it_belongs_to(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let _chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, cx| {
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         app.hold_resolved_link(
             ResolvedStep::Ui(DeepLinkUi::ConferenceCall {
                 link: "https://t.me/call/abc".into(),
             }),
-            Some(OTHER),
+            app.window_at(Some(OTHER)),
             cx,
         );
     });
@@ -195,22 +201,22 @@ fn a_resolved_link_runs_in_the_frame_it_belongs_to(cx: &mut TestAppContext) {
         );
         app.hold_resolved_link(
             ResolvedStep::Ui(DeepLinkUi::Settings(SettingsTarget::Language)),
-            Some(OTHER),
+            app.window_at(Some(OTHER)),
             cx,
         );
         assert_eq!(
             app.resolved_link_frame(),
-            None,
+            app.window_at(None),
             "a settings page is the main window's"
         );
         app.hold_resolved_link(
             ResolvedStep::Ui(DeepLinkUi::Settings(SettingsTarget::QrCode)),
-            Some(OTHER),
+            app.window_at(Some(OTHER)),
             cx,
         );
         assert_eq!(
             app.resolved_link_frame(),
-            Some(OTHER),
+            app.window_at(Some(OTHER)),
             "a box shows where it was clicked"
         );
         app.hold_resolved_link(
@@ -218,12 +224,12 @@ fn a_resolved_link_runs_in_the_frame_it_belongs_to(cx: &mut TestAppContext) {
                 OPEN,
                 quill::state::DeepLinkAction::ShareDraft { text: "hi".into() },
             )),
-            Some(OTHER),
+            app.window_at(Some(OTHER)),
             cx,
         );
         assert_eq!(
             app.resolved_link_frame(),
-            None,
+            app.window_at(None),
             "a chat with no window of its own opens in the main window"
         );
         app.hold_resolved_link(
@@ -231,12 +237,12 @@ fn a_resolved_link_runs_in_the_frame_it_belongs_to(cx: &mut TestAppContext) {
                 OTHER,
                 quill::state::DeepLinkAction::ShareDraft { text: "hi".into() },
             )),
-            Some(OTHER),
+            app.window_at(Some(OTHER)),
             cx,
         );
         assert_eq!(
             app.resolved_link_frame(),
-            Some(OTHER),
+            app.window_at(Some(OTHER)),
             "a windowed chat goes there"
         );
         app.links.resolved = None;
@@ -250,14 +256,14 @@ fn a_share_pick_is_the_windows_that_picked(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let _chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, cx| {
-        app.note_window_press(Some(OTHER));
+        app.note_window_press(app.window_at(Some(OTHER)));
         app.share.link_text = Some("https://example.com".into());
         app.choose_share_chat(OTHER, cx);
         assert_eq!(
-            app.links.resolved.as_ref().and_then(|link| link.window),
-            Some(OTHER)
+            app.links.resolved.as_ref().map(|link| link.window),
+            Some(app.window_at(OTHER))
         );
-        assert_eq!(app.resolved_link_frame(), Some(OTHER));
+        assert_eq!(app.resolved_link_frame(), app.window_at(Some(OTHER)));
         app.links.resolved = None;
     });
 }
@@ -269,13 +275,14 @@ fn the_folder_limit_box_follows_the_box_that_hit_it(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, cx| {
+        let other = app.window_at(OTHER);
         app.windows.open_box_in(
             DialogKind::FolderEditor,
-            Some(OTHER),
+            other,
             crate::ui::chat_window::AskWaits::Demo,
         );
-        app.note_window_press(None);
-        app.set_window_scope(None);
+        app.note_window_press(app.window_at(None));
+        app.set_window_scope(app.window_at(None));
         if let Some(session) = app.demo_session.as_mut() {
             session
                 .chat_list
@@ -297,7 +304,7 @@ fn the_no_ads_preview_opens_in_the_window_of_the_ad(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, _| {
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         if let Some(session) = app.demo_session.as_mut() {
             session.payments.hub.promo_request = Some(quill::premium_hub::PromoRequest {
                 feature: quill::premium_hub::PremiumFeature::DisabledAds.into(),
@@ -331,11 +338,11 @@ fn the_camera_circle_shows_in_the_recording_window_only(cx: &mut TestAppContext)
     let h = new_app(cx);
     let _chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, cx| {
-        app.set_window_scope(Some(OTHER));
+        app.set_window_scope(app.window_at(Some(OTHER)));
         let start = app.recording.next_start_id();
         app.begin_capture_start(start, true, CaptureFor::Message, gpui_kit::Task::ready(()));
         assert!(app.round_record_overlay(cx).is_some(), "its own window");
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         assert!(
             app.round_record_overlay(cx).is_none(),
             "not the main window"
@@ -349,13 +356,13 @@ fn the_custom_emoji_card_shows_where_the_emoji_was_tapped(cx: &mut TestAppContex
     let h = new_app(cx);
     let _chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, cx| {
-        app.set_window_scope(Some(OTHER));
+        app.set_window_scope(app.window_at(Some(OTHER)));
         app.note_custom_emoji_tap(77, quill::ids::RequestId(1));
         if let Some(session) = app.demo_session.as_mut() {
             session.accept_custom_emoji_preview(quill::ids::RequestId(1), 77, 5, "Pack".into());
         }
         assert!(app.custom_emoji_card(cx).is_some(), "the window of the tap");
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         assert!(app.custom_emoji_card(cx).is_none(), "not the main window");
     });
 }
@@ -434,16 +441,16 @@ fn the_auto_delete_picker_closes_with_its_own_chat_only(cx: &mut TestAppContext)
     let h = new_app(cx);
     let _chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, cx| {
-        app.note_window_press(Some(OTHER));
+        app.note_window_press(app.window_at(Some(OTHER)));
         app.open_ttl_picker(OTHER, cx);
-        app.note_window_press(None);
+        app.note_window_press(app.window_at(None));
         app.enter_chat_ui(crate::ui::chat_window::tests::CHANNEL, cx);
         assert_eq!(
             app.notify.ttl_picker(),
             Some(OTHER),
             "another window's chat change"
         );
-        app.set_window_scope(Some(OTHER));
+        app.set_window_scope(app.window_at(Some(OTHER)));
         app.close_ttl_picker_of_left_chat(None);
         assert_eq!(app.notify.ttl_picker(), None, "its own chat left");
     });
@@ -456,16 +463,16 @@ fn a_send_being_prepared_holds_its_chat_in_every_window(cx: &mut TestAppContext)
     let h = new_app(cx);
     let _chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, cx| {
-        app.set_window_scope(Some(OTHER));
+        app.set_window_scope(app.window_at(Some(OTHER)));
         let slot = app.send_slot().expect("the chat window's slot");
         let job = app.composer_sends.prep.begin(slot.clone());
         assert!(app.tray_preparing());
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         let main_slot = app.send_slot().expect("the main window's slot");
         let main_job = app.composer_sends.prep.begin(main_slot);
         assert_ne!(job, main_job, "one numbering for every window");
         // Its window closed: the job ends in the app's state, and only it.
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         assert_eq!(app.composer_sends.prep.finish(job.unwrap()), Some(slot));
         assert!(
             app.tray_preparing(),
@@ -481,17 +488,17 @@ fn the_group_media_choice_stays_with_its_chat(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let _chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, _| {
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         let default = app.composer_group_media_effective();
         app.set_composer_group_media(Some(!default));
         assert_eq!(app.composer_group_media_effective(), !default);
-        app.set_window_scope(Some(OTHER));
+        app.set_window_scope(app.window_at(Some(OTHER)));
         assert_eq!(
             app.composer_group_media_effective(),
             default,
             "another chat"
         );
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         assert_eq!(
             app.composer_group_media_effective(),
             !default,
@@ -510,7 +517,7 @@ fn the_gif_tab_follows_its_windows_field(cx: &mut TestAppContext) {
         if let Some(session) = app.demo_session.as_mut() {
             session.stickers.gifs.search_begun("cats".into());
         }
-        app.set_window_scope(Some(OTHER));
+        app.set_window_scope(app.window_at(Some(OTHER)));
         app.follow_gif_field(cx);
         assert!(
             app.session()
@@ -549,7 +556,7 @@ fn each_window_keeps_its_own_gif_section(cx: &mut TestAppContext) {
         app.set_media_panel_mode(crate::ui::media_panel::PanelMode::Compose);
         app.pickers.media_panel.show(PanelTab::Gifs, None);
         // The chat window opens its GIF tab; the main window's stays open.
-        app.note_window_press(Some(OTHER));
+        app.note_window_press(app.window_at(Some(OTHER)));
         app.set_media_panel_mode(crate::ui::media_panel::PanelMode::Compose);
         app.pickers.media_panel.show(PanelTab::Gifs, None);
         app.gif_tab_upkeep(cx);
@@ -558,7 +565,7 @@ fn each_window_keeps_its_own_gif_section(cx: &mut TestAppContext) {
             None,
             "the chat window's tab shows its saved GIFs"
         );
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         let kept = app.session().is_some_and(|s| {
             matches!(
                 app.gif_shown(&s.stickers.gifs),
@@ -569,7 +576,7 @@ fn each_window_keeps_its_own_gif_section(cx: &mut TestAppContext) {
         app.gif_tab_upkeep(cx);
         assert_eq!(searching(app), None, "and leaves the chat window's list");
         // A press back in the main window asks for its emoji again.
-        app.note_window_press(None);
+        app.note_window_press(app.window_at(None));
         app.gif_tab_upkeep(cx);
         assert_eq!(searching(app).as_deref(), Some(EMOJI));
     });
@@ -597,14 +604,14 @@ fn a_gif_tab_shows_its_section_without_a_press(cx: &mut TestAppContext) {
                 .is_some_and(|s| matches!(app.gif_shown(&s.stickers.gifs), GifShown::Found(_)))
         };
         // The main window searched "dogs" and is in use.
-        app.note_window_press(None);
+        app.note_window_press(app.window_at(None));
         app.set_media_panel_mode(crate::ui::media_panel::PanelMode::Compose);
         app.pickers.media_panel.show(PanelTab::Gifs, None);
         app.pickers.gif_tab = GifTab::Wants(GifWanted::Search("dogs".into()));
         app.gif_tab_upkeep(cx);
         assert_eq!(searching(app).as_deref(), Some("dogs"));
         // The chat window's tab wants "cats", never answered.
-        app.set_window_scope(Some(OTHER));
+        app.set_window_scope(app.window_at(Some(OTHER)));
         app.set_media_panel_mode(crate::ui::media_panel::PanelMode::Compose);
         app.pickers.media_panel.show(PanelTab::Gifs, None);
         app.pickers.gif_tab = GifTab::Wants(GifWanted::Search("cats".into()));
@@ -615,11 +622,11 @@ fn a_gif_tab_shows_its_section_without_a_press(cx: &mut TestAppContext) {
             "it asks without a press"
         );
         // The main window in use takes the list back.
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         app.gif_tab_upkeep(cx);
         assert_eq!(searching(app).as_deref(), Some("dogs"));
         // The chat window shows its answer and does not ask again.
-        app.set_window_scope(Some(OTHER));
+        app.set_window_scope(app.window_at(Some(OTHER)));
         assert!(shown_found(app), "the chat window shows its cats");
         app.gif_tab_upkeep(cx);
         assert_eq!(searching(app).as_deref(), Some("dogs"));
@@ -635,12 +642,16 @@ fn window_where_finds_the_window_showing_a_chat(cx: &mut TestAppContext) {
     let chat_window = h.open_in_new_window(OTHER, cx);
     h.app.update(cx, |app, cx| {
         let found = app.window_where(cx, |app| app.open_chat_id() == Some(OTHER));
-        assert_eq!(found, Some((Some(OTHER), chat_window)));
+        assert_eq!(found, Some((app.window_at(OTHER), chat_window)));
         let found = app.window_where(cx, |app| app.open_chat_id() == Some(OPEN));
-        assert_eq!(found.map(|(scope, _)| scope), Some(None));
+        assert_eq!(found.map(|(scope, _)| scope), Some(app.window_at(None)));
         let found = app.window_where(cx, |app| app.open_chat_id() == Some(quill::ids::ChatId(-1)));
         assert_eq!(found, None);
-        assert_eq!(app.windows.scope, None, "the scope in place is put back");
+        assert_eq!(
+            app.windows.in_place.chat(),
+            None,
+            "the scope in place is put back"
+        );
     });
 }
 
@@ -653,7 +664,7 @@ fn a_screen_task_asks_nobody_and_a_window_task_its_window(cx: &mut TestAppContex
     let _chat_window = h.open_in_new_window(OTHER, cx);
     let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     h.app.update(cx, |app, cx| {
-        app.set_window_scope(Some(OTHER));
+        app.set_window_scope(app.window_at(Some(OTHER)));
         let screen = seen.clone();
         app.spawn_screen(cx, async move |this, cx| {
             let _ = this.update(cx, |this, _| {
@@ -668,12 +679,13 @@ fn a_screen_task_asks_nobody_and_a_window_task_its_window(cx: &mut TestAppContex
             });
         })
         .detach();
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
     });
     cx.run_until_parked();
+    let other = h.app.read_with(cx, |app, _| app.window_at(OTHER));
     let mut seen = seen.borrow().clone();
     seen.sort();
-    assert_eq!(seen, vec![("scoped", Some(Some(OTHER))), ("screen", None)]);
+    assert_eq!(seen, vec![("scoped", Some(other)), ("screen", None)]);
 }
 
 /// Area C's QR finding: Share in a QR box shown in a chat window opens
@@ -688,11 +700,11 @@ fn a_qr_share_opens_the_chooser_in_the_window_that_pressed(cx: &mut TestAppConte
     let app = h.app.clone();
     cx.update_window(chat_window, |_, window, cx| {
         app.update(cx, |app, cx| {
-            app.set_window_scope(Some(maya));
-            app.note_window_press(Some(maya));
+            app.set_window_scope(app.window_at(Some(maya)));
+            app.note_window_press(app.window_at(Some(maya)));
             app.open_own_qr_box(cx);
             app.qr_share(window, cx);
-            app.set_window_scope(None);
+            app.set_window_scope(app.window_at(None));
         });
     })
     .unwrap();
@@ -701,11 +713,11 @@ fn a_qr_share_opens_the_chooser_in_the_window_that_pressed(cx: &mut TestAppConte
         .advance_clock(std::time::Duration::from_millis(250));
     cx.run_until_parked();
     h.app.update(cx, |app, _| {
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
         assert_eq!(app.share.link_text, None, "not the main window's chooser");
-        app.set_window_scope(Some(maya));
+        app.set_window_scope(app.window_at(Some(maya)));
         assert!(app.share.link_text.is_some(), "the chat window's chooser");
-        app.set_window_scope(None);
+        app.set_window_scope(app.window_at(None));
     });
 }
 
@@ -717,16 +729,21 @@ fn a_qr_share_opens_the_chooser_in_the_window_that_pressed(cx: &mut TestAppConte
 fn a_menu_bar_command_runs_as_the_main_window(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
-    h.app
-        .update(cx, |app, _| app.note_window_press(Some(OTHER)));
+    h.app.update(cx, |app, _| {
+        app.note_window_press(app.window_at(Some(OTHER)))
+    });
     let app = h.app.clone();
     cx.update_window(h.main, |_, window, cx| {
         app.update(cx, |app, cx| {
             app.as_main_window_command(window, cx, |app, window, cx| {
-                assert_eq!(app.asking_window(), Some(None));
+                assert_eq!(app.asking_window(), Some(app.window_at(None)));
                 app.open_new_contact_dialog(window, cx);
             });
-            assert_eq!(app.asking_window(), Some(Some(OTHER)), "put back");
+            assert_eq!(
+                app.asking_window(),
+                Some(app.window_at(Some(OTHER))),
+                "put back"
+            );
         })
     })
     .unwrap();
@@ -825,17 +842,17 @@ fn typed_gif_text_keeps_its_pause_through_the_upkeep(cx: &mut TestAppContext) {
         let fired = Rc::new(Cell::new(false));
         h.app.update(cx, |app, cx| {
             // The main window searched "dogs": the session's list is its.
-            app.set_window_scope(None);
-            app.note_window_press(None);
+            app.set_window_scope(app.window_at(None));
+            app.note_window_press(app.window_at(None));
             app.set_media_panel_mode(crate::ui::media_panel::PanelMode::Compose);
             app.pickers.media_panel.show(PanelTab::Gifs, None);
             app.pickers.gif_tab = GifTab::Wants(GifWanted::Search("dogs".into()));
             app.gif_tab_upkeep(cx);
             // The chat window shows "cat" (not in the list) and "cats" was
             // just typed there.
-            app.set_window_scope(Some(OTHER));
+            app.set_window_scope(app.window_at(Some(OTHER)));
             if pressed_here {
-                app.note_window_press(Some(OTHER));
+                app.note_window_press(app.window_at(Some(OTHER)));
             }
             app.set_media_panel_mode(crate::ui::media_panel::PanelMode::Compose);
             app.pickers.media_panel.show(PanelTab::Gifs, None);
@@ -860,15 +877,15 @@ fn typed_gif_text_keeps_its_pause_through_the_upkeep(cx: &mut TestAppContext) {
                 gifs.search_mode().then(|| gifs.search_query().to_string())
             });
             assert_eq!(searching.as_deref(), Some("dogs"), "nothing was asked");
-            app.set_window_scope(None);
+            app.set_window_scope(app.window_at(None));
         });
         cx.executor().advance_clock(Duration::from_secs(1));
         cx.run_until_parked();
         assert!(fired.get(), "the pause ends and the typed text searches");
         h.app.update(cx, |app, _| {
-            app.set_window_scope(Some(OTHER));
+            app.set_window_scope(app.window_at(Some(OTHER)));
             app.pickers.gif_tab = GifTab::default();
-            app.set_window_scope(None);
+            app.set_window_scope(app.window_at(None));
         });
     }
 }
@@ -889,14 +906,14 @@ fn an_asked_gif_tab_whose_answer_was_replaced_asks_again(cx: &mut TestAppContext
             })
         };
         // The main window searched "dogs" and is in use.
-        app.note_window_press(None);
+        app.note_window_press(app.window_at(None));
         app.set_media_panel_mode(crate::ui::media_panel::PanelMode::Compose);
         app.pickers.media_panel.show(PanelTab::Gifs, None);
         app.pickers.gif_tab = GifTab::Wants(GifWanted::Search("dogs".into()));
         app.gif_tab_upkeep(cx);
         assert_eq!(searching(app).as_deref(), Some("dogs"));
         // The chat window asked for "cats" earlier; its answer is gone.
-        app.set_window_scope(Some(OTHER));
+        app.set_window_scope(app.window_at(Some(OTHER)));
         app.set_media_panel_mode(crate::ui::media_panel::PanelMode::Compose);
         app.pickers.media_panel.show(PanelTab::Gifs, None);
         app.pickers.gif_tab = GifTab::Asked {
@@ -928,13 +945,13 @@ fn a_spent_gif_ask_waits_for_a_press(cx: &mut TestAppContext) {
                 gifs.search_mode().then(|| gifs.search_query().to_string())
             })
         };
-        app.note_window_press(None);
+        app.note_window_press(app.window_at(None));
         app.set_media_panel_mode(crate::ui::media_panel::PanelMode::Compose);
         app.pickers.media_panel.show(PanelTab::Gifs, None);
         app.pickers.gif_tab = GifTab::Wants(GifWanted::Search("dogs".into()));
         app.gif_tab_upkeep(cx);
         assert_eq!(searching(app).as_deref(), Some("dogs"));
-        app.set_window_scope(Some(OTHER));
+        app.set_window_scope(app.window_at(Some(OTHER)));
         app.set_media_panel_mode(crate::ui::media_panel::PanelMode::Compose);
         app.pickers.media_panel.show(PanelTab::Gifs, None);
         app.pickers.gif_tab = GifTab::Asked {

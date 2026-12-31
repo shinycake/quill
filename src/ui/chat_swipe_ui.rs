@@ -285,7 +285,7 @@ impl QuillApp {
                 .await;
             // The chat list is the main window's: so is what a swipe opens.
             let _ = this.update(cx, |this, cx| {
-                this.as_asked_by(None, |this| {
+                this.as_asked_by_main(|this| {
                     if this.poll_swipe(cx) {
                         this.arm_swipe_beat(cx);
                     } else {

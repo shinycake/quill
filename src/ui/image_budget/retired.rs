@@ -22,6 +22,7 @@
 //! ([`start_sweeper`]), so retired images also go with no window drawing,
 //! or none open.
 
+use super::OsWindow;
 use super::{SLICES, WHOLE, WindowDraw, frame, next_image_id, whole_of};
 use futures_channel::oneshot;
 use gpui_kit::*;
@@ -97,7 +98,7 @@ impl LatestFrames {
     /// busy: no sweep then, nothing is dropped on a guess.
     fn now(main: bool) -> Option<Self> {
         close_frame()?;
-        let counts = |window: &Option<_>| main || window.is_some();
+        let counts = |window: &OsWindow| main || !window.is_main();
         let whole = WHOLE.with(|whole| {
             let whole = whole.try_borrow().ok()?;
             Some(

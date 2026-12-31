@@ -124,7 +124,7 @@ fn chat_window_with_clip(
 /// Open the clip in the chat window's viewer.
 fn open_in_chat_window(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     app.update(vcx, |app, cx| {
-        app.in_window_scope(Some(CHAT), cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(CHAT)), cx, |app, cx| {
             app.open_media_viewer(CHAT, CLIP, cx);
         })
         .expect("the chat window's scope");
@@ -147,14 +147,14 @@ fn a_chat_windows_hold_ends_when_it_goes_to_the_background(cx: &mut TestAppConte
     open_in_chat_window(&app, vcx);
     let boosted = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
         app.update(vcx, |app, cx| {
-            app.in_window_scope(Some(CHAT), cx, |app, _| {
+            app.in_window_scope(app.window_at(Some(CHAT)), cx, |app, _| {
                 app.viewer.controls.boost.is_active()
             })
             .expect("the chat window's scope")
         })
     };
     app.update(vcx, |app, cx| {
-        app.in_window_scope(Some(CHAT), cx, |app, cx| {
+        app.in_window_scope(app.window_at(Some(CHAT)), cx, |app, cx| {
             assert!(
                 app.viewer.clip.player().is_some(),
                 "the clip plays in its window"
@@ -195,7 +195,7 @@ fn the_main_viewer_playing_leaves_a_chat_windows_parked_clip(cx: &mut TestAppCon
             app.playback
                 .intent
                 .as_ref()
-                .map(|intent| intent.target.window())
+                .map(|intent| intent.target.window().and_then(|window| window.chat()))
         })
     };
     assert_eq!(
