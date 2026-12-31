@@ -334,7 +334,10 @@ impl<S: JsonSender> ConnectDriver<S> {
             .request(RequestPurpose::ResendMessages, Some(chat_id));
         let json = resend_messages(extra, chat_id, &[message_id]);
         match self.sender.send_json(&json) {
-            Ok(()) => Ok(extra),
+            Ok(()) => {
+                self.note_caption_resend(chat_id, message_id, extra);
+                Ok(extra)
+            }
             Err(err) => {
                 self.session.requests.take(extra);
                 Err(err)

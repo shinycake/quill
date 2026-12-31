@@ -76,10 +76,7 @@ impl<S: JsonSender> ConnectDriver<S> {
         self.session.prepare_history_window(chat_id);
         // Channels are ungated since Phase 2.2: they follow the normal
         // openChat / history path; sponsored rows fetch for every channel.
-        // A chat shown in its own window is open in TDLib already.
-        if !self.session.window_chats.contains(&chat_id)
-            && let Err(err) = self.send_open_chat(chat_id)
-        {
+        if let Err(err) = self.open_main_chat(chat_id) {
             // TDLib never heard of the chat: it must not stay "open" here,
             // or selecting it again would skip `openChat` for good.
             self.session.leave_open_chat();

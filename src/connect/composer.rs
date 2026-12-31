@@ -384,8 +384,9 @@ impl<S: JsonSender> ConnectDriver<S> {
             return Ok(());
         };
         // A chat that is also shown in its own window stays open in TDLib
-        // (`openChat` is a per-chat flag there: one `closeChat` would end it
-        // for that window too). That window's close sends it.
+        // (TDLib counts opens per chat and closes at zero; a chat has one
+        // `openChat` from Quill however many windows show it). That window's
+        // close sends the `closeChat`.
         if self.session.window_chats.contains(&prev) {
             return Ok(());
         }
@@ -394,6 +395,15 @@ impl<S: JsonSender> ConnectDriver<S> {
         // X `Tdlib.closeChatImpl`).
         let extra = self.session.request(RequestPurpose::CloseChat, Some(prev));
         self.send_json_request(extra, &close_chat(extra, prev))?;
+        Ok(())
+    }
+
+    /// The main window moved to `chat_id`: `openChat`, unless a chat
+    /// window shows it and so has it open already.
+    pub(crate) fn open_main_chat(&mut self, chat_id: ChatId) -> Result<(), ConnectSendError> {
+        if !self.session.window_chats.contains(&chat_id) {
+            self.send_open_chat(chat_id)?;
+        }
         Ok(())
     }
 

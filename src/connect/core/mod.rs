@@ -522,7 +522,7 @@ impl<S: JsonSender> ConnectDriver<S> {
         let new_chat_created = self.capture_new_chat(&owned);
         let paid_prices_change = Self::changes_paid_prices(&owned.envelope.payload);
         let premium_change = Self::changes_viewer_premium(&owned.envelope.payload);
-        let send_outcome = Self::send_outcome(&owned.envelope.payload);
+        let caption_event = self.caption_event(&owned);
         let answer_extra = owned.envelope.extra;
         // A file asked for only to cancel a media edit: refuse it.
         if let EnvelopePayload::Media(MediaPayload::UpdateFileGenerationStart {
@@ -538,7 +538,7 @@ impl<S: JsonSender> ConnectDriver<S> {
         }
         self.session.apply(owned);
         self.session.stickers.manager.step_answered(answer_extra);
-        self.run_deferred_caption(send_outcome);
+        self.run_deferred_caption(caption_event);
         // The answers captured above are stashed before any step that can
         // fail: a send error later in this ingest returns early with `?`,
         // and the composer chip, copied link, AI text, username verdict

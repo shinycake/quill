@@ -123,7 +123,7 @@ impl<S: JsonSender> ConnectDriver<S> {
         if let Some(thread) = self.session.threads.thread.as_mut() {
             thread.status = ThreadStatus::ChatOpen;
         }
-        if let Err(err) = self.send_open_chat(chat_id) {
+        if let Err(err) = self.open_main_chat(chat_id) {
             // TDLib never heard of the chat: it is not open here either
             // (the thread closes with it), so a retry opens it again.
             self.session.leave_open_chat();

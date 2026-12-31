@@ -46,7 +46,7 @@ pub use commands::{
     inline_query_trigger, insert_bot_command_text, insert_switch_inline_text, mention_trigger,
     merge_command_menu_items,
 };
-pub use deferred_caption::{DeferredCaption, has_editable_caption, set_caption};
+pub use deferred_caption::{CaptionStage, DeferredCaption, has_editable_caption, set_caption};
 mod edit_markdown;
 mod edit_marks;
 mod formatted;

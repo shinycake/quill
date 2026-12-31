@@ -4,9 +4,10 @@
 //!
 //! One TDLib client serves every window. The main window's chat is
 //! `Session::open_chat`; a chat window adds its chat to
-//! `Session::window_chats`, which keeps it open in TDLib (`openChat` is a
-//! per-chat flag there) and lets its history page and its rows report as
-//! viewed while the main window shows something else.
+//! `Session::window_chats`, which keeps it open in TDLib (`openChat` is
+//! counted per chat there, so Quill sends one per chat on screen) and lets
+//! its history page and its rows report as viewed while the main window
+//! shows something else.
 use super::*;
 use crate::ids::{ChatId, RequestId};
 use crate::state::{RequestPurpose, ViewJump};

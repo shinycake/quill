@@ -6,23 +6,43 @@
 //! out with the upload. TDLib cannot edit a message before it has a server
 //! id, so the new caption is kept with the pending message, shown at once,
 //! and sent as an edit when `updateMessageSendSucceeded` gives the message
-//! its real id.
+//! its real id. The entry follows the message by id, not by a loaded row:
+//! the history window can be replaced while the upload runs.
 
 use super::{ComposerEdit, ComposerEditKind, FormattedText};
-use crate::ids::{ChatId, MessageId};
+use crate::ids::{ChatId, MessageId, RequestId};
 use crate::telegram::envelope::MessageContent;
+
+/// Where the message a held caption belongs to stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CaptionStage {
+    /// The message is being sent.
+    Held,
+    /// The send failed: a retry sends the message again.
+    Failed,
+    /// `resendMessages` is out for the failed message.
+    Retry { request: RequestId },
+    /// The failed message was removed while `resendMessages` is out: by
+    /// the resend itself or by a delete, which the answer tells apart.
+    RetryRemoved { request: RequestId },
+    /// The message was sent and `editMessageCaption` is out; `real` is the
+    /// caption the message has if the server refuses it.
+    Edit {
+        request: RequestId,
+        real: FormattedText,
+    },
+}
 
 /// A caption chosen for a message that has not been sent yet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeferredCaption {
     pub chat_id: ChatId,
-    /// The temporary id of the pending message.
+    /// The message's id as of `stage`: temporary while it is being sent,
+    /// local once the send failed, the real one once it succeeded.
     pub message_id: MessageId,
     pub text: FormattedText,
     pub caption_above: bool,
-    /// The caption the row showed before the first choice, put back when
-    /// the edit cannot be sent.
-    pub previous: FormattedText,
+    pub stage: CaptionStage,
 }
 
 /// Whether `content` is media whose caption can be edited (tdesktop
