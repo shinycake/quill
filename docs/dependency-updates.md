@@ -116,6 +116,10 @@ the `=` pinned crates. Updates there are deliberate and visually verified.
   zbus 5. RUSTSEC-2026-0740 and 0741 are fixed in zbus 5.19.2, zbus 6.10.0 and zvariant
   5.15.2, held only by `Cargo.lock`. Since 5.19.2 a bus connection drops some invalid
   messages instead of ending. `cargo test --lib dbus_header` checks the zbus 5 in use.
+  RUSTSEC-2026-0752 (an object server that can hang) is fixed in zbus 5.19.3 and 6.12.0,
+  and RUSTSEC-2026-0751 in zgvariant 2.1.0, also held only by `Cargo.lock`. zgvariant 2.1.0
+  stores `()`, unit structs, empty tuple structs and small enum variants differently; the
+  password files of oo7 0.7.3 have none of these.
 - **Rust toolchain**: `rust-toolchain.toml`, the `toolchain:` lines in `.github/workflows/*.yml`,
   `docs/build.md` and the README. The MSRV (`rust-version` in every Cargo.toml) follows the
   pin. Read the release notes for std APIs, lints and Cargo features worth adopting, fix new
