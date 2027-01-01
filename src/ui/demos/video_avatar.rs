@@ -162,7 +162,7 @@ fn apply_user(session: &mut Session, sink: &Arc<MemorySink>, seq: &AtomicU64) {
 
 impl QuillApp {
     fn demo_info_video_avatar_group(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_group(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }
@@ -174,7 +174,7 @@ impl QuillApp {
     }
 
     fn demo_info_video_avatar_user(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_user(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }
@@ -189,7 +189,7 @@ impl QuillApp {
     /// `Info::LayerWidget`); a click on its avatar opens the photos in
     /// the viewer, which must cover the layer.
     fn demo_profile_modal_photo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_user(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }

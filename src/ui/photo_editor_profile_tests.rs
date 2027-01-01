@@ -10,6 +10,7 @@ use crate::ui::photo_editor::{EditorPurpose, PhotoEditor};
 use crate::ui::profile_photo_sources::PhotoTarget;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 
@@ -37,8 +38,8 @@ fn set_photo(
     vcx: &mut VisualTestContext,
     close_meanwhile: bool,
 ) -> (String, String) {
-    let before = app.read_with(vcx, |app, _| app.connection.note().text().to_string());
-    app.update_in(vcx, |app, window, cx| {
+    let before = app.peek(vcx, |app, _| app.connection.note().text().to_string());
+    app.act_in(vcx, |app, window, cx| {
         app.dialogs.edit_profile_dialog =
             Some(EditProfileDialog::new(window, cx, "Ada", "", "", ""));
         let editor = PhotoEditor::new(
@@ -51,7 +52,7 @@ fn set_photo(
         }
     });
     vcx.run_until_parked();
-    let after = app.read_with(vcx, |app, _| app.connection.note().text().to_string());
+    let after = app.peek(vcx, |app, _| app.connection.note().text().to_string());
     (before, after)
 }
 
@@ -79,8 +80,8 @@ fn a_dialog_closed_before_the_render_ends_gets_no_photo(cx: &mut TestAppContext)
 #[gpui_kit::test]
 fn a_dialog_reopened_before_the_render_ends_gets_no_photo(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_demo(cx);
-    let before = app.read_with(&vcx, |app, _| app.connection.note().text().to_string());
-    app.update_in(&mut vcx, |app, window, cx| {
+    let before = app.peek(&vcx, |app, _| app.connection.note().text().to_string());
+    app.act_in(&mut vcx, |app, window, cx| {
         app.dialogs.edit_profile_dialog =
             Some(EditProfileDialog::new(window, cx, "Ada", "", "", ""));
         let editor = PhotoEditor::new(
@@ -93,6 +94,6 @@ fn a_dialog_reopened_before_the_render_ends_gets_no_photo(cx: &mut TestAppContex
             Some(EditProfileDialog::new(window, cx, "Ada", "", "", ""));
     });
     vcx.run_until_parked();
-    let after = app.read_with(&vcx, |app, _| app.connection.note().text().to_string());
+    let after = app.peek(&vcx, |app, _| app.connection.note().text().to_string());
     assert_eq!(before, after, "nothing is applied to the reopened box");
 }

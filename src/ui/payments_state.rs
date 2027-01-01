@@ -162,7 +162,9 @@ impl PaymentUi {
             window,
             |this, _, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::PressEnter { .. }) {
-                    this.submit_gift_export_password(window, cx);
+                    this.in_window_of(window, cx, |this, window, cx| {
+                        this.submit_gift_export_password(window, cx);
+                    });
                 }
             },
         )
@@ -178,7 +180,9 @@ impl PaymentUi {
             window,
             |this, _, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::PressEnter { .. }) {
-                    this.submit_grams_withdraw_password(window, cx);
+                    this.in_window_of(window, cx, |this, window, cx| {
+                        this.submit_grams_withdraw_password(window, cx);
+                    });
                 }
             },
         )

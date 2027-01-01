@@ -206,7 +206,7 @@ fn demo_add(session: &mut Session, add: &str) {
 
 /// The demo chat as Saved Messages with tags, one of them without stickers.
 fn tag_the_demo_chat(app: &mut QuillApp) {
-    let Some(session) = app.demo_session.as_mut() else {
+    let Some(session) = app.clients.demo.as_deref_mut() else {
         return;
     };
     let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
@@ -277,7 +277,7 @@ fn open_demo_reactions(
             cx,
         ),
     }
-    if let Some(session) = app.demo_session.as_mut() {
+    if let Some(session) = app.clients.demo.as_deref_mut() {
         super::reaction_fixtures::seed_reaction_options(session, chat, message);
         if let Some(options) = session
             .stickers
@@ -328,7 +328,7 @@ impl QuillApp {
 
     fn demo_reaction_chips(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.reaction_chips_appearance(cx);
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
@@ -485,7 +485,7 @@ impl QuillApp {
         if std::env::var_os("QUILL_DEMO_REACTION_MENU").is_some() {
             let chat_id = quill::ids::ChatId(CHAT);
             let message_id = quill::ids::MessageId(CHIPS_MESSAGE + 2);
-            if let Some(session) = self.demo_session.as_mut() {
+            if let Some(session) = self.clients.demo.as_deref_mut() {
                 super::reaction_fixtures::seed_reaction_options(session, chat_id, message_id);
             }
             self.message_ui
@@ -519,7 +519,7 @@ impl QuillApp {
                 .timer(std::time::Duration::from_millis(after_ms))
                 .await;
             let _ = this.update_in(cx, |this, _, cx| {
-                if let Some(session) = this.demo_session.as_mut() {
+                if let Some(session) = this.clients.demo.as_deref_mut() {
                     demo_add(session, &add);
                 }
                 cx.notify();

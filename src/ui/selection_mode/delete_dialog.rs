@@ -280,7 +280,7 @@ impl QuillApp {
                         // nothing: the admin retries (every step is
                         // idempotent on the server).
                         if let (true, Some(offer), Some(live)) =
-                            (picked.any(), offer.clone(), this.live.as_mut())
+                            (picked.any(), offer.clone(), this.clients.live.as_mut())
                             && live
                                 .driver
                                 .moderate_message(offer.chat_id, &ids, offer.user_id, picked)

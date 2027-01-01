@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use std::time::Duration;
@@ -67,14 +68,14 @@ fn passes_over(vcx: &mut VisualTestContext, secs: u64) -> Stretch {
 fn a_paused_track_ticks_only_when_something_could_change(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| app.spawn_playback_tick(cx));
+    app.act(vcx, |app, cx| app.spawn_playback_tick(cx));
     assert!(
-        app.read_with(vcx, |app, _| app.playback.tick.is_running()),
+        app.peek(vcx, |app, _| app.playback.tick.is_running()),
         "the tick runs"
     );
     passes_over(vcx, 2).assert_passes(7, 10, "in 2 s playing");
 
-    app.update(vcx, |app, _| app.pause_active_playback());
+    app.act(vcx, |app, _| app.pause_active_playback());
     let _ = passes_over(vcx, 1);
     passes_over(vcx, 60).assert_passes(0, 1, "in a paused minute");
 
@@ -84,8 +85,8 @@ fn a_paused_track_ticks_only_when_something_could_change(cx: &mut TestAppContext
         passes_over(vcx, 1).assert_passes(1, 1, "after a poke");
     }
 
-    app.update(vcx, |app, cx| app.toggle_active_playback(cx));
-    assert!(app.read_with(vcx, |app, _| app.is_playing()), "resumed");
+    app.act(vcx, |app, cx| app.toggle_active_playback(cx));
+    assert!(app.peek(vcx, |app, _| app.is_playing()), "resumed");
     passes_over(vcx, 2).assert_passes(7, 10, "in 2 s resumed");
 }
 
@@ -93,8 +94,8 @@ fn a_paused_track_ticks_only_when_something_could_change(cx: &mut TestAppContext
 fn a_poke_just_after_the_drain_runs_another_pass(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| app.spawn_playback_tick(cx));
-    app.update(vcx, |app, _| app.pause_active_playback());
+    app.act(vcx, |app, cx| app.spawn_playback_tick(cx));
+    app.act(vcx, |app, _| app.pause_active_playback());
     let _ = passes_over(vcx, 1);
 
     AFTER_DRAIN.with(|hook| {

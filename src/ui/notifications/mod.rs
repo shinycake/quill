@@ -237,7 +237,7 @@ impl QuillApp {
                     let now = quill::clock::Instant::now();
                     let active = this.frame.window_active.get();
                     let redraw = this.delivery.polled_redraw.next_due(active, now);
-                    this.live.as_ref().map(|live| {
+                    this.clients.live.as_ref().map(|live| {
                         let timed = live.driver.next_deadline(now, quill::state::unix_ms_now());
                         PassEnd {
                             work_left,
@@ -259,7 +259,7 @@ impl QuillApp {
     }
 
     fn apply_pending_keybindings(&mut self, cx: &mut Context<Self>) {
-        let Some(live) = self.live.as_ref() else {
+        let Some(live) = self.clients.live.as_ref() else {
             return;
         };
         let account = live.driver.session.account.clone();
@@ -330,7 +330,7 @@ impl QuillApp {
         let rows = rows
             .as_ref()
             .filter(|_| !self.screen.viewer.state.is_open());
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver
                 .session
                 .note_rows_on_screen(rows.map(|rows| rows.as_slice()));
@@ -343,16 +343,17 @@ impl QuillApp {
     /// (`as_asked_by`), and one that carried none shows in the window of
     /// the last press (`chat_window::dialog_hosts`).
     pub(in crate::ui) fn poll_pass(&mut self, cx: &mut Context<Self>) -> bool {
-        self.unasked(|this| this.poll_live(cx))
+        // Updates apply to the main window's view.
+        self.in_window_scope(self.windows.main(), cx, |this, cx| {
+            this.unasked(|this| this.poll_live(cx))
+        })
+        .unwrap_or(false)
     }
 
     /// Drain and apply what TDLib has queued, within the budget. Returns
     /// whether work is known to be left, so the poll loop comes back after
     /// its gap instead of resting. Run through [`Self::poll_pass`].
     fn poll_live(&mut self, cx: &mut Context<Self>) -> bool {
-        // Updates apply to the main window's view; a chat window's input
-        // may have left its own state in place.
-        self.set_window_scope(self.windows.main());
         // What this poll may change outside the session (the status line,
         // the login-review box, the folder tab): any change redraws at once.
         let shown_before = self.polled_chrome();
@@ -383,11 +384,12 @@ impl QuillApp {
         // Before the drain: a scan it brings in is followed by the removal
         // in the same pass.
         let files_in_use = self
+            .clients
             .live
             .as_ref()
             .is_some_and(|live| live.driver.storage_cleanup_wants_files())
             .then(|| self.files_in_use());
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.clear_device_qr();
             return false;
         };
@@ -530,6 +532,7 @@ impl QuillApp {
         // is minimized or hidden.
         if saw_logging_out
             && let Some(account) = self
+                .clients
                 .live
                 .as_ref()
                 .map(|live| live.driver.session.account.clone())

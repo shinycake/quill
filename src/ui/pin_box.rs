@@ -123,7 +123,7 @@ impl QuillApp {
         only_for_self: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live
@@ -134,7 +134,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_MISC_COULD_NOT_PIN)),
                 },
             );
-        } else if self.demo_session.is_some() {
+        } else if self.clients.demo.as_deref().is_some() {
             self.apply_demo_pin_toggle(chat_id, message_id);
         }
         cx.notify();

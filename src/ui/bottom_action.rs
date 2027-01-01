@@ -191,10 +191,11 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let mut restart_now = false;
-        if self.live.is_some() {
+        if self.clients.live.as_ref().is_some() {
             // The wait lives in the value of the window that pressed.
             let mut waiting = std::mem::replace(&mut self.chat_ui.restart, BotRestart::Idle);
             let sent = self
+                .clients
                 .live
                 .as_mut()
                 .map(|live| send_unblock(&mut live.driver, &mut waiting, chat_id, restart));
@@ -208,7 +209,7 @@ impl QuillApp {
                 Err(_) => StatusNote::error(tr(keys::Q_MEDIA_COULDNT_REACH_TELEGRAM_TRY_AGAIN)),
             };
             self.set_status_note(note, cx);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             if let Some(chat) = session.chats.get_mut(&chat_id.0) {
                 chat.blocked = false;
             }
@@ -229,7 +230,7 @@ impl QuillApp {
         let BotRestart::Unblocking { request, chat } = self.chat_ui.restart else {
             return;
         };
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.chat_ui.restart = BotRestart::Idle;
             return;
         };
@@ -256,7 +257,7 @@ impl QuillApp {
         }) else {
             return;
         };
-        if self.live.is_some() {
+        if self.clients.live.as_ref().is_some() {
             self.press_bot_start(chat_id, bot_id, parameter, cx);
         } else {
             self.set_note(StatusNote::silent(tr(keys::Q_MEDIA_BOT_STARTED_DEMO)));

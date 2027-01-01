@@ -183,7 +183,7 @@ impl QuillApp {
         url: &str,
         cx: &mut Context<Self>,
     ) {
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             live.driver
                 .send_login_url_info(chat_id, message_id, button_id, url)
         });
@@ -237,7 +237,7 @@ impl QuillApp {
             return;
         };
         let password = dialog.password_input.read(cx).value().to_string();
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             live.driver.send_callback_query_with_password(
                 dialog.chat_id,
                 dialog.message_id,
@@ -276,7 +276,7 @@ impl QuillApp {
             );
             return;
         };
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             live.driver
                 .send_game_callback_query(chat_id, message_id, &game_short_name)
         });
@@ -306,6 +306,7 @@ impl QuillApp {
             return;
         }
         let sent = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.create_private_chat_for(user_id));
@@ -753,7 +754,7 @@ impl QuillApp {
         parameter: String,
         cx: &mut Context<Self>,
     ) -> bool {
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             live.driver
                 .send_bot_start_message(chat_id, bot_id, &parameter)
         });
@@ -776,14 +777,15 @@ impl QuillApp {
     /// Slice B2: fetch `getBotSimilarBots` for the open bot profile; the
     /// reducer keys the `users` answer by bot id.
     pub(super) fn fetch_similar_bots(&mut self, bot_id: i64, cx: &mut Context<Self>) {
-        let note = self
-            .live
-            .as_mut()
-            .map(|live| match live.driver.fetch_similar_bots(bot_id) {
-                Ok(Some(_)) => StatusNote::silent(tr(keys::Q_MEDIA_LOADING_SIMILAR_BOTS)),
-                Ok(None) => StatusNote::silent(tr(keys::Q_MEDIA_ALREADY_LOADING)),
-                Err(_) => StatusNote::error(tr(keys::Q_MEDIA_COULDNT_REACH_TELEGRAM_TRY_AGAIN)),
-            });
+        let note =
+            self.clients
+                .live
+                .as_mut()
+                .map(|live| match live.driver.fetch_similar_bots(bot_id) {
+                    Ok(Some(_)) => StatusNote::silent(tr(keys::Q_MEDIA_LOADING_SIMILAR_BOTS)),
+                    Ok(None) => StatusNote::silent(tr(keys::Q_MEDIA_ALREADY_LOADING)),
+                    Err(_) => StatusNote::error(tr(keys::Q_MEDIA_COULDNT_REACH_TELEGRAM_TRY_AGAIN)),
+                });
         self.set_status_note(
             note.unwrap_or_else(|| {
                 StatusNote::error(tr(keys::Q_MEDIA_COULDNT_REACH_TELEGRAM_TRY_AGAIN))

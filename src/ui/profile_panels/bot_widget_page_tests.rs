@@ -17,6 +17,7 @@ use crate::ui::profile_modal::MODAL_WIDTH;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
 use crate::ui::shell_layout::INFO_PANEL_WIDTH;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::widgets_state::WidgetStorage;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
@@ -70,8 +71,8 @@ fn seed_bot_with_widget(
     restriction_reason: &str,
 ) {
     let restriction_reason = restriction_reason.to_string();
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.users.insert(
             BOT_ID,
             ParsedUser {
@@ -108,7 +109,7 @@ fn bot_profile_widget_shows_opt_in_card_when_widgets_are_off(cx: &mut TestAppCon
     let (app, shell, mut vcx) = new_app(cx);
     seed_bot_with_widget(&app, &mut vcx, false, "");
 
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.set_chat_prefs(cx, |prefs| prefs.message_widgets = Permission::Off);
         app.open_info_panel_target(InfoPanelTarget::User(BOT_ID), window, cx);
     });
@@ -123,7 +124,7 @@ fn bot_profile_widget_shows_opt_in_card_when_widgets_are_off(cx: &mut TestAppCon
         "widget page must not render while widgets are off"
     );
     assert!(
-        app.read_with(&vcx, |app, _| app.widgets.entries.is_empty()),
+        app.peek(&vcx, |app, _| app.widgets.entries.is_empty()),
         "no widget entry created while widgets are off"
     );
 
@@ -141,7 +142,7 @@ fn bot_profile_widget_renders_sticky_start_bar_and_hides_it_after_start(cx: &mut
     let (app, _shell, mut vcx) = new_app(cx);
     seed_bot_with_widget(&app, &mut vcx, false, "");
 
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         // Keep the test deterministic by preventing native runtime thread spawn.
         app.widgets.storage = WidgetStorage::Forgotten;
         app.set_chat_prefs(cx, |prefs| prefs.message_widgets = Permission::On);
@@ -162,7 +163,7 @@ fn bot_profile_widget_renders_sticky_start_bar_and_hides_it_after_start(cx: &mut
         "sticky Start bar renders while !is_bot_started"
     );
     let key = WidgetKey::bot_profile(BOT_ID);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         let entry = app.widgets.entries.get(&key).expect("profile widget noted");
         assert!(entry.presence.is_shown());
         assert!(!entry.identity.as_ref().expect("identity").has_viewer);
@@ -186,7 +187,7 @@ fn bot_profile_widget_renders_sticky_start_bar_and_hides_it_after_start(cx: &mut
         !find(&mut vcx, "bot-widget-start-bar"),
         "sticky Start bar hides once is_bot_started is true"
     );
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         let entry = app.widgets.entries.get(&key).expect("profile widget entry");
         assert!(entry.identity.as_ref().expect("identity").has_viewer);
         let (_, csa) = entry.profile_layout.expect("profile layout");
@@ -203,7 +204,7 @@ fn restricted_bot_falls_back_to_standard_profile(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx);
     seed_bot_with_widget(&app, &mut vcx, true, "Restricted in your country");
 
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.widgets.storage = WidgetStorage::Forgotten;
         app.set_chat_prefs(cx, |prefs| prefs.message_widgets = Permission::On);
         app.open_info_panel_target(InfoPanelTarget::User(BOT_ID), window, cx);
@@ -228,7 +229,7 @@ fn bot_profile_widget_fits_info_panel_inner_width_and_tracks_viewport_height(
     let (app, _shell, mut vcx) = new_app(cx);
     seed_bot_with_widget(&app, &mut vcx, false, "");
 
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.widgets.storage = WidgetStorage::Forgotten;
         app.set_chat_prefs(cx, |prefs| prefs.message_widgets = Permission::On);
         app.open_info_panel_target(InfoPanelTarget::User(BOT_ID), window, cx);
@@ -257,7 +258,7 @@ fn bot_profile_widget_fits_info_panel_inner_width_and_tracks_viewport_height(
     );
 
     let key = WidgetKey::bot_profile(BOT_ID);
-    let initial_vh = app.read_with(&vcx, |app, _| {
+    let initial_vh = app.peek(&vcx, |app, _| {
         let entry = app.widgets.entries.get(&key).expect("profile widget entry");
         let host_width = entry.presence.width();
         assert_eq!(
@@ -289,7 +290,7 @@ fn bot_profile_widget_fits_info_panel_inner_width_and_tracks_viewport_height(
         taller_h > initial_vh,
         "viewport height should grow when sticky Start bar hides ({taller_h} vs {initial_vh})"
     );
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         let entry = app.widgets.entries.get(&key).expect("profile widget entry");
         let (vh, _) = entry.profile_layout.expect("profile layout");
         assert_eq!(vh, taller_h);
@@ -302,7 +303,7 @@ fn bot_profile_widget_widens_for_profile_modal(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx);
     seed_bot_with_widget(&app, &mut vcx, true, "");
 
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.widgets.storage = WidgetStorage::Forgotten;
         app.set_chat_prefs(cx, |prefs| prefs.message_widgets = Permission::On);
         app.open_avatar_profile(MessageSender::User { user_id: BOT_ID }, window, cx);
@@ -327,7 +328,7 @@ fn bot_profile_widget_widens_for_profile_modal(cx: &mut TestAppContext) {
     );
 
     let key = WidgetKey::bot_profile(BOT_ID);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         let entry = app.widgets.entries.get(&key).expect("profile widget entry");
         assert_eq!(entry.presence.width(), measured_w);
     });

@@ -7,6 +7,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use crate::ui::story_page::StoryPage;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
 use quill::ids::ChatId;
@@ -42,14 +43,14 @@ fn new_app_with(
 fn ticking_stories_tracks_the_album_edit(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.stories.page = Some(StoryPage::new(ChatId(1), window, cx));
         app.open_album_picker(AlbumPickerTarget::Album(3), cx);
         app.toggle_picker_story(11, cx);
         app.toggle_picker_story(12, cx);
         app.toggle_picker_story(11, cx);
     });
-    let (count, added) = app.read_with(vcx, |app, _| {
+    let (count, added) = app.peek(vcx, |app, _| {
         let picker = app
             .stories
             .page
@@ -59,8 +60,8 @@ fn ticking_stories_tracks_the_album_edit(cx: &mut TestAppContext) {
         (picker.count(), picker.added())
     });
     assert_eq!((count, added), (1, vec![12]));
-    app.update_in(vcx, |app, _, cx| app.close_album_picker(cx));
-    assert!(app.read_with(vcx, |app, _| {
+    app.act_in(vcx, |app, _, cx| app.close_album_picker(cx));
+    assert!(app.peek(vcx, |app, _| {
         app.stories
             .page
             .as_ref()
@@ -72,9 +73,9 @@ fn ticking_stories_tracks_the_album_edit(cx: &mut TestAppContext) {
 fn the_grid_has_more_while_the_archive_is_not_fully_loaded(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.stories.page = Some(StoryPage::new(ChatId(1), window, cx));
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stories.archived_stories.insert(
                 1,
                 quill::story_page::ArchivedStories {
@@ -85,15 +86,15 @@ fn the_grid_has_more_while_the_archive_is_not_fully_loaded(cx: &mut TestAppConte
             );
         }
     });
-    assert!(app.read_with(vcx, |app, _| app.picker_has_more()));
-    app.update_in(vcx, |app, _, _| {
-        if let Some(session) = app.demo_session.as_mut()
+    assert!(app.peek(vcx, |app, _| app.picker_has_more()));
+    app.act_in(vcx, |app, _, _| {
+        if let Some(session) = app.clients.main_demo_mut()
             && let Some(archived) = session.stories.archived_stories.get_mut(&1)
         {
             archived.total_count = 2;
         }
     });
-    assert!(!app.read_with(vcx, |app, _| app.picker_has_more()));
+    assert!(!app.peek(vcx, |app, _| app.picker_has_more()));
 }
 
 /// A page "is loading" for the chat whose story page is open, read from
@@ -104,9 +105,9 @@ fn a_story_page_is_loading_for_its_own_chat_only(cx: &mut TestAppContext) {
     use quill::state::RequestPurpose;
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.stories.page = Some(StoryPage::new(ChatId(1), window, cx));
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             let other = session.request(RequestPurpose::GetChatArchivedStories, Some(ChatId(2)));
             session.begin_story_page_check(
                 quill::story_page::story_page_op_label(RequestPurpose::GetChatArchivedStories),
@@ -114,9 +115,9 @@ fn a_story_page_is_loading_for_its_own_chat_only(cx: &mut TestAppContext) {
             );
         }
     });
-    assert!(!app.read_with(vcx, |app, _| app.archived_loading()));
-    app.update_in(vcx, |app, _, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    assert!(!app.peek(vcx, |app, _| app.archived_loading()));
+    app.act_in(vcx, |app, _, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let own = session.request(RequestPurpose::GetChatArchivedStories, Some(ChatId(1)));
             session.begin_story_page_check(
                 quill::story_page::story_page_op_label(RequestPurpose::GetChatArchivedStories),
@@ -129,8 +130,8 @@ fn a_story_page_is_loading_for_its_own_chat_only(cx: &mut TestAppContext) {
             );
         }
     });
-    assert!(app.read_with(vcx, |app, _| app.archived_loading()));
-    assert!(!app.read_with(vcx, |app, _| app.chat_page_loading()));
+    assert!(app.peek(vcx, |app, _| app.archived_loading()));
+    assert!(!app.peek(vcx, |app, _| app.chat_page_loading()));
 }
 
 #[gpui_kit::test]
@@ -139,16 +140,16 @@ fn the_cover_picker_opens_and_closes(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     vcx.run_until_parked();
     let open = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| app.stories.viewer_ui().cover().is_some())
+        app.peek(vcx, |app, _| app.stories.viewer_ui().cover().is_some())
     };
     assert!(open(&app, vcx), "the demo opens it over the viewer");
-    app.update_in(vcx, |app, _, cx| app.toggle_story_cover_edit(13, 7, cx));
+    app.act_in(vcx, |app, _, cx| app.toggle_story_cover_edit(13, 7, cx));
     assert!(!open(&app, vcx));
-    app.update_in(vcx, |app, _, cx| app.toggle_story_cover_edit(13, 7, cx));
+    app.act_in(vcx, |app, _, cx| app.toggle_story_cover_edit(13, 7, cx));
     assert!(open(&app, vcx));
     // It is the viewer's: it goes with it, and cannot open without it.
-    app.update_in(vcx, |app, _, cx| app.close_story_viewer(cx));
+    app.act_in(vcx, |app, _, cx| app.close_story_viewer(cx));
     assert!(!open(&app, vcx));
-    app.update_in(vcx, |app, _, cx| app.toggle_story_cover_edit(13, 7, cx));
+    app.act_in(vcx, |app, _, cx| app.toggle_story_cover_edit(13, 7, cx));
     assert!(!open(&app, vcx));
 }

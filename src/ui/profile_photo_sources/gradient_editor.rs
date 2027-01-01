@@ -98,7 +98,9 @@ impl QuillApp {
             |this, entity, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::Change) {
                     let text = entity.read(cx).value().to_string();
-                    this.editor_hex_changed(&text, window, cx);
+                    this.in_window_of(window, cx, |this, window, cx| {
+                        this.editor_hex_changed(&text, window, cx);
+                    });
                 }
             },
         )
@@ -117,7 +119,9 @@ impl QuillApp {
                     window,
                     move |this, _, event: &SliderEvent, window, cx| {
                         let (SliderEvent::Change(v) | SliderEvent::Release(v)) = event;
-                        this.editor_slider_moved(axis, v.end(), window, cx);
+                        this.in_window_of(window, cx, |this, window, cx| {
+                            this.editor_slider_moved(axis, v.end(), window, cx);
+                        });
                     },
                 )
                 .detach();

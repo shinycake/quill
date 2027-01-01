@@ -35,7 +35,7 @@ impl QuillApp {
     /// Bring the open gallery (or the next one) in line with the option.
     pub(super) fn apply_profile_media_tabs_option(&mut self, cx: &mut Context<Self>) {
         let split = self.chat_prefs.profile_media_tabs_expanded;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let gallery = &mut live.driver.session.media.shared_media;
             if gallery.open() {
                 if live.driver.set_shared_media_split(split).is_err() {
@@ -44,7 +44,7 @@ impl QuillApp {
             } else {
                 gallery.media_split = split;
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             let counts = session
                 .media
                 .shared_media
@@ -68,7 +68,7 @@ impl QuillApp {
         tab: SharedMediaTab,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.fetch_more_shared_media(tab).is_err()
         {
             self.set_note(StatusNote::error(tr(keys::Q_OPS_COULD_NOT_LOAD_MORE)));
@@ -204,7 +204,7 @@ impl QuillApp {
                 self.shared_media_last_row(tab, cx)
                     .map(|row| div().w_full().child(row)),
             )
-            .on_scroll(watch_scroll(cx, Self::shared_media_upkeep));
+            .on_scroll(watch_scroll(self, cx, Self::shared_media_upkeep));
         match scroll {
             Some(scroll) => Scrollbar::bind_scroll_parent(
                 body,
@@ -335,7 +335,7 @@ impl QuillApp {
         // A page for a playlist that is not held asks for it as it opens
         // (deduped while one is loading or loaded); a failure shows with
         // a Retry.
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.open_playlist(user_id);
         }
         cx.notify();
@@ -343,7 +343,7 @@ impl QuillApp {
 
     /// Retry on the Playlist page after its first page failed.
     fn retry_playlist(&mut self, user_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.retry_playlist(user_id);
         }
         cx.notify();
@@ -359,10 +359,7 @@ impl QuillApp {
     }
 
     fn session_mut_for_playlist(&mut self) -> Option<&mut quill::state::Session> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
-        }
+        self.session_mut()
     }
 
     /// The Playlist page: a user's saved music, playable.
@@ -485,7 +482,7 @@ impl QuillApp {
                             .label(tr(keys::Q_OPS_LOAD_MORE))
                             .accessibility_label(tr(keys::Q_OPS_LOAD_MORE_TRACKS))
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                if let Some(live) = this.live.as_mut() {
+                                if let Some(live) = this.clients.live.as_mut() {
                                     let _ = live.driver.fetch_playlist(user_id, true);
                                 }
                                 cx.notify();

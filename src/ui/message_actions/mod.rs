@@ -37,7 +37,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_CHAT_STOPPING_A_LIVE_LOCATION_NEEDS,
             )));

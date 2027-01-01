@@ -29,6 +29,7 @@ impl QuillApp {
         online_note: &str,
     ) -> StatusNote {
         let offline = self
+            .clients
             .live
             .as_ref()
             .is_some_and(|live| live.driver.session.is_offline());
@@ -135,7 +136,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let Some(chat_id) = live.driver.session.open_chat_id() else {
@@ -149,7 +150,7 @@ impl QuillApp {
                 self.chat_ui
                     .scheduled_deletes
                     .push(ScheduledDelete { request, chat_id });
-                let Some(live) = self.live.as_mut() else {
+                let Some(live) = self.clients.live.as_mut() else {
                     return;
                 };
                 live.driver
@@ -549,6 +550,7 @@ impl QuillApp {
                 .ghost()
                 .on_click(cx.listener(|this, _, window, cx| {
                     let premium = this
+                        .clients
                         .live
                         .as_ref()
                         .is_some_and(|live| live.driver.session.my_is_premium());
@@ -590,7 +592,7 @@ impl QuillApp {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_CHAT_TYPE_SOMETHING_FIRST_THE_AI,
             )));
-        } else if let Some(live) = self.live.as_mut()
+        } else if let Some(live) = self.clients.live.as_mut()
             && let Some(chat_id) = live.driver.session.open_chat_id()
         {
             let sent = send(live, chat_id, &text);
@@ -808,7 +810,7 @@ impl QuillApp {
     /// TDLib 1.8.67, `schema/td_api.tl:13565`) — the pinned-bar "Unpin
     /// all" action.
     pub(in crate::ui) fn unpin_all_messages(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.unpin_all_shown_messages(chat_id) {
@@ -833,7 +835,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let note = match live.driver.resend_failed_message(chat_id, message_id) {
                 Ok(_) => {
                     self.send_started_note(ComposerScheduling::None, tr(keys::Q_CHAT_RETRYING_SEND))
@@ -857,7 +859,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.get_message_link(chat_id, message_id) {

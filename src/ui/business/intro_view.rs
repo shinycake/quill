@@ -25,7 +25,7 @@ impl QuillApp {
             // The full info carries the start page; ask once (a failure
             // is not asked again from a render).
             self.defer_screen(cx, move |this, _| {
-                if let Some(live) = this.live.as_mut() {
+                if let Some(live) = this.clients.live.as_mut() {
                     let _ = live.driver.ensure_user_full_info(user_id);
                 }
             });
@@ -47,7 +47,7 @@ impl QuillApp {
             .or_else(|| self.business_random_greeting(user_id));
         if let Some(sticker) = sticker {
             if let Some(file) = sticker.display_file_id()
-                && let Some(live) = self.live.as_mut()
+                && let Some(live) = self.clients.live.as_mut()
             {
                 let _ = live.driver.ensure_media_files(&[file]);
             }

@@ -1,5 +1,6 @@
 use crate::ui::shell::QuillShell;
 use crate::ui::task_rig_tests::*;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt;
 use quill::ids::ChatId;
@@ -28,7 +29,7 @@ fn the_page_stands_in_for_the_chats_until_the_restriction_is_lifted(cx: &mut Tes
     assert!(!shown(&mut rig, "sidebar-card"));
     assert!(!shown(&mut rig, "conversation-slot"));
     // The keys of the chats behind it do nothing.
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         assert!(app.shortcut_blocked(window, cx));
         app.open_search_ui(window, cx);
         assert!(!app.search_is_open());
@@ -39,7 +40,7 @@ fn the_page_stands_in_for_the_chats_until_the_restriction_is_lifted(cx: &mut Tes
         .update(|window, cx| window.click("sim-binding-settings", cx));
     frames(&mut rig.vcx);
     assert!(!shown(&mut rig, "sim-binding-page"));
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         assert!(app.settings.open());
         app.close_settings();
         window.refresh();
@@ -49,10 +50,10 @@ fn the_page_stands_in_for_the_chats_until_the_restriction_is_lifted(cx: &mut Tes
     assert!(shown(&mut rig, "sim-binding-page"));
     rig.vcx
         .update(|window, cx| window.click("sim-binding-accounts", cx));
-    rig.app.read_with(&rig.vcx, |app, _| {
+    rig.app.peek(&rig.vcx, |app, _| {
         assert_eq!(QuillShell::open_dialog_name(app), Some("Accounts"));
     });
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.close_accounts(window, cx)
     });
 
@@ -60,7 +61,7 @@ fn the_page_stands_in_for_the_chats_until_the_restriction_is_lifted(cx: &mut Tes
     rig.take(state(false));
     assert!(!shown(&mut rig, "sim-binding-page"));
     assert!(shown(&mut rig, "conversation-slot"));
-    rig.app.read_with(&rig.vcx, |app, _| {
+    rig.app.peek(&rig.vcx, |app, _| {
         assert_eq!(app.open_chat_id(), Some(GROUP))
     });
 }
@@ -84,15 +85,17 @@ fn the_page_goes_with_its_account(cx: &mut TestAppContext) {
     // The state is the session's: without this one the page is gone.
     rig.take(state(true));
     assert!(shown(&mut rig, "sim-binding-page"));
-    let live = rig.app.update(&mut rig.vcx, |app, cx| {
+    let live = rig.app.act(&mut rig.vcx, |app, cx| {
         cx.notify();
-        app.live.take()
+        app.clients.take_main()
     });
     frames(&mut rig.vcx);
     assert!(!shown(&mut rig, "sim-binding-page"));
     // And back with it.
-    rig.app.update(&mut rig.vcx, |app, cx| {
-        app.live = live;
+    rig.app.act(&mut rig.vcx, |app, cx| {
+        if let Some(live) = live {
+            app.fill_main(live);
+        }
         cx.notify();
     });
     frames(&mut rig.vcx);

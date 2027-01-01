@@ -239,7 +239,7 @@ impl QuillApp {
     /// for a close stay recorded and are deleted on the next start.
     pub(in crate::ui) fn close_all_for_quit(&mut self, deadline: Instant) {
         self.stop_exports_and_wait(deadline_after(EXPORT_STOP_HOLD).min(deadline));
-        if let Some(live) = self.live.take() {
+        if let Some(live) = self.clients.take_main() {
             let key = live.driver.session.account.clone();
             self.background.push_closing(key, live, false);
         }

@@ -1,6 +1,7 @@
 //! A view in a window of its own (the voice chat window) ticks while that
 //! window is active, and moves nothing in the main window meanwhile (needs
 //! the `demo-capture` feature for gpui-kit's test support).
+use crate::ui::test_act::ActAsMain as _;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
@@ -61,7 +62,7 @@ fn the_call_windows_tick_leaves_the_inactive_main_window_still(cx: &mut TestAppC
     let slice_redraws = redraws(&slice, &mut vcx);
     let panel_redraws = redraws(&panel, &mut vcx);
 
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         assert!(window.is_window_active(), "the panel's own window");
         app.frame.window_active.set(true);
         app.request_animation_tick_for(Some(slice.entity_id()), 30, cx);

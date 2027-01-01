@@ -13,6 +13,7 @@ use crate::ui::keybindings::{apply_custom_bindings, bind_keys};
 use crate::ui::scheduled::{ScheduleTarget, picker_value};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::wall_clock::WallClock;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
@@ -53,8 +54,8 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn set_premium(app: &mut QuillApp, premium: bool) {
-    app.demo_session
-        .as_mut()
+    app.clients
+        .main_demo_mut()
         .expect("demo session")
         .payments
         .premium_option = Some(premium);
@@ -83,7 +84,7 @@ fn schedule_with_repeat(
 fn the_repeat_choice_rides_the_schedule_for_premium(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         set_premium(app, true);
         schedule_with_repeat(app, 7 * DAY, window, cx);
         assert!(matches!(
@@ -109,7 +110,7 @@ fn the_repeat_choice_rides_the_schedule_for_premium(cx: &mut TestAppContext) {
 fn without_premium_the_repeat_choice_is_dropped_and_the_button_is_locked(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         set_premium(app, false);
         app.open_schedule_picker(ScheduleTarget::Composer, window, cx);
         // The row is there, locked.
@@ -125,7 +126,7 @@ fn without_premium_the_repeat_choice_is_dropped_and_the_button_is_locked(cx: &mu
 fn the_repeat_row_is_not_offered_when_rescheduling(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         set_premium(app, true);
         assert!(app.repeat_offered(ScheduleTarget::Composer));
         assert!(!app.repeat_offered(ScheduleTarget::RescheduleSelected));
@@ -142,7 +143,7 @@ fn the_repeat_row_is_not_offered_when_rescheduling(cx: &mut TestAppContext) {
 fn the_schedule_shortcut_asks_for_a_time_and_then_sends(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         cx.set_global(WallClock::chicago_repeated_hour());
         // Nothing to send: the command does not apply.
         assert!(!app.schedule_send_by_key(window, cx));
@@ -168,7 +169,7 @@ fn the_schedule_shortcut_asks_for_a_time_and_then_sends(cx: &mut TestAppContext)
 fn silent_send_and_just_send_need_something_to_send(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         assert!(!app.send_silently_by_key(window, cx));
         assert!(!app.just_send_by_key(window, cx));
         app.composer
@@ -194,7 +195,7 @@ fn silent_send_and_just_send_need_something_to_send(cx: &mut TestAppContext) {
 fn the_scheduled_list_and_the_link_preview_toggle_follow_the_chat(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         assert!(app.show_scheduled_by_key(window, cx));
         assert!(app.chat_ui.scheduled_box.is_open());
         app.chat_ui.scheduled_box.close();
@@ -218,13 +219,13 @@ fn the_scheduled_list_and_the_link_preview_toggle_follow_the_chat(cx: &mut TestA
 fn archive_and_the_recent_actions_apply_to_the_open_chat(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         assert!(app.archive_chat_by_key(window, cx));
         assert_eq!(app.connection.status_note(), tr(keys::ARCHIVED_ADDED));
 
         // A private chat has no recent actions; a channel I own does.
         assert!(!app.admin_log_by_key(window, cx));
-        let session = app.demo_session.as_mut().expect("demo session");
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.open_chat(CHANNEL);
         session
             .chats
@@ -233,7 +234,7 @@ fn archive_and_the_recent_actions_apply_to_the_open_chat(cx: &mut TestAppContext
             .assume_member_status(Some(ChannelMemberStatus::Creator));
         assert!(app.admin_log_by_key(window, cx));
         assert!(
-            app.session()
+            app.main_session()
                 .is_some_and(|s| s.users_state.open_info_panel.is_some())
         );
     });
@@ -270,7 +271,7 @@ fn the_new_commands_are_bound_to_chords_the_user_picks(cx: &mut TestAppContext) 
         );
     });
     vcx.simulate_keystrokes("ctrl-alt-a");
-    let note = app.read_with(vcx, |app, _| app.connection.status_note().to_string());
+    let note = app.peek(vcx, |app, _| app.connection.status_note().to_string());
     assert_eq!(
         note,
         tr(keys::ARCHIVED_ADDED),
@@ -299,32 +300,32 @@ fn typed_emoticons_become_emoji_and_backspace_takes_them_back(cx: &mut TestAppCo
     let vcx = &mut vcx;
     let focus_composer = |vcx: &mut VisualTestContext| {
         vcx.update(|window, cx| {
-            app.update(cx, |app, cx| {
+            app.act(cx, |app, cx| {
                 app.composer.update(cx, |input, cx| input.focus(window, cx));
             });
         });
     };
     focus_composer(vcx);
     vcx.simulate_input(":-)");
-    let text = app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string());
+    let text = app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string());
     assert_eq!(text, "\u{1f642}", "the emoticon became an emoji");
     // Backspace right after puts the typed text back.
     vcx.simulate_keystrokes("backspace");
-    let text = app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string());
+    let text = app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string());
     assert_eq!(text, ":-)");
     vcx.simulate_keystrokes("backspace");
-    let text = app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string());
+    let text = app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string());
     assert_eq!(text, ":-", "a second Backspace deletes as usual");
 
     // With the setting off nothing is replaced, dashes included.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer
             .update(cx, |input, cx| input.set_value("", window, cx));
         app.chat_prefs.replace_emoji = false;
     });
     focus_composer(vcx);
     vcx.simulate_input(":-) --");
-    let text = app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string());
+    let text = app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string());
     assert_eq!(text, ":-) --");
 }
 
@@ -332,13 +333,13 @@ fn typed_emoticons_become_emoji_and_backspace_takes_them_back(cx: &mut TestAppCo
 fn nothing_is_replaced_inside_code(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer.update(cx, |input, cx| input.focus(window, cx));
         // The next typed text is monospace.
         app.toggle_composer_tag(quill::composer_doc::ComposerTag::Code, window, cx);
     });
     vcx.simulate_input("<3");
-    let (text, spans) = app.read_with(vcx, |app, cx| {
+    let (text, spans) = app.peek(vcx, |app, cx| {
         let state = app.composer.read(cx);
         (
             state.value().to_string(),
@@ -353,8 +354,8 @@ fn pending_photo(app: &mut QuillApp, caption: &str) -> quill::ids::MessageId {
     use quill::telegram::envelope::{MessageContent, PhotoContent};
     let id = quill::ids::MessageId(90_000_000_001);
     let history = app
-        .demo_session
-        .as_mut()
+        .clients
+        .main_demo_mut()
         .expect("demo session")
         .histories
         .get_mut(&OPEN.0)
@@ -388,13 +389,13 @@ fn pending_photo(app: &mut QuillApp, caption: &str) -> quill::ids::MessageId {
 fn up_opens_the_caption_of_a_media_message_still_being_sent(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    let id = app.update_in(vcx, |app, window, cx| {
+    let id = app.act_in(vcx, |app, window, cx| {
         let id = pending_photo(app, "on its way");
         app.composer.update(cx, |input, cx| input.focus(window, cx));
         id
     });
     vcx.simulate_keystrokes("up");
-    let (edit, text) = app.read_with(vcx, |app, cx| {
+    let (edit, text) = app.peek(vcx, |app, cx| {
         (
             app.chat_ui.pending_edit().cloned(),
             app.composer.read(cx).value().to_string(),
@@ -409,7 +410,7 @@ fn up_opens_the_caption_of_a_media_message_still_being_sent(cx: &mut TestAppCont
 fn up_keeps_scrolling_while_a_reply_is_pending(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         pending_photo(app, "on its way");
         app.chat_ui
             .set_reply(Some(quill::composer::ComposerReplyTo::new(
@@ -419,5 +420,5 @@ fn up_keeps_scrolling_while_a_reply_is_pending(cx: &mut TestAppContext) {
         app.composer.update(cx, |input, cx| input.focus(window, cx));
     });
     vcx.simulate_keystrokes("up");
-    assert!(app.read_with(vcx, |app, _| !app.chat_ui.is_editing()));
+    assert!(app.peek(vcx, |app, _| !app.chat_ui.is_editing()));
 }

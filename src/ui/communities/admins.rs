@@ -95,7 +95,7 @@ impl QuillApp {
         community_id: i64,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && let Err(err) = live.driver.fetch_community_administrators(community_id)
         {
             self.set_note(StatusNote::error(user_error(&err)));
@@ -196,7 +196,7 @@ impl QuillApp {
         } else {
             AdminRightsChange::Edit
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let sent =
                 live.driver
                     .set_community_admin_rights(community_id, user_id, rights, change);
@@ -214,7 +214,7 @@ impl QuillApp {
         user_id: i64,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let sent = live.driver.set_community_admin_rights(
                 community_id,
                 user_id,
@@ -338,7 +338,7 @@ impl QuillApp {
                                 .label(tr(keys::Q_PEOPLE_RETRY))
                                 .outline()
                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                    if let Some(live) = this.live.as_mut()
+                                    if let Some(live) = this.clients.live.as_mut()
                                         && let Err(err) =
                                             live.driver.fetch_community_administrators(community_id)
                                     {

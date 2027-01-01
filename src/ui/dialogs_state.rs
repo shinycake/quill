@@ -101,7 +101,7 @@ impl crate::ui::on_screen::Farewell for DialogUi {
         // goes.
         app.close_quick_replies(cx);
         // The New Contact box's import opens no chat once the box is gone.
-        if let Some(live) = app.live.as_mut() {
+        if let Some(live) = app.clients.live.as_mut() {
             live.driver.forget_new_contact();
         }
         // The appearance box's status choices are resolved while the

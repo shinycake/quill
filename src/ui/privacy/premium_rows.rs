@@ -136,7 +136,7 @@ impl QuillApp {
         detail: PrivacyRuleDetail,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let result = { live.driver.set_privacy_rules(key, detail) };
             if let Err(err) = result {
                 self.set_note(StatusNote::error(user_error_for(
@@ -144,7 +144,7 @@ impl QuillApp {
                     &err,
                 )));
             }
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.clients.demo.as_deref_mut() {
             demo.settings
                 .privacy
                 .insert(key, PrivacyKeyState::Ready(detail));

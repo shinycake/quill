@@ -106,13 +106,17 @@ impl QuillApp {
                 .placeholder(tr(keys::Q_MONEY_SEARCH))
                 .submit_on_enter(false)
         });
-        cx.subscribe_in(&search, window, |this, _, event: &InputEvent, _, cx| {
-            if matches!(event, InputEvent::Change) {
-                this.giveaway_search_changed(cx);
-            }
-        })
+        cx.subscribe_in(
+            &search,
+            window,
+            |this, _, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::Change) {
+                    this.in_window_of(window, cx, |this, _, cx| this.giveaway_search_changed(cx));
+                }
+            },
+        )
         .detach();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let giveaway = &mut live.driver.session.payments.giveaway;
             giveaway.launches.for_form(chat_id.0);
             if new_giveaway {
@@ -134,7 +138,7 @@ impl QuillApp {
 
     pub(super) fn close_giveaway_form(&mut self, cx: &mut Context<Self>) {
         let boosted = self.giveaway.form.take().map(|f| f.draft.boosted_chat_id);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let giveaway = &mut live.driver.session.payments.giveaway;
             if let Some(chat) = boosted {
                 let launched = giveaway.launches.is_started_for(chat);
@@ -202,7 +206,7 @@ impl QuillApp {
         };
         form.note = None;
         let chat = form.draft.boosted_chat_id;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver
                 .session
                 .payments
@@ -268,7 +272,7 @@ impl QuillApp {
         let Some(draft) = self.giveaway_draft_now(cx) else {
             return;
         };
-        let note = match self.live.as_mut() {
+        let note = match self.clients.live.as_mut() {
             Some(live) => live
                 .driver
                 .launch_prepaid_giveaway(&draft, now_unix() as i32)
@@ -484,7 +488,7 @@ impl QuillApp {
                     .label(tr(keys::Q_PEOPLE_RETRY))
                     .small()
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(live) = this.live.as_mut() {
+                        if let Some(live) = this.clients.live.as_mut() {
                             let _ = live.driver.request_giveaway_options(chat_id);
                         }
                         cx.notify();
@@ -693,7 +697,7 @@ impl QuillApp {
                             .label(tr(keys::Q_MONEY_GIVEAWAY_START_OVER))
                             .ghost()
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                if let Some(live) = this.live.as_mut() {
+                                if let Some(live) = this.clients.live.as_mut() {
                                     live.driver
                                         .session
                                         .payments

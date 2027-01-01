@@ -51,7 +51,7 @@ impl QuillApp {
         view: GroupSettingsView,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.refresh_group_admin(chat_id);
         }
         // Each open of the Administrators page starts with an empty search.
@@ -120,7 +120,7 @@ impl QuillApp {
             self.start_event_log_poll(chat_id, cx);
             self.hook_event_log_scroll(cx);
         }
-        let refused = self.live.as_mut().is_some_and(|live| {
+        let refused = self.clients.live.as_mut().is_some_and(|live| {
             let driver = &mut live.driver;
             match view {
                 GroupSettingsView::Discussion if channel => {
@@ -178,7 +178,7 @@ impl QuillApp {
         action: GroupSettingsAction,
         cx: &mut Context<Self>,
     ) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_PEOPLE_DEMO_MODE_THIS_NEEDS_A)));
             cx.notify();
             return;
@@ -274,7 +274,7 @@ impl QuillApp {
     /// Poll-loop hook: after a basic group became a supergroup, close its
     /// settings and open the new chat. Returns `true` when something changed.
     pub(super) fn pump_chat_upgrades(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return false;
         };
         let upgrades = live.driver.session.take_chat_upgrades();
@@ -299,7 +299,7 @@ impl QuillApp {
             // place; a chat window showing the old group is replaced by
             // one for the new chat (`move_upgraded_chat_window`).
             self.in_window_scope(self.windows.main(), cx, |app, cx| {
-                if let Some(live) = app.live.as_mut()
+                if let Some(live) = app.clients.live.as_mut()
                     && live.driver.session.open_chat_id() == Some(old)
                 {
                     let _ = live.driver.select_chat(new);

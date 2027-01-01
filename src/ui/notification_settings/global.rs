@@ -20,7 +20,7 @@ impl QuillApp {
             .map(|session| session.settings.badge_prefs)
             .unwrap_or_default();
         update(&mut prefs);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             // Applied once saved: a failed save leaves the switch where it
             // was and says so.
             if let Err(err) = live.driver.set_badge_prefs(prefs) {
@@ -29,7 +29,7 @@ impl QuillApp {
                     &[("err", &err.to_string())],
                 )));
             }
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.clients.demo.as_deref_mut() {
             demo.settings.badge_prefs = prefs;
             self.set_note(StatusNote::silent(tr(
                 keys::Q_PREFS_DEMO_BADGE_SETTINGS_ARE_NOT,
@@ -49,7 +49,7 @@ impl QuillApp {
     /// connects, and every connected account's session takes it now (the
     /// ones in the background keep notifying otherwise).
     pub(crate) fn set_desktop_notifications(&mut self, on: bool, cx: &mut Context<Self>) {
-        if self.demo_session.is_none()
+        if self.clients.demo.as_deref().is_none()
             && let Some(root) = quill::settings::safe_app_root()
             && let Err(err) = quill::settings::set_desktop_notifications(&root, on)
         {
@@ -61,9 +61,9 @@ impl QuillApp {
         for live in self.background.live_clients_mut() {
             live.driver.session.settings.desktop_notifications = on;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.settings.desktop_notifications = on;
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.clients.demo.as_deref_mut() {
             demo.settings.desktop_notifications = on;
             self.set_note(StatusNote::silent(tr(
                 keys::Q_PREFS_DEMO_DESKTOP_NOTIFICATIONS_ARE_NOT,
@@ -89,10 +89,10 @@ impl QuillApp {
     }
 
     pub(crate) fn set_inapp_sounds_enabled(&mut self, on: bool, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.settings.inapp_sounds_enabled = on;
             live.driver.save_inapp_sounds_enabled();
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.clients.demo.as_deref_mut() {
             demo.settings.inapp_sounds_enabled = on;
             self.set_note(StatusNote::silent(tr(keys::Q_PREFS_DEMO_IN_APP_SOUNDS_ARE)));
         }
@@ -308,14 +308,14 @@ impl QuillApp {
         on: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if let Err(err) = live.driver.set_contact_joined_notifications(on) {
                 self.set_note(StatusNote::error(user_error_for(
                     keys::Q_NOTES_FAILED_NOTIFICATION_SETTING,
                     &err,
                 )));
             }
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.clients.demo.as_deref_mut() {
             demo.settings.disable_contact_registered_notifications = !on;
         }
         cx.notify();
@@ -412,7 +412,7 @@ impl QuillApp {
     /// arm clears the cached scope defaults and the authoritative updates
     /// refill them. Demo: seed the schema defaults directly.
     pub(in crate::ui) fn reset_all_notification_settings(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.reset_all_notification_settings() {
@@ -424,7 +424,7 @@ impl QuillApp {
                     }
                 },
             );
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             for scope in NotificationSettingsScope::ALL {
                 session
                     .settings

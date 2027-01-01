@@ -578,7 +578,7 @@ crate::ui::shell::register_dialogs! {
 impl QuillApp {
     /// Retry of the community info panel after its ask failed.
     fn retry_community_full_info(&mut self, community_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && let Err(err) = live.driver.get_community_full_info(community_id)
         {
             self.set_note(StatusNote::error(user_error_for(

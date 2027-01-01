@@ -8,6 +8,7 @@ use crate::ui::context_menu_keys::{ContextMenuItems, context_menu_item};
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
@@ -54,7 +55,7 @@ pub(super) fn tab_lands_on_an_item(app: &Entity<QuillApp>, vcx: &mut VisualTestC
 fn tab_reaches_the_archive_menu_items(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.message_ui.menu.open_archive(point(px(40.), px(80.)));
         cx.notify();
     });
@@ -65,7 +66,7 @@ fn tab_reaches_the_archive_menu_items(cx: &mut TestAppContext) {
 fn tab_reaches_the_story_menu_items(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_story_menu(1, point(px(40.), px(80.)), cx)
     });
     tab_lands_on_an_item(&app, vcx);
@@ -97,7 +98,7 @@ fn archive_items(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> usize {
     vcx.read(|cx| {
         let unread = app
             .read(cx)
-            .session()
+            .main_session()
             .and_then(|s| s.archive_row_summary())
             .is_some_and(|summary| summary.unread_chats > 0);
         4 + usize::from(unread)
@@ -105,7 +106,7 @@ fn archive_items(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> usize {
 }
 
 fn open_archive_menu(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.message_ui.menu.open_archive(point(px(40.), px(80.)));
         cx.notify();
     });
@@ -117,7 +118,7 @@ fn in_menu(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
 }
 
 pub(super) fn focus_chat_list(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         window.focus(&app.chat_list.focus_chat_list.clone(), cx)
     });
 }
@@ -151,12 +152,12 @@ fn down_moves_between_archive_menu_items_and_wraps(cx: &mut TestAppContext) {
 fn down_cycles_every_story_menu_item(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_story_menu(1, point(px(40.), px(80.)), cx)
     });
     vcx.run_until_parked();
-    let expected = app.read_with(vcx, |app, _| app.story_menu_entries(1).len());
-    let drawn = app.read_with(vcx, |app, _| app.frame.menu.items.enabled_count());
+    let expected = app.peek(vcx, |app, _| app.story_menu_entries(1).len());
+    let drawn = app.peek(vcx, |app, _| app.frame.menu.items.enabled_count());
     assert_eq!(
         drawn, expected,
         "every story menu entry is a focusable item"
@@ -176,7 +177,7 @@ fn arrows_enter_the_menu_instead_of_reaching_the_chat_list(cx: &mut TestAppConte
     assert!(!in_menu(&app, vcx), "focus starts outside the menu");
     vcx.simulate_keystrokes("down");
     assert!(in_menu(&app, vcx), "Down moved the focus into the menu");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
             !app.chat_list.keys.has_list_selection(),
             "the chat list selection did not move"
@@ -192,7 +193,7 @@ fn arrows_enter_the_menu_instead_of_reaching_the_chat_list(cx: &mut TestAppConte
 }
 
 pub(super) fn open_chat_menu(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.message_ui
             .menu
             .open_row(crate::ui::menu_states::ChatMenuState::at(
@@ -205,7 +206,7 @@ pub(super) fn open_chat_menu(app: &Entity<QuillApp>, vcx: &mut VisualTestContext
 }
 
 fn open_message_menu(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.message_ui
             .menu
             .open_at(crate::ui::menu_states::MessageMenuState {
@@ -273,7 +274,7 @@ fn focused_label(vcx: &mut VisualTestContext) -> Option<String> {
 
 /// Rows the menu registered as focus targets.
 fn drawn(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> usize {
-    app.read_with(vcx, |app, _| app.frame.menu.items.enabled_count())
+    app.peek(vcx, |app, _| app.frame.menu.items.enabled_count())
 }
 
 /// Down walks the rows exactly as the menu draws them, top to bottom, then
@@ -320,7 +321,7 @@ fn the_chat_menu_is_reachable_by_keyboard(cx: &mut TestAppContext) {
     tab_lands_on_an_item(&app, vcx);
     focus_chat_list(&app, vcx);
     assert_walks_in_drawing_order(&app, vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
             !app.chat_list.keys.has_list_selection(),
             "chat list untouched"
@@ -369,7 +370,7 @@ fn assert_tab_stays_in_the_menu(app: &Entity<QuillApp>, vcx: &mut VisualTestCont
         vcx.simulate_keystrokes("tab");
         assert!(in_menu(app, vcx), "repeated Tab never leaves the menu");
     }
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
             !app.chat_list.keys.has_list_selection(),
             "the chat list took no key"
@@ -433,7 +434,7 @@ fn enter_and_space_run_the_focused_menu_row(cx: &mut TestAppContext) {
                 open_chat_menu(&app, vcx);
             }
             activate_row(vcx, prefix, key);
-            app.read_with(vcx, |app, _| {
+            app.peek(vcx, |app, _| {
                 assert!(
                     !app.context_menu_open(),
                     "{key} ran {prefix:?} and closed the menu"
@@ -451,7 +452,7 @@ fn a_menu_whose_target_is_gone_closes_instead_of_swallowing_the_arrows(cx: &mut 
     for message in [false, true] {
         let (app, mut vcx) = new_app(cx);
         let vcx = &mut vcx;
-        app.update_in(vcx, |app, _, cx| {
+        app.act_in(vcx, |app, _, cx| {
             if message {
                 app.message_ui
                     .menu
@@ -475,7 +476,7 @@ fn a_menu_whose_target_is_gone_closes_instead_of_swallowing_the_arrows(cx: &mut 
             vcx.update(|window, cx| window.render_frame(cx));
         }
         assert!(
-            !app.read_with(vcx, |app, _| app.context_menu_open()),
+            !app.peek(vcx, |app, _| app.context_menu_open()),
             "the menu closed with its target"
         );
         assert_eq!(drawn(&app, vcx), 0);
@@ -545,7 +546,7 @@ fn escape_closes_the_chat_and_message_menus_and_restores_focus(cx: &mut TestAppC
         assert!(in_menu(&app, vcx));
         vcx.simulate_keystrokes("escape");
         vcx.run_until_parked();
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             assert!(!app.context_menu_open(), "Escape closed the menu");
         });
         assert_eq!(focused(vcx), Some(before), "focus went back");
@@ -603,7 +604,7 @@ fn arrows_still_reach_the_chat_list_without_a_menu(cx: &mut TestAppContext) {
     focus_chat_list(&app, vcx);
     vcx.run_until_parked();
     vcx.simulate_keystrokes("down");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
             app.chat_list.keys.has_list_selection(),
             "Down selected a chat row"
@@ -616,7 +617,7 @@ fn escape_closes_the_menu_and_restores_focus(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let before = focused(vcx).expect("the app has focus");
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.message_ui.menu.open_archive(point(px(40.), px(80.)));
         cx.notify();
     });
@@ -624,7 +625,7 @@ fn escape_closes_the_menu_and_restores_focus(cx: &mut TestAppContext) {
     vcx.simulate_keystrokes("down");
     vcx.simulate_keystrokes("escape");
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
             app.message_ui.menu.archive().is_none(),
             "Escape closed the menu"
@@ -643,7 +644,7 @@ fn escape_closes_the_menu_and_restores_focus(cx: &mut TestAppContext) {
 fn opening_a_menu_replaces_the_one_open(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     open_message_menu(&app, &mut vcx);
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         assert!(app.message_ui.menu.is_open());
         app.message_ui.menu.open_archive(point(px(10.), px(10.)));
         assert!(!app.message_ui.menu.is_open());

@@ -4,6 +4,7 @@
 //! support.
 use super::tests::{Harness, OPEN, OTHER, new_app, record_in_window};
 use crate::ui::recording_state::CaptureFor;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AnyWindowHandle, AppContext as _, TestAppContext};
@@ -15,13 +16,13 @@ use quill::telegram::client::copy_and_parse;
 /// device, then a frame of `window`.
 fn mark(h: &Harness, cx: &mut TestAppContext, window: AnyWindowHandle, chat: ChatId, marked: bool) {
     h.settle(cx);
-    h.app.update(cx, |app, cx| {
+    h.app.act(cx, |app, cx| {
         let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
         let json = format!(
             r#"{{"@type":"updateChatIsMarkedAsUnread","chat_id":{},"is_marked_as_unread":{marked}}}"#,
             chat.0
         );
-        let session = app.demo_session.as_mut().expect("demo");
+        let session = app.clients.main_demo_mut().expect("demo");
         app.demo_ui
             .seq
             .store(session.last_seq, std::sync::atomic::Ordering::SeqCst);
@@ -34,8 +35,8 @@ fn mark(h: &Harness, cx: &mut TestAppContext, window: AnyWindowHandle, chat: Cha
 }
 
 fn marked(h: &Harness, cx: &mut TestAppContext, chat: ChatId) -> bool {
-    h.app.read_with(cx, |app, _| {
-        app.session()
+    h.app.peek(cx, |app, _| {
+        app.main_session()
             .and_then(|s| s.chats.get(&chat.0))
             .is_some_and(|chat| chat.is_marked_as_unread)
     })
@@ -92,8 +93,8 @@ fn a_recording_holds_the_marked_chat_until_it_ends(cx: &mut TestAppContext) {
     record_in_window(&h, None, CaptureFor::Message, cx);
     mark(&h, cx, h.main, OPEN, true);
     assert_eq!(h.open_chat(cx), Some(OPEN));
-    assert!(h.app.read_with(cx, |app, _| app.recording_active()));
-    h.app.update(cx, |app, cx| app.cancel_recording(cx));
+    assert!(h.app.peek(cx, |app, _| app.recording_active()));
+    h.app.act(cx, |app, cx| app.cancel_recording(cx));
     frame(cx, h.main);
     assert_eq!(h.open_chat(cx), None);
     assert!(marked(&h, cx, OPEN));
@@ -106,8 +107,8 @@ fn a_recording_holds_the_marked_chat_window_until_it_ends(cx: &mut TestAppContex
     record_in_window(&h, Some(OTHER), CaptureFor::Message, cx);
     mark(&h, cx, window, OTHER, true);
     assert!(is_open(cx, window));
-    assert!(h.app.read_with(cx, |app, _| app.recording_active()));
-    h.app.update(cx, |app, cx| {
+    assert!(h.app.peek(cx, |app, _| app.recording_active()));
+    h.app.act(cx, |app, cx| {
         app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
             app.cancel_recording(cx)
         })
@@ -121,7 +122,7 @@ fn an_edit_holds_the_marked_chat_and_keeps_its_text(cx: &mut TestAppContext) {
     let h = new_app(cx);
     h.settle(cx);
     cx.update_window(h.main, |_, window, cx| {
-        h.app.update(cx, |app, cx| {
+        h.app.act(cx, |app, cx| {
             let edit = ComposerEdit {
                 chat_id: OPEN,
                 message_id: MessageId(1),
@@ -139,12 +140,12 @@ fn an_edit_holds_the_marked_chat_and_keeps_its_text(cx: &mut TestAppContext) {
     .unwrap();
     mark(&h, cx, h.main, OPEN, true);
     assert_eq!(h.open_chat(cx), Some(OPEN));
-    assert!(h.app.read_with(cx, |app, cx| {
+    assert!(h.app.peek(cx, |app, cx| {
         app.chat_ui.is_editing() && app.composer_markup(cx) == "rewritten"
     }));
     cx.update_window(h.main, |_, window, cx| {
         h.app
-            .update(cx, |app, cx| app.finish_edit_restore_draft(window, cx));
+            .act(cx, |app, cx| app.finish_edit_restore_draft(window, cx));
     })
     .unwrap();
     frame(cx, h.main);
@@ -175,8 +176,8 @@ fn an_open_box_holds_the_marked_chat(cx: &mut TestAppContext) {
 fn the_pinned_view_keeps_the_chat_and_going_back_removes_the_mark(cx: &mut TestAppContext) {
     let h = new_app(cx);
     h.settle(cx);
-    h.app.update(cx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    h.app.act(cx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         // Its list is still loading, so the view has something to wait for.
         session
             .messages
@@ -188,8 +189,7 @@ fn the_pinned_view_keeps_the_chat_and_going_back_removes_the_mark(cx: &mut TestA
     });
     mark(&h, cx, h.main, OPEN, true);
     assert_eq!(h.open_chat(cx), Some(OPEN));
-    h.app
-        .update(cx, |app, cx| app.close_pinned_messages_view(cx));
+    h.app.act(cx, |app, cx| app.close_pinned_messages_view(cx));
     frame(cx, h.main);
     assert_eq!(h.open_chat(cx), Some(OPEN));
     assert!(!marked(&h, cx, OPEN));
@@ -201,7 +201,7 @@ fn typed_text_outlives_the_closed_window(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let window = h.open_in_new_window(OTHER, cx);
     cx.update_window(window, |_, window, cx| {
-        h.app.update(cx, |app, cx| {
+        h.app.act(cx, |app, cx| {
             app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
                 app.set_composer_markup("typed", window, cx);
             });
@@ -213,7 +213,7 @@ fn typed_text_outlives_the_closed_window(cx: &mut TestAppContext) {
     let again = h.open_in_new_window(OTHER, cx);
     let kept = cx
         .update_window(again, |_, _, cx| {
-            h.app.update(cx, |app, cx| {
+            h.app.act(cx, |app, cx| {
                 app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
                     app.composer_markup(cx)
                 })
@@ -230,7 +230,7 @@ fn attached_files_hold_the_marked_chat(cx: &mut TestAppContext) {
     h.settle(cx);
     let photo = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("docs/screenshots/fixtures/demo-thumb.png");
-    h.app.update(cx, |app, cx| {
+    h.app.act(cx, |app, cx| {
         let attachment = quill::composer::ComposerAttachment::pick(
             &photo,
             quill::composer::AttachmentKind::Photo,
@@ -242,9 +242,5 @@ fn attached_files_hold_the_marked_chat(cx: &mut TestAppContext) {
     frame(cx, h.main);
     mark(&h, cx, h.main, OPEN, true);
     assert_eq!(h.open_chat(cx), Some(OPEN));
-    assert_eq!(
-        h.app
-            .read_with(cx, |app, _| app.pending_attachments().len()),
-        1
-    );
+    assert_eq!(h.app.peek(cx, |app, _| app.pending_attachments().len()), 1);
 }

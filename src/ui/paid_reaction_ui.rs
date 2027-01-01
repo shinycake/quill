@@ -44,14 +44,14 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
         let now = unix_ms_now();
-        let result = if let Some(live) = self.live.as_mut() {
+        let result = if let Some(live) = self.clients.live.as_mut() {
             live.driver
                 .add_paid_reaction(chat_id, message_id, stars, sender, now)
                 .map_err(|err| match err {
                     PaidAddError::Refused(refusal) => refusal.message().to_string(),
                     PaidAddError::Send(_) => tr(keys::Q_MONEY_COULDNT_SEND_THE_STARS).to_string(),
                 })
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             let balance = session.payments.hub.balance.map(|b| b.stars);
             let paid = &mut session.payments.paid;
             match paid.refusal(chat_id.0, message_id.0, stars, balance) {
@@ -66,11 +66,7 @@ impl QuillApp {
         };
         // Its chip bursts (tdesktop `animateReaction` on a paid add).
         if result.is_ok() {
-            let session = self
-                .live
-                .as_mut()
-                .map(|live| &mut live.driver.session)
-                .or(self.demo_session.as_deref_mut());
+            let session = self.session_mut();
             if let Some(session) = session {
                 session
                     .stickers
@@ -142,7 +138,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             // A refused send leaves the Stars waiting: they are committed
             // when their time comes, so the person is told now.
             if live.driver.undo_paid_reaction(chat_id, message_id).is_err() {
@@ -150,7 +146,7 @@ impl QuillApp {
                     keys::Q_MONEY_COULD_NOT_UNDO_THE_REACTION,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.payments.paid.undo(chat_id.0, message_id.0);
         }
         cx.notify();
@@ -187,9 +183,10 @@ impl QuillApp {
                 .step(1.)
                 .default_value(step_for_amount(amount, max) as f32)
         });
+        let account = self.windows.here().account;
         cx.subscribe(&slider, move |this, _, event: &SliderEvent, cx| {
             let (SliderEvent::Change(value) | SliderEvent::Release(value)) = event;
-            let max = this.session().map_or(1, |s| s.payments.paid.max());
+            let max = this.account(account).map_or(1, |s| s.payments.paid.max());
             if let Some(boxed) = this.paid_reaction.boxed.as_mut() {
                 boxed.amount = amount_for_step(value.end().round() as i64, max);
                 boxed.error = None;
@@ -206,7 +203,7 @@ impl QuillApp {
             error: None,
         });
         self.open_box(crate::ui::shell::DialogKind::PaidReaction);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             // The balance for the "Send" check.
             let _ = live.driver.maybe_fetch_star_transactions();
             // Channels the Stars may be sent as.

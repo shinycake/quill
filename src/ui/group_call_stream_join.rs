@@ -34,9 +34,9 @@ impl QuillApp {
     pub(super) fn stream_join_failed(&mut self) {
         self.group_call_screen.clear_stream_joining();
         let reason = tr(keys::Q_OPS_STREAM_JOIN_FAILED).to_string();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.calls.group_call_error = Some(reason);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.calls.group_call_error = Some(reason);
         }
     }
@@ -129,11 +129,12 @@ impl QuillApp {
         // The fetch of the call it asked for failed: no call will come for
         // this wish, whatever other call is tracked meanwhile.
         if let StreamJoinIntent::Call(id) | StreamJoinIntent::Join(id) = intent {
-            let failed = if let Some(live) = self.live.as_mut() {
+            let failed = if let Some(live) = self.clients.live.as_mut() {
                 live.driver.session.calls.take_group_call_fetch_failure(id)
             } else {
-                self.demo_session
-                    .as_mut()
+                self.clients
+                    .demo
+                    .as_deref_mut()
                     .is_some_and(|session| session.calls.take_group_call_fetch_failure(id))
             };
             if failed {
@@ -179,9 +180,9 @@ impl QuillApp {
             StreamJoinIntent::Call(_) => {}
             StreamJoinIntent::Created { join_as, .. } => {
                 if join_as.is_some() {
-                    if let Some(live) = self.live.as_mut() {
+                    if let Some(live) = self.clients.live.as_mut() {
                         live.driver.session.set_group_call_join_as(join_as);
-                    } else if let Some(session) = self.demo_session.as_mut() {
+                    } else if let Some(session) = self.clients.demo.as_deref_mut() {
                         session.set_group_call_join_as(join_as);
                     }
                 }

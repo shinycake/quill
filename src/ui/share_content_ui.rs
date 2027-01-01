@@ -89,7 +89,7 @@ impl QuillApp {
         };
         let reply_to = self.send_reply_for(chat_id, cx);
         let options = self.send_options_to(chat_id);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.chat_ui.contact_dialog = None;
             self.set_note(StatusNote::info(tr(
                 keys::Q_OPS_SHARING_NEEDS_A_LIVE_CONNECTION,
@@ -125,7 +125,7 @@ impl QuillApp {
         }
         let reply_to = self.send_reply_for(chat_id, cx);
         let options = self.send_options_to(chat_id);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_OPS_SENDING_DICE_NEEDS_A_LIVE)));
             cx.notify();
             return;

@@ -146,7 +146,7 @@ fn seed_streaming_video(
 
 impl QuillApp {
     fn demo_video_streaming(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             let sink: Arc<dyn DiagnosticSink> = self.demo_ui.sink.clone();
             seed_streaming_video(session, &sink, &self.demo_ui.seq);

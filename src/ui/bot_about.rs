@@ -55,7 +55,7 @@ impl QuillApp {
             super::chat_theme::bg_bubble_incoming()
         });
         if let Some((file_id, _)) = picture.filter(|_| picture_path.is_none())
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             let _ = live.driver.ensure_media_files(&[file_id]);
         }
@@ -126,7 +126,7 @@ impl QuillApp {
         });
         if thumb.is_none()
             && let Some(file_id) = animation.thumb_file_id()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             let _ = live.driver.ensure_media_files(&[file_id]);
         }

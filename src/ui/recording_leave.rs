@@ -76,6 +76,7 @@ impl QuillApp {
             conversation: session.open_conversation(chat_id),
             slot: self.send_slot()?,
             place: self
+                .clients
                 .live
                 .as_ref()
                 .map(|live| live.driver.send_place(chat_id))

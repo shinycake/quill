@@ -2,6 +2,7 @@
 
 use super::reaction_chip_tests::{bounds, only, open, settle};
 use crate::ui::app::QuillApp;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 use quill::ids::{ChatId, MessageId};
 
@@ -27,11 +28,11 @@ fn react(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, reactions: &[(&str
         r#"{{"@type":"updateMessageInteractionInfo","chat_id":11,"message_id":{COUNTS},"interaction_info":{{"@type":"messageInteractionInfo","reactions":{{"@type":"messageReactions","reactions":[{}],"are_tags":false,"paid_reactors":[],"can_get_added_reactions":false}}}}}}"#,
         reactions.join(",")
     );
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
         let update = quill::telegram::client::copy_and_parse(&json, &app.demo_ui.seq, &sink)
             .expect("parses");
-        app.demo_session.as_mut().expect("demo").apply(update);
+        app.clients.main_demo_mut().expect("demo").apply(update);
         cx.notify();
     });
     settle(app, vcx);
@@ -46,8 +47,8 @@ fn the_most_reacted_chip_leads(cx: &mut TestAppContext) {
     vcx.simulate_click(first.center(), Default::default());
     settle(&app, &mut vcx);
     let chose = |emoji: &str| {
-        app.read_with(&vcx, |app, _| {
-            app.session()
+        app.peek(&vcx, |app, _| {
+            app.main_session()
                 .and_then(|s| s.loaded_message(CHAT, MessageId(COUNTS)))
                 .is_some_and(|m| {
                     m.chosen_reaction(&quill::state::ReactionChoice::Emoji(emoji.into()))

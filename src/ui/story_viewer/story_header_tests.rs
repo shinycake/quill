@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -50,7 +51,7 @@ fn find(vcx: &mut VisualTestContext, selector: &'static str) -> Option<Bounds<Pi
 fn the_position_follows_the_name_and_the_age_sits_under_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, "ready-story-photo");
     let vcx = &mut vcx;
-    assert!(app.read_with(vcx, |app, _| app.stories.viewer.is_open()));
+    assert!(app.peek(vcx, |app, _| app.stories.viewer.is_open()));
     let identity = find(vcx, "story-header-identity").expect("the identity");
     let name = find(vcx, "story-header-name").expect("the name");
     let counter = find(vcx, "story-header-counter").expect("1/3 after the name");
@@ -90,19 +91,19 @@ fn the_repost_link_opens_the_original_story(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, "ready-story-photo");
     let vcx = &mut vcx;
     let current = |vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.stories.viewer.current().map(|item| item.story_id)
         })
     };
     assert!(find(vcx, "story-viewer-repost").is_none(), "not a repost");
-    app.update(vcx, |app, cx| app.step_story_viewer(1, cx));
+    app.act(vcx, |app, cx| app.step_story_viewer(1, cx));
     frames(vcx);
     assert_eq!(current(vcx), super::story_demo::STORIES.get(1).copied());
     let link = find(vcx, "story-viewer-repost").expect("the repost link");
     vcx.simulate_click(link.center(), Modifiers::default());
     frames(vcx);
     assert_eq!(current(vcx), super::story_demo::STORIES.first().copied());
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.stories.viewer.len(), 1, "the origin opens alone");
         assert!(app.stories.viewer.tray_walk().is_none(), "a single open");
     });
@@ -115,7 +116,7 @@ fn a_repost_whose_origin_turns_out_gone_opens_the_poster_on_the_first_press(
     use super::story_demo::{CHANNEL, GONE_ORIGIN};
     let (app, mut vcx) = open(cx, "ready-story-photo");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.step_story_viewer(1, cx);
         app.step_story_viewer(1, cx);
     });
@@ -123,7 +124,7 @@ fn a_repost_whose_origin_turns_out_gone_opens_the_poster_on_the_first_press(
     let link = find(vcx, "story-viewer-repost").expect("the repost link");
     vcx.simulate_click(link.center(), Modifiers::default());
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(
             app.stories.viewer.waiting(),
             Some(super::PendingStoryOpen {
@@ -136,14 +137,14 @@ fn a_repost_whose_origin_turns_out_gone_opens_the_poster_on_the_first_press(
         );
         assert!(app.story_playback_paused(), "the repost holds meanwhile");
     });
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stories.story_fetch.gone((CHANNEL, GONE_ORIGIN));
         }
         cx.notify();
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.stories.viewer.waiting(), None);
         assert!(!app.stories.viewer.is_open(), "the viewer closed");
         assert!(app.dialogs.profile_modal.is_some(), "the poster's profile");
@@ -154,7 +155,7 @@ fn a_repost_whose_origin_turns_out_gone_opens_the_poster_on_the_first_press(
 fn a_step_drops_a_repost_press_still_waiting_and_playback_runs(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, "ready-story-photo");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.step_story_viewer(1, cx);
         app.step_story_viewer(1, cx);
     });
@@ -162,10 +163,10 @@ fn a_step_drops_a_repost_press_still_waiting_and_playback_runs(cx: &mut TestAppC
     let link = find(vcx, "story-viewer-repost").expect("the repost link");
     vcx.simulate_click(link.center(), Modifiers::default());
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.story_playback_paused()));
-    app.update(vcx, |app, cx| app.step_story_viewer(-1, cx));
+    assert!(app.peek(vcx, |app, _| app.story_playback_paused()));
+    app.act(vcx, |app, cx| app.step_story_viewer(-1, cx));
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.stories.viewer.waiting(), None, "the press is dropped");
         assert!(!app.story_playback_paused(), "playback runs again");
         assert_eq!(

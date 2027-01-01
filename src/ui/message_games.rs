@@ -214,11 +214,12 @@ impl QuillApp {
     ) {
         let key = (chat_id.0, message_id.0);
         if self
+            .clients
             .live
             .as_ref()
             .is_some_and(|live| live.driver.session.bots.game_scores.contains_key(&key))
         {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 live.driver.session.bots.game_scores.remove(&key);
             }
             cx.notify();
@@ -240,6 +241,7 @@ impl QuillApp {
     /// after a refusal.
     fn load_game_scores(&mut self, chat_id: ChatId, message_id: MessageId, cx: &mut Context<Self>) {
         let user_id = self
+            .clients
             .live
             .as_ref()
             .and_then(|live| live.driver.session.my_user_id);
@@ -252,7 +254,7 @@ impl QuillApp {
         };
         // The driver opens the panel as loading and ends it failed when the
         // send is refused, so it draws its Retry.
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             live.driver
                 .send_game_high_scores(chat_id, message_id, user_id)
         });
@@ -275,7 +277,7 @@ impl QuillApp {
         game_short_name: &str,
         cx: &mut Context<Self>,
     ) {
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             live.driver
                 .send_game_message(chat_id, bot_user_id, game_short_name)
         });

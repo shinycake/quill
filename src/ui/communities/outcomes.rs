@@ -143,7 +143,7 @@ impl QuillApp {
                 user_id,
                 change,
             } => {
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.clients.live.as_mut() {
                     let _ = live.driver.fetch_community_administrators(community_id);
                 }
                 if matches!(
@@ -190,6 +190,7 @@ impl QuillApp {
     pub(in crate::ui) fn drain_communities(&mut self, cx: &mut Context<Self>) -> bool {
         let mut progressed = false;
         while let Some(outcome) = self
+            .clients
             .live
             .as_mut()
             .and_then(|live| live.driver.session.communities.take_outcome())

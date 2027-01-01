@@ -185,7 +185,7 @@ impl QuillApp {
             return;
         }
         self.suggested_posts.close_accept();
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => {
                 if live
                     .driver
@@ -213,7 +213,7 @@ impl QuillApp {
         message_id: MessageId,
         state: SuggestedPostState,
     ) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             session.edit_suggested_post(chat_id, message_id, |info| {
                 if let Some(info) = info.as_mut() {
                     info.state = state;
@@ -296,7 +296,7 @@ impl QuillApp {
             .chars()
             .take(DECLINE_REASON_MAX)
             .collect();
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => {
                 if live
                     .driver

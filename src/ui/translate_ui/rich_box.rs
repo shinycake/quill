@@ -127,7 +127,7 @@ impl QuillApp {
                 ..
             } => {
                 shown.ask = TranslateAsk::Idle;
-                if let Some(live) = self.live.as_mut()
+                if let Some(live) = self.clients.live.as_mut()
                     && let Err(err) = live.driver.translate_message(chat_id, message_id, to)
                 {
                     shown.ask = TranslateAsk::Refused;
@@ -138,7 +138,7 @@ impl QuillApp {
                 }
             }
             TranslateSource::Selection { text, .. } => {
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.clients.live.as_mut() {
                     if let TranslateAsk::Job(old) = shown.ask {
                         live.driver.session.drop_text_translation(old);
                     }
@@ -159,7 +159,7 @@ impl QuillApp {
                 message_id,
                 ..
             } => {
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.clients.live.as_mut() {
                     if let TranslateAsk::Job(old) = shown.ask {
                         live.driver.session.drop_text_translation(old);
                     }
@@ -183,7 +183,7 @@ impl QuillApp {
                 }
             }
             TranslateSource::RichDraft { chat_id, rich } => {
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.clients.live.as_mut() {
                     if let TranslateAsk::Job(old) = shown.ask {
                         live.driver.session.drop_text_translation(old);
                     }

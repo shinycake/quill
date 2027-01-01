@@ -135,7 +135,7 @@ fn apply_info_group(session: &mut Session, sink: &Arc<MemorySink>, seq: &AtomicU
 
 impl QuillApp {
     fn demo_info_channel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_info_channel(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }
@@ -145,7 +145,7 @@ impl QuillApp {
     }
 
     fn demo_info_user_bio(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             let dyn_sink: Arc<dyn DiagnosticSink> = self.demo_ui.sink.clone();
             let extra = session.request_for_user(RequestPurpose::GetUserFullInfo, BIO_USER);
@@ -170,7 +170,7 @@ impl QuillApp {
     }
 
     fn demo_info_group(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_info_group(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }

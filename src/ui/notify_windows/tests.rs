@@ -8,6 +8,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::notifications::attention_asks;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::ids::{AccountKey, ChatId};
@@ -81,13 +82,13 @@ fn nothing_opens_or_flashes_over_a_full_screen_app(cx: &mut TestAppContext) {
         attention: true,
         ..NotifyDrain::default()
     };
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.delivery.windows.os_state = || Some(OS_STATE.with(std::cell::Cell::get));
     });
     for (state, open) in [(3, 0), (5, 2)] {
         OS_STATE.with(|now| now.set(state));
         attention_asks::take();
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             // Each frame notes the real window's platform, so set it here.
             app.delivery.windows.platform = NotifyPlatform::Windows;
             assert!(app.custom_notifications_active());
@@ -95,7 +96,7 @@ fn nothing_opens_or_flashes_over_a_full_screen_app(cx: &mut TestAppContext) {
             app.deliver_background(&other, drain(2), cx);
         });
         vcx.run_until_parked();
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             assert_eq!(app.delivery.windows.live(), open, "state {state}");
             assert_eq!(app.delivery.windows.queue.len(), 0, "state {state}");
         });
@@ -110,12 +111,12 @@ fn nothing_opens_or_flashes_over_a_full_screen_app(cx: &mut TestAppContext) {
 fn busy_popups_linger_and_a_game_drops_the_queued(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    let me = app.read_with(vcx, |app, _| app.notification_account(None));
-    app.update(vcx, |app, _| {
+    let me = app.peek(vcx, |app, _| app.notification_account(None));
+    app.act(vcx, |app, _| {
         app.delivery.windows.os_state = || Some(OS_STATE.with(std::cell::Cell::get));
     });
     OS_STATE.with(|now| now.set(2));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.delivery.windows.platform = NotifyPlatform::Windows;
         for chat in 1..=4 {
             app.show_custom_notification(&me, message(chat), None, None, false, false, cx);
@@ -130,7 +131,7 @@ fn busy_popups_linger_and_a_game_drops_the_queued(cx: &mut TestAppContext) {
         );
     });
     OS_STATE.with(|now| now.set(3));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.clear_custom_notifications(&me, ChatId(1), cx);
         let windows = &app.delivery.windows;
         assert_eq!((windows.live(), windows.queue.len()), (2, 0));
@@ -141,15 +142,15 @@ fn busy_popups_linger_and_a_game_drops_the_queued(cx: &mut TestAppContext) {
 fn the_count_limits_the_stack_and_the_rest_wait(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    let me = app.read_with(vcx, |app, _| app.notification_account(None));
-    app.update(vcx, |app, cx| {
+    let me = app.peek(vcx, |app, _| app.notification_account(None));
+    app.act(vcx, |app, cx| {
         app.delivery.windows.platform = NotifyPlatform::Windows;
         for chat in 1..=4 {
             app.show_custom_notification(&me, message(chat), None, None, false, false, cx);
         }
     });
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let windows = &app.delivery.windows;
         assert_eq!(windows.live(), 3, "three by default");
         assert_eq!(windows.queue.len(), 1);
@@ -162,10 +163,10 @@ fn the_count_limits_the_stack_and_the_rest_wait(cx: &mut TestAppContext) {
     });
 
     // Reading a shown chat makes room for the queued one.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.clear_custom_notifications(&me, ChatId(1), cx)
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let windows = &app.delivery.windows;
         assert_eq!(windows.live(), 3);
         assert!(windows.queue.is_empty());
@@ -178,10 +179,10 @@ fn the_count_limits_the_stack_and_the_rest_wait(cx: &mut TestAppContext) {
     });
 
     // A newer message of a shown chat replaces its window.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.show_custom_notification(&me, message(2), None, None, false, false, cx)
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let live: Vec<_> = app
             .delivery
             .windows
@@ -197,13 +198,13 @@ fn the_count_limits_the_stack_and_the_rest_wait(cx: &mut TestAppContext) {
 fn a_click_opens_the_chat_and_hide_all_clears(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    let me = app.read_with(vcx, |app, _| app.notification_account(None));
-    app.update(vcx, |app, cx| {
+    let me = app.peek(vcx, |app, _| app.notification_account(None));
+    app.act(vcx, |app, cx| {
         app.delivery.windows.platform = NotifyPlatform::Windows;
         app.show_custom_notification(&me, message(7), None, None, false, true, cx);
         app.show_custom_notification(&me, message(8), None, None, false, true, cx);
     });
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let id = app
             .delivery
             .windows
@@ -224,15 +225,15 @@ fn a_click_opens_the_chat_and_hide_all_clears(cx: &mut TestAppContext) {
         );
         assert_eq!(app.delivery.windows.live(), 1);
     });
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.notify_window_event(0, ViewEvent::HideAll, cx);
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.delivery.windows.live(), 0);
         assert!(app.delivery.windows.queue.is_empty());
     });
-    app.update(vcx, |app, cx| app.close_all_notify_windows(cx));
-    app.read_with(vcx, |app, _| {
+    app.act(vcx, |app, cx| app.close_all_notify_windows(cx));
+    app.peek(vcx, |app, _| {
         assert!(app.delivery.windows.shown.is_empty());
         assert!(app.delivery.windows.hide_all.is_none());
     });
@@ -262,8 +263,8 @@ fn fading(app: &QuillApp, id: u64) -> bool {
 fn a_new_message_keeps_the_window_being_replied_in(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    let me = app.read_with(vcx, |app, _| app.notification_account(None));
-    app.update(vcx, |app, cx| {
+    let me = app.peek(vcx, |app, _| app.notification_account(None));
+    app.act(vcx, |app, cx| {
         app.delivery.windows.platform = NotifyPlatform::Windows;
         app.show_custom_notification(&me, message(7), None, None, false, true, cx);
         let id = shown_id(app, 7);
@@ -293,8 +294,8 @@ fn a_new_message_keeps_the_window_being_replied_in(cx: &mut TestAppContext) {
 fn a_window_clicked_under_the_pointer_lets_the_others_fade(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    let me = app.read_with(vcx, |app, _| app.notification_account(None));
-    app.update(vcx, |app, cx| {
+    let me = app.peek(vcx, |app, _| app.notification_account(None));
+    app.act(vcx, |app, cx| {
         app.delivery.windows.platform = NotifyPlatform::Windows;
         app.show_custom_notification(&me, message(7), None, None, false, false, cx);
         app.show_custom_notification(&me, message(8), None, None, false, false, cx);
@@ -326,8 +327,8 @@ fn a_window_clicked_under_the_pointer_lets_the_others_fade(cx: &mut TestAppConte
 fn a_queued_notification_shows_before_any_window_draws(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    let me = app.read_with(vcx, |app, _| app.notification_account(None));
-    app.update(vcx, |app, cx| {
+    let me = app.peek(vcx, |app, _| app.notification_account(None));
+    app.act(vcx, |app, cx| {
         app.delivery.windows.platform = NotifyPlatform::Windows;
         let drain = quill::notify_accounts::NotifyDrain {
             notifications: vec![quill::notify::QueuedNotification {
@@ -366,13 +367,13 @@ fn a_queued_notification_shows_before_any_window_draws(cx: &mut TestAppContext) 
 fn clicking_a_notification_window_opens_the_chat(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    let me = app.read_with(vcx, |app, _| app.notification_account(None));
-    app.update(vcx, |app, cx| {
+    let me = app.peek(vcx, |app, _| app.notification_account(None));
+    app.act(vcx, |app, cx| {
         app.delivery.windows.platform = NotifyPlatform::Windows;
         app.show_custom_notification(&me, message(7), None, None, false, true, cx);
     });
     vcx.run_until_parked();
-    let handle = app.read_with(vcx, |app, _| {
+    let handle = app.peek(vcx, |app, _| {
         app.delivery
             .windows
             .shown
@@ -390,7 +391,7 @@ fn clicking_a_notification_window_opens_the_chat(cx: &mut TestAppContext) {
     );
     popup.run_until_parked();
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.delivery.windows.live(), 0, "the clicked window closes");
     });
     assert!(
@@ -408,18 +409,18 @@ fn clicking_a_notification_window_opens_the_chat(cx: &mut TestAppContext) {
 fn the_corner_preview_ends_with_the_page_that_showed_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.notify_corner_preview(Some(quill::notify::custom::ScreenCorner::TopLeft), cx);
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
             app.delivery.windows.demo.to.abs() < f32::EPSILON,
             "the real notifications dim while a corner is previewed"
         );
     });
     // Leaving the Notifications page ends it; no hover-out is needed.
-    app.update(vcx, |app, _| app.leave_notification_settings());
-    app.read_with(vcx, |app, _| {
+    app.act(vcx, |app, _| app.leave_notification_settings());
+    app.peek(vcx, |app, _| {
         assert!((app.delivery.windows.demo.to - 1.0).abs() < f32::EPSILON);
         assert!(
             app.delivery
@@ -438,8 +439,8 @@ fn the_corner_preview_ends_with_the_page_that_showed_it(cx: &mut TestAppContext)
 fn a_cleared_window_does_not_count_as_replying(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    let me = app.read_with(vcx, |app, _| app.notification_account(None));
-    app.update(vcx, |app, cx| {
+    let me = app.peek(vcx, |app, _| app.notification_account(None));
+    app.act(vcx, |app, cx| {
         app.delivery.windows.platform = NotifyPlatform::Windows;
         app.show_custom_notification(&me, message(7), None, None, false, true, cx);
         let id = shown_id(app, 7);
@@ -465,15 +466,15 @@ fn a_waiting_notification_sees_the_next_input_within_one_check(cx: &mut TestAppC
     use std::time::Duration;
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    let me = app.read_with(vcx, |app, _| app.notification_account(None));
-    app.update(vcx, |app, cx| {
+    let me = app.peek(vcx, |app, _| app.notification_account(None));
+    app.act(vcx, |app, cx| {
         app.delivery.windows.platform = NotifyPlatform::Windows;
         // Nobody has touched the computer for ages.
         app.delivery.windows.idle_ms = || Some(u64::MAX >> 20);
         app.show_custom_notification(&me, message(7), None, None, false, false, cx);
     });
     let waiting = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.delivery.windows.shown.first().map(|s| s.hold.waiting())
         })
     };
@@ -485,7 +486,7 @@ fn a_waiting_notification_sees_the_next_input_within_one_check(cx: &mut TestAppC
     }
     assert_eq!(waiting(&app, vcx), Some(true), "no cap ends the wait");
     // The user types in another app; nothing else wakes the clock.
-    app.update(vcx, |app, _| app.delivery.windows.idle_ms = || Some(0));
+    app.act(vcx, |app, _| app.delivery.windows.idle_ms = || Some(0));
     let mut spent = Duration::ZERO;
     while waiting(&app, vcx) == Some(true) && spent < Duration::from_secs(5) {
         vcx.executor().advance_clock(frame);
@@ -506,8 +507,8 @@ fn a_hovered_popup_that_is_not_waiting_leaves_the_clock_stopped(cx: &mut TestApp
     use super::Hold;
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    let me = app.read_with(vcx, |app, _| app.notification_account(None));
-    app.update(vcx, |app, cx| {
+    let me = app.peek(vcx, |app, _| app.notification_account(None));
+    app.act(vcx, |app, cx| {
         app.delivery.windows.platform = NotifyPlatform::Windows;
         app.show_custom_notification(&me, message(7), None, None, false, false, cx);
         let id = shown_id(app, 7);
@@ -528,7 +529,7 @@ fn a_hovered_popup_that_is_not_waiting_leaves_the_clock_stopped(cx: &mut TestApp
 fn a_corner_sample_alone_leaves_the_clock_stopped(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.notify_corner_preview(Some(quill::notify::custom::ScreenCorner::TopLeft), cx);
         let now = cx.background_executor().now();
         let windows = &mut app.delivery.windows;
@@ -543,8 +544,8 @@ fn a_waiting_popup_keeps_the_input_poll(cx: &mut TestAppContext) {
     use quill::notify::custom::INPUT_CHECK_MS;
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    let me = app.read_with(vcx, |app, _| app.notification_account(None));
-    app.update(vcx, |app, cx| {
+    let me = app.peek(vcx, |app, _| app.notification_account(None));
+    app.act(vcx, |app, cx| {
         app.delivery.windows.platform = NotifyPlatform::Windows;
         app.show_custom_notification(&me, message(7), None, None, false, false, cx);
         let id = shown_id(app, 7);
@@ -576,8 +577,8 @@ fn the_step_that_closes_the_last_popups_keeps_the_clock_for_hide_all(cx: &mut Te
     use super::Hold;
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    let me = app.read_with(vcx, |app, _| app.notification_account(None));
-    app.update(vcx, |app, cx| {
+    let me = app.peek(vcx, |app, _| app.notification_account(None));
+    app.act(vcx, |app, cx| {
         app.delivery.windows.platform = NotifyPlatform::Windows;
         app.show_custom_notification(&me, message(7), None, None, false, false, cx);
         app.show_custom_notification(&me, message(8), None, None, false, false, cx);
@@ -629,7 +630,7 @@ fn a_new_interface_scale_places_the_windows_at_once(cx: &mut TestAppContext) {
         vcx.run_until_parked();
         // The motions run on the real clock, the frames below on the test's.
         // End them here, or the result depends on how slow the test runs.
-        app.update(vcx, |app, _| {
+        app.act(vcx, |app, _| {
             let windows = &mut app.delivery.windows;
             windows.demo.ms = 0;
             for (_, popup) in &mut windows.samples {
@@ -642,7 +643,7 @@ fn a_new_interface_scale_places_the_windows_at_once(cx: &mut TestAppContext) {
             vcx.run_until_parked();
         }
     };
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.notify_corner_preview(Some(quill::notify::custom::ScreenCorner::BottomRight), cx);
     });
     settle(vcx);
@@ -651,7 +652,7 @@ fn a_new_interface_scale_places_the_windows_at_once(cx: &mut TestAppContext) {
         panic!("the test platform has a display");
     };
     let placed = |vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             assert!(matches!(app.delivery.windows.clock, super::Clock::Stopped));
             let samples = app.delivery.windows.samples.iter();
             samples.map(|(_, p)| p.placed).collect::<Vec<_>>()
@@ -670,7 +671,7 @@ fn a_new_interface_scale_places_the_windows_at_once(cx: &mut TestAppContext) {
     assert_eq!(placed(vcx).first(), Some(&expected(1.)));
 
     for pct in [150, 75] {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.appearance.interface_scale_pct = pct;
             app.apply_appearance(cx);
         });

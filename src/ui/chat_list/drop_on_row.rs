@@ -729,7 +729,7 @@ impl QuillApp {
     fn demo_drop_media_forward(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
         let chat = ChatId(11);
         let id = quill::ids::MessageId(812);
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui
                 .seq
                 .store(session.last_seq, std::sync::atomic::Ordering::SeqCst);

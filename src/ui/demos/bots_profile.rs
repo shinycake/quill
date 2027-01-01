@@ -68,7 +68,7 @@ register_demos![
 
 impl QuillApp {
     fn demo_ready_bot_chat(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_bot_chat(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }
@@ -78,7 +78,7 @@ impl QuillApp {
     }
 
     fn demo_ready_bot_keyboard(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_bot_keyboard(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }
@@ -89,7 +89,7 @@ impl QuillApp {
 
     fn demo_bot_location_request(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
         let keyboard = r#"{"@type":"updateNewMessage","message":{"id":307,"chat_id":21,"is_outgoing":false,"reply_markup":{"@type":"replyMarkupShowKeyboard","rows":[[{"@type":"keyboardButton","text":"Share location","type":{"@type":"keyboardButtonTypeRequestLocation"}}]],"is_persistent":false,"resize_keyboard":true,"one_time":true,"is_personal":false,"force_reply":false,"input_field_placeholder":""},"content":{"@type":"messageText","text":{"@type":"formattedText","text":"Where are you?","entities":[]}}}}"#;
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_bot_chat(session, &self.demo_ui.sink, &self.demo_ui.seq);
             let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> =
@@ -122,7 +122,7 @@ impl QuillApp {
     /// (a `"photo"` or `"animation"` field).
     fn seed_bot_about(&mut self, media: &str) {
         let clear = r#"{"@type":"updateDeleteMessages","chat_id":21,"message_ids":[301,302],"is_permanent":true,"from_cache":false}"#;
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
@@ -168,7 +168,7 @@ impl QuillApp {
     }
 
     fn demo_profile_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_profile_edit(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }

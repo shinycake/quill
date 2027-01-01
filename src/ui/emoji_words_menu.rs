@@ -104,7 +104,7 @@ impl QuillApp {
             return;
         }
         let normalized = normalize_query(&action.word);
-        let sent = match self.live.as_mut() {
+        let sent = match self.clients.live.as_mut() {
             Some(live) => live
                 .driver
                 .lookup_emoji_keywords(std::iter::once(normalized.as_str()))
@@ -165,7 +165,7 @@ impl QuillApp {
             Settle::Wait(next) => next,
             Settle::Open => return self.open_asked_word(range, normalized, cx),
             Settle::Again => {
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.clients.live.as_mut() {
                     let _ = live
                         .driver
                         .lookup_emoji_keywords(std::iter::once(normalized.as_str()));

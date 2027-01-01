@@ -11,6 +11,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::links_state::PendingOpen;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::topic_jump_tests::Forum;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
@@ -59,15 +60,15 @@ fn open(cx: &mut TestAppContext, width: f32) -> (Entity<QuillApp>, VisualTestCon
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     vcx.update(|_, cx| cx.set_reduce_motion(true));
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             crate::ui::demo::add_stress_chats(session, STRESS);
         }
         app.notify_sidebar(cx);
         cx.notify();
     });
     // The keys go to the message field, as after any open.
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.focus_opened_chat(window, cx)
     });
     frames(&mut vcx);
@@ -75,8 +76,8 @@ fn open(cx: &mut TestAppContext, width: f32) -> (Entity<QuillApp>, VisualTestCon
 }
 
 fn apply(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, json: &str) {
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("a demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("a demo session");
         let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
         let seq = AtomicU64::new(session.last_seq);
         let update = copy_and_parse(json, &seq, &sink).expect("a TDLib update");
@@ -106,7 +107,7 @@ const MAIN: &str = r#"{"@type":"chatListMain"}"#;
 const ARCHIVE: &str = r#"{"@type":"chatListArchive"}"#;
 
 fn listed(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<ChatId> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.chat_list
             .items
             .iter()
@@ -119,15 +120,17 @@ fn listed(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<ChatId> {
 }
 
 fn open_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<ChatId> {
-    app.read_with(vcx, |app, _| app.session().and_then(|s| s.open_chat_id()))
+    app.peek(vcx, |app, _| {
+        app.main_session().and_then(|s| s.open_chat_id())
+    })
 }
 
 fn top(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Pixels {
-    app.read_with(vcx, |app, _| app.chat_list.scroll.offset().y)
+    app.peek(vcx, |app, _| app.chat_list.scroll.offset().y)
 }
 
 fn scroll_to(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, y: Pixels) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.chat_list.scroll.set_offset(point(px(0.), y));
         app.notify_sidebar(cx);
     });
@@ -143,7 +146,7 @@ fn scroll_to_end(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Pixels 
 
 /// The row of `chat` is drawn whole inside the list.
 fn row_shown(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: ChatId) -> bool {
-    let list = app.read_with(vcx, |app, _| app.chat_list.scroll.bounds());
+    let list = app.peek(vcx, |app, _| app.chat_list.scroll.bounds());
     vcx.update(|window, _| {
         // A row far from the view is not drawn at all.
         window
@@ -171,16 +174,16 @@ fn press(vcx: &mut VisualTestContext, keys: &str) {
 }
 
 fn select(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: ChatId) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(chat, window, cx)
     });
     frames(vcx);
 }
 
 fn open_search(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| app.open_search_ui(window, cx));
+    app.act_in(vcx, |app, window, cx| app.open_search_ui(window, cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.search_is_open()));
+    assert!(app.peek(vcx, |app, _| app.search_is_open()));
     assert!(listed(app, vcx).is_empty(), "the results replace the rows");
 }
 
@@ -222,8 +225,8 @@ fn the_pinned_chat_keys_scroll_to_the_chat(cx: &mut TestAppContext) {
 fn the_saved_messages_key_scrolls_to_the_chat(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, 1100.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("a demo session");
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("a demo session");
         session.my_user_id = Some(MIDDLE.0);
     });
     assert!(!row_shown(&app, vcx, MIDDLE));
@@ -238,7 +241,7 @@ fn an_open_scrolls_no_further_than_it_must(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, 1100.);
     let vcx = &mut vcx;
     let edges = |vcx: &mut VisualTestContext| {
-        let list = app.read_with(vcx, |app, _| app.chat_list.scroll.bounds());
+        let list = app.peek(vcx, |app, _| app.chat_list.scroll.bounds());
         let row = vcx.update(|window, _| window.find(("chat-row", MIDDLE.0 as u64)).bounds());
         (
             f32::from(row.top() - list.top()),
@@ -267,17 +270,17 @@ fn a_chat_or_message_opened_from_search_is_scrolled_to(cx: &mut TestAppContext) 
     let vcx = &mut vcx;
     scroll_to_end(&app, vcx);
     open_search(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_search_chat(MIDDLE, window, cx)
     });
     frames(vcx);
-    assert!(!app.read_with(vcx, |app, _| app.search_is_open()));
+    assert!(!app.peek(vcx, |app, _| app.search_is_open()));
     assert_opened(&app, vcx, MIDDLE);
 
     scroll_to(&app, vcx, px(0.));
     open_search(&app, vcx);
     let other = ChatId(10_010);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_search_message(other, MessageId(1), window, cx)
     });
     frames(vcx);
@@ -297,7 +300,7 @@ fn a_chat_opened_over_contacts_or_calls_waits_for_the_rows(cx: &mut TestAppConte
         (SidebarTab::Calls, Density::Standard),
     ] {
         scroll_to_end(&app, vcx);
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.chat_list.show_tab(tab);
             assert!(app.chat_list.left_top.is_some(), "the top row is noted");
             cx.notify();
@@ -305,7 +308,7 @@ fn a_chat_opened_over_contacts_or_calls_waits_for_the_rows(cx: &mut TestAppConte
         frames(vcx);
         select(&app, vcx, MIDDLE);
         assert!(listed(&app, vcx).is_empty(), "{tab:?} stays up");
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.set_appearance(cx, |appearance| appearance.density = density);
             app.chat_list.show_tab(SidebarTab::Chats);
             cx.notify();
@@ -323,7 +326,7 @@ fn an_open_wins_over_the_kept_top_row(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, 1100.);
     let vcx = &mut vcx;
     scroll_to_end(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.set_appearance(cx, |appearance| appearance.density = Density::Compact);
         assert!(app.chat_list.keep_top.is_some(), "the top row is noted");
         app.select_listed_chat(MIDDLE, window, cx);
@@ -348,9 +351,9 @@ fn a_chat_the_list_does_not_show_leaves_it_where_it_is(cx: &mut TestAppContext) 
         }
     }
     frames(vcx);
-    let waiting = |vcx: &mut VisualTestContext| app.read_with(vcx, |app, _| app.chat_list.reveal);
+    let waiting = |vcx: &mut VisualTestContext| app.peek(vcx, |app, _| app.chat_list.reveal);
     let view = |vcx: &mut VisualTestContext, filter, folder| {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.set_chat_list_view(filter, folder);
             app.notify_sidebar(cx);
             cx.notify();
@@ -372,7 +375,7 @@ fn a_chat_the_list_does_not_show_leaves_it_where_it_is(cx: &mut TestAppContext) 
     select(&app, vcx, MIDDLE);
     assert_eq!(top(&app, vcx), px(-300.));
     open_search(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_search_chat(MIDDLE, window, cx)
     });
     frames(vcx);
@@ -393,8 +396,8 @@ fn a_chat_the_list_does_not_show_leaves_it_where_it_is(cx: &mut TestAppContext) 
 fn a_chat_opened_by_an_answer_is_scrolled_to(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, 1100.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("a demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("a demo session");
         session.open_chat(MIDDLE);
         app.notify_sidebar(cx);
         cx.notify();
@@ -409,7 +412,7 @@ fn a_chat_opened_from_a_story_is_scrolled_to(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, 1100.);
     let vcx = &mut vcx;
     assert!(!row_shown(&app, vcx, MIDDLE));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.story_area_open_message(MIDDLE, MessageId(1), cx);
     });
     frames(vcx);
@@ -460,15 +463,15 @@ fn a_chat_opened_by_a_link_is_scrolled_to(cx: &mut TestAppContext) {
 fn one_column_shows_the_row_on_the_way_back(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, 420.);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| app.back_to_chat_list(window, cx));
+    app.act_in(vcx, |app, window, cx| app.back_to_chat_list(window, cx));
     frames(vcx);
     open_search(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_search_chat(MIDDLE, window, cx)
     });
     frames(vcx);
     assert_eq!(open_chat(&app, vcx), Some(MIDDLE));
-    app.update_in(vcx, |app, window, cx| app.back_to_chat_list(window, cx));
+    app.act_in(vcx, |app, window, cx| app.back_to_chat_list(window, cx));
     frames(vcx);
     assert!(row_shown(&app, vcx, MIDDLE));
 }
@@ -487,7 +490,7 @@ fn every_look_scrolls_to_the_chat(cx: &mut TestAppContext) {
         for material in [Material::Solid, Material::Glass] {
             for density in [Density::Standard, Density::Compact] {
                 for tabs in [FolderTabsView::Top, FolderTabsView::Left] {
-                    app.update(vcx, |app, cx| {
+                    app.act(vcx, |app, cx| {
                         app.set_appearance(cx, |a| {
                             a.layout = layout;
                             a.material = material;

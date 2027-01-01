@@ -98,7 +98,7 @@ impl QuillApp {
         filter: MemberListFilter,
         cx: &mut Context<Self>,
     ) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let result = if shape.is_basic {
@@ -208,7 +208,7 @@ impl QuillApp {
                     .contains_key(&(shape.chat.0, MemberListFilter::Administrators))
             })
         {
-            let sent = self.live.as_mut().map(|live| {
+            let sent = self.clients.live.as_mut().map(|live| {
                 live.driver.fetch_supergroup_members(
                     shape.chat,
                     MemberListFilter::Administrators,
@@ -237,7 +237,7 @@ impl QuillApp {
         if !scrolled_near_end(&self.inline_members.scroll) {
             return;
         }
-        let in_flight = self.live.as_ref().is_some_and(|live| {
+        let in_flight = self.clients.live.as_ref().is_some_and(|live| {
             live.driver
                 .supergroup_members_more_in_flight(shape.chat, filter)
         });
@@ -255,7 +255,7 @@ impl QuillApp {
                 if shape.is_basic {
                     return;
                 }
-                let sent = self.live.as_mut().map(|live| {
+                let sent = self.clients.live.as_mut().map(|live| {
                     live.driver
                         .fetch_supergroup_members_more(shape.chat, filter, "", offset)
                 });

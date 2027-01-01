@@ -4,6 +4,7 @@
 //! `demo-capture` feature for gpui-kit's test support.
 use super::wheel_ui_tests::{new_app, open};
 use crate::ui::demo::demo_media_allowlist;
+use crate::ui::test_act::ActAsMain as _;
 use quill::ids::{FileId, MessageId};
 use quill::telegram::envelope::{
     LocalFileState, MessageContent, ParsedFile, PhotoContent, PhotoSizeView,
@@ -26,8 +27,8 @@ fn a_photo_with_only_its_small_size_local_downloads_the_largest(cx: &mut gpui_ki
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let small_path = demo_media_allowlist().join("demo-gif-still-photo.jpg");
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.media.files.insert(ParsedFile {
             id: FileId(SMALL),
             size: 100,
@@ -57,8 +58,8 @@ fn a_photo_with_only_its_small_size_local_downloads_the_largest(cx: &mut gpui_ki
         cx.notify();
     });
     open(&app, vcx, 9100);
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_ref().expect("demo session");
+    app.act(vcx, |app, _| {
+        let session = app.main_demo().expect("demo session");
         assert!(session.media.downloads.is_requested(LARGE));
         assert!(!session.media.downloads.is_requested(SMALL));
     });

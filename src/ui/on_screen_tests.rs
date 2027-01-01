@@ -4,6 +4,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::{Root, WindowExt};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, point, px, size};
@@ -37,7 +38,7 @@ fn frames(vcx: &mut VisualTestContext) {
 }
 
 fn switch(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, to: &str) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.switch_account(&AccountKey(to.into()), "", window, cx);
     });
     vcx.run_until_parked();
@@ -79,18 +80,18 @@ fn assert_clear(s: &Surfaces) {
 /// (the story composer, say) would close the first. Nothing the session
 /// holds (the search's `open`): that follows the account, not the screen.
 fn open_everything(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    let message_id = app.read_with(vcx, |app, _| {
-        let history = app.session().and_then(|s| s.histories.get(&CHAT.0));
+    let message_id = app.peek(vcx, |app, _| {
+        let history = app.main_session().and_then(|s| s.histories.get(&CHAT.0));
         *history
             .and_then(|h| h.messages.keys().next_back())
             .expect("a message")
     });
     // The delete box is the open chat's: another chat's would close it.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(CHAT, window, cx);
     });
     frames(vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.chat_ui.rich.set_editor(true);
         app.message_ui.menu.open_archive(point(px(10.), px(10.)));
         app.chat_list.selected.insert(CHAT.0);
@@ -101,7 +102,7 @@ fn open_everything(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     });
     frames(vcx);
     // The dialog last: it is drawn over the rest, and closes nothing.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_delete_dialog(
             DeleteConfirm {
                 chat_id: CHAT,
@@ -120,10 +121,10 @@ fn open_everything(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 fn a_switch_replaces_every_surface_and_nothing_comes_back(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     frames(&mut vcx);
-    let first = app.read_with(&vcx, |app, _| app.screen_epoch());
+    let first = app.peek(&vcx, |app, _| app.screen_epoch());
     open_everything(&app, &mut vcx);
     assert!(dialog_up(&mut vcx));
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         let s = surfaces(app);
         assert!(s.rich_editor, "rich editor open");
         assert!(s.context_menu, "context menu open");
@@ -135,7 +136,7 @@ fn a_switch_replaces_every_surface_and_nothing_comes_back(cx: &mut TestAppContex
     let (go, wait) = futures_channel::oneshot::channel::<()>();
     let outcome = Rc::new(Cell::new(None));
     let seen = outcome.clone();
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.spawn_screen(cx, async move |this, cx| {
             let _ = wait.await;
             seen.set(Some(
@@ -152,7 +153,7 @@ fn a_switch_replaces_every_surface_and_nothing_comes_back(cx: &mut TestAppContex
     assert!(!dialog_up(&mut vcx), "closed before the next frame");
     frames(&mut vcx);
     assert!(!dialog_up(&mut vcx));
-    let second = app.read_with(&vcx, |app, _| {
+    let second = app.peek(&vcx, |app, _| {
         assert_clear(&surfaces(app));
         assert!(QuillShell::open_dialog_names(app).is_empty());
         assert!(!app.context_menu_open());
@@ -166,12 +167,12 @@ fn a_switch_replaces_every_surface_and_nothing_comes_back(cx: &mut TestAppContex
         Some(false),
         "the task's update came back Gone"
     );
-    app.read_with(&vcx, |app, _| assert!(!app.stories.composer.is_open()));
+    app.peek(&vcx, |app, _| assert!(!app.stories.composer.is_open()));
 
     // Back to the first account: a third screen, with nothing restored.
     switch(&app, &mut vcx, &AccountKey::primary().0);
     frames(&mut vcx);
-    let third = app.read_with(&vcx, |app, _| {
+    let third = app.peek(&vcx, |app, _| {
         assert_clear(&surfaces(app));
         app.screen_epoch()
     });
@@ -186,20 +187,20 @@ fn a_switch_replaces_every_surface_and_nothing_comes_back(cx: &mut TestAppContex
 fn the_chat_leave_saves_the_draft_through_the_old_client(cx: &mut TestAppContext) {
     use quill::composer::DraftTopic;
     let (app, mut vcx) = new_app(cx, "ready-chats");
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.select_listed_chat(CHAT, window, cx);
     });
     frames(&mut vcx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.set_composer_markup("meet at 5", window, cx);
         app.note_open_draft(true, cx);
     });
     switch(&app, &mut vcx, "other");
     frames(&mut vcx);
-    app.read_with(&vcx, |app, cx| {
+    app.peek(&vcx, |app, cx| {
         assert_eq!(app.composer_markup(cx), "", "nothing left to send");
         assert_eq!(app.open_chat_id(), None);
-        let session = app.session().expect("session");
+        let session = app.main_session().expect("session");
         let draft = session.draft_for(CHAT, DraftTopic::Chat).expect("saved");
         assert_eq!(draft.text(), "meet at 5");
         assert!(!session.draft_is_dirty(CHAT, DraftTopic::Chat));
@@ -212,7 +213,7 @@ fn the_chat_leave_saves_the_draft_through_the_old_client(cx: &mut TestAppContext
 fn a_field_no_list_named_goes_too(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     frames(&mut vcx);
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.set_media_panel_mode(crate::ui::media_panel::PanelMode::Compose);
         app.message_ui
             .menu
@@ -222,7 +223,7 @@ fn a_field_no_list_named_goes_too(cx: &mut TestAppContext) {
             });
     });
     switch(&app, &mut vcx, "other");
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(!app.pickers.media_panel.is_open());
         assert!(app.message_ui.menu.folder_tab().is_none());
     });
@@ -237,8 +238,8 @@ fn a_switch_ends_the_link_flow_the_account_was_running(cx: &mut TestAppContext) 
     use quill::state::DeepLinkState;
     let (app, mut vcx) = new_app(cx, "ready-chats");
     frames(&mut vcx);
-    app.update(&mut vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("a demo session");
+    app.act(&mut vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("a demo session");
         session.chats_state.start_deep_link(
             DeepLinkState::InvitePreview {
                 hash: "AbCd".into(),
@@ -253,14 +254,14 @@ fn a_switch_ends_the_link_flow_the_account_was_running(cx: &mut TestAppContext) 
     });
     switch(&app, &mut vcx, "other");
     frames(&mut vcx);
-    app.read_with(&vcx, |app, _| {
-        let session = app.session().expect("a session");
+    app.peek(&vcx, |app, _| {
+        let session = app.main_session().expect("a session");
         assert!(session.chats_state.deep_link.is_none(), "the flow ended");
         assert!(!app.links.invite_box.is_open());
     });
     switch(&app, &mut vcx, &AccountKey::primary().0);
     frames(&mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(!app.links.invite_box.is_open(), "no Join box came back");
         assert!(app.links.resolved.is_none());
     });
@@ -275,8 +276,8 @@ fn the_search_farewell_closes_a_chat_search_still_typing(cx: &mut TestAppContext
     use quill::state::SearchStateView;
     let (app, mut vcx) = new_app(cx, "ready-chats");
     frames(&mut vcx);
-    app.update(&mut vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("a demo session");
+    app.act(&mut vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("a demo session");
         let search = &mut session.search.chat_search;
         search.open_for(quill::ids::ChatId(11), quill::ids::TopicId::None);
         search.begin_query("hello");
@@ -288,13 +289,13 @@ fn the_search_farewell_closes_a_chat_search_still_typing(cx: &mut TestAppContext
     });
     // The screen's own farewell, not the chat's leave that a switch also
     // runs, ends it.
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         <crate::ui::search_state::SearchUi as crate::ui::on_screen::Farewell>::farewell(
             app, window, cx,
         );
     });
-    app.read_with(&vcx, |app, _| {
-        let search = &app.session().expect("a session").search.chat_search;
+    app.peek(&vcx, |app, _| {
+        let search = &app.main_session().expect("a session").search.chat_search;
         assert!(!search.is_open(), "the bar closed with the screen");
         assert_eq!(search.status(), SearchStateView::Closed);
     });

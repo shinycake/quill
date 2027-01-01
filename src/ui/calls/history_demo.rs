@@ -50,7 +50,7 @@ impl QuillApp {
     }
 
     fn demo_calls_tab(&mut self, active_calls: bool, cx: &mut Context<Self>) {
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
@@ -101,6 +101,7 @@ mod tests {
     use super::QuillApp;
     use crate::ui::screenshot_demo::ScreenshotDemo;
     use crate::ui::shell::QuillShell;
+    use crate::ui::test_act::ActAsMain as _;
     use gpui_kit::component::Root;
     use gpui_kit::test::TestWindowExt;
     use gpui_kit::{AppContext, TestAppContext, VisualTestContext, px, size};
@@ -142,7 +143,7 @@ mod tests {
                 .expect("the shell is the root view");
             shell.read(cx).app.clone()
         });
-        let listed = app.read_with(&vcx, |app, _| app.session().unwrap().live_group_calls());
+        let listed = app.peek(&vcx, |app, _| app.session().unwrap().live_group_calls());
         assert_eq!(
             listed.iter().map(|call| call.id).collect::<Vec<_>>(),
             vec![61, 62],

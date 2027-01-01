@@ -9,6 +9,7 @@ use crate::ui::frame_clock::frames_over;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::sticker_playback::player::DecodedFrames;
@@ -42,8 +43,8 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     vcx.update(|window, _| window.activate_window());
     let _ = frames_over(&mut vcx, 5);
-    app.update(&mut vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(&mut vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.stickers.emoji.custom_emoji_stickers.update(|list| {
             for item in list {
                 item.format = StickerFormat::Tgs;
@@ -67,7 +68,7 @@ fn custom_cells(app: &QuillApp) -> usize {
 }
 
 fn pump_stickers(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.players.stickers.settle();
         cx.notify();
     });
@@ -87,7 +88,7 @@ fn playing(
 
 /// The panel's cells are on its layer, playing there.
 fn assert_panel_plays(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    let wanted = app.read_with(vcx, |app, _| app.panel_layer().map(|layer| layer.demand()));
+    let wanted = app.peek(vcx, |app, _| app.panel_layer().map(|layer| layer.demand()));
     let (layer, inline) = wanted.expect("the panel has its layer");
     assert!(layer > 0, "its cells ask for frames");
     assert_eq!(inline, 0, "and nothing falls back to the composer");
@@ -114,8 +115,8 @@ fn assert_only_the_layer_draws(
 
 /// Recently used custom emoji, which the emoji tab starts with.
 fn use_custom_emoji(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let ids = (5001..=5008).collect();
         session.settings.media_prefs.recent_custom_emoji_ids = ids;
         session.revision += 1;
@@ -126,11 +127,11 @@ fn use_custom_emoji(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 fn the_selector_plays_on_its_layer(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_emoji_status_picker(window, cx)
     });
     let drawn = playing(&app, vcx);
-    assert!(app.read_with(vcx, |app, _| custom_cells(app)) > 7);
+    assert!(app.peek(vcx, |app, _| custom_cells(app)) > 7);
     assert_only_the_layer_draws(&drawn, 0..=SEARCH_CARET_BLINKS);
     assert_panel_plays(&app, vcx);
 }
@@ -140,9 +141,9 @@ fn the_panel_over_the_composer_plays_on_its_layer(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     use_custom_emoji(&app, vcx);
-    app.update(vcx, |app, cx| app.toggle_media_panel(PanelTab::Emoji, cx));
+    app.act(vcx, |app, cx| app.toggle_media_panel(PanelTab::Emoji, cx));
     let drawn = playing(&app, vcx);
-    assert!(app.read_with(vcx, |app, _| custom_cells(app)) > 0);
+    assert!(app.peek(vcx, |app, _| custom_cells(app)) > 0);
     assert_only_the_layer_draws(&drawn, 0..=0);
     assert_panel_plays(&app, vcx);
 }
@@ -152,10 +153,10 @@ fn closing_the_panel_stops_its_layer(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     use_custom_emoji(&app, vcx);
-    app.update(vcx, |app, cx| app.toggle_media_panel(PanelTab::Emoji, cx));
+    app.act(vcx, |app, cx| app.toggle_media_panel(PanelTab::Emoji, cx));
     assert_only_the_layer_draws(&playing(&app, vcx), 0..=0);
     assert_panel_plays(&app, vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.close_media_panel(cx);
     });
     let _ = frames_over(vcx, 1);

@@ -102,10 +102,7 @@ impl QuillApp {
     }
 
     fn effects_session_mut(&mut self) -> Option<&mut Session> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
-        }
+        self.session_mut()
     }
 
     /// Start the message effects of the chat this window shows (its
@@ -177,7 +174,7 @@ impl QuillApp {
             });
         });
         if !new_ids.is_empty()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             let _ = live.driver.load_message_effects(new_ids);
         }

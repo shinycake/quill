@@ -9,6 +9,7 @@ use crate::ui::dialogs::PaymentCredentialChoice;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
@@ -80,8 +81,8 @@ fn open_checkout(
     });
     let app: Entity<QuillApp> = slot.borrow().clone().expect("the window fills the slot");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update_in(&mut vcx, |app, window, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(&mut vcx, |app, window, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.checkout = quill::state::CheckoutForm::ready(
                 stripe_checkout(can_save, need_password),
                 quill::state::PaymentRequest {
@@ -106,7 +107,7 @@ fn draw(vcx: &mut VisualTestContext) {
 }
 
 fn open_card_form(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| app.open_card_form(window, cx));
+    app.act_in(vcx, |app, window, cx| app.open_card_form(window, cx));
     draw(vcx);
 }
 
@@ -143,7 +144,7 @@ fn focused(app: &Entity<QuillApp>, field: CardField, vcx: &mut VisualTestContext
 }
 
 fn type_into(app: &Entity<QuillApp>, field: CardField, text: &str, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.focus_card_field(field, window, cx)
     });
     draw(vcx);
@@ -157,14 +158,14 @@ fn fill_visa(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     type_into(app, CardField::Expiry, "1230", vcx);
     type_into(app, CardField::Cvc, "123", vcx);
     type_into(app, CardField::Name, "jane doe", vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.card_country_picked("US".into(), window, cx);
     });
     type_into(app, CardField::Zip, "94107", vcx);
 }
 
 fn press_done(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| app.submit_card_form(window, cx));
+    app.act_in(vcx, |app, window, cx| app.submit_card_form(window, cx));
     draw(vcx);
 }
 
@@ -209,7 +210,7 @@ fn backspace_after_a_space_removes_the_digit_before_it(cx: &mut TestAppContext) 
     vcx.simulate_input("42424");
     draw(&mut vcx);
     assert_eq!(value(&app, CardField::Number, &mut vcx), "4242 4");
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         if let Some(input) = app
             .card_form()
             .and_then(|form| form.input(CardField::Number))
@@ -246,7 +247,7 @@ fn done_marks_the_first_field_that_is_wrong(cx: &mut TestAppContext) {
     assert!(focused(&app, CardField::Number, &mut vcx));
 
     // A good number, but no country yet: the country is marked.
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         if let Some(input) = app
             .card_form()
             .and_then(|form| form.input(CardField::Number))
@@ -282,7 +283,7 @@ fn done_marks_the_first_field_that_is_wrong(cx: &mut TestAppContext) {
             .is_some_and(|form| form.country_box.is_some())
     });
     assert!(box_open);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.close_country_box(crate::ui::country_box::CountryHost::PaymentCard, cx);
         app.card_country_picked("US".into(), window, cx);
     });
@@ -296,7 +297,7 @@ fn the_provider_token_becomes_the_payment_method(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_checkout(cx, true, false, transport.clone());
     open_card_form(&app, &mut vcx);
     fill_visa(&app, &mut vcx);
-    app.update_in(&mut vcx, |app, _, cx| app.toggle_card_save(true, cx));
+    app.act_in(&mut vcx, |app, _, cx| app.toggle_card_save(true, cx));
     // Enter in the last field is Done.
     vcx.simulate_keystrokes("enter");
     draw(&mut vcx);
@@ -354,7 +355,7 @@ fn provider_errors_keep_the_form_open(cx: &mut TestAppContext) {
         "the refusal shows inside the checkout"
     );
     // Done again drops the old refusal while the provider answers.
-    let cleared = app.update_in(&mut vcx, |app, window, cx| {
+    let cleared = app.act_in(&mut vcx, |app, window, cx| {
         app.submit_card_form(window, cx);
         app.card_form().is_some_and(|form| form.notice().is_none())
     });
@@ -394,7 +395,7 @@ fn saving_without_a_password_asks_to_turn_it_on(cx: &mut TestAppContext) {
     let offered = vcx.update(|_, cx| app.read(cx).card_form().and_then(|form| form.save));
     assert_eq!(offered, Some(false), "the save box shows, unticked");
     fill_visa(&app, &mut vcx);
-    app.update_in(&mut vcx, |app, _, cx| app.toggle_card_save(true, cx));
+    app.act_in(&mut vcx, |app, _, cx| app.toggle_card_save(true, cx));
     press_done(&app, &mut vcx);
     assert!(prompt_shown(&app, &mut vcx));
     assert_eq!(
@@ -437,11 +438,11 @@ fn saving_without_a_password_asks_to_turn_it_on(cx: &mut TestAppContext) {
     assert!(twofa_open);
     assert!(card_kept, "the checkout and its new card stay");
     assert_eq!(pay_enabled(&mut vcx), None, "Two-Step Verification shows");
-    assert!(!vcx.update(|_, cx| app.read(cx).checkout_can_save_credentials()));
+    assert!(!app.peek(&vcx, |app, _| app.checkout_can_save_credentials()));
 
     // A password set there lets the card be saved; closing comes back.
-    app.update_in(&mut vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(&mut vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.auth_state.password_state = quill::state::PasswordCache::Fresh(PasswordState {
                 has_password: true,
                 password_hint: String::new(),
@@ -457,7 +458,7 @@ fn saving_without_a_password_asks_to_turn_it_on(cx: &mut TestAppContext) {
     });
     draw(&mut vcx);
     assert_eq!(pay_enabled(&mut vcx), Some(true), "back on the checkout");
-    assert!(vcx.update(|_, cx| app.read(cx).checkout_can_save_credentials()));
+    assert!(app.peek(&vcx, |app, _| app.checkout_can_save_credentials()));
     vcx.update(|window, cx| {
         window
             .within("payment-method")
@@ -487,7 +488,7 @@ fn a_delete_that_changes_nothing_leaves_no_snapshot(cx: &mut TestAppContext) {
     // A Backspace that does edit still steps over the separator.
     vcx.simulate_input("4");
     draw(&mut vcx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         if let Some(input) = app
             .card_form()
             .and_then(|form| form.input(CardField::Number))
@@ -512,7 +513,7 @@ fn an_older_presses_clear_leaves_a_newer_snapshot(cx: &mut TestAppContext) {
     draw(&mut vcx);
     // Two presses in one effect cycle: the first press's end-of-cycle clear
     // must not drop the second press's snapshot.
-    let held = app.update_in(&mut vcx, |app, window, cx| {
+    let held = app.act_in(&mut vcx, |app, window, cx| {
         app.card_field_before_delete(CardField::Number, true, window, cx);
         let older = app
             .card_form_mut()
@@ -599,7 +600,7 @@ fn a_rejected_number_is_unmarked_by_the_next_edit_of_that_field(cx: &mut TestApp
     let (app, mut vcx) = open_checkout(cx, true, false, Recorded::new(200, TOKEN));
     open_card_form(&app, &mut vcx);
     type_into(&app, CardField::Number, "4242", &mut vcx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.show_card_error(CardField::Number, window, cx)
     });
     assert!(invalid(&app, CardField::Number, &mut vcx), "Done marked it");

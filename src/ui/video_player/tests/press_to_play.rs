@@ -8,6 +8,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::Modifiers;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -65,7 +66,7 @@ impl Media {
     fn press(self, app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
         let file = FileId(self.file());
         let message = self.message();
-        app.update_in(vcx, |app, _, cx| match self {
+        app.act_in(vcx, |app, _, cx| match self {
             Self::Voice => app.press_media(file, cx, |app, cx| {
                 app.toggle_voice_playback(CHAT, message, file, true, 3., cx);
             }),
@@ -74,7 +75,7 @@ impl Media {
             }),
             Self::RoundVideo => {
                 let note = app
-                    .session()
+                    .main_session()
                     .and_then(|session| session.histories.get(&CHAT.0))
                     .and_then(|history| history.messages.get(&message.0))
                     .map(|message| message.content.clone());
@@ -96,7 +97,7 @@ impl Media {
     fn plays(self, app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
         let message = self.message();
         let key = (CHAT.0, message.0);
-        app.read_with(vcx, |app, _| match self {
+        app.peek(vcx, |app, _| match self {
             Self::Voice => app.playback.active.voice() == Some(message),
             Self::Audio => app.playback.active.audio() == Some(message),
             Self::RoundVideo => app.players.inline_videos.is_sounding(key),
@@ -131,7 +132,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 
 fn settle(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     for _ in 0..4 {
-        app.update_in(vcx, |app, _, cx| app.notify_conversation(cx));
+        app.act_in(vcx, |app, _, cx| app.notify_conversation(cx));
         vcx.update(|window, _| window.refresh());
         vcx.run_until_parked();
     }
@@ -156,8 +157,8 @@ fn scripts() -> Vec<Rc<RefCell<Script>>> {
 fn chat_with(media: Media, cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     let (app, mut vcx) = new_app(cx);
     vcx.update(|window, _| window.activate_window());
-    app.update_in(&mut vcx, |app, _, _| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act_in(&mut vcx, |app, _, _| {
+        let Some(session) = app.clients.main_demo_mut() else {
             panic!("the demo session");
         };
         session.settings.media_prefs.autoplay_videos = false;
@@ -198,8 +199,8 @@ enum Transfer {
 
 /// `updateFile` for `file`, through the reducer.
 fn report(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, file: i32, transfer: Transfer) {
-    app.update(vcx, |app, _| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act(vcx, |app, _| {
+        let Some(session) = app.clients.main_demo_mut() else {
             panic!("the demo session");
         };
         let path = session
@@ -224,7 +225,7 @@ fn report(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, file: i32, transf
 
 /// What the poll loop runs for parked plays after each batch of updates.
 fn poll(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.discard_stopped_media_playback(cx);
         app.resume_play_intent(cx);
     });
@@ -237,7 +238,7 @@ fn step(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, media: Media, trans
 }
 
 fn parked(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<FileId> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.playback.intent.as_ref().map(|intent| intent.file)
     })
 }
@@ -264,16 +265,16 @@ fn one_press_takes_over_a_prefetch(media: Media, cx: &mut TestAppContext) {
     let _scripts = scripts();
     let (app, mut vcx) = chat_with(media, cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.begin_download(FileId(media.file()));
         }
     });
     step(&app, vcx, media, Transfer::Active);
     media.press(&app, vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
-            app.session()
+            app.main_session()
                 .is_some_and(|session| session.media.downloads.is_user(media.file())),
             "{media:?}: the press makes the prefetch the user's download"
         );
@@ -359,8 +360,8 @@ fn advance(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, by: Duration) {
 
 /// The chats whose histories the UI holds from pruning.
 fn held(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<ChatId> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .map(|session| session.history_pruning.held_chats().collect())
             .unwrap_or_default()
     })
@@ -449,7 +450,7 @@ fn the_lock_drops_a_stalled_play(cx: &mut TestAppContext) {
         let _scripts = scripts();
         let (app, mut vcx) = stalled(media, cx);
         let vcx = &mut vcx;
-        app.update_in(vcx, |app, _, cx| {
+        app.act_in(vcx, |app, _, cx| {
             app.account.passcode.enabled = true;
             app.lock_by_passcode(cx);
         });
@@ -471,8 +472,8 @@ fn a_failed_request_drops_the_parked_play(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     media.press(&app, vcx);
     // What the reducer records for the request's error answer.
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.media.downloads.end(media.file());
         }
     });
@@ -543,12 +544,12 @@ fn disc(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, media: Media) -> Di
 /// Delete the chat's other messages and reopen it, so its history list
 /// draws `media`'s row.
 fn show_row(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, media: Media) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(ChatId(12), window, cx)
     });
     settle(app, vcx);
-    app.update(vcx, |app, _| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act(vcx, |app, _| {
+        let Some(session) = app.clients.main_demo_mut() else {
             panic!("the demo session");
         };
         let others: Vec<String> = session
@@ -573,7 +574,7 @@ fn show_row(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, media: Media) {
             None => panic!("updateDeleteMessages parses"),
         }
     });
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(CHAT, window, cx)
     });
     settle(app, vcx);
@@ -587,14 +588,14 @@ fn a_refused_request_under_the_lock_releases_the_hold(cx: &mut TestAppContext) {
     let (app, mut vcx) = chat_with(media, cx);
     let vcx = &mut vcx;
     media.press(&app, vcx);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.account.passcode.enabled = true;
         app.lock_by_passcode(cx);
     });
     settle(&app, vcx);
     assert!(held(&app, vcx).contains(&CHAT), "it waits under the lock");
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.media.downloads.end(media.file());
         }
     });
@@ -617,8 +618,8 @@ fn the_disc_offers_cancel_only_for_the_users_download(cx: &mut TestAppContext) {
         let (app, mut vcx) = chat_with(media, cx);
         let vcx = &mut vcx;
         show_row(&app, vcx, media);
-        app.update(vcx, |app, _| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act(vcx, |app, _| {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.begin_download(FileId(media.disc_file()));
             }
         });

@@ -60,13 +60,13 @@ impl QuillApp {
         let Some(from) = stickers.iter().position(|s| s.file_id == file_id) else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live.driver.move_sticker_in_set(set_id, from, to).is_err() {
                 self.set_note(StatusNote::error(tr(
                     keys::Q_MEDIA_COULDNT_MOVE_THE_STICKER,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.move_viewed_sticker(set_id, from, to);
         }
         cx.notify();
@@ -95,11 +95,11 @@ impl QuillApp {
         let Some(title) = valid_set_name(&raw) else {
             return false;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live.driver.rename_sticker_set(set_id, &title).is_err() {
                 self.set_note(StatusNote::error(tr(keys::Q_MEDIA_COULDNT_RENAME_THE_SET)));
             }
-        } else if let Some(session) = self.demo_session.as_mut()
+        } else if let Some(session) = self.clients.demo.as_deref_mut()
             && let Some(view) = session.stickers.sticker_set_view.as_mut()
             && let StickerSetViewStage::Ready { title: current, .. } = &mut view.stage
         {
@@ -122,7 +122,7 @@ impl QuillApp {
         let Some(item) = self.sticker_box.confirm.close_delete_sticker() else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live
                 .driver
                 .remove_sticker_from_set(set_id, item.file_id)
@@ -132,7 +132,7 @@ impl QuillApp {
                     keys::Q_MEDIA_COULDNT_DELETE_THE_STICKER,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut()
+        } else if let Some(session) = self.clients.demo.as_deref_mut()
             && let Some(view) = session.stickers.sticker_set_view.as_mut()
             && let StickerSetViewStage::Ready { stickers, .. } = &mut view.stage
         {
@@ -144,7 +144,7 @@ impl QuillApp {
     /// "Remove" in "Delete for Everyone": the set is gone for good.
     pub(super) fn confirm_delete_set_everyone(&mut self, set_id: i64, cx: &mut Context<Self>) {
         self.sticker_box.confirm.close_delete_set();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live.driver.delete_owned_sticker_set(set_id).is_err() {
                 self.set_note(StatusNote::error(tr(keys::Q_MEDIA_COULDNT_DELETE_THE_SET)));
             }
@@ -328,7 +328,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> bool {
         let emojis = joined_emojis(&create.emojis);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let path = create.path.to_string_lossy().into_owned();
             if live
                 .driver
@@ -540,7 +540,7 @@ impl QuillApp {
             return;
         }
         let emoji = emoji_or_default(&item.emoji).to_string();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live
                 .driver
                 .add_existing_sticker_to_set(set_id, item.file_id, item.format, &emoji)
@@ -562,7 +562,7 @@ impl QuillApp {
     /// Each poll: an edit's toast, a confirmed deletion (the box closes),
     /// and the refresh after an edit.
     pub(in crate::ui) fn sticker_set_box_tick(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return false;
         };
         let mut changed = false;
@@ -589,7 +589,7 @@ impl QuillApp {
             );
             changed = true;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return changed;
         };
         let deleted = live

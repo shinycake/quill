@@ -34,7 +34,7 @@ const PEOPLE: [(i64, &str, i32); 9] = [
 impl QuillApp {
     fn demo_top_people(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
         let few = std::env::var("QUILL_DEMO_TOP_PEOPLE").is_ok_and(|v| v == "few");
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return;
         };
         let seq = AtomicU64::new(session.last_seq);

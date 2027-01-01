@@ -313,7 +313,7 @@ impl QuillApp {
         remote_unique_id: &str,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live
                 .driver
                 .session
@@ -335,7 +335,7 @@ impl QuillApp {
                     .detach();
                 cx.notify();
             }
-        } else if let Some(demo) = self.demo_session.as_mut()
+        } else if let Some(demo) = self.clients.demo.as_deref_mut()
             && demo
                 .media
                 .folder_saves
@@ -347,7 +347,7 @@ impl QuillApp {
 
     /// Copy the documents that finished since the last poll.
     pub(super) fn save_finished_documents(&mut self, cx: &mut Context<Self>) {
-        let due = match self.live.as_mut() {
+        let due = match self.clients.live.as_mut() {
             Some(live) if live.driver.session.media.folder_saves.has_due() => {
                 live.driver.session.media.folder_saves.take_due()
             }
@@ -386,7 +386,7 @@ impl QuillApp {
         let note = match outcome {
             CopyOutcome::Saved { dest, downloads } => {
                 let note = quill::media_viewer::saved_note(&dest, downloads.as_deref());
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.clients.live.as_mut() {
                     let remote = live
                         .driver
                         .session

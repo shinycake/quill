@@ -2,6 +2,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use crate::ui::status_note::NoteKind;
+use crate::ui::test_act::ActAsMain as _;
 use futures_channel::oneshot;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
@@ -28,7 +29,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn note(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (String, NoteKind) {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let note = app.connection.note();
         (note.text().to_string(), note.kind())
     })
@@ -37,7 +38,7 @@ fn note(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (String, NoteKin
 fn open_link(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> oneshot::Sender<bool> {
     let (answer, answered) = oneshot::channel();
     script_next_os_open(OsOpen::Pending(answered));
-    app.update_in(vcx, |app, _, cx| app.open_link(URL, cx));
+    app.act_in(vcx, |app, _, cx| app.open_link(URL, cx));
     vcx.run_until_parked();
     answer
 }
@@ -85,7 +86,7 @@ fn a_known_answer_shows_in_the_same_call(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     script_next_os_open(OsOpen::Answered(false));
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_link(URL, cx);
         assert_eq!(app.connection.note().kind(), NoteKind::Error);
     });
@@ -97,7 +98,7 @@ fn the_sound_settings_note_comes_with_a_late_failure(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let (answer, answered) = oneshot::channel();
     script_next_os_open(OsOpen::Pending(answered));
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let failure = tr(keys::Q_OPS_COULDNT_OPEN_THE_SYSTEM_SOUND);
         app.open_system_settings("ms-settings:sound", failure, cx);
     });
@@ -117,7 +118,7 @@ fn license_notices_that_fail_late_open_the_published_copy(cx: &mut TestAppContex
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let (answer, answered) = oneshot::channel();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.when_os_answers(
             OsOpen::Pending(answered),
             cx,
@@ -137,7 +138,7 @@ fn license_notices_that_open_stay_off_the_web(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let (answer, answered) = oneshot::channel();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.when_os_answers(
             OsOpen::Pending(answered),
             cx,
@@ -157,7 +158,7 @@ fn a_link_that_opens_says_nothing(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let before = note(&app, vcx);
     script_next_os_open(OsOpen::Answered(true));
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_link(quill::updater::RELEASES_URL, cx)
     });
     assert_eq!(note(&app, vcx), before);
@@ -168,7 +169,7 @@ fn a_link_the_browser_could_not_take_says_so(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     script_next_os_open(OsOpen::Answered(false));
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_link(quill::updater::RELEASES_URL, cx)
     });
     assert_eq!(
@@ -186,7 +187,7 @@ fn a_mail_link_the_mail_client_could_not_take_says_so(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     script_next_os_open(OsOpen::Answered(false));
     let mailto = quill::signin::banned_help_mailto("+1 555", "1.0", "linux");
-    app.update_in(vcx, |app, _, cx| app.open_link(&mailto, cx));
+    app.act_in(vcx, |app, _, cx| app.open_link(&mailto, cx));
     assert_eq!(
         note(&app, vcx),
         (
@@ -201,7 +202,7 @@ fn a_link_of_another_kind_is_refused_and_says_so(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let launches = os_launch_attempts();
-    app.update_in(vcx, |app, _, cx| app.open_link("file:///etc/passwd", cx));
+    app.act_in(vcx, |app, _, cx| app.open_link("file:///etc/passwd", cx));
     assert_eq!(os_launch_attempts(), launches, "nothing reached the OS");
     assert_eq!(note(&app, vcx).1, NoteKind::Error);
 }
@@ -210,7 +211,7 @@ fn a_link_of_another_kind_is_refused_and_says_so(cx: &mut TestAppContext) {
 fn help_that_could_not_open_says_so(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         window.focus(&app.focus_handle(cx), cx)
     });
     vcx.update(|window, cx| window.render_frame(cx));
@@ -233,7 +234,7 @@ fn a_saved_toast_whose_folder_could_not_open_says_so(cx: &mut TestAppContext) {
     crate::ui::app_render::pin_toasts_for_tests();
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_note(
             crate::ui::status_note::StatusNote::info("Saved to Downloads")
                 .with_reveal(std::path::PathBuf::from("/tmp/clip.mp4")),

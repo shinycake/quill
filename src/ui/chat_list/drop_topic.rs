@@ -118,7 +118,7 @@ impl QuillApp {
     /// or on its way. A request that cannot be sent marks the list failed
     /// in the session, which [`Self::listed_topics`] reads.
     pub(in crate::ui) fn load_drop_topics(&mut self, chat_id: ChatId) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         if live.driver.session.is_direct_messages_admin(chat_id) {

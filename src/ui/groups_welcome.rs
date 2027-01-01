@@ -36,7 +36,7 @@ impl QuillApp {
     /// Ask for the open dialog's pack again (its Retry): only the request,
     /// so what was typed stays.
     pub(super) fn load_welcome_messages(&mut self, chat_id: ChatId) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.load_chat_welcome_messages(chat_id).is_err()
         {
             self.set_note(StatusNote::error(tr(
@@ -104,7 +104,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        let sent = match self.live.as_mut() {
+        let sent = match self.clients.live.as_mut() {
             Some(live) => match live.driver.add_chat_welcome_message(chat_id, &text) {
                 Ok(Some(id)) => Ok(id),
                 _ => Err(StatusNote::error(tr(
@@ -153,7 +153,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        let sent = match self.live.as_mut() {
+        let sent = match self.clients.live.as_mut() {
             Some(live) => match live
                 .driver
                 .edit_chat_welcome_message(chat_id, welcome_id, &text)
@@ -262,7 +262,7 @@ impl QuillApp {
         welcome_id: i32,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live.driver.delete_chat_welcome_message(chat_id, welcome_id) {
                 Ok(_) => self.set_note(StatusNote::silent(tr(
                     keys::Q_PEOPLE_WELCOME_MESSAGE_DELETED,

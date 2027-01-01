@@ -7,6 +7,7 @@ use crate::ui::frame_clock::{frames_over, take_slice_renders};
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -51,13 +52,13 @@ fn open_call(
     let app: Entity<QuillApp> = slot.borrow().clone().expect("the app");
     let mut main = VisualTestContext::from_window(handle.into(), cx);
     frames(&mut main);
-    app.update(&mut main, |app, cx| {
+    app.act(&mut main, |app, cx| {
         app.close_screen_chooser(cx);
         app.sync_group_call_window(cx);
     });
     frames(&mut main);
     let window = app
-        .read_with(&main, |app, _| app.group_call.window.handle())
+        .peek(&main, |app, _| app.group_call.window.handle())
         .expect("the call window opens");
     let mut call = VisualTestContext::from_window(window, cx);
     frames(&mut call);
@@ -66,9 +67,9 @@ fn open_call(
 
 /// You and the other participant.
 fn people(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (MessageSender, MessageSender) {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let call = app
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .expect("the call");
         let me = call
@@ -102,7 +103,7 @@ fn the_stage_shows_the_volume_of_anyone_but_you(cx: &mut TestAppContext) {
     let (app, _main, mut call) = open_share(cx);
     let call = &mut call;
     let (me, other) = people(&app, call);
-    app.update_in(call, |app, window, cx| {
+    app.act_in(call, |app, window, cx| {
         app.toggle_group_call_tile_pin(
             TileKey {
                 participant: other,
@@ -115,7 +116,7 @@ fn the_stage_shows_the_volume_of_anyone_but_you(cx: &mut TestAppContext) {
     frames(call);
     assert!(find(call, "group-call-stage").is_some(), "the stage");
     assert!(find(call, "group-stage-volume").is_some(), "their volume");
-    app.update(call, |app, cx| {
+    app.act(call, |app, cx| {
         app.toggle_group_call_tile_pin(
             TileKey {
                 participant: me,
@@ -141,10 +142,9 @@ fn the_large_tile_counts_only_while_its_window_can_be_seen(cx: &mut TestAppConte
         participant: other,
         screen: false,
     };
-    let large =
-        |vcx: &mut VisualTestContext| app.read_with(vcx, |app, _| app.group_call_large_tile());
+    let large = |vcx: &mut VisualTestContext| app.peek(vcx, |app, _| app.group_call_large_tile());
     assert_eq!(large(call), None, "nothing pinned");
-    app.update(call, |app, cx| app.toggle_group_call_tile_pin(tile, cx));
+    app.act(call, |app, cx| app.toggle_group_call_tile_pin(tile, cx));
     frames(call);
     assert_eq!(large(call), Some(tile));
 
@@ -166,11 +166,11 @@ fn a_replaced_call_window_hiding_leaves_the_large_tile(cx: &mut TestAppContext) 
         participant: other,
         screen: false,
     };
-    app.update(call, |app, cx| app.toggle_group_call_tile_pin(tile, cx));
+    app.act(call, |app, cx| app.toggle_group_call_tile_pin(tile, cx));
     frames(call);
     // Another window took the call's place, as a layout switch does.
     let replacement = main.update(|window, _| window.window_handle());
-    app.update(call, |app, _| {
+    app.act(call, |app, _| {
         app.group_call.window = crate::ui::group_call_state::CallWindow::Open {
             handle: replacement,
             visible: true,
@@ -179,7 +179,7 @@ fn a_replaced_call_window_hiding_leaves_the_large_tile(cx: &mut TestAppContext) 
     });
 
     call.simulate_visibility_change(WindowVisibility::Hidden);
-    let large = app.read_with(call, |app, _| app.group_call_large_tile());
+    let large = app.peek(call, |app, _| app.group_call_large_tile());
     assert_eq!(large, Some(tile), "the old window's hiding is not yours");
 }
 
@@ -202,8 +202,8 @@ fn the_halo_redraws_the_call_window_alone(cx: &mut TestAppContext) {
     let (app, mut main, mut call) = open_share(cx);
     main.update(|window, _| window.activate_window());
     let _ = frames_over(&mut main, 3);
-    app.update(&mut main, |app, cx| {
-        let live = app.demo_session.as_deref_mut();
+    app.act(&mut main, |app, cx| {
+        let live = app.clients.main_demo_mut();
         if let Some(call) = live.and_then(|s| s.calls.active_group_call.as_mut()) {
             call.is_muted_self = false;
         }
@@ -221,8 +221,8 @@ fn the_halo_redraws_the_call_window_alone(cx: &mut TestAppContext) {
 }
 
 fn crowd(app: &Entity<QuillApp>, count: i64, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("the demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("the demo session");
         let call = session.calls.active_group_call.as_mut().expect("the call");
         let participants = call.participants.edit();
         let listener = participants
@@ -261,7 +261,7 @@ fn a_change_to_the_call_builds_only_the_rows_on_screen(cx: &mut TestAppContext) 
     let (app, _main, mut call) = open_share(cx);
     crowd(&app, 100, &mut call);
     let _ = take_slice_renders();
-    app.update(&mut call, |_, cx| cx.notify());
+    app.act(&mut call, |_, cx| cx.notify());
     frames(&mut call);
     let rows = take_slice_renders()
         .get("group-member-row")
@@ -296,12 +296,12 @@ fn opening_the_chat_scrolls_past_a_long_list_to_it(cx: &mut TestAppContext) {
     let (app, _main, mut call) = open_share(cx);
     crowd(&app, 100, &mut call);
     let offset = |app: &QuillApp| app.group_call.panel_scroll.offset().y;
-    assert_eq!(app.read_with(&call, |app, _| offset(app)), px(0.));
+    assert_eq!(app.peek(&call, |app, _| offset(app)), px(0.));
 
-    app.update(&mut call, |app, cx| app.toggle_group_call_messages(cx));
+    app.act(&mut call, |app, cx| app.toggle_group_call_messages(cx));
     frames(&mut call);
 
-    let (at, end) = app.read_with(&call, |app, _| {
+    let (at, end) = app.peek(&call, |app, _| {
         (offset(app), app.group_call.panel_scroll.max_offset().y)
     });
     assert!(end > px(0.));

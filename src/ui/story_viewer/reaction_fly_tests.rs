@@ -5,6 +5,7 @@ use crate::ui::demo::{demo_file_json, demo_media_allowlist};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use crate::ui::status_note::StatusNote;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
@@ -55,8 +56,8 @@ fn frames(vcx: &mut VisualTestContext) {
 fn settle(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     for _ in 0..3 {
         frames(vcx);
-        app.read_with(vcx, |app, _| app.players.stickers.settle());
-        app.update(vcx, |_, cx| cx.notify());
+        app.peek(vcx, |app, _| app.players.stickers.settle());
+        app.act(vcx, |_, cx| cx.notify());
     }
     frames(vcx);
 }
@@ -98,8 +99,8 @@ fn selector(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     vcx.update(|window, _| window.activate_window());
     frames(&mut vcx);
-    app.update(&mut vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(&mut vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         answer_fire(session);
         session.stories.available_reactions = quill::state::fetch::Fetch::Ready(vec![
             quill::telegram::envelope::StoryAvailableReactionView {
@@ -125,7 +126,7 @@ fn a_picked_story_reaction_plays_flies_and_stands_in_for_the_heart(cx: &mut Test
     vcx.simulate_click(option.center(), Modifiers::default());
     settle(&app, &mut vcx);
     vcx.executor().advance_clock(Duration::from_millis(150));
-    app.update(&mut vcx, |_, cx| cx.notify());
+    app.act(&mut vcx, |_, cx| cx.notify());
     settle(&app, &mut vcx);
     let flying = vcx
         .debug_bounds("story-reaction-flight")
@@ -135,7 +136,7 @@ fn a_picked_story_reaction_plays_flies_and_stands_in_for_the_heart(cx: &mut Test
         "{flying:?}"
     );
     vcx.executor().advance_clock(Duration::from_millis(200));
-    app.update(&mut vcx, |_, cx| cx.notify());
+    app.act(&mut vcx, |_, cx| cx.notify());
     settle(&app, &mut vcx);
     assert!(vcx.debug_bounds("story-reaction-flight").is_none());
     assert!(
@@ -143,14 +144,14 @@ fn a_picked_story_reaction_plays_flies_and_stands_in_for_the_heart(cx: &mut Test
         "it bursts at the heart"
     );
     // TDLib's update says what is chosen now.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let key = app
             .stories
             .viewer
             .current()
             .map(|item| (item.chat_id.0, item.story_id))
             .expect("a story");
-        let session = app.demo_session.as_mut().expect("demo session");
+        let session = app.clients.main_demo_mut().expect("demo session");
         let story = session.stories.stories.get_mut(&key).expect("loaded");
         story.chosen_reaction = Some(quill::telegram::envelope::StoryReaction::Emoji(FIRE.into()));
         cx.notify();
@@ -166,7 +167,7 @@ fn play(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, by: Duration) {
     let mut passed = Duration::ZERO;
     while passed < by {
         vcx.executor().advance_clock(step);
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.players.stickers.skip(step);
             cx.notify();
         });
@@ -182,7 +183,7 @@ fn pointing_at_a_story_reaction_again_plays_it_again(cx: &mut TestAppContext) {
     let away = gpui_kit::point(px(5.), px(5.));
     let point_at = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, at| {
         vcx.simulate_mouse_move(at, None, Modifiers::default());
-        app.update(vcx, |_, cx| cx.notify());
+        app.act(vcx, |_, cx| cx.notify());
         settle(app, vcx);
     };
     point_at(&app, &mut vcx, cell.center());
@@ -204,7 +205,7 @@ fn pointing_at_a_story_reaction_again_plays_it_again(cx: &mut TestAppContext) {
 fn the_same_story_reaction_bursts_every_time(cx: &mut TestAppContext) {
     let (app, mut vcx) = selector(cx);
     for round in 0..2 {
-        app.update(&mut vcx, |app, cx| {
+        app.act(&mut vcx, |app, cx| {
             let from = gpui_kit::point(px(500.), px(400.));
             app.pick_story_reaction(FIRE, Some(from), cx);
         });
@@ -220,7 +221,7 @@ fn the_same_story_reaction_bursts_every_time(cx: &mut TestAppContext) {
 }
 
 fn custom_option(app: &mut QuillApp, needs_premium: bool) {
-    let session = app.demo_session.as_mut().expect("demo session");
+    let session = app.clients.main_demo_mut().expect("demo session");
     session.stories.custom_emoji_stickers.insert(
         42,
         quill::telegram::envelope::StickerItem {
@@ -249,7 +250,7 @@ fn custom_option(app: &mut QuillApp, needs_premium: bool) {
 #[gpui_kit::test]
 fn an_animated_custom_emoji_plays_in_the_story_selector(cx: &mut TestAppContext) {
     let (app, mut vcx) = selector(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         custom_option(app, false);
         cx.notify();
     });
@@ -260,14 +261,14 @@ fn an_animated_custom_emoji_plays_in_the_story_selector(cx: &mut TestAppContext)
 #[gpui_kit::test]
 fn a_locked_custom_emoji_opens_premium_and_does_not_fly(cx: &mut TestAppContext) {
     let (app, mut vcx) = selector(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         custom_option(app, true);
-        let session = app.demo_session.as_mut().expect("demo session");
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.payments.premium_option = Some(false);
         app.pick_story_custom_emoji_reaction(42, Some(gpui_kit::point(px(500.), px(400.))), cx);
         assert!(app.stories.reaction_fx.flight.is_none(), "nothing flies");
         assert_eq!(
-            app.session().map(|s| s.payments.hub.promo_page()),
+            app.main_session().map(|s| s.payments.hub.promo_page()),
             Some(PromoPage::Preview {
                 feature: PromoFeature::Premium(PremiumFeature::UniqueReactions),
                 opened: PreviewOpen::Box,
@@ -296,8 +297,8 @@ fn a_story_reaction_that_was_not_sent_does_not_fly(cx: &mut TestAppContext) {
     .expect("prepare");
     let (live, _answers) =
         quill::connect::LiveConnect::stub(credentials, prepared, sink).expect("stub");
-    app.update(&mut vcx, |app, cx| {
-        app.live = Some(live);
+    app.act(&mut vcx, |app, cx| {
+        app.fill_main(live);
         app.pick_story_reaction(FIRE, Some(gpui_kit::point(px(500.), px(400.))), cx);
         assert!(app.stories.reaction_fx.flight.is_none(), "nothing flies");
     });
@@ -319,7 +320,7 @@ fn focused_label(vcx: &mut VisualTestContext) -> Option<String> {
 fn the_chosen_story_reaction_is_removed_by_keyboard(cx: &mut TestAppContext) {
     cx.update(crate::ui::keybindings::bind_keys);
     let (app, mut vcx) = selector(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.toggle_story_reaction_picker(cx);
         let key = app
             .stories
@@ -327,7 +328,7 @@ fn the_chosen_story_reaction_is_removed_by_keyboard(cx: &mut TestAppContext) {
             .current()
             .map(|item| (item.chat_id.0, item.story_id))
             .expect("a story");
-        let session = app.demo_session.as_mut().expect("demo session");
+        let session = app.clients.main_demo_mut().expect("demo session");
         let story = session.stories.stories.get_mut(&key).expect("loaded");
         story.chosen_reaction = Some(quill::telegram::envelope::StoryReaction::Emoji(FIRE.into()));
         cx.notify();
@@ -340,7 +341,7 @@ fn the_chosen_story_reaction_is_removed_by_keyboard(cx: &mut TestAppContext) {
         focused_label(&mut vcx).as_deref() == Some(react.as_str())
     });
     assert!(reached, "Tab reaches the chosen reaction");
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.set_note(StatusNote::silent("untouched"))
     });
     vcx.simulate_keystrokes("enter");
@@ -350,7 +351,7 @@ fn the_chosen_story_reaction_is_removed_by_keyboard(cx: &mut TestAppContext) {
     });
     settle(&app, &mut vcx);
     let removed = quill::lang::tr(quill::lang::keys::Q_MEDIA_DEMO_SETSTORYREACTION_RUNS_WITH_LIVE);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert_eq!(app.screen.connection.note().text(), removed.to_string());
     });
 }
@@ -359,7 +360,7 @@ fn the_chosen_story_reaction_is_removed_by_keyboard(cx: &mut TestAppContext) {
 fn a_story_flight_ends_with_the_viewer_and_without_focus(cx: &mut TestAppContext) {
     let (app, mut vcx) = selector(cx);
     let pick = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             let from = gpui_kit::point(px(500.), px(400.));
             app.pick_story_reaction(FIRE, Some(from), cx);
         });
@@ -367,19 +368,19 @@ fn a_story_flight_ends_with_the_viewer_and_without_focus(cx: &mut TestAppContext
     };
     pick(&app, &mut vcx);
     vcx.deactivate_window();
-    app.update(&mut vcx, |_, cx| cx.notify());
+    app.act(&mut vcx, |_, cx| cx.notify());
     settle(&app, &mut vcx);
     assert!(
         vcx.debug_bounds("story-reaction-flight").is_none(),
         "unfocused"
     );
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.stories.reaction_fx.flight.is_none());
     });
     vcx.update(|window, _| window.activate_window());
     settle(&app, &mut vcx);
     pick(&app, &mut vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.close_story_viewer(cx);
         assert!(app.stories.reaction_fx.flight.is_none(), "closed");
         assert!(app.stories.reaction_fx.heart.get().is_none());
@@ -392,7 +393,7 @@ fn a_story_reaction_left_halfway_still_plays_on_the_next_visit(cx: &mut TestAppC
     let cell = vcx.debug_bounds("story-reaction-option-0").expect("cell");
     let point_at = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, at| {
         vcx.simulate_mouse_move(at, None, Modifiers::default());
-        app.update(vcx, |_, cx| cx.notify());
+        app.act(vcx, |_, cx| cx.notify());
         settle(app, vcx);
     };
     point_at(&app, &mut vcx, cell.center());
@@ -400,7 +401,7 @@ fn a_story_reaction_left_halfway_still_plays_on_the_next_visit(cx: &mut TestAppC
     point_at(&app, &mut vcx, gpui_kit::point(px(5.), px(5.)));
     // It runs out with only the frame clock drawing it.
     for _ in 0..15 {
-        app.read_with(&vcx, |app, _| {
+        app.peek(&vcx, |app, _| {
             app.players.stickers.skip(Duration::from_millis(100));
             app.players.stickers.settle();
         });
@@ -419,7 +420,7 @@ fn a_story_reaction_left_halfway_still_plays_on_the_next_visit(cx: &mut TestAppC
 fn a_story_reaction_rests_on_its_picture_with_motion_off(cx: &mut TestAppContext) {
     let (app, mut vcx) = selector(cx);
     vcx.update(|_, cx| cx.set_reduce_motion(true));
-    app.update(&mut vcx, |_, cx| cx.notify());
+    app.act(&mut vcx, |_, cx| cx.notify());
     settle(&app, &mut vcx);
     assert!(vcx.debug_bounds("story-reaction-animated-0").is_none());
     assert!(vcx.debug_bounds("story-reaction-still-\u{1f525}").is_some());

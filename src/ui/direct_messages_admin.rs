@@ -124,7 +124,7 @@ impl QuillApp {
             )
             .on_click(cx.listener(move |this, _, _, cx| {
                 if let Some((channel, user)) = ban
-                    && let Some(live) = this.live.as_mut()
+                    && let Some(live) = this.clients.live.as_mut()
                 {
                     let _ = live.driver.fetch_direct_member(channel, user);
                     cx.notify();
@@ -151,7 +151,7 @@ impl QuillApp {
                         .on_click(move |_, _, cx| {
                             let _ = owner.update(cx, |this, cx| {
                                 if check_failed {
-                                    if let Some(live) = this.live.as_mut() {
+                                    if let Some(live) = this.clients.live.as_mut() {
                                         let _ = live.driver.fetch_direct_member(channel, user);
                                     }
                                 } else {
@@ -229,7 +229,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         if remove {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 let _ = live.driver.fetch_direct_topic_revenue(chat_id, topic_id);
             }
             self.open_remove_fee_for(user_id, Some((chat_id, topic_id)), cx);

@@ -161,7 +161,7 @@ impl QuillApp {
                 Button::new("chat-export-done")
                     .label(tr(keys::BOX_DONE))
                     .on_click(cx.listener(|this, _, window, cx| {
-                        if let Some(live) = this.live.as_mut() {
+                        if let Some(live) = this.clients.live.as_mut() {
                             live.driver.session.settings.chat_export = None;
                         }
                         this.dialogs.chat_export.close();

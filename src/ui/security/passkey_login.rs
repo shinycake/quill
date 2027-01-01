@@ -44,6 +44,7 @@ impl QuillApp {
             .ceremony()
             .is_some_and(|ui| ui.mode == CeremonyMode::Login)
             || self
+                .clients
                 .live
                 .as_ref()
                 .is_some_and(|live| live.driver.passkey_login_pending())
@@ -58,7 +59,7 @@ impl QuillApp {
             .passkeys
             .ceremony()
             .is_some_and(|ui| ui.mode == CeremonyMode::Login);
-        if !login_open || self.live.is_none() || signing_in(&self.current_auth()) {
+        if !login_open || self.clients.live.as_ref().is_none() || signing_in(&self.current_auth()) {
             return false;
         }
         // Dropping the ceremony cancels it.
@@ -74,7 +75,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let _ = self.passkey_pin_input(window, cx);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         if live.driver.begin_login().is_err() {

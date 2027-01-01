@@ -94,7 +94,7 @@ impl QuillApp {
             return;
         }
         let text = text.trim().to_string();
-        if text.is_empty() || self.live.is_none() {
+        if text.is_empty() || self.clients.live.as_ref().is_none() {
             if let Some(field) = self.media_search.field_mut() {
                 field.debounce = None;
             }
@@ -117,11 +117,11 @@ impl QuillApp {
 
     fn search_shared_media_now(&mut self, key: SearchKey, text: &str, cx: &mut Context<Self>) {
         let (_, tab) = key;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live.driver.search_shared_media(tab, text).is_err() {
                 self.set_note(StatusNote::error(tr(keys::Q_OPS_COULD_NOT_LOAD_THAT_TAB)));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.media.shared_media.begin_search(tab, text);
         }
         cx.notify();

@@ -171,7 +171,7 @@ fn now_millis() -> u64 {
 impl QuillApp {
     /// The account's own folder; `None` in a demo, which keeps nothing.
     pub(super) fn story_account_root(&self) -> Option<PathBuf> {
-        if self.demo_session.is_some() {
+        if self.clients.demo.as_deref().is_some() {
             return None;
         }
         let account = self.session()?.account.clone();
@@ -181,7 +181,7 @@ impl QuillApp {
     /// The account's drafts, read at first use. `None` with no account (or
     /// in a demo, whose drafts are set by the demo).
     pub(super) fn story_drafts(&mut self) -> Option<&mut StoryDrafts> {
-        if self.stories.posting.drafts.is_none() && self.demo_session.is_none() {
+        if self.stories.posting.drafts.is_none() && self.clients.demo.as_deref().is_none() {
             let root = self.story_account_root()?;
             let (drafts, expired) =
                 StoryDrafts::load(folder_in(&root), super::format_helpers::now_unix_secs());

@@ -53,16 +53,17 @@ impl QuillApp {
         let Some((chat_id, message_id, _)) = self.chat_ui.pending_stop_poll.take() else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let result = live.driver.stop_poll(chat_id, message_id);
             self.set_note(match result {
                 Ok(_) => StatusNote::silent(tr(keys::Q_MEDIA_STOPPING_POLL)),
                 Err(_) => StatusNote::error(tr(keys::Q_MEDIA_COULD_NOT_STOP_POLL)),
             });
-        } else if self.demo_session.is_some() {
+        } else if self.clients.demo.as_deref().is_some() {
             if let Some(history) = self
-                .demo_session
-                .as_mut()
+                .clients
+                .demo
+                .as_deref_mut()
                 .and_then(|session| session.histories.get_mut(&chat_id.0))
                 && let Some(message) = history.messages.get_mut(&message_id.0)
                 && let MessageContent::Poll(poll_content) = &mut message.content
@@ -83,7 +84,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        if self.demo_session.is_some() {
+        if self.clients.demo.as_deref().is_some() {
             self.set_note(StatusNote::info(tr(
                 keys::Q_MEDIA_VOTER_LISTS_ARE_UNAVAILABLE_IN,
             )));
@@ -107,7 +108,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        if self.demo_session.is_some() {
+        if self.clients.demo.as_deref().is_some() {
             self.set_note(StatusNote::info(tr(
                 keys::Q_MEDIA_POLL_STATS_ARE_UNAVAILABLE_IN,
             )));
@@ -115,7 +116,7 @@ impl QuillApp {
             return;
         }
         let is_dark = super::chat_theme::is_dark_palette();
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live
                 .driver
                 .fetch_poll_vote_statistics(chat_id, message_id, is_dark)
@@ -154,7 +155,7 @@ impl QuillApp {
         };
         let (chat_id, message_id) = (dialog.chat_id, dialog.message_id);
         let option = dialog.view.option().unwrap_or(0);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver
                 .refresh_stale_poll_voters(chat_id, message_id, option);
         }
@@ -164,7 +165,7 @@ impl QuillApp {
     /// stays as it is, with the option the user chose.
     fn retry_poll_stats(&mut self, chat_id: ChatId, message_id: MessageId, cx: &mut Context<Self>) {
         let is_dark = super::chat_theme::is_dark_palette();
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live
                 .driver
                 .fetch_poll_vote_statistics(chat_id, message_id, is_dark)
@@ -193,7 +194,7 @@ impl QuillApp {
         };
         dialog.select(option_index);
         let (chat_id, message_id) = (dialog.chat_id, dialog.message_id);
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live
                 .driver
                 .fetch_poll_voters(chat_id, message_id, option_index)
@@ -211,7 +212,7 @@ impl QuillApp {
         };
         let (chat_id, message_id) = (dialog.chat_id, dialog.message_id);
         let option_index = dialog.view.option().unwrap_or(0);
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live
                 .driver
                 .load_more_poll_voters(chat_id, message_id, option_index)
@@ -437,7 +438,7 @@ impl QuillApp {
         option_id: &str,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let result = live
                 .driver
                 .send_poll_answer_for_option(chat_id, message_id, option_id);
@@ -448,7 +449,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.demo_session.is_some() {
+        if self.clients.demo.as_deref().is_some() {
             self.apply_demo_poll_vote(chat_id, message_id, option_id);
             self.set_note(StatusNote::silent(tr(keys::Q_MEDIA_VOTE_UPDATED_DEMO)));
             cx.notify();
@@ -462,7 +463,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.retract_poll_vote(chat_id, message_id) {
@@ -470,7 +471,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_MEDIA_COULD_NOT_RETRACT_THE_VOTE)),
                 },
             );
-        } else if let Some(session) = self.demo_session.as_mut()
+        } else if let Some(session) = self.clients.demo.as_deref_mut()
             && let Some(message) = session
                 .histories
                 .get_mut(&chat_id.0)
@@ -551,7 +552,7 @@ impl QuillApp {
         if let Some(request) = request {
             // A poll already out still goes as the reply it was sent as.
             self.chat_ui.set_reply(None);
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 live.driver.session.acks.forget(request);
             }
         }
@@ -567,6 +568,7 @@ impl QuillApp {
         };
         let request = dialog.send.request();
         let answer = self
+            .clients
             .live
             .as_mut()
             .and_then(|live| dialog.send.settle(&mut live.driver.session.acks));
@@ -718,11 +720,13 @@ impl QuillApp {
         }
         // The box scrolls as a whole when the window is short.
         let mut panel = div()
-            .capture_action(cx.listener(|this, action: &Enter, window, cx| {
-                if !action.shift && !action.secondary && this.enter_to_next_field(window, cx) {
-                    cx.stop_propagation();
-                }
-            }))
+            .capture_action(
+                self.window_listener(cx, |this, action: &Enter, window, cx| {
+                    if !action.shift && !action.secondary && this.enter_to_next_field(window, cx) {
+                        cx.stop_propagation();
+                    }
+                }),
+            )
             .id("poll-dialog-body")
             .flex()
             .flex_col()

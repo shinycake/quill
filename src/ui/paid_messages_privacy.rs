@@ -68,7 +68,7 @@ impl QuillApp {
         self.privacy.layer.open_editor(PrivacyEditorTarget::NewChat);
         self.privacy.layer.close_exception_picker();
         self.paid_messages.charge = None;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             // The free-messages list behind "Remove fee".
             let _ = live
                 .driver
@@ -504,7 +504,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> bool {
         let mut applied = false;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if let Err(err) = live.driver.set_new_chat_settings(settings) {
                 self.set_note(StatusNote::error(user_error_for(
                     keys::Q_NOTES_FAILED_PRIVACY_UPDATE,
@@ -513,7 +513,7 @@ impl QuillApp {
             } else {
                 applied = true;
             }
-        } else if let Some(demo) = self.demo_session.as_mut()
+        } else if let Some(demo) = self.clients.demo.as_deref_mut()
             && demo
                 .settings
                 .privacy_data

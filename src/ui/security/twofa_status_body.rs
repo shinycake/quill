@@ -405,7 +405,7 @@ impl QuillApp {
         session_id: i64,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live
                 .driver
                 .toggle_session_can_accept_secret_chats(session_id)
@@ -424,7 +424,7 @@ impl QuillApp {
     /// Slice A4: flip `toggleSessionCanAcceptCalls` for one session — the
     /// `toggle_session_secret_chats` twin.
     pub(in crate::ui) fn toggle_session_calls(&mut self, session_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live.driver.toggle_session_can_accept_calls(session_id) {
                 Ok(_) => self.set_note(StatusNote::silent(tr(
                     keys::Q_PREFS_UPDATING_SESSION_SETTING,
@@ -453,7 +453,7 @@ impl QuillApp {
         if let Some(session) = self.session_mut() {
             session.settings.connected_websites.clear_error();
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.maybe_fetch_connected_websites();
         }
         cx.notify();
@@ -472,9 +472,9 @@ impl QuillApp {
     /// Slice A4: refresh the list — live drops the cache so the guarded
     /// fetch refires; demo re-injects the fixture.
     pub(in crate::ui) fn refresh_websites(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.refresh_connected_websites();
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.settings.connected_websites = Fetch::Ready(demo_websites());
         }
         cx.notify();
@@ -512,7 +512,7 @@ impl QuillApp {
     /// never optimistically.
     pub(in crate::ui) fn confirm_websites_disconnect(&mut self, cx: &mut Context<Self>) {
         let confirm = self.privacy.websites.take_confirm();
-        if let (Some(live), Some(confirm)) = (self.live.as_mut(), confirm) {
+        if let (Some(live), Some(confirm)) = (self.clients.live.as_mut(), confirm) {
             let result = match confirm {
                 WebsitesConfirm::DisconnectOne { website_id } => {
                     live.driver.disconnect_website(website_id).map(|_| ())

@@ -32,9 +32,15 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.admin.add_special = Some(AddSpecialDialog::new(window, cx, chat_id, role));
+        self.admin.add_special = Some(AddSpecialDialog::new(
+            window,
+            cx,
+            chat_id,
+            role,
+            self.windows.in_place,
+        ));
         self.open_box(DialogKind::AddSpecial);
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live
                 .driver
                 .fetch_supergroup_members(chat_id, MemberListFilter::Recent, "")
@@ -57,7 +63,7 @@ impl QuillApp {
         let chat_id = dialog.chat_id;
         let query = dialog.search.read(cx).value().trim().to_string();
         if !query.is_empty()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
             && live
                 .driver
                 .refresh_supergroup_members(chat_id, MemberListFilter::Search, &query)
@@ -77,7 +83,7 @@ impl QuillApp {
         };
         let chat_id = dialog.chat_id;
         let (filter, query) = Self::add_special_filter(dialog, cx);
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live
                 .driver
                 .refresh_supergroup_members(chat_id, filter, &query)
@@ -164,7 +170,7 @@ impl QuillApp {
 
     /// tdesktop `kickUser`: banned with `KickedRestrictedRights`, forever.
     fn kick_from_add_special(&mut self, chat_id: ChatId, user_id: i64, cx: &mut Context<Self>) {
-        let note = match self.live.as_mut() {
+        let note = match self.clients.live.as_mut() {
             // The picker closes and the note says "banned" when the answer
             // arrives (`settle_member_changes`).
             Some(live) => match live.driver.ban_chat_member(chat_id, user_id, 0) {

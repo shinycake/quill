@@ -501,7 +501,7 @@ impl QuillApp {
     /// window's clip player.
     fn apply_playback_volume(&mut self, cx: &mut Context<Self>) {
         self.players.audio.set_volume(self.players.volume());
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.set_stream_volume(self.players.volume());
         }
         let volume = self.players.volume();
@@ -525,10 +525,10 @@ impl QuillApp {
             .map(|session| session.settings.media_prefs.clone())
             .unwrap_or_default();
         update(&mut prefs);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.settings.media_prefs = prefs;
             live.driver.save_media_prefs();
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.clients.demo.as_deref_mut() {
             demo.settings.media_prefs = prefs;
         }
         cx.notify();

@@ -170,7 +170,7 @@ impl QuillApp {
         let Some(primary) = self.gift_market.craft.primary().cloned() else {
             return;
         };
-        let started = match self.live.as_mut() {
+        let started = match self.clients.live.as_mut() {
             Some(live) => live.driver.open_gift_craft(primary).is_ok(),
             None => self.gift_market_mut().is_some_and(|market| {
                 // The demo keeps the lists it seeded.
@@ -203,14 +203,14 @@ impl QuillApp {
     }
 
     fn open_craft_select(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.preload_craft_lists();
         }
         self.market_push(MarketBox::CraftSelect, cx);
     }
 
     fn open_craftable_models(&mut self, gift_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.fetch_gift_upgrade_preview(gift_id);
         }
         self.market_push(MarketBox::Variants { gift_id }, cx);
@@ -218,7 +218,7 @@ impl QuillApp {
 
     /// The craft button: `craftGift`, and the forge starts.
     pub(super) fn craft_now(&mut self, cx: &mut Context<Self>) {
-        let started = match self.live.as_mut() {
+        let started = match self.clients.live.as_mut() {
             Some(live) => live.driver.craft_gift().is_ok(),
             // The demo crafts nothing; the forge ends in a failure.
             None => self
@@ -241,7 +241,7 @@ impl QuillApp {
     /// "Craft Another Gift" / "Craft New Gift": empty slots and fresh
     /// lists, then "Select Gifts" for the first one.
     pub(super) fn craft_again(&mut self, cx: &mut Context<Self>) {
-        let demo = self.live.is_none();
+        let demo = self.clients.live.as_ref().is_none();
         if let Some(craft) = self.craft_mut() {
             let used: Vec<String> = craft
                 .slots
@@ -258,7 +258,7 @@ impl QuillApp {
                 craft.reset_lists();
             }
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.preload_craft_lists();
         }
         self.market_replace(MarketBox::CraftSelect, cx);
@@ -272,7 +272,7 @@ impl QuillApp {
         if started.elapsed().as_secs_f32() < FORGE_SECONDS {
             return;
         }
-        let demo = self.live.is_none();
+        let demo = self.clients.live.as_ref().is_none();
         let Some(craft) = self.craft_mut() else {
             self.gift_market.craft.end_forge();
             self.after_craft_pop();

@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -41,9 +42,9 @@ fn open_call_window(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestCon
     };
     let mut main = VisualTestContext::from_window(handle.into(), cx);
     frames(&mut main);
-    app.update(&mut main, |app, cx| app.sync_call_window(cx));
+    app.act(&mut main, |app, cx| app.sync_call_window(cx));
     frames(&mut main);
-    let Some(window) = app.read_with(&main, |app, _| app.calls.window.handle()) else {
+    let Some(window) = app.peek(&main, |app, _| app.calls.window.handle()) else {
         panic!("the call window opens");
     };
     let call = VisualTestContext::from_window(window, cx);
@@ -63,8 +64,8 @@ fn the_call_window_answers_a_second_call(cx: &mut TestAppContext) {
         !drawn(call, "call-window-swap-call"),
         "no card without a second call"
     );
-    app.update(call, |app, cx| {
-        if let Some(session) = app.demo_session.as_deref_mut() {
+    app.act(call, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.calls.second_call = SecondCall::Prompt {
                 call_id: 6,
                 user_id: 4502,
@@ -77,8 +78,8 @@ fn the_call_window_answers_a_second_call(cx: &mut TestAppContext) {
     assert!(drawn(call, "call-window-swap-call-answer"));
     call.update(|window, cx| window.click("call-window-swap-call-decline", cx));
     frames(call);
-    let prompt = app.read_with(call, |app, _| {
-        app.session()
+    let prompt = app.peek(call, |app, _| {
+        app.main_session()
             .and_then(|session| session.calls.second_call.prompt())
             .is_some()
     });
@@ -92,11 +93,11 @@ fn the_call_window_answers_a_second_call(cx: &mut TestAppContext) {
 fn a_second_call_reopens_a_call_window_you_closed(cx: &mut TestAppContext) {
     let (app, mut call) = open_call_window(cx);
     let call = &mut call;
-    let active = app.read_with(call, |app, _| {
-        app.session()
+    let active = app.peek(call, |app, _| {
+        app.main_session()
             .and_then(|session| session.calls.active_call.as_ref().map(|call| call.id))
     });
-    app.update(call, |app, cx| {
+    app.act(call, |app, cx| {
         app.call_screen.wanted = active.map_or(
             crate::ui::calls_state::WindowWanted::Open,
             crate::ui::calls_state::WindowWanted::ClosedByUser,
@@ -104,9 +105,9 @@ fn a_second_call_reopens_a_call_window_you_closed(cx: &mut TestAppContext) {
         app.sync_call_window(cx);
     });
     call.run_until_parked();
-    assert!(app.read_with(call, |app, _| app.calls.window.handle().is_none()));
-    app.update(call, |app, cx| {
-        if let Some(session) = app.demo_session.as_deref_mut() {
+    assert!(app.peek(call, |app, _| app.calls.window.handle().is_none()));
+    app.act(call, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.calls.second_call = SecondCall::Prompt {
                 call_id: 6,
                 user_id: 4502,
@@ -117,18 +118,18 @@ fn a_second_call_reopens_a_call_window_you_closed(cx: &mut TestAppContext) {
     });
     call.run_until_parked();
     assert!(
-        app.read_with(call, |app, _| app.calls.window.handle().is_some()),
+        app.peek(call, |app, _| app.calls.window.handle().is_some()),
         "the window opens for the second call"
     );
-    app.update(call, |app, cx| {
-        if let Some(session) = app.demo_session.as_deref_mut() {
+    app.act(call, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.calls.second_call = SecondCall::None;
         }
         app.sync_call_window(cx);
     });
     call.run_until_parked();
     assert!(
-        app.read_with(call, |app, _| app.calls.window.handle().is_none()),
+        app.peek(call, |app, _| app.calls.window.handle().is_none()),
         "and closes again once answered"
     );
 }

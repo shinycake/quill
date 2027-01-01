@@ -226,12 +226,12 @@ impl QuillApp {
         let chat = self.viewed_chat();
         // `Some(request)`: the request now out; `Some(None)` is a send that
         // had nothing to wait for; `None`, one that could not be sent.
-        let sent: Option<Option<RequestId>> = if let Some(live) = self.live.as_mut() {
+        let sent: Option<Option<RequestId>> = if let Some(live) = self.clients.live.as_mut() {
             match &wanted {
                 GifWanted::Saved => live.driver.show_saved_gifs().ok(),
                 GifWanted::Search(query) => live.driver.search_gifs(query, chat).ok(),
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             match &wanted {
                 GifWanted::Saved => session.stickers.gifs.search_left(),
                 GifWanted::Search(query) => {
@@ -259,7 +259,7 @@ impl QuillApp {
             },
             Some(None) => GifTab::Asked { wanted, round },
             None => {
-                if matches!(wanted, GifWanted::Search(_)) && self.live.is_some() {
+                if matches!(wanted, GifWanted::Search(_)) && self.clients.live.as_ref().is_some() {
                     self.set_note(StatusNote::error(tr(keys::Q_MISC_COULD_NOT_SEARCH_GIFS)));
                 }
                 // A request that cannot be sent leaves the window on what
@@ -432,7 +432,7 @@ impl QuillApp {
         ) {
             return;
         }
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.more_gif_search_results().is_err()
         {
             self.set_note(StatusNote::error(tr(keys::Q_MISC_COULD_NOT_LOAD_MORE_GIFS)));
@@ -440,7 +440,7 @@ impl QuillApp {
     }
 
     fn save_gif_pick(&mut self, file_id: FileId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.set_gif_saved(file_id, true) {

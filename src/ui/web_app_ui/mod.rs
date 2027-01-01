@@ -176,7 +176,7 @@ impl crate::ui::on_screen::Farewell for MiniApps {
         cx: &mut gpui_kit::Context<QuillApp>,
     ) {
         app.close_mini_app_window(cx);
-        if let Some(live) = app.live.as_mut() {
+        if let Some(live) = app.clients.live.as_mut() {
             live.driver.forget_web_app_launches();
         }
     }
@@ -423,7 +423,8 @@ impl QuillApp {
 
     /// Where a send to `chat_id` goes now.
     fn send_place_of(&self, chat_id: ChatId) -> quill::connect::SendPlace {
-        self.live
+        self.clients
+            .live
             .as_ref()
             .map(|live| live.driver.send_place(chat_id))
             .unwrap_or_default()
@@ -496,6 +497,7 @@ impl QuillApp {
                 ..
             } => {
                 let sent = self
+                    .clients
                     .live
                     .as_mut()
                     .map(|live| live.driver.search_web_app(bot_id, short_name));
@@ -539,6 +541,7 @@ impl QuillApp {
                     .and_then(|session| session.open_chat_id())
                     .unwrap_or(chat_id);
                 let sent = self
+                    .clients
                     .live
                     .as_mut()
                     .map(|live| live.driver.fetch_attachment_menu_bot(bot_id));
@@ -580,7 +583,7 @@ impl QuillApp {
 
     /// Ask first when tdesktop would (`confirmOpen`), then call TDLib.
     fn start_web_app(&mut self, open: PendingOpen, cx: &mut Context<Self>) {
-        if self.live.is_none() {
+        if self.clients.live.as_ref().is_none() {
             self.set_status_note(
                 StatusNote::info(tr(keys::Q_MEDIA_MINI_APPS_NEED_A_TELEGRAM)),
                 cx,
@@ -631,7 +634,7 @@ impl QuillApp {
         // The window the person pressed in: it rides with the request, so
         // the app opens there whatever pass lands the answer.
         let asker = self.launch_window().chat();
-        let sent = self.live.as_mut().map(|live| match &open {
+        let sent = self.clients.live.as_mut().map(|live| match &open {
             PendingOpen::Open {
                 chat_id,
                 bot_id,
@@ -716,7 +719,7 @@ impl QuillApp {
                 self.request_web_app(then, request_write && allow_write, cx);
             }
             WebAppConfirm::RemoveFromMenu { bot_id, .. } => {
-                let sent = self.live.as_mut().map(|live| {
+                let sent = self.clients.live.as_mut().map(|live| {
                     live.driver
                         .toggle_bot_in_attachment_menu(bot_id, false, false)
                 });
@@ -737,7 +740,7 @@ impl QuillApp {
                 // The terms shown with the box count as agreed (tdesktop
                 // `_disclaimerAccepted`).
                 trust::mark_trusted(&self.web_app_account(), bot.bot_user_id);
-                let sent = self.live.as_mut().map(|live| {
+                let sent = self.clients.live.as_mut().map(|live| {
                     live.driver.toggle_bot_in_attachment_menu(
                         bot.bot_user_id,
                         true,

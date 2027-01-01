@@ -193,7 +193,7 @@ impl QuillApp {
         };
         if basic {
             if session.groups.basic_members_are_stale(chat.0)
-                && let Some(live) = self.live.as_mut()
+                && let Some(live) = self.clients.live.as_mut()
             {
                 let _ = live.driver.fetch_basic_group_members(chat);
             }
@@ -233,7 +233,7 @@ impl QuillApp {
         if self.chat_is_basic_group(chat) {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live
                 .driver
                 .refresh_supergroup_members(chat, MemberListFilter::Search, query);

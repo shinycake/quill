@@ -6,6 +6,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -40,8 +41,8 @@ fn open_demo(cx: &mut TestAppContext, kind: &'static str) -> (Entity<QuillApp>, 
 }
 
 fn muted(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: i64) -> bool {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.chats.get(&chat).map(|c| s.effective_muted(c)))
             .unwrap_or(false)
     })
@@ -91,8 +92,8 @@ fn mute_toggles_on_click_and_offers_durations_on_right_click(cx: &mut TestAppCon
     let item = vcx.update(|window, _| window.find_by_label("Mute for 1 hour").bounds());
     vcx.simulate_click(item.center(), gpui_kit::Modifiers::default());
     frames(vcx);
-    let mute_for = app.read_with(vcx, |app, _| {
-        app.session()
+    let mute_for = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.chats.get(&PROFILE_USER))
             .map(|c| c.notification_settings.mute_for)
     });
@@ -119,7 +120,7 @@ fn more_lists_the_contact_entries_and_opens_the_disable_sharing_box(cx: &mut Tes
     let item = vcx.update(|window, _| window.find_by_label("Disable Sharing").bounds());
     vcx.simulate_click(item.center(), gpui_kit::Modifiers::default());
     frames(vcx);
-    let (open, shows) = app.read_with(vcx, |app, _| {
+    let (open, shows) = app.peek(vcx, |app, _| {
         (
             app.dialogs.disable_sharing,
             app.chat_prefs.disable_sharing_box_shown,
@@ -150,8 +151,8 @@ fn a_group_member_gets_mute_leave_and_the_link_rows(cx: &mut TestAppContext) {
         vcx,
         "also @quill_de, @berlinquill: t.me/quillberlin"
     ));
-    let online = app.read_with(vcx, |app, _| {
-        app.session().and_then(|s| {
+    let online = app.peek(vcx, |app, _| {
+        app.main_session().and_then(|s| {
             s.chats
                 .get(&PROFILE_GROUP)
                 .and_then(|c| s.group_member_counts(c))
@@ -209,13 +210,15 @@ fn only_a_channel_keeps_a_leave_row(cx: &mut TestAppContext) {
 fn auto_delete_opens_for_the_profiles_chat_without_opening_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_demo(cx, "ready-profile-user");
     let vcx = &mut vcx;
-    let shown_chat = app.read_with(vcx, |app, _| app.session().and_then(|s| s.open_chat_id()));
+    let shown_chat = app.peek(vcx, |app, _| {
+        app.main_session().and_then(|s| s.open_chat_id())
+    });
     let target = super::action_row::ProfileTarget {
         kind: quill::profile_actions::ProfilePeerKind::User { is_bot: false },
         chat: Some(ChatId(PROFILE_GROUP)),
         user: None,
     };
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.run_profile_menu_entry(
             quill::profile_actions::ProfileMenuEntry::AutoDelete,
             target,
@@ -224,8 +227,11 @@ fn auto_delete_opens_for_the_profiles_chat_without_opening_it(cx: &mut TestAppCo
         );
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.notify.ttl_picker(), Some(ChatId(PROFILE_GROUP)));
-        assert_eq!(app.session().and_then(|s| s.open_chat_id()), shown_chat);
+        assert_eq!(
+            app.main_session().and_then(|s| s.open_chat_id()),
+            shown_chat
+        );
     });
 }

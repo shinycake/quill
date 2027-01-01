@@ -209,7 +209,7 @@ impl QuillApp {
             } => {
                 self.screen.connection.set_note_for(
                     &self.screen.windows,
-                    match self.live.as_mut() {
+                    match self.clients.live.as_mut() {
                         // A second submit before the first answer: the first
                         // is still on its way.
                         Some(live)

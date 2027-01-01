@@ -72,13 +72,15 @@ mod ask_tests {
 
 impl QuillApp {
     fn shared_media_gallery_mut(&mut self) -> Option<&mut SharedMediaState> {
-        if self.live.is_some() {
-            self.live
+        if self.clients.live.as_ref().is_some() {
+            self.clients
+                .live
                 .as_mut()
                 .map(|live| &mut live.driver.session.media.shared_media)
         } else {
-            self.demo_session
-                .as_mut()
+            self.clients
+                .demo
+                .as_deref_mut()
                 .map(|session| &mut session.media.shared_media)
         }
     }
@@ -123,7 +125,7 @@ impl QuillApp {
         else {
             return;
         };
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let known = &live.driver.session.messages.menu_actions;
@@ -144,12 +146,9 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) -> impl Fn(&bool, &mut Window, &mut App) + 'static {
-        let owner = cx.entity().downgrade();
-        move |hovered, _, cx| {
-            let _ = owner.update(cx, |this, cx| {
-                this.shared_media_hover(message_id, *hovered, cx);
-            });
-        }
+        self.window_listener(cx, move |this, hovered: &bool, _, cx| {
+            this.shared_media_hover(message_id, *hovered, cx);
+        })
     }
 
     pub(super) fn shared_media_selecting(&self) -> bool {

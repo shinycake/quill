@@ -166,7 +166,7 @@ impl QuillApp {
     /// The downloaded photo file, on the account that queued it.
     fn preview_path(&self, account: Option<&AccountKey>, file: FileId) -> Option<PathBuf> {
         let live = match account {
-            None => self.live.as_ref(),
+            None => self.clients.live.as_ref(),
             Some(key) => self.background.client(key)?.live(),
         }?;
         live.driver
@@ -182,7 +182,7 @@ impl QuillApp {
     /// come: no connection, data saver on, or the request failed.
     fn request_preview(&mut self, account: Option<&AccountKey>, file: FileId) -> bool {
         let live = match account {
-            None => self.live.as_mut(),
+            None => self.clients.live.as_mut(),
             Some(key) => self
                 .background
                 .client_mut(key)

@@ -250,7 +250,7 @@ impl QuillApp {
         {
             let file_id = stream.buffer.file_id();
             stream.buffer.cancel();
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 let _ = live.driver.cancel_download(file_id);
             }
         }

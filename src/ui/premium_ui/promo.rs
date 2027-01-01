@@ -113,7 +113,7 @@ impl QuillApp {
     /// Ask for the example stickers; their files are fetched by
     /// [`Self::sync_premium_preview_files`] once the answer is in.
     fn start_sticker_examples(&mut self) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.maybe_fetch_premium_stickers();
         }
     }
@@ -165,7 +165,7 @@ impl QuillApp {
             return;
         };
         let downloads = preview_downloads(&session.payments.hub);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             for (id, priority) in downloads {
                 let _ = live.driver.download_file(FileId(id), priority);
             }

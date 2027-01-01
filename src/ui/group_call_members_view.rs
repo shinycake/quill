@@ -51,7 +51,9 @@ impl Render for GroupCallMembers {
         let Some(owner) = self.owner.upgrade() else {
             return Empty.into_any_element();
         };
-        owner.update(cx, |app, cx| app.group_call_member_rows(view, window, cx))
+        owner.update(cx, |app, cx| {
+            app.in_helper_window(cx, |app, cx| app.group_call_member_rows(view, window, cx))
+        })
     }
 }
 

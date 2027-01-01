@@ -560,7 +560,7 @@ impl QuillApp {
     /// delete's request is left to `settle_ghosts`, which forgets the
     /// request as it drops the ghost (while an account is live to settle).
     fn prune_vanishing(&self, now: Instant) {
-        let settled_elsewhere = self.live.is_some();
+        let settled_elsewhere = self.clients.live.as_ref().is_some();
         if let Ok(mut vanishing) = self.history.vanishing.try_borrow_mut() {
             vanishing.retain(|ghost| {
                 ghost.phase(now) != Phase::Done

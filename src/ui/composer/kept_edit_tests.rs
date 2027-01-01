@@ -4,6 +4,7 @@
 
 use crate::ui::message_rig_tests::*;
 use crate::ui::task_rig_tests::*;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::TestAppContext;
 use serde_json::json;
 
@@ -11,9 +12,9 @@ use serde_json::json;
 #[gpui_kit::test]
 fn an_edit_is_still_there_after_a_chat_switch(cx: &mut TestAppContext) {
     let mut rig = group(cx);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         let edit = app
-            .session()
+            .main_session()
             .and_then(|session| session.last_editable_message(GROUP))
             .expect("an own message");
         app.begin_edit(edit, window, cx);
@@ -24,7 +25,7 @@ fn an_edit_is_still_there_after_a_chat_switch(cx: &mut TestAppContext) {
     rig.open(CHANNEL);
     rig.open(GROUP);
     assert_eq!(field(&app, &mut rig.vcx), "mine and better");
-    assert!(app.read_with(&rig.vcx, |app, _| app.chat_ui.is_editing()));
+    assert!(app.peek(&rig.vcx, |app, _| app.chat_ui.is_editing()));
 }
 
 /// A Save sent, the chat left, the answer while away: accepted, the edit is
@@ -47,7 +48,7 @@ fn a_sent_save_is_settled_while_the_chat_is_away(cx: &mut TestAppContext) {
             json!({"@type": "ok", "@extra": save["@extra"]})
         });
         rig.app
-            .update(&mut rig.vcx, |app, cx| app.settle_kept_edits(cx));
+            .act(&mut rig.vcx, |app, cx| app.settle_kept_edits(cx));
         rig.open(GROUP);
         assert_eq!(editing(&mut rig), refused);
         let expected = if refused { "mine too" } else { "" };
@@ -67,7 +68,7 @@ fn a_kept_edit_keeps_its_formatting_and_the_draft_under_it(cx: &mut TestAppConte
     keys(&mut rig, "secondary-a");
     keys(&mut rig, "secondary-b");
     let spans = |rig: &mut Live| {
-        rig.app.read_with(&rig.vcx, |app, cx| {
+        rig.app.peek(&rig.vcx, |app, cx| {
             app.composer_formatted(cx).entities.len()
         })
     };
@@ -76,7 +77,7 @@ fn a_kept_edit_keeps_its_formatting_and_the_draft_under_it(cx: &mut TestAppConte
     rig.open(GROUP);
     assert_eq!(spans(&mut rig), 1, "still bold");
     rig.app
-        .update_in(&mut rig.vcx, |app, window, cx| app.clear_edit(window, cx));
+        .act_in(&mut rig.vcx, |app, window, cx| app.clear_edit(window, cx));
     assert_eq!(field(&app, &mut rig.vcx), "a draft");
 }
 
@@ -86,8 +87,8 @@ fn a_log_out_drops_kept_edits(cx: &mut TestAppContext) {
     let mut rig = group(cx);
     edit_mine(&mut rig);
     rig.open(CHANNEL);
-    rig.app.update(&mut rig.vcx, |app, _| {
-        let account = app.session().expect("a session").account.clone();
+    rig.app.act(&mut rig.vcx, |app, _| {
+        let account = app.main_session().expect("a session").account.clone();
         app.forget_account_sends(&account);
     });
     rig.open(GROUP);
@@ -115,6 +116,6 @@ fn a_draft_cleared_elsewhere_stays_cleared_under_a_kept_edit(cx: &mut TestAppCon
     rig.open(GROUP);
     assert!(editing(&mut rig));
     rig.app
-        .update_in(&mut rig.vcx, |app, window, cx| app.clear_edit(window, cx));
+        .act_in(&mut rig.vcx, |app, window, cx| app.clear_edit(window, cx));
     assert_eq!(field(&app, &mut rig.vcx), "");
 }

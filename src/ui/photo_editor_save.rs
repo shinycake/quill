@@ -43,7 +43,7 @@ impl QuillApp {
             .as_ref()
             .is_some_and(|editor| editor.mode == super::photo_editor::EditorMode::Stickers)
             || self.windows.slot_edits_stickers();
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         if !wanted && live.driver.session.stickers.masks.strip_wanted() {

@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use crate::ui::sign_in_exit::DuplicateSignIn;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::credentials::TelegramCredentials;
@@ -84,7 +85,7 @@ fn show(
 ) {
     let root = root.to_path_buf();
     let key = key.clone();
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         app.background.test_root = Some(root);
         let store = MemorySecretStore::new();
         app.background.secrets = Arc::new(move || Box::new(store.clone()));
@@ -96,7 +97,7 @@ fn show(
             quill::state::Session::new(key, Arc::new(quill::diagnostics::MemorySink::new()));
         session.auth = auth;
         session.my_user_id = Some(5);
-        app.demo_session = Some(Box::new(session));
+        app.fill_demo(Box::new(session));
     });
 }
 
@@ -111,7 +112,7 @@ fn back_from(cx: &mut TestAppContext, auth: AuthorizationState) {
     let (app, mut vcx) = new_app(cx);
     let (root, added) = root_adding();
     show(&app, &mut vcx, &root, &added, auth);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let back = app.sign_in_escape().expect("a way back");
         assert_eq!(back.key, AccountKey::primary());
         app.leave_sign_in(&back, window, cx);
@@ -180,7 +181,7 @@ fn a_duplicate_sign_in_goes_to_the_existing_account(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let (root, added) = root_adding();
     show(&app, &mut vcx, &root, &added, AuthorizationState::Ready);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.background.duplicate_sign_in = Some(DuplicateSignIn {
             account: added.clone(),
             existing: AccountKey::primary(),
@@ -214,9 +215,9 @@ fn back_while_connecting_only_for_an_account_being_added(cx: &mut TestAppContext
         AuthorizationState::Closed,
     ] {
         show(&app, &mut vcx, &root, &added, auth.clone());
-        app.read_with(&vcx, |app, _| assert!(app.sign_in_escape().is_some()));
+        app.peek(&vcx, |app, _| assert!(app.sign_in_escape().is_some()));
         show(&app, &mut vcx, &root, &AccountKey::primary(), auth);
-        app.read_with(&vcx, |app, _| assert!(app.sign_in_escape().is_none()));
+        app.peek(&vcx, |app, _| assert!(app.sign_in_escape().is_none()));
     }
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -245,8 +246,8 @@ fn signed_in(
     origin: quill::account_data::SignInOrigin,
 ) {
     show(app, vcx, root, key, AuthorizationState::Ready);
-    app.update_in(vcx, |app, _, _| {
-        if let Some(session) = app.demo_session.as_deref_mut() {
+    app.act_in(vcx, |app, _, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.sign_in_origin = origin;
         }
         let before = AuthorizationState::WaitPassword {
@@ -272,7 +273,7 @@ fn a_fresh_duplicate_on_a_listed_account_keeps_its_slot(cx: &mut TestAppContext)
         &other,
         quill::account_data::SignInOrigin::Fresh,
     );
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         assert_eq!(
             app.background.duplicate_sign_in,
             Some(DuplicateSignIn {
@@ -302,7 +303,7 @@ fn a_resumed_session_is_not_checked_for_duplicates(cx: &mut TestAppContext) {
         &other,
         quill::account_data::SignInOrigin::Resumed,
     );
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.background.duplicate_sign_in.is_none());
     });
     let _ = std::fs::remove_dir_all(&root);
@@ -323,7 +324,7 @@ fn signed_out_accounts_are_not_duplicates(cx: &mut TestAppContext) {
             .map(|account| account.key)
             .collect()
     };
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         assert_eq!(keys(app), vec![AccountKey::primary()], "by its owner");
         for (down, counts) in [
             (Down::SignedOut, false),
@@ -342,7 +343,7 @@ fn signed_out_accounts_are_not_duplicates(cx: &mut TestAppContext) {
     });
     let db = AccountPaths::for_root(&root, &AccountKey::primary()).tdlib_database;
     std::fs::remove_dir_all(&db).unwrap();
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(keys(app).is_empty(), "no database, nobody signed in");
     });
     let _ = std::fs::remove_dir_all(&root);
@@ -355,7 +356,7 @@ fn a_new_account_that_signs_in_stays(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let (root, added) = root_adding();
     show(&app, &mut vcx, &root, &added, AuthorizationState::Ready);
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         let before = AuthorizationState::WaitPassword {
             has_recovery_email: false,
         };

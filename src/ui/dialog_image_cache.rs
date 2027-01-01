@@ -14,6 +14,7 @@
 //! (`ChatWindowView::images`), which counts that window's frames.
 
 use super::app::QuillApp;
+use super::chat_window::{WindowKey, WindowScope};
 use super::image_budget::{BoundedImageCache, CacheScope};
 use gpui_kit::component::dialog::Dialog;
 use gpui_kit::*;
@@ -34,15 +35,25 @@ pub(super) fn of_window(app: &QuillApp, window: &Window) -> Option<Entity<Bounde
     }
 }
 
-/// `dialog`, drawing its surface through the cache of the window it opens
-/// in.
-pub(super) fn cover(dialog: Dialog, app: &QuillApp, window: &Window) -> Dialog {
-    match of_window(app, window) {
-        Some(cache) => {
-            dialog.wrap_surface(move |surface| CacheScope::new(cache, surface).into_any_element())
-        }
-        None => dialog,
-    }
+/// `dialog`, drawing its surface as `host`, the window it opens in, and
+/// through that window's cache. The kit lays a dialog's contents out in a
+/// pass of its own, after the host's own frame let go.
+pub(super) fn cover(
+    dialog: Dialog,
+    app: &Entity<QuillApp>,
+    host: WindowKey,
+    window: &Window,
+    cx: &App,
+) -> Dialog {
+    let cache = of_window(app.read(cx), window);
+    let app = app.downgrade();
+    dialog.wrap_surface(move |surface| {
+        let surface = match cache {
+            Some(cache) => CacheScope::new(cache, surface).into_any_element(),
+            None => surface,
+        };
+        WindowScope::new(app, host, surface).into_any_element()
+    })
 }
 
 #[cfg(test)]
@@ -51,6 +62,7 @@ mod tests {
     use crate::ui::app::QuillApp;
     use crate::ui::screenshot_demo::ScreenshotDemo;
     use crate::ui::shell::QuillShell;
+    use crate::ui::test_act::ActAsMain as _;
     use gpui_kit::component::Root;
     use gpui_kit::test::TestWindowExt;
     use gpui_kit::{AppContext, Resource, TestAppContext, VisualTestContext, px, size};
@@ -76,10 +88,11 @@ mod tests {
             vcx.update(|window, cx| window.render_frame(cx));
         }
 
-        let (paths, cache) = app.read_with(&vcx, |app, _| {
+        let (paths, cache) = app.peek(&vcx, |app, _| {
             let stage = app
-                .demo_session
-                .as_ref()
+                .clients
+                .demo
+                .as_deref()
                 .and_then(|s| s.stickers.sticker_set_view.as_ref())
                 .map(|view| &view.stage);
             let Some(StickerSetViewStage::Ready { stickers, .. }) = stage else {

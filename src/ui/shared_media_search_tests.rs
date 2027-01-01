@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::component::input::InputEvent;
 use gpui_kit::test::TestWindowExt;
@@ -42,14 +43,14 @@ fn frame(vcx: &mut VisualTestContext) {
 }
 
 fn seed(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.demo_shared_media_search(window, cx);
     });
     frame(vcx);
 }
 
 fn type_into_field(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, text: &'static str) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         if let Some(input) = app.media_search.input() {
             input.update(cx, |input, cx| input.set_value(text, window, cx));
         }
@@ -61,15 +62,15 @@ fn type_into_field(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, text: &'
 }
 
 fn query(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .map(|s| s.media.shared_media.active_query().to_string())
             .unwrap_or_default()
     })
 }
 
 fn field_text(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String {
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         app.media_search
             .input()
             .map(|input| input.read(cx).value().to_string())
@@ -93,9 +94,9 @@ fn a_query_without_results_shows_the_search_empty_state(cx: &mut TestAppContext)
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     seed(&app, vcx);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let tab = SharedMediaTab::Files.index();
-        if let Some(session) = app.demo_session.as_mut()
+        if let Some(session) = app.clients.main_demo_mut()
             && let Some(state) = session.media.shared_media.tabs.get_mut(tab)
         {
             state.items.clear();
@@ -125,8 +126,8 @@ fn a_tab_change_from_anywhere_leaves_the_field_empty_and_searches_nothing(cx: &m
     let vcx = &mut vcx;
     seed(&app, vcx);
     type_into_field(&app, vcx, "budget");
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .media
                 .shared_media
@@ -139,8 +140,8 @@ fn a_tab_change_from_anywhere_leaves_the_field_empty_and_searches_nothing(cx: &m
     frame(vcx);
     assert_eq!(field_text(&app, vcx), "");
     assert_eq!(query(&app, vcx), "");
-    let files_query = app.read_with(vcx, |app, _| {
-        app.session()
+    let files_query = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.media.shared_media.tab_at(SharedMediaTab::Files))
             .map(|state| state.query.clone())
     });
@@ -153,7 +154,7 @@ fn a_tab_without_search_has_no_field_and_the_text_is_dropped(cx: &mut TestAppCon
     let vcx = &mut vcx;
     seed(&app, vcx);
     type_into_field(&app, vcx, "budget");
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.select_shared_media_tab_ui(SharedMediaTab::Voice, cx);
     });
     frame(vcx);
@@ -162,8 +163,8 @@ fn a_tab_without_search_has_no_field_and_the_text_is_dropped(cx: &mut TestAppCon
 }
 
 fn change_tab_in_state(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, tab: SharedMediaTab) {
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.media.shared_media.select_tab_dropping_search(tab);
         }
         cx.notify();
@@ -177,13 +178,13 @@ fn an_edit_from_a_replaced_field_is_ignored(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     seed(&app, vcx);
     type_into_field(&app, vcx, "budget");
-    let old = app.read_with(vcx, |app, _| {
+    let old = app.peek(vcx, |app, _| {
         app.media_search.input().cloned().expect("the field")
     });
     change_tab_in_state(&app, vcx, SharedMediaTab::Links);
     assert_ne!(
         old.entity_id(),
-        app.read_with(vcx, |app, _| app
+        app.peek(vcx, |app, _| app
             .media_search
             .input()
             .map(Entity::entity_id)
@@ -204,7 +205,7 @@ fn typing_focus_moves_to_the_new_field_when_the_tab_changes(cx: &mut TestAppCont
     let vcx = &mut vcx;
     seed(&app, vcx);
     set_links_count(&app, vcx, 24);
-    let old = app.read_with(vcx, |app, _| {
+    let old = app.peek(vcx, |app, _| {
         app.media_search.input().cloned().expect("the field")
     });
     vcx.update(|window, cx| old.update(cx, |input, cx| input.focus(window, cx)));
@@ -219,8 +220,8 @@ fn typing_focus_moves_to_the_new_field_when_the_tab_changes(cx: &mut TestAppCont
 }
 
 fn set_links_count(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, count: i32) {
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut()
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut()
             && let Some(chat) = session.open_chat_id()
         {
             session
@@ -240,7 +241,7 @@ fn a_tab_without_a_drawn_field_takes_no_focus(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     seed(&app, vcx);
     set_links_count(&app, vcx, 3);
-    let old = app.read_with(vcx, |app, _| {
+    let old = app.peek(vcx, |app, _| {
         app.media_search.input().cloned().expect("the field")
     });
     vcx.update(|window, cx| old.update(cx, |input, cx| input.focus(window, cx)));

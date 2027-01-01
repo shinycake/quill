@@ -11,13 +11,14 @@ use super::task_rig_tests::*;
 use super::topic_jump_tests::{FORUM, Forum, OLD_PHOTO, PHOTOS, TALK};
 use crate::ui::app::QuillApp;
 use crate::ui::chat_window::ChatOpen;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 use quill::ids::{ChatId, MessageId};
 use quill::notify::NotificationAction;
 use serde_json::json;
 
 fn recording(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (bool, bool) {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         (app.recording_active(), app.recording.question().is_some())
     })
 }
@@ -28,7 +29,7 @@ fn window_of(
     vcx: &mut VisualTestContext,
     chat: ChatId,
 ) -> VisualTestContext {
-    let handle = app.read_with(vcx, |app, _| {
+    let handle = app.peek(vcx, |app, _| {
         app.windows
             .open_windows()
             .find_map(|(shown, handle)| (shown == app.window_at(chat)).then_some(handle))
@@ -45,7 +46,7 @@ fn in_window<R>(
     f: impl FnOnce(&mut QuillApp, &mut gpui_kit::Window, &mut gpui_kit::Context<QuillApp>) -> R,
 ) -> Option<R> {
     let mut window = window_of(app, vcx, chat);
-    let out = app.update_in(&mut window, |app, window, cx| {
+    let out = app.act_in(&mut window, |app, window, cx| {
         app.in_window_scope(app.window_at(Some(chat)), cx, |app, cx| f(app, window, cx))
     });
     frames(&mut window);
@@ -79,7 +80,7 @@ fn a_landing_in_a_chat_window_waits_whole(cx: &mut TestAppContext) {
     let shows = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
         in_window(app, vcx, FORUM, |app, _, _| {
             (
-                app.session().and_then(|s| s.open_forum_topic()),
+                app.main_session().and_then(|s| s.open_forum_topic()),
                 app.pending_attachments().len(),
             )
         })
@@ -112,12 +113,12 @@ fn a_chat_with_its_own_window_does_not_ask(cx: &mut TestAppContext) {
     let mut rig = Live::new(cx);
     rig.open(GROUP);
     let app = rig.app.clone();
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.open_chat_in_new_window(BOT_CHAT, window, cx)
     });
     frames(&mut rig.vcx);
     record(&app, &mut rig.vcx);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.send_profile_bot_command(71, "go", window, cx)
     });
     frames(&mut rig.vcx);
@@ -132,7 +133,7 @@ fn a_click_in_a_chat_window_asks_about_the_main_windows_recording(cx: &mut TestA
     let mut rig = Live::new(cx);
     rig.open(GROUP);
     let app = rig.app.clone();
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.open_chat_in_new_window(CHANNEL, window, cx)
     });
     frames(&mut rig.vcx);
@@ -156,7 +157,7 @@ fn a_click_in_a_chat_window_asks_about_the_main_windows_recording(cx: &mut TestA
     click(&mut side, "discard-record-confirm");
     frames(&mut rig.vcx);
     assert_eq!(rig.sent("sendMessage").len(), 1, "once");
-    let main = rig.app.update(&mut rig.vcx, |app, cx| {
+    let main = rig.app.act(&mut rig.vcx, |app, cx| {
         app.in_window_scope(app.window_at(None), cx, |app, _| app.open_chat_id())
     });
     assert_eq!(main, Some(Some(BOT_CHAT)));
@@ -170,11 +171,11 @@ fn the_automatic_return(cx: &mut TestAppContext, discard: bool) {
     let mut rig = Live::new(cx);
     rig.open(GROUP);
     let app = rig.app.clone();
-    rig.app.update(&mut rig.vcx, |app, _| {
+    rig.app.act(&mut rig.vcx, |app, _| {
         app.begin_inline_return(71, "orders", "go")
     });
     rig.open(BOT_CHAT);
-    rig.app.update(&mut rig.vcx, |app, cx| {
+    rig.app.act(&mut rig.vcx, |app, cx| {
         assert!(app.take_inline_start(BOT_CHAT, cx));
     });
     record(&app, &mut rig.vcx);
@@ -197,16 +198,13 @@ fn the_automatic_return(cx: &mut TestAppContext, discard: bool) {
     ));
     assert_asks(&app, &mut rig.vcx);
     let waiting = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| app.composer_ui.inline_return.is_some())
+        app.peek(vcx, |app, _| app.composer_ui.inline_return.is_some())
     };
     if discard {
         click(&mut rig.vcx, "discard-record-confirm");
         frames(&mut rig.vcx);
         assert_eq!(field(&app, &mut rig.vcx).matches("@orders cat").count(), 1);
-        assert_eq!(
-            app.read_with(&rig.vcx, |app, _| app.open_chat_id()),
-            Some(GROUP)
-        );
+        assert_eq!(app.peek(&rig.vcx, |app, _| app.open_chat_id()), Some(GROUP));
     } else {
         click(&mut rig.vcx, "keep-recording");
         frames(&mut rig.vcx);
@@ -217,7 +215,7 @@ fn the_automatic_return(cx: &mut TestAppContext, discard: bool) {
             "not asked again"
         );
         assert_eq!(
-            app.read_with(&rig.vcx, |app, _| app.open_chat_id()),
+            app.peek(&rig.vcx, |app, _| app.open_chat_id()),
             Some(BOT_CHAT)
         );
     }
@@ -281,15 +279,11 @@ fn a_start_is_cancelled_by_a_topic_change(cx: &mut TestAppContext) {
     let opening = |forum: &mut Forum| {
         forum
             .app
-            .read_with(&forum.vcx, |app, _| app.recording.opening_origin())
+            .peek(&forum.vcx, |app, _| app.recording.opening_origin())
     };
     assert_eq!(
         opening(&mut forum),
-        Some(
-            forum
-                .app
-                .read_with(&forum.vcx, |app, _| app.window_at(None))
-        )
+        Some(forum.app.peek(&forum.vcx, |app, _| app.window_at(None)))
     );
     forum.open_topic(PHOTOS);
     assert_eq!(opening(&mut forum), None);
@@ -311,8 +305,8 @@ fn an_upgraded_group_takes_its_recording_along(cx: &mut TestAppContext) {
         "permissions": {"@type": "chatPermissions", "can_send_basic_messages": true},
         "type": {"@type": "chatTypeSupergroup", "supergroup_id": 20, "is_channel": false}}}),
     );
-    rig.app.update(&mut rig.vcx, |app, cx| {
-        if let Some(live) = app.live.as_mut() {
+    rig.app.act(&mut rig.vcx, |app, cx| {
+        if let Some(live) = app.clients.main_mut() {
             live.driver
                 .session
                 .chats_state
@@ -322,7 +316,7 @@ fn an_upgraded_group_takes_its_recording_along(cx: &mut TestAppContext) {
         app.pump_chat_upgrades(cx);
     });
     frames(&mut rig.vcx);
-    app.read_with(&rig.vcx, |app, _| {
+    app.peek(&rig.vcx, |app, _| {
         assert_eq!(app.open_chat_id(), Some(new));
         assert!(app.recording_active() && app.recording.question().is_none());
         let home = app.recording.home().map(|home| home.conversation.chat_id);
@@ -338,7 +332,7 @@ fn channel_and_discussion(cx: &mut TestAppContext) -> Live {
     let mut rig = Live::new(cx);
     rig.open(BOT_CHAT);
     for chat in [CHANNEL, GROUP] {
-        rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+        rig.app.act_in(&mut rig.vcx, |app, window, cx| {
             app.open_chat_in_new_window(chat, window, cx)
         });
         frames(&mut rig.vcx);
@@ -376,7 +370,7 @@ fn resolve_comments(rig: &mut Live) {
 }
 
 fn main_chat(rig: &mut Live) -> Option<Option<ChatId>> {
-    rig.app.update(&mut rig.vcx, |app, cx| {
+    rig.app.act(&mut rig.vcx, |app, cx| {
         app.in_window_scope(app.window_at(None), cx, |app, _| app.open_chat_id())
     })
 }
@@ -457,7 +451,7 @@ fn an_upgraded_groups_window_takes_its_recording_along(cx: &mut TestAppContext) 
     let mut rig = Live::new(cx);
     rig.open(BOT_CHAT);
     let app = rig.app.clone();
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.open_chat_in_new_window(GROUP, window, cx)
     });
     frames(&mut rig.vcx);
@@ -469,8 +463,8 @@ fn an_upgraded_groups_window_takes_its_recording_along(cx: &mut TestAppContext) 
         "permissions": {"@type": "chatPermissions", "can_send_basic_messages": true},
         "type": {"@type": "chatTypeSupergroup", "supergroup_id": 20, "is_channel": false}}}),
     );
-    rig.app.update(&mut rig.vcx, |app, cx| {
-        if let Some(live) = app.live.as_mut() {
+    rig.app.act(&mut rig.vcx, |app, cx| {
+        if let Some(live) = app.clients.main_mut() {
             live.driver
                 .session
                 .chats_state
@@ -481,7 +475,7 @@ fn an_upgraded_groups_window_takes_its_recording_along(cx: &mut TestAppContext) 
     });
     frames(&mut rig.vcx);
     frames(&mut window_of(&app, &mut rig.vcx, new));
-    app.read_with(&rig.vcx, |app, _| {
+    app.peek(&rig.vcx, |app, _| {
         assert!(app.windows.has_window(new) && !app.windows.has_window(GROUP));
         assert!(app.recording_active() && app.recording.question().is_none());
         assert_eq!(app.recording.origin(), Some(app.window_at(Some(new))));

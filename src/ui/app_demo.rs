@@ -38,23 +38,26 @@ impl QuillApp {
         let chat_prefs = Self::load_chat_prefs();
         let demo_sink = Arc::new(MemorySink::new());
         let mut demo_session = None;
-        let (live, status_note, auth_demo) = match demo {
+        let (status_note, auth_demo) = match demo {
             Some(d) => {
                 let (seed, stage, note) = d.start();
                 if let Some(seed) = seed {
                     demo_session = Some(Box::new(seed(demo_sink.clone())));
                 }
-                (None, note, stage)
+                (note, stage)
             }
-            None => (None, "Connecting to Telegram…".into(), ConnectStage::Idle),
+            None => ("Connecting to Telegram…".into(), ConnectStage::Idle),
         };
-        let screen = super::on_screen::OnScreen::new(
+        let mut screen = super::on_screen::OnScreen::new(
             Default::default(),
             &chat_prefs,
             status_note,
             window,
             cx,
         );
+        if let Some(session) = demo_session.as_deref() {
+            screen.windows.filled_by(session.id);
+        }
         let appearance_prefs = Self::load_appearance();
         let accent_picker = Self::new_accent_picker(appearance_prefs.accent_rgb, window, cx);
         let font_picker = Self::new_font_picker(&appearance_prefs.font_family, window, cx);
@@ -115,8 +118,7 @@ impl QuillApp {
             focus_sidebar: cx.focus_handle(),
             connect: super::connection_state::ConnectGeneration::new(),
             disk: super::disk_state::DiskUi::start(window, cx),
-            live,
-            demo_session,
+            clients: super::clients::Clients::of_demo(demo_session),
             demo_ui: super::demo_state::DemoUi::new(demo_sink),
             calls: super::calls_state::CallUi::new(audio_output.clone()),
             background: super::background_accounts::BackgroundAccounts::new(),
@@ -132,7 +134,10 @@ impl QuillApp {
             app.start_spell_engine(chosen, cx);
         }
         if let Some(demo) = demo {
-            demo.setup(&mut app, window, cx);
+            // A demo is staged as the main window's own input would.
+            app.in_window_scope(app.windows.main(), cx, |app, cx| {
+                demo.setup(app, window, cx);
+            });
             app.demo_look(cx);
             app.seed_demo_attachments(pending_attachments);
         }

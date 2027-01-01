@@ -361,7 +361,7 @@ impl QuillApp {
         if exact && skip_exact_keyword(&normalized) {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.lookup_emoji_keywords([normalized.as_str()]);
         }
     }

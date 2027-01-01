@@ -408,7 +408,7 @@ impl QuillApp {
                 .update(cx, |input, cx| input.set_value("", window, cx));
         }
         let chat = self.giveaway.form.as_ref().map(|f| f.draft.boosted_chat_id);
-        if let (Some(live), Some(chat)) = (self.live.as_mut(), chat) {
+        if let (Some(live), Some(chat)) = (self.clients.live.as_mut(), chat) {
             match page {
                 GiveawayPage::Users => {
                     let _ = live.driver.search_award_members(ChatId(chat), "");
@@ -445,7 +445,7 @@ impl QuillApp {
     /// scrolling again, not on its own.
     fn giveaway_more_members(&mut self, cx: &mut Context<Self>, scrolled: bool) {
         // Paging needs a live connection; a demo session has nothing to ask.
-        if self.live.is_none() {
+        if self.clients.live.as_ref().is_none() {
             return;
         }
         let on_users = self
@@ -465,7 +465,7 @@ impl QuillApp {
 
     /// Ask for the next page, or the failed one again (the Retry button).
     fn load_more_award_members(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.load_more_award_members();
         }
         cx.notify();
@@ -488,7 +488,7 @@ impl QuillApp {
             .as_ref()
             .filter(|f| f.page == GiveawayPage::Users)
             .map(|f| f.draft.boosted_chat_id);
-        if let (Some(chat), Some(live)) = (on_users, self.live.as_mut()) {
+        if let (Some(chat), Some(live)) = (on_users, self.clients.live.as_mut()) {
             let _ = live.driver.search_award_members(ChatId(chat), &query);
         }
         cx.notify();
@@ -668,6 +668,7 @@ impl QuillApp {
             // Scrolling the list asks for the next page as well.
             return watch(
                 body.id("giveaway-award-list"),
+                self,
                 cx,
                 Self::giveaway_more_members,
             )

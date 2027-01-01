@@ -121,9 +121,9 @@ impl QuillApp {
             fade: ModalFade::Open(glide),
         });
         self.open_info_panel_for(target, subject, window, cx);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.show_full_profile_media();
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.show_full_profile_media();
         }
     }
@@ -232,10 +232,10 @@ impl QuillApp {
         };
         let previous = modal.previous.map(|(target, _)| target);
         let subject = modal.previous.and_then(|(_, subject)| subject);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.set_info_panel(previous);
             live.driver.session.users_state.panel_subject = subject;
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.users_state.open_info_panel = previous;
             session.users_state.panel_subject = subject;
         }

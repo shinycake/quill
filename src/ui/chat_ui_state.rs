@@ -795,17 +795,17 @@ impl QuillApp {
         .into_iter()
         .flatten()
         {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 live.driver.session.acks.forget(request);
             }
         }
         if let Some(request) = old.scheduled_box.loading()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             live.driver.session.acks.forget(request);
         }
         if let super::bottom_action::BotRestart::Unblocking { request, .. } = old.restart
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             live.driver.session.acks.forget(request);
         }
@@ -815,7 +815,7 @@ impl QuillApp {
             }
         }
         for delete in &old.scheduled_deletes {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 live.driver.session.acks.forget(delete.request);
             }
         }

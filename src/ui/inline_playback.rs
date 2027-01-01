@@ -438,7 +438,7 @@ impl QuillApp {
         let task = cx.spawn(async move |this, cx| {
             let wait = due.saturating_duration_since(cx.background_executor().now());
             cx.background_executor().timer(wait).await;
-            let _ = this.update(cx, |app, cx| app.record_wake(cx));
+            let _ = this.update(cx, |app, cx| app.in_helper_window(cx, Self::record_wake));
         });
         self.recording.set_wake(due, task);
     }

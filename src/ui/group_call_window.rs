@@ -208,7 +208,9 @@ impl QuillApp {
                                         move |_, window, cx| {
                                             if !window.is_window_active() {
                                                 let _ = activation_owner.update(cx, |app, cx| {
-                                                    app.group_call_ptt_release_all(cx)
+                                                    app.in_helper_window(cx, |app, cx| {
+                                                        app.group_call_ptt_release_all(cx)
+                                                    })
                                                 });
                                             }
                                         },
@@ -289,7 +291,7 @@ impl QuillApp {
 
     pub(super) fn sync_group_call_large_tile(&mut self) {
         let tile = self.group_call_large_tile();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.set_group_call_large_tile(tile);
         }
     }
@@ -437,14 +439,24 @@ impl Render for GroupCallPanel {
         let panel = cx.entity_id();
         let members = self.members.clone();
         let disk_bar = owner.update(cx, |app, cx| {
-            app.disk_low_overlay(px(super::calls::call_video::WINDOW_CONTROLS), cx)
+            app.in_helper_window(cx, |app, cx| {
+                app.disk_low_overlay(px(super::calls::call_video::WINDOW_CONTROLS), cx)
+            })
         });
         let (body, animating, stream_title) = owner.update(cx, |app, cx| {
-            app.frame.tick_view.set(Some(panel));
-            let body =
-                app.group_call_window_body(panel, &members, fullscreen, stream_full, window, cx);
-            app.frame.tick_view.set(None);
-            body
+            app.in_helper_window(cx, |app, cx| {
+                app.frame.tick_view.set(Some(panel));
+                let body = app.group_call_window_body(
+                    panel,
+                    &members,
+                    fullscreen,
+                    stream_full,
+                    window,
+                    cx,
+                );
+                app.frame.tick_view.set(None);
+                body
+            })
         });
         if animating {
             window.request_animation_frame();
@@ -461,13 +473,18 @@ impl Render for GroupCallPanel {
         div()
             .size_full()
             .track_focus(&self.focus)
+            .child(crate::ui::chat_window::helper_probe(self.owner.clone()))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 let Some(owner) = this.owner.upgrade() else {
                     return;
                 };
                 let key = event.keystroke.key.clone();
                 let exits = quill::calls::tile_pin::exits_fullscreen(&key);
-                if exits && owner.update(cx, |app, cx| app.group_call_window_escape(cx)) {
+                if exits
+                    && owner.update(cx, |app, cx| {
+                        app.in_helper_window(cx, |app, cx| app.group_call_window_escape(cx))
+                    })
+                {
                     cx.stop_propagation();
                     return;
                 }
@@ -476,12 +493,18 @@ impl Render for GroupCallPanel {
                     // (Esc leaves full screen or the maximized window,
                     // F toggles it, M mutes, Space does nothing).
                     if exits && owner.read(cx).stream_overlay().is_some() {
-                        owner.update(cx, |app, cx| app.close_stream_overlay(cx));
+                        owner.update(cx, |app, cx| {
+                            app.in_helper_window(cx, |app, cx| app.close_stream_overlay(cx))
+                        });
                         cx.stop_propagation();
                         return;
                     }
                     let keystroke = event.keystroke.clone();
-                    if owner.update(cx, |app, cx| app.stream_key_down(&keystroke, window, cx)) {
+                    if owner.update(cx, |app, cx| {
+                        app.in_helper_window(cx, |app, cx| {
+                            app.stream_key_down(&keystroke, window, cx)
+                        })
+                    }) {
                         cx.stop_propagation();
                         cx.notify();
                         return;
@@ -491,11 +514,15 @@ impl Render for GroupCallPanel {
                     }
                 }
                 if exits && window.is_fullscreen() {
-                    owner.update(cx, |app, cx| app.leave_group_call_stage(window, cx));
+                    owner.update(cx, |app, cx| {
+                        app.in_helper_window(cx, |app, cx| app.leave_group_call_stage(window, cx))
+                    });
                     cx.stop_propagation();
                     return;
                 }
-                if owner.update(cx, |app, cx| app.group_call_key_down(&key, cx)) {
+                if owner.update(cx, |app, cx| {
+                    app.in_helper_window(cx, |app, cx| app.group_call_key_down(&key, cx))
+                }) {
                     cx.stop_propagation();
                 }
             }))
@@ -504,7 +531,9 @@ impl Render for GroupCallPanel {
                     return;
                 };
                 let key = event.keystroke.key.clone();
-                if owner.update(cx, |app, cx| app.group_call_key_up(&key, cx)) {
+                if owner.update(cx, |app, cx| {
+                    app.in_helper_window(cx, |app, cx| app.group_call_key_up(&key, cx))
+                }) {
                     cx.stop_propagation();
                 }
             }))

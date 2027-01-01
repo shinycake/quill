@@ -495,7 +495,7 @@ impl QuillApp {
             .focus_visible(move |style| style.shadow(vec![ring]))
             .role(gpui_kit::Role::Button)
             .aria_label(label)
-            .on_hover(cx.listener(move |_, over: &bool, window, cx| {
+            .on_hover(self.window_listener(cx, move |_, over: &bool, window, cx| {
                 let now = cx.background_executor().now();
                 if *over {
                     hovered.select(Some(target), now);

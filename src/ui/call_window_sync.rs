@@ -167,7 +167,7 @@ impl QuillApp {
                     let call_id = *call_id;
                     this.call_screen.end = CallEnd::Over { call_id };
                 }
-                this.sync_call_windows(cx);
+                this.in_helper_window(cx, Self::sync_call_windows);
                 cx.notify();
             });
         })

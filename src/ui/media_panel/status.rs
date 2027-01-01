@@ -35,7 +35,7 @@ impl QuillApp {
             input.focus(window, cx);
         });
         self.enter_selector_mode(PanelMode::Status(StatusTarget { position }));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             // The installed emoji packs, and the statuses to list.
             let _ = live.driver.open_media_panel();
             if live.driver.load_emoji_status_choices().is_err() {

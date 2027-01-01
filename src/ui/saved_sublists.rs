@@ -195,7 +195,7 @@ impl QuillApp {
             self.show_premium_limit(quill::premium_limits::PremiumLimitKind::SavedPins, 0, cx);
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live
                 .driver
                 .toggle_saved_topic_pinned(topic_id, pinned)
@@ -218,7 +218,7 @@ impl QuillApp {
         tag: Option<ReactionType>,
         cx: &mut Context<Self>,
     ) {
-        match (self.live.as_mut(), tag) {
+        match (self.clients.live.as_mut(), tag) {
             (Some(live), Some(tag)) => {
                 if live.driver.filter_saved_by_tag(tag).is_err() {
                     self.set_note(StatusNote::error(tr(
@@ -228,7 +228,7 @@ impl QuillApp {
             }
             (Some(live), None) => live.driver.clear_saved_tag_filter(),
             (None, Some(tag)) => {
-                if let Some(session) = self.demo_session.as_mut() {
+                if let Some(session) = self.clients.demo.as_deref_mut() {
                     let topic = session
                         .threads
                         .saved
@@ -240,7 +240,7 @@ impl QuillApp {
                 }
             }
             (None, None) => {
-                if let Some(session) = self.demo_session.as_mut() {
+                if let Some(session) = self.clients.demo.as_deref_mut() {
                     session.clear_saved_tag_search();
                 }
             }
@@ -252,7 +252,7 @@ impl QuillApp {
     /// open: the first `loadSavedMessagesTopics` when the list shows, the
     /// global tags once.
     pub(super) fn pump_saved_messages(&mut self) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let Some(chat_id) = live.driver.session.open_chat_id() else {
@@ -331,7 +331,7 @@ impl QuillApp {
         if Self::saved_topics_in_flight(session) {
             list = list.child(loading_row("saved-sublists-loading", cx));
         }
-        list.on_scroll(watch_scroll(cx, Self::saved_topics_more))
+        list.on_scroll(watch_scroll(self, cx, Self::saved_topics_more))
             .into_any_element()
     }
 
@@ -343,7 +343,7 @@ impl QuillApp {
     /// does not fill the pane.
     fn saved_topics_more(&mut self, cx: &mut Context<Self>, scrolled: bool) {
         // Paging needs a live connection; a demo session has nothing to ask.
-        if self.live.is_none() {
+        if self.clients.live.as_ref().is_none() {
             return;
         }
         let Some(session) = self.session() else {
@@ -361,7 +361,7 @@ impl QuillApp {
         {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.load_saved_topics();
         }
         cx.notify();
@@ -715,7 +715,7 @@ impl QuillApp {
         };
         let tag = dialog.tag.clone();
         let label = clean_tag_label(dialog.input.read(cx).value().as_ref());
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => {
                 self.screen.connection.set_note_for(
                     &self.screen.windows,

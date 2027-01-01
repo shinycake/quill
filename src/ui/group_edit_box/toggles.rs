@@ -109,13 +109,13 @@ impl QuillApp {
                     reason: AskBoostReason::Autotranslate,
                 });
                 self.open_box(crate::ui::shell::DialogKind::EarnAskBoost);
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.clients.live.as_mut() {
                     let _ = live.driver.fetch_chat_boost_link(chat_id);
                 }
                 self.refresh_boost_status(chat_id, cx);
             }
             AutoTranslateClick::Check => {
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.clients.live.as_mut() {
                     let _ = live.driver.fetch_chat_boost_features(chat_id);
                 }
                 self.refresh_boost_status(chat_id, cx);
@@ -213,7 +213,7 @@ impl QuillApp {
         chat_id: ChatId,
         edits: ToggleEdits,
     ) -> Result<Vec<RequestId>, ConnectSendError> {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return Ok(Vec::new());
         };
         let driver = &mut live.driver;

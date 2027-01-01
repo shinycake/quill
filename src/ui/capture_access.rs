@@ -249,7 +249,8 @@ impl QuillApp {
 
     /// The id of the call on screen, if any.
     fn active_call_id(&self) -> Option<i32> {
-        self.live
+        self.clients
+            .live
             .as_ref()
             .and_then(|live| live.driver.session.calls.active_call.as_ref())
             .map(|call| call.id)

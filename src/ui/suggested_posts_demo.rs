@@ -137,7 +137,7 @@ impl QuillApp {
                 cx,
             ),
             "admin" => {
-                if let Some(session) = self.demo_session.as_mut() {
+                if let Some(session) = self.clients.demo.as_deref_mut() {
                     session.groups.supergroup_direct_messages.insert(
                         SUPERGROUP,
                         quill::suggested_posts::DirectMessagesRole::Admin,

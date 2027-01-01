@@ -556,9 +556,9 @@ impl QuillApp {
         let sub = std::env::var("QUILL_DEMO_PARITY_SUB").unwrap_or_default();
         match surface.as_str() {
             "downloads" => {
-                if let Some(mut session) = self.demo_session.take() {
+                if let Some(mut session) = self.clients.take_demo() {
                     self.seed_parity_downloads(&mut session);
-                    self.demo_session = Some(session);
+                    self.fill_demo(session);
                 }
                 self.chat_list.downloads_panel_open = true;
                 if sub == "clear" {
@@ -568,9 +568,9 @@ impl QuillApp {
                 }
             }
             "clear-drafts" => {
-                if let Some(mut session) = self.demo_session.take() {
+                if let Some(mut session) = self.clients.take_demo() {
                     self.seed_parity_drafts(&mut session);
-                    self.demo_session = Some(session);
+                    self.fill_demo(session);
                 }
                 self.open_data_storage(cx);
                 if sub == "confirm" {
@@ -580,7 +580,7 @@ impl QuillApp {
                 }
             }
             "clear-reactions" => {
-                if let Some(mut session) = self.demo_session.take() {
+                if let Some(mut session) = self.clients.take_demo() {
                     crate::ui::reactions::apply_ready_reactions(
                         &mut session,
                         &self.demo_ui.sink,
@@ -601,7 +601,7 @@ impl QuillApp {
                             .map(|e| quill::state::ReactionChoice::Emoji(e.to_string()))
                             .collect();
                     }
-                    self.demo_session = Some(session);
+                    self.fill_demo(session);
                 }
                 self.open_reaction_selector(
                     PARITY_PRIVATE_CHAT,
@@ -612,11 +612,11 @@ impl QuillApp {
                 );
             }
             "topic-notify" => {
-                if let Some(mut session) = self.demo_session.take() {
+                if let Some(mut session) = self.clients.take_demo() {
                     self.seed_parity_forum(&mut session);
                     session.open_chat(PARITY_FORUM_CHAT);
                     session.select_topic(PARITY_FORUM_CHAT, PARITY_FORUM_TOPIC);
-                    self.demo_session = Some(session);
+                    self.fill_demo(session);
                 }
                 self.sync_chat_ui(cx);
                 if sub != "header-only" {
@@ -624,9 +624,9 @@ impl QuillApp {
                 }
             }
             "suggest-birthday" => {
-                if let Some(mut session) = self.demo_session.take() {
+                if let Some(mut session) = self.clients.take_demo() {
                     self.seed_parity_suggest_user(&mut session);
-                    self.demo_session = Some(session);
+                    self.fill_demo(session);
                 }
                 self.open_info_panel_target(InfoPanelTarget::User(PARITY_SUGGEST_USER), window, cx);
                 if sub == "dialog" {
@@ -644,10 +644,10 @@ impl QuillApp {
                 }
             }
             "channel-main-tab" => {
-                if let Some(mut session) = self.demo_session.take() {
+                if let Some(mut session) = self.clients.take_demo() {
                     self.seed_parity_channel(&mut session);
                     session.open_chat(PARITY_CHANNEL_CHAT);
-                    self.demo_session = Some(session);
+                    self.fill_demo(session);
                 }
                 self.sync_chat_ui(cx);
                 self.open_group_edit_box(PARITY_CHANNEL_CHAT, window, cx);
@@ -656,26 +656,26 @@ impl QuillApp {
                 }
             }
             "secret-search" => {
-                if let Some(mut session) = self.demo_session.take() {
+                if let Some(mut session) = self.clients.take_demo() {
                     self.seed_parity_secret_chat(&mut session);
                     session.open_chat(PARITY_SECRET_CHAT);
-                    self.demo_session = Some(session);
+                    self.fill_demo(session);
                 }
                 self.sync_chat_ui(cx);
                 self.open_chat_search_ui(window, cx);
                 self.search_ui
                     .chat_input
                     .update(cx, |input, cx| input.set_value("roadmap", window, cx));
-                if let Some(mut session) = self.demo_session.take() {
+                if let Some(mut session) = self.clients.take_demo() {
                     self.seed_parity_secret_search_hits(&mut session);
-                    self.demo_session = Some(session);
+                    self.fill_demo(session);
                 }
             }
             "delete-by-date" => {
-                if let Some(mut session) = self.demo_session.take() {
+                if let Some(mut session) = self.clients.take_demo() {
                     self.seed_parity_delete_eligible_chat(&mut session);
                     session.open_chat(PARITY_PRIVATE_CHAT);
-                    self.demo_session = Some(session);
+                    self.fill_demo(session);
                 }
                 self.sync_chat_ui(cx);
                 let today = local_day_number(now_unix());
@@ -697,10 +697,10 @@ impl QuillApp {
                 }
             }
             _ => {
-                if let Some(mut session) = self.demo_session.take() {
+                if let Some(mut session) = self.clients.take_demo() {
                     self.seed_parity_checklist(&mut session);
                     session.open_chat(PARITY_CHECKLIST_CHAT);
-                    self.demo_session = Some(session);
+                    self.fill_demo(session);
                 }
                 self.sync_chat_ui(cx);
                 self.open_checklist_edit(PARITY_CHECKLIST_CHAT, PARITY_CHECKLIST_MSG, window, cx);

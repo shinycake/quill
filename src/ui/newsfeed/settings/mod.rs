@@ -311,7 +311,7 @@ impl QuillApp {
         let rules = open.draft.edited_rules(&open.was);
         let mut requests = Vec::new();
         let mut refused = None;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let sent = [
                 sources.map(|sources| {
                     let sent = live.driver.set_newsfeed_sources(sources);
@@ -332,7 +332,7 @@ impl QuillApp {
                     Err(_) => refused = Some(tr(keys::Q_OPS_ERR_INVALID_REQUEST).to_string()),
                 }
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             let settings = &mut session.newsfeed.settings;
             if let Some(sources) = sources {
                 settings.sources = sources;

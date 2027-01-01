@@ -7,6 +7,7 @@ use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use crate::ui::shell_layout::{WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::{Root, ThemeMode};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, TestAppContext, VisualTestContext, px, size};
@@ -36,7 +37,7 @@ fn every_look(cx: &mut TestAppContext, demo: &str, buttons: &[&'static str]) {
             let glass = bits & 2 != 0;
             let compact = bits & 4 != 0;
             let dark = bits & 8 != 0;
-            app.update(&mut vcx, |app, cx| {
+            app.act(&mut vcx, |app, cx| {
                 app.set_floating_layout(floating, cx);
                 app.set_appearance(cx, |a| {
                     a.material = if glass {

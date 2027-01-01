@@ -193,6 +193,7 @@ impl QuillApp {
                 .overflow_y_scroll()
                 .scrollbar_for(&self.call_boxes.history_scroll)
                 .on_scroll(crate::ui::scroll_load::watch_scroll(
+                    self,
                     cx,
                     Self::calls_history_more,
                 ))
@@ -676,7 +677,8 @@ impl QuillApp {
             .a11y_tag(quill::agent::ui_driver::redact::PART_ROWS)
             .track_focus(&self.chat_list.focus_chat_list)
             .key_context(crate::ui::chat_list_keys::CHAT_LIST_CONTEXT)
-            .on_action(cx.listener(
+            .on_action(self.window_listener(
+                cx,
                 |this, _: &gpui_kit::component::menu::ShowContextMenu, window, cx| {
                     if !this.open_highlighted_row_context_menu(window, cx) {
                         cx.propagate();
@@ -798,11 +800,13 @@ impl QuillApp {
                     .child(auth.body.clone()),
             );
         let list = list.when(
-            matches!(auth.action, quill::auth::AuthAction::Register) && self.live.is_some(),
+            matches!(auth.action, quill::auth::AuthAction::Register)
+                && self.clients.live.as_ref().is_some(),
             |this| this.child(self.registration_form(cx)),
         );
         list.when(
-            matches!(auth.action, quill::auth::AuthAction::EnterEmail) && self.live.is_some(),
+            matches!(auth.action, quill::auth::AuthAction::EnterEmail)
+                && self.clients.live.as_ref().is_some(),
             |this| {
                 this.child(
                     Textarea::new(&self.auth_ui.email_input)
@@ -840,7 +844,7 @@ impl QuillApp {
         })
         .when(
             quill::auth::can_request_qr_login(&self.current_auth())
-                && (self.live.is_some() || self.auth_demo.demo_inputs),
+                && (self.clients.live.as_ref().is_some() || self.auth_demo.demo_inputs),
             |this| {
                 this.child(
                     Button::new("qr-login")

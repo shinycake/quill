@@ -78,13 +78,8 @@ impl BoxView {
 impl QuillApp {
     /// The market state of the live or demo session.
     pub(super) fn gift_market_mut(&mut self) -> Option<&mut GiftMarketState> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session.payments.gift_market),
-            None => self
-                .demo_session
-                .as_mut()
-                .map(|session| &mut session.payments.gift_market),
-        }
+        self.session_mut()
+            .map(|session| &mut session.payments.gift_market)
     }
 
     /// Opens `next` above the current box.
@@ -100,7 +95,7 @@ impl QuillApp {
     /// render.
     fn ask_info_preview(&mut self, next: &MarketBox) {
         if let MarketBox::AuctionInfo { gift_id } = next
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             let _ = live.driver.fetch_gift_upgrade_preview(*gift_id);
         }
@@ -211,7 +206,7 @@ impl QuillApp {
             OpeningFrom::Elsewhere => None,
         };
         self.gift_market.flow.set_recipient(recipient);
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => match live.driver.fetch_gift_auction(auction_id) {
                 Ok(request) => self.gift_market.flow.begin_opening(request, from),
                 Err(_) => {
@@ -315,7 +310,7 @@ impl QuillApp {
             .filter(|file| !self.gift_market.refused_files.is_refused(*file))
             .collect();
         let mut refused = Vec::new();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.follow_gift_auction(follow);
             for file in asks {
                 if live.driver.download_file(file, 8).is_err() {

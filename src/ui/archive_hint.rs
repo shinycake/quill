@@ -27,7 +27,7 @@ impl QuillApp {
         self.chat_list.archive_hint_open = true;
         self.open_box(DialogKind::ArchiveHint);
         // The wording depends on the account's archive settings.
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live
                 .driver
                 .session

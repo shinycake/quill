@@ -296,7 +296,7 @@ impl QuillApp {
         use quill::state::{MemberListFilter, SupergroupMembersFetch};
         use quill::telegram::envelope::{ChatAdminRights, MessageSender, ParsedChatMember};
         let chat = ChatId(12);
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             session.open_chat(chat);
             super::composer_date::demo_contacts(session, &self.demo_ui.sink, &self.demo_ui.seq);
             let members = [41, 42, 43]

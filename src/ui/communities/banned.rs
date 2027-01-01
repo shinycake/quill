@@ -44,7 +44,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && let Err(err) = live
                 .driver
                 .fetch_community_banned_members(community_id, "", false)
@@ -54,10 +54,13 @@ impl QuillApp {
         self.admin.community.flow.banned_view.reset(community_id);
         let search = cx
             .new(|cx| InputState::new(window, cx).placeholder(tr(keys::Q_COMMUNITY_SEARCH_BANNED)));
+        let opened_in = self.windows.in_place;
         let typed = cx.subscribe(&search, move |this, input, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 let query = input.read(cx).value().to_string();
-                this.search_community_banned_members(community_id, &query, cx);
+                this.in_window_scope(opened_in, cx, |this, cx| {
+                    this.search_community_banned_members(community_id, &query, cx);
+                });
             }
         });
         self.show_community_box(
@@ -82,7 +85,7 @@ impl QuillApp {
             .flow
             .banned_view
             .of(community_id, query);
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && let Err(err) = live
                 .driver
                 .fetch_community_banned_members(community_id, query, false)
@@ -125,7 +128,7 @@ impl QuillApp {
         {
             return;
         }
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && let Err(err) = live
                 .driver
                 .fetch_community_banned_members(community_id, &query, true)
@@ -141,7 +144,7 @@ impl QuillApp {
         member: CommunityMember,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let sent = live.driver.unban_community_member(community_id, member);
             self.community_step_went(Some(community_id), sent);
         }
@@ -320,7 +323,7 @@ impl QuillApp {
                 );
             }
 
-            let list = list.on_scroll(watch_scroll(cx, Self::community_banned_more));
+            let list = list.on_scroll(watch_scroll(this, cx, Self::community_banned_more));
             let body = div()
                 .flex()
                 .flex_col()

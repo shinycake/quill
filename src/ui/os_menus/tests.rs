@@ -11,6 +11,7 @@ use crate::ui::dialogs::contacts::AddContactStage;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::ids::AccountKey;
@@ -38,8 +39,8 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 #[gpui_kit::test]
 fn the_dock_lists_signed_in_accounts_and_the_notification_toggle(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, _| {
-        let on_screen = app.session().unwrap().account.clone();
+    app.act_in(&mut vcx, |app, _, _| {
+        let on_screen = app.main_session().unwrap().account.clone();
         let registry = Registry {
             accounts: vec![
                 (on_screen.clone(), "Stored name".into()),
@@ -55,7 +56,7 @@ fn the_dock_lists_signed_in_accounts_and_the_notification_toggle(cx: &mut TestAp
         // The on-screen account shows its own profile name when the
         // session knows it, the stored one otherwise.
         let own = app
-            .session()
+            .main_session()
             .and_then(|session| session.my_user_id.and_then(|id| session.user(id)))
             .map(|user| user.display_name())
             .unwrap_or_else(|| "Stored name".into());
@@ -73,19 +74,19 @@ fn the_dock_lists_signed_in_accounts_and_the_notification_toggle(cx: &mut TestAp
     // The toggle flips the desktop notification setting.
     vcx.dispatch_action(DockToggleNotifications);
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         assert!(!app.desktop_notifications_enabled());
     });
     // Picking the account on screen keeps it.
-    let on_screen = app.update_in(&mut vcx, |app, _, _| {
-        app.session().unwrap().account.0.clone()
+    let on_screen = app.act_in(&mut vcx, |app, _, _| {
+        app.main_session().unwrap().account.0.clone()
     });
     vcx.dispatch_action(DockOpenAccount {
         key: on_screen.clone(),
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, _| {
-        assert_eq!(app.session().unwrap().account.0, on_screen);
+    app.act_in(&mut vcx, |app, _, _| {
+        assert_eq!(app.main_session().unwrap().account.0, on_screen);
     });
 }
 
@@ -94,7 +95,7 @@ fn window_menu_add_contact_opens_the_new_contact_box(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     vcx.dispatch_action(WindowMenuAddContact);
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let dialog = app.dialogs.add_contact_dialog.as_ref().unwrap();
         assert_eq!(dialog.user_id, 0);
         assert_eq!(dialog.stage, AddContactStage::Form);
@@ -130,7 +131,7 @@ fn a_second_create_keeps_the_import_in_flight(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     vcx.dispatch_action(WindowMenuAddContact);
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let dialog = app.dialogs.add_contact_dialog.as_mut().unwrap();
         let (first, phone) = (dialog.first_name_input.clone(), dialog.phone_input.clone());
         dialog.stage = AddContactStage::Importing {
@@ -159,7 +160,7 @@ fn window_menu_new_group_opens_the_create_group_box(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     vcx.dispatch_action(WindowMenuNewGroup);
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         assert!(app.admin.create_chat_dialog.is_some());
     });
 }
@@ -167,13 +168,13 @@ fn window_menu_new_group_opens_the_create_group_box(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn window_menu_items_do_nothing_while_locked(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         app.account.passcode.force_locked(true);
         assert!(!app.os_menu_session_usable());
     });
     vcx.dispatch_action(WindowMenuAddContact);
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         assert!(app.dialogs.add_contact_dialog.is_none());
     });
 }

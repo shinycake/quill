@@ -446,6 +446,7 @@ impl QuillApp {
             // Start the download so a second try finds the file; a refused
             // send says so instead of promising one.
             let asked = self
+                .clients
                 .live
                 .as_mut()
                 .is_none_or(|live| live.driver.ensure_media_files(&[target.file_id]).is_ok());
@@ -530,7 +531,7 @@ impl QuillApp {
 
     /// "Add to GIFs" (`addSavedAnimation`).
     fn save_message_gif(&mut self, file_id: FileId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let sent = live.driver.set_gif_saved(file_id, true);
             self.set_note(match sent {
                 Ok(_) => StatusNote::silent(tr(keys::Q_CHAT_SAVING_GIF)),
@@ -549,7 +550,7 @@ impl QuillApp {
 
     /// "Save for Notifications" (`addSavedNotificationSound`).
     fn save_message_tone(&mut self, file_id: FileId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.save_notification_tone(file_id) {
@@ -570,7 +571,7 @@ impl QuillApp {
         favorite: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let sent = live.driver.set_favorite_sticker(file_id, favorite);
             self.set_note(match sent {
                 Ok(_) if favorite => StatusNote::silent(tr(keys::Q_CHAT_ADDED_TO_FAVORITES)),
@@ -595,11 +596,11 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let note = match live.driver.cancel_upload(chat_id, message_id) {
                 Ok(request) => {
                     if self.begin_vanish(chat_id, &[message_id], Deletion::Sent(request))
-                        && let Some(live) = self.live.as_mut()
+                        && let Some(live) = self.clients.live.as_mut()
                     {
                         live.driver.session.acks.expect(request);
                     }

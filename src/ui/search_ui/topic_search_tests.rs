@@ -2,6 +2,7 @@
 //! tdesktop `ChatWidget::searchInTopic`): the real window over a live driver
 //! whose `tdjson` answers as TDLib does. Needs the `demo-capture` feature.
 
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::topic_jump_tests::{FORUM, Forum, PHOTOS, TALK, message};
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt as _;
@@ -15,8 +16,8 @@ fn settle(forum: &mut Forum) {
 }
 
 fn topic_open(forum: &mut Forum) -> Option<i32> {
-    forum.app.read_with(&forum.vcx, |app, _| {
-        app.session().and_then(|s| s.open_forum_topic())
+    forum.app.peek(&forum.vcx, |app, _| {
+        app.main_session().and_then(|s| s.open_forum_topic())
     })
 }
 
@@ -44,8 +45,8 @@ fn in_photos() -> Value {
 }
 
 fn in_topic(forum: &mut Forum) -> Hits {
-    forum.app.read_with(&forum.vcx, |app, _| {
-        let session = app.session().expect("session");
+    forum.app.peek(&forum.vcx, |app, _| {
+        let session = app.main_session().expect("session");
         let search = &session.search.chat_search;
         Hits {
             total: search.total_count(),
@@ -78,7 +79,7 @@ fn search_from_the_header(cx: &mut TestAppContext, way: &str) {
     assert!(
         forum
             .app
-            .read_with(&forum.vcx, |app, _| app.chat_search_is_open()),
+            .peek(&forum.vcx, |app, _| app.chat_search_is_open()),
         "{way}: the search opened"
     );
     assert_stays(&mut forum, "opening the search");
@@ -140,7 +141,7 @@ fn picking_another_topic_closes_the_search_of_the_one_left(cx: &mut TestAppConte
     type_keys(&mut forum, "m e s");
     settle(&mut forum);
     forum.open_topic(TALK);
-    forum.app.read_with(&forum.vcx, |app, _| {
+    forum.app.peek(&forum.vcx, |app, _| {
         assert!(!app.chat_search_is_open());
     });
     assert_eq!(topic_open(&mut forum), Some(TALK));
@@ -215,7 +216,7 @@ fn a_separate_window_searches_its_own_topic(cx: &mut TestAppContext) {
     )| {
         vcx.update(|window, cx| {
             window.activate_window();
-            app.update(cx, |app, cx| {
+            app.act(cx, |app, cx| {
                 app.in_window_of(window, cx, |app, window, cx| run(app, window, cx));
                 cx.notify();
             });
@@ -236,9 +237,9 @@ fn a_separate_window_searches_its_own_topic(cx: &mut TestAppContext) {
         [json!({"@type": "messageTopicForum", "forum_topic_id": TALK})]
     );
     let shown = vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_of(window, cx, |app, _, _| {
-                app.session().and_then(|s| s.open_forum_topic())
+                app.main_session().and_then(|s| s.open_forum_topic())
             })
         })
     });
@@ -256,7 +257,7 @@ fn last_searched(forum: &mut Forum, query: &str) -> Option<Value> {
 }
 
 fn typed(forum: &mut Forum) -> String {
-    forum.app.read_with(&forum.vcx, |app, cx| {
+    forum.app.peek(&forum.vcx, |app, cx| {
         app.search_ui.chat_input.read(cx).value().to_string()
     })
 }
@@ -302,7 +303,7 @@ fn picking_a_topic_narrows_a_search_of_the_whole_forum(cx: &mut TestAppContext) 
     assert!(
         forum
             .app
-            .read_with(&forum.vcx, |app, _| app.chat_search_is_open()),
+            .peek(&forum.vcx, |app, _| app.chat_search_is_open()),
         "the bar stays"
     );
     assert_eq!(typed(&mut forum), "mes", "with what was typed");
@@ -353,7 +354,7 @@ fn typing_after_a_clicked_hit_keeps_the_view(cx: &mut TestAppContext) {
     assert!(
         forum
             .app
-            .read_with(&forum.vcx, |app, _| app.chat_search_is_open())
+            .peek(&forum.vcx, |app, _| app.chat_search_is_open())
     );
 }
 
@@ -380,7 +381,7 @@ fn a_chat_window_narrows_to_the_topic_picked_in_it(cx: &mut TestAppContext) {
     )| {
         vcx.update(|window, cx| {
             window.activate_window();
-            app.update(cx, |app, cx| {
+            app.act(cx, |app, cx| {
                 app.in_window_of(window, cx, |app, window, cx| run(app, window, cx));
                 cx.notify();
             });
@@ -398,9 +399,9 @@ fn a_chat_window_narrows_to_the_topic_picked_in_it(cx: &mut TestAppContext) {
     vcx.run_until_parked();
     assert_eq!(last_searched(&mut forum, "mes"), Some(in_photos()));
     let shown = vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_of(window, cx, |app, _, _| {
-                app.session().and_then(|s| s.open_forum_topic())
+                app.main_session().and_then(|s| s.open_forum_topic())
             })
         })
     });
@@ -417,8 +418,8 @@ fn opening_the_search_again_keeps_text_and_search_together(cx: &mut TestAppConte
     let first = in_topic(&mut forum).ids[0];
     forum.update(|app, _, cx| app.jump_chat_search_message(quill::ids::MessageId(first), cx));
     forum.update(|app, window, cx| app.open_chat_search_ui(window, cx));
-    let query = forum.app.read_with(&forum.vcx, |app, _| {
-        app.session()
+    let query = forum.app.peek(&forum.vcx, |app, _| {
+        app.main_session()
             .map(|s| s.search.chat_search.query().to_string())
     });
     assert_eq!(query, Some(typed(&mut forum)));
@@ -476,9 +477,9 @@ fn direct_messages_with_no_conversation_open_show_their_history(cx: &mut TestApp
     );
     forum.update(|app, window, cx| app.select_listed_chat(quill::ids::ChatId(DIRECT), window, cx));
     let drawn = |forum: &mut Forum| {
-        forum.app.read_with(&forum.vcx, |app, _| {
+        forum.app.peek(&forum.vcx, |app, _| {
             assert!(
-                app.session()
+                app.main_session()
                     .is_some_and(|s| s.is_direct_messages_admin(quill::ids::ChatId(DIRECT))
                         && s.open_direct_topic(quill::ids::ChatId(DIRECT)).is_none()),
                 "no conversation open"

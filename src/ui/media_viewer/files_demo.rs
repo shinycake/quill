@@ -126,7 +126,7 @@ impl QuillApp {
     /// A downloaded HEIC with its thumbnail, one still on the server and a
     /// text file without a thumbnail.
     fn demo_image_files(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
@@ -178,7 +178,7 @@ impl QuillApp {
 
     /// An HDR sunset (an ISO gain-map HEIC) sent as a file.
     fn demo_hdr_files(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);

@@ -624,8 +624,8 @@ impl QuillApp {
         };
         // Demo mode: surface the same notice as `story_composer_save_edit`
         // — management calls need live TDLib.
-        if self.live.is_none() {
-            if let Some(demo) = self.demo_session.as_mut() {
+        if self.clients.live.as_ref().is_none() {
+            if let Some(demo) = self.clients.demo.as_deref_mut() {
                 demo.stories.manage.fail_locally(
                     chat_id,
                     story_id,
@@ -635,7 +635,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live
                 .driver
                 .edit_story_cover(ChatId(chat_id), story_id, timestamp_secs(at_ms))

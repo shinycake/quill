@@ -92,7 +92,9 @@ impl PickerUi {
             &emoji_set_search_input,
             |this, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
-                    this.emoji_sets_search_typed(cx);
+                    this.in_window_scope(this.windows.main(), cx, |this, cx| {
+                        this.emoji_sets_search_typed(cx);
+                    });
                 }
             },
         )
@@ -138,10 +140,10 @@ impl PickerUi {
 /// account (the next screen's first sync opens what it shows).
 impl super::on_screen::Farewell for PickerUi {
     fn farewell(app: &mut QuillApp, _window: &mut Window, _cx: &mut Context<QuillApp>) {
-        if let Some(live) = app.live.as_mut() {
+        if let Some(live) = app.clients.live.as_mut() {
             live.driver.close_gif_panel();
             live.driver.close_emoji_status_choices();
-        } else if let Some(session) = app.demo_session.as_mut() {
+        } else if let Some(session) = app.clients.demo.as_deref_mut() {
             session.stickers.gifs.close();
         }
     }

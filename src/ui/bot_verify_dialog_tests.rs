@@ -5,6 +5,7 @@ use super::{Act, Step};
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 
@@ -27,7 +28,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn description(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String {
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         app.dialogs
             .bot_verify_dialog
             .as_ref()
@@ -40,7 +41,7 @@ fn description(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String {
 fn a_description_typed_for_one_chat_does_not_carry_to_the_next(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_bot_verify(500, window, cx);
         app.set_bot_verify_step(Step::Add(1), window, cx);
         if let Some(dialog) = app.dialogs.bot_verify_dialog.as_ref() {
@@ -50,7 +51,7 @@ fn a_description_typed_for_one_chat_does_not_carry_to_the_next(cx: &mut TestAppC
         }
     });
     assert_eq!(description(&app, vcx), "for chat one");
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.set_bot_verify_step(Step::Pick, window, cx);
         app.set_bot_verify_step(Step::Add(2), window, cx);
     });

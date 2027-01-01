@@ -310,7 +310,7 @@ impl QuillApp {
             Some(PhotoTarget::Chat(_) | PhotoTarget::NewChat)
         );
         if mode == SourceMode::Emoji
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             let _ = if for_chat {
                 live.driver.load_chat_photo_emoji_icons()
@@ -418,7 +418,7 @@ impl QuillApp {
 
     /// `setProfilePhoto` with the source's photo.
     fn send_profile_photo(&mut self, input: &ChatPhotoInput) -> Result<(), String> {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return Err(tr(keys::Q_PEOPLE_PROFILE_EDITS_NEED_A_SIGNED).to_string());
         };
         let sent = match input {

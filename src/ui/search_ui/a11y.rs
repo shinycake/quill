@@ -403,7 +403,7 @@ impl QuillApp {
             ($field:expr, $cx:expr => $($action:ty),+ $(,)?) => {{
                 let mut f = $field;
                 $(
-                    f = f.capture_action($cx.listener(|this, _: &$action, window, cx| {
+                    f = f.capture_action(self.window_listener($cx, |this, _: &$action, window, cx| {
                         if !this.sidebar_overlay_blocked(window, cx) {
                             this.return_search_focus_to_input(cx);
                         }
@@ -414,7 +414,8 @@ impl QuillApp {
         }
         let field = field
             // Before the field, which opens its own menu at the caret.
-            .capture_action(cx.listener(
+            .capture_action(self.window_listener(
+                cx,
                 |this, _: &gpui_kit::component::menu::ShowContextMenu, window, cx| {
                     if this.open_highlighted_search_context_menu(window, cx) {
                         cx.stop_propagation();

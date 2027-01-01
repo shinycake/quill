@@ -60,11 +60,11 @@ impl QuillApp {
 
     /// Mute or unmute the microphone without a toggle round trip.
     pub(super) fn set_group_call_self_mute_to(&mut self, muted: bool, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if let Err(err) = live.driver.set_group_call_self_mute(muted) {
                 self.note_self_mute_failure(&err);
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.set_group_call_self_muted(muted);
         }
         cx.notify();
@@ -184,8 +184,9 @@ impl QuillApp {
     /// nothing changed, so it is safe to call from the render sync.
     pub(super) fn sync_global_ptt(&mut self, cx: &mut Context<Self>) {
         let config = self.ptt_config();
-        let want = (self.live.is_some() && config.enabled && self.group_call_joined())
-            .then_some(config.key);
+        let want =
+            (self.clients.live.as_ref().is_some() && config.enabled && self.group_call_joined())
+                .then_some(config.key);
         let mut events = None;
         let changed = self
             .group_call
@@ -339,13 +340,13 @@ impl QuillApp {
         sender: MessageSender,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live.driver.choose_group_call_join_as(sender).is_err() {
                 self.set_note(StatusNote::error(tr(
                     keys::Q_AV_COULDNT_CHANGE_WHO_YOU_JOIN,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.set_group_call_join_as(Some(sender));
         }
         cx.notify();

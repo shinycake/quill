@@ -435,7 +435,7 @@ impl QuillApp {
                 _ => None,
             }
         };
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         // The affiliate rows' gates come from the app config.

@@ -137,13 +137,8 @@ fn with_bold(text: String, bold: &str) -> StyledText {
 
 impl QuillApp {
     fn gift_value_mut(&mut self) -> Option<&mut Option<GiftValueLookup>> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session.payments.hub.gift_value),
-            None => self
-                .demo_session
-                .as_mut()
-                .map(|session| &mut session.payments.hub.gift_value),
-        }
+        self.session_mut()
+            .map(|session| &mut session.payments.hub.gift_value)
     }
 
     /// "learn more": ask for the value (tdesktop asks once per box and
@@ -151,7 +146,7 @@ impl QuillApp {
     /// and anything else cannot be asked: the box says so, with a way out
     /// (it is not left on the loading pill for good).
     pub(super) fn open_gift_value(&mut self, lookup: GiftValueLookup, cx: &mut Context<Self>) {
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => {
                 let _ = live.driver.request_gift_value(lookup);
             }

@@ -79,7 +79,7 @@ impl QuillApp {
     }
 
     pub(super) fn open_boosts_page(&mut self, chat_id: ChatId, only_gifts: bool) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.open_chat_boosts(chat_id, only_gifts);
             let _ = live.driver.fetch_chat_boost_link(chat_id);
             let _ = live.driver.fetch_chat_boost_status(chat_id);
@@ -88,7 +88,7 @@ impl QuillApp {
     }
 
     fn switch_boosts_tab(&mut self, chat_id: ChatId, only_gifts: bool, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.open_chat_boosts(chat_id, only_gifts);
         }
         cx.notify();
@@ -257,7 +257,7 @@ impl QuillApp {
                             .ghost()
                             .small()
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                if let Some(live) = this.live.as_mut() {
+                                if let Some(live) = this.clients.live.as_mut() {
                                     let _ = live.driver.load_more_chat_boosts(chat_id);
                                 }
                                 cx.notify();

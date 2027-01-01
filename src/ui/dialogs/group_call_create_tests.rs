@@ -13,6 +13,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::scheduled::picked_unix;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::wall_clock::WallClock;
 use gpui_kit::component::{Root, WindowExt};
 use gpui_kit::test::TestWindowExt;
@@ -67,8 +68,8 @@ fn open_main(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 
 /// The viewer's own status in the channel, as `updateSupergroup` gives it.
 fn set_status(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, status: ChannelMemberStatus) {
-    app.update(vcx, |app, cx| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act(vcx, |app, cx| {
+        let Some(session) = app.clients.main_demo_mut() else {
             return;
         };
         session.my_user_id = Some(1);
@@ -95,7 +96,7 @@ fn manager(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 }
 
 fn begin(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, kind: CreateKind) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.begin_group_call_create(ChatId(CHANNEL), kind, window, cx)
     });
     frames(vcx);
@@ -110,7 +111,7 @@ fn click(vcx: &mut VisualTestContext, selector: &'static str) {
 }
 
 fn flow_open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| app.group_call_boxes.start_dialog.is_some())
+    app.peek(vcx, |app, _| app.group_call_boxes.start_dialog.is_some())
 }
 
 /// The join recorded for the channel's new call, and who it joins as.
@@ -118,7 +119,7 @@ fn join_noted(
     app: &Entity<QuillApp>,
     vcx: &mut VisualTestContext,
 ) -> Option<Option<MessageSender>> {
-    app.read_with(vcx, |app, _| match app.group_call_screen.stream_wish() {
+    app.peek(vcx, |app, _| match app.group_call_screen.stream_wish() {
         Some((StreamJoinIntent::Created { chat, join_as }, _)) if chat == CHANNEL => Some(join_as),
         _ => None,
     })
@@ -131,8 +132,8 @@ fn toasts(vcx: &mut VisualTestContext) -> usize {
 /// The server answered the create: the channel's new call is tracked,
 /// unjoined, as `getGroupCall` leaves it.
 fn track_new_call(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             if let Some(chat) = session.chats.get_mut(&CHANNEL) {
                 chat.video_chat = Some(VideoChatInfo {
                     group_call_id: NEW_CALL,
@@ -153,8 +154,8 @@ fn new_call_joined_as(
     app: &Entity<QuillApp>,
     vcx: &mut VisualTestContext,
 ) -> Option<Option<MessageSender>> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .filter(|call| call.id == NEW_CALL && call.is_joined)
             .map(|call| call.join_as)
@@ -164,8 +165,8 @@ fn new_call_joined_as(
 /// You are in (or joining) another chat's video chat; its window stays
 /// closed, the test is about this one.
 fn in_other_call(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, joined: bool) {
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let mut call = ActiveGroupCall::fresh(OTHER_CALL);
             call.is_joined = joined;
             session.calls.active_group_call = Some(call);
@@ -185,8 +186,8 @@ fn in_other_call(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, joined: bo
 }
 
 fn other_call_tracked(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .is_some_and(|call| call.id == OTHER_CALL)
     })
@@ -197,14 +198,14 @@ fn the_call_button_shows_for_managers_and_calls_nobody_is_in(cx: &mut TestAppCon
     let (app, mut main) = open_main(cx);
     set_status(&app, &mut main, ChannelMemberStatus::Member);
     let visible = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| app.chat_call_button_visible(ChatId(CHANNEL)))
+        app.peek(vcx, |app, _| app.chat_call_button_visible(ChatId(CHANNEL)))
     };
     assert!(!visible(&app, &mut main), "a subscriber, no call");
     let set_call = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, people: bool| {
-        app.update(vcx, |app, _| {
+        app.act(vcx, |app, _| {
             if let Some(chat) = app
-                .demo_session
-                .as_mut()
+                .clients
+                .main_demo_mut()
                 .and_then(|s| s.chats.get_mut(&CHANNEL))
             {
                 chat.video_chat = Some(VideoChatInfo {
@@ -269,7 +270,7 @@ fn several_identities_show_the_join_as_box(cx: &mut TestAppContext) {
     begin(&app, &mut main, CreateKind::Now);
     let channel = MessageSender::Chat { chat_id: CHANNEL };
     // The "join as" list offers you and the channel (`processList`).
-    app.update_in(&mut main, |app, window, cx| {
+    app.act_in(&mut main, |app, window, cx| {
         app.accept_create_join_as(Ok(vec![ME, channel]), window, cx)
     });
     frames(&mut main);
@@ -300,13 +301,13 @@ fn only_yourself_is_the_question_and_none_is_the_server_error(cx: &mut TestAppCo
     let (app, mut main) = open_main(cx);
     manager(&app, &mut main);
     begin(&app, &mut main, CreateKind::Now);
-    app.update_in(&mut main, |app, window, cx| {
+    app.act_in(&mut main, |app, window, cx| {
         app.accept_create_join_as(Ok(vec![ME]), window, cx)
     });
     frames(&mut main);
     assert!(main.debug_bounds("group-call-create-sure").is_some());
     let before = toasts(&mut main);
-    app.update_in(&mut main, |app, window, cx| {
+    app.act_in(&mut main, |app, window, cx| {
         app.accept_create_join_as(Ok(Vec::new()), window, cx)
     });
     frames(&mut main);
@@ -324,7 +325,7 @@ fn the_schedule_link_opens_the_schedule_box_on_the_next_hour(cx: &mut TestAppCon
     begin(&app, &mut main, CreateKind::Now);
     click(&mut main, "group-call-create-schedule");
     assert!(main.debug_bounds("group-call-schedule-picker").is_some());
-    let picked = app.read_with(&main, |app, cx| {
+    let picked = app.peek(&main, |app, cx| {
         match app.group_call_boxes.start_dialog.as_ref() {
             Some(GroupCallCreate {
                 step: CreateStep::Schedule(step),
@@ -339,7 +340,7 @@ fn the_schedule_link_opens_the_schedule_box_on_the_next_hour(cx: &mut TestAppCon
     });
     assert_eq!(picked, Some(WallClock::CHICAGO_FALL_BACK - 2 * 3600));
     // 00:00 is an hour and twenty minutes off on the box's clock.
-    let line = app.read_with(&main, |app, cx| {
+    let line = app.peek(&main, |app, cx| {
         match app.group_call_boxes.start_dialog.as_ref() {
             Some(GroupCallCreate {
                 step: CreateStep::Schedule(step),
@@ -369,7 +370,7 @@ fn the_schedule_link_opens_the_schedule_box_on_the_next_hour(cx: &mut TestAppCon
 fn the_schedule_demo_refuses_a_time_in_the_past(cx: &mut TestAppContext) {
     let (app, mut main) = open(cx, "ready-group-call-schedule");
     assert!(main.debug_bounds("group-call-schedule-picker").is_some());
-    app.update_in(&mut main, |app, window, cx| {
+    app.act_in(&mut main, |app, window, cx| {
         cx.set_global(WallClock::chicago_repeated_hour());
         if let Some(GroupCallCreate {
             step: CreateStep::Schedule(step),
@@ -411,8 +412,8 @@ fn starting_while_in_another_call_asks_to_leave_it(cx: &mut TestAppContext) {
 /// A live story plays in its own slot (tdesktop `registerVideoStream`):
 /// it is not a call to leave.
 fn story_playing(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.calls.story_stream = Some(ActiveGroupCall {
                 is_live_story: true,
                 is_joined: true,
@@ -423,8 +424,8 @@ fn story_playing(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 }
 
 fn story_tracked(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.calls.story_stream.as_ref())
             .is_some_and(|call| call.id == STORY_CALL)
     })
@@ -473,7 +474,7 @@ fn a_join_still_in_flight_counts_as_being_in_that_call(cx: &mut TestAppContext) 
     // `leaveGroupCall` and the transport teardown), not dropped quietly.
     assert!(!other_call_tracked(&app, &mut main));
     assert!(
-        app.read_with(&main, |app, _| app
+        app.peek(&main, |app, _| app
             .group_call_screen
             .joining_call()
             .is_none()),
@@ -486,8 +487,8 @@ fn a_call_only_looked_at_is_dropped_without_leaving_it(cx: &mut TestAppContext) 
     let (app, mut main) = open_main(cx);
     manager(&app, &mut main);
     // Another chat's call window is open, but nobody joined it.
-    app.update(&mut main, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut main, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.calls.active_group_call = Some(ActiveGroupCall::fresh(OTHER_CALL));
         }
         // Its own window is not part of this test.
@@ -503,7 +504,7 @@ fn a_call_only_looked_at_is_dropped_without_leaving_it(cx: &mut TestAppContext) 
     // Dropped locally: no `leaveGroupCall` for a call that was never
     // joined (TDLib would refuse it and its error would land on the new
     // call).
-    let note = app.read_with(&main, |app, _| app.connection.status_note().to_string());
+    let note = app.peek(&main, |app, _| app.connection.status_note().to_string());
     assert!(!note.contains("left the voice chat"), "{note}");
 }
 
@@ -516,11 +517,11 @@ fn a_refused_create_toasts_and_drops_the_join(cx: &mut TestAppContext) {
     assert!(join_noted(&app, &mut main).is_some());
     let before = toasts(&mut main);
     // The server refuses that `createVideoChat`.
-    app.update(&mut main, |app, cx| {
+    app.act(&mut main, |app, cx| {
         let VideoChatCreate::Sent(request) = app.group_call_boxes.create else {
             panic!("the create went out");
         };
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             // Another request's failure is not this one.
             session.calls.failed_creates.push(RequestId(request.0 + 1));
         }
@@ -529,11 +530,11 @@ fn a_refused_create_toasts_and_drops_the_join(cx: &mut TestAppContext) {
     frames(&mut main);
     assert!(join_noted(&app, &mut main).is_some(), "not ours");
     assert_eq!(toasts(&mut main), before);
-    app.update(&mut main, |app, cx| {
+    app.act(&mut main, |app, cx| {
         let VideoChatCreate::Sent(request) = app.group_call_boxes.create else {
             panic!("still waiting");
         };
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.calls.failed_creates.push(request);
         }
         cx.notify();
@@ -542,8 +543,8 @@ fn a_refused_create_toasts_and_drops_the_join(cx: &mut TestAppContext) {
     assert_eq!(toasts(&mut main), before + 1, "Internal server error.");
     assert_eq!(join_noted(&app, &mut main), None, "nothing to join");
     assert!(
-        app.read_with(&main, |app, _| app
-            .session()
+        app.peek(&main, |app, _| app
+            .main_session()
             .is_some_and(|s| s.calls.group_call_error.is_none())),
         "no error left for the next call"
     );
@@ -555,15 +556,15 @@ fn an_answered_create_ends_the_wait(cx: &mut TestAppContext) {
     manager(&app, &mut main);
     begin(&app, &mut main, CreateKind::Now);
     click(&mut main, "group-call-create-confirm");
-    let sent = app.read_with(&main, |app, _| app.group_call_boxes.create);
+    let sent = app.peek(&main, |app, _| app.group_call_boxes.create);
     assert!(
         matches!(sent, VideoChatCreate::Sent(_)),
         "waiting on the server"
     );
     // Another request's answer is not this one's.
-    app.update(&mut main, |app, cx| {
+    app.act(&mut main, |app, cx| {
         if let (VideoChatCreate::Sent(request), Some(session)) =
-            (app.group_call_boxes.create, app.demo_session.as_mut())
+            (app.group_call_boxes.create, app.clients.main_demo_mut())
         {
             session
                 .calls
@@ -573,14 +574,11 @@ fn an_answered_create_ends_the_wait(cx: &mut TestAppContext) {
         cx.notify();
     });
     frames(&mut main);
-    assert_eq!(
-        app.read_with(&main, |app, _| app.group_call_boxes.create),
-        sent
-    );
+    assert_eq!(app.peek(&main, |app, _| app.group_call_boxes.create), sent);
     // Its own answer ends the wait: nothing stays to match a later failure.
-    app.update(&mut main, |app, cx| {
+    app.act(&mut main, |app, cx| {
         if let (VideoChatCreate::Sent(request), Some(session)) =
-            (app.group_call_boxes.create, app.demo_session.as_mut())
+            (app.group_call_boxes.create, app.clients.main_demo_mut())
         {
             session.calls.answered_creates.push(request);
         }
@@ -588,7 +586,7 @@ fn an_answered_create_ends_the_wait(cx: &mut TestAppContext) {
     });
     frames(&mut main);
     assert_eq!(
-        app.read_with(&main, |app, _| app.group_call_boxes.create),
+        app.peek(&main, |app, _| app.group_call_boxes.create),
         VideoChatCreate::Idle
     );
 }
@@ -597,8 +595,8 @@ fn an_answered_create_ends_the_wait(cx: &mut TestAppContext) {
 fn a_join_as_list_nobody_waits_for_is_dropped(cx: &mut TestAppContext) {
     let (app, mut main) = open_main(cx);
     // The box was closed before the list answered: nothing waits for it.
-    app.update_in(&mut main, |app, _, _| {
-        if let Some(session) = app.demo_session.as_deref_mut() {
+    app.act_in(&mut main, |app, _, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let mut asked =
                 quill::calls::group_call_create::CreateJoinAs::asking(CHANNEL, RequestId(9));
             asked.accept(Some(RequestId(9)), vec![ME]);
@@ -606,9 +604,8 @@ fn a_join_as_list_nobody_waits_for_is_dropped(cx: &mut TestAppContext) {
         }
     });
     frames(&mut main);
-    let held = app.update_in(&mut main, |app, _, _| {
-        app.demo_session
-            .as_deref()
+    let held = app.act_in(&mut main, |app, _, _| {
+        app.main_demo()
             .is_some_and(|session| session.calls.create_join_as.is_some())
     });
     assert!(!held, "the answer went with the box that asked");
@@ -618,10 +615,10 @@ fn a_join_as_list_nobody_waits_for_is_dropped(cx: &mut TestAppContext) {
 fn a_second_create_waits_for_the_first_one_in_flight(cx: &mut TestAppContext) {
     let (app, mut main) = open_main(cx);
     manager(&app, &mut main);
-    app.update_in(&mut main, |app, _, _| {
+    app.act_in(&mut main, |app, _, _| {
         let request = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .map(|session| {
                 session.request(
                     quill::state::RequestPurpose::Calls(
@@ -636,16 +633,16 @@ fn a_second_create_waits_for_the_first_one_in_flight(cx: &mut TestAppContext) {
     });
     begin(&app, &mut main, CreateKind::Now);
     click(&mut main, "group-call-create-confirm");
-    app.read_with(&main, |app, _| {
+    app.peek(&main, |app, _| {
         assert!(
             matches!(app.group_call_boxes.create, VideoChatCreate::Sent(_)),
             "the first create is still the one waited for"
         );
     });
     // Answered: the registry forgets it and a new create may go.
-    app.update_in(&mut main, |app, _, _| {
+    app.act_in(&mut main, |app, _, _| {
         if let VideoChatCreate::Sent(request) = app.group_call_boxes.create
-            && let Some(session) = app.demo_session.as_mut()
+            && let Some(session) = app.clients.main_demo_mut()
         {
             session.requests.take(request);
         }
@@ -659,10 +656,10 @@ fn an_empty_call_is_empty_and_its_button_says_join(cx: &mut TestAppContext) {
     use quill::state::ChatCall;
     let (app, mut main) = open_main(cx);
     let set_call = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, people: bool| {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             if let Some(chat) = app
-                .demo_session
-                .as_mut()
+                .clients
+                .main_demo_mut()
                 .and_then(|s| s.chats.get_mut(&CHANNEL))
             {
                 chat.video_chat = Some(VideoChatInfo {
@@ -677,7 +674,7 @@ fn an_empty_call_is_empty_and_its_button_says_join(cx: &mut TestAppContext) {
     };
     set_call(&app, &mut main, false);
     assert_eq!(
-        app.read_with(&main, |app, _| app.chat_call(ChatId(CHANNEL))),
+        app.peek(&main, |app, _| app.chat_call(ChatId(CHANNEL))),
         ChatCall::Empty
     );
     assert_eq!(
@@ -691,7 +688,7 @@ fn an_empty_call_is_empty_and_its_button_says_join(cx: &mut TestAppContext) {
     );
     set_call(&app, &mut main, true);
     assert_eq!(
-        app.read_with(&main, |app, _| app.chat_call(ChatId(CHANNEL))),
+        app.peek(&main, |app, _| app.chat_call(ChatId(CHANNEL))),
         ChatCall::Live
     );
 }

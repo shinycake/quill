@@ -171,7 +171,7 @@ impl QuillApp {
             cx.notify();
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             // A request that cannot go leaves the icons failed (the box
             // says so), not loading for good.
             if live.driver.load_background_emoji_icons().is_err() {
@@ -195,7 +195,7 @@ impl QuillApp {
 
     /// Poll-loop half of Apply: settle each request on its own answer.
     pub(in crate::ui) fn drain_peer_color(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return false;
         };
         let Some(dialog) = self.screen.dialogs.peer_color_dialog.as_mut() else {
@@ -225,9 +225,9 @@ impl QuillApp {
             .take()
             .map(|d| d.stage.in_flight().to_vec())
             .unwrap_or_default();
-        let session = match self.live.as_mut() {
+        let session = match self.clients.live.as_mut() {
             Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
+            None => self.clients.demo.as_deref_mut(),
         };
         if let Some(session) = session {
             for id in waiting {
@@ -274,7 +274,7 @@ impl QuillApp {
             }
             ApplyOutcome::Unchanged => self.close_peer_color_dialog(cx),
             ApplyOutcome::Send { name, profile } => {
-                let Some(live) = self.live.as_mut() else {
+                let Some(live) = self.clients.live.as_mut() else {
                     self.set_note(StatusNote::info(tr(keys::Q_MISC_DEMO_MODE_COLORS_NEED_A)));
                     cx.notify();
                     return;

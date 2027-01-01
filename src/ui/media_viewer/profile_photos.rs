@@ -104,7 +104,7 @@ impl QuillApp {
         let Some(PhotoOwner::Chat(chat_id)) = self.viewer.state.source().profile_owner() else {
             return;
         };
-        if let (Some(message_id), Some(live)) = (photo.message_id, self.live.as_mut()) {
+        if let (Some(message_id), Some(live)) = (photo.message_id, self.clients.live.as_mut()) {
             let _ = live.driver.fetch_message_menu_actions(chat_id, message_id);
         }
     }

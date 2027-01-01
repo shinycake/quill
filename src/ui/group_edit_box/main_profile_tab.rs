@@ -69,7 +69,7 @@ impl QuillApp {
         tab: ProfileTab,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live.driver.set_supergroup_main_profile_tab(chat_id, tab) {
                 Ok(_) => {
                     self.set_note(StatusNote::silent(tr_with(
@@ -87,7 +87,7 @@ impl QuillApp {
             }
             return;
         }
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             if let Some(&ChatKind::Supergroup { supergroup_id, .. }) =
                 session.chats.get(&chat_id.0).map(|c| &c.kind)
             {

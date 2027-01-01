@@ -238,7 +238,7 @@ impl QuillApp {
             );
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             // The rights a bot asks for ride on its full info.
             let _ = live.driver.fetch_user_full_info(bot_id);
         }
@@ -263,7 +263,7 @@ impl QuillApp {
 
     /// Retry from the box's error line: ask for the bot's full info again.
     fn retry_add_bot_info(&mut self, bot_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.fetch_user_full_info(bot_id);
         }
         cx.notify();
@@ -308,7 +308,7 @@ impl QuillApp {
         start_parameter: &str,
         cx: &mut Context<Self>,
     ) -> SubmitOutcome {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_MEDIA_DEMO_MODE_ADDING_A_BOT)));
             cx.notify();
             return SubmitOutcome::NoClient;
@@ -692,7 +692,7 @@ impl QuillApp {
         chat_id: i64,
         cx: &mut Context<Self>,
     ) -> SubmitOutcome {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_MEDIA_DEMO_MODE_SHARING_NEEDS_A,
             )));

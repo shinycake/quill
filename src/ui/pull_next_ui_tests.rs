@@ -8,6 +8,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::media_panel::PanelTab;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -47,8 +48,8 @@ fn frames(cx: &mut VisualTestContext) {
 /// The demo's channel (13) open, and a second channel (14) with unread
 /// posts below it in the chat list.
 fn open_channel_with_a_next_one(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
-    app.update(cx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(cx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let seq = AtomicU64::new(9_000);
         let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
         for json in [
@@ -69,7 +70,7 @@ fn open_channel_with_a_next_one(app: &Entity<QuillApp>, cx: &mut VisualTestConte
 }
 
 fn history_centre(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Point<Pixels> {
-    app.read_with(cx, |app, _| {
+    app.peek(cx, |app, _| {
         app.history
             .viewport
             .get()
@@ -99,8 +100,8 @@ fn pull(cx: &mut VisualTestContext, at: Point<Pixels>, steps: usize) {
 }
 
 fn own_the_channel(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
-    app.update(cx, |app, _| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(cx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let seq = AtomicU64::new(9_100);
         let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
         let json = r#"{"@type":"updateSupergroup","supergroup":{"@type":"supergroup","id":13,"is_channel":true,"status":{"@type":"chatMemberStatusCreator","custom_title":"","is_anonymous":false,"is_member":true}}}"#;
@@ -111,9 +112,9 @@ fn own_the_channel(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
 }
 
 fn open_emoji_panel(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Point<Pixels> {
-    app.update(cx, |app, cx| app.open_media_panel(PanelTab::Emoji, cx));
+    app.act(cx, |app, cx| app.open_media_panel(PanelTab::Emoji, cx));
     frames(cx);
-    app.read_with(cx, |app, _| {
+    app.peek(cx, |app, _| {
         let history = app
             .history
             .viewport
@@ -133,7 +134,7 @@ fn a_wheel_over_the_media_panel_is_the_panels_alone(cx: &mut TestAppContext) {
     own_the_channel(&app, vcx);
     let at = open_emoji_panel(&app, vcx);
     let panel_top = |app: &QuillApp| app.pickers.media_panel.list.logical_scroll_top();
-    let before = app.read_with(vcx, |app, _| panel_top(app));
+    let before = app.peek(vcx, |app, _| panel_top(app));
 
     let _ = take_slice_renders();
     pull(vcx, at, 4);
@@ -141,7 +142,7 @@ fn a_wheel_over_the_media_panel_is_the_panels_alone(cx: &mut TestAppContext) {
     let drawn = take_slice_renders();
 
     assert_eq!(drawn.get("conversation"), None, "{drawn:?}");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.history.pull.machine_for_tests().pulling());
         assert_ne!(panel_top(app), before, "the panel scrolled");
     });
@@ -155,7 +156,7 @@ fn pulling_past_the_bottom_of_a_channel_opens_the_next_unread_one(cx: &mut TestA
     open_channel_with_a_next_one(&app, vcx);
     let at = history_centre(&app, vcx);
     pull(vcx, at, 12);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let pull = &app.history.pull;
         assert!(pull.machine_for_tests().pulling());
         assert!(pull.machine_for_tests().overscroll() >= quill::pull_next::PULL_THRESHOLD);
@@ -167,17 +168,14 @@ fn pulling_past_the_bottom_of_a_channel_opens_the_next_unread_one(cx: &mut TestA
             quill::pull_next::READY_DWELL_MS + 30,
         ));
     vcx.update(|window, cx| window.render_frame(cx));
-    assert!(app.read_with(vcx, |app, _| app.history.pull.machine_for_tests().reached()));
+    assert!(app.peek(vcx, |app, _| app.history.pull.machine_for_tests().reached()));
     // Letting go opens the next channel.
     wheel(vcx, at, TouchPhase::Ended, 0.);
     vcx.run_until_parked();
     frames(vcx);
-    assert_eq!(
-        app.read_with(vcx, |app, _| app.open_chat_id()),
-        Some(ChatId(14))
-    );
+    assert_eq!(app.peek(vcx, |app, _| app.open_chat_id()), Some(ChatId(14)));
     // The new chat starts with no pull.
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.history.pull.machine_for_tests().pulling());
         assert!(!app.history.pull.machine_for_tests().jumping());
     });
@@ -194,7 +192,7 @@ fn the_indicator_covers_what_the_rows_rose_off(cx: &mut TestAppContext) {
     let at = history_centre(&app, vcx);
     pull(vcx, at, 12);
     vcx.update(|window, cx| window.render_frame(cx));
-    let (history, shift, occluders) = app.read_with(vcx, |app, _| {
+    let (history, shift, occluders) = app.peek(vcx, |app, _| {
         (
             app.history.viewport.get().expect("history painted").full,
             app.history.pull.machine_for_tests().content_shift(),
@@ -225,18 +223,15 @@ fn a_quick_flick_or_a_chat_springs_back_without_opening_anything(cx: &mut TestAp
     pull(vcx, at, 12);
     wheel(vcx, at, TouchPhase::Ended, 0.);
     vcx.run_until_parked();
-    assert_eq!(
-        app.read_with(vcx, |app, _| app.open_chat_id()),
-        Some(ChatId(13))
-    );
+    assert_eq!(app.peek(vcx, |app, _| app.open_chat_id()), Some(ChatId(13)));
     // A private chat never pulls.
-    app.update(vcx, |app, cx| {
-        app.demo_session.as_mut().unwrap().open_chat(ChatId(11));
+    app.act(vcx, |app, cx| {
+        app.clients.main_demo_mut().unwrap().open_chat(ChatId(11));
         cx.notify();
     });
     frames(vcx);
     pull(vcx, at, 12);
-    assert!(!app.read_with(vcx, |app, _| app.history.pull.machine_for_tests().pulling()));
+    assert!(!app.peek(vcx, |app, _| app.history.pull.machine_for_tests().pulling()));
 }
 
 #[gpui_kit::test]
@@ -244,13 +239,13 @@ fn the_setting_turns_the_pull_off(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, 1100.);
     let vcx = &mut vcx;
     frames(vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_media_pref(|prefs| prefs.pull_to_next_channel = false, cx);
     });
     open_channel_with_a_next_one(&app, vcx);
     let at = history_centre(&app, vcx);
     pull(vcx, at, 12);
-    assert!(!app.read_with(vcx, |app, _| app.history.pull.machine_for_tests().pulling()));
+    assert!(!app.peek(vcx, |app, _| app.history.pull.machine_for_tests().pulling()));
 }
 
 #[gpui_kit::test]
@@ -259,7 +254,7 @@ fn the_wide_layout_puts_every_message_on_the_left_with_photos(cx: &mut TestAppCo
     let vcx = &mut vcx;
     frames(vcx);
     // Wide enough, but off by default: the look is unchanged.
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.history.measure.get().layout(), ChatLayout::Wide);
         assert!(!app.chat_wide());
     });
@@ -271,15 +266,15 @@ fn the_wide_layout_puts_every_message_on_the_left_with_photos(cx: &mut TestAppCo
             _ => false,
         })
     };
-    assert!(!app.read_with(vcx, |app, _| outgoing_photo(app)));
+    assert!(!app.peek(vcx, |app, _| outgoing_photo(app)));
     // The Appearance checkbox shows while the chat is wide.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         assert!(app.adaptive_wide_checkbox(cx).is_some());
         app.appearance.adaptive_for_wide = true;
         cx.notify();
     });
     frames(vcx);
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         assert!(app.chat_wide());
         assert!(app.bubble_look(cx).wide);
         assert!(outgoing_photo(app), "own messages get a photo too");
@@ -291,12 +286,12 @@ fn a_narrow_chat_keeps_the_normal_layout(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, 1100.);
     let vcx = &mut vcx;
     frames(vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.appearance.adaptive_for_wide = true;
         cx.notify();
     });
     frames(vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         assert_eq!(app.history.measure.get().layout(), ChatLayout::Normal);
         assert!(!app.chat_wide());
         // tdesktop hides the checkbox while the chat is narrow.
@@ -327,12 +322,12 @@ fn a_jump_whose_window_closed_still_ends(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     frames(vcx);
     open_channel_with_a_next_one(&app, vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.pull_jump_when_ready(ChatId(14), (gone_handle, app.window_at(None)), cx);
         assert!(app.history.pull.machine_for_tests().jumping());
     });
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.history.pull.machine_for_tests().jumping());
         assert_eq!(app.open_chat_id(), Some(ChatId(13)), "nothing opened");
     });
@@ -346,7 +341,7 @@ fn a_jump_started_behind_the_lock_opens_nothing_and_ends(cx: &mut TestAppContext
     open_channel_with_a_next_one(&app, vcx);
     let at = history_centre(&app, vcx);
     pull(vcx, at, 12);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         // As a release does, then Quill locks within the wait.
         app.set_locked(true, cx);
         app.pull_jump_when_ready(
@@ -356,7 +351,7 @@ fn a_jump_started_behind_the_lock_opens_nothing_and_ends(cx: &mut TestAppContext
         );
     });
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.history.pull.machine_for_tests().jumping());
         assert_eq!(app.open_chat_id(), Some(ChatId(13)), "nothing opened");
     });

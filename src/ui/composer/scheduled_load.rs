@@ -37,7 +37,7 @@ impl QuillApp {
     /// The load still out is let go of, so its answer is kept for nobody.
     fn forget_scheduled_load(&mut self) {
         if let Some(request) = self.chat_ui.scheduled_box.loading()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             live.driver.session.acks.forget(request);
         }
@@ -60,7 +60,7 @@ impl QuillApp {
     fn ask_scheduled_list(&mut self) -> ScheduledLoad {
         self.chat_ui.hide_schedule_popup();
         self.forget_scheduled_load();
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => match live
                 .driver
                 .session
@@ -103,6 +103,7 @@ impl QuillApp {
             return;
         };
         let Some(answer) = self
+            .clients
             .live
             .as_mut()
             .and_then(|live| live.driver.session.acks.take(request))
@@ -127,7 +128,7 @@ impl QuillApp {
             return;
         }
         let mut pending = std::mem::take(&mut self.chat_ui.scheduled_deletes);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.chat_ui.scheduled_deletes = pending;
             return;
         };
@@ -141,7 +142,7 @@ impl QuillApp {
         for chat_id in refused {
             // A reload that cannot be sent leaves the list as it is; the
             // dialog's next open loads it again.
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 let _ = live.driver.get_chat_scheduled_messages(chat_id);
             }
         }

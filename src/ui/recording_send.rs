@@ -335,7 +335,7 @@ impl QuillApp {
                 return None;
             }
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let sent = live.driver.send_voice_note_to(
                 target.chat_id,
                 &target.place,
@@ -354,7 +354,7 @@ impl QuillApp {
                     keys::Q_MISC_COULD_NOT_SEND_VOICE_NOTE,
                 )));
             }
-        } else if self.demo_session.is_some() {
+        } else if self.clients.demo.as_deref().is_some() {
             if target.is_open(self.send_slot().as_ref()) {
                 self.apply_demo_voice(&draft, &target.caption, target.reply.as_ref());
                 self.set_note(StatusNote::silent(tr(
@@ -467,7 +467,7 @@ impl QuillApp {
                 return None;
             }
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let sent = live.driver.send_recorded_video_note_to(
                 target.chat_id,
                 &target.place,
@@ -484,7 +484,7 @@ impl QuillApp {
                     keys::Q_MISC_COULD_NOT_SEND_VIDEO_NOTE,
                 )));
             }
-        } else if self.demo_session.is_some() {
+        } else if self.clients.demo.as_deref().is_some() {
             if !target.is_open(self.send_slot().as_ref()) {
                 let _ = std::fs::remove_file(&draft.path);
                 self.set_note(StatusNote::silent(tr(

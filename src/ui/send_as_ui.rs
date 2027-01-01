@@ -45,6 +45,7 @@ impl QuillApp {
         let name = session.message_sender_title(sender);
         let photo = sender_photo(session, sender);
         let view = cx.entity().downgrade();
+        let drawn_in = self.windows.in_place;
         let menu_view = view.clone();
         Some(
             Popover::new("composer-send-as-menu")
@@ -53,9 +54,11 @@ impl QuillApp {
                 .on_open_change(move |open, _, cx| {
                     let open = *open;
                     let _ = view.update(cx, |this, cx| {
-                        if this.chat_ui.send_as_open != open {
-                            this.toggle_send_as(cx);
-                        }
+                        this.in_window_scope(drawn_in, cx, |this, cx| {
+                            if this.chat_ui.send_as_open != open {
+                                this.toggle_send_as(cx);
+                            }
+                        });
                     });
                 })
                 .trigger(
@@ -81,7 +84,7 @@ impl QuillApp {
     /// The menu's Retry after the list failed to load.
     fn retry_send_as(&mut self, cx: &mut Context<Self>) {
         let chat = self.session().and_then(|s| s.open_chat_id());
-        if let (Some(chat), Some(live)) = (chat, self.live.as_mut()) {
+        if let (Some(chat), Some(live)) = (chat, self.clients.live.as_mut()) {
             let _ = live.driver.get_chat_available_message_senders(chat);
         }
         cx.notify();
@@ -103,7 +106,7 @@ impl QuillApp {
         self.chat_ui.send_as_open = !self.chat_ui.send_as_open && !self.send_as_list_empty();
         if self.chat_ui.send_as_open {
             let chat = self.session().and_then(|s| s.open_chat_id());
-            if let (Some(chat), Some(live)) = (chat, self.live.as_mut()) {
+            if let (Some(chat), Some(live)) = (chat, self.clients.live.as_mut()) {
                 let _ = live.driver.get_chat_available_message_senders(chat);
             }
         }
@@ -124,7 +127,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.set_chat_message_sender(chat_id, sender) {
@@ -290,7 +293,7 @@ impl QuillApp {
     fn demo_send_as(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         use quill::telegram::envelope::AvailableMessageSender;
         let chat = ChatId(12);
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             session.open_chat(chat);
             let me = MessageSender::User { user_id: 11 };
             session.chats_state.chat_message_sender.insert(chat.0, me);

@@ -145,7 +145,7 @@ impl QuillApp {
                 {
                     return;
                 }
-                let plan = self.live.as_ref().map(|live| {
+                let plan = self.clients.live.as_ref().map(|live| {
                     let session = &live.driver.session;
                     (
                         session.open_chat_id(),
@@ -383,11 +383,11 @@ impl QuillApp {
                     }
                     return;
                 }
-                if self.demo_session.is_some() {
+                if self.clients.demo.as_deref().is_some() {
                     // Phase A1: the slow-mode gate applies to the demo
                     // session too (fixture-driven countdown, no live
                     // Telegram).
-                    let demo_chat = self.demo_session.as_ref().and_then(|s| s.open_chat_id());
+                    let demo_chat = self.clients.demo.as_deref().and_then(|s| s.open_chat_id());
                     if demo_chat.is_some_and(|chat_id| self.slow_mode_blocked(chat_id, cx)) {
                         return;
                     }
@@ -446,7 +446,8 @@ impl QuillApp {
                     }
                     self.finish_pending_send();
                     self.chat_ui.set_reply(None);
-                    if let Some(chat_id) = self.demo_session.as_ref().and_then(|s| s.open_chat_id())
+                    if let Some(chat_id) =
+                        self.clients.demo.as_deref().and_then(|s| s.open_chat_id())
                     {
                         self.forget_local_draft(chat_id);
                     }
@@ -482,7 +483,7 @@ impl QuillApp {
             return;
         }
         // Callers only open the rich editor with a live session.
-        let Some(live) = self.live.as_ref() else {
+        let Some(live) = self.clients.live.as_ref() else {
             return;
         };
         let session = &live.driver.session;
@@ -580,7 +581,7 @@ impl QuillApp {
             .and_then(|reply| reply.send_reply(chat_id));
         let options = self.composer_post_options(once);
         let typed = self.composer_markup(cx);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         match live

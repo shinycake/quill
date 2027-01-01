@@ -4,6 +4,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -38,10 +39,10 @@ fn open_demo(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn inject(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, jsons: &[&str]) {
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let sink = app.demo_ui.sink.clone();
         let dyn_sink: std::sync::Arc<dyn DiagnosticSink> = sink;
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             for json in jsons {
                 if let Some(owned) = copy_and_parse(json, &app.demo_ui.seq, &dyn_sink) {
                     session.apply(owned);
@@ -58,12 +59,12 @@ fn title_of(
     target: InfoPanelTarget,
 ) -> Option<&'static str> {
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_info_panel_target(target, window, cx);
         });
     });
     frames(vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.info_panel_parts(cx).map(|(title, _)| title)
     })
 }
@@ -107,8 +108,8 @@ fn title_follows_the_peer_and_a_verified_channel_shows_its_badge(cx: &mut TestAp
         titled(InfoPanelTarget::SavedMessages),
         Some(tr(keys::SAVED_MESSAGES))
     );
-    let badges = app.read_with(vcx, |app, _| {
-        let session = app.session()?;
+    let badges = app.peek(vcx, |app, _| {
+        let session = app.main_session()?;
         let chat = session.supergroup_chat(71)?;
         Some(session.chat_header_badges(chat))
     });

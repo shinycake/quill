@@ -216,7 +216,7 @@ impl QuillApp {
         {
             // Asked for after this frame: rendering borrows the app.
             self.defer_screen(cx, move |this, _| {
-                if let Some(live) = this.live.as_mut() {
+                if let Some(live) = this.clients.live.as_mut() {
                     let _ = live.driver.download_file(file, 1);
                 }
             });

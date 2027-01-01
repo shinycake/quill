@@ -2,6 +2,7 @@
 //! the window handed over belongs to the command that was running.
 use super::tests::{click, drive, grant, message_box, new_app, read_tree, settle, turn_on};
 use crate::ui::agent_state::TEST_LOCK;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::TestAppContext;
 use quill::agent::activity;
 use quill::agent::grants::Scope;
@@ -19,7 +20,7 @@ fn a_frame_of_a_chat_is_cut_by_that_chats_grant(cx: &mut TestAppContext) {
     grant(11, Scope::ReadWrite);
     let _presence = activity::connect("Test agent");
     settle(vcx);
-    let open = vcx.update(|_, cx| app.read(cx).open_chat_id().map(|chat| chat.0));
+    let open = app.peek(vcx, |app, _| app.open_chat_id().map(|chat| chat.0));
     assert_eq!(open, Some(11));
     // An agent reading makes the window build a tree every frame.
     read_tree(&app, vcx);
@@ -56,7 +57,7 @@ fn a_send_left_by_an_earlier_command_is_not_the_next_ones(cx: &mut TestAppContex
     // A send handed over while no command runs has nowhere to wait: the
     // next command cannot find a stranger's send.
     let parked = vcx.update(|_, cx| {
-        app.update(cx, |app, _| {
+        app.act(cx, |app, _| {
             let epoch = app.screen_epoch();
             app.agent_bridge.hand_over_send(Box::new((
                 epoch,
@@ -76,5 +77,5 @@ fn a_send_left_by_an_earlier_command_is_not_the_next_ones(cx: &mut TestAppContex
         panic!("expected Done, got {reply:?}");
     };
     assert!(ui_send.is_none(), "the next command got a send of its own");
-    assert!(vcx.update(|_, cx| app.update(cx, |app, _| app.agent_bridge.take_send().is_none())));
+    assert!(vcx.update(|_, cx| app.act(cx, |app, _| app.agent_bridge.take_send().is_none())));
 }

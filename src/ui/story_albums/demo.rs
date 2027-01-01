@@ -49,7 +49,7 @@ fn story_json(id: i32, posted: i32, content: String) -> String {
 impl QuillApp {
     /// Stories 1 to 8: six photos, then two videos.
     fn demo_album_stories(&mut self) -> Vec<i32> {
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return Vec::new();
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
@@ -102,7 +102,7 @@ impl QuillApp {
 
     fn demo_story_album_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let ids = self.demo_album_stories();
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return;
         };
         session.stories.albums.insert(
@@ -151,7 +151,7 @@ impl QuillApp {
 
     fn demo_story_cover_strip(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let _ = self.demo_album_stories();
-        let Some(session) = self.demo_session.as_ref() else {
+        let Some(session) = self.clients.demo.as_deref() else {
             return;
         };
         let items = quill::story_viewer::collect_found_story_items(

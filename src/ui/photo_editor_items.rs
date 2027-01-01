@@ -175,7 +175,7 @@ impl QuillApp {
             .unwrap_or_default();
         if !missing.is_empty() {
             self.defer_screen(cx, move |this, _| {
-                if let Some(live) = this.live.as_mut() {
+                if let Some(live) = this.clients.live.as_mut() {
                     for id in missing {
                         let _ = live.driver.download_file(id, 8);
                     }
@@ -294,7 +294,7 @@ impl QuillApp {
             })
             .and_then(|path| quill::local_path::sandboxed_display_path(&path, &roots));
         let Some(path) = path else {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 let _ = live.driver.download_file(file_id, 16);
             }
             self.set_note(StatusNote::silent(tr(keys::Q_MISC_DOWNLOADING_THE_STICKER)));

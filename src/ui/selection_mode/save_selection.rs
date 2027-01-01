@@ -52,6 +52,7 @@ impl QuillApp {
         }
         if !missing.is_empty() {
             let sent = self
+                .clients
                 .live
                 .as_mut()
                 .is_none_or(|live| live.driver.ensure_media_files(&missing).is_ok());

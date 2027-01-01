@@ -52,7 +52,7 @@ impl QuillApp {
     }
 
     fn demo_stream_step(&mut self, step: u64, cx: &mut Context<Self>) {
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return;
         };
         let open = session.open_chat_id();
@@ -115,7 +115,7 @@ impl QuillApp {
 }
 
 fn apply_json(app: &mut QuillApp, json: &str, cx: &mut Context<QuillApp>) {
-    let Some(session) = app.demo_session.as_mut() else {
+    let Some(session) = app.clients.demo.as_deref_mut() else {
         return;
     };
     let Ok(envelope) = parse_envelope(json) else {

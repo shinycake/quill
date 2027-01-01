@@ -4,6 +4,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -67,8 +68,8 @@ fn open_group_call(
     let app: Entity<QuillApp> = slot.borrow().clone().unwrap();
     let mut main = VisualTestContext::from_window(handle.into(), cx);
     frames(&mut main);
-    app.update_in(&mut main, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act_in(&mut main, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         session.calls.active_group_call = Some(ActiveGroupCall {
             is_video_chat: true,
             is_joined: joined,
@@ -83,7 +84,7 @@ fn open_group_call(
     frames(&mut main);
     frames(&mut main);
     let window = app
-        .read_with(&main, |app, _| app.group_call.window.handle())
+        .peek(&main, |app, _| app.group_call.window.handle())
         .expect("group call window opens");
     let mut call = VisualTestContext::from_window(window, cx);
     frames(&mut call);
@@ -93,16 +94,16 @@ fn open_group_call(
 #[gpui_kit::test]
 fn group_call_join_defaults_to_muted_even_without_ptt(cx: &mut TestAppContext) {
     let (app, mut main, mut call) = open_group_call(cx, true, false);
-    app.update_in(&mut main, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act_in(&mut main, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         session.calls.prefs.push_to_talk.enabled = false;
         session.set_group_call_self_muted(false);
         app.join_active_group_call(cx);
     });
     frames(&mut call);
-    app.read_with(&call, |app, _| {
+    app.peek(&call, |app, _| {
         let tracked = app
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .expect("tracked call");
         assert!(tracked.is_joined);
@@ -139,7 +140,7 @@ fn group_call_kebab_menu_opens_populated_and_not_covered_by_pin(cx: &mut TestApp
         "kebab menu popup must be populated, not empty: {:?}",
         popup.bounds()
     );
-    app.read_with(&call, |app, _| {
+    app.peek(&call, |app, _| {
         assert!(app.leave_box_end().is_none());
     });
 }
@@ -154,7 +155,7 @@ fn group_call_leave_and_end_confirmation_flow(cx: &mut TestAppContext) {
     frames(&mut call);
 
     assert!(call.debug_bounds("group-call-leave-box").is_some());
-    app.read_with(&call, |app, _| {
+    app.peek(&call, |app, _| {
         assert_eq!(app.leave_box_end(), Some(false));
     });
 
@@ -164,7 +165,7 @@ fn group_call_leave_and_end_confirmation_flow(cx: &mut TestAppContext) {
         .expect("also-end checkbox is rendered for manager");
     call.simulate_click(checkbox.center(), Modifiers::default());
     frames(&mut call);
-    app.read_with(&call, |app, _| {
+    app.peek(&call, |app, _| {
         assert_eq!(app.leave_box_end(), Some(true));
     });
 
@@ -172,21 +173,21 @@ fn group_call_leave_and_end_confirmation_flow(cx: &mut TestAppContext) {
     call.simulate_keystrokes("escape");
     frames(&mut call);
     assert!(call.debug_bounds("group-call-leave-box").is_none());
-    app.read_with(&call, |app, _| {
+    app.peek(&call, |app, _| {
         assert!(app.leave_box_end().is_none());
         assert!(
-            app.session()
+            app.main_session()
                 .and_then(|s| s.calls.active_group_call.as_ref())
                 .is_some()
         );
     });
 
     // Open via "End Video Chat" action and confirm.
-    app.update_in(&mut call, |app, _, cx| {
+    app.act_in(&mut call, |app, _, cx| {
         app.open_group_call_end_dialog(cx);
     });
     frames(&mut call);
-    app.read_with(&call, |app, _| {
+    app.peek(&call, |app, _| {
         assert_eq!(app.leave_box_end(), Some(true));
     });
     let confirm = call
@@ -214,10 +215,10 @@ fn group_call_leave_and_end_confirmation_flow(cx: &mut TestAppContext) {
         );
     });
     frames(&mut main);
-    app.read_with(&main, |app, _| {
+    app.peek(&main, |app, _| {
         assert!(app.leave_box_end().is_none());
         assert!(
-            app.session()
+            app.main_session()
                 .and_then(|s| s.calls.active_group_call.as_ref())
                 .is_none(),
             "confirming End video chat ends the active call"

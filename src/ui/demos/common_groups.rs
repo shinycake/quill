@@ -64,7 +64,7 @@ fn apply_common_groups(session: &mut Session, sink: &Arc<MemorySink>, seq: &Atom
 
 impl QuillApp {
     fn demo_info_common_groups(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_common_groups(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }

@@ -245,7 +245,7 @@ impl QuillApp {
         if self.slow_mode_blocked(chat_id, cx) {
             return true;
         }
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             live.driver
                 .send_story_reply_sticker(
                     chat_id,
@@ -294,7 +294,7 @@ impl QuillApp {
         if self.slow_mode_blocked(chat_id, cx) {
             return true;
         }
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             live.driver
                 .send_story_reply_animation(
                     chat_id,
@@ -471,7 +471,7 @@ impl QuillApp {
             let updated = this.update_in(cx, |this, _window, cx| {
                 let sent = match result {
                     Ok(draft) => {
-                        let sent = this.live.as_mut().map(|live| {
+                        let sent = this.clients.live.as_mut().map(|live| {
                             live.driver
                                 .send_story_reply_video_note(chat_id, story_id, &draft)
                                 .is_ok()
@@ -543,6 +543,7 @@ impl QuillApp {
                     }
                 };
                 let sent = this
+                    .clients
                     .live
                     .as_mut()
                     .map(|live| {
@@ -550,7 +551,7 @@ impl QuillApp {
                             .send_story_reply_voice(chat_id, story_id, &draft)
                             .is_ok()
                     })
-                    .or_else(|| this.demo_session.is_none().then_some(false));
+                    .or_else(|| this.clients.demo.as_deref().is_none().then_some(false));
                 if sent != Some(true) {
                     let _ = std::fs::remove_file(&draft.path);
                 }

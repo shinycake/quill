@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::notifications::native_extras::{take_reply_text, test_texts};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -57,7 +58,7 @@ fn a_reply_run_after_the_switch_takes_the_typed_text(cx: &mut TestAppContext) {
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     vcx.update(|window, cx| window.render_frame(cx));
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let account = app.current_account().expect("the demo account");
         test_texts::park(&account, CHAT, "on my way");
         // What `open_pending_account_chat` runs once the switch landed.
@@ -83,13 +84,13 @@ fn a_reply_run_after_the_switch_takes_the_typed_text(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn an_unsent_reply_goes_to_the_chat_windows_composer(cx: &mut TestAppContext) {
     let (app, mut vcx) = demo_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let bounds =
             gpui_kit::Bounds::new(gpui_kit::point(px(0.), px(0.)), size(px(600.), px(500.)));
         app.open_chat_window_at(CHAT, Some(bounds), window, cx);
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let account = app.current_account().expect("the demo account");
         test_texts::park(&account, CHAT, "from the toast");
         app.run_notification_action(CHAT, NotificationAction::Reply, window, cx);
@@ -120,7 +121,7 @@ fn an_unsent_reply_goes_to_the_chat_windows_composer(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn an_unsent_reply_waits_out_the_lock(cx: &mut TestAppContext) {
     let (app, mut vcx) = demo_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let account = app.current_account().expect("the demo account");
         app.account.passcode.force_locked(true);
         test_texts::park(&account, CHAT, "kept");
@@ -147,7 +148,7 @@ fn an_unsent_reply_waits_out_the_lock(cx: &mut TestAppContext) {
 fn a_reply_typed_into_our_own_toast_is_kept_unless_sent(cx: &mut TestAppContext) {
     use crate::ui::notifications::inline_reply::InlineReplyOutcome;
     let (app, mut vcx) = demo_app(cx);
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         let account = app.current_account().expect("the demo account");
         let key = (account.clone(), CHAT);
         app.keep_unsent_reply(&account, CHAT, "sent".into(), InlineReplyOutcome::Sent);
@@ -178,7 +179,7 @@ fn a_reply_typed_into_our_own_toast_is_kept_unless_sent(cx: &mut TestAppContext)
 #[gpui_kit::test]
 fn a_removed_accounts_notification_state_goes_with_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = demo_app(cx);
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         let account = app.current_account().expect("the demo account");
         let other = quill::ids::AccountKey("someone-else".into());
         for owner in [&account, &other] {
@@ -211,7 +212,7 @@ fn a_removed_accounts_notification_state_goes_with_it(cx: &mut TestAppContext) {
 fn an_avatar_decode_is_held_and_queues_later_notifications(cx: &mut TestAppContext) {
     let (app, mut vcx) = demo_app(cx);
     let photo = std::path::PathBuf::from("/definitely/not/a/photo.jpg");
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let note = |text: &str| {
             quill::notify::OsNotification::about_app("Quill".to_string(), text.to_string())
         };
@@ -230,7 +231,7 @@ fn an_avatar_decode_is_held_and_queues_later_notifications(cx: &mut TestAppConte
         app.delivery.avatar_decodes.clear();
     });
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.delivery.avatar_decodes.is_empty())
     });
 }

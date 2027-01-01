@@ -44,7 +44,7 @@ impl QuillApp {
     /// A click on a TON address opens its menu (the iOS app's tap and long
     /// press both open it), and asks once for the app-config explorer.
     pub(super) fn open_ton_address_menu(&mut self, link: LinkTarget, window: &Window) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.fetch_ton_explorer_url();
         }
         self.chat_ui.link_popup = Some(LinkPopup {
@@ -189,9 +189,9 @@ impl QuillApp {
     /// A click on a transfer card opens that transaction on the Money page
     /// (the iOS card opens the wallet's transaction screen).
     pub(super) fn open_transfer_details(&mut self, transaction_id: &str, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.open_wallet_transaction(transaction_id);
-        } else if let Some(session) = self.demo_session.as_mut()
+        } else if let Some(session) = self.clients.demo.as_deref_mut()
             && session.ton_wallet.can_use
         {
             let money = session.ton_wallet.money.get_or_insert_default();

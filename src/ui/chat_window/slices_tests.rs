@@ -11,8 +11,8 @@ fn opened(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext, Visu
     let (app, mut vcx) = open(cx);
     let chat = open_chat_window(&app, &mut vcx, OPEN, beside());
     for _ in 0..4 {
-        app.read_with(&vcx, |app, _| app.players.stickers.settle());
-        app.update(&mut vcx, |_, cx| cx.notify());
+        app.peek(&vcx, |app, _| app.players.stickers.settle());
+        app.act(&mut vcx, |_, cx| cx.notify());
         let _ = frames_over(&mut vcx, 1);
     }
     (app, vcx, VisualTestContext::from_window(chat, cx))
@@ -38,10 +38,10 @@ fn a_keystroke_in_a_chat_window_builds_no_history(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_caret_blink_in_a_chat_window_builds_no_history(cx: &mut TestAppContext) {
     let (app, _vcx, mut chat) = opened(cx);
-    app.update(&mut chat, |app, _| {
+    app.act(&mut chat, |app, _| {
         app.set_window_scope(app.window_at(Some(OPEN)))
     });
-    let field = app.read_with(&chat, |app, _| app.composer.clone());
+    let field = app.peek(&chat, |app, _| app.composer.clone());
     chat.run_until_parked();
     let _ = take_slice_renders();
     field.update(&mut chat, |_, cx| cx.notify());
@@ -70,7 +70,7 @@ fn a_chat_windows_stickers_tick_in_its_layer_alone(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_main_window_chat_switch_leaves_a_chat_windows_stickers_playing(cx: &mut TestAppContext) {
     let (app, mut vcx, _chat) = opened(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.select_listed_chat(OTHER, window, cx);
     });
     vcx.run_until_parked();
@@ -85,8 +85,8 @@ fn a_main_window_chat_switch_leaves_a_chat_windows_stickers_playing(cx: &mut Tes
 fn a_chat_window_that_lost_its_session_view_builds_no_history(cx: &mut TestAppContext) {
     let (app, mut vcx, mut chat) = opened(cx);
     let window = chat.update(|window, _| window.window_handle());
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.close_window_chat(OPEN);
         }
         cx.notify();
@@ -106,8 +106,8 @@ fn held(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext, AnyWin
     let (app, mut vcx) = open(cx);
     let under = open_chat_window(&app, &mut vcx, OPEN, inside());
     for _ in 0..4 {
-        app.read_with(&vcx, |app, _| app.players.stickers.settle());
-        app.update(&mut vcx, |_, cx| cx.notify());
+        app.peek(&vcx, |app, _| app.players.stickers.settle());
+        app.act(&mut vcx, |_, cx| cx.notify());
         let _ = frames_over(&mut vcx, 1);
     }
     vcx.update(|window, _| window.activate_window());
@@ -121,7 +121,7 @@ fn held(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext, AnyWin
 fn a_held_chat_window_catches_up_when_it_shows_again(cx: &mut TestAppContext) {
     let (app, mut vcx, under) = held(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |_, cx| cx.notify());
+    app.act(vcx, |_, cx| cx.notify());
     let drawn = frames_over(vcx, 1);
     assert_eq!(frames_of(under, vcx), 0, "held: nothing drawn");
     for part in [

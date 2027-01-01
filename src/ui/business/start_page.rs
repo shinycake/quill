@@ -85,18 +85,18 @@ impl QuillApp {
     }
 
     fn close_start_page_stickers(&mut self) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.close_sticker_panel();
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.stickers.stickers.close();
         }
     }
 
     /// The sticker panel opens on the installed sets.
     pub(super) fn open_start_page_stickers(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.select_sticker_tab(StickerTab::Installed);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.stickers.stickers.tab = StickerTab::Installed;
         }
         cx.notify();
@@ -150,7 +150,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if let Some(file) = sticker.display_file_id()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             let _ = live.driver.ensure_media_files(&[file]);
         }
@@ -191,7 +191,7 @@ impl QuillApp {
     pub(super) fn business_random_greeting(&mut self, seed: i64) -> Option<StickerItem> {
         let session = self.session()?;
         if session.stickers.stickers.greeting.is_idle()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             let _ = live.driver.fetch_greeting_stickers();
         }

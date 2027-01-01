@@ -5,6 +5,7 @@ use crate::ui::dialogs::ProfileDialog;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 
@@ -35,9 +36,9 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, Entity<QuillShell>, Vi
 fn the_phone_note_opens_and_closes(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| app.open_change_phone_dialog(cx));
+    app.act_in(vcx, |app, _, cx| app.open_change_phone_dialog(cx));
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(matches!(
             app.dialogs.profile_dialog,
             Some(ProfileDialog::ChangePhone)
@@ -46,7 +47,7 @@ fn the_phone_note_opens_and_closes(cx: &mut TestAppContext) {
     shell.read_with(vcx, |shell, _| {
         assert_eq!(shell.open_dialog, Some(DialogKind::ProfilePanel));
     });
-    app.update_in(vcx, |app, _, cx| app.close_profile_dialog(cx));
+    app.act_in(vcx, |app, _, cx| app.close_profile_dialog(cx));
     vcx.run_until_parked();
     shell.read_with(vcx, |shell, _| {
         assert_eq!(shell.open_dialog, None);

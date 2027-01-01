@@ -43,11 +43,7 @@ pub(super) enum CellView {
 impl QuillApp {
     /// A selector opens: each lookup that failed gets one more try.
     pub(super) fn retry_reaction_art(&mut self) {
-        let session = self
-            .live
-            .as_mut()
-            .map(|live| &mut live.driver.session)
-            .or(self.demo_session.as_deref_mut());
+        let session = self.session_mut();
         if let Some(session) = session {
             session.stickers.reaction_art.retry_failed_lookups();
         }
@@ -126,12 +122,12 @@ impl QuillApp {
         let unasked = self
             .session()
             .is_some_and(|s| s.reaction_stickers_needed(emoji));
-        if !unasked || self.live.is_none() {
+        if !unasked || self.clients.live.as_ref().is_none() {
             return;
         }
         let emoji = emoji.to_string();
         self.defer_screen(cx, move |this, _| {
-            if let Some(live) = this.live.as_mut() {
+            if let Some(live) = this.clients.live.as_mut() {
                 let _ = live.driver.ensure_reaction_stickers(&emoji);
             }
         });

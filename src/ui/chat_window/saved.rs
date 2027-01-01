@@ -125,7 +125,8 @@ impl QuillApp {
     /// The account key the saved windows are filed under (live sessions
     /// only: demos and tests never touch the file).
     fn saved_windows_account(&self) -> Option<String> {
-        self.live
+        self.clients
+            .live
             .as_ref()
             .map(|live| live.driver.session.account.0.clone())
     }

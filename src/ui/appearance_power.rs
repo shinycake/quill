@@ -135,7 +135,7 @@ impl QuillApp {
     /// lands (a read that starts while one is awaited takes the wait over).
     pub(in crate::ui) fn refresh_system_accent(&mut self, cx: &mut Context<Self>) {
         // Screenshot demos keep their fixture accent.
-        if self.demo_session.is_some() {
+        if self.clients.demo.as_deref().is_some() {
             return;
         }
         let (landed, landing) = futures_channel::oneshot::channel::<()>();

@@ -50,6 +50,7 @@ impl QuillApp {
             StoryMenuAction::ToggleHidden => {
                 let hide = !self.story_tile_hidden(chat_id);
                 let sent = self
+                    .clients
                     .live
                     .as_mut()
                     .map(|live| live.driver.set_chat_active_stories_list(id, hide));

@@ -1,6 +1,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -26,14 +27,14 @@ fn marking_a_folder_read_drops_its_chats_from_the_title_badge(cx: &mut TestAppCo
     let app = slot.borrow().clone().unwrap();
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     let badge = |app: &mut QuillApp| {
-        let session = app.demo_session.as_ref().unwrap();
+        let session = app.main_demo().unwrap();
         app.frame
             .title_badge
             .borrow_mut()
             .get(session, &session.settings.badge_prefs)
     };
-    let before = app.update_in(&mut vcx, |app, _, _| {
-        let session = app.demo_session.as_mut().unwrap();
+    let before = app.act_in(&mut vcx, |app, _, _| {
+        let session = app.clients.main_demo_mut().unwrap();
         let chat = session
             .chats
             .values_mut()
@@ -50,7 +51,7 @@ fn marking_a_folder_read_drops_its_chats_from_the_title_badge(cx: &mut TestAppCo
         badge(app)
     });
     assert!(before > 0);
-    let after = app.update_in(&mut vcx, |app, _, cx| {
+    let after = app.act_in(&mut vcx, |app, _, cx| {
         app.mark_folder_read(Some(FOLDER), cx);
         badge(app)
     });

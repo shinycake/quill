@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::chat_row::ChatListItem;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -37,7 +38,7 @@ fn frames(vcx: &mut VisualTestContext) {
 }
 
 fn listed_chats(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<i64> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.chat_list
             .items
             .iter()
@@ -53,7 +54,7 @@ fn listed_chats(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<i64>
 fn a_collapsed_community_takes_its_chats_out_of_the_list(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     frames(&mut vcx);
-    let rows: Vec<i64> = app.read_with(&vcx, |app, _| {
+    let rows: Vec<i64> = app.peek(&vcx, |app, _| {
         app.chat_list
             .items
             .iter()
@@ -73,8 +74,8 @@ fn a_collapsed_community_takes_its_chats_out_of_the_list(cx: &mut TestAppContext
 fn ungrouping_brings_the_chats_back(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     frames(&mut vcx);
-    app.update(&mut vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(&mut vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         if let Some(community) = session.groups.communities.get_mut(&RUSTACEANS) {
             community.are_chats_collapsed = false;
         }
@@ -88,11 +89,11 @@ fn ungrouping_brings_the_chats_back(cx: &mut TestAppContext) {
 fn cancel_on_the_visibility_box_goes_back_to_the_picker(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     frames(&mut vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.open_add_to_community(OWN_CHANNEL, cx)
     });
     frames(&mut vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.choose_community_visibility(
             RUSTACEANS,
             OWN_CHANNEL,
@@ -103,18 +104,18 @@ fn cancel_on_the_visibility_box_goes_back_to_the_picker(cx: &mut TestAppContext)
         )
     });
     frames(&mut vcx);
-    let open = app.read_with(&vcx, |app, _| {
+    let open = app.peek(&vcx, |app, _| {
         matches!(
             app.admin.community.flow.open,
             Some(CommunityBox::Visibility { hidden: false, .. })
         )
     });
     assert!(open, "the visibility box opens on Visible");
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.community_visibility_back(window, cx)
     });
     frames(&mut vcx);
-    let back = app.read_with(&vcx, |app, _| {
+    let back = app.peek(&vcx, |app, _| {
         matches!(
             app.admin.community.flow.open,
             Some(CommunityBox::Pick {
@@ -126,7 +127,7 @@ fn cancel_on_the_visibility_box_goes_back_to_the_picker(cx: &mut TestAppContext)
 }
 
 fn pending_undo(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<i64> {
-    app.read_with(vcx, |app, _| match &app.admin.community.flow.open {
+    app.peek(vcx, |app, _| match &app.admin.community.flow.open {
         Some(CommunityBox::Requests { undo, .. }) => undo.as_ref().map(|undo| undo.chat_id),
         _ => None,
     })
@@ -136,9 +137,9 @@ fn pending_undo(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<i
 fn an_answer_waits_out_its_undo_time(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     frames(&mut vcx);
-    app.update(&mut vcx, |app, cx| app.open_community_requests(GUILD, cx));
+    app.act(&mut vcx, |app, cx| app.open_community_requests(GUILD, cx));
     frames(&mut vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.answer_community_request(70, true, cx)
     });
     frames(&mut vcx);
@@ -156,18 +157,18 @@ fn an_answer_waits_out_its_undo_time(cx: &mut TestAppContext) {
 fn undo_drops_the_answer_and_a_new_answer_replaces_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     frames(&mut vcx);
-    app.update(&mut vcx, |app, cx| app.open_community_requests(GUILD, cx));
+    app.act(&mut vcx, |app, cx| app.open_community_requests(GUILD, cx));
     frames(&mut vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.answer_community_request(70, true, cx)
     });
-    app.update(&mut vcx, |app, cx| app.undo_community_request(cx));
+    app.act(&mut vcx, |app, cx| app.undo_community_request(cx));
     frames(&mut vcx);
     assert_eq!(pending_undo(&app, &mut vcx), None);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.answer_community_request(70, false, cx)
     });
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.answer_community_request(69, true, cx)
     });
     frames(&mut vcx);
@@ -175,7 +176,7 @@ fn undo_drops_the_answer_and_a_new_answer_replaces_it(cx: &mut TestAppContext) {
 }
 
 fn open_box(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> &'static str {
-    app.read_with(vcx, |app, _| match &app.admin.community.flow.open {
+    app.peek(vcx, |app, _| match &app.admin.community.flow.open {
         Some(CommunityBox::Create { .. }) => "create",
         Some(CommunityBox::CreateVisibility { .. }) => "create-visibility",
         Some(CommunityBox::Pick { .. }) => "pick",
@@ -190,16 +191,16 @@ fn open_box(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> &'static str
 fn create_community_asks_a_name_then_the_visibility_and_comes_back(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     frames(&mut vcx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_new_community(OWN_CHANNEL, window, cx)
     });
     frames(&mut vcx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.submit_new_community_identity(window, cx)
     });
     frames(&mut vcx);
     assert_eq!(open_box(&app, &mut vcx), "create", "an empty name stays");
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         if let Some(CommunityBox::Create { draft, .. }) = &app.admin.community.flow.open {
             draft
                 .name
@@ -209,11 +210,11 @@ fn create_community_asks_a_name_then_the_visibility_and_comes_back(cx: &mut Test
     });
     frames(&mut vcx);
     assert_eq!(open_box(&app, &mut vcx), "create-visibility");
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.community_visibility_back(window, cx)
     });
     frames(&mut vcx);
-    let name = app.read_with(&vcx, |app, cx| match &app.admin.community.flow.open {
+    let name = app.peek(&vcx, |app, cx| match &app.admin.community.flow.open {
         Some(CommunityBox::Create { draft, .. }) => draft.name.read(cx).value().to_string(),
         _ => String::new(),
     });
@@ -227,19 +228,19 @@ fn the_create_box_waits_for_its_own_request_only(cx: &mut TestAppContext) {
     use quill::state::CommunityOutcome;
     let (app, mut vcx) = new_app(cx);
     frames(&mut vcx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_new_community(OWN_CHANNEL, window, cx)
     });
     frames(&mut vcx);
     let step = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| match &app.admin.community.flow.open {
+        app.peek(vcx, |app, _| match &app.admin.community.flow.open {
             Some(
                 CommunityBox::Create { create, .. } | CommunityBox::CreateVisibility { create, .. },
             ) => Some(*create),
             _ => None,
         })
     };
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         if let Some(CommunityBox::Create { create, .. }) = app.admin.community.flow.open.as_mut() {
             *create = CreateStep::Creating {
                 request: RequestId(7),
@@ -247,7 +248,7 @@ fn the_create_box_waits_for_its_own_request_only(cx: &mut TestAppContext) {
         }
     });
     // Another request's refusal and answer leave this box waiting.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.apply_community_outcome(
             CommunityOutcome::CreateFailed {
                 request: RequestId(9),
@@ -271,7 +272,7 @@ fn the_create_box_waits_for_its_own_request_only(cx: &mut TestAppContext) {
         })
     );
     // Its own refusal returns it to choosing, and its own answer closes it.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.apply_community_outcome(
             CommunityOutcome::CreateFailed {
                 request: RequestId(7),
@@ -281,7 +282,7 @@ fn the_create_box_waits_for_its_own_request_only(cx: &mut TestAppContext) {
         );
     });
     assert_eq!(step(&app, &mut vcx), Some(CreateStep::Choosing));
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         if let Some(CommunityBox::Create { create, .. }) = app.admin.community.flow.open.as_mut() {
             *create = CreateStep::Creating {
                 request: RequestId(8),
@@ -303,7 +304,7 @@ fn the_create_box_waits_for_its_own_request_only(cx: &mut TestAppContext) {
 fn the_row_menu_mute_submenu_opens_and_leads_to_mute_for(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     frames(&mut vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.admin.community.flow.row_menu = Some(super::RowMenu::at(
             RUSTACEANS,
             gpui_kit::point(px(100.), px(100.)),
@@ -311,7 +312,7 @@ fn the_row_menu_mute_submenu_opens_and_leads_to_mute_for(cx: &mut TestAppContext
         app.open_chat_submenu(crate::ui::menu_states::ChatMenuSubmenu::Mute, cx);
     });
     frames(&mut vcx);
-    let submenu = app.read_with(&vcx, |app, _| {
+    let submenu = app.peek(&vcx, |app, _| {
         app.admin
             .community
             .flow
@@ -319,8 +320,8 @@ fn the_row_menu_mute_submenu_opens_and_leads_to_mute_for(cx: &mut TestAppContext
             .and_then(|menu| menu.submenu)
     });
     assert_eq!(submenu, Some(crate::ui::menu_states::ChatMenuSubmenu::Mute));
-    app.update(&mut vcx, |app, cx| app.close_chat_submenu(cx));
-    let submenu = app.read_with(&vcx, |app, _| {
+    app.act(&mut vcx, |app, cx| app.close_chat_submenu(cx));
+    let submenu = app.peek(&vcx, |app, _| {
         app.admin
             .community
             .flow
@@ -328,12 +329,12 @@ fn the_row_menu_mute_submenu_opens_and_leads_to_mute_for(cx: &mut TestAppContext
             .and_then(|menu| menu.submenu)
     });
     assert_eq!(submenu, None, "Left or Escape folds the submenu only");
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_community_mute_for(RUSTACEANS, window, cx)
     });
     frames(&mut vcx);
     assert_eq!(open_box(&app, &mut vcx), "mute-for");
-    let shown = app.read_with(&vcx, |app, cx| app.community_mute_for_value(cx));
+    let shown = app.peek(&vcx, |app, cx| app.community_mute_for_value(cx));
     assert_eq!(shown, 8 * 60 * 60, "the fields open on tdesktop's 8 hours");
 }
 
@@ -341,7 +342,7 @@ fn the_row_menu_mute_submenu_opens_and_leads_to_mute_for(cx: &mut TestAppContext
 fn the_mute_submenu_stays_inside_the_window_near_its_edge(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     frames(&mut vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.admin.community.flow.row_menu = Some(super::RowMenu::at(
             RUSTACEANS,
             gpui_kit::point(px(1000.), px(740.)),
@@ -369,8 +370,8 @@ fn the_mute_submenu_stays_inside_the_window_near_its_edge(cx: &mut TestAppContex
 fn ungroup_closes_at_once_on_confirm(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     frames(&mut vcx);
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let purpose = quill::state::CommunitiesPurpose::ToggleCollapsed { collapsed: true };
             let request = session.request_for_community(
                 quill::state::RequestPurpose::Communities(purpose),
@@ -400,9 +401,9 @@ fn ungroup_closes_at_once_on_confirm(cx: &mut TestAppContext) {
 fn an_answer_in_its_undo_time_is_sent_when_the_account_leaves(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     frames(&mut vcx);
-    app.update(&mut vcx, |app, cx| app.open_community_requests(GUILD, cx));
+    app.act(&mut vcx, |app, cx| app.open_community_requests(GUILD, cx));
     frames(&mut vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.answer_community_request(70, true, cx)
     });
     assert_eq!(pending_undo(&app, &mut vcx), Some(70));
@@ -410,13 +411,13 @@ fn an_answer_in_its_undo_time_is_sent_when_the_account_leaves(cx: &mut TestAppCo
     // place: the waiting answer goes through it then
     // (`flush_and_close_community_box`), as closing the list does, instead
     // of being dropped with the screen's timer.
-    app.update_in(&mut vcx, |app, window, cx| app.farewell_screen(window, cx));
-    let open = app.read_with(&vcx, |app, _| app.admin.community.flow.open.is_some());
+    app.act_in(&mut vcx, |app, window, cx| app.farewell_screen(window, cx));
+    let open = app.peek(&vcx, |app, _| app.admin.community.flow.open.is_some());
     assert!(!open, "the list closed and its answer was performed");
 }
 
 fn note_text(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String {
-    app.read_with(vcx, |app, _| app.connection.note().text().to_string())
+    app.peek(vcx, |app, _| app.connection.note().text().to_string())
 }
 
 #[gpui_kit::test]
@@ -425,7 +426,7 @@ fn a_community_send_that_did_not_go_is_told_not_shown_as_done(cx: &mut TestAppCo
     frames(&mut vcx);
     // A community the person no longer has access to: Ok(None) is a
     // refusal with a note.
-    let went = app.update(&mut vcx, |app, _| {
+    let went = app.act(&mut vcx, |app, _| {
         app.community_step_went(Some(RUSTACEANS + 1000), Ok(None))
     });
     assert!(!went);
@@ -434,11 +435,11 @@ fn a_community_send_that_did_not_go_is_told_not_shown_as_done(cx: &mut TestAppCo
         quill::lang::tr(quill::lang::keys::Q_COMMUNITY_STEP_UNAVAILABLE)
     );
     // A step already out for a community still there is that step.
-    let went = app.update(&mut vcx, |app, _| {
+    let went = app.act(&mut vcx, |app, _| {
         app.community_step_went(Some(RUSTACEANS), Ok(None))
     });
     assert!(went);
-    let sent = app.update(&mut vcx, |app, _| {
+    let sent = app.act(&mut vcx, |app, _| {
         app.community_step_went(Some(RUSTACEANS), Ok(Some(quill::ids::RequestId(1))))
     });
     assert!(sent);
@@ -449,7 +450,7 @@ fn ban_waiting_for_a_warning(app: &Entity<QuillApp>, vcx: &mut VisualTestContext
     use quill::state::{CommunityMember, fetch::Fetch};
     use quill::telegram::envelope::CommunityMemberChats;
     let member = CommunityMember::User(5);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         // Ban was pressed with no box open; the member owns a chat.
         app.admin.community.flow.ban_waits.push_back(PendingBan {
             community_id: RUSTACEANS,
@@ -458,7 +459,7 @@ fn ban_waiting_for_a_warning(app: &Entity<QuillApp>, vcx: &mut VisualTestContext
             request: quill::ids::RequestId(7),
             over: None,
         });
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.communities.member_chats.insert(
                 (RUSTACEANS, member),
                 Fetch::Ready(CommunityMemberChats {
@@ -475,27 +476,27 @@ fn a_ban_warning_is_dropped_when_another_box_is_open_at_its_answer(cx: &mut Test
     let (app, mut vcx) = new_app(cx);
     frames(&mut vcx);
     ban_waiting_for_a_warning(&app, &mut vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.show_community_box(CommunityBox::Pick { chat_id: 65 }, cx);
         // Nothing opens over Pick, and the forgotten press ends.
         assert!(app.drain_pending_ban(cx));
     });
-    assert!(app.read_with(&vcx, |app, _| app.admin.community.flow.ban_waits.is_empty()));
+    assert!(app.peek(&vcx, |app, _| app.admin.community.flow.ban_waits.is_empty()));
     assert_eq!(open_box(&app, &mut vcx), "pick");
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.admin.community.flow.open = None;
         cx.notify();
     });
     frames(&mut vcx);
     // Closing Pick later pops nothing.
-    app.update(&mut vcx, |app, cx| assert!(!app.drain_pending_ban(cx)));
+    app.act(&mut vcx, |app, cx| assert!(!app.drain_pending_ban(cx)));
     assert_eq!(open_box(&app, &mut vcx), "none");
 }
 
 fn push_ban(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, member: i64, request: u64) {
     use super::PendingBan;
     use quill::state::{CommunityMember, fetch::Fetch};
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let member = CommunityMember::User(member);
         app.admin.community.flow.ban_waits.push_back(PendingBan {
             community_id: RUSTACEANS,
@@ -504,7 +505,7 @@ fn push_ban(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, member: i64, re
             request: quill::ids::RequestId(request),
             over: None,
         });
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.communities.member_chats.insert(
                 (RUSTACEANS, member),
                 Fetch::Loading {
@@ -527,10 +528,10 @@ fn a_ban_still_waiting_does_not_hold_up_one_that_answered(cx: &mut TestAppContex
         frames(&mut vcx);
         push_ban(&app, &mut vcx, 5, 21);
         push_ban(&app, &mut vcx, 6, 22);
-        app.update(&mut vcx, |app, cx| assert!(!app.drain_pending_ban(cx)));
+        app.act(&mut vcx, |app, cx| assert!(!app.drain_pending_ban(cx)));
         let answered = if answered_second { 6 } else { 5 };
-        app.update(&mut vcx, |app, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act(&mut vcx, |app, cx| {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.communities.member_chats.insert(
                     (RUSTACEANS, CommunityMember::User(answered)),
                     Fetch::Ready(CommunityMemberChats {
@@ -541,7 +542,7 @@ fn a_ban_still_waiting_does_not_hold_up_one_that_answered(cx: &mut TestAppContex
             }
             assert!(app.drain_pending_ban(cx));
         });
-        let left = app.read_with(&vcx, |app, _| {
+        let left = app.peek(&vcx, |app, _| {
             app.admin
                 .community
                 .flow
@@ -563,8 +564,8 @@ fn a_ban_follows_a_newer_ask_for_its_member(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     frames(&mut vcx);
     push_ban(&app, &mut vcx, 5, 21);
-    app.update(&mut vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.communities.member_chats.insert(
                 (RUSTACEANS, quill::state::CommunityMember::User(5)),
                 quill::state::fetch::Fetch::Loading {
@@ -574,8 +575,8 @@ fn a_ban_follows_a_newer_ask_for_its_member(cx: &mut TestAppContext) {
             );
         }
     });
-    app.update(&mut vcx, |app, cx| assert!(!app.drain_pending_ban(cx)));
-    let request = app.read_with(&vcx, |app, _| {
+    app.act(&mut vcx, |app, cx| assert!(!app.drain_pending_ban(cx)));
+    let request = app.peek(&vcx, |app, _| {
         app.admin
             .community
             .flow
@@ -593,13 +594,13 @@ fn a_ban_ends_when_the_box_it_was_pressed_from_closes(cx: &mut TestAppContext) {
     frames(&mut vcx);
     push_ban(&app, &mut vcx, 5, 21);
     push_ban(&app, &mut vcx, 6, 22);
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         if let Some(wait) = app.admin.community.flow.ban_waits.front_mut() {
             wait.over = Some("community-requests");
         }
         app.drop_bans_over("community-requests");
     });
-    let left = app.read_with(&vcx, |app, _| app.admin.community.flow.ban_waits.len());
+    let left = app.peek(&vcx, |app, _| app.admin.community.flow.ban_waits.len());
     assert_eq!(left, 1);
 }
 
@@ -608,8 +609,8 @@ fn a_ban_warning_opens_at_once_when_no_box_is_open(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     frames(&mut vcx);
     ban_waiting_for_a_warning(&app, &mut vcx);
-    app.update(&mut vcx, |app, cx| assert!(app.drain_pending_ban(cx)));
-    assert!(app.read_with(&vcx, |app, _| app.admin.community.flow.ban_waits.is_empty()));
+    app.act(&mut vcx, |app, cx| assert!(app.drain_pending_ban(cx)));
+    assert!(app.peek(&vcx, |app, _| app.admin.community.flow.ban_waits.is_empty()));
     assert_eq!(open_box(&app, &mut vcx), "ban-warning");
 }
 
@@ -618,8 +619,8 @@ fn the_chooser_reads_loading_while_the_owned_bots_load(cx: &mut TestAppContext) 
     use super::chooser::CandidateView;
     let (app, mut vcx) = new_app(cx);
     frames(&mut vcx);
-    app.update(&mut vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.users_state.profile_chat_lists.insert(
                 (quill::state::ProfileChatsKind::SuitableCommunityChats, 0),
                 quill::state::ProfileChatsFetch::complete(Vec::new()),
@@ -630,18 +631,18 @@ fn the_chooser_reads_loading_while_the_owned_bots_load(cx: &mut TestAppContext) 
                 .begin_with(quill::ids::RequestId(9_999));
         }
     });
-    let status = app.read_with(&vcx, |app, _| app.community_candidates("").1);
+    let status = app.peek(&vcx, |app, _| app.community_candidates("").1);
     assert_eq!(
         status,
         CandidateView::Loading,
         "the empty list is not 'No chats found' while the bots are on their way"
     );
-    app.update(&mut vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.communities.owned_bots.succeed(Vec::new());
         }
     });
-    let status = app.read_with(&vcx, |app, _| app.community_candidates("").1);
+    let status = app.peek(&vcx, |app, _| app.community_candidates("").1);
     assert_eq!(status, CandidateView::Ready);
 }
 
@@ -653,10 +654,10 @@ fn the_chooser_reads_failed_for_a_list_that_was_not_sent(cx: &mut TestAppContext
     let (app, mut vcx) = new_app(cx);
     frames(&mut vcx);
     let status = |app: &Entity<QuillApp>, vcx: &VisualTestContext| {
-        app.read_with(vcx, |app, _| app.community_candidates("").1)
+        app.peek(vcx, |app, _| app.community_candidates("").1)
     };
-    app.update(&mut vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .users_state
                 .profile_chat_lists
@@ -665,8 +666,8 @@ fn the_chooser_reads_failed_for_a_list_that_was_not_sent(cx: &mut TestAppContext
         }
     });
     assert!(matches!(status(&app, &vcx), CandidateView::Failed(_)));
-    app.update(&mut vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.users_state.profile_chat_lists.insert(
                 (quill::state::ProfileChatsKind::SuitableCommunityChats, 0),
                 quill::state::ProfileChatsFetch::complete(Vec::new()),
@@ -686,7 +687,7 @@ fn a_confirm_box_is_busy_only_while_its_own_request_is_out(cx: &mut TestAppConte
     use quill::state::{CommunitiesPurpose, RequestPurpose};
     let (app, mut vcx) = new_app(cx);
     frames(&mut vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.show_community_box(
             CommunityBox::ConfirmAdd {
                 community_id: RUSTACEANS,
@@ -701,7 +702,7 @@ fn a_confirm_box_is_busy_only_while_its_own_request_is_out(cx: &mut TestAppConte
             _ => Ask::Idle,
         };
         // Another surface's request of the same community is out.
-        let other = app.demo_session.as_mut().map(|session| {
+        let other = app.clients.main_demo_mut().map(|session| {
             session.request_for_community(
                 RequestPurpose::Communities(CommunitiesPurpose::AddChat {
                     chat_id: OWN_CHANNEL,
@@ -711,9 +712,12 @@ fn a_confirm_box_is_busy_only_while_its_own_request_is_out(cx: &mut TestAppConte
             )
         });
         assert!(other.is_some());
-        assert!(!ask_of(app).busy(app.session()), "not this box's request");
+        assert!(
+            !ask_of(app).busy(app.main_session()),
+            "not this box's request"
+        );
         // The box's own request.
-        let own = app.demo_session.as_mut().map(|session| {
+        let own = app.clients.main_demo_mut().map(|session| {
             session.request_for_community(
                 RequestPurpose::Communities(CommunitiesPurpose::AddChat {
                     chat_id: OWN_CHANNEL,
@@ -724,12 +728,15 @@ fn a_confirm_box_is_busy_only_while_its_own_request_is_out(cx: &mut TestAppConte
         });
         if let Some(own) = own {
             app.hold_community_ask(own);
-            assert!(ask_of(app).busy(app.session()), "its own request is out");
-            if let Some(session) = app.demo_session.as_mut() {
+            assert!(
+                ask_of(app).busy(app.main_session()),
+                "its own request is out"
+            );
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.requests.take(own);
             }
             assert!(
-                !ask_of(app).busy(app.session()),
+                !ask_of(app).busy(app.main_session()),
                 "answered or lost: the box is free again"
             );
         }
@@ -787,7 +794,7 @@ fn a_create_pressed_while_one_with_a_picture_is_out_tells_the_person(cx: &mut Te
     // A create from another chat's box is refused as busy, and the busy
     // note reads the busy line.
     assert_eq!(create_refusal(&driver, ChatId(6)), CreateRefusal::Busy);
-    app.update(&mut vcx, |app, cx| app.note_create_busy(cx));
+    app.act(&mut vcx, |app, cx| app.note_create_busy(cx));
     assert_eq!(
         note_text(&app, &mut vcx),
         quill::lang::tr(quill::lang::keys::Q_COMMUNITY_CREATE_BUSY)
@@ -802,8 +809,8 @@ fn a_failed_community_info_ask_shows_a_retry(cx: &mut TestAppContext) {
     use quill::state::InfoPanelTarget;
     let (app, mut vcx) = new_app(cx);
     frames(&mut vcx);
-    app.update(&mut vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(&mut vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let infos = &mut session.groups.community_full_infos;
         infos.remove(&RUSTACEANS);
         let request = quill::ids::RequestId(7_001);

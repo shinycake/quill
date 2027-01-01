@@ -174,7 +174,7 @@ impl QuillApp {
     fn demo_story_posting(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let scene = std::env::var("QUILL_DEMO_STORY_POSTING").unwrap_or_default();
         let sink: Arc<dyn DiagnosticSink> = self.demo_ui.sink.clone();
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             sc::apply_ready_showcase(
                 session,

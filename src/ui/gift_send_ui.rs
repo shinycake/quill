@@ -63,7 +63,8 @@ impl QuillApp {
         }
         let sending = self.gift_send_out();
         let opened = chat.and_then(|chat| {
-            self.live
+            self.clients
+                .live
                 .as_mut()
                 .map(|live| live.driver.open_send_gift(chat))
         });
@@ -90,9 +91,9 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let sending = self.gift_send_out();
-        let opened = match self.live.as_mut() {
+        let opened = match self.clients.live.as_mut() {
             Some(live) => live.driver.open_send_gift_to_user(user_id).is_ok(),
-            None => self.demo_session.as_mut().is_some_and(|session| {
+            None => self.clients.demo.as_deref_mut().is_some_and(|session| {
                 let Some(recipient) = session.gift_recipient_user(user_id) else {
                     return false;
                 };
@@ -145,16 +146,16 @@ impl QuillApp {
     }
 
     pub(super) fn close_send_gift_dialog(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.close_send_gift();
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.payments.gifts_manage.send.close();
         }
         cx.notify();
     }
 
     fn pick_send_gift(&mut self, id: Option<i64>, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.select_send_gift(id);
         }
         let is_self = self
@@ -166,7 +167,7 @@ impl QuillApp {
     }
 
     fn retry_send_gift_lists(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.retry_send_gift_lists().is_err()
         {
             self.set_note(StatusNote::error(tr(keys::Q_MONEY_COULDNT_OPEN_THE_GIFTS)));
@@ -186,6 +187,7 @@ impl QuillApp {
             self.payments.gift_inputs.pay_upgrade,
         );
         let sent = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.send_star_gift(gift_id, &text, hide, upgrade));

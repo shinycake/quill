@@ -126,7 +126,7 @@ impl QuillApp {
                     lookup
                 }),
         };
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             session.payments.hub.gift_value = lookup;
         }
         self.set_note(StatusNote::silent("screenshot demo — gift value"));

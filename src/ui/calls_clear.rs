@@ -45,7 +45,7 @@ impl QuillApp {
             .clear_calls
             .take()
             .is_some_and(|clear| clear.revoke);
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => {
                 if let Err(err) = live.driver.clear_call_history(revoke) {
                     self.set_note(StatusNote::error(user_error_for(
@@ -55,7 +55,7 @@ impl QuillApp {
                 }
             }
             None => {
-                if let Some(session) = self.demo_session.as_mut() {
+                if let Some(session) = self.clients.demo.as_deref_mut() {
                     session.calls.recent_calls.reset();
                 }
             }

@@ -87,7 +87,12 @@ impl QuillApp {
                     this.settings.search.selected = 0;
                     cx.notify();
                 }
-                InputEvent::PressEnter { .. } => this.open_selected_search(window, cx),
+                InputEvent::PressEnter { .. } => {
+                    this.in_window_of(window, cx, |this, window, cx| {
+                        this.open_selected_search(window, cx);
+                    });
+                }
+
                 InputEvent::Focus | InputEvent::Blur => cx.notify(),
             },
         )

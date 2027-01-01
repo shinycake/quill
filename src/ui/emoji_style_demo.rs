@@ -55,7 +55,7 @@ impl QuillApp {
 
     fn demo_emoji_set_chat(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let sink: Arc<dyn DiagnosticSink> = self.demo_ui.sink.clone();
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             // Flags in a bold title too: the chat header and the chat list.
             let title = serde_json::json!({

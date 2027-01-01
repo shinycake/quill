@@ -9,6 +9,7 @@ use crate::ui::group_call_stream_layout::StreamJoinIntent;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::{Root, WindowExt};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
@@ -52,8 +53,8 @@ fn open_main(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn answer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             seed_rtmp_start(session);
         }
         cx.notify();
@@ -74,16 +75,17 @@ fn toasts(vcx: &mut VisualTestContext) -> usize {
 }
 
 fn start_open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| {
-        app.session().is_some_and(|s| s.calls.rtmp_start.is_some())
+    app.peek(vcx, |app, _| {
+        app.main_session()
+            .is_some_and(|s| s.calls.rtmp_start.is_some())
     })
 }
 
 #[gpui_kit::test]
 fn a_manager_without_a_call_gets_the_start_menu(cx: &mut TestAppContext) {
     let (app, mut main) = open_main(cx);
-    app.update(&mut main, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut main, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             seed_rtmp_start(session);
             session.calls.rtmp_start = None;
         }
@@ -99,8 +101,8 @@ fn a_manager_without_a_call_gets_the_start_menu(cx: &mut TestAppContext) {
         );
         // A chat that already has a call joins it instead.
         if let Some(chat) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|s| s.chats.get_mut(&CHANNEL))
         {
             chat.video_chat = Some(quill::state::VideoChatInfo {
@@ -116,8 +118,8 @@ fn a_manager_without_a_call_gets_the_start_menu(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_box_shows_once_the_server_answered(cx: &mut TestAppContext) {
     let (app, mut main) = open_main(cx);
-    app.update_in(&mut main, |app, window, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(&mut main, |app, window, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             seed_manager(session);
         }
         app.open_rtmp_start(ChatId(CHANNEL), window, cx);
@@ -142,7 +144,7 @@ fn the_key_stays_hidden_until_the_warning_is_confirmed(cx: &mut TestAppContext) 
     let (app, mut main) = open_main(cx);
     answer(&app, &mut main);
     let shown = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.group_call_boxes.rtmp_start.view == super::RtmpBoxView::Rows(super::KeyRow::Shown)
         })
     };
@@ -161,8 +163,8 @@ fn the_key_stays_hidden_until_the_warning_is_confirmed(cx: &mut TestAppContext) 
 /// The created stream is tracked (unjoined, as `getGroupCall` leaves it)
 /// and the window runs the join you asked for.
 fn track_new_stream(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             if let Some(chat) = session.chats.get_mut(&CHANNEL) {
                 chat.video_chat = Some(quill::state::VideoChatInfo {
                     group_call_id: 5,
@@ -181,8 +183,8 @@ fn track_new_stream(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 }
 
 fn joined_as(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<Option<MessageSender>> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .filter(|call| call.is_joined)
             .map(|call| call.join_as)
@@ -197,7 +199,7 @@ fn start_streaming_ends_the_process_and_joins_the_new_call(cx: &mut TestAppConte
     assert!(!start_open(&app, &mut main), "the process ended");
     assert!(main.debug_bounds("rtmp-start-go").is_none(), "box closed");
     assert!(
-        app.read_with(&main, |app, _| matches!(
+        app.peek(&main, |app, _| matches!(
             app.group_call_screen.stream_wish(),
             Some((
                 StreamJoinIntent::Created {
@@ -219,8 +221,8 @@ fn the_creator_streams_as_the_channel(cx: &mut TestAppContext) {
     answer(&app, &mut main);
     // You created the channel (`StartRtmpProcess::createBox`:
     // `amCreator() ? peer : self`).
-    app.update(&mut main, |app, _| {
-        if let Some(session) = app.demo_session.as_mut()
+    app.act(&mut main, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut()
             && let Some(ChatKind::Supergroup { supergroup_id, .. }) =
                 session.chats.get(&CHANNEL).map(|chat| chat.kind.clone())
         {
@@ -242,14 +244,14 @@ fn the_creator_streams_as_the_channel(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_failed_request_is_a_toast_and_opens_no_box(cx: &mut TestAppContext) {
     let (app, mut main) = open_main(cx);
-    app.update_in(&mut main, |app, window, cx| {
+    app.act_in(&mut main, |app, window, cx| {
         app.open_rtmp_start(ChatId(CHANNEL), window, cx)
     });
     let before = toasts(&mut main);
-    app.update(&mut main, |app, cx| {
+    app.act(&mut main, |app, cx| {
         if let Some(start) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|s| s.calls.rtmp_start.as_mut())
         {
             start.fail(Some(quill::ids::RequestId(0)));
@@ -264,10 +266,10 @@ fn a_failed_request_is_a_toast_and_opens_no_box(cx: &mut TestAppContext) {
     assert_eq!(toasts(&mut main), before + 1, "Internal server error.");
     // A failure after the box showed keeps it.
     answer(&app, &mut main);
-    app.update(&mut main, |app, _| {
+    app.act(&mut main, |app, _| {
         if let Some(start) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|s| s.calls.rtmp_start.as_mut())
         {
             start.revoking(REQUEST);
@@ -283,7 +285,7 @@ fn revoke_asks_first_then_closes_its_confirmation(cx: &mut TestAppContext) {
     let (app, mut main) = open_main(cx);
     answer(&app, &mut main);
     // The "..." menu's "Revoke" item opens this confirmation.
-    app.update(&mut main, |app, cx| {
+    app.act(&mut main, |app, cx| {
         app.group_call_boxes
             .rtmp_start
             .view
@@ -294,7 +296,7 @@ fn revoke_asks_first_then_closes_its_confirmation(cx: &mut TestAppContext) {
     assert!(main.debug_bounds("rtmp-start-confirm-text").is_some());
     click(&mut main, "rtmp-start-confirm");
     assert!(
-        app.read_with(&main, |app, _| matches!(
+        app.peek(&main, |app, _| matches!(
             app.group_call_boxes.rtmp_start.view,
             super::RtmpBoxView::Rows(_)
         )),
@@ -307,8 +309,8 @@ fn start_streaming_during_a_call_asks_to_leave_it_first(cx: &mut TestAppContext)
     let (app, mut main) = open_main(cx);
     answer(&app, &mut main);
     // You are in another chat's video chat.
-    app.update(&mut main, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut main, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let mut call = quill::state::ActiveGroupCall::fresh(77);
             call.is_joined = true;
             session.calls.active_group_call = Some(call);
@@ -325,8 +327,8 @@ fn start_streaming_during_a_call_asks_to_leave_it_first(cx: &mut TestAppContext)
     click(&mut main, "group-call-create-leave-confirm");
     assert!(!start_open(&app, &mut main), "the stream was created");
     assert!(
-        app.read_with(&main, |app, _| app
-            .session()
+        app.peek(&main, |app, _| app
+            .main_session()
             .is_some_and(|s| s.calls.active_group_call.is_none())),
         "the other call was left"
     );

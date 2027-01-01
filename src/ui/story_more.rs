@@ -306,7 +306,7 @@ impl QuillApp {
             return;
         };
         let archive = !self.story_chat_hidden(item.chat_id.0);
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             live.driver
                 .set_chat_active_stories_list(item.chat_id, archive)
         });
@@ -329,7 +329,7 @@ impl QuillApp {
             .session()
             .and_then(|s| s.stories.stories.get(&(item.chat_id.0, item.story_id)))
             .is_some_and(|story| story.is_posted_to_chat_page);
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             live.driver
                 .toggle_story_is_posted_to_chat_page(item.chat_id, item.story_id, !posted)
         });
@@ -470,7 +470,7 @@ impl QuillApp {
             return;
         };
         let options = self.send_options_to(dest);
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             live.driver
                 .share_story_to_chat(dest, item.chat_id, item.story_id, &options)
         });
@@ -492,7 +492,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.fetch_contacts();
             let _ = live.driver.get_close_friends();
         }
@@ -538,7 +538,7 @@ impl QuillApp {
             return;
         }
         let ids = edit.ids();
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => match live.driver.set_close_friends(&ids) {
                 Ok(request) => self.stories.with_viewer_ui(|open| {
                     open.set_close_friends(CloseFriendsStage::Saving { edit, request });

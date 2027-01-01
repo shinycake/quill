@@ -101,10 +101,10 @@ impl QuillApp {
                     .search_input
                     .update(cx, |input, cx| input.set_value(&query, window, cx));
                 if let Some(results) = cached {
-                    if let Some(live) = self.live.as_mut() {
+                    if let Some(live) = self.clients.live.as_mut() {
                         live.driver.session.newsfeed.search =
                             RecommendedSearch::Ready { query, results };
-                    } else if let Some(session) = self.demo_session.as_mut() {
+                    } else if let Some(session) = self.clients.demo.as_deref_mut() {
                         session.newsfeed.search = RecommendedSearch::Ready { query, results };
                     }
                 } else {
@@ -117,9 +117,9 @@ impl QuillApp {
                         .search_input
                         .update(cx, |input, cx| input.set_value("", window, cx));
                 }
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.clients.live.as_mut() {
                     live.driver.session.newsfeed.search = RecommendedSearch::Inactive;
-                } else if let Some(session) = self.demo_session.as_mut() {
+                } else if let Some(session) = self.clients.demo.as_deref_mut() {
                     session.newsfeed.search = RecommendedSearch::Inactive;
                 }
             }

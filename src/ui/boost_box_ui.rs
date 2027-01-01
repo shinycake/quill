@@ -36,15 +36,12 @@ fn chat_title(session: &Session, chat_id: i64) -> String {
 
 impl QuillApp {
     fn boost_session_mut(&mut self) -> Option<&mut Session> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
-        }
+        self.session_mut()
     }
 
     /// Open the box for a channel or group. Reads the level; boosts nothing.
     pub(super) fn open_boost_box_for(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => match live.driver.open_boost_box(chat_id) {
                 Ok(true) => {}
                 Ok(false) => self.set_note(StatusNote::error(tr(
@@ -63,10 +60,10 @@ impl QuillApp {
     }
 
     pub(super) fn close_boost_box_state(&mut self, cx: &mut Context<Self>) {
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => live.driver.close_boost_box(),
             None => {
-                if let Some(session) = self.demo_session.as_mut() {
+                if let Some(session) = self.clients.demo.as_deref_mut() {
                     session.groups.boost_box = None;
                 }
             }
@@ -76,7 +73,7 @@ impl QuillApp {
 
     /// The Boost button.
     fn boost_box_press(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.request_chat_boost(chat_id).is_err()
         {
             self.set_note(StatusNote::error(tr(keys::Q_MONEY_COULD_NOT_BOOST)));
@@ -100,11 +97,12 @@ impl QuillApp {
     }
 
     fn boost_box_cancel_reassign(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.cancel_boost_reassign();
         } else if let Some(state) = self
-            .demo_session
-            .as_mut()
+            .clients
+            .demo
+            .as_deref_mut()
             .and_then(|session| session.groups.boost_box.as_mut())
         {
             state.phase = BoostPhase::main();
@@ -114,7 +112,7 @@ impl QuillApp {
 
     /// Reassign or Replace.
     fn boost_box_reassign(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.reassign_boosts().is_err()
         {
             self.set_note(StatusNote::error(tr(

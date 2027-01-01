@@ -39,6 +39,7 @@ impl QuillApp {
     /// waits for the passcode and the main window the same way).
     pub(super) fn pump_start_files(&mut self, cx: &mut Context<Self>) {
         let ready = self
+            .clients
             .live
             .as_ref()
             .is_some_and(|live| matches!(live.driver.session.auth, AuthorizationState::Ready));
@@ -88,7 +89,7 @@ impl QuillApp {
         if !self.start_files.choosing.is_choosing() {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.search_share_chats(text);
         }
         cx.notify();

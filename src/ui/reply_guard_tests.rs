@@ -10,6 +10,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
@@ -42,22 +43,22 @@ fn app_with_a_deleted_reply(cx: &mut TestAppContext) -> (Entity<QuillApp>, Visua
         }
     });
     vcx.run_until_parked();
-    assert!(app.read_with(&vcx, |app, _| app.chat_ui.has_reply()));
-    app.update(&mut vcx, |app, _| app.demo_delete_message(CHAT, REPLIED));
+    assert!(app.peek(&vcx, |app, _| app.chat_ui.has_reply()));
+    app.act(&mut vcx, |app, _| app.demo_delete_message(CHAT, REPLIED));
     assert!(
-        app.read_with(&vcx, |app, _| app.chat_ui.has_reply()),
+        app.peek(&vcx, |app, _| app.chat_ui.has_reply()),
         "no frame ran: the bar still holds the reply"
     );
     (app, vcx)
 }
 
 fn reply_is_gone(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| !app.chat_ui.has_reply())
+    app.peek(vcx, |app, _| !app.chat_ui.has_reply())
 }
 
 fn rows(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> Vec<i64> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.histories.get(&CHAT.0))
             .map(|h| h.messages.keys().copied().collect())
             .unwrap_or_default()
@@ -70,8 +71,8 @@ fn new_rows_replying_to_the_deleted(
     vcx: &VisualTestContext,
     before: &[i64],
 ) -> usize {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.histories.get(&CHAT.0))
             .map(|h| {
                 h.messages
@@ -92,7 +93,7 @@ fn new_rows_replying_to_the_deleted(
 fn a_gif_drops_a_reply_to_a_deleted_message_and_is_still_sent(cx: &mut TestAppContext) {
     let (app, mut vcx) = app_with_a_deleted_reply(cx);
     let before = rows(&app, &vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.send_gif_pick(FileId(7), 2, 120, 90, cx)
     });
     assert!(reply_is_gone(&app, &vcx));
@@ -104,7 +105,7 @@ fn a_gif_drops_a_reply_to_a_deleted_message_and_is_still_sent(cx: &mut TestAppCo
 fn a_sticker_drops_a_reply_to_a_deleted_message_and_is_still_sent(cx: &mut TestAppContext) {
     let (app, mut vcx) = app_with_a_deleted_reply(cx);
     let before = rows(&app, &vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.send_sticker_pick(FileId(8), "x".into(), 100, 100, None, cx)
     });
     assert!(reply_is_gone(&app, &vcx));
@@ -121,7 +122,7 @@ fn a_sticker_sent_under_a_toast_still_consumes_the_reply(cx: &mut TestAppContext
     // read back from the note.
     let (app, mut vcx) = app_with_a_deleted_reply(cx);
     let before = rows(&app, &vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_note(crate::ui::status_note::StatusNote::info("Link copied"));
         app.send_sticker_pick(FileId(8), "x".into(), 100, 100, None, cx)
     });
@@ -130,7 +131,7 @@ fn a_sticker_sent_under_a_toast_still_consumes_the_reply(cx: &mut TestAppContext
         rows(&app, &vcx).len() > before.len(),
         "the sticker was sent"
     );
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert_eq!(app.connection.status_note(), "Link copied");
     });
 }
@@ -141,7 +142,7 @@ fn shared_content_drops_a_reply_to_a_deleted_message(cx: &mut TestAppContext) {
     // `send_reply_for`; the dice roll stands for them. The demo has no live
     // driver, so the check is on what the sender read.
     let (app, mut vcx) = app_with_a_deleted_reply(cx);
-    let kept = app.update(&mut vcx, |app, cx| {
+    let kept = app.act(&mut vcx, |app, cx| {
         app.roll_dice("🎲", cx);
         app.chat_ui.has_reply()
     });
@@ -153,7 +154,7 @@ fn a_poll_drops_a_reply_to_a_deleted_message(cx: &mut TestAppContext) {
     let (app, mut vcx) = app_with_a_deleted_reply(cx);
     // Read inside the update: the next frame would cancel it anyway.
     let kept = vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.demo_take_polls();
             app.open_poll_dialog(window, cx);
             if let Some(dialog) = app.chat_ui.poll_dialog.as_ref() {
@@ -176,7 +177,7 @@ fn a_poll_drops_a_reply_to_a_deleted_message(cx: &mut TestAppContext) {
 fn a_checklist_drops_a_reply_to_a_deleted_message(cx: &mut TestAppContext) {
     let (app, mut vcx) = app_with_a_deleted_reply(cx);
     let kept = vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             let dialog = ChecklistDialog::new(None, window, cx);
             dialog
                 .title_input
@@ -195,7 +196,7 @@ fn a_checklist_drops_a_reply_to_a_deleted_message(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_reply_to_a_message_that_is_there_passes_through(cx: &mut TestAppContext) {
     let (app, mut vcx) = app_with_a_deleted_reply(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.chat_ui
             .set_reply(Some(quill::composer::ComposerReplyTo::new(
                 CHAT,

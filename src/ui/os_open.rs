@@ -28,7 +28,7 @@ impl QuillApp {
         }
         // Telegram's own links open in Quill, as tdesktop converts them
         // with `TryConvertUrlToLocal` before anything reaches the browser.
-        if self.live.is_some() && quill::deep_link_types::is_telegram_link(url) {
+        if self.clients.live.as_ref().is_some() && quill::deep_link_types::is_telegram_link(url) {
             self.queue_deep_link(url.trim().to_string());
             cx.notify();
         } else if url.starts_with("mailto:") {

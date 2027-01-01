@@ -365,14 +365,14 @@ impl QuillApp {
         self.flush_leaving_draft(cx);
         let open_chat = self.session().and_then(|s| s.open_chat_id());
         let mut opened = true;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let result = live.driver.select_topic(forum_topic_id);
             opened = result.is_ok();
             self.set_note(match result {
                 Ok(_) => StatusNote::silent(tr(keys::Q_PEOPLE_TOPIC_SELECTED)),
                 Err(_) => StatusNote::error(tr(keys::Q_PEOPLE_COULD_NOT_OPEN_TOPIC)),
             });
-        } else if let Some(session) = self.demo_session.as_mut()
+        } else if let Some(session) = self.clients.demo.as_deref_mut()
             && let Some(chat_id) = session.open_chat_id()
         {
             session.select_topic(chat_id, forum_topic_id);
@@ -398,9 +398,9 @@ impl QuillApp {
             return;
         }
         self.flush_leaving_draft(cx);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.deselect_topic();
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.deselect_topic();
         }
         self.request_draft_restore();

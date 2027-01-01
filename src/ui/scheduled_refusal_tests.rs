@@ -3,6 +3,7 @@
 #![cfg(feature = "demo-capture")]
 
 use super::forum_rig_tests::*;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::topic_jump_tests::Forum;
 use gpui_kit::TestAppContext;
 use quill::ids::ChatId;
@@ -27,8 +28,8 @@ fn a_refused_scheduled_message_does_not_look_scheduled(cx: &mut TestAppContext) 
             "content": text("happy birthday")})
     };
     let label = |forum: &mut Forum| {
-        forum.app.read_with(&forum.vcx, |app, _| {
-            let session = app.session().expect("a session");
+        forum.app.peek(&forum.vcx, |app, _| {
+            let session = app.main_session().expect("a session");
             let row = session.scheduled_in(ChatId(CLUB)).next().expect("the row");
             scheduled_message_label(row, ScheduleKind::Schedule)
         })
@@ -74,8 +75,7 @@ fn send_when_online_needs_a_visible_last_seen(cx: &mut gpui_kit::TestAppContext)
     );
     rig.open(person);
     let offered = |rig: &mut super::task_rig_tests::Live| {
-        rig.app
-            .read_with(&rig.vcx, |app, _| app.can_send_when_online())
+        rig.app.peek(&rig.vcx, |app, _| app.can_send_when_online())
     };
     assert!(offered(&mut rig));
     status(&mut rig, "userStatusRecently");

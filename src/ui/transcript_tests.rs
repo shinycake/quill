@@ -4,6 +4,7 @@
 #![cfg(feature = "demo-capture")]
 
 use super::task_rig_tests::*;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::TestAppContext;
 use quill::ids::MessageId;
 use serde_json::json;
@@ -29,13 +30,13 @@ fn a_second_press_closes_the_transcript(cx: &mut TestAppContext) {
     );
     let id = MessageId(1_048_576);
     let closed = |rig: &mut Live| {
-        rig.app.read_with(&rig.vcx, |app, _| {
-            app.session()
+        rig.app.peek(&rig.vcx, |app, _| {
+            app.main_session()
                 .is_some_and(|s| s.messages.ai_compose.transcript_closed(GROUP, id))
         })
     };
     let press = |rig: &mut Live| {
-        rig.app.update(&mut rig.vcx, |app, cx| {
+        rig.app.act(&mut rig.vcx, |app, cx| {
             app.request_transcription(GROUP, id, cx)
         });
         frames(&mut rig.vcx);

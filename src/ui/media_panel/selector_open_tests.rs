@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
@@ -53,8 +54,8 @@ fn frames(vcx: &mut VisualTestContext) {
 
 /// `text` arrives in the open chat, sent or received.
 fn arrive(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, outgoing: bool, text: &str) {
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
         let seq = AtomicU64::new(session.last_seq + 1);
         let update = serde_json::json!({"@type": "updateNewMessage", "message": {
@@ -85,8 +86,8 @@ fn all_reactions_at(
     vcx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
     vcx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
     frames(vcx);
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let id = MessageId(SENT);
         crate::ui::demos::reaction_fixtures::seed_reaction_options(session, CHAT, id);
         // The strip expands into the panel only with custom emoji allowed.
@@ -107,7 +108,7 @@ fn all_reactions_at(
 }
 
 fn visible(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Bounds<Pixels> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.history.viewport.get().expect("painted").readable
     })
 }
@@ -127,7 +128,7 @@ fn a_short_message_stays_wholly_visible(cx: &mut TestAppContext) {
         assert!(panel.left() >= px(8.) && panel.right() <= px(1292.));
         assert!(panel.top() >= px(8.) && panel.bottom() <= px(892.));
         // It stays put when more arrives: the place was chosen once.
-        app.update(&mut vcx, |_, cx| cx.notify());
+        app.act(&mut vcx, |_, cx| cx.notify());
         frames(&mut vcx);
         let again = vcx.update(|window, _| window.find("media-panel").bounds());
         assert_eq!(again, panel);
@@ -155,7 +156,7 @@ fn it_opens_clear_of_the_message_in_every_look(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     arrive(&app, &mut vcx, false, "See you at the station at nine.");
     // The demo has a menu of its own open.
-    app.update(&mut vcx, |app, _| app.close_message_menu());
+    app.act(&mut vcx, |app, _| app.close_message_menu());
     crate::ui::every_look_tests::in_every_look(&app, &mut vcx, 800., |vcx, look| {
         let message = bubble(vcx);
         let panel = all_reactions_at(&app, vcx, message.center());
@@ -163,7 +164,7 @@ fn it_opens_clear_of_the_message_in_every_look(cx: &mut TestAppContext) {
             !panel.intersects(&message),
             "{look:?}: {panel:?} {message:?}"
         );
-        app.update(vcx, |app, cx| app.close_media_panel(cx));
+        app.act(vcx, |app, cx| app.close_media_panel(cx));
         frames(vcx);
     });
 }

@@ -4,6 +4,7 @@
 use super::reaction_chip_tests::{bounds, frames, only, open, open_with, play_for, settle};
 use crate::ui::app::QuillApp;
 use crate::ui::menu_states::MessageMenuState;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Entity, Modifiers, TestAppContext, VisualTestContext, point, px};
 use quill::ids::{ChatId, MessageId};
@@ -37,9 +38,9 @@ fn show_menu(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, window_chat: O
     vcx.update(|window, _| window.activate_window());
     vcx.run_until_parked();
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_scope(app.window_at(window_chat), cx, |app, cx| {
-                if let Some(session) = app.demo_session.as_mut() {
+                if let Some(session) = app.clients.main_demo_mut() {
                     crate::ui::demos::reaction_fixtures::seed_reaction_options(
                         session, CHAT, COUNTS,
                     );
@@ -66,7 +67,7 @@ fn focused(
     window_chat: Option<ChatId>,
 ) -> Option<usize> {
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_scope(app.window_at(window_chat), cx, |app, _| {
                 app.message_ui
                     .menu
@@ -87,16 +88,16 @@ pub(super) fn open_chat_window(
     only(app, main, &[COUNTS.0]);
     let main_window = main.update(|window, _| window.window_handle());
     // The demo has no server to load the chat from again.
-    let history = app.update(main, |app, _| {
-        let session = app.demo_session.as_mut().expect("demo");
+    let history = app.act(main, |app, _| {
+        let session = app.clients.main_demo_mut().expect("demo");
         session.histories.remove(&CHAT.0)
     });
     main.update(|window, cx| {
-        app.update(cx, |app, cx| app.open_chat_in_new_window(CHAT, window, cx));
+        app.act(cx, |app, cx| app.open_chat_in_new_window(CHAT, window, cx));
     });
     main.run_until_parked();
-    app.update(main, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act(main, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         session
             .histories
             .insert(CHAT.0, history.expect("the loaded chat"));
@@ -120,7 +121,7 @@ pub(super) fn hold_back(
 ) -> std::sync::mpsc::Sender<()> {
     let (release, held) = std::sync::mpsc::channel::<()>();
     let held = std::sync::Mutex::new(held);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.players.stickers.set_fixture(
             file,
             Arc::new(move |edge| {
@@ -156,8 +157,8 @@ fn hover(vcx: &mut VisualTestContext, name: &'static str) {
 }
 
 fn chosen(app: &Entity<QuillApp>, vcx: &VisualTestContext, emoji: &str) -> bool {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.loaded_message(CHAT, COUNTS))
             .is_some_and(|m| m.chosen_reaction(&ReactionChoice::Emoji(emoji.into())))
     })
@@ -210,7 +211,7 @@ fn a_resting_strip_asks_for_no_frames(cx: &mut TestAppContext) {
     };
     for _ in 0..40 {
         tick(&mut vcx);
-        app.read_with(&vcx, |app, _| app.players.stickers.settle());
+        app.peek(&vcx, |app, _| app.players.stickers.settle());
     }
     let _ = crate::ui::frame_clock::take_slice_renders();
     for _ in 0..10 {
@@ -325,7 +326,7 @@ fn a_cell_is_empty_while_its_appear_clip_opens(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_cell_whose_appear_clip_fails_rests_and_still_plays(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         app.players.stickers.set_fixture(
             APPEAR_FILE,
             Arc::new(|_| DecodedFrames {

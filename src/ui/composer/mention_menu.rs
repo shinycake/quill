@@ -92,7 +92,7 @@ impl QuillApp {
         {
             self.chat_ui.mention_dismissed = None;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let before = live
@@ -127,7 +127,7 @@ impl QuillApp {
     /// Drop the suggestions. True when they were showing.
     pub(in crate::ui) fn close_mention_menu(&mut self, cx: &mut Context<Self>) -> bool {
         let showing = !self.mention_menu_items(cx).is_empty();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.end_mention_search();
         }
         if showing {
@@ -184,7 +184,7 @@ impl QuillApp {
         self.insert_composer_mention(user_id, &shown, &username, window, cx);
         self.composer
             .update(cx, |input, cx| input.focus(window, cx));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.end_mention_search();
         }
         let completed = self.composer.read(cx).value().to_string();

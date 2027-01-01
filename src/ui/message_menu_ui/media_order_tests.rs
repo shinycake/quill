@@ -7,6 +7,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::menu_states::MessageMenuState;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, point, px, size};
 use quill::ids::{ChatId, MessageId};
@@ -66,8 +67,8 @@ fn labels_on_screen(vcx: &mut VisualTestContext) -> Vec<String> {
 fn a_song_menu_lists_media_actions_before_copy_text_and_translate(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open_chat(CHAT);
             // The server's tone limits admit the 214 s demo song.
             session.messages.tone_limits = quill::message_menu::ToneLimits {

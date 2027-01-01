@@ -8,6 +8,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::recording_state::{CaptureFor, CaptureMedia};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
@@ -57,7 +58,7 @@ pub(super) fn window_with(
 
 pub(super) fn demo_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     let (app, mut vcx) = window_with(cx, "ready-chats");
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.select_listed_chat(CHAT, window, cx)
     });
     frames(&mut vcx);
@@ -72,7 +73,7 @@ pub(super) fn frames(vcx: &mut VisualTestContext) {
 }
 
 pub(super) fn focus_field(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer.update(cx, |input, cx| input.focus(window, cx));
     });
 }
@@ -84,12 +85,12 @@ pub(super) fn typed(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, text: &
 }
 
 pub(super) fn field(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String {
-    app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string())
+    app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string())
 }
 
 /// A voice message being recorded in the open chat (no microphone).
 pub(super) fn record(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let path = std::env::temp_dir().join("quill-pickers-audit.ogg");
         app.hold_capture(
             CaptureMedia::Voice(VoiceCapture::preview(path, 42, vec![4, 8, 12])),
@@ -102,8 +103,8 @@ pub(super) fn record(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 
 /// The captions of the voice messages in the open demo chat.
 pub(super) fn voice_captions(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<String> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|session| session.histories.get(&CHAT.0))
             .map(|history| {
                 history
@@ -120,9 +121,9 @@ pub(super) fn voice_captions(app: &Entity<QuillApp>, vcx: &mut VisualTestContext
 }
 
 pub(super) fn edit_last(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let edit = app
-            .session()
+            .main_session()
             .and_then(|session| session.last_editable_message(CHAT))
             .expect("the chat has an own message");
         app.begin_edit(edit, window, cx);
@@ -190,9 +191,9 @@ impl Live {
         )
         .expect("prepare");
         let (live, answers) = LiveConnect::stub(credentials, prepared, sink.clone()).expect("stub");
-        app.update(&mut vcx, |app, cx| {
-            app.demo_session = None;
-            app.live = Some(live);
+        app.act(&mut vcx, |app, cx| {
+            app.clients.take_demo();
+            app.fill_main(live);
             cx.notify();
         });
         let mut rig = Self {
@@ -256,14 +257,14 @@ impl Live {
         let parsed =
             copy_and_parse(&value.to_string(), &self.seq, &self.sink).expect("a parsed update");
         self.answers.send(parsed).expect("the app holds the bridge");
-        self.app.update(&mut self.vcx, |app, cx| {
+        self.app.act(&mut self.vcx, |app, cx| {
             app.poll_pass(cx);
         });
         frames(&mut self.vcx);
     }
 
     pub(super) fn open(&mut self, chat: ChatId) {
-        self.app.update_in(&mut self.vcx, |app, window, cx| {
+        self.app.act_in(&mut self.vcx, |app, window, cx| {
             app.select_listed_chat(chat, window, cx)
         });
         frames(&mut self.vcx);
@@ -271,9 +272,8 @@ impl Live {
 
     /// Every request of `kind` sent so far, oldest first.
     pub(super) fn sent(&mut self, kind: &str) -> Vec<Value> {
-        self.app.read_with(&self.vcx, |app, _| {
-            app.live
-                .as_ref()
+        self.app.peek(&self.vcx, |app, _| {
+            app.main_client()
                 .map(|live| live.stub_sent())
                 .unwrap_or_default()
                 .iter()

@@ -14,6 +14,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::media_panel::PanelTab;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::userpic_videos::Surface;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
@@ -72,7 +73,7 @@ fn scripts() -> Vec<Rc<RefCell<Script>>> {
 }
 
 fn keys(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, surface: Surface) -> Vec<i64> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let mut users: Vec<i64> = app
             .players
             .userpic_videos
@@ -88,7 +89,7 @@ fn keys(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, surface: Surface) -
 
 fn playing(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, surface: Surface) -> Vec<i64> {
     let users = keys(app, vcx, surface);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         users
             .into_iter()
             .filter(|user| app.players.userpic_videos.is_playing((surface, *user)))
@@ -124,7 +125,7 @@ fn userpics_play_muted_beside_messages_and_in_the_chat_list(cx: &mut TestAppCont
     }
 
     let (slice, layer) = app
-        .read_with(vcx, |app, _| app.slices.conversation_ids())
+        .peek(vcx, |app, _| app.slices.conversation_ids())
         .expect("the conversation slice");
     take_video_targets();
     for script in &scripts {
@@ -146,12 +147,12 @@ fn userpics_play_muted_beside_messages_and_in_the_chat_list(cx: &mut TestAppCont
         senders
     );
 
-    app.update_in(vcx, |app, _, cx| app.open_media_panel(PanelTab::Emoji, cx));
+    app.act_in(vcx, |app, _, cx| app.open_media_panel(PanelTab::Emoji, cx));
     settle(vcx);
-    assert!(app.read_with(vcx, |app, _| app.media_panel_open()));
+    assert!(app.peek(vcx, |app, _| app.media_panel_open()));
     assert!(playing(&app, vcx, Surface::History(OsWindow::Main)).is_empty());
     assert!(playing(&app, vcx, Surface::ChatList).is_empty());
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.close_media_panel(cx);
     });
     settle(vcx);
@@ -161,12 +162,12 @@ fn userpics_play_muted_beside_messages_and_in_the_chat_list(cx: &mut TestAppCont
     );
 
     let before: usize = scripts.iter().filter(|s| s.borrow().dropped).count();
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(ChatId(FIRST_MEMBER), window, cx)
     });
     settle(vcx);
     for _ in 0..2 {
-        app.update_in(vcx, |app, _, cx| app.notify_conversation(cx));
+        app.act_in(vcx, |app, _, cx| app.notify_conversation(cx));
         vcx.run_until_parked();
     }
     assert!(keys(&app, vcx, Surface::History(OsWindow::Main)).is_empty());
@@ -186,8 +187,8 @@ fn with_autoplay_off_userpics_stay_still(cx: &mut TestAppContext) {
     vcx.update(|window, _| window.activate_window());
     settle(vcx);
     assert_eq!(keys(&app, vcx, Surface::History(OsWindow::Main)).len(), 10);
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.media_prefs.autoplay_gifs = false;
         }
         cx.notify();
@@ -223,19 +224,19 @@ fn a_userpic_no_longer_drawn_sleeps_and_comes_back(cx: &mut TestAppContext) {
     // The Contacts tab takes the column, so the chat list stops drawing.
     // (Not a hidden sidebar: that is saved to the process's shared
     // window state and would start every later test's app without one.)
-    app.update_in(vcx, |app, _, cx| app.open_contacts_tab(cx));
+    app.act_in(vcx, |app, _, cx| app.open_contacts_tab(cx));
     settle(vcx);
     for _ in 0..2 {
         vcx.executor().advance_clock(RELEASE_AFTER);
         vcx.run_until_parked();
     }
     let asleep = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| app.players.userpic_videos.asleep(row))
+        app.peek(vcx, |app, _| app.players.userpic_videos.asleep(row))
     };
     assert_eq!(asleep(&app, vcx), Some(true), "asleep while not drawn");
     assert!(playing(&app, vcx, Surface::ChatList).is_empty());
 
-    app.update_in(vcx, |app, _, cx| app.open_chats_tab(cx));
+    app.act_in(vcx, |app, _, cx| app.open_chats_tab(cx));
     settle(vcx);
     settle(vcx);
     assert_eq!(asleep(&app, vcx), Some(false));
@@ -255,7 +256,7 @@ fn a_chat_in_its_own_window_plays_its_senders_userpics(cx: &mut TestAppContext) 
     settle(vcx);
     assert_eq!(keys(&app, vcx, Surface::History(OsWindow::Main)).len(), 10);
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_chat_in_new_window(USERPIC_GROUP, window, cx)
     });
     vcx.run_until_parked();
@@ -276,7 +277,7 @@ fn a_chat_in_its_own_window_plays_its_senders_userpics(cx: &mut TestAppContext) 
         }
     };
     draw(vcx);
-    let surface = Surface::History(app.read_with(vcx, |app, _| app.window_at(USERPIC_GROUP).os()));
+    let surface = Surface::History(app.peek(vcx, |app, _| app.window_at(USERPIC_GROUP).os()));
     let senders = keys(&app, vcx, surface);
     assert!(
         senders.len() >= 5,

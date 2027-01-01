@@ -334,7 +334,7 @@ impl QuillApp {
                 .pending_edit()
                 .is_some_and(|edit| edit.chat_id == chat_id && edit.message_id == message_id)
         });
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_CHAT_DEMO_UPLOADS_CANCEL_WITH_LIVE,
             )));

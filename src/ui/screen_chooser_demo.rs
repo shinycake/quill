@@ -212,7 +212,7 @@ impl QuillApp {
             .ok()
             .and_then(|people| people.parse::<usize>().ok())
             .unwrap_or(0);
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return;
         };
         let mut users: Vec<i64> = session.users.keys().copied().collect();

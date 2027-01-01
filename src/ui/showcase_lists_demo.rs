@@ -18,7 +18,7 @@ const CHLOE: i64 = 107;
 
 impl QuillApp {
     pub(super) fn demo_showcase_calls(&mut self) {
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
@@ -68,7 +68,7 @@ impl QuillApp {
     }
 
     pub(super) fn demo_showcase_contacts(&mut self) {
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);

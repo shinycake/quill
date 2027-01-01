@@ -145,7 +145,7 @@ impl QuillApp {
     }
 
     fn demo_ready_forward(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_forward(session, &self.demo_ui.sink, &self.demo_ui.seq);
             self.chat_ui.forward_result = session.messages.forwards.latest_result().cloned();
@@ -167,7 +167,7 @@ impl QuillApp {
     }
 
     fn demo_ready_mute_archive(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_mute_archive(session, &self.demo_ui.sink, &self.demo_ui.seq);
             for scope in quill::telegram::envelope::NotificationSettingsScope::ALL {
@@ -194,7 +194,7 @@ impl QuillApp {
         if std::env::var("QUILL_DEMO_FOLDER_RAIL").as_deref() == Ok("left") {
             self.appearance.folder_tabs_view = quill::folder_icons::FolderTabsView::Left;
         }
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             let jsons = [
                 r#"{"@type":"updateUser","user":{"@type":"user","id":901,"first_name":"Muted","last_name":"Bot","type":{"@type":"userTypeBot"}}}"#,
                 r#"{"@type":"updateNewChat","chat":{"id":901,"title":"Muted Bot","type":{"@type":"chatTypePrivate","user_id":901},"unread_count":2,"positions":[{"@type":"chatPosition","list":{"@type":"chatListMain"},"order":"9000000000000000004","is_pinned":false}],"last_message":{"id":9011,"chat_id":901,"is_outgoing":false,"date":1711819620,"content":{"@type":"messageText","text":{"@type":"formattedText","text":"Explicitly muted bot (mute_for > 0)","entities":[]}}},"notification_settings":{"@type":"chatNotificationSettings","use_default_mute_for":false,"mute_for":2147483647}}}"#,
@@ -222,7 +222,7 @@ impl QuillApp {
     }
 
     fn demo_ready_pin(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_pin(session, &self.demo_ui.sink, &self.demo_ui.seq);
             let _ = session.begin_chat_search_jump(MessageId(101));
@@ -233,12 +233,12 @@ impl QuillApp {
     }
 
     fn demo_ready_reactions(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_reactions(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }
         // The message menu with its reaction strip, expanded.
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             super::reaction_fixtures::seed_reaction_options(session, ChatId(11), MessageId(101));
         }
         self.message_ui.menu.open_at(MessageMenuState {
@@ -254,7 +254,7 @@ impl QuillApp {
 
     fn demo_ready_secret_chat_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.demo_ready_reactions(window, cx);
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             if let Some(chat) = session.chats.get_mut(&11) {
                 chat.kind = ChatKind::Secret {
                     secret_chat_id: 9,
@@ -286,7 +286,7 @@ impl QuillApp {
             input.set_value("sounds good", window, cx);
             input.focus(window, cx);
         });
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_reply(session, &self.demo_ui.sink, &self.demo_ui.seq);
             // The quoted part keeps its formatting in the bar and the strip.
@@ -316,7 +316,7 @@ impl QuillApp {
                 input.set_value("Saved Messages", window, cx);
                 input.focus(window, cx);
             });
-            if let Some(session) = self.demo_session.as_mut() {
+            if let Some(session) = self.clients.demo.as_deref_mut() {
                 session.my_user_id = Some(11);
                 if let Some(chat) = session.chats.get_mut(&11) {
                     chat.kind = ChatKind::Private {
@@ -374,7 +374,7 @@ impl QuillApp {
             input.set_value("hello", window, cx);
             input.focus(window, cx);
         });
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_search(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }
@@ -413,11 +413,11 @@ impl QuillApp {
             r#"{{"@type":"updateChatReadInbox","chat_id":11,"last_read_inbox_message_id":{UNREAD_READ},"unread_count":{unread}}}"#
         ));
         // Opened again once the reads are in, so it lands at the bar.
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             session.open_chat(ChatId(12));
         }
         self.demo_apply_jsons(jsons);
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             session.open_chat(ChatId(11));
         }
     }
@@ -427,7 +427,7 @@ impl QuillApp {
             input.set_value("hello", window, cx);
             input.focus(window, cx);
         });
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_search_in_chat(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }

@@ -2,6 +2,7 @@
 //! can have, with every control it shows whole, apart and clickable.
 use crate::ui::esc_stack::entity_leaks_tests::{Harness, new_app};
 use crate::ui::shell_layout::{WINDOW_MIN_HEIGHT, WINDOW_MIN_WIDTH};
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::video_player::controls::{BUTTONS_RIGHT, VOLUME_LEFT};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
@@ -25,7 +26,7 @@ fn open(cx: &mut TestAppContext, qualities: bool) -> Harness {
     let mut h = new_app(cx, "ready-privacy");
     h.act(|app, window, cx| {
         window.activate_window();
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             app.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             crate::ui::demos::video_fixtures::apply_ready_video_viewer(
                 session,
@@ -205,7 +206,7 @@ fn the_controller_fits_every_window_width(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_fullest_controller_fits_every_window_width(cx: &mut TestAppContext) {
     let mut h = open(cx, true);
-    let quality = h.app.read_with(&h.vcx, |app, _| {
+    let quality = h.app.peek(&h.vcx, |app, _| {
         let item = app.viewer.state.current();
         item.and_then(current_quality).map(|option| option.height)
     });
@@ -262,18 +263,17 @@ fn the_narrowest_controllers_buttons_take_clicks(cx: &mut TestAppContext) {
         h.settle();
         wake(h);
     };
-    let playing = |h: &mut Harness| h.app.read_with(&h.vcx, |app, _| app.viewer_video_playing());
+    let playing = |h: &mut Harness| h.app.peek(&h.vcx, |app, _| app.viewer_video_playing());
     let was = playing(&mut h);
     click(&mut h, "media-viewer-play");
     assert_ne!(playing(&mut h), was, "play / pause");
-    let level = |h: &mut Harness| h.app.read_with(&h.vcx, |app, _| app.players.volume());
+    let level = |h: &mut Harness| h.app.peek(&h.vcx, |app, _| app.players.volume());
     let was = level(&mut h);
     click(&mut h, "media-viewer-mute");
     assert_ne!(level(&mut h), was, "mute");
     click(&mut h, "media-viewer-pip");
     assert!(
-        h.app
-            .read_with(&h.vcx, |app, _| !app.viewer.state.is_open()),
+        h.app.peek(&h.vcx, |app, _| !app.viewer.state.is_open()),
         "Picture-in-Picture"
     );
 }

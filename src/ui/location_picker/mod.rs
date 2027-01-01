@@ -123,13 +123,7 @@ impl QuillApp {
     }
 
     fn location_sharing_mut(&mut self) -> Option<&mut LocationSharing> {
-        if let Some(live) = self.live.as_mut() {
-            Some(&mut live.driver.session.location)
-        } else {
-            self.demo_session
-                .as_mut()
-                .map(|session| &mut session.location)
-        }
+        self.session_mut().map(|session| &mut session.location)
     }
 
     /// The open picker places a story location pill: what for.
@@ -189,7 +183,7 @@ impl QuillApp {
         self.location_ui.reset();
         self.open_box(DialogKind::LocationPicker);
         self.location_ui.map_focus = Some(cx.focus_handle().tab_stop(true));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live.driver.open_location_picker(chat_id, country).is_err() {
                 self.set_note(StatusNote::error(tr(
                     keys::Q_OPS_COULD_NOT_SEND_THE_LOCATION,
@@ -206,7 +200,7 @@ impl QuillApp {
     }
 
     pub(in crate::ui) fn close_location_picker(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.close_location_picker();
         } else if let Some(sharing) = self.location_sharing_mut() {
             sharing.close();
@@ -254,7 +248,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
         then: fn(&mut Self, GeoOutcome, &mut Context<Self>),
     ) -> Task<()> {
-        if self.live.is_none() {
+        if self.clients.live.as_ref().is_none() {
             let outcome = demo::locate_outcome();
             return self.spawn_scoped(cx, async move |this, cx| {
                 if let Some(outcome) = outcome {
@@ -270,7 +264,7 @@ impl QuillApp {
     }
 
     pub(in crate::ui) fn location_picker_locate_again(&mut self, cx: &mut Context<Self>) {
-        if self.live.is_some() {
+        if self.clients.live.as_ref().is_some() {
             self.locate_for_picker(cx);
         } else {
             demo::locate_again(self);
@@ -283,7 +277,7 @@ impl QuillApp {
         outcome: GeoOutcome,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.location_picker_geolocated(outcome);
         } else if let Some(sharing) = self.location_sharing_mut() {
             sharing.geolocated(outcome);
@@ -294,7 +288,7 @@ impl QuillApp {
     /// After any change to the picker: send what it waits for, start the
     /// address lookup it asked for, and redraw.
     pub(in crate::ui) fn sync_location_picker(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.pump_location_picker();
         } else {
             demo::pump(self);
@@ -310,7 +304,7 @@ impl QuillApp {
     }
 
     fn resolve_address(&mut self, point: GeoPoint, cx: &mut Context<Self>) {
-        let lookup = if self.live.is_some() {
+        let lookup = if self.clients.live.as_ref().is_some() {
             geolocation::reverse_geocode(point)
         } else {
             None
@@ -564,7 +558,7 @@ impl QuillApp {
         }
         let reply_to = self.send_reply_for(chat_id, cx);
         let options = self.send_options_to(chat_id);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.close_location_picker(cx);
             self.set_note(StatusNote::info(tr(
                 keys::Q_OPS_SHARING_NEEDS_A_LIVE_CONNECTION,

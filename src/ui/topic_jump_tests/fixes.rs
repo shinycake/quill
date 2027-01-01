@@ -5,8 +5,8 @@ impl Forum {
     /// The ids the pinned bar of the main window's view lists.
     fn pins(&mut self) -> Vec<i64> {
         self.serve();
-        self.app.read_with(&self.vcx, |app, _| {
-            let session = app.session().expect("session");
+        self.app.peek(&self.vcx, |app, _| {
+            let session = app.main_session().expect("session");
             session
                 .pinned_list(FORUM)
                 .iter()
@@ -71,7 +71,7 @@ fn group_info_from_a_window_on_talk(cx: &mut TestAppContext) -> Forum {
         .vcx
         .cx
         .update_window(other, |_, _, cx| {
-            app.update(cx, |app, cx| {
+            app.act(cx, |app, cx| {
                 app.in_window_scope(app.window_at(Some(FORUM)), cx, |app, cx| {
                     app.select_topic_ui(TALK, cx)
                 });
@@ -149,10 +149,10 @@ fn group_info_from_a_chat_window_is_about_that_windows_topic(cx: &mut TestAppCon
     });
     forum.serve();
     // The window that shows the chat takes the jump.
-    let (topic, row, highlighted) = forum.app.update(&mut forum.vcx, |app, cx| {
+    let (topic, row, highlighted) = forum.app.act(&mut forum.vcx, |app, cx| {
         app.in_window_scope(app.window_at(Some(FORUM)), cx, |app, _| {
             (
-                app.session().and_then(|s| s.open_forum_topic()),
+                app.main_session().and_then(|s| s.open_forum_topic()),
                 app.history
                     .rows
                     .iter()
@@ -172,8 +172,8 @@ fn group_info_from_a_chat_window_is_about_that_windows_topic(cx: &mut TestAppCon
 fn closing_a_members_profile_keeps_the_panels_chat_and_topic(cx: &mut TestAppContext) {
     let mut forum = group_info_from_a_window_on_talk(cx);
     let subject = |forum: &mut Forum| {
-        forum.app.read_with(&forum.vcx, |app, _| {
-            let session = app.session().expect("session");
+        forum.app.peek(&forum.vcx, |app, _| {
+            let session = app.main_session().expect("session");
             (session.panel_chat(), session.panel_topic(FORUM))
         })
     };

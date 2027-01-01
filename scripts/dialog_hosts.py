@@ -188,6 +188,13 @@ def reads_window(code, fns, depth=0, seen=None):
     return False
 
 
+# What hands out a session (src/ui/clients.rs): the path goes on past it.
+SESSION_ACCESSORS = {
+    f"{whose}_{what}{mut}"
+    for whose in ("window", "main")
+    for what in ("session", "demo")
+    for mut in ("", "_mut")
+}
 CHAIN = re.compile(r"\b(?:app|self|s|session)((?:\s*\.\s*[a-z_][a-z0-9_]*(?:\(\))?)+)")
 
 
@@ -203,7 +210,7 @@ def keys_of(code, fns, depth=0):
         for p in names:
             if p.endswith("()"):
                 name = p[:-2]
-                if name in ("session", "session_mut"):
+                if name in SESSION_ACCESSORS:
                     continue
                 if name not in METHODS and depth < 2:
                     for body in fns.get(name, []):
@@ -212,6 +219,9 @@ def keys_of(code, fns, depth=0):
             if p in METHODS:
                 break
             fields.append(p)
+        # What is in place names a window, not a box's flag.
+        if fields[-2:] == ["windows", "in_place"] or fields[:1] == ["clients"]:
+            continue
         if len(fields) >= 2:
             out.add(".".join(fields[-2:]))
     return out

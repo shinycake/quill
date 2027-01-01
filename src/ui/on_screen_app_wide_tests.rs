@@ -9,6 +9,7 @@ use crate::ui::screen_share_state::ScreenFor;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use crate::ui::status_note::StatusNote;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::{Root, WindowExt};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -40,7 +41,7 @@ fn frames(vcx: &mut VisualTestContext) {
 }
 
 fn switch(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.switch_account(&AccountKey("other".into()), "", window, cx);
     });
 }
@@ -55,7 +56,7 @@ fn dialog_up(vcx: &mut VisualTestContext) -> bool {
 fn the_account_dialog_does_not_reopen_over_the_next_account(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     frames(&mut vcx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_account_lifecycle(cx);
         app.account_boxes.lifecycle.stage = crate::ui::LifecycleStage::ConfirmDelete;
         app.account_boxes
@@ -69,7 +70,7 @@ fn the_account_dialog_does_not_reopen_over_the_next_account(cx: &mut TestAppCont
     switch(&app, &mut vcx);
     frames(&mut vcx);
     assert!(!dialog_up(&mut vcx), "it did not come back");
-    app.read_with(&vcx, |app, cx| {
+    app.peek(&vcx, |app, cx| {
         let lifecycle = &app.account_boxes.lifecycle;
         assert!(!lifecycle.is_open());
         assert_eq!(lifecycle.password.read(cx).value().to_string(), "");
@@ -82,7 +83,7 @@ fn the_account_dialog_does_not_reopen_over_the_next_account(cx: &mut TestAppCont
 fn logging_out_from_the_account_box_empties_its_inputs(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     frames(&mut vcx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_account_lifecycle(cx);
         app.account_boxes.lifecycle.stage = crate::ui::LifecycleStage::ConfirmLogout;
         for input in [
@@ -93,7 +94,7 @@ fn logging_out_from_the_account_box_empties_its_inputs(cx: &mut TestAppContext) 
         }
         app.confirm_logout_in_account_box(window, cx);
     });
-    app.read_with(&vcx, |app, cx| {
+    app.peek(&vcx, |app, cx| {
         let lifecycle = &app.account_boxes.lifecycle;
         assert!(!lifecycle.is_open());
         assert_eq!(lifecycle.password.read(cx).value().to_string(), "");
@@ -109,7 +110,7 @@ fn logging_out_from_the_account_box_empties_its_inputs(cx: &mut TestAppContext) 
 fn call_ids_and_video_chat_boxes_do_not_carry_over(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     frames(&mut vcx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.call_screen.wanted = crate::ui::calls_state::WindowWanted::ClosedByUser(1);
         app.call_screen.end = crate::ui::calls_state::CallEnd::Lingering {
             call_id: 1,
@@ -130,7 +131,7 @@ fn call_ids_and_video_chat_boxes_do_not_carry_over(cx: &mut TestAppContext) {
     });
     switch(&app, &mut vcx);
     frames(&mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert_eq!(
             app.call_screen.wanted,
             crate::ui::calls_state::WindowWanted::Open
@@ -163,12 +164,12 @@ fn share_screen_works_after_a_switch_during_the_listing(cx: &mut TestAppContext)
         is_joined: true,
         ..ActiveGroupCall::fresh(7)
     };
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.screen_share.backend = Some(Arc::new(DemoScreens {
             access: ScreenAccess::Granted,
             system_picker: false,
         }));
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.calls.active_group_call = Some(call());
         }
         assert!(app.open_screen_chooser(ScreenFor::Group, cx));
@@ -176,15 +177,15 @@ fn share_screen_works_after_a_switch_during_the_listing(cx: &mut TestAppContext)
     // Switched before the listing comes back.
     switch(&app, &mut vcx);
     frames(&mut vcx);
-    app.read_with(&vcx, |app, _| assert!(app.screen_share.window().is_none()));
-    app.update_in(&mut vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.peek(&vcx, |app, _| assert!(app.screen_share.window().is_none()));
+    app.act_in(&mut vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.calls.active_group_call = Some(call());
         }
         assert!(app.open_screen_chooser(ScreenFor::Group, cx));
     });
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.screen_share.window().is_some(), "the chooser opened");
     });
 }
@@ -196,14 +197,14 @@ fn share_screen_works_after_a_switch_during_the_listing(cx: &mut TestAppContext)
 fn a_deferred_replacement_keeps_the_status_note(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     frames(&mut vcx);
-    let before = app.read_with(&vcx, |app, _| app.screen_epoch());
-    app.update(&mut vcx, |app, cx| {
+    let before = app.peek(&vcx, |app, _| app.screen_epoch());
+    app.act(&mut vcx, |app, cx| {
         app.screen_leaves_later(cx);
         assert!(app.goodbyes_due());
         app.set_note(StatusNote::silent("Connecting to Telegram…"));
     });
     frames(&mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(!app.goodbyes_due(), "the goodbyes ran");
         assert_ne!(app.screen_epoch(), before);
         assert_eq!(app.connection.note().text(), "Connecting to Telegram…");

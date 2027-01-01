@@ -9,6 +9,7 @@ use crate::ui::frame_clock::take_slice_renders;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -35,8 +36,8 @@ fn frames(vcx: &mut VisualTestContext) {
 fn settle(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     for _ in 0..4 {
         frames(vcx);
-        app.read_with(vcx, |app, _| app.players.stickers.settle());
-        app.update(vcx, |_, cx| cx.notify());
+        app.peek(vcx, |app, _| app.players.stickers.settle());
+        app.act(vcx, |_, cx| cx.notify());
     }
     frames(vcx);
 }
@@ -90,8 +91,8 @@ fn an_unread_lone_emoji_plays_its_effect_when_read(cx: &mut TestAppContext) {
     assert!(!effect.incoming, "the partner is not told");
     assert!(started, "the effect started playing");
     // Shown while read again: once a session.
-    app.update(&mut vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(&mut vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         assert!(session.stickers.animations.is_ready());
         session.autoplay_emoji_effects(ChatId(CHAT), &[MessageId(UNREAD_MESSAGE)], false, 1);
         assert!(session.stickers.interactions.take_pending().is_empty());
@@ -102,7 +103,7 @@ fn app_draws(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, steps: u32) ->
     let beside = vcx.update(|_, cx| cx.new(|_| ()).entity_id());
     let _ = take_slice_renders();
     for _ in 0..steps {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.request_animation_tick_for(Some(beside), 60, cx);
         });
         vcx.executor().advance_clock(Duration::from_millis(16));
@@ -155,6 +156,6 @@ fn a_tap_effect_follows_the_chat_under_it_between_its_frames(cx: &mut TestAppCon
 fn another_ask_for_a_tap_effects_tick_draws_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_demo_at(cx, 8.0);
     past_a_frame(&app, &mut vcx);
-    app.update(&mut vcx, |app, cx| app.request_app_tick(60, cx));
+    app.act(&mut vcx, |app, cx| app.request_app_tick(60, cx));
     assert!(app_draws(&app, &mut vcx, HELD_STEPS) > 0);
 }

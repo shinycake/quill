@@ -116,7 +116,7 @@ impl QuillApp {
         }
         // The details open with the members page the request creates: a
         // refused send leaves no page, so nothing loads for good.
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => {
                 if !matches!(
                     live.driver
@@ -174,7 +174,7 @@ impl QuillApp {
         }
         // The list opens with the fetch the request creates (a refused
         // send lands in it as its error).
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => {
                 // `Ok(None)`: not ready to ask (no connection to the chat
                 // yet), so nothing opened.
@@ -207,7 +207,7 @@ impl QuillApp {
     fn delete_revoked_link(&mut self, chat_id: ChatId, invite_link: &str, cx: &mut Context<Self>) {
         self.screen.connection.set_note_for(
             &self.screen.windows,
-            match self.live.as_mut() {
+            match self.clients.live.as_mut() {
                 Some(live) => match live
                     .driver
                     .delete_revoked_chat_invite_link(chat_id, invite_link)
@@ -246,7 +246,7 @@ impl QuillApp {
                         }
                         this.screen.connection.set_note_for(
                             &this.screen.windows,
-                            match this.live.as_mut() {
+                            match this.clients.live.as_mut() {
                                 Some(live) => {
                                     match live.driver.delete_all_revoked_chat_invite_links(chat_id)
                                     {
@@ -272,7 +272,7 @@ impl QuillApp {
     }
 
     fn load_more_link_members(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.load_more_chat_invite_link_members(chat_id);
         }
         cx.notify();

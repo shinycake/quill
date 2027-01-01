@@ -582,6 +582,7 @@ mod tests {
     use crate::ui::keybindings::bind_keys;
     use crate::ui::screenshot_demo::ScreenshotDemo;
     use crate::ui::shell::QuillShell;
+    use crate::ui::test_act::ActAsMain as _;
     use gpui_kit::component::Root;
     use gpui_kit::test::TestWindowExt;
     use gpui_kit::{
@@ -630,7 +631,7 @@ mod tests {
     /// The selectable single rows fully on screen, top to bottom (the
     /// scroller also paints overdraw rows outside the viewport).
     fn rows(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Vec<Row> {
-        app.read_with(cx, |app, _| {
+        app.peek(cx, |app, _| {
             let viewport = app.history.viewport.get().expect("the list painted").full;
             let mut painted: Vec<(usize, Bounds<Pixels>)> = app.history.hit_rows.borrow().clone();
             painted.sort_by_key(|row| row.1.top());
@@ -669,12 +670,12 @@ mod tests {
     }
 
     fn open_chat(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> ChatId {
-        app.read_with(cx, |app, _| app.session().and_then(|s| s.open_chat_id()))
+        app.peek(cx, |app, _| app.session().and_then(|s| s.open_chat_id()))
             .expect("the demo opens a chat")
     }
 
     fn selected(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Vec<MessageId> {
-        app.read_with(cx, |app, _| {
+        app.peek(cx, |app, _| {
             app.share
                 .forward
                 .draft()
@@ -684,7 +685,7 @@ mod tests {
     }
 
     fn focus(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Option<MessageId> {
-        app.read_with(cx, |app, _| app.chat_ui.focus.row())
+        app.peek(cx, |app, _| app.chat_ui.focus.row())
     }
 
     fn drag(cx: &mut VisualTestContext, from: Point<Pixels>, to: Point<Pixels>) {
@@ -712,28 +713,25 @@ mod tests {
         drag(vcx, blank_point(a), blank_point(c));
         // While the button is down the range previews and nothing is
         // selected yet.
-        let range = app.read_with(vcx, |app, _| app.selection_drag_in(chat));
+        let range = app.peek(vcx, |app, _| app.selection_drag_in(chat));
         let range = range.expect("the drag covers rows");
         assert_eq!(
             (range.anchor, range.to, range.selecting),
             (a.id, c.id, true)
         );
-        assert!(app.read_with(vcx, |app, _| app.selection_shown(chat, b.id)));
-        assert!(app.read_with(vcx, |app, _| app.selection_visible_in(chat)));
+        assert!(app.peek(vcx, |app, _| app.selection_shown(chat, b.id)));
+        assert!(app.peek(vcx, |app, _| app.selection_visible_in(chat)));
         assert!(selected(&app, vcx).is_empty());
-        assert_eq!(
-            app.read_with(vcx, |app, _| app.selection_shown_count(chat)),
-            3
-        );
+        assert_eq!(app.peek(vcx, |app, _| app.selection_shown_count(chat)), 3);
 
         // Dragging back shrinks the range: row c leaves it.
         vcx.simulate_mouse_move(blank_point(b), MouseButton::Left, Modifiers::default());
-        assert!(!app.read_with(vcx, |app, _| app.selection_shown(chat, c.id)));
+        assert!(!app.peek(vcx, |app, _| app.selection_shown(chat, c.id)));
 
         release(vcx, blank_point(b));
         assert_eq!(selected(&app, vcx), vec![a.id, b.id]);
-        assert!(app.read_with(vcx, |app, _| app.selecting_in(chat)));
-        assert!(app.read_with(vcx, |app, _| app.message_ui.selection_drag.is_none()));
+        assert!(app.peek(vcx, |app, _| app.selecting_in(chat)));
+        assert!(app.peek(vcx, |app, _| app.message_ui.selection_drag.is_none()));
         // The rows took the keyboard.
         assert!(
             vcx.update(|window, cx| { app.read(cx).message_ui.history_focus.is_focused(window) })
@@ -767,13 +765,10 @@ mod tests {
         // chat row instead of deselecting the covered rows (tdesktop
         // `PrepareDrag` when the press is over a selected item).
         drag(vcx, blank_point(c), blank_point(a));
-        assert_eq!(
-            app.read_with(vcx, |app, _| app.selection_drag_in(chat)),
-            None
-        );
+        assert_eq!(app.peek(vcx, |app, _| app.selection_drag_in(chat)), None);
         release(vcx, blank_point(a));
         assert_eq!(selected(&app, vcx), vec![a.id, c.id]);
-        assert!(app.read_with(vcx, |app, _| app.selecting_in(chat)));
+        assert!(app.peek(vcx, |app, _| app.selecting_in(chat)));
     }
 
     #[gpui_kit::test]
@@ -790,7 +785,7 @@ mod tests {
         vcx.simulate_click(blank_point(a), Modifiers::default());
         assert_eq!(selected(&app, vcx), vec![b.id], "a click toggles a off");
         assert_eq!(
-            app.read_with(vcx, |app, _| app.selection_anchor()),
+            app.peek(vcx, |app, _| app.selection_anchor()),
             Some(a.id),
             "the last clicked row anchors the next Shift+click"
         );
@@ -840,7 +835,7 @@ mod tests {
         // Typing goes to the composer instead of being swallowed.
         vcx.simulate_keystrokes("x");
         assert_eq!(
-            app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string()),
+            app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string()),
             "x"
         );
 
@@ -858,11 +853,11 @@ mod tests {
         let (a, b) = (&rows[0], &rows[1]);
         drag(vcx, blank_point(a), blank_point(b));
         let viewport = app
-            .read_with(vcx, |app, _| app.history.viewport.get())
+            .peek(vcx, |app, _| app.history.viewport.get())
             .expect("the list painted")
             .full;
         let below = point(blank_point(b).x, viewport.bottom() + px(40.));
-        let step = app.update_in(vcx, |app, window, cx| {
+        let step = app.act_in(vcx, |app, window, cx| {
             app.selection_drag_pointer(below, window, cx)
         });
         assert_eq!(
@@ -871,12 +866,12 @@ mod tests {
             "41 px past the edge scrolls 41*3/20+1 a tick"
         );
         let above = point(blank_point(b).x, viewport.top() - px(100.));
-        let step = app.update_in(vcx, |app, window, cx| {
+        let step = app.act_in(vcx, |app, window, cx| {
             app.selection_drag_pointer(above, window, cx)
         });
         assert_eq!(step, Some(-16.));
         release(vcx, above);
-        assert!(app.read_with(vcx, |app, _| app.message_ui.selection_drag.is_none()));
+        assert!(app.peek(vcx, |app, _| app.message_ui.selection_drag.is_none()));
     }
 
     #[gpui_kit::test]
@@ -888,11 +883,11 @@ mod tests {
         assert!(rows.len() >= 3);
         let (a, c) = (&rows[0], &rows[2]);
         drag(vcx, blank_point(a), blank_point(c));
-        assert!(app.read_with(vcx, |app, _| app.selection_drag_in(chat).is_some()));
+        assert!(app.peek(vcx, |app, _| app.selection_drag_in(chat).is_some()));
         // The button came up outside the window: the next move reports it
         // as up, with no release having reached the history.
         vcx.simulate_mouse_move(blank_point(a), None, Modifiers::default());
-        assert!(app.read_with(vcx, |app, _| app.message_ui.selection_drag.is_none()));
+        assert!(app.peek(vcx, |app, _| app.message_ui.selection_drag.is_none()));
         assert!(selected(&app, vcx).is_empty(), "nothing was selected");
     }
 
@@ -903,14 +898,14 @@ mod tests {
         let rows = rows(&app, vcx);
         let a = &rows[0];
         vcx.simulate_mouse_down(blank_point(a), MouseButton::Left, Modifiers::default());
-        assert!(app.read_with(vcx, |app, _| app.message_ui.selection_drag.is_some()));
+        assert!(app.peek(vcx, |app, _| app.message_ui.selection_drag.is_some()));
         // The release never reaches a locked window.
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.account.passcode.enabled = true;
             app.lock_by_passcode(cx);
         });
         assert!(
-            app.read_with(vcx, |app, _| app.message_ui.selection_drag.is_none()),
+            app.peek(vcx, |app, _| app.message_ui.selection_drag.is_none()),
             "the lock ended the drag"
         );
     }

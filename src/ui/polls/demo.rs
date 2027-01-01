@@ -13,7 +13,7 @@ impl QuillApp {
     /// A person takes no poll: the demo's private chat is with a bot, the
     /// one kind that does.
     pub(in crate::ui) fn demo_take_polls(&mut self) {
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return;
         };
         let peer = session
@@ -30,7 +30,7 @@ impl QuillApp {
     fn demo_poll_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mode = std::env::var("QUILL_DEMO_POLL").unwrap_or_default();
         let channel = mode == "channel";
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             let chat = if channel { 13 } else { 11 };
             if channel && let Some(chat) = session.chats.get_mut(&13) {
                 chat.assume_member_status(Some(

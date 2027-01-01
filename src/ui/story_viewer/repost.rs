@@ -108,7 +108,7 @@ impl QuillApp {
         }) else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.get_story(ChatId(chat_id), story_id);
         }
     }

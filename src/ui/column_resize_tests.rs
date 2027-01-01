@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
@@ -44,7 +45,7 @@ pub(in crate::ui) fn open(
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     // Whatever an earlier run stored.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.frame.restore_columns(None);
         cx.notify();
     });
@@ -98,7 +99,7 @@ pub(in crate::ui) fn double_click(vcx: &mut VisualTestContext, selector: &'stati
 }
 
 pub(in crate::ui) fn widths(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (f32, f32) {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         (
             f32::from(app.frame.sidebar_width),
             f32::from(app.frame.forum_width),
@@ -150,7 +151,7 @@ fn the_conversation_keeps_its_minimum(cx: &mut TestAppContext) {
         1150. - list - crate::ui::shell_layout::CHAT_MIN_WIDTH
     );
     assert!(forum < MAX_FORUM_WIDTH);
-    let (left, _) = app.read_with(vcx, |app, _| app.chat_insets());
+    let (left, _) = app.peek(vcx, |app, _| app.chat_insets());
     assert_eq!(
         f32::from(left),
         1150. - crate::ui::shell_layout::CHAT_MIN_WIDTH
@@ -173,18 +174,18 @@ fn the_topic_width_is_saved_with_the_window_and_restored(cx: &mut TestAppContext
     let (app, mut vcx) = open(cx, 1400.);
     let vcx = &mut vcx;
     drag(vcx, "forum-resize-hit", -60.);
-    let state = app.update_in(vcx, |app, window, _| app.window_state(window));
+    let state = app.act_in(vcx, |app, window, _| app.window_state(window));
     assert_eq!(state.forum_width, DEFAULT_FORUM_WIDTH - 60.);
     let stored: Option<WindowState> = serde_json::to_string(&state)
         .ok()
         .and_then(|json| serde_json::from_str(&json).ok());
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.frame.restore_columns(None);
         cx.notify();
     });
     frames(vcx);
     assert_eq!(column_width(vcx), DEFAULT_FORUM_WIDTH);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.frame.restore_columns(stored);
         cx.notify();
     });
@@ -196,7 +197,7 @@ fn the_topic_width_is_saved_with_the_window_and_restored(cx: &mut TestAppContext
 fn a_one_column_window_has_no_topic_edge(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, 600.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| app.deselect_topic_ui(cx));
+    app.act(vcx, |app, cx| app.deselect_topic_ui(cx));
     frames(vcx);
     assert_eq!(column_width(vcx), 600.);
     assert!(vcx.debug_bounds("forum-resize-hit").is_none());
@@ -206,7 +207,7 @@ fn a_one_column_window_has_no_topic_edge(cx: &mut TestAppContext) {
 /// topics, so it is shown narrower than saved.
 fn open_squeezed(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     let (app, mut vcx) = open(cx, 1200.);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.frame.sidebar_width = px(MAX_SIDEBAR_WIDTH);
         cx.notify();
     });
@@ -215,7 +216,7 @@ fn open_squeezed(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContex
 }
 
 fn list_shown(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> f32 {
-    app.read_with(vcx, |app, _| f32::from(app.list_width()))
+    app.peek(vcx, |app, _| f32::from(app.list_width()))
 }
 
 /// Press on the topic edge, then move to each `x`; the edge and the list
@@ -262,7 +263,7 @@ fn the_topic_edge_follows_the_pointer_beside_a_squeezed_list(cx: &mut TestAppCon
 fn resetting_the_topics_leaves_a_squeezed_list_alone(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_squeezed(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.frame.forum_width = px(DEFAULT_FORUM_WIDTH + 80.);
         cx.notify();
     });
@@ -278,7 +279,7 @@ fn resetting_the_topics_leaves_a_squeezed_list_alone(cx: &mut TestAppContext) {
 fn chat_list_edge_follows(cx: &mut TestAppContext, floating: bool, rail: bool) {
     let (app, mut vcx) = open(cx, 1400.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         if floating {
             app.set_floating_layout(true, cx);
         }

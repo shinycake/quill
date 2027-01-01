@@ -165,9 +165,9 @@ impl QuillApp {
     }
 
     pub(crate) fn stream_volume_shown(&self, call_id: Option<i32>) -> bool {
-        match self.live.as_ref() {
+        match self.clients.live.as_ref() {
             Some(live) => call_id.is_some_and(|id| live.driver.stream_has_volume(id)),
-            None => self.demo_session.is_some(),
+            None => self.clients.demo.as_deref().is_some(),
         }
     }
 

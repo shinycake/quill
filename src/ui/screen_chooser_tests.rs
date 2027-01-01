@@ -8,6 +8,7 @@ use crate::ui::screen_chooser_demo::DemoScreens;
 use crate::ui::screen_share_state::ScreenFor;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::calls::capture::screen::{
@@ -47,12 +48,12 @@ fn new_app(cx: &mut TestAppContext, access: ScreenAccess) -> (Entity<QuillApp>, 
     });
     let app = slot.borrow().clone().unwrap();
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         app.screen_share.backend = Some(Arc::new(DemoScreens {
             access,
             system_picker: false,
         }));
-        let session = app.demo_session.as_mut().unwrap();
+        let session = app.clients.main_demo_mut().unwrap();
         session.calls.active_group_call = Some(ActiveGroupCall {
             is_joined: true,
             ..ActiveGroupCall::fresh(7)
@@ -62,9 +63,8 @@ fn new_app(cx: &mut TestAppContext, access: ScreenAccess) -> (Entity<QuillApp>, 
 }
 
 fn group_sharing(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| {
-        app.demo_session
-            .as_ref()
+    app.peek(vcx, |app, _| {
+        app.main_demo()
             .unwrap()
             .calls
             .active_group_call
@@ -114,9 +114,9 @@ fn stop_sharing_shows_for_the_shared_source_only() {
 fn share_screen_opens_the_chooser_and_shares_the_pick(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, ScreenAccess::Granted);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| app.toggle_group_call_screen_share(cx));
+    app.act_in(vcx, |app, _, cx| app.toggle_group_call_screen_share(cx));
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
             app.screen_share.window().is_some(),
             "the chooser window opened"
@@ -146,13 +146,13 @@ fn share_screen_opens_the_chooser_and_shares_the_pick(cx: &mut TestAppContext) {
         );
     });
     assert!(!group_sharing(&app, vcx), "opening alone shares nothing");
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.select_screen_source(SourceId("window:42".into()), cx);
         app.accept_screen_source(cx);
     });
     vcx.run_until_parked();
     assert!(group_sharing(&app, vcx));
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
             app.screen_share.window().is_none(),
             "Share Screen closes it"
@@ -164,22 +164,22 @@ fn share_screen_opens_the_chooser_and_shares_the_pick(cx: &mut TestAppContext) {
     });
     // The menu's Stop Sharing goes straight to the driver, without the
     // chooser.
-    app.update_in(vcx, |app, _, cx| app.toggle_group_call_screen_share(cx));
+    app.act_in(vcx, |app, _, cx| app.toggle_group_call_screen_share(cx));
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| assert!(app.screen_share.window().is_none()));
+    app.peek(vcx, |app, _| assert!(app.screen_share.window().is_none()));
 }
 
 #[gpui_kit::test]
 fn the_chooser_stops_the_shared_source_and_cancel_keeps_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, ScreenAccess::Granted);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.screen_share.demo_active = Some(crate::ui::screen_share_state::DemoShare {
             source: SourceId("window:42".into()),
             with_audio: false,
         });
-        app.demo_session
-            .as_mut()
+        app.clients
+            .main_demo_mut()
             .unwrap()
             .calls
             .active_group_call
@@ -190,7 +190,7 @@ fn the_chooser_stops_the_shared_source_and_cancel_keeps_it(cx: &mut TestAppConte
         assert!(app.open_screen_chooser(ScreenFor::Group, cx));
     });
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert_eq!(
             app.screen_share.selected(),
             Some(SourceId("window:42".into()))
@@ -199,14 +199,14 @@ fn the_chooser_stops_the_shared_source_and_cancel_keeps_it(cx: &mut TestAppConte
     });
     vcx.run_until_parked();
     assert!(group_sharing(&app, vcx), "Cancel changes nothing");
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert!(app.open_screen_chooser(ScreenFor::Group, cx));
     });
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| app.stop_screen_source(cx));
+    app.act_in(vcx, |app, _, cx| app.stop_screen_source(cx));
     vcx.run_until_parked();
     assert!(!group_sharing(&app, vcx));
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.screen_share.window().is_none());
         assert!(app.screen_share.demo_active.is_none());
     });
@@ -216,7 +216,7 @@ fn the_chooser_stops_the_shared_source_and_cancel_keeps_it(cx: &mut TestAppConte
 fn without_access_the_privacy_box_shows_and_its_windows_escape_closes_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, ScreenAccess::Denied);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.toggle_group_call_screen_share(cx);
         assert_eq!(
             app.screen_share.chooser.privacy_for().map(|t| t.for_call),
@@ -229,7 +229,7 @@ fn without_access_the_privacy_box_shows_and_its_windows_escape_closes_it(cx: &mu
         );
     });
     vcx.run_until_parked();
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         assert!(
             app.screen_share.window().is_none(),
             "no chooser without access"
@@ -255,12 +255,12 @@ fn without_access_the_privacy_box_shows_and_its_windows_escape_closes_it(cx: &mu
 fn the_privacy_box_says_so_when_system_settings_cannot_open(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, ScreenAccess::Denied);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| app.toggle_group_call_screen_share(cx));
+    app.act_in(vcx, |app, _, cx| app.toggle_group_call_screen_share(cx));
     vcx.run_until_parked();
     quill::platform::script_next_os_open(quill::platform::OsOpen::Answered(false));
-    app.update_in(vcx, |app, _, cx| app.open_screen_privacy_settings(cx));
+    app.act_in(vcx, |app, _, cx| app.open_screen_privacy_settings(cx));
     vcx.run_until_parked();
-    let note = app.read_with(vcx, |app, _| app.connection.note().text().to_string());
+    let note = app.peek(vcx, |app, _| app.connection.note().text().to_string());
     assert_eq!(note, tr(keys::Q_AV_COULDNT_OPEN_SYSTEM_SETTINGS));
 }
 
@@ -268,7 +268,7 @@ fn the_privacy_box_says_so_when_system_settings_cannot_open(cx: &mut TestAppCont
 fn without_a_backend_sharing_stays_direct(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, ScreenAccess::Granted);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.screen_share.backend = None;
         assert!(!app.uses_screen_chooser(), "the demo has no live driver");
         assert!(!app.open_screen_chooser(ScreenFor::Group, cx));
@@ -282,12 +282,12 @@ fn the_system_audio_box_starts_as_the_share_and_changes_it(cx: &mut TestAppConte
     let vcx = &mut vcx;
     // Without loopback (macOS, Linux) there is no box, and Share Screen
     // never asks for audio.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert!(!app.offers_system_audio());
         assert!(app.open_screen_chooser(ScreenFor::Group, cx));
     });
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert!(!app.screen_share.with_audio(), "starts off");
         app.set_screen_audio(true, cx);
         app.accept_screen_source(cx);
@@ -297,12 +297,12 @@ fn the_system_audio_box_starts_as_the_share_and_changes_it(cx: &mut TestAppConte
     vcx.run_until_parked();
 
     // As on Windows: the box starts as the running share has it.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.screen_share.demo_system_audio = true;
         assert!(app.open_screen_chooser(ScreenFor::Group, cx));
     });
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert!(!app.screen_share.with_audio(), "not sharing: off");
         app.set_screen_audio(true, cx);
         app.accept_screen_source(cx);
@@ -314,11 +314,11 @@ fn the_system_audio_box_starts_as_the_share_and_changes_it(cx: &mut TestAppConte
     });
     vcx.run_until_parked();
     assert!(group_sharing(&app, vcx));
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert!(app.open_screen_chooser(ScreenFor::Group, cx));
     });
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert!(app.screen_share.with_audio(), "the share has audio");
         // Clearing it on the shared screen shares again without audio
         // instead of stopping.
@@ -334,7 +334,7 @@ fn the_system_audio_box_starts_as_the_share_and_changes_it(cx: &mut TestAppConte
 fn a_system_picker_shares_and_stops_without_the_chooser(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, ScreenAccess::Granted);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.screen_share.backend = Some(Arc::new(DemoScreens {
             access: ScreenAccess::Granted,
             system_picker: true,
@@ -343,19 +343,19 @@ fn a_system_picker_shares_and_stops_without_the_chooser(cx: &mut TestAppContext)
     });
     vcx.run_until_parked();
     assert!(group_sharing(&app, vcx), "the button shares at once");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.screen_share.window().is_none(), "no chooser");
         assert_eq!(
             app.screen_share.demo_source(),
             Some(SourceId(SYSTEM_PICKER_SOURCE.into()))
         );
     });
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert!(app.open_screen_chooser(ScreenFor::Group, cx));
     });
     vcx.run_until_parked();
     assert!(!group_sharing(&app, vcx), "pressing it again stops");
-    app.read_with(vcx, |app, _| assert!(app.screen_share.window().is_none()));
+    app.peek(vcx, |app, _| assert!(app.screen_share.window().is_none()));
 }
 
 #[test]
@@ -375,9 +375,9 @@ fn the_privacy_text_bolds_its_marked_words() {
 fn the_chooser_goes_with_its_video_chat(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, ScreenAccess::Granted);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| app.toggle_group_call_screen_share(cx));
+    app.act_in(vcx, |app, _, cx| app.toggle_group_call_screen_share(cx));
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert!(app.screen_share.window().is_some(), "the chooser opened");
         assert_eq!(app.screen_share.group_call(), Some(7), "for call 7");
         app.screen_share.retarget_group_call(6);
@@ -385,11 +385,11 @@ fn the_chooser_goes_with_its_video_chat(cx: &mut TestAppContext) {
     });
     vcx.run_until_parked();
     assert!(!group_sharing(&app, vcx), "call 7 shares nothing");
-    app.read_with(vcx, |app, _| assert!(app.screen_share.window().is_none()));
+    app.peek(vcx, |app, _| assert!(app.screen_share.window().is_none()));
 
-    app.update_in(vcx, |app, _, cx| app.toggle_group_call_screen_share(cx));
+    app.act_in(vcx, |app, _, cx| app.toggle_group_call_screen_share(cx));
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert!(app.screen_share.window().is_some(), "open again");
         app.sync_screen_share_call(cx);
         assert!(app.screen_share.window().is_some(), "its call is on screen");
@@ -397,7 +397,7 @@ fn the_chooser_goes_with_its_video_chat(cx: &mut TestAppContext) {
         app.sync_screen_share_call(cx);
     });
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.screen_share.window().is_none(), "its call went")
     });
 }
@@ -407,7 +407,7 @@ fn the_chooser_goes_with_its_video_chat(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_failed_listing_forgets_the_call_it_was_for(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, ScreenAccess::Granted);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let backend = app.screen_backend().expect("the test backend");
         let list = cx.spawn(async |_, _| {});
         app.screen_share.chooser = crate::ui::screen_share_state::Chooser::Listing {

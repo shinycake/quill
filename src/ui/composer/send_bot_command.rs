@@ -51,11 +51,11 @@ impl QuillApp {
         command: &str,
         cx: &mut Context<Self>,
     ) -> MenuSendOutcome {
-        if self.live.is_none() {
-            if self.demo_session.is_none() {
+        if self.clients.live.as_ref().is_none() {
+            if self.clients.demo.as_deref().is_none() {
                 return MenuSendOutcome::Unavailable;
             }
-            let chat_id = self.demo_session.as_ref().and_then(|s| s.open_chat_id());
+            let chat_id = self.clients.demo.as_deref().and_then(|s| s.open_chat_id());
             if chat_id.is_some_and(|chat| self.slow_mode_blocked(chat, cx)) {
                 return MenuSendOutcome::Refused;
             }
@@ -101,7 +101,7 @@ impl QuillApp {
             literal_text: true,
             ..SendOptions::default()
         };
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return MenuSendOutcome::Refused;
         };
         let snapshot =
@@ -196,9 +196,13 @@ impl QuillApp {
         let Some(request) = self.chat_ui.menu_send.request() else {
             return;
         };
-        let outcome = self.live.as_ref().map_or(PaidOutcome::Unknown, |live| {
-            live.driver.paid_send_outcome(request)
-        });
+        let outcome = self
+            .clients
+            .live
+            .as_ref()
+            .map_or(PaidOutcome::Unknown, |live| {
+                live.driver.paid_send_outcome(request)
+            });
         if let Some(release) = self.chat_ui.menu_send.settle(outcome) {
             self.apply_menu_release(release, window, cx);
         }

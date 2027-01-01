@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
@@ -76,8 +77,8 @@ fn remote_draft_at(
         chat.0
     );
     let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             // After the demo's own updates, or the reducer drops it.
             let seq = AtomicU64::new(session.last_seq);
             let owned = copy_and_parse(&json, &seq, &sink).expect("update parses");
@@ -89,7 +90,7 @@ fn remote_draft_at(
 }
 
 fn composer_text(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String {
-    app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string())
+    app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string())
 }
 
 fn stored_draft(
@@ -97,16 +98,16 @@ fn stored_draft(
     vcx: &mut VisualTestContext,
     chat: ChatId,
 ) -> Option<String> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|session| session.draft_for(chat, Default::default()))
             .map(|draft| draft.text().to_string())
     })
 }
 
 fn other_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> ChatId {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|session| {
                 session
                     .ordered_chats()
@@ -128,7 +129,7 @@ fn a_draft_typed_elsewhere_fills_the_open_composer_and_survives_leaving(cx: &mut
     // Leaving the chat saves what the composer shows, not an empty field.
     let other = other_chat(&app, vcx);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.select_listed_chat(other, window, cx));
+        app.act(cx, |app, cx| app.select_listed_chat(other, window, cx));
     });
     frames(vcx);
     assert_eq!(
@@ -138,7 +139,7 @@ fn a_draft_typed_elsewhere_fills_the_open_composer_and_survives_leaving(cx: &mut
 
     // Cleared on the phone while the chat is open again: the field empties.
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.select_listed_chat(OPEN, window, cx));
+        app.act(cx, |app, cx| app.select_listed_chat(OPEN, window, cx));
     });
     frames(vcx);
     assert_eq!(composer_text(&app, vcx), "typed on the phone");
@@ -151,15 +152,15 @@ fn unsaved_typing_wins_over_a_draft_from_elsewhere(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.composer.update(cx, |input, cx| input.focus(window, cx));
         });
     });
     vcx.simulate_input("mine");
     // The demo stores each keystroke at once; mark the field as unsaved, as
     // a live composer is during the save's quiet second.
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.mark_draft_dirty(OPEN, Default::default());
         }
     });
@@ -174,7 +175,7 @@ fn a_draft_for_another_chat_leaves_the_composer_alone(cx: &mut TestAppContext) {
     let other = other_chat(&app, vcx);
     // Text a link put in the field is not saved yet; it stays.
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.set_composer_markup("from a link", window, cx)
         });
     });
@@ -196,7 +197,7 @@ fn a_save_coming_back_keeps_the_text_and_the_caret(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             // Opening the chat fills the field from its slot, as a live
             // chat open does.
             app.restore_open_draft(window, cx);
@@ -205,15 +206,15 @@ fn a_save_coming_back_keeps_the_text_and_the_caret(cx: &mut TestAppContext) {
     });
     vcx.simulate_input("hola mundo ");
     let caret = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, cx| app.composer.read(cx).selected_range())
+        app.peek(vcx, |app, cx| app.composer.read(cx).selected_range())
     };
     let typed_end = "hola mundo ".len();
     assert_eq!(caret(&app, vcx), typed_end..typed_end);
 
     // TDLib's report of the save, before its answer.
     let save = quill::ids::RequestId(77);
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.note_draft_save(save, OPEN, Default::default());
         }
     });
@@ -223,8 +224,8 @@ fn a_save_coming_back_keeps_the_text_and_the_caret(cx: &mut TestAppContext) {
 
     // Answered; the server's copy comes back without the trailing space.
     let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let seq = AtomicU64::new(session.last_seq);
             let answer = format!(r#"{{"@type":"ok","@extra":"{}"}}"#, save.0);
             let owned = copy_and_parse(&answer, &seq, &sink).expect("answer parses");

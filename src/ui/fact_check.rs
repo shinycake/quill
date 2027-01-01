@@ -88,7 +88,7 @@ impl QuillApp {
         // refuses stays open with the typed text, so Save can be pressed
         // again.
         let mut sent = true;
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => {
                 self.screen.connection.set_note_for(
                     &self.screen.windows,
@@ -106,8 +106,9 @@ impl QuillApp {
             }
             None => {
                 if let Some(message) = self
-                    .demo_session
-                    .as_mut()
+                    .clients
+                    .demo
+                    .as_deref_mut()
                     .and_then(|session| session.histories.get_mut(&chat_id.0))
                     .and_then(|history| history.messages.get_mut(&message_id.0))
                 {

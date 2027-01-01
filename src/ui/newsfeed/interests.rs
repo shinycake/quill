@@ -42,9 +42,9 @@ impl QuillApp {
     pub(super) fn save_newsfeed_interests(&mut self, cx: &mut Context<Self>) {
         let mut ids: Vec<i32> = self.selected_newsfeed_interests().into_iter().collect();
         ids.sort_unstable();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.set_newsfeed_interest_categories(ids);
-        } else if let Some(session) = self.demo_session.as_mut()
+        } else if let Some(session) = self.clients.demo.as_deref_mut()
             && let Some(cats) = session.newsfeed.interests.data_mut()
         {
             cats.selected_category_ids = ids;

@@ -59,7 +59,7 @@ impl QuillApp {
     /// The archive section is near its end: ask for the next page.
     pub(super) fn story_archive_more(&mut self, cx: &mut Context<Self>, scrolled: bool) {
         // Paging needs a live connection; a demo session has nothing to ask.
-        if self.live.is_none() {
+        if self.clients.live.as_ref().is_none() {
             return;
         }
         let loaded = self.archived_loaded();
@@ -82,7 +82,7 @@ impl QuillApp {
     /// The posted-stories section is near its end: ask for the next page.
     pub(super) fn story_posted_more(&mut self, cx: &mut Context<Self>, scrolled: bool) {
         // Paging needs a live connection; a demo session has nothing to ask.
-        if self.live.is_none() {
+        if self.clients.live.as_ref().is_none() {
             return;
         }
         let loaded = self.chat_page_loaded();

@@ -481,7 +481,7 @@ impl QuillApp {
         scheduling: ComposerScheduling,
         cx: &mut Context<Self>,
     ) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let Some(chat_id) = live.driver.session.open_chat_id() else {

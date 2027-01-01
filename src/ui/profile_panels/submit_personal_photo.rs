@@ -15,7 +15,7 @@ impl QuillApp {
         path: Option<&str>,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_DEMO_MODE_PHOTO_CHANGES_NEED,
             )));
@@ -70,6 +70,7 @@ impl QuillApp {
         // fills the field then, or ends the wait when the fetch failed.
         let fetch_failed = note.is_none()
             && self
+                .clients
                 .live
                 .as_mut()
                 .is_some_and(|live| live.driver.fetch_user_full_info(user_id).is_err());
@@ -228,7 +229,7 @@ impl QuillApp {
             }
             return false;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_DEMO_MODE_BIRTHDAY_CHANGES_NEED,
             )));
@@ -255,7 +256,7 @@ impl QuillApp {
     }
 
     pub(in crate::ui) fn open_personal_channel_dialog(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.fetch_suitable_personal_chats();
         }
         self.open_profile_dialog(ProfileDialog::PersonalChannel);
@@ -263,7 +264,7 @@ impl QuillApp {
     }
 
     pub(super) fn choose_personal_channel(&mut self, chat_id: i64, cx: &mut Context<Self>) -> bool {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_PEOPLE_DEMO_MODE_THIS_NEEDS_A)));
             cx.notify();
             return true;
@@ -305,7 +306,7 @@ impl QuillApp {
         chat_id: i64,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_DEMO_MODE_SHARING_NEEDS_A,
             )));

@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, point, px, size};
 use quill::ids::FileId;
@@ -48,8 +49,8 @@ fn track(id: i32) -> ProfileAudio {
 
 /// Your own playlist with tracks 1, 2 and 3, open on the page.
 fn open_playlist(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.my_user_id = Some(ME);
         let playlist = session.media.playlists.entry(ME).or_default();
         playlist.set_ready(vec![track(1), track(2), track(3)]);
@@ -60,8 +61,8 @@ fn open_playlist(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 }
 
 fn order(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<i32> {
-    app.read_with(vcx, |app, _| {
-        app.session().expect("session").media.playlists[&ME]
+    app.peek(vcx, |app, _| {
+        app.main_session().expect("session").media.playlists[&ME]
             .tracks()
             .iter()
             .map(|t| t.file_id.0)
@@ -74,13 +75,13 @@ fn dropping_a_track_on_another_row_reorders_the_list(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     open_playlist(&app, vcx);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.reorder_playlist_track(FileId(1), FileId(3), cx)
     });
     vcx.run_until_parked();
     assert_eq!(order(&app, vcx), [2, 3, 1]);
     // The same row and rows past the end leave the list alone.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.reorder_playlist_track(FileId(3), FileId(3), cx);
         app.reorder_playlist_track(FileId(2), FileId(99), cx);
     });
@@ -94,13 +95,13 @@ fn a_list_that_changed_under_the_drag_still_moves_the_dragged_track(cx: &mut Tes
     let (app, _shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     open_playlist(&app, vcx);
-    app.update_in(vcx, |app, _, _| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, _, _| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.local_save_profile_audio(track(7));
     });
     assert_eq!(order(&app, vcx), [7, 1, 2, 3]);
     // Track 1 was dragged at index 0; now it sits at 1.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.reorder_playlist_track(FileId(1), FileId(3), cx);
     });
     vcx.run_until_parked();
@@ -112,16 +113,16 @@ fn the_track_menu_opens_and_delete_asks_before_removing(cx: &mut TestAppContext)
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     open_playlist(&app, vcx);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_playlist_menu(FileId(2), point(px(300.), px(200.)), cx);
     });
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let menu: Option<PlaylistMenu> = app.playback.playlist.menu();
         assert_eq!(menu.map(|m| m.file_id), Some(FileId(2)));
     });
     // Delete: the confirmation opens and nothing is removed yet.
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.playback.playlist.close_menu();
         app.ask_remove_playlist_track(FileId(2), cx);
     });
@@ -131,13 +132,13 @@ fn the_track_menu_opens_and_delete_asks_before_removing(cx: &mut TestAppContext)
     });
     assert_eq!(order(&app, vcx), [1, 2, 3]);
     // Confirm: the track goes and the toast shows.
-    app.update_in(vcx, |app, _, cx| app.confirm_remove_playlist_track(cx));
+    app.act_in(vcx, |app, _, cx| app.confirm_remove_playlist_track(cx));
     vcx.run_until_parked();
     assert_eq!(order(&app, vcx), [1, 3]);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.connection.status_note(), removed_toast());
         assert_eq!(
-            app.session().expect("session").media.playlists[&ME].total_count(),
+            app.main_session().expect("session").media.playlists[&ME].total_count(),
             2
         );
     });
@@ -148,7 +149,7 @@ fn tab_reaches_the_track_menu_items(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     open_playlist(&app, vcx);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_playlist_menu(FileId(2), point(px(300.), px(200.)), cx);
     });
     vcx.run_until_parked();
@@ -165,14 +166,14 @@ fn escape_closes_the_track_menu(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     open_playlist(&app, vcx);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_playlist_menu(FileId(2), point(px(300.), px(200.)), cx);
     });
     vcx.run_until_parked();
     vcx.simulate_keystrokes("down");
     vcx.simulate_keystrokes("escape");
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
             app.playback.playlist.menu().is_none(),
             "Escape closed the menu"
@@ -186,11 +187,11 @@ fn down_and_up_wrap_through_the_track_menu_items(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     open_playlist(&app, vcx);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_playlist_menu(FileId(2), point(px(300.), px(200.)), cx);
     });
     vcx.run_until_parked();
-    let items = app.read_with(vcx, |app, _| app.frame.menu.items.enabled_count());
+    let items = app.peek(vcx, |app, _| app.frame.menu.items.enabled_count());
     assert!(items >= 2, "the track menu has items, saw {items}");
     let focus = |vcx: &mut VisualTestContext| vcx.update(|window, cx| window.focused(cx));
     vcx.simulate_keystrokes("down");
@@ -212,10 +213,10 @@ fn closing_the_playlist_goes_back_to_the_gallery_under_it(cx: &mut TestAppContex
     let (app, _shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     open_playlist(&app, vcx);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let shared = &mut app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .expect("demo session")
             .media
             .shared_media;
@@ -223,8 +224,8 @@ fn closing_the_playlist_goes_back_to_the_gallery_under_it(cx: &mut TestAppContex
         shared.open_playlist(ME);
         app.close_playlist_ui(cx);
     });
-    app.read_with(vcx, |app, _| {
-        let shared = &app.session().expect("session").media.shared_media;
+    app.peek(vcx, |app, _| {
+        let shared = &app.main_session().expect("session").media.shared_media;
         assert_eq!(shared.playlist_user(), None);
         assert!(shared.open(), "the gallery stays");
         assert_eq!(shared.chat_id(), Some(quill::ids::ChatId(5)));

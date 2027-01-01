@@ -231,7 +231,7 @@ impl QuillApp {
             .session()
             .is_some_and(|s| s.threads.forum_topics.contains_key(&target.chat.0));
         if !loaded {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 let _ = live.driver.request_forum_topics(target.chat);
             }
             return false;
@@ -345,7 +345,7 @@ impl QuillApp {
                     _ => None,
                 };
                 if let Some(next) = next
-                    && let Some(live) = self.live.as_mut()
+                    && let Some(live) = self.clients.live.as_mut()
                 {
                     let _ = live.driver.preload_next_channel(next);
                 }
@@ -453,7 +453,7 @@ impl QuillApp {
                     if this.refused_while_locked() {
                         return None;
                     }
-                    Some(match this.live.as_ref() {
+                    Some(match this.clients.live.as_ref() {
                         Some(live) => (
                             live.driver.next_channel_history_ready(next),
                             live.driver.next_channel_pinned_ready(next),

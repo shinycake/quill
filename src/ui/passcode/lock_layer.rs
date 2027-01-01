@@ -122,7 +122,7 @@ impl RootPlugin for LockLayer {
         cx: &mut App,
     ) -> impl IntoElement {
         if !app_locked(cx) {
-            return surface;
+            return crate::ui::chat_window::as_its_window(root.view(), surface, cx);
         }
         let role = role_of(root.view().entity_type());
         if role == LockRole::Unlocked {
@@ -156,6 +156,7 @@ impl RootPlugin for LockLayer {
             .when(role == LockRole::LockScreen, |this| {
                 this.child(root.view().clone())
             });
-        window_border().child(screen).into_any_element()
+        let surface = window_border().child(screen).into_any_element();
+        crate::ui::chat_window::as_its_window(root.view(), surface, cx)
     }
 }

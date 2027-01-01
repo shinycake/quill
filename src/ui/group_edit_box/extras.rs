@@ -257,7 +257,7 @@ impl QuillApp {
                 .ghost()
                 .disabled(loading)
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(live) = this.live.as_mut()
+                    if let Some(live) = this.clients.live.as_mut()
                         && live.driver.load_group_sticker_choices(chat_id).is_err()
                     {
                         this.set_note(StatusNote::error(tr(
@@ -326,7 +326,7 @@ impl QuillApp {
                             if this.pack_change_busy() {
                                 return;
                             }
-                            if let Some(live) = this.live.as_mut() {
+                            if let Some(live) = this.clients.live.as_mut() {
                                 let result = if custom {
                                     live.driver
                                         .set_supergroup_custom_emoji_sticker_set(chat_id, id)
@@ -376,7 +376,7 @@ impl QuillApp {
             return;
         }
         let chat_id = dialog.chat_id;
-        let next = match self.live.as_mut() {
+        let next = match self.clients.live.as_mut() {
             Some(live) => match live.driver.upgrade_basic_group(chat_id) {
                 Ok(Some(id)) => Submit::sent(vec![id]),
                 Ok(None) => {

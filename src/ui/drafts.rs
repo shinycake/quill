@@ -29,14 +29,7 @@ pub(super) fn apply_ready_drafts(session: &mut Session, sink: &Arc<MemorySink>, 
 
 impl QuillApp {
     pub(super) fn open_chat_id(&self) -> Option<ChatId> {
-        self.live
-            .as_ref()
-            .and_then(|live| live.driver.session.open_chat_id())
-            .or_else(|| {
-                self.demo_session
-                    .as_ref()
-                    .and_then(|session| session.open_chat_id())
-            })
+        self.session().and_then(|session| session.open_chat_id())
     }
 
     /// The slot the open composer writes to (`Session::open_draft_topic`).
@@ -249,8 +242,8 @@ impl QuillApp {
             .duration_since(quill::clock::UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
             .unwrap_or(0);
-        if self.live.is_some() {
-            let outcome = self.live.as_mut().and_then(|live| {
+        if self.clients.live.as_ref().is_some() {
+            let outcome = self.clients.live.as_mut().and_then(|live| {
                 live.driver
                     .note_composer_content_in(chat_id, topic, content, reply_to, now_ms, delayed)
                     .ok()
@@ -260,7 +253,7 @@ impl QuillApp {
             }
             return;
         }
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return;
         };
         if !session.accepts_composer_draft(chat_id, topic) {
@@ -285,7 +278,7 @@ impl QuillApp {
                 cx.background_executor().timer(delay).await;
                 let _ = this.update(cx, |this, _cx| {
                     if let Some(token) = this.frame.draft_timer.settle(token)
-                        && let Some(live) = this.live.as_mut()
+                        && let Some(live) = this.clients.live.as_mut()
                     {
                         let _ = live.driver.commit_debounced_draft(token);
                     }
@@ -296,12 +289,12 @@ impl QuillApp {
 
     pub(super) fn forget_local_draft(&mut self, chat_id: ChatId) {
         let topic = self.open_draft_topic(chat_id);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.cancel_pending_draft_of(chat_id);
             live.driver
                 .session
                 .store_composer_draft(chat_id, topic, None);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.store_composer_draft(chat_id, topic, None);
         }
     }
@@ -354,7 +347,7 @@ impl QuillApp {
     }
 
     pub(super) fn sync_composer_typing(&mut self, text: &str) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let editing = self.screen.chat_ui.is_editing();

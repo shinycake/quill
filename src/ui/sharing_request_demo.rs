@@ -80,7 +80,7 @@ pub(super) fn seed_sharing_request_session(sink: Arc<MemorySink>) -> Session {
 impl QuillApp {
     fn demo_sharing_request(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         if std::env::var("QUILL_DEMO_SHARING").as_deref() == Ok("box")
-            && let Some(session) = self.demo_session.as_mut()
+            && let Some(session) = self.clients.demo.as_deref_mut()
         {
             session.groups.private_sharing.enable = EnableSharing::AskToRequest(ChatId(CHAT));
         }

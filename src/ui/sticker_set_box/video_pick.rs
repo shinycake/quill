@@ -60,7 +60,7 @@ impl QuillApp {
     /// Fetch the picked sticker's file. False when the request was not sent:
     /// nothing will arrive, so the pick ends with a note instead of waiting.
     pub(super) fn ask_pick_file(&mut self, file_id: FileId, cx: &mut Context<Self>) -> bool {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.download_file(file_id, 16).is_err()
         {
             self.set_note(StatusNote::error(tr(

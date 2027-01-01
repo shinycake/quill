@@ -77,7 +77,7 @@ impl QuillApp {
         secs: i32,
         cx: &mut Context<Self>,
     ) -> bool {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let collectible = id.is_some_and(|id| {
                 live.driver
                     .session
@@ -104,7 +104,7 @@ impl QuillApp {
             cx.notify();
             return out;
         }
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return false;
         };
         // The offline demo accepts the change the way TDLib would.

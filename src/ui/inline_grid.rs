@@ -576,7 +576,7 @@ impl QuillApp {
             return;
         }
         let query = query.to_string();
-        let refused = self.live.as_mut().is_some_and(|live| {
+        let refused = self.clients.live.as_mut().is_some_and(|live| {
             live.driver
                 .inline_query(bot_user_id, chat_id, &query, &offset)
                 .is_err()

@@ -159,7 +159,7 @@ impl QuillApp {
     }
 
     fn chat_appearance_retry_level(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.fetch_chat_boost_status(chat_id).is_err()
         {
             self.set_note(StatusNote::error(tr(
@@ -218,7 +218,7 @@ impl QuillApp {
         ) else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.open_chat_appearance(chat_id);
         }
         self.dialogs.chat_appearance_dialog = Some(ChatAppearanceDialog {
@@ -237,7 +237,7 @@ impl QuillApp {
 
     pub(super) fn close_chat_appearance_dialog(&mut self, cx: &mut Context<Self>) {
         if self.dialogs.chat_appearance_dialog.take().is_some()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             live.driver.close_chat_appearance();
         }
@@ -292,7 +292,7 @@ impl QuillApp {
         match outcome {
             ApplyOutcome::Unchanged => self.close_chat_appearance_dialog(cx),
             ApplyOutcome::LevelUnknown => {
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.clients.live.as_mut() {
                     let _ = live.driver.fetch_chat_boost_status(chat_id);
                 }
                 self.set_note(StatusNote::info(tr(
@@ -303,7 +303,7 @@ impl QuillApp {
                 self.set_appearance_stage(AppearanceStage::NeedsBoosts { required, have });
             }
             ApplyOutcome::Send(plan) => {
-                let Some(live) = self.live.as_mut() else {
+                let Some(live) = self.clients.live.as_mut() else {
                     self.set_note(StatusNote::info(tr(
                         keys::Q_MISC_DEMO_MODE_APPEARANCE_NEEDS_A,
                     )));
@@ -407,7 +407,7 @@ impl QuillApp {
     /// draw.
     fn ask_chat_appearance_files(&mut self) {
         let fresh: Vec<_> = match (
-            self.live.as_ref(),
+            self.clients.live.as_ref(),
             self.dialogs.chat_appearance_dialog.as_ref(),
         ) {
             (Some(live), Some(dialog)) => live
@@ -421,7 +421,7 @@ impl QuillApp {
         if fresh.is_empty() {
             return;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let sent = live.driver.download_thumbnails(&fresh);

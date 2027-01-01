@@ -853,7 +853,7 @@ impl QuillApp {
     }
 
     pub(super) fn open_folder_manage(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && let Err(err) = live.driver.fetch_recommended_chat_folders()
         {
             self.set_note(StatusNote::error(user_error_for(

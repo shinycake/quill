@@ -123,7 +123,7 @@ impl QuillApp {
     /// exceptions, as tdesktop saves it. "Show My Read Time": read dates
     /// are shown again (`updateHideReadTime(false)`).
     fn show_mine(&mut self, kind: ShowOrPremium, cx: &mut Context<Self>) {
-        let sent = match (kind, self.live.as_mut()) {
+        let sent = match (kind, self.clients.live.as_mut()) {
             (ShowOrPremium::LastSeen, Some(live)) => {
                 let everybody = PrivacyRuleDetail {
                     who: Some(PrivacyWho::Everybody),
@@ -136,7 +136,7 @@ impl QuillApp {
             }
             (ShowOrPremium::ReadTime, Some(live)) => Some(live.driver.set_read_date_privacy(true)),
             (ShowOrPremium::ReadTime, None) => {
-                if let Some(demo) = self.demo_session.as_mut() {
+                if let Some(demo) = self.clients.demo.as_deref_mut() {
                     demo.settings.read_date = ReadDate::Known(true);
                 }
                 None

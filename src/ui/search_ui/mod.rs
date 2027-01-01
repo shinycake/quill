@@ -361,7 +361,7 @@ impl QuillApp {
         self.chat_list.leave_rows();
         self.chat_list.keys.clear_search();
         self.search_ui.tabs_revealed.set(None);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live.driver.open_search() {
                 Ok(Some(_)) => self.set_note(StatusNote::silent(tr(keys::Q_CHAT_SEARCHING_2))),
                 Ok(None) => self.set_note(StatusNote::silent(tr(
@@ -369,7 +369,7 @@ impl QuillApp {
                 ))),
                 Err(_) => self.set_note(StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_SEARCH))),
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.open_search();
             self.set_note(StatusNote::silent(tr(
                 keys::Q_CHAT_SEARCH_CHATS_AND_MESSAGES,
@@ -384,14 +384,14 @@ impl QuillApp {
     pub(in crate::ui) fn close_search_ui(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.chat_list.keys.clear_search();
         self.search_ui.tabs_revealed.set(None);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.close_search();
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.close_search();
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.clear_story_search();
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.clear_story_search();
         }
         self.search_ui
@@ -418,14 +418,14 @@ impl QuillApp {
     /// recents clear optimistically (TGX `SearchManager` clears
     /// locally too, lines 788-796).
     pub(super) fn clear_search_recents(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if let Err(err) = live.driver.clear_recently_found_chats() {
                 self.set_note(StatusNote::error(user_error_for(
                     keys::Q_NOTES_FAILED_CLEAR_RECENTS,
                     &err,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.search.search.clear_recents();
         }
         cx.notify();
@@ -433,14 +433,14 @@ impl QuillApp {
 
     /// "Remove from Recent" on one recent search (`removeRecentlyFoundChat`).
     pub(super) fn remove_recent_search(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if let Err(err) = live.driver.remove_recent_search(chat_id) {
                 self.set_note(StatusNote::error(user_error_for(
                     keys::Q_NOTES_FAILED_REMOVE_RECENT,
                     &err,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.search.search.remove_recent(chat_id);
         }
         cx.notify();
@@ -448,14 +448,14 @@ impl QuillApp {
 
     /// "Remove from Recent" on a frequent contact (`removeTopChat`).
     pub(in crate::ui) fn remove_top_chat(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if let Err(err) = live.driver.remove_top_chat(chat_id) {
                 self.set_note(StatusNote::error(user_error_for(
                     keys::Q_NOTES_FAILED_REMOVE_CONTACT,
                     &err,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.search.search.remove_top_chat(chat_id);
         }
         cx.notify();
@@ -463,14 +463,14 @@ impl QuillApp {
 
     /// "Suggest frequent contacts" (Privacy) and "Remove all & Disable".
     pub(crate) fn set_top_chats_disabled(&mut self, disabled: bool, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if let Err(err) = live.driver.set_top_chats_disabled(disabled) {
                 self.set_note(StatusNote::error(user_error_for(
                     keys::Q_NOTES_FAILED_FREQUENT_CONTACTS,
                     &err,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.search.search.top_chats_disabled = disabled;
             if disabled {
                 session.search.search.top_chats = Default::default();
@@ -489,10 +489,13 @@ impl QuillApp {
             self.search_ui.last_confirm = Some(current.clone());
             self.open_box(crate::ui::shell::DialogKind::SearchConfirm);
         }
-        let search = if let Some(live) = self.live.as_mut() {
+        let search = if let Some(live) = self.clients.live.as_mut() {
             Some(&mut live.driver.session.search.search)
         } else {
-            self.demo_session.as_mut().map(|s| &mut s.search.search)
+            self.clients
+                .demo
+                .as_deref_mut()
+                .map(|s| &mut s.search.search)
         };
         if let Some(search) = search {
             search.confirm = confirm;
@@ -559,12 +562,12 @@ impl QuillApp {
         self.search_ui
             .input
             .update(cx, |input, cx| input.set_value(&query, window, cx));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live.driver.search_hashtag(tag, scope) {
                 Ok(_) => self.set_note(StatusNote::silent(tr(keys::Q_CHAT_SEARCHING_2))),
                 Err(_) => self.set_note(StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_SEARCH))),
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             let filters = session.search.search.filters;
             session.search.search.filters = filters.in_scope(scope);
             session.apply_local_search_filter(tag);
@@ -598,14 +601,14 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         self.chat_list.keys.clear_search();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if let Err(err) = live.driver.set_search_community_filter(community_id) {
                 self.set_note(StatusNote::error(user_error_for(
                     keys::Q_NOTES_FAILED_COMMUNITY_FILTER,
                     &err,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.search.search.community_filter = community_id;
         }
         cx.notify();
@@ -620,7 +623,7 @@ impl QuillApp {
                 && s.search.chat_search.chat_id() == s.open_chat_id()
                 && !s.chat_search_left_its_topic()
         });
-        let opened = if let Some(live) = self.live.as_mut() {
+        let opened = if let Some(live) = self.clients.live.as_mut() {
             match live.driver.open_chat_search() {
                 Ok(true) => {
                     self.set_note(StatusNote::silent(tr(keys::Q_CHAT_SEARCH_IN_CHAT)));
@@ -635,7 +638,7 @@ impl QuillApp {
                     false
                 }
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             if session.open_chat_search() {
                 self.set_note(StatusNote::silent(tr(keys::Q_CHAT_SEARCH_IN_CHAT)));
                 true
@@ -660,9 +663,9 @@ impl QuillApp {
     }
 
     pub(super) fn close_chat_search_ui(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.close_chat_search();
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.close_chat_search();
         }
         self.search_ui
@@ -679,7 +682,7 @@ impl QuillApp {
         if self.pane_mode() != PaneMode::Ready || !self.chat_search_is_open() {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.search_from_members(query.trim());
         }
         cx.notify();
@@ -689,7 +692,7 @@ impl QuillApp {
         if self.pane_mode() != PaneMode::Ready || !self.chat_search_is_open() {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live.driver.set_chat_search_query(query) {
                 Ok(ChatSearchQueryOutcome::Sent(_)) => {
                     self.set_note(StatusNote::silent(tr(keys::Q_CHAT_SEARCHING_IN_CHAT)))
@@ -705,7 +708,7 @@ impl QuillApp {
                     self.set_note(StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_SEARCH_IN_CHAT)))
                 }
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             let trimmed = query.trim();
             if session.search.chat_search.is_open()
                 && session.search.chat_search.query() == trimmed
@@ -723,7 +726,7 @@ impl QuillApp {
         self.search_ui.debounce.chat = self.spawn_scoped(cx, async move |this, cx| {
             cx.background_executor().timer(SEARCH_DEBOUNCE).await;
             this.update(cx, |this, cx| {
-                if let Some(live) = this.live.as_mut() {
+                if let Some(live) = this.clients.live.as_mut() {
                     match live.driver.commit_debounced_chat_search(token) {
                         Ok(Some(_)) => {
                             this.set_note(StatusNote::silent(tr(keys::Q_CHAT_SEARCHING_IN_CHAT)))
@@ -741,7 +744,7 @@ impl QuillApp {
 
     pub(super) fn jump_selected_chat_search_hit(&mut self, cx: &mut Context<Self>) {
         self.fold_list_for_jump();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.jump_selected_chat_search_hit() {
@@ -749,7 +752,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_JUMP_TO_MESSAGE)),
                 },
             );
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             if let Some(id) = session
                 .search
                 .chat_search
@@ -771,7 +774,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         self.fold_list_for_jump();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.jump_to_chat_search_message(message_id) {
@@ -779,7 +782,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_JUMP_TO_MESSAGE)),
                 },
             );
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             let _ = session.begin_chat_search_jump(message_id);
             self.screen
                 .connection
@@ -815,7 +818,7 @@ impl QuillApp {
 
     pub(super) fn chat_search_newer(&mut self, cx: &mut Context<Self>) {
         self.fold_list_for_jump();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.chat_search_newer() {
@@ -823,7 +826,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_JUMP_TO_MESSAGE)),
                 },
             );
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             if let Some(id) = session.search.chat_search.select_newer() {
                 let _ = session.begin_chat_search_jump(id);
             }
@@ -836,7 +839,7 @@ impl QuillApp {
 
     /// The Retry strip under a failed older page of results.
     pub(super) fn chat_search_retry_more(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.load_more_chat_search().is_err()
         {
             self.set_note(StatusNote::error(tr(keys::Q_CHAT_SEARCH_IN_CHAT_FAILED)));
@@ -846,7 +849,7 @@ impl QuillApp {
 
     pub(super) fn chat_search_older(&mut self, cx: &mut Context<Self>) {
         self.fold_list_for_jump();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.chat_search_older() {
@@ -854,7 +857,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_JUMP_TO_MESSAGE)),
                 },
             );
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             if let Some(id) = session.search.chat_search.select_older() {
                 let _ = session.begin_chat_search_jump(id);
             }
@@ -871,11 +874,11 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live.driver.set_chat_search_sender(sender).is_err() {
                 self.set_note(StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_SEARCH_IN_CHAT)));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.search.chat_search.set_sender(sender);
             session.close_from_picker();
         }
@@ -892,11 +895,11 @@ impl QuillApp {
         media: SearchMediaKind,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live.driver.set_chat_search_media(media).is_err() {
                 self.set_note(StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_SEARCH_IN_CHAT)));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.search.chat_search.set_media(media);
         }
         cx.notify();
@@ -911,18 +914,18 @@ impl QuillApp {
             .session()
             .is_some_and(|s| s.search.chat_search.from_picker().is_some());
         if open {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 live.driver.session.close_from_picker();
-            } else if let Some(session) = self.demo_session.as_mut() {
+            } else if let Some(session) = self.clients.demo.as_deref_mut() {
                 session.close_from_picker();
             }
-        } else if let Some(live) = self.live.as_mut() {
+        } else if let Some(live) = self.clients.live.as_mut() {
             if live.driver.open_chat_search_from_picker().is_err() {
                 self.set_note(StatusNote::info(tr(
                     keys::Q_CHAT_MEMBERS_ARE_NOT_AVAILABLE_HERE,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.open_from_picker();
         }
         // The member field starts empty each time the picker opens; the
@@ -947,7 +950,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         self.chat_list.keys.clear_search();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if let Err(err) = live.driver.set_search_filters(filters) {
                 self.screen.connection.set_note_for(
                     &self.screen.windows,
@@ -957,7 +960,7 @@ impl QuillApp {
             if filters.scope() == SearchScope::Apps {
                 let _ = live.driver.fetch_grossing_web_app_bots();
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.search.search.filters = filters;
         }
         cx.notify();

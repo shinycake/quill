@@ -99,7 +99,7 @@ impl QuillApp {
         };
         #[cfg(test)]
         REPLY_FETCHES.with(|asked| asked.borrow_mut().push((chat_id, message_id)));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.fetch_composer_reply_target(chat_id, message_id);
         }
     }

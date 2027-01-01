@@ -89,7 +89,7 @@ KEYED = re.compile(r"\b(HashSet|HashMap|BTreeSet|BTreeMap)\b")
 OWNER_KEYED = re.compile(r"\b(AccountKey|OfAccount|AccountChat|ConversationKey|OwnedBy|AccountId|WindowKey)\b")
 
 # The fields that make the design work, rather than hold state of their own.
-INFRASTRUCTURE = {"screen", "live", "demo_session", "credentials"}
+INFRASTRUCTURE = {"screen", "clients", "credentials"}
 
 FIELD = re.compile(
     r"^(?:pub(?:\([^)]*\))?\s+)?([a-z_][a-z0-9_]*)\s*:\s*(.+)$", re.S

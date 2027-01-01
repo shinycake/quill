@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -26,8 +27,8 @@ fn new_app(cx: &mut TestAppContext, premium: bool) -> (Entity<QuillApp>, VisualT
     });
     let app: Entity<QuillApp> = slot.borrow().clone().expect("the app view");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    let chat = app.update(&mut vcx, |app, cx| {
-        let session = app.demo_session.as_mut()?;
+    let chat = app.act(&mut vcx, |app, cx| {
+        let session = app.clients.main_demo_mut()?;
         session.payments.premium_option = Some(premium);
         seed_backgrounds(session);
         let chat = demo_private_chat(session)?;
@@ -58,8 +59,8 @@ fn click(vcx: &mut VisualTestContext, id: &'static str) {
 }
 
 fn chat_wallpaper(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: i64) -> Option<i64> {
-    app.read_with(vcx, |app, _| {
-        app.session()?
+    app.peek(vcx, |app, _| {
+        app.main_session()?
             .chats_state
             .chat_backgrounds
             .get(&chat)
@@ -68,7 +69,7 @@ fn chat_wallpaper(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: i64
 }
 
 fn look_open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| app.dialogs.chat_look_dialog.is_some())
+    app.peek(vcx, |app, _| app.dialogs.chat_look_dialog.is_some())
 }
 
 #[gpui_kit::test]
@@ -94,8 +95,8 @@ fn a_free_account_unlocks_both_through_the_preview(cx: &mut TestAppContext) {
     let (app, mut vcx, chat) = new_app(cx, false);
     let vcx = &mut vcx;
     click(vcx, "chat-look-apply-both");
-    let page = app.read_with(vcx, |app, _| {
-        app.session().map(|session| {
+    let page = app.peek(vcx, |app, _| {
+        app.main_session().map(|session| {
             (
                 session.payments.hub.premium_open(),
                 session.payments.hub.promo_page(),
@@ -126,8 +127,9 @@ fn premium_applies_for_both(cx: &mut TestAppContext) {
     click(vcx, "chat-look-apply-both");
     assert!(!look_open(&app, vcx));
     assert_eq!(chat_wallpaper(&app, vcx, chat), Some(901));
-    let premium_open = app.read_with(vcx, |app, _| {
-        app.session().is_some_and(|s| s.payments.hub.premium_open())
+    let premium_open = app.peek(vcx, |app, _| {
+        app.main_session()
+            .is_some_and(|s| s.payments.hub.premium_open())
     });
     assert!(!premium_open);
 }
@@ -136,7 +138,7 @@ fn premium_applies_for_both(cx: &mut TestAppContext) {
 fn a_theme_alone_keeps_one_apply(cx: &mut TestAppContext) {
     let (app, mut vcx, _) = new_app(cx, false);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         if let Some(dialog) = app.dialogs.chat_look_dialog.as_mut() {
             dialog.wallpaper = crate::ui::chat_look_ui::WallpaperChoice::Keep;
         }

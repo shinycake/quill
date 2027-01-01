@@ -5,6 +5,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AnyWindowHandle, AppContext, Entity, Focusable, TestAppContext, px, size};
@@ -41,7 +42,7 @@ fn open_chat_window(
     cx: &mut TestAppContext,
 ) -> AnyWindowHandle {
     cx.update_window(main, |_, window, cx| {
-        app.update(cx, |app, cx| app.open_chat_in_new_window(OTHER, window, cx));
+        app.act(cx, |app, cx| app.open_chat_in_new_window(OTHER, window, cx));
     })
     .expect("the main window");
     cx.run_until_parked();
@@ -52,7 +53,7 @@ fn open_chat_window(
 }
 
 fn lock(app: &Entity<QuillApp>, cx: &mut TestAppContext) {
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.set_window_scope(app.window_at(None));
         app.account.passcode.enabled = true;
         app.lock_by_passcode(cx);
@@ -60,7 +61,7 @@ fn lock(app: &Entity<QuillApp>, cx: &mut TestAppContext) {
 }
 
 fn typed(app: &Entity<QuillApp>, scope: Option<ChatId>, cx: &mut TestAppContext) -> String {
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.in_window_scope(app.window_at(scope), cx, |app, cx| {
             app.account.passcode.lock.input.read(cx).value().to_string()
         })
@@ -87,7 +88,7 @@ fn locking_with_a_chat_window_open_lets_both_windows_go_idle(cx: &mut TestAppCon
         .expect("the window");
         cx.run_until_parked();
     }
-    app.read_with(cx, |app, _| assert!(app.account.passcode.is_locked()));
+    app.peek(cx, |app, _| assert!(app.account.passcode.is_locked()));
 }
 
 /// tdesktop's lock widget is per window: what one window's field holds
@@ -99,7 +100,7 @@ fn each_window_types_into_its_own_lock_field(cx: &mut TestAppContext) {
     lock(&app, cx);
     cx.run_until_parked();
     cx.update_window(chat_window, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
                 let input = app.account.passcode.lock.input.clone();
                 input.update(cx, |input, cx| input.set_value("1234", window, cx));
@@ -124,7 +125,7 @@ fn type_into(
     cx: &mut TestAppContext,
 ) {
     cx.update_window(window, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_scope(app.window_at(scope), cx, |app, cx| {
                 let input = app.account.passcode.lock.input.clone();
                 input.update(cx, |input, cx| input.set_value(text, window, cx));
@@ -146,7 +147,7 @@ fn a_wrong_passcode_empties_the_field_it_was_typed_in(cx: &mut TestAppContext) {
     type_into(&app, chat_window, Some(OTHER), "1234", cx);
     type_into(&app, main, None, "99", cx);
     cx.update_window(chat_window, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_of(window, cx, |app, window, cx| {
                 app.run_passcode_job(
                     || Err(quill::passcode::PasscodeError::Wrong),
@@ -158,11 +159,11 @@ fn a_wrong_passcode_empties_the_field_it_was_typed_in(cx: &mut TestAppContext) {
         })
     })
     .expect("the chat window");
-    app.update(cx, |app, _| app.set_window_scope(app.window_at(None)));
+    app.act(cx, |app, _| app.set_window_scope(app.window_at(None)));
     cx.run_until_parked();
     assert_eq!(typed(&app, Some(OTHER), cx), "", "the wrong passcode went");
     assert_eq!(typed(&app, None, cx), "99", "the main window's text stays");
-    app.read_with(cx, |app, _| {
+    app.peek(cx, |app, _| {
         assert!(!app.account.passcode.job.is_running());
         assert!(app.account.passcode.lock_error.text().is_some());
     });
@@ -179,7 +180,7 @@ fn unlocking_empties_every_windows_field(cx: &mut TestAppContext) {
     type_into(&app, chat_window, Some(OTHER), "1234", cx);
     type_into(&app, main, None, "99", cx);
     cx.update_window(main, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.set_window_scope(app.window_at(None));
             app.unlock_answered(Ok(()), window, cx);
         })
@@ -202,7 +203,7 @@ fn unlocking_empties_every_windows_field(cx: &mut TestAppContext) {
 fn locking_closes_a_chat_windows_media_viewer(cx: &mut TestAppContext) {
     let (app, main) = new_app_on(cx, "ready-video-inline");
     let _chat_window = open_chat_window(&app, main, cx);
-    let opened = app.update(cx, |app, cx| {
+    let opened = app.act(cx, |app, cx| {
         app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
             app.open_media_viewer(ChatId(11), quill::ids::MessageId(204), cx);
             app.viewer.state.is_open()
@@ -211,7 +212,7 @@ fn locking_closes_a_chat_windows_media_viewer(cx: &mut TestAppContext) {
     assert_eq!(opened, Some(true), "the chat window's viewer opened");
     lock(&app, cx);
     cx.run_until_parked();
-    let open = app.update(cx, |app, cx| {
+    let open = app.act(cx, |app, cx| {
         app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
             app.viewer.state.is_open()
         })
@@ -230,7 +231,7 @@ fn a_system_unlock_answered_after_its_window_closed_ends_the_wait(cx: &mut TestA
     let (answer, receiver) = futures_channel::oneshot::channel();
     let _ = answer.send(false);
     cx.update_window(chat_window, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
                 let master = quill::passcode::MasterKey::from_bytes([7; 32]);
                 app.spawn_system_unlock_wait(
@@ -245,7 +246,7 @@ fn a_system_unlock_answered_after_its_window_closed_ends_the_wait(cx: &mut TestA
     })
     .expect("the chat window");
     cx.run_until_parked();
-    app.read_with(cx, |app, _| {
+    app.peek(cx, |app, _| {
         assert!(
             !app.account.passcode.job.is_running(),
             "the lock takes a passcode again"
@@ -261,7 +262,7 @@ fn locking_stops_a_chat_windows_round_video(cx: &mut TestAppContext) {
     let (app, main) = new_app(cx);
     let _chat_window = open_chat_window(&app, main, cx);
     let key = (OTHER.0, 77);
-    app.update(cx, |app, _| {
+    app.act(cx, |app, _| {
         app.players.inline_videos.request(
             app.window_at(Some(OTHER)).os(),
             key,
@@ -271,7 +272,7 @@ fn locking_stops_a_chat_windows_round_video(cx: &mut TestAppContext) {
     lock(&app, cx);
     cx.run_until_parked();
     assert_eq!(
-        app.read_with(cx, |app, _| app.players.inline_videos.demand(key)),
+        app.peek(cx, |app, _| app.players.inline_videos.demand(key)),
         None,
         "the chat window's clip left"
     );
@@ -288,7 +289,7 @@ fn an_unlock_intent_runs_as_its_window_and_only_for_its_account(cx: &mut TestApp
     cx.run_until_parked();
     let ran = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let (first, second) = (ran.clone(), ran.clone());
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
             app.wait_for_unlock(move |app, _| {
                 first
@@ -298,7 +299,7 @@ fn an_unlock_intent_runs_as_its_window_and_only_for_its_account(cx: &mut TestApp
         });
     });
     cx.update_window(main, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.set_window_scope(app.window_at(None));
             app.unlock_answered(Ok(()), window, cx);
         })
@@ -313,18 +314,18 @@ fn an_unlock_intent_runs_as_its_window_and_only_for_its_account(cx: &mut TestApp
     // Asked for one account; another came on screen before the unlock.
     lock(&app, cx);
     cx.run_until_parked();
-    app.update(cx, |app, _| {
+    app.act(cx, |app, _| {
         app.wait_for_unlock(move |app, _| {
             second
                 .borrow_mut()
                 .push(app.asking_window_or_last_press().chat())
         });
-        if let Some(session) = app.demo_session.as_deref_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.account = quill::ids::AccountKey::new("account-2").expect("a key");
         }
     });
     cx.update_window(main, |_, window, cx| {
-        app.update(cx, |app, cx| app.unlock_answered(Ok(()), window, cx))
+        app.act(cx, |app, cx| app.unlock_answered(Ok(()), window, cx))
     })
     .expect("the main window");
     cx.run_until_parked();
@@ -341,7 +342,7 @@ fn a_passcode_job_answer_lands_when_its_window_closed(cx: &mut TestAppContext) {
     lock(&app, cx);
     cx.run_until_parked();
     cx.update_window(chat_window, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_of(window, cx, |app, window, cx| {
                 app.run_passcode_job(
                     || -> Result<(), quill::passcode::PasscodeError> { Ok(()) },
@@ -353,11 +354,11 @@ fn a_passcode_job_answer_lands_when_its_window_closed(cx: &mut TestAppContext) {
         })
     })
     .expect("the chat window");
-    app.update(cx, |app, _| app.set_window_scope(app.window_at(None)));
+    app.act(cx, |app, _| app.set_window_scope(app.window_at(None)));
     cx.update_window(chat_window, |_, window, _| window.remove_window())
         .expect("the chat window");
     cx.run_until_parked();
-    app.read_with(cx, |app, _| {
+    app.peek(cx, |app, _| {
         assert!(!app.account.passcode.is_locked(), "the answer was kept");
         assert!(!app.account.passcode.job.is_running());
     });

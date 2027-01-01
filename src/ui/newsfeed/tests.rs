@@ -16,6 +16,7 @@ use crate::ui::on_screen::Farewell;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use crate::ui::status_note::NoteClick;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, point, px, size};
@@ -54,7 +55,7 @@ fn new_app_sized(
     });
     let app = slot.borrow().clone().expect("app view");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.chat_prefs.show_newsfeed = true;
         app.chat_prefs.newsfeed_hide_hint_shown = false;
         app.set_newsfeed_view_mode(NewsfeedViewMode::Collapsed);
@@ -138,8 +139,8 @@ fn newsfeed_tab_right_click_hide_leaves_view_and_deep_links_settings(cx: &mut Te
     frames(vcx);
 
     // Enable Newsfeed availability on the demo session.
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.newsfeed.availability.available = true;
         }
         cx.notify();
@@ -147,7 +148,7 @@ fn newsfeed_tab_right_click_hide_leaves_view_and_deep_links_settings(cx: &mut Te
     frames(vcx);
 
     // Newsfeed slot appears when available & show_newsfeed == true.
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.newsfeed_tab_visible());
         assert!(
             app.folder_slots()
@@ -157,17 +158,17 @@ fn newsfeed_tab_right_click_hide_leaves_view_and_deep_links_settings(cx: &mut Te
     });
 
     // Select Newsfeed tab -> opens Newsfeed view.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.select_folder_slot(FolderSlotKind::Newsfeed, cx);
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.newsfeed.is_open());
     });
     assert!(vcx.debug_bounds("newsfeed-pane").is_some());
 
     // Right-click Newsfeed tab -> open context menu with "Hide Newsfeed".
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_folder_tab_menu(FolderTabTarget::Newsfeed, point(px(120.), px(60.)), cx);
     });
     frames(vcx);
@@ -175,7 +176,7 @@ fn newsfeed_tab_right_click_hide_leaves_view_and_deep_links_settings(cx: &mut Te
     frames(vcx);
 
     // Hides tab, leaves Newsfeed back to All chats, shows first-time Settings toast.
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.chat_prefs.show_newsfeed);
         assert!(!app.newsfeed.is_open());
         assert_eq!(app.chat_list.view.filter(), ChatListFilter::All);
@@ -196,14 +197,14 @@ fn newsfeed_tab_right_click_hide_leaves_view_and_deep_links_settings(cx: &mut Te
     // Clicking the toast link opens Settings landed on appearance.show_newsfeed.
     vcx.update(|window, cx| window.click("status-toast-action", cx));
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.settings.page(), Some(Page::Appearance));
         let arrival = app.settings.arrival.as_ref().expect("arrival");
         assert_eq!(arrival.target(), "appearance.show_newsfeed");
     });
 
     // Restore shared test-root prefs so parallel tests start clean.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_chat_prefs(cx, |c| {
             c.show_newsfeed = true;
             c.newsfeed_hide_hint_shown = false;
@@ -217,8 +218,8 @@ fn newsfeed_tabs_search_interests_hide_channel_undo_and_premium_gate(cx: &mut Te
     let vcx = &mut vcx;
     frames(vcx);
 
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.newsfeed.availability.available = true;
             session.newsfeed.interests = Fetch::Ready(NewsfeedInterestCategories {
                 categories: vec![
@@ -266,60 +267,60 @@ fn newsfeed_tabs_search_interests_hide_channel_undo_and_premium_gate(cx: &mut Te
     assert!(vcx.debug_bounds("newsfeed-interests-inline").is_none());
 
     // Toggle Science interest and save.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.toggle_newsfeed_interest(2, cx);
         app.save_newsfeed_interests(cx);
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let cats = app
-            .session()
+            .main_session()
             .and_then(|s| s.newsfeed.interests.data())
             .expect("interests");
         assert_eq!(cats.selected_category_ids, vec![1, 2]);
     });
 
     // Search matching and empty queries.
-    app.update(vcx, |app, cx| app.submit_newsfeed_search("GPUI", cx));
+    app.act(vcx, |app, cx| app.submit_newsfeed_search("GPUI", cx));
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(matches!(
-            app.session().map(|s| &s.newsfeed.search),
+            app.main_session().map(|s| &s.newsfeed.search),
             Some(RecommendedSearch::Ready { results, .. }) if results.items.len() == 1
         ));
     });
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.submit_newsfeed_search("nonexistent-xyz", cx)
     });
     frames(vcx);
     assert!(vcx.debug_bounds("newsfeed-search-empty").is_some());
-    app.update(vcx, |app, cx| app.clear_newsfeed_search(cx));
+    app.act(vcx, |app, cx| app.clear_newsfeed_search(cx));
     frames(vcx);
 
     // Hide channel shows inline Undo card; Undo restores it.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.newsfeed_hide_channel(13, "Demo Channel".into(), 501, None, cx);
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.newsfeed.hidden_channels.contains_key(&13));
     });
-    app.update(vcx, |app, cx| app.newsfeed_undo_hide_channel(13, cx));
+    app.act(vcx, |app, cx| app.newsfeed_undo_hide_channel(13, cx));
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.newsfeed.hidden_channels.contains_key(&13));
     });
 
     // Switch to Channels tab from the Newsfeed Navigator sidebar.
     vcx.update(|window, cx| window.click("newsfeed-nav-channels", cx));
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.newsfeed.active_tab(), NewsfeedTab::Channels);
     });
 
     // Premium gate shows when need_premium_for_newsfeed is true for non-Premium user.
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.premium_option = Some(false);
             session.newsfeed.availability.need_premium = true;
         }
@@ -381,8 +382,8 @@ fn newsfeed_toggle_collapsed_expanded_renders_posts_albums_ads_and_resets_more_o
         .collect::<Vec<_>>()
         .join("\\n");
 
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.newsfeed.availability.available = true;
             session.newsfeed.recommended = Fetch::Ready(vec![NewsfeedRecommendations {
                 recommendation_id: 91,
@@ -402,7 +403,7 @@ fn newsfeed_toggle_collapsed_expanded_renders_posts_albums_ads_and_resets_more_o
             }]);
         }
         app.open_newsfeed(cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.newsfeed.sponsored_recommended =
                 quill::state::NewsfeedSponsored::Ready(NewsfeedAds {
                     messages: vec![SponsoredMessage {
@@ -436,7 +437,7 @@ fn newsfeed_toggle_collapsed_expanded_renders_posts_albums_ads_and_resets_more_o
     frames(vcx);
 
     // Default mode is Collapsed; regular post, album, and sponsored ad render compact rows.
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.newsfeed_view_mode(), NewsfeedViewMode::Collapsed);
     });
     assert!(vcx.debug_bounds("newsfeed-view-mode-toggle").is_some());
@@ -447,7 +448,7 @@ fn newsfeed_toggle_collapsed_expanded_renders_posts_albums_ads_and_resets_more_o
 
     // Click header toggle -> starts smooth transition to Expanded and persists preference.
     vcx.update(|window, cx| window.click("newsfeed-view-mode-toggle", cx));
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.newsfeed_view_mode(), NewsfeedViewMode::Expanded);
         assert!(app.newsfeed.view_transition.is_animating());
     });
@@ -455,7 +456,7 @@ fn newsfeed_toggle_collapsed_expanded_renders_posts_albums_ads_and_resets_more_o
     vcx.executor()
         .advance_clock(VIEW_MODE_TRANSITION_DURATION + Duration::from_millis(20));
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.newsfeed.view_transition.is_animating());
     });
     assert!(vcx.debug_bounds("newsfeed-expanded-card-801").is_some());
@@ -467,27 +468,27 @@ fn newsfeed_toggle_collapsed_expanded_renders_posts_albums_ads_and_resets_more_o
     // Click "Show more" -> expands full text and removes the cutoff button.
     vcx.update(|window, cx| window.click("newsfeed-show-more-btn-801", cx));
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.newsfeed.expanded_posts.contains(&(13, 801)));
     });
     assert!(vcx.debug_bounds("newsfeed-show-more-801").is_none());
 
     // Farewell clears expanded_posts so the cutoff resets on account switch.
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             NewsfeedUi::farewell(app, window, cx);
             cx.notify();
         });
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.newsfeed.expanded_posts.is_empty());
     });
     assert!(vcx.debug_bounds("newsfeed-show-more-801").is_some());
 
     // Click header toggle again -> animates smoothly back to Collapsed mode.
     vcx.update(|window, cx| window.click("newsfeed-view-mode-toggle", cx));
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.newsfeed_view_mode(), NewsfeedViewMode::Collapsed);
         assert!(app.newsfeed.view_transition.is_animating());
     });
@@ -495,7 +496,7 @@ fn newsfeed_toggle_collapsed_expanded_renders_posts_albums_ads_and_resets_more_o
     vcx.executor()
         .advance_clock(VIEW_MODE_TRANSITION_DURATION + Duration::from_millis(20));
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.newsfeed.view_transition.is_animating());
     });
     assert!(vcx.debug_bounds("newsfeed-collapsed-row-801").is_some());
@@ -522,8 +523,8 @@ fn newsfeed_narrow_one_column_shows_back_button_and_compact_controls(cx: &mut Te
     let vcx = &mut vcx;
     frames(vcx);
 
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.newsfeed.availability.available = true;
             session.newsfeed.interests = Fetch::Ready(NewsfeedInterestCategories {
                 categories: vec![NewsfeedInterestCategory {
@@ -547,7 +548,7 @@ fn newsfeed_narrow_one_column_shows_back_button_and_compact_controls(cx: &mut Te
     frames(vcx);
 
     // At one-column width, the sidebar is hidden and compact controls + Back button appear.
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.shell_layout().list.is_none());
         assert!(app.shell_layout().chat_back());
     });
@@ -559,7 +560,7 @@ fn newsfeed_narrow_one_column_shows_back_button_and_compact_controls(cx: &mut Te
     // Switch to Channels via the compact control bar.
     vcx.update(|window, cx| window.click("newsfeed-compact-channels-btn", cx));
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.newsfeed.active_tab(), NewsfeedTab::Channels);
     });
 
@@ -574,7 +575,7 @@ fn newsfeed_narrow_one_column_shows_back_button_and_compact_controls(cx: &mut Te
     // Back button exits Newsfeed cleanly back to the chat list.
     vcx.update(|window, cx| window.click("newsfeed-back-btn", cx));
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.newsfeed.is_open());
     });
 }
@@ -597,9 +598,9 @@ fn newsfeed_visible_uncached_media_queues_downloads_once_and_clears_on_farewell(
     let vcx = &mut vcx;
     frames(vcx);
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let file_json = r#"{"@type":"updateFile","file":{"@type":"file","id":822,"size":100,"expected_size":100,"local":{"@type":"localFile","path":"","can_be_downloaded":true,"can_be_deleted":false,"is_downloading_active":true,"is_downloading_completed":false,"download_offset":0,"downloaded_prefix_size":0,"downloaded_size":0},"remote":{"@type":"remoteFile","id":"r822","unique_id":"u822","is_uploading_active":false,"is_uploading_completed":true,"uploaded_size":0}}}"#;
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.newsfeed.availability.available = true;
             // Photo 821 is uncached and downloadable; photo 822 is already actively downloading.
             let uncached = sample_photo_msg(13, 821, "Uncached photo");
@@ -624,7 +625,7 @@ fn newsfeed_visible_uncached_media_queues_downloads_once_and_clears_on_farewell(
     });
     frames(vcx);
 
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
             app.newsfeed
                 .requested_media_downloads
@@ -640,11 +641,11 @@ fn newsfeed_visible_uncached_media_queues_downloads_once_and_clears_on_farewell(
 
     // Farewell clears requested_media_downloads.
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             NewsfeedUi::farewell(app, window, cx);
         });
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.newsfeed.requested_media_downloads.is_empty());
     });
 }
@@ -657,8 +658,8 @@ fn newsfeed_sidebar_channels_excludes_unfollowed_and_left_and_keeps_all_followed
     let vcx = &mut vcx;
     frames(vcx);
 
-    app.update(vcx, |app, _| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act(vcx, |app, _| {
+        let Some(session) = app.clients.main_demo_mut() else {
             panic!("demo session");
         };
         let template = session.chats.values().next().cloned().expect("template chat");
@@ -718,13 +719,13 @@ fn newsfeed_floating_glass_compact_and_left_rail_matrix(cx: &mut TestAppContext)
     let vcx = &mut vcx;
     frames(vcx);
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.appearance.layout = quill::layout_style::LayoutStyle::Floating;
         app.appearance.density = quill::density::Density::Compact;
         app.appearance.glassiness =
             quill::glass::GlassCoverage::Notch(quill::glass::Glassiness::Full);
         app.appearance.folder_tabs_view = quill::folder_icons::FolderTabsView::Left;
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.newsfeed.availability.available = true;
             session.newsfeed.recommended = Fetch::Ready(vec![NewsfeedRecommendations {
                 recommendation_id: 73,
@@ -767,7 +768,7 @@ fn newsfeed_floating_glass_compact_and_left_rail_matrix(cx: &mut TestAppContext)
         app.appearance.density = quill::density::Density::Compact;
         app.appearance.glassiness =
             quill::glass::GlassCoverage::Notch(quill::glass::Glassiness::Full);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.newsfeed.availability.available = true;
             session.chat_list.chat_folders = (1..=6)
                 .map(|id| quill::telegram::envelope::ChatFolderInfo {
@@ -843,12 +844,12 @@ fn newsfeed_floating_glass_compact_and_left_rail_matrix(cx: &mut TestAppContext)
         new_app_sized(cx, "quill-newsfeed-floating-narrow", 540., 800.);
     let narrow_vcx = &mut narrow_vcx;
     frames(narrow_vcx);
-    narrow_app.update(narrow_vcx, |app, cx| {
+    narrow_app.act(narrow_vcx, |app, cx| {
         app.appearance.layout = quill::layout_style::LayoutStyle::Floating;
         app.appearance.density = quill::density::Density::Compact;
         app.appearance.glassiness =
             quill::glass::GlassCoverage::Notch(quill::glass::Glassiness::Full);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.newsfeed.availability.available = true;
             session.newsfeed.recommended = Fetch::Ready(vec![NewsfeedRecommendations {
                 recommendation_id: 75,
@@ -871,7 +872,7 @@ fn newsfeed_floating_glass_compact_and_left_rail_matrix(cx: &mut TestAppContext)
     );
     narrow_vcx.update(|window, cx| window.click("newsfeed-back-btn", cx));
     frames(narrow_vcx);
-    narrow_app.read_with(narrow_vcx, |app, _| {
+    narrow_app.peek(narrow_vcx, |app, _| {
         assert!(!app.newsfeed.is_open());
     });
 }
@@ -952,13 +953,13 @@ fn channel_folders_follow_the_account_settings(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     frames(vcx);
     let folders = |app: &QuillApp| -> Vec<i32> {
-        app.session()
+        app.main_session()
             .map(|s| s.newsfeed.sources().chat_folder_ids.clone())
             .unwrap_or_default()
     };
 
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.newsfeed.availability.available = true;
             session.newsfeed.settings.is_recommended_newsfeed_selected = false;
             session.newsfeed.settings.sources.chat_folder_ids = vec![3, 5];
@@ -966,14 +967,14 @@ fn channel_folders_follow_the_account_settings(cx: &mut TestAppContext) {
         app.open_newsfeed(cx);
     });
     // It opens on the tab picked last, with two folders from another device.
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.newsfeed.active_tab(), NewsfeedTab::Channels);
         assert!(app.newsfeed_folder_picked(3) && app.newsfeed_folder_picked(5));
         assert!(!app.newsfeed_covers_all_channels());
     });
 
     // Away and back keeps them; the row pressed again shows every channel.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.switch_newsfeed_tab(NewsfeedTab::ForYou, cx);
         app.select_newsfeed_channels(cx);
         assert_eq!(folders(app), [3, 5]);
@@ -995,8 +996,8 @@ fn a_hidden_channel_keeps_its_posts_in_channels(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "quill-newsfeed-hidden-channel");
     let vcx = &mut vcx;
     frames(vcx);
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.newsfeed.availability.available = true;
             session.newsfeed.recommended = Fetch::Ready(vec![NewsfeedRecommendations {
                 recommendation_id: 77,
@@ -1015,12 +1016,12 @@ fn a_hidden_channel_keeps_its_posts_in_channels(cx: &mut TestAppContext) {
     });
     frames(vcx);
     assert!(vcx.debug_bounds("newsfeed-collapsed-row-501").is_none());
-    app.update(vcx, |app, cx| app.select_newsfeed_channels(cx));
+    app.act(vcx, |app, cx| app.select_newsfeed_channels(cx));
     frames(vcx);
     assert!(vcx.debug_bounds("newsfeed-collapsed-row-601").is_some());
 
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .newsfeed
                 .outcomes

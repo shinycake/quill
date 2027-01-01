@@ -35,7 +35,7 @@ impl QuillApp {
         // it: onto the fresh copy when there is one, else the folder is
         // fetched first (the Merging stage).
         if let Some(folder_id) = folder_id
-            && self.live.is_some()
+            && self.clients.live.as_ref().is_some()
         {
             let fresh = self
                 .session()
@@ -88,7 +88,7 @@ impl QuillApp {
             self.show_folder_limit(kind, cx);
             return;
         }
-        let result = match self.live.as_mut() {
+        let result = match self.clients.live.as_mut() {
             Some(live) => match folder_id {
                 Some(id) => live.driver.edit_chat_folder(id, &spec).map(Some),
                 None => live.driver.create_chat_folder(&spec).map(Some),
@@ -150,7 +150,7 @@ impl QuillApp {
         self.open_box(crate::ui::shell::DialogKind::FolderDelete);
         // Only a shared folder has chats worth leaving with it.
         if shared {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 if let Err(err) = live.driver.fetch_chat_folder_chats_to_leave(folder_id) {
                     self.set_note(StatusNote::error(user_error_for(
                         keys::Q_NOTES_FAILED_FOLDER_CHATS,
@@ -171,7 +171,7 @@ impl QuillApp {
         folder_id: i32,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && let Err(err) = live.driver.fetch_chat_folder_chats_to_leave(folder_id)
         {
             self.set_note(StatusNote::error(user_error_for(
@@ -209,7 +209,7 @@ impl QuillApp {
         } else {
             Vec::new()
         };
-        let result = match self.live.as_mut() {
+        let result = match self.clients.live.as_mut() {
             Some(live) => live
                 .driver
                 .delete_chat_folder(confirm.folder_id, &leave)
@@ -233,7 +233,9 @@ impl QuillApp {
         // The tab follows the folder's end: the live app leaves it when
         // `updateChatFolders` no longer lists the folder (the poll), so a
         // delete that failed keeps the folder and its tab.
-        if self.live.is_none() && self.chat_list.view.folder() == Some(confirm.folder_id) {
+        if self.clients.live.as_ref().is_none()
+            && self.chat_list.view.folder() == Some(confirm.folder_id)
+        {
             self.set_chat_list_view(self.chat_list.view.filter(), None);
         }
         cx.notify();
@@ -298,7 +300,7 @@ impl QuillApp {
         order: &quill::folder_order::FolderOrder,
         cx: &mut Context<Self>,
     ) {
-        let result = match self.live.as_mut() {
+        let result = match self.clients.live.as_mut() {
             Some(live) => live.driver.reorder_chat_folders(order).map(|_| ()),
             None => {
                 self.apply_demo_folder_reorder(order);
@@ -319,10 +321,10 @@ impl QuillApp {
             .session()
             .map(|s| !s.chat_list.are_folder_tags_enabled)
             .unwrap_or(true);
-        let result = match self.live.as_mut() {
+        let result = match self.clients.live.as_mut() {
             Some(live) => live.driver.toggle_chat_folder_tags(enabled).map(|_| ()),
             None => {
-                if let Some(session) = self.demo_session.as_mut() {
+                if let Some(session) = self.clients.demo.as_deref_mut() {
                     session.chat_list.are_folder_tags_enabled = enabled;
                 }
                 Ok(())
@@ -339,7 +341,7 @@ impl QuillApp {
     pub(in crate::ui) fn open_folder_menu(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
         self.notify.open_folder_menu(chat_id);
         self.open_box(crate::ui::shell::DialogKind::FolderMenu);
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && let Err(err) = live.driver.fetch_chat_lists_to_add_chat(chat_id)
         {
             self.set_note(StatusNote::error(user_error_for(
@@ -352,7 +354,7 @@ impl QuillApp {
 
     /// The Add to folder box's Retry after a failed ask.
     fn retry_folder_menu(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && let Err(err) = live.driver.fetch_chat_lists_to_add_chat(chat_id)
         {
             self.set_note(StatusNote::error(user_error_for(
@@ -395,7 +397,7 @@ impl QuillApp {
         folder_id: i32,
         cx: &mut Context<Self>,
     ) {
-        let result = match self.live.as_mut() {
+        let result = match self.clients.live.as_mut() {
             Some(live) => live
                 .driver
                 .add_chat_to_folder(chat_id, folder_id)
@@ -417,7 +419,7 @@ impl QuillApp {
         folder_id: i32,
         cx: &mut Context<Self>,
     ) {
-        let result = match self.live.as_mut() {
+        let result = match self.clients.live.as_mut() {
             Some(live) => live.driver.remove_chat_from_folder(chat_id, folder_id),
             None => Ok(()),
         };
@@ -533,7 +535,7 @@ impl QuillApp {
                     .ghost()
                     .on_click(cx.listener(move |this, _, _, cx| match list {
                         ChatList::Main => {
-                            if let Some(live) = this.live.as_mut()
+                            if let Some(live) = this.clients.live.as_mut()
                                 && let Err(err) = live.driver.unarchive_chat(chat_id)
                             {
                                 this.set_note(StatusNote::error(user_error_for(
@@ -545,7 +547,7 @@ impl QuillApp {
                             cx.notify();
                         }
                         ChatList::Archive => {
-                            if let Some(live) = this.live.as_mut()
+                            if let Some(live) = this.clients.live.as_mut()
                                 && let Err(err) = live.driver.archive_chat(chat_id)
                             {
                                 this.set_note(StatusNote::error(user_error_for(

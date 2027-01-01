@@ -182,7 +182,7 @@ impl QuillApp {
             .session()
             .and_then(|s| s.settings.read_date.show())
             .unwrap_or(true);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let result = { live.driver.set_read_date_privacy(next) };
             if let Err(err) = result {
                 self.set_note(StatusNote::error(user_error_for(
@@ -190,7 +190,7 @@ impl QuillApp {
                     &err,
                 )));
             }
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.clients.demo.as_deref_mut() {
             demo.settings.read_date = quill::state::ReadDate::Known(next);
         }
         cx.notify();
@@ -333,7 +333,7 @@ impl QuillApp {
                             this.privacy.layer.open_exception_picker(
                                 crate::ui::privacy_layer::ExceptionPicker::Contacts,
                             );
-                            if let Some(live) = this.live.as_mut() {
+                            if let Some(live) = this.clients.live.as_mut() {
                                 let _ = live.driver.fetch_contacts();
                             }
                             cx.notify();

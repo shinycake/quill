@@ -3,6 +3,7 @@ use crate::ui::history_row::HistoryRow;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -40,8 +41,8 @@ fn frames(cx: &mut VisualTestContext) {
 }
 
 fn apply(app: &Entity<QuillApp>, cx: &mut VisualTestContext, updates: &[&str]) {
-    app.update(cx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(cx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let seq = AtomicU64::new(session.last_seq + 1);
         let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
         for json in updates {
@@ -63,7 +64,7 @@ fn compact_spacing_remeasures_the_open_history_without_replacing_rows(cx: &mut T
     let (app, mut vcx) = new_app(cx, "ready-chats");
     open_group(&app, &mut vcx);
     let heights = |vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, cx| {
+        app.peek(vcx, |app, cx| {
             app.history.scroller.read(cx).estimated_row_heights(0..3)
         })
         .expect("three measured rows")
@@ -71,7 +72,7 @@ fn compact_spacing_remeasures_the_open_history_without_replacing_rows(cx: &mut T
     let initial = heights(&mut vcx);
     let rebuilds = counts(&app, &mut vcx).0;
     for density in [Density::Compact, Density::Standard] {
-        app.update(&mut vcx, |app, cx| {
+        app.act(&mut vcx, |app, cx| {
             app.set_appearance(cx, |appearance| appearance.density = density);
         });
         frames(&mut vcx);
@@ -87,7 +88,7 @@ fn compact_spacing_remeasures_the_open_history_without_replacing_rows(cx: &mut T
             assert_eq!(now, initial);
         }
         assert_eq!(counts(&app, &mut vcx).0, rebuilds);
-        assert!(app.read_with(&vcx, |app, cx| {
+        assert!(app.peek(&vcx, |app, cx| {
             app.history.scroller.read(cx).is_following_tail()
         }));
     }
@@ -107,9 +108,9 @@ fn open_group(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
             r#"{"@type":"updateNewMessage","message":{"id":203,"chat_id":31,"is_outgoing":true,"date":1790631840,"content":{"@type":"messageText","text":{"@type":"formattedText","text":"On my way.","entities":[]}}}}"#,
         ],
     );
-    app.update(cx, |app, cx| {
-        app.demo_session
-            .as_mut()
+    app.act(cx, |app, cx| {
+        app.clients
+            .main_demo_mut()
             .expect("demo session")
             .open_chat(ChatId(GROUP));
         cx.notify();
@@ -118,7 +119,7 @@ fn open_group(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
 }
 
 fn counts(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> (u64, u64) {
-    app.read_with(cx, |app, _| {
+    app.peek(cx, |app, _| {
         (
             app.history.row_stats.rebuilds,
             app.history.row_stats.rows_patched,
@@ -134,7 +135,7 @@ fn single(app: &QuillApp, id: i64) -> Option<&crate::ui::history_row::HistoryRow
 }
 
 fn sender_name(app: &Entity<QuillApp>, cx: &mut VisualTestContext, id: i64) -> Option<String> {
-    app.read_with(cx, |app, _| {
+    app.peek(cx, |app, _| {
         single(app, id).and_then(|row| row.chrome.sender.as_ref().map(|s| s.name.clone()))
     })
 }
@@ -146,7 +147,7 @@ fn redrawing_with_nothing_changed_reuses_the_rows(cx: &mut TestAppContext) {
     open_group(&app, vcx);
     let before = counts(&app, vcx);
     for _ in 0..3 {
-        app.update(vcx, |_, cx| cx.notify());
+        app.act(vcx, |_, cx| cx.notify());
         frames(vcx);
     }
     assert_eq!(counts(&app, vcx), before);
@@ -181,7 +182,7 @@ fn a_read_receipt_patches_the_outgoing_row(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     open_group(&app, vcx);
     let receipt = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| single(app, 203).map(|row| row.chrome.receipt))
+        app.peek(vcx, |app, _| single(app, 203).map(|row| row.chrome.receipt))
     };
     assert_eq!(receipt(&app, vcx), Some(OutboxReceiptView::Sent));
     let (built, patched) = counts(&app, vcx);
@@ -207,7 +208,7 @@ fn an_edit_patches_only_its_row(cx: &mut TestAppContext) {
             r#"{"@type":"updateMessageContent","chat_id":31,"message_id":202,"new_content":{"@type":"messageText","text":{"@type":"formattedText","text":"Hi everyone.","entities":[]}}}"#,
         ],
     );
-    let text = app.read_with(vcx, |app, _| {
+    let text = app.peek(vcx, |app, _| {
         single(app, 202).map(|row| quill::state::effective_preview(&row.message))
     });
     assert_eq!(text.as_deref(), Some("Hi everyone."));
@@ -231,7 +232,7 @@ fn a_reaction_patches_only_its_row(cx: &mut TestAppContext) {
             r#"{"@type":"updateMessageInteractionInfo","chat_id":31,"message_id":201,"interaction_info":{"@type":"messageInteractionInfo","view_count":0,"forward_count":0,"reactions":{"@type":"messageReactions","reactions":[{"@type":"messageReaction","type":{"@type":"reactionTypeEmoji","emoji":"👍"},"total_count":1,"is_chosen":false,"recent_sender_ids":[]}],"are_tags":false}}}"#,
         ],
     );
-    let reacted = app.read_with(vcx, |app, _| {
+    let reacted = app.peek(vcx, |app, _| {
         single(app, 201).is_some_and(|row| {
             row.message
                 .interaction_info
@@ -266,13 +267,13 @@ fn voice_playback_keeps_the_rows_and_follows_the_position(cx: &mut TestAppContex
     let (app, mut vcx) = new_app(cx, "ready-voice-playing");
     let vcx = &mut vcx;
     frames(vcx);
-    let playing = app.read_with(vcx, |app, _| app.active_playback_id());
+    let playing = app.peek(vcx, |app, _| app.active_playback_id());
     let Some(playing) = playing else {
         panic!("the demo plays a voice note");
     };
     let before = counts(&app, vcx);
     let shown = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.history.rows.iter().find_map(|row| match row {
                 HistoryRow::Single(inputs) if inputs.message.id == playing => app
                     .history_row_seek_bar(&inputs.message)
@@ -282,7 +283,7 @@ fn voice_playback_keeps_the_rows_and_follows_the_position(cx: &mut TestAppContex
         })
     };
     for secs in [1.0, 2.5] {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.playback.active.track_mut().expect("a track").scrub =
                 crate::ui::playback_state::Scrub::Dragging(secs);
             cx.notify();
@@ -300,7 +301,7 @@ fn the_seek_slider_follows_a_position_tick_that_notifies_only_slices(cx: &mut Te
     let vcx = &mut vcx;
     frames(vcx);
     let value = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, cx| {
+        app.peek(vcx, |app, cx| {
             app.playback
                 .seek_slider()
                 .as_ref()
@@ -308,7 +309,7 @@ fn the_seek_slider_follows_a_position_tick_that_notifies_only_slices(cx: &mut Te
         })
     };
     assert!(value(&app, vcx).is_some(), "the demo shows a seek slider");
-    let target = app.update(vcx, |app, _| {
+    let target = app.act(vcx, |app, _| {
         let at = app.active_position_secs().unwrap_or(0.0) + 3.0;
         let _ = app.players.audio.seek(at, true);
         app.active_position_secs()
@@ -319,7 +320,7 @@ fn the_seek_slider_follows_a_position_tick_that_notifies_only_slices(cx: &mut Te
     // Only the slices are notified and drawn: no parking, which would run
     // the playback timer (it also touches the app).
     let _ = crate::ui::frame_clock::take_slice_renders();
-    app.update(vcx, |app, cx| app.notify_conversations(cx));
+    app.act(vcx, |app, cx| app.notify_conversations(cx));
     vcx.update(|window, cx| window.draw(cx).clear(cx));
     let rendered = crate::ui::frame_clock::take_slice_renders();
     assert!(rendered.contains_key("conversation"), "{rendered:?}");
@@ -341,7 +342,7 @@ fn a_thread_reuses_its_rows_until_a_reply_arrives(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     frames(vcx);
     let ids = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.history
                 .rows
                 .iter()
@@ -354,7 +355,7 @@ fn a_thread_reuses_its_rows_until_a_reply_arrives(cx: &mut TestAppContext) {
     assert!(shown.contains(&501) && shown.contains(&504), "{shown:?}");
     let before = counts(&app, vcx);
     for _ in 0..3 {
-        app.update(vcx, |_, cx| cx.notify());
+        app.act(vcx, |_, cx| cx.notify());
         frames(vcx);
     }
     assert_eq!(
@@ -378,7 +379,7 @@ fn thread_rows_draw_no_reply_strip_for_comments_on_the_root(cx: &mut TestAppCont
     let (app, mut vcx) = new_app(cx, "ready-thread");
     let vcx = &mut vcx;
     frames(vcx);
-    let strips = app.read_with(vcx, |app, _| {
+    let strips = app.peek(vcx, |app, _| {
         app.history
             .rows
             .iter()
@@ -402,7 +403,7 @@ fn tick_renders(
     tick: impl Fn(&mut QuillApp, &mut gpui_kit::Context<QuillApp>),
 ) -> std::collections::BTreeMap<&'static str, u32> {
     let _ = crate::ui::frame_clock::take_slice_renders();
-    app.update(cx, |app, cx| tick(app, cx));
+    app.act(cx, |app, cx| tick(app, cx));
     cx.run_until_parked();
     // A display frame: dirty views only (`render_frame` would refresh the
     // whole window, past every cache).
@@ -449,7 +450,7 @@ fn resize(app: &Entity<QuillApp>, cx: &mut VisualTestContext, width: f32, height
     cx.simulate_resize(size(px(width), px(height)));
     // The width is measured at paint and applied on the next frame.
     frames(cx);
-    app.update(cx, |_, cx| cx.notify());
+    app.act(cx, |_, cx| cx.notify());
     frames(cx);
 }
 
@@ -470,7 +471,7 @@ fn a_narrow_window_rewraps_the_bubbles_without_rebuilding_the_rows(cx: &mut Test
         ],
     );
     let width = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| app.history.measure.get().width())
+        app.peek(vcx, |app, _| app.history.measure.get().width())
     };
     assert_eq!(width(&app, vcx), HistoryWidth::WIDE);
     let (wide_row, wide_bubble) = painted(204);
@@ -480,7 +481,7 @@ fn a_narrow_window_rewraps_the_bubbles_without_rebuilding_the_rows(cx: &mut Test
     // Widening a wide history changes nothing (short of the wide layout,
     // which rebuilds the rows on purpose).
     resize(&app, vcx, 1150., 800.);
-    let layout = app.read_with(vcx, |app, _| app.history.measure.get().layout());
+    let layout = app.peek(vcx, |app, _| app.history.measure.get().layout());
     assert_eq!(layout, quill::chat_wide::ChatLayout::Normal);
     assert_eq!(width(&app, vcx), HistoryWidth::WIDE);
     assert_eq!(painted(204), (wide_row, wide_bubble));
@@ -522,9 +523,9 @@ fn an_unpainted_history_is_seeded_from_its_pane_until_the_probe_measures(cx: &mu
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
     let width = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| app.history.measure.get().width())
+        app.peek(vcx, |app, _| app.history.measure.get().width())
     };
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         // The harness already painted once; start as a fresh history.
         app.history
             .measure
@@ -534,10 +535,10 @@ fn an_unpainted_history_is_seeded_from_its_pane_until_the_probe_measures(cx: &mu
         app.seed_history_width(403.);
     });
     assert_eq!(width(&app, vcx), HistoryWidth::new(400.));
-    app.read_with(vcx, |app, _| app.seed_history_width(1200.));
+    app.peek(vcx, |app, _| app.seed_history_width(1200.));
     assert_eq!(width(&app, vcx), HistoryWidth::WIDE);
     // Once the history measured itself, a seed no longer overrides it.
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.history
             .measure
             .set(crate::ui::history_anchor::HistoryMeasure::Measured {
@@ -555,7 +556,7 @@ fn a_change_of_sender_or_album_does_not_keep_the_place(cx: &mut TestAppContext) 
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
     open_group(&app, vcx);
-    let old = app.read_with(vcx, |app, _| {
+    let old = app.peek(vcx, |app, _| {
         single(app, 202).map(|row| row.message.clone())
     });
     let Some(old) = old else {
@@ -576,7 +577,7 @@ fn an_edit_that_makes_a_message_album_media_builds_its_rows_again(cx: &mut TestA
     let vcx = &mut vcx;
     open_group(&app, vcx);
     let (built, patched) = counts(&app, vcx);
-    let splices = app.read_with(vcx, |app, _| app.history.row_stats.splices);
+    let splices = app.peek(vcx, |app, _| app.history.row_stats.splices);
     apply(
         &app,
         vcx,
@@ -588,7 +589,7 @@ fn an_edit_that_makes_a_message_album_media_builds_its_rows_again(cx: &mut TestA
     assert_eq!(patched_after, patched, "no row patched in place");
     assert_eq!(built_after, built, "the other rows kept");
     assert_eq!(
-        app.read_with(vcx, |app, _| app.history.row_stats.splices),
+        app.peek(vcx, |app, _| app.history.row_stats.splices),
         splices + 1,
         "the rows around it built again"
     );

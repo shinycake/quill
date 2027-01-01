@@ -268,7 +268,7 @@ impl QuillApp {
         let is_channel = chat.is_channel();
         let description = session.chat_description(chat_id).map(str::to_string);
         self.admin.boxes_under_profile = None;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = match kind {
                 ChatKind::Supergroup { supergroup_id, .. } => {
                     live.driver.fetch_supergroup_full_info(supergroup_id)
@@ -499,7 +499,7 @@ impl QuillApp {
             self.close_group_edit_box(cx);
             return;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_PEOPLE_DEMO_MODE_THIS_NEEDS_A)));
             self.close_group_edit_box(cx);
             return;

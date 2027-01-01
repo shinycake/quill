@@ -132,8 +132,8 @@ impl Forum {
     }
 
     fn listed_len(&mut self) -> usize {
-        self.app.read_with(&self.vcx, |app, _| {
-            let gallery = &app.session().expect("session").media.shared_media;
+        self.app.peek(&self.vcx, |app, _| {
+            let gallery = &app.main_session().expect("session").media.shared_media;
             gallery
                 .tab_at(gallery.active_tab)
                 .map_or(0, |tab| tab.items.len())
@@ -226,7 +226,7 @@ fn an_arrived_thumbnail_is_drawn_in_its_row(cx: &mut TestAppContext) {
     let mut forum = open_list(cx, SharedMediaTab::Files, false);
     let root = forum
         .app
-        .read_with(&forum.vcx, |app, _| {
+        .peek(&forum.vcx, |app, _| {
             app.media_display_roots().first().cloned()
         })
         .expect("a media root");
@@ -263,7 +263,7 @@ fn thumbnails_ignore_the_automatic_download_settings(cx: &mut TestAppContext) {
     let mut forum = Forum::new(cx);
     forum.custom = Some(Box::new(library(false)));
     forum.update(|app, _, cx| {
-        let session = &mut app.live.as_mut().expect("live").driver.session;
+        let session = &mut app.clients.main_mut().expect("live").driver.session;
         session.settings.media_prefs.data_saver = true;
         cx.notify();
     });

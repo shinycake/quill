@@ -7,6 +7,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use crate::ui::status_note::StatusNote;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::folder_archive::ArchiveError;
@@ -44,7 +45,7 @@ fn an_archive_for_another_chat_leaves_neither_its_error_nor_its_note(cx: &mut Te
     let (app, _shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let mut slot = app.send_slot().expect("a chat is open");
         slot.draft.chat_id += 1;
         app.composer_ui.archive = building(&slot);
@@ -61,7 +62,7 @@ fn an_archive_failing_in_the_open_chat_says_so(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let slot = app.send_slot().expect("a chat is open");
         app.composer_ui.archive = building(&slot);
         app.archive_ready(slot, Err(ArchiveError::TooLarge), cx);
@@ -80,7 +81,7 @@ fn a_folder_dropped_in_another_chat_replaces_the_archive_of_the_first(cx: &mut T
     let folder = quill::scratch::process_dir("quill-archive-drop").join("folder");
     let _ = std::fs::create_dir_all(&folder);
     let _ = std::fs::write(folder.join("a.txt"), "a");
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let mut other = app.send_slot().expect("a chat is open");
         other.draft.chat_id += 1;
         app.composer_ui.archive = building(&other);

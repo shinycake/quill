@@ -65,7 +65,7 @@ impl QuillApp {
         let Some(session) = self.session() else {
             return MenuFacts::default();
         };
-        let live = self.live.is_some();
+        let live = self.clients.live.as_ref().is_some();
         let chat = target.chat.and_then(|id| session.chats.get(&id.0));
         let user = target.user.and_then(|id| session.user(id));
         let user_info = target.user.and_then(|id| session.user_full_info(id));

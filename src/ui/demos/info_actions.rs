@@ -42,7 +42,7 @@ fn apply_all(session: &mut Session, sink: &Arc<MemorySink>, seq: &AtomicU64, jso
 
 impl QuillApp {
     fn demo_info_bot(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_bot_chat(session, &self.demo_ui.sink, &self.demo_ui.seq);
             if let Some(chat) = session.chats.get_mut(&BOT) {
@@ -61,7 +61,7 @@ impl QuillApp {
     }
 
     fn demo_info_channel_left(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             let jsons = [
                 format!(

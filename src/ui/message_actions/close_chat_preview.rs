@@ -341,7 +341,7 @@ impl QuillApp {
                 cx,
                 {
                     this.message_ui.menu.close_menu();
-                    if let Some(live) = this.live.as_mut() {
+                    if let Some(live) = this.clients.live.as_mut() {
                         let _ = live.driver.hide_promotion(chat_id);
                     }
                     cx.notify();
@@ -449,7 +449,7 @@ impl QuillApp {
             protected: self
                 .session()
                 .is_some_and(|s| s.chat_has_protected_content(chat_id)),
-            live: self.live.is_some(),
+            live: self.clients.live.as_ref().is_some(),
         });
         if let Some(label) = extras.view_profile {
             item_window!(
@@ -576,7 +576,7 @@ impl QuillApp {
         // 1.8.67, line 3606); opens the report flow with the reasons the
         // server offers (`reportChat` with no message ids, answered by a
         // `reportChatResult`).
-        if chat.can_be_reported && self.live.is_some() {
+        if chat.can_be_reported && self.clients.live.as_ref().is_some() {
             item!(
                 70,
                 Lucide::Flag,
@@ -674,7 +674,7 @@ impl QuillApp {
     ) -> Option<AnyElement> {
         // Only the window that asked opens the link: each window draws
         // with its own view in place, so the one that matches takes it.
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let session = &mut live.driver.session;
             let window = session.view_in_place();
             let fallbacks = &mut session.messages.instant_view_fallbacks;
@@ -727,9 +727,9 @@ impl QuillApp {
                                 .tooltip(tr(keys::CLOSE))
                                 .accessibility_label(tr(keys::CLOSE))
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    if let Some(live) = this.live.as_mut() {
+                                    if let Some(live) = this.clients.live.as_mut() {
                                         live.driver.session.messages.instant_view = None;
-                                    } else if let Some(demo) = this.demo_session.as_mut() {
+                                    } else if let Some(demo) = this.clients.demo.as_deref_mut() {
                                         demo.messages.instant_view = None;
                                     }
                                     cx.notify();
@@ -816,6 +816,7 @@ impl QuillApp {
             return;
         }
         let mode = self
+            .clients
             .live
             .as_ref()
             .map(|live| live.driver.session.settings.media_prefs.instant_view_mode);
@@ -823,7 +824,7 @@ impl QuillApp {
             || (preview.instant_view_version > 0
                 && matches!(mode, Some(quill::settings::InstantViewMode::Telegram)));
         let mut requested = false;
-        if try_iv && let Some(live) = self.live.as_mut() {
+        if try_iv && let Some(live) = self.clients.live.as_mut() {
             match live.driver.open_instant_view(&url) {
                 quill::connect::InstantViewOutcome::Requested => requested = true,
                 quill::connect::InstantViewOutcome::Browser => {}
@@ -848,7 +849,7 @@ impl QuillApp {
         data: Vec<u8>,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             // The pressed button spins until the answer
             // (`Session::callback_button_waiting`).
             if live
@@ -861,7 +862,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.demo_session.is_some() {
+        if self.clients.demo.as_deref().is_some() {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_CHAT_DEMO_CALLBACK_SENT_NO_LIVE,
             )));
@@ -949,9 +950,9 @@ impl QuillApp {
                 if !self.select_chat_request(open, window, cx) {
                     return;
                 }
-                if let Some(live) = self.live.as_ref() {
+                if let Some(live) = self.clients.live.as_ref() {
                     self.set_note(chat_search_jump_note(&live.driver.session));
-                } else if let Some(session) = self.demo_session.as_ref() {
+                } else if let Some(session) = self.clients.demo.as_deref() {
                     self.set_note(chat_search_jump_note(session));
                 }
             }
@@ -966,7 +967,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.jump_to_chat_search_message(message_id) {
@@ -974,7 +975,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_JUMP_TO_PINNED)),
                 },
             );
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             let _ = session.begin_chat_search_jump(message_id);
             self.screen
                 .connection

@@ -8,6 +8,7 @@ use crate::ui::emoji_words_ui::{BAR_GRACE, BarAim};
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
@@ -38,11 +39,11 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
         }
     });
     vcx.run_until_parked();
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.chat_prefs.highlight_emoji_words = true
     });
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.composer.update(cx, |input, cx| input.focus(window, cx));
         });
     });
@@ -60,10 +61,10 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 
 /// TDLib answering `searchEmojis` for each word.
 fn answer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, words: &[(&str, &[&str])]) {
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let lookups = &mut app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .expect("demo session")
             .stickers
             .emoji
@@ -91,7 +92,7 @@ fn frame(vcx: &mut VisualTestContext) {
 }
 
 fn lit(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<String> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.composer_ui
             .emoji_words
             .highlights
@@ -102,7 +103,7 @@ fn lit(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<String> {
 }
 
 fn text(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String {
-    app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string())
+    app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string())
 }
 
 #[gpui_kit::test]
@@ -128,8 +129,8 @@ fn a_hovered_word_offers_its_emoji_and_becomes_one(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     vcx.simulate_input("we got pizza and cake for the party later tonight with friends ");
     frame(vcx);
-    app.update(vcx, |app, _| app.hover_highlight(1));
-    let glyphs: Vec<String> = app.read_with(vcx, |app, _| {
+    app.act(vcx, |app, _| app.hover_highlight(1));
+    let glyphs: Vec<String> = app.peek(vcx, |app, _| {
         let (_, items) = app
             .composer_ui
             .emoji_words
@@ -139,13 +140,13 @@ fn a_hovered_word_offers_its_emoji_and_becomes_one(cx: &mut TestAppContext) {
         items.into_iter().map(|i| i.glyph).collect()
     });
     assert_eq!(glyphs[..2], ["🍰", "🎂"]);
-    vcx.update(|window, cx| app.update(cx, |app, cx| app.pick_word_emoji(1, window, cx)));
+    vcx.update(|window, cx| app.act(cx, |app, cx| app.pick_word_emoji(1, window, cx)));
     assert_eq!(
         text(&app, vcx),
         "we got pizza and 🎂 for the party later tonight with friends "
     );
     // The caret stays at the end, where the user was typing.
-    let (caret, len) = app.read_with(vcx, |app, cx| {
+    let (caret, len) = app.peek(vcx, |app, cx| {
         let composer = app.composer.read(cx);
         (composer.selected_range(), composer.value().len())
     });
@@ -153,14 +154,14 @@ fn a_hovered_word_offers_its_emoji_and_becomes_one(cx: &mut TestAppContext) {
 }
 
 fn hovered_word(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<String> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let hovered = app.composer_ui.emoji_words.hovered();
         hovered.map(|(h, _)| h.normalized.clone())
     })
 }
 
 fn aim(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, aim: BarAim) {
-    app.update(vcx, |app, cx| app.aim_word_bar(aim, cx));
+    app.act(vcx, |app, cx| app.aim_word_bar(aim, cx));
 }
 
 fn wait(vcx: &mut VisualTestContext, time: Duration) {
@@ -174,7 +175,7 @@ fn a_bar_survives_the_pointer_straying_and_coming_back(cx: &mut TestAppContext) 
     let vcx = &mut vcx;
     vcx.simulate_input("we got pizza and cake for the party later tonight with friends ");
     frame(vcx);
-    app.update(vcx, |app, _| app.hover_highlight(0));
+    app.act(vcx, |app, _| app.hover_highlight(0));
     let almost = BAR_GRACE.saturating_sub(Duration::from_millis(1));
 
     aim(&app, vcx, BarAim::Close);
@@ -196,9 +197,9 @@ fn the_bar_moves_to_a_word_only_once_the_pointer_rests_on_it(cx: &mut TestAppCon
     let vcx = &mut vcx;
     vcx.simulate_input("we got pizza and cake for the party later tonight with friends ");
     frame(vcx);
-    app.update(vcx, |app, _| app.hover_highlight(0));
+    app.act(vcx, |app, _| app.hover_highlight(0));
     let word = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext, index: usize| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.composer_ui.emoji_words.highlights[index].clone()
         })
     };
@@ -224,7 +225,7 @@ fn a_selection_darkens_the_words_it_covers(cx: &mut TestAppContext) {
     assert_eq!(lit(&app, vcx), ["pizza", "cake", "party"]);
     // Select "pizza and cake": both may be about to change.
     vcx.update(|_, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.composer
                 .update(cx, |input, cx| input.set_selected_range(7..21, cx));
         })
@@ -241,14 +242,14 @@ fn escape_closes_the_colon_strip_before_a_hovered_word(cx: &mut TestAppContext) 
     let vcx = &mut vcx;
     vcx.simulate_input("we got pizza and cake for the party later tonight with friends ");
     frame(vcx);
-    app.update(vcx, |app, _| app.hover_highlight(0));
+    app.act(vcx, |app, _| app.hover_highlight(0));
     vcx.simulate_input(":heart");
     frame(vcx);
-    let open = app.read_with(vcx, |app, _| app.composer_ui.suggest.is_showing());
+    let open = app.peek(vcx, |app, _| app.composer_ui.suggest.is_showing());
     assert!(open, "the `:` strip is showing");
     vcx.simulate_keystrokes("escape");
     frame(vcx);
-    let open = app.read_with(vcx, |app, _| app.composer_ui.suggest.is_showing());
+    let open = app.peek(vcx, |app, _| app.composer_ui.suggest.is_showing());
     assert!(!open);
     assert!(lit(&app, vcx).contains(&"pizza".to_string()));
 }
@@ -259,7 +260,7 @@ fn escape_stops_highlighting_that_word(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     vcx.simulate_input("we got pizza and cake for the party later tonight with friends ");
     frame(vcx);
-    app.update(vcx, |app, _| app.hover_highlight(0));
+    app.act(vcx, |app, _| app.hover_highlight(0));
     vcx.simulate_keystrokes("escape");
     frame(vcx);
     let now = lit(&app, vcx);
@@ -286,11 +287,11 @@ fn the_setting_turns_the_highlights_off(cx: &mut TestAppContext) {
     vcx.simulate_input("we got pizza and cake for the party later tonight with friends ");
     frame(vcx);
     assert!(!lit(&app, vcx).is_empty());
-    app.update(vcx, |app, _| app.chat_prefs.highlight_emoji_words = false);
+    app.act(vcx, |app, _| app.chat_prefs.highlight_emoji_words = false);
     frame(vcx);
     assert!(lit(&app, vcx).is_empty());
     // "Suggest emoji replacements" off turns them off too.
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.chat_prefs.highlight_emoji_words = true;
         app.chat_prefs.suggest_emoji = false;
     });
@@ -309,7 +310,7 @@ fn a_blocked_word_stops_lighting_and_the_rest_stay(cx: &mut TestAppContext) {
     frame(vcx);
     assert_eq!(lit(&app, vcx), ["taco", "cake"]);
     // Right-click on "taco" (the click puts the caret in it).
-    let offered = app.read_with(vcx, |app, cx| {
+    let offered = app.peek(vcx, |app, cx| {
         let text = app.composer.read(cx).value().to_string();
         let block = EmojiWordBlock {
             word: "taco".into(),
@@ -319,7 +320,7 @@ fn a_blocked_word_stops_lighting_and_the_rest_stay(cx: &mut TestAppContext) {
             .any(|(_, action)| action.partial_eq(&block))
     });
     assert!(offered);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.on_emoji_word_block(
             &EmojiWordBlock {
                 word: "taco".into(),
@@ -329,7 +330,7 @@ fn a_blocked_word_stops_lighting_and_the_rest_stay(cx: &mut TestAppContext) {
     });
     frame(vcx);
     assert_eq!(lit(&app, vcx), ["cake"]);
-    let blocked = app.read_with(vcx, |app, _| app.chat_prefs.emoji_word_blocklist.clone());
+    let blocked = app.peek(vcx, |app, _| app.chat_prefs.emoji_word_blocklist.clone());
     assert!(blocked.contains(&"taco".to_string()));
 }
 
@@ -339,10 +340,10 @@ fn suggest_emoji_opens_the_bar_for_a_word_that_is_not_lit(cx: &mut TestAppContex
     let vcx = &mut vcx;
     // "pizz" is no whole keyword, but a prefix of "pizza", as `:pizz`
     // would find.
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let lookups = &mut app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .expect("demo session")
             .stickers
             .emoji
@@ -358,7 +359,7 @@ fn suggest_emoji_opens_the_bar_for_a_word_that_is_not_lit(cx: &mut TestAppContex
     vcx.simulate_input("two pizz please");
     frame(vcx);
     assert!(lit(&app, vcx).is_empty());
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let action = EmojiWordSuggest {
             start: 4,
             end: 8,
@@ -367,7 +368,7 @@ fn suggest_emoji_opens_the_bar_for_a_word_that_is_not_lit(cx: &mut TestAppContex
         app.on_emoji_word_suggest(&action, cx);
     });
     frame(vcx);
-    let (pinned, glyphs) = app.read_with(vcx, |app, _| {
+    let (pinned, glyphs) = app.peek(vcx, |app, _| {
         let ui = &app.composer_ui.emoji_words;
         let glyphs: Vec<String> = ui
             .hovered()
@@ -379,15 +380,15 @@ fn suggest_emoji_opens_the_bar_for_a_word_that_is_not_lit(cx: &mut TestAppContex
     assert!(pinned);
     assert_eq!(glyphs.first().map(String::as_str), Some("🍕"));
     // The pointer coming back from the menu over plain text keeps it.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.track_word_bar(gpui_kit::point(px(5.), px(5.)), cx)
     });
-    let open = app.read_with(vcx, |app, _| {
+    let open = app.peek(vcx, |app, _| {
         app.composer_ui.emoji_words.hovered().is_some()
     });
     assert!(open, "a bar asked for stays open");
     // It picks into the word.
-    vcx.update(|window, cx| app.update(cx, |app, cx| app.pick_word_emoji(0, window, cx)));
+    vcx.update(|window, cx| app.act(cx, |app, cx| app.pick_word_emoji(0, window, cx)));
     assert_eq!(text(&app, vcx), "two 🍕 please");
 }
 
@@ -397,14 +398,14 @@ fn turning_suggestions_off_from_the_menu_says_where_to_turn_them_on(cx: &mut Tes
     let vcx = &mut vcx;
     vcx.simulate_input("we got pizza and cake ");
     frame(vcx);
-    app.update(vcx, |app, _| app.hover_highlight(0));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, _| app.hover_highlight(0));
+    app.act(vcx, |app, cx| {
         app.chat_prefs.highlight_emoji_words = false;
         app.emoji_words_turned_off(cx);
     });
     frame(vcx);
     assert!(lit(&app, vcx).is_empty());
-    let (hovered, note) = app.read_with(vcx, |app, _| {
+    let (hovered, note) = app.peek(vcx, |app, _| {
         (
             app.composer_ui.emoji_words.hovered().is_some(),
             app.connection.status_note().to_string(),
@@ -424,8 +425,8 @@ fn suggest_emoji_settles_by_its_own_request(cx: &mut TestAppContext) {
     use quill::ids::RequestId;
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act(vcx, |app, cx| {
+        let Some(session) = app.clients.main_demo_mut() else {
             return;
         };
         let lookups = &mut session.stickers.emoji.keyword_lookups;
@@ -444,7 +445,7 @@ fn suggest_emoji_settles_by_its_own_request(cx: &mut TestAppContext) {
             }
         ));
         // Its request fails, and another lookup of the word answers.
-        let Some(session) = app.demo_session.as_mut() else {
+        let Some(session) = app.clients.main_demo_mut() else {
             return;
         };
         let lookups = &mut session.stickers.emoji.keyword_lookups;
@@ -464,8 +465,8 @@ fn suggest_emoji_says_so_when_the_lookup_fails(cx: &mut TestAppContext) {
     use quill::ids::RequestId;
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act(vcx, |app, cx| {
+        let Some(session) = app.clients.main_demo_mut() else {
             return;
         };
         let lookups = &mut session.stickers.emoji.keyword_lookups;
@@ -497,24 +498,24 @@ fn a_word_bar_closed_by_the_composer_does_not_leave_the_grid_open(cx: &mut TestA
     let vcx = &mut vcx;
     vcx.simulate_input("we got pizza and cake for the party later tonight with friends ");
     frame(vcx);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.hover_highlight(0);
         app.composer_ui.suggest.bar.expanded = true;
     });
-    app.update(vcx, |app, _| app.chat_prefs.highlight_emoji_words = false);
+    app.act(vcx, |app, _| app.chat_prefs.highlight_emoji_words = false);
     frame(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.composer_ui.emoji_words.hovered().is_none());
         assert!(!app.composer_ui.suggest.bar.expanded, "closed with its bar");
     });
-    app.update(vcx, |app, _| app.chat_prefs.highlight_emoji_words = true);
+    app.act(vcx, |app, _| app.chat_prefs.highlight_emoji_words = true);
     frame(vcx);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.hover_highlight(1);
         app.composer_ui.suggest.bar.expanded = true;
     });
-    app.update(vcx, |app, cx| app.emoji_words_turned_off(cx));
-    app.read_with(vcx, |app, _| {
+    app.act(vcx, |app, cx| app.emoji_words_turned_off(cx));
+    app.peek(vcx, |app, _| {
         assert!(!app.composer_ui.suggest.bar.expanded, "turned off");
     });
 }
@@ -526,7 +527,7 @@ fn sending_closes_a_hovered_words_bar(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     vcx.simulate_input("we got pizza and cake for the party later tonight with friends ");
     frame(vcx);
-    app.update(vcx, |app, _| app.hover_highlight(0));
+    app.act(vcx, |app, _| app.hover_highlight(0));
     assert_eq!(hovered_word(&app, vcx).as_deref(), Some("pizza"));
     vcx.update(|window, cx| window.press("enter", cx));
     frame(vcx);
@@ -543,24 +544,24 @@ fn a_word_bar_closing_leaves_the_bar_the_suggestions_took_over(cx: &mut TestAppC
     let vcx = &mut vcx;
     vcx.simulate_input("we got pizza and cake for the party later tonight with friends ");
     frame(vcx);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.hover_highlight(0);
         let ui = &mut app.screen.composer_ui;
         ui.suggest.bar.restart(BarOwner::Suggest);
         ui.suggest.bar.expanded = true;
         ui.emoji_words.unhover(&mut ui.suggest);
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
             app.composer_ui.suggest.bar.expanded,
             "the suggestions' grid stays"
         );
     });
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let ui = &mut app.screen.composer_ui;
         ui.suggest.bar.release(BarOwner::Suggest);
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
             !app.composer_ui.suggest.bar.expanded,
             "released by its owner"

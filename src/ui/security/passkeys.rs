@@ -218,7 +218,7 @@ impl QuillApp {
 
     /// A look at the passkeys: asks for the list unless it is fresh.
     pub(in crate::ui) fn request_passkeys(&mut self) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.request_passkeys();
         }
     }
@@ -279,7 +279,7 @@ impl QuillApp {
     }
 
     pub(in crate::ui) fn ask_delete_passkey(&mut self, passkey_id: String, cx: &mut Context<Self>) {
-        if let Some(session) = self.live_or_demo_session_mut() {
+        if let Some(session) = self.session_mut() {
             session.settings.passkeys.dismiss_remove_error();
         }
         self.privacy.passkeys.ask_delete(passkey_id);
@@ -290,17 +290,10 @@ impl QuillApp {
     /// failed attempt's error.
     fn dismiss_delete_passkey(&mut self, cx: &mut Context<Self>) {
         self.privacy.passkeys.dismiss_confirm();
-        if let Some(session) = self.live_or_demo_session_mut() {
+        if let Some(session) = self.session_mut() {
             session.settings.passkeys.dismiss_remove_error();
         }
         cx.notify();
-    }
-
-    fn live_or_demo_session_mut(&mut self) -> Option<&mut quill::state::Session> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
-        }
     }
 
     /// The confirmation's Delete: `removeLoginPasskey`. The confirmation
@@ -309,9 +302,9 @@ impl QuillApp {
         let Some(id) = self.passkey_confirm().map(str::to_string) else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.remove_passkey(&id);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             // The demo has no server: the removal and the refetch at once.
             let passkeys = &mut session.settings.passkeys;
             passkeys.finish_remove(&id);
@@ -885,7 +878,7 @@ pub(in crate::ui) fn demo_passkeys_list() -> Vec<Passkey> {
 impl QuillApp {
     /// The demo account's passkeys, allowed by the (demo) app config.
     pub(in crate::ui) fn seed_demo_passkeys(&mut self) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             let passkeys = &mut session.settings.passkeys;
             passkeys.display_allowed = true;
             let demo_ask = RequestId(0);

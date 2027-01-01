@@ -25,7 +25,7 @@ impl QuillApp {
     /// Asks for the hidden channels that match `query`. One that cannot go
     /// out leaves the list as it was.
     pub(super) fn load_hidden_channels(&mut self, query: &str) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.fetch_newsfeed_hidden_chats(query);
         }
     }
@@ -43,13 +43,13 @@ impl QuillApp {
     }
 
     fn unhide_newsfeed_channel(&mut self, chat_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let sent = live.driver.set_newsfeed_chat_is_hidden(chat_id, false);
             if sent.is_err() {
                 let note = &mut live.driver.session.newsfeed.hidden_channels.note;
                 note.refused(None, tr(keys::Q_OPS_ERR_INVALID_REQUEST));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             if let Some(list) = session.newsfeed.hidden_channels.list.data_mut() {
                 list.chats.retain(|chat| chat.chat_id != chat_id);
                 list.total_count = i32::try_from(list.chats.len()).unwrap_or(i32::MAX);
@@ -205,7 +205,7 @@ impl QuillApp {
     }
 
     fn load_more_hidden(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.fetch_more_newsfeed_hidden_chats();
         }
         cx.notify();

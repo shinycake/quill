@@ -214,6 +214,7 @@ impl QuillApp {
             return;
         }
         let sent = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.set_bot_emoji_status_access(bot_id, true));
@@ -253,6 +254,7 @@ impl QuillApp {
         // Not in the cache: its own lookup, which does not wait behind the
         // shared one (`ConnectDriver::resolve_suggested_emoji`).
         let lookup = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.resolve_suggested_emoji(custom_emoji_id));
@@ -352,7 +354,7 @@ impl QuillApp {
             self.confirm_suggested_emoji(id, duration, alt, cx);
             return;
         }
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             live.driver
                 .change_emoji_status(Some(request.custom_emoji_id), request.duration_secs)
         });
@@ -385,6 +387,7 @@ impl QuillApp {
     /// suggested emoji while it resolves.
     pub(super) fn poll_emoji_status(&mut self, cx: &mut Context<Self>) {
         let answers = self
+            .clients
             .live
             .as_mut()
             .map(|live| std::mem::take(&mut live.driver.session.bots.web_apps.emoji_access))

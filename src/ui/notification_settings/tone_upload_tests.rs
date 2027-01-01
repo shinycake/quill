@@ -4,6 +4,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::notification_settings::SoundPickerTarget;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -52,14 +53,14 @@ fn tone_file(name: &str, size: usize) -> std::path::PathBuf {
 }
 
 fn upload_state(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<ToneUpload> {
-    app.update(vcx, |app, _| {
-        app.session().map(|s| s.settings.tone_upload.clone())
+    app.act(vcx, |app, _| {
+        app.main_session().map(|s| s.settings.tone_upload.clone())
     })
 }
 
 fn idle(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.tone_upload = ToneUpload::Idle;
         }
         cx.notify();
@@ -82,7 +83,7 @@ fn a_picked_file_adds_a_pending_row(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     idle(&app, &mut vcx);
     let path = tone_file("Glass Chime.mp3", 2000);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.begin_tone_upload(SoundPickerTarget::Chat(ChatId(11)), &path, cx);
     });
     frames(&mut vcx);
@@ -102,7 +103,7 @@ fn a_file_chosen_while_locked_starts_after_the_unlock(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     idle(&app, &mut vcx);
     let path = tone_file("Late Chime.mp3", 2000);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_locked(true, cx);
         app.begin_tone_upload(SoundPickerTarget::Chat(ChatId(11)), &path, cx);
     });
@@ -112,7 +113,7 @@ fn a_file_chosen_while_locked_starts_after_the_unlock(cx: &mut TestAppContext) {
         Some(ToneUpload::Idle),
         "nothing goes up under the lock"
     );
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.unlock_answered(Ok(()), window, cx);
     });
     frames(&mut vcx);
@@ -128,7 +129,7 @@ fn a_file_that_is_not_an_mp3_adds_no_row(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     idle(&app, &mut vcx);
     let path = tone_file("notes.txt", 20);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.begin_tone_upload(SoundPickerTarget::Chat(ChatId(11)), &path, cx);
     });
     frames(&mut vcx);
@@ -139,8 +140,8 @@ fn a_file_that_is_not_an_mp3_adds_no_row(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_new_sound_is_selected_where_the_upload_started(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.tone_upload = ToneUpload::Added {
                 sound_id: 901,
                 target: Some(SoundPickerTarget::Chat(ChatId(11))),
@@ -150,8 +151,8 @@ fn the_new_sound_is_selected_where_the_upload_started(cx: &mut TestAppContext) {
     });
     frames(&mut vcx);
     assert_eq!(upload_state(&app, &mut vcx), Some(ToneUpload::Idle));
-    let sound = app.update(&mut vcx, |app, _| {
-        app.session()
+    let sound = app.act(&mut vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.chats.get(&11))
             .map(|chat| chat.notification_settings.sound_id)
     });

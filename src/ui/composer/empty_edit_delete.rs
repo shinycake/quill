@@ -90,7 +90,7 @@ impl QuillApp {
             cx.notify();
             return;
         };
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.confirm_delete(confirm, cx);
             self.finish_edit_restore_draft(window, cx);
             return;
@@ -132,7 +132,7 @@ impl QuillApp {
             .pending_edit()
             .filter(|edit| edit.scheduled)
             .map(|edit| (edit.chat_id, edit.message_id));
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let Some(answer) = live.driver.session.acks.take(request) else {

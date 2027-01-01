@@ -9,6 +9,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::DialogKind;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::AppContext;
 use gpui_kit::component::Root;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext, px, size};
@@ -60,7 +61,7 @@ fn ring() -> BackgroundRing {
 #[gpui_kit::test]
 fn a_call_ringing_on_another_account_shows_its_prompt(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app_shell(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         assert!(!app.background_ring_audible());
         app.background.ringing = Some(ring());
         assert!(app.background_ring_audible());
@@ -72,7 +73,7 @@ fn a_call_ringing_on_another_account_shows_its_prompt(cx: &mut TestAppContext) {
         assert_eq!(shell.open_dialog, Some(DialogKind::BackgroundCall));
     });
     // Declining with no running client only stops the ring here.
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.decline_background_call(cx);
         assert!(app.background_ring_account().is_none());
     });
@@ -85,14 +86,14 @@ fn a_call_ringing_on_another_account_shows_its_prompt(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_dismissed_prompt_stops_ringing_in_the_app(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app_shell(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let mut dismissed = ring();
         dismissed.prompt = RingPrompt::Dismissed;
         app.background.ringing = Some(dismissed);
         cx.notify();
     });
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, _| assert!(!app.background_ring_audible()));
+    app.peek(&vcx, |app, _| assert!(!app.background_ring_audible()));
     shell.read_with(&vcx, |shell, _| {
         assert_ne!(shell.open_dialog, Some(DialogKind::BackgroundCall));
     });
@@ -101,12 +102,12 @@ fn a_dismissed_prompt_stops_ringing_in_the_app(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_ring_ends_when_the_screen_loses_its_session(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         app.calls.sounds.keep_looping(Some(CallSound::Incoming));
         assert_eq!(app.calls.sounds.looping(), Some(CallSound::Incoming));
         // The account logs out: no session, and no ring of another account.
-        app.demo_session = None;
-        app.live = None;
+        app.clients.take_demo();
+        app.clients.take_main();
         app.sync_call_sounds();
         assert_eq!(
             app.calls.sounds.looping(),
@@ -119,9 +120,9 @@ fn a_ring_ends_when_the_screen_loses_its_session(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_session_less_screen_keeps_another_accounts_ring(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, _| {
-        app.demo_session = None;
-        app.live = None;
+    app.act_in(&mut vcx, |app, _, _| {
+        app.clients.take_demo();
+        app.clients.take_main();
         app.background.ringing = Some(ring());
         app.sync_call_sounds();
         assert_eq!(app.calls.sounds.looping(), Some(CallSound::Incoming));
@@ -131,23 +132,23 @@ fn a_session_less_screen_keeps_another_accounts_ring(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_tick_loops_another_accounts_ringtone_with_no_poll(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.background.ringing = Some(ring());
         app.ensure_call_tick(cx);
         assert_eq!(app.calls.sounds.looping(), None);
     });
     vcx.executor().advance_clock(Duration::from_secs(1));
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert_eq!(app.calls.sounds.looping(), Some(CallSound::Incoming));
         assert!(app.calls.tick.is_running());
     });
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         app.background.ringing = None;
     });
     vcx.executor().advance_clock(Duration::from_secs(1));
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(!app.calls.tick.is_running(), "no ring, no tick");
     });
 }
@@ -155,8 +156,8 @@ fn the_tick_loops_another_accounts_ringtone_with_no_poll(cx: &mut TestAppContext
 #[gpui_kit::test]
 fn an_older_call_summary_does_not_silence_another_accounts_ring(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, _| {
-        let Some(session) = app.demo_session.as_deref_mut() else {
+    app.act_in(&mut vcx, |app, _, _| {
+        let Some(session) = app.clients.main_demo_mut() else {
             panic!("the demo has a session");
         };
         session.calls.active_call = None;
@@ -193,9 +194,9 @@ fn an_older_call_summary_does_not_silence_another_accounts_ring(cx: &mut TestApp
 #[gpui_kit::test]
 fn the_end_chime_of_a_call_does_not_cut_another_accounts_ring(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         app.screen.call_screen.sound_marks = crate::ui::call_sounds::SoundMarks::connected_call(5);
-        let Some(session) = app.demo_session.as_deref_mut() else {
+        let Some(session) = app.clients.main_demo_mut() else {
             panic!("the demo has a session");
         };
         session.calls.active_call = None;
@@ -248,7 +249,7 @@ fn the_main_menu_counts_the_other_accounts(cx: &mut TestAppContext) {
     let idle = draw_main_menu(&mut vcx);
     assert_eq!(idle.label.as_deref(), Some("Main menu"));
     assert_eq!(idle.description, None);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         assert!(app.other_accounts_unread().is_none());
         app.background
             .clients_mut()
@@ -295,11 +296,11 @@ fn client(down: Down, count: u32) -> BackgroundClient {
 #[gpui_kit::test]
 fn a_pending_open_opens_the_chat_once_its_account_is_on_screen(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    let (account, chat_id) = app.read_with(&vcx, |app, _| {
-        let session = app.session().expect("demo session");
+    let (account, chat_id) = app.peek(&vcx, |app, _| {
+        let session = app.main_session().expect("demo session");
         (session.account.clone(), closed_chat(session))
     });
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.background.pending_open = Some(PendingOpen {
             account: account.clone(),
             chat_id,
@@ -309,26 +310,29 @@ fn a_pending_open_opens_the_chat_once_its_account_is_on_screen(cx: &mut TestAppC
         cx.notify();
     });
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.background.pending_open.is_none());
-        assert_eq!(app.session().and_then(|s| s.open_chat_id()), Some(chat_id));
+        assert_eq!(
+            app.main_session().and_then(|s| s.open_chat_id()),
+            Some(chat_id)
+        );
     });
 }
 
 #[gpui_kit::test]
 fn a_pending_open_for_another_account_or_too_late_is_dropped(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    let chat_id = app.read_with(&vcx, |app, _| closed_chat(app.session().unwrap()));
+    let chat_id = app.peek(&vcx, |app, _| closed_chat(app.main_session().unwrap()));
     for (account, until) in [
         (other_account(), Instant::now() + Duration::from_secs(30)),
         (
-            app.read_with(&vcx, |app, _| app.session().unwrap().account.clone()),
+            app.peek(&vcx, |app, _| app.main_session().unwrap().account.clone()),
             Instant::now()
                 .checked_sub(Duration::from_secs(1))
                 .unwrap_or_else(Instant::now),
         ),
     ] {
-        app.update_in(&mut vcx, |app, _, cx| {
+        app.act_in(&mut vcx, |app, _, cx| {
             app.background.pending_open = Some(PendingOpen {
                 account,
                 chat_id,
@@ -338,9 +342,12 @@ fn a_pending_open_for_another_account_or_too_late_is_dropped(cx: &mut TestAppCon
             cx.notify();
         });
         vcx.run_until_parked();
-        app.read_with(&vcx, |app, _| {
+        app.peek(&vcx, |app, _| {
             assert!(app.background.pending_open.is_none());
-            assert_ne!(app.session().and_then(|s| s.open_chat_id()), Some(chat_id));
+            assert_ne!(
+                app.main_session().and_then(|s| s.open_chat_id()),
+                Some(chat_id)
+            );
         });
     }
 }
@@ -348,8 +355,8 @@ fn a_pending_open_for_another_account_or_too_late_is_dropped(cx: &mut TestAppCon
 #[gpui_kit::test]
 fn mark_as_read_on_another_account_never_switches(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    let before = app.read_with(&vcx, |app, _| app.session().unwrap().account.clone());
-    app.update_in(&mut vcx, |app, _, cx| {
+    let before = app.peek(&vcx, |app, _| app.main_session().unwrap().account.clone());
+    app.act_in(&mut vcx, |app, _, cx| {
         app.background
             .clients_mut()
             .push(client(Down::SignedOut, 1));
@@ -363,19 +370,19 @@ fn mark_as_read_on_another_account_never_switches(cx: &mut TestAppContext) {
         assert!(app.background.pending_open.is_none());
     });
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, _| {
-        assert_eq!(app.session().unwrap().account, before);
+    app.peek(&vcx, |app, _| {
+        assert_eq!(app.main_session().unwrap().account, before);
     });
 }
 
 #[gpui_kit::test]
 fn a_click_on_the_account_on_screen_takes_the_usual_path(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    let (account, chat_id) = app.read_with(&vcx, |app, _| {
-        let session = app.session().unwrap();
+    let (account, chat_id) = app.peek(&vcx, |app, _| {
+        let session = app.main_session().unwrap();
         (session.account.clone(), closed_chat(session))
     });
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.background.clicks.lock().unwrap().push(ChatClick::new(
             account,
             chat_id,
@@ -386,8 +393,11 @@ fn a_click_on_the_account_on_screen_takes_the_usual_path(cx: &mut TestAppContext
         cx.notify();
     });
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, _| {
-        assert_eq!(app.session().and_then(|s| s.open_chat_id()), Some(chat_id));
+    app.peek(&vcx, |app, _| {
+        assert_eq!(
+            app.main_session().and_then(|s| s.open_chat_id()),
+            Some(chat_id)
+        );
     });
 }
 
@@ -400,14 +410,14 @@ fn a_linux_notification_click_while_inactive_raises_the_window_and_opens_the_cha
     cx: &mut TestAppContext,
 ) {
     let (app, mut vcx) = new_app(cx);
-    let (account, chat_id) = app.read_with(&vcx, |app, _| {
-        let session = app.session().unwrap();
+    let (account, chat_id) = app.peek(&vcx, |app, _| {
+        let session = app.main_session().unwrap();
         (session.account.clone(), closed_chat(session))
     });
     vcx.update(|window, cx| crate::ui::link_inbox::note_main_window(window, cx));
     vcx.deactivate_window();
     assert!(!vcx.update(|window, _| window.is_window_active()));
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.background.clicks.lock().unwrap().push(
             ChatClick::new(account, chat_id, NotificationAction::Open)
                 .with_activation_token(Some("dbus-tok-1".into())),
@@ -421,8 +431,11 @@ fn a_linux_notification_click_while_inactive_raises_the_window_and_opens_the_cha
         vcx.update(|window, _| window.is_window_active()),
         "the click raised the inactive main window"
     );
-    app.read_with(&vcx, |app, _| {
-        assert_eq!(app.session().and_then(|s| s.open_chat_id()), Some(chat_id));
+    app.peek(&vcx, |app, _| {
+        assert_eq!(
+            app.main_session().and_then(|s| s.open_chat_id()),
+            Some(chat_id)
+        );
         assert!(app.delivery.pending_open_clicks.is_empty());
     });
 }
@@ -434,11 +447,11 @@ fn a_linux_notification_click_while_inactive_raises_the_window_and_opens_the_cha
 #[gpui_kit::test]
 fn a_click_after_an_account_switch_runs_on_the_account_it_was_shown_for(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    let (shown_for, chat_id) = app.read_with(&vcx, |app, _| {
-        let session = app.session().unwrap();
+    let (shown_for, chat_id) = app.peek(&vcx, |app, _| {
+        let session = app.main_session().unwrap();
         (session.account.clone(), closed_chat(session))
     });
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         // The click arrived while `shown_for` was on screen (a Linux
         // listener thread or a Quill notification window queued it).
         app.delivery
@@ -451,7 +464,7 @@ fn a_click_after_an_account_switch_runs_on_the_account_it_was_shown_for(cx: &mut
                 NotificationAction::Reply,
             ));
         // Then another account came on screen.
-        app.session_mut().unwrap().account = other_account();
+        app.main_session_mut().unwrap().account = other_account();
         app.drain_background_clicks(cx);
         assert!(app.delivery.notify_clicks.lock().unwrap().is_empty());
         assert_eq!(
@@ -466,8 +479,8 @@ fn a_click_after_an_account_switch_runs_on_the_account_it_was_shown_for(cx: &mut
         cx.notify();
     });
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, _| {
-        let session = app.session().unwrap();
+    app.peek(&vcx, |app, _| {
+        let session = app.main_session().unwrap();
         assert_eq!(session.account, other_account());
         assert_ne!(
             session.open_chat_id(),
@@ -484,8 +497,8 @@ fn a_click_after_an_account_switch_runs_on_the_account_it_was_shown_for(cx: &mut
 #[gpui_kit::test]
 fn a_pick_on_one_accounts_call_leaves_the_same_id_on_another(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    let on_screen = app.read_with(&vcx, |app, _| app.session().unwrap().account.clone());
-    app.update_in(&mut vcx, |app, window, cx| {
+    let on_screen = app.peek(&vcx, |app, _| app.main_session().unwrap().account.clone());
+    app.act_in(&mut vcx, |app, window, cx| {
         let ringing = ring();
         let call_id = ringing.call_id;
         app.background.ringing = Some(ringing);
@@ -526,8 +539,8 @@ fn a_pick_on_one_accounts_call_leaves_the_same_id_on_another(cx: &mut TestAppCon
 #[gpui_kit::test]
 fn the_on_screen_call_pass_keeps_a_background_accounts_pick(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    let on_screen = app.read_with(&vcx, |app, _| app.session().unwrap().account.clone());
-    app.update_in(&mut vcx, |app, window, cx| {
+    let on_screen = app.peek(&vcx, |app, _| app.main_session().unwrap().account.clone());
+    app.act_in(&mut vcx, |app, window, cx| {
         let ringing = ring();
         let call_id = ringing.call_id;
         app.background.ringing = Some(ringing);
@@ -563,7 +576,7 @@ fn the_on_screen_call_pass_keeps_a_background_accounts_pick(cx: &mut TestAppCont
 fn a_call_on_another_account_can_be_answered_from_the_lock_screen(cx: &mut TestAppContext) {
     use gpui_kit::test::TestWindowExt;
     let (app, mut vcx) = new_app(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.account.passcode.enabled = true;
         app.lock_by_passcode(cx);
         app.background.ringing = Some(ring());
@@ -578,7 +591,7 @@ fn a_call_on_another_account_can_be_answered_from_the_lock_screen(cx: &mut TestA
     assert!(drawn(&mut vcx, "lock-background-call-decline"));
     vcx.update(|window, cx| window.click("lock-background-call-decline", cx));
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.background_ring_account().is_none(), "declined");
         assert!(app.account.passcode.is_locked(), "still locked");
     });
@@ -614,7 +627,7 @@ fn another_accounts_message_asks_for_attention_without_a_render(cx: &mut TestApp
     let (app, mut vcx) = new_app(cx);
     vcx.run_until_parked();
     attention_asks::take();
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let drain = quill::notify_accounts::NotifyDrain {
             attention: true,
             ..Default::default()
@@ -622,7 +635,7 @@ fn another_accounts_message_asks_for_attention_without_a_render(cx: &mut TestApp
         app.deliver_background(&other_account(), drain, cx);
     });
     assert_eq!(attention_asks::take(), 1);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let quiet = quill::notify_accounts::NotifyDrain::default();
         app.deliver_background(&other_account(), quiet, cx);
     });
@@ -639,7 +652,7 @@ fn another_accounts_message_asks_for_attention_without_a_render(cx: &mut TestApp
 fn answering_another_accounts_call_during_a_recording_asks(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     crate::ui::task_rig_tests::record(&app, &mut vcx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.background.ringing = Some(ring());
         app.answer_background_call(window, cx);
         assert!(app.recording.question().is_some());
@@ -652,7 +665,7 @@ fn answering_another_accounts_call_during_a_recording_asks(cx: &mut TestAppConte
 fn a_notification_of_another_account_during_a_recording_asks(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     crate::ui::task_rig_tests::record(&app, &mut vcx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.switch_and_open(
             ChatClick::new(other_account(), ChatId(12), NotificationAction::Open),
             window,

@@ -55,7 +55,7 @@ impl QuillApp {
         self.stories.stats_asked.reset();
         self.stories.stats_scroll = ScrollHandle::new();
         let is_dark = super::chat_theme::is_dark_palette();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live
                 .driver
                 .retry_story_statistics(*chat_id, story_id, is_dark)
@@ -67,7 +67,7 @@ impl QuillApp {
                     tr(keys::Q_MEDIA_COULD_NOT_LOAD_STORY_STATISTICS).to_string(),
                 );
             }
-        } else if self.demo_session.is_some() {
+        } else if self.clients.demo.as_deref().is_some() {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_MEDIA_DEMO_STORY_STATISTICS_RUN_WITH,
             )));
@@ -78,7 +78,7 @@ impl QuillApp {
     /// The statistics panel is near its end: ask for the next public shares.
     fn story_forwards_more(&mut self, cx: &mut Context<Self>, scrolled: bool) {
         // Paging needs a live connection; a demo session has nothing to ask.
-        if self.live.is_none() {
+        if self.clients.live.as_ref().is_none() {
             return;
         }
         let Some((chat_id, story_id)) = self
@@ -117,7 +117,7 @@ impl QuillApp {
     /// The public-story hits are near their end: ask for the next page.
     fn found_stories_more(&mut self, cx: &mut Context<Self>, scrolled: bool) {
         // Paging needs a live connection; a demo session has nothing to ask.
-        if self.live.is_none() {
+        if self.clients.live.as_ref().is_none() {
             return;
         }
         let Some(search) = self.session().and_then(|s| s.stories.search.as_ref()) else {
@@ -136,7 +136,7 @@ impl QuillApp {
         {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.load_more_found_stories();
         }
         cx.notify();
@@ -161,7 +161,7 @@ impl QuillApp {
         if offset.is_empty() && !failed {
             return;
         }
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live
                 .driver
                 .fetch_story_public_forwards(item.chat_id, item.story_id, &offset)
@@ -210,7 +210,7 @@ impl QuillApp {
             .max_h(px(420.))
             .overflow_y_scroll()
             .scrollbar_for(&self.stories.stats_scroll)
-            .on_scroll(watch_scroll(cx, Self::story_forwards_more))
+            .on_scroll(watch_scroll(self, cx, Self::story_forwards_more))
             .p_2()
             .rounded_md()
             .bg(bg_canvas())
@@ -436,13 +436,13 @@ impl QuillApp {
         // A new search starts its list over.
         self.stories.found_asked.reset();
         self.stories.found_scroll = ScrollHandle::new();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live.driver.search_public_stories(query).is_err() {
                 self.set_note(StatusNote::error(tr(
                     keys::Q_MEDIA_COULD_NOT_SEARCH_STORIES,
                 )));
             }
-        } else if self.demo_session.is_some() {
+        } else if self.clients.demo.as_deref().is_some() {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_MEDIA_DEMO_PUBLIC_STORY_SEARCH_RUNS,
             )));
@@ -596,7 +596,7 @@ impl QuillApp {
             .max_h(px(260.))
             .overflow_y_scroll()
             .scrollbar_for(&self.stories.found_scroll)
-            .on_scroll(watch_scroll(cx, Self::found_stories_more));
+            .on_scroll(watch_scroll(self, cx, Self::found_stories_more));
         if !stories.is_empty() {
             let mut list = div()
                 .on_children_prepainted(self.chat_list.keys.tiles_bounds_recorder(keys))

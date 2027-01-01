@@ -37,7 +37,7 @@ impl QuillApp {
         self.payments
             .gift_recipient_search
             .update(cx, |input, cx| input.set_value("", window, cx));
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.load_gift_recipients().is_err()
         {
             self.set_note(StatusNote::error(tr(keys::Q_MONEY_COULDNT_OPEN_THE_GIFTS)));
@@ -52,7 +52,7 @@ impl QuillApp {
     /// Retry on the failed contacts line: asks again, and says so when the
     /// request cannot even be sent.
     fn retry_gift_recipients(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.load_gift_recipients().is_err()
         {
             self.set_note(StatusNote::error(tr(keys::Q_MONEY_COULDNT_OPEN_THE_GIFTS)));
@@ -116,7 +116,7 @@ impl QuillApp {
                                     })),
                             ),
                     );
-                } else if contacts.data().is_none() && this.live.is_some() {
+                } else if contacts.data().is_none() && this.clients.live.as_ref().is_some() {
                     body = body.child(
                         div()
                             .flex()

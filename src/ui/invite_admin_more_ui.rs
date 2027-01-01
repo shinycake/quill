@@ -51,7 +51,7 @@ impl QuillApp {
     pub(super) fn open_admin_links(&mut self, chat_id: ChatId, admin: i64, cx: &mut Context<Self>) {
         self.screen.connection.set_note_for(
             &self.screen.windows,
-            match self.live.as_mut() {
+            match self.clients.live.as_mut() {
                 Some(live) => match live.driver.open_admin_invite_links(chat_id, admin) {
                     Ok(Some(_)) => StatusNote::default(),
                     // Only the owner may list another administrator's links.
@@ -78,9 +78,9 @@ impl QuillApp {
     }
 
     fn close_admin_links(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.close_admin_invite_links(chat_id);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.groups.invite_pages.close_admin_links(chat_id.0);
         }
         cx.notify();
@@ -113,7 +113,7 @@ impl QuillApp {
                     let _ = app.update(cx, |this, cx| {
                         this.screen.connection.set_note_for(
                             &this.screen.windows,
-                            match this.live.as_mut() {
+                            match this.clients.live.as_mut() {
                                 Some(live) => {
                                     match live.driver.delete_all_revoked_admin_links(chat_id, admin)
                                     {
@@ -301,7 +301,7 @@ impl QuillApp {
             .session()
             .and_then(|s| s.groups.invite_pages.join_requests(chat_id.0))
             .is_some_and(|state| state.invite_link == invite_link);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if open {
                 live.driver.close_link_join_requests(chat_id);
             } else if !live
@@ -313,7 +313,7 @@ impl QuillApp {
                     keys::Q_CHAT_COULD_NOT_LOAD_JOIN_REQUESTS,
                 )));
             }
-        } else if open && let Some(session) = self.demo_session.as_mut() {
+        } else if open && let Some(session) = self.clients.demo.as_deref_mut() {
             session.groups.invite_pages.close_join_requests(chat_id.0);
         }
         cx.notify();
@@ -322,7 +322,7 @@ impl QuillApp {
     fn process_link_requests(&mut self, chat_id: ChatId, approve: bool, cx: &mut Context<Self>) {
         self.screen.connection.set_note_for(
             &self.screen.windows,
-            match self.live.as_mut() {
+            match self.clients.live.as_mut() {
                 Some(live) => match live.driver.process_link_join_requests(chat_id, approve) {
                     Ok(Some(_)) => StatusNote::default(),
                     Ok(None) => StatusNote::info(tr(keys::Q_PEOPLE_REQUEST_ALREADY_IN_FLIGHT)),
@@ -335,7 +335,7 @@ impl QuillApp {
     }
 
     fn load_more_link_requests(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.load_more_link_join_requests(chat_id);
         }
         cx.notify();

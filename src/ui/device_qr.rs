@@ -142,7 +142,7 @@ impl QuillApp {
 
     pub(super) fn scan_device_qr(&mut self, cx: &mut Context<Self>) {
         if self.device_link_busy()
-            || !self.live.as_ref().is_some_and(|live| {
+            || !self.clients.live.as_ref().is_some_and(|live| {
                 matches!(
                     live.driver.session.auth,
                     quill::telegram::envelope::AuthorizationState::Ready
@@ -158,7 +158,7 @@ impl QuillApp {
         cx.notify();
     }
     pub(super) fn poll_device_qr(&mut self, cx: &mut Context<Self>) {
-        if !self.live.as_ref().is_some_and(|live| {
+        if !self.clients.live.as_ref().is_some_and(|live| {
             matches!(
                 live.driver.session.auth,
                 quill::telegram::envelope::AuthorizationState::Ready
@@ -168,6 +168,7 @@ impl QuillApp {
             return;
         }
         if let Some(linked) = self
+            .clients
             .live
             .as_mut()
             .and_then(|live| live.driver.session.settings.device_login.take_result())
@@ -209,7 +210,7 @@ impl QuillApp {
     /// is never logged.
     pub(super) fn paste_device_login_link(&mut self, cx: &mut Context<Self>) {
         if self.device_link_busy()
-            || !self.live.as_ref().is_some_and(|live| {
+            || !self.clients.live.as_ref().is_some_and(|live| {
                 matches!(
                     live.driver.session.auth,
                     quill::telegram::envelope::AuthorizationState::Ready
@@ -241,6 +242,7 @@ impl QuillApp {
             return;
         };
         let result = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.confirm_device_login(&link));
@@ -256,7 +258,7 @@ impl QuillApp {
     /// matched to no asker.
     pub(super) fn clear_device_qr(&mut self) {
         self.privacy.device_link = DeviceLink::default();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.settings.device_login.discard();
         }
     }

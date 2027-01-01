@@ -107,7 +107,7 @@ impl QuillApp {
             line: state::Line::None,
         });
         self.open_box(crate::ui::shell::DialogKind::Business);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.settings.business.error = None;
             let _ = live.driver.ensure_quick_reply_shortcuts();
             // The hub's row order, and the clips of the feature previews.
@@ -222,7 +222,7 @@ impl QuillApp {
                     self.business_fill_draft(view, window, cx);
                 }
                 if view == View::Hours
-                    && let Some(live) = self.live.as_mut()
+                    && let Some(live) = self.clients.live.as_mut()
                 {
                     let _ = live.driver.ensure_time_zones();
                 }
@@ -236,7 +236,7 @@ impl QuillApp {
             }
             View::StickerPick => self.open_start_page_stickers(cx),
             View::ChatLinks => {
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.clients.live.as_mut() {
                     let _ = live.driver.ensure_chat_links();
                 }
             }
@@ -325,7 +325,7 @@ impl QuillApp {
 
     /// A waiting screen's Retry: the own full info, asked again.
     pub(super) fn retry_business_info(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.fetch_business_own_info();
         }
         cx.notify();
@@ -412,7 +412,7 @@ impl QuillApp {
         what: &str,
         send: impl FnOnce(&mut quill::connect::ConnectDriver<quill::connect::LiveSender>) -> bool,
     ) -> Leave {
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             None => Leave::Go(Some(Self::DEMO_LINE.into())),
             Some(live) => {
                 if send(&mut live.driver) {

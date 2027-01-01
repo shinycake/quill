@@ -5,6 +5,7 @@
 
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
+use crate::ui::test_act::ActInWindow as _;
 use gpui_kit::{TestAppContext, WindowHandle};
 use quill::gift_manage::GiftRecipient;
 use quill::ids::ChatId;
@@ -22,7 +23,7 @@ fn demo(cx: &mut TestAppContext) -> WindowHandle<QuillApp> {
 fn another_gift_drops_the_first_gifts_upgrade_box(cx: &mut TestAppContext) {
     let window = demo(cx);
     window
-        .update(cx, |app, window, cx| {
+        .act_here(cx, |app, window, cx| {
             if let Some(hub) = app.hub_mut() {
                 hub.received.open();
             }
@@ -46,8 +47,8 @@ fn another_gift_drops_the_first_gifts_upgrade_box(cx: &mut TestAppContext) {
 fn buy_by_name_from_send_gift_buys_for_its_recipient(cx: &mut TestAppContext) {
     let window = demo(cx);
     window
-        .update(cx, |app, window, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+        .act_here(cx, |app, window, cx| {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.open_chat(ChatId(11));
                 session.payments.gifts_manage.send =
                     quill::gift_manage::SendGiftState::opened_for(GiftRecipient {
@@ -72,8 +73,8 @@ fn buy_by_name_from_send_gift_buys_for_its_recipient(cx: &mut TestAppContext) {
 fn a_purchase_on_its_way_is_not_taken_over_by_another_chats_box(cx: &mut TestAppContext) {
     let window = demo(cx);
     window
-        .update(cx, |app, window, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+        .act_here(cx, |app, window, cx| {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.payments.marketplace_gift = Some(quill::marketplace::GiftPurchase {
                     chat_id: ChatId(501),
                     recipient: MessageSender::User { user_id: 501 },
@@ -100,8 +101,8 @@ fn a_purchase_on_its_way_is_not_taken_over_by_another_chats_box(cx: &mut TestApp
 fn a_fresh_box_hides_the_purchase_of_an_earlier_one(cx: &mut TestAppContext) {
     let window = demo(cx);
     window
-        .update(cx, |app, window, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+        .act_here(cx, |app, window, cx| {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.payments.marketplace_gift = Some(quill::marketplace::GiftPurchase {
                     chat_id: ChatId(501),
                     recipient: MessageSender::User { user_id: 501 },
@@ -114,7 +115,7 @@ fn a_fresh_box_hides_the_purchase_of_an_earlier_one(cx: &mut TestAppContext) {
             app.open_marketplace_for(Some(ChatId(501)), window, cx);
             let draft = app.payments.marketplace.draft().cloned();
             let gift = app
-                .session()
+                .main_session()
                 .and_then(|s| s.payments.marketplace_gift.clone());
             assert!(gift.is_some(), "the session's copy is not reset by the box");
             assert!(draft.is_some_and(|d| gift.is_some_and(|g| !d.shows(&g))));

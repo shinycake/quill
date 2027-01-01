@@ -19,7 +19,7 @@ impl QuillApp {
             [] => {}
             [only] => self.view_message_sticker_set(*only, cx),
             several => {
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.clients.live.as_mut() {
                     for &set_id in several {
                         // A title that can't be asked for stays unnamed.
                         let _ = live.driver.fetch_emoji_pack_title(set_id);

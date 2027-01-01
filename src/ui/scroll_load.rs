@@ -9,6 +9,7 @@
 //! [`loading_row`] is the shared spinner row.
 #![deny(clippy::indexing_slicing)]
 
+use super::app::QuillApp;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::*;
 use gpui_kit::*;
@@ -58,13 +59,15 @@ pub(super) fn scrolled_within(scroll: &ScrollHandle, threshold: Pixels) -> bool 
 /// Run `check` once this frame is laid out. A page that arrived and left the
 /// list short of the view, or a list that just opened, then asks for the next
 /// page without waiting for a scroll.
-pub(super) fn after_layout<T: 'static>(
-    cx: &mut Context<T>,
-    check: impl FnOnce(&mut T, &mut Context<T>) + 'static,
+/// `check` runs for the window being drawn now, whose list it is.
+pub(super) fn after_layout(
+    app: &QuillApp,
+    cx: &mut Context<QuillApp>,
+    check: impl FnOnce(&mut QuillApp, &mut Context<QuillApp>) + 'static,
 ) {
-    let entity = cx.entity();
+    let drawn = app.scoped_app(cx);
     cx.defer(move |cx| {
-        entity.update(cx, check);
+        let _ = drawn.update(cx, check);
     });
 }
 
@@ -96,12 +99,13 @@ impl Asked {
 /// view, or a page that just arrived). `check` decides with [`load_due`], must
 /// not notify unless it sent a request, and should not retry a failed page
 /// unless `scrolled`.
-pub(super) fn watch<T: 'static>(
+pub(super) fn watch(
     body: impl IntoElement,
-    cx: &mut Context<T>,
-    check: fn(&mut T, &mut Context<T>, bool),
+    app: &QuillApp,
+    cx: &mut Context<QuillApp>,
+    check: fn(&mut QuillApp, &mut Context<QuillApp>, bool),
 ) -> Div {
-    after_layout(cx, move |this, cx| check(this, cx, false));
+    after_layout(app, cx, move |this, cx| check(this, cx, false));
     div()
         .on_scroll(cx.listener(move |this, _, _, cx| check(this, cx, true)))
         .child(body)
@@ -110,12 +114,16 @@ pub(super) fn watch<T: 'static>(
 /// The wheel listener for a scroll container that is itself laid out by a
 /// parent (so it cannot be wrapped in another element): `check` runs on
 /// every wheel event over it and once after every frame, as in [`watch`].
-pub(super) fn watch_scroll<T: 'static>(
-    cx: &mut Context<T>,
-    check: fn(&mut T, &mut Context<T>, bool),
-) -> impl Fn(&ScrollEvent, &mut Window, &mut App) + 'static {
-    after_layout(cx, move |this, cx| check(this, cx, false));
-    cx.listener(move |this, _, _, cx| check(this, cx, true))
+pub(super) fn watch_scroll(
+    app: &QuillApp,
+    cx: &mut Context<QuillApp>,
+    check: fn(&mut QuillApp, &mut Context<QuillApp>, bool),
+) -> impl Fn(&ScrollEvent, &mut Window, &mut App) + use<> {
+    after_layout(app, cx, move |this, cx| check(this, cx, false));
+    let app = cx.weak_entity();
+    move |_, _, cx| {
+        let _ = app.update(cx, |app, cx| check(app, cx, true));
+    }
 }
 
 /// The row at the end of a list while the next page loads: a spinner and

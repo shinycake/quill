@@ -62,7 +62,7 @@ impl QuillApp {
         parts: (u8, u8, Option<i32>),
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_PEOPLE_BIRTHDAY_SUGGESTED)));
             cx.notify();
             return true;

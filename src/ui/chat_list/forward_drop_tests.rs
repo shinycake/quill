@@ -11,6 +11,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -67,7 +68,9 @@ fn banner(vcx: &mut VisualTestContext) -> bool {
 }
 
 fn open_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<ChatId> {
-    app.update(vcx, |app, _| app.session().and_then(|s| s.open_chat_id()))
+    app.act(vcx, |app, _| {
+        app.main_session().and_then(|s| s.open_chat_id())
+    })
 }
 
 fn dragging(vcx: &mut VisualTestContext) -> bool {
@@ -81,7 +84,7 @@ fn message_centre(
     vcx: &mut VisualTestContext,
     id: MessageId,
 ) -> Point<gpui_kit::Pixels> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let hits = app.history.hit_rows.borrow();
         hits.iter()
             .find_map(|(ix, bounds)| match app.history.rows.get(*ix) {
@@ -132,7 +135,7 @@ fn a_selected_message_lifts_the_selection_and_lights_the_row_under_it(cx: &mut T
         "the forward banner shows over the conversation"
     );
     // The drag neither range-selected nor toggled anything.
-    let ids = app.read_with(vcx, |app, _| {
+    let ids = app.peek(vcx, |app, _| {
         app.forward_draft()
             .map(|draft| draft.message_ids)
             .unwrap_or_default()
@@ -149,7 +152,7 @@ fn dropping_on_a_row_opens_the_chat_with_the_messages_in_its_forward_bar(cx: &mu
     vcx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
     frames(vcx);
     assert_eq!(open_chat(&app, vcx), Some(ChatId(12)));
-    let (dest, from, ids) = app.read_with(vcx, |app, _| {
+    let (dest, from, ids) = app.peek(vcx, |app, _| {
         let draft = app.share.forward.draft();
         (
             app.share.forward.bar_dest(),
@@ -179,18 +182,22 @@ fn a_forward_drag_does_not_open_the_row_it_rests_on(cx: &mut TestAppContext) {
 fn the_list_keeps_its_order_while_a_forward_drag_hovers_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = selected(cx);
     let vcx = &mut vcx;
-    assert_eq!(app.read_with(vcx, |app, _| app.frozen_rows()), 0);
+    assert_eq!(app.peek(vcx, |app, _| app.frozen_rows()), 0);
     let to = row_centre(vcx, 12);
     lift_and_move(&app, vcx, MessageId(101), to);
-    assert!(app.read_with(vcx, |app, _| app.frozen_rows()) > 0);
+    assert!(app.peek(vcx, |app, _| app.frozen_rows()) > 0);
 }
 
 #[gpui_kit::test]
 fn a_drop_on_a_channel_the_user_cannot_post_in_changes_nothing(cx: &mut TestAppContext) {
     let (app, mut vcx) = selected(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
-        if let Some(summary) = app.demo_session.as_mut().and_then(|s| s.chats.get_mut(&13)) {
+    app.act(vcx, |app, _| {
+        if let Some(summary) = app
+            .clients
+            .main_demo_mut()
+            .and_then(|s| s.chats.get_mut(&13))
+        {
             summary.kind = quill::telegram::envelope::ChatKind::Supergroup {
                 supergroup_id: 4242,
                 is_channel: true,
@@ -205,18 +212,15 @@ fn a_drop_on_a_channel_the_user_cannot_post_in_changes_nothing(cx: &mut TestAppC
     vcx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
     frames(vcx);
     assert_eq!(open_chat(&app, vcx), Some(ChatId(11)));
-    assert_eq!(
-        app.read_with(vcx, |app, _| app.share.forward.bar_dest()),
-        None
-    );
+    assert_eq!(app.peek(vcx, |app, _| app.share.forward.bar_dest()), None);
 }
 
 #[gpui_kit::test]
 fn a_protected_chat_never_lifts_its_messages(cx: &mut TestAppContext) {
     let (app, mut vcx) = selected(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.chats_state.protected_chats.insert(11);
         }
     });
@@ -254,7 +258,7 @@ fn a_wiggle_shorter_than_the_start_distance_is_still_a_click(cx: &mut TestAppCon
     vcx.simulate_mouse_up(near, MouseButton::Left, none);
     frames(vcx);
     assert!(!dragging(vcx), "the lifted picture went back");
-    let ids = app.read_with(vcx, |app, _| {
+    let ids = app.peek(vcx, |app, _| {
         app.forward_draft()
             .map(|draft| draft.message_ids)
             .unwrap_or_default()
@@ -275,7 +279,7 @@ fn a_second_drag_starts_clean_after_one_released_elsewhere(cx: &mut TestAppConte
     vcx.simulate_mouse_up(away, MouseButton::Left, Modifiers::default());
     frames(vcx);
     assert!(!lit(vcx, 12) && !banner(vcx));
-    let frozen = app.read_with(vcx, |app, _| app.frozen_rows());
+    let frozen = app.peek(vcx, |app, _| app.frozen_rows());
     assert_eq!(frozen, 0, "the list unfroze");
     assert_eq!(open_chat(&app, vcx), Some(ChatId(11)));
     // The next drag lights only what it is over.
@@ -288,10 +292,10 @@ fn a_second_drag_starts_clean_after_one_released_elsewhere(cx: &mut TestAppConte
 fn an_unforwardable_member_keeps_the_selection_from_lifting(cx: &mut TestAppContext) {
     let (app, mut vcx) = selected(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         if let Some(message) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|s| s.histories.get_mut(&11))
             .and_then(|h| h.messages.get_mut(&102))
         {
@@ -304,7 +308,7 @@ fn an_unforwardable_member_keeps_the_selection_from_lifting(cx: &mut TestAppCont
     assert!(!dragging(vcx) && !lit(vcx, 12) && !banner(vcx));
     vcx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
     frames(vcx);
-    let ids = app.read_with(vcx, |app, _| {
+    let ids = app.peek(vcx, |app, _| {
         app.share
             .forward
             .draft()
@@ -322,8 +326,12 @@ fn an_unforwardable_member_keeps_the_selection_from_lifting(cx: &mut TestAppCont
 fn a_drop_on_a_forum_row_asks_for_a_topic_and_opens_nothing(cx: &mut TestAppContext) {
     let (app, mut vcx) = selected(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
-        if let Some(summary) = app.demo_session.as_mut().and_then(|s| s.chats.get_mut(&13)) {
+    app.act(vcx, |app, _| {
+        if let Some(summary) = app
+            .clients
+            .main_demo_mut()
+            .and_then(|s| s.chats.get_mut(&13))
+        {
             summary.kind = quill::telegram::envelope::ChatKind::Supergroup {
                 supergroup_id: 4242,
                 is_channel: false,
@@ -337,18 +345,19 @@ fn a_drop_on_a_forum_row_asks_for_a_topic_and_opens_nothing(cx: &mut TestAppCont
     vcx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
     frames(vcx);
     assert_eq!(open_chat(&app, vcx), Some(ChatId(11)));
-    assert_eq!(
-        app.read_with(vcx, |app, _| app.share.forward.bar_dest()),
-        None
-    );
+    assert_eq!(app.peek(vcx, |app, _| app.share.forward.bar_dest()), None);
 }
 
 #[gpui_kit::test]
 fn a_drop_on_a_secret_chat_is_refused(cx: &mut TestAppContext) {
     let (app, mut vcx) = selected(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
-        if let Some(summary) = app.demo_session.as_mut().and_then(|s| s.chats.get_mut(&13)) {
+    app.act(vcx, |app, _| {
+        if let Some(summary) = app
+            .clients
+            .main_demo_mut()
+            .and_then(|s| s.chats.get_mut(&13))
+        {
             summary.kind = quill::telegram::envelope::ChatKind::Secret {
                 secret_chat_id: 9,
                 user_id: quill::ids::UserId(9),
@@ -361,10 +370,7 @@ fn a_drop_on_a_secret_chat_is_refused(cx: &mut TestAppContext) {
     vcx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
     frames(vcx);
     assert_eq!(open_chat(&app, vcx), Some(ChatId(11)));
-    assert_eq!(
-        app.read_with(vcx, |app, _| app.share.forward.bar_dest()),
-        None
-    );
+    assert_eq!(app.peek(vcx, |app, _| app.share.forward.bar_dest()), None);
 }
 
 #[gpui_kit::test]
@@ -377,7 +383,7 @@ fn a_drop_on_the_same_chat_puts_the_forward_bar_in_it(cx: &mut TestAppContext) {
     frames(vcx);
     assert_eq!(open_chat(&app, vcx), Some(ChatId(11)));
     assert_eq!(
-        app.read_with(vcx, |app, _| app.share.forward.bar_dest()),
+        app.peek(vcx, |app, _| app.share.forward.bar_dest()),
         Some(ChatId(11))
     );
 }
@@ -388,7 +394,7 @@ fn a_one_column_window_ignores_a_forward_drag_over_a_row(cx: &mut TestAppContext
     let drag =
         quill::forward_drag::ForwardDrag::begin(ChatId(11), MessageId(101), &[], false, |_| true)
             .ok();
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         if let Some(drag) = drag.as_ref() {
             app.forward_over_row(ChatId(12), true, true, drag, window, cx);
         }
@@ -401,10 +407,10 @@ fn a_one_column_window_ignores_a_forward_drag_over_a_row(cx: &mut TestAppContext
 fn the_time_of_an_album_message_lifts_the_whole_album(cx: &mut TestAppContext) {
     let (app, mut vcx) = selected(cx);
     let vcx = &mut vcx;
-    let ids = app.update(vcx, |app, _| {
+    let ids = app.act(vcx, |app, _| {
         if let Some(history) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|s| s.histories.get_mut(&11))
         {
             for id in [101, 102] {
@@ -413,7 +419,7 @@ fn the_time_of_an_album_message_lifts_the_whole_album(cx: &mut TestAppContext) {
                 }
             }
         }
-        let session = app.session()?;
+        let session = app.main_session()?;
         let message = session.histories.get(&11)?.messages.get(&101)?;
         let drag = crate::ui::forward_drag_source::drag_for_message(Some(session), message)?;
         Some(drag.ids().to_vec())

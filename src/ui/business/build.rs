@@ -95,7 +95,7 @@ impl QuillApp {
                             .checked(on)
                             .accessibility_label(tr(keys::BUSINESS_BUTTON_SPONSORED))
                             .on_click(cx.listener(|this, &next: &bool, _, cx| {
-                                match this.live.as_mut() {
+                                match this.clients.live.as_mut() {
                                     Some(live) => {
                                         let _ = live.driver.set_sponsored_enabled(next);
                                     }

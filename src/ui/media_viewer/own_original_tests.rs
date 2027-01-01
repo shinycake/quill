@@ -5,6 +5,7 @@
 use super::wheel_ui_tests::{new_app, settle};
 use crate::ui::app::QuillApp;
 use crate::ui::message_media::viewer_display_path_or_saved;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{ClipboardItem, Entity, Focusable, Image, ImageFormat, VisualTestContext};
 use quill::composer::ComposerAttachment;
 use quill::ids::{ChatId, FileId, MessageId};
@@ -22,10 +23,10 @@ const THUMB: i32 = 9302;
 
 fn apply(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, update: Value) {
     static SEQ: AtomicU64 = AtomicU64::new(77_000);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let envelope = parse_envelope(&update.to_string()).expect("valid TDLib JSON");
-        app.demo_session
-            .as_mut()
+        app.clients
+            .main_demo_mut()
             .expect("demo session")
             .apply(OwnedEnvelope {
                 seq: SEQ.fetch_add(1, Ordering::Relaxed),
@@ -109,9 +110,9 @@ fn paste_and_send_as_file(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -
         .write_to(&mut png, image::ImageFormat::Png)
         .expect("encode");
     let png = png.into_inner();
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         // As a client does: what lies outside these is an original.
-        let session = app.demo_session.as_mut().expect("demo session");
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.set_media_folders(vec![crate::ui::demo::demo_media_allowlist()]);
         app.close_settings();
         app.composer.update(cx, |input, cx| input.focus(window, cx));
@@ -121,12 +122,12 @@ fn paste_and_send_as_file(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -
         )));
     });
     settle(vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         assert!(app.composer.read(cx).focus_handle(cx).is_focused(window));
         assert!(app.paste_image_from_clipboard(window, cx));
         app.update_pending_attachments(|tray| ComposerAttachment::set_send_as_files(tray, true));
     });
-    let path = app.read_with(vcx, |app, _| {
+    let path = app.peek(vcx, |app, _| {
         let sent = app.pending_attachments().first().expect("the pasted file");
         PathBuf::from(sent.send_path_str().expect("a send path"))
     });
@@ -154,7 +155,7 @@ fn paste_and_send_as_file(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -
 }
 
 fn viewer_path(app: &QuillApp) -> Option<PathBuf> {
-    let session = app.session()?;
+    let session = app.main_session()?;
     let item = app.viewer.state.current()?;
     viewer_display_path_or_saved(
         item,
@@ -165,7 +166,7 @@ fn viewer_path(app: &QuillApp) -> Option<PathBuf> {
 }
 
 fn asked_to_download(app: &QuillApp) -> bool {
-    let session = app.session().expect("demo session");
+    let session = app.main_session().expect("demo session");
     session.media.downloads.is_requested(DOC)
 }
 
@@ -181,11 +182,11 @@ fn a_pasted_picture_sent_as_a_file_is_sharp_in_the_card_and_viewer(
     assert!(vcx.debug_bounds(card.leak()).is_some(), "the picture card");
     assert!(vcx.debug_bounds(disc.leak()).is_none(), "no download arrow");
 
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert!(app.open_file_viewer(ChatId(CHAT), MessageId(SENT), cx));
     });
     settle(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(viewer_path(app), original.canonicalize().ok());
         assert!(!asked_to_download(app));
     });
@@ -199,11 +200,11 @@ fn opening_a_sent_picture_whose_original_was_deleted_downloads_it(
     let vcx = &mut vcx;
     let original = paste_and_send_as_file(&app, vcx);
     std::fs::remove_file(&original).expect("delete the original");
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert!(app.open_file_viewer(ChatId(CHAT), MessageId(SENT), cx));
     });
     settle(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(asked_to_download(app));
         assert_eq!(viewer_path(app), None);
     });
@@ -220,9 +221,9 @@ fn show_in_folder_on_a_deleted_original_downloads_it(cx: &mut gpui_kit::TestAppC
     let vcx = &mut vcx;
     let original = paste_and_send_as_file(&app, vcx);
     std::fs::remove_file(&original).expect("delete the original");
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.reveal_downloaded_file(FileId(DOC), cx);
     });
     settle(vcx);
-    app.read_with(vcx, |app, _| assert!(asked_to_download(app)));
+    app.peek(vcx, |app, _| assert!(asked_to_download(app)));
 }

@@ -275,7 +275,7 @@ impl QuillApp {
             cx,
         );
         if has_email
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
             && live.driver.request_password_recovery().is_err()
         {
             self.set_note(StatusNote::error(tr(

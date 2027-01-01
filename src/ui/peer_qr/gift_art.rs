@@ -267,7 +267,7 @@ impl QuillApp {
                 .insert(key, Slot::Loading { _job: job });
         }
         if !missing.is_empty()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             live.driver.download_share_theme_files(&missing);
         }

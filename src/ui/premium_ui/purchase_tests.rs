@@ -4,6 +4,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::premium_hub::promo::PromoPage;
@@ -33,8 +34,8 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn open_premium(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, purchase: PremiumPurchase) {
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session
             .payments
             .hub
@@ -49,8 +50,8 @@ fn hub_state(
     app: &Entity<QuillApp>,
     vcx: &mut VisualTestContext,
 ) -> (bool, Option<(String, String)>) {
-    app.read_with(vcx, |app, _| {
-        let hub = &app.session().expect("session").payments.hub;
+    app.peek(vcx, |app, _| {
+        let hub = &app.main_session().expect("session").payments.hub;
         (
             hub.premium_open(),
             hub.auto_start
@@ -74,8 +75,8 @@ fn the_bot_from_the_app_config_closes_the_dialog_and_queues_no_start_without_a_d
             invoice_slug: "slug".into(),
         },
     );
-    app.update_in(vcx, |app, window, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, window, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.payments.hub.set_promo_page(PromoPage::Limits);
         app.start_premium_payment(window, cx);
     });
@@ -89,7 +90,7 @@ fn without_a_bot_or_slug_nothing_opens_and_the_dialog_stays(cx: &mut TestAppCont
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     open_premium(&app, vcx, PremiumPurchase::default());
-    app.update_in(vcx, |app, window, cx| app.start_premium_payment(window, cx));
+    app.act_in(vcx, |app, window, cx| app.start_premium_payment(window, cx));
     vcx.run_until_parked();
     assert_eq!(hub_state(&app, vcx), (true, None));
 }
@@ -106,7 +107,7 @@ fn the_invoice_slug_is_used_when_no_bot_is_named(cx: &mut TestAppContext) {
             invoice_slug: "slug".into(),
         },
     );
-    app.update_in(vcx, |app, window, cx| app.start_premium_payment(window, cx));
+    app.act_in(vcx, |app, window, cx| app.start_premium_payment(window, cx));
     vcx.run_until_parked();
     // No bot start is armed; the payment form opens instead.
     assert_eq!(hub_state(&app, vcx), (false, None));
@@ -130,7 +131,7 @@ fn the_queued_start_does_not_outlive_the_screen(cx: &mut TestAppContext) {
     );
     // A demo sends no resolve, so the start a live resolve would queue is
     // set here, tied to a request.
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         if let Some(hub) = app.hub_mut() {
             hub.auto_start = Some(quill::premium_hub::PremiumAutoStart {
                 username: "premiumbot".into(),
@@ -140,7 +141,7 @@ fn the_queued_start_does_not_outlive_the_screen(cx: &mut TestAppContext) {
         }
     });
     assert!(hub_state(&app, vcx).1.is_some());
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         crate::ui::payments_state::PaymentUi::farewell(app, window, cx)
     });
     assert_eq!(hub_state(&app, vcx).1, None);

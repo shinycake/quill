@@ -74,6 +74,7 @@ impl QuillApp {
         };
         let owner = cx.entity().downgrade();
         let opened = owner.clone();
+        let drawn_in = self.windows.in_place;
         let menu_name = name.clone();
         let button = Button::new(SharedString::from(format!(
             "story-music-{}-{}",
@@ -126,11 +127,13 @@ impl QuillApp {
         .on_open_change(move |open, _, cx| {
             let open = *open;
             let _ = opened.update(cx, |this, cx| {
-                this.stories.with_viewer_ui(|ui| ui.menu.set(story, open));
-                if open && let Some(live) = this.live.as_mut() {
-                    live.driver.check_story_music(story.0, story.1);
-                }
-                cx.notify();
+                this.in_window_scope(drawn_in, cx, |this, cx| {
+                    this.stories.with_viewer_ui(|ui| ui.menu.set(story, open));
+                    if open && let Some(live) = this.clients.live.as_mut() {
+                        live.driver.check_story_music(story.0, story.1);
+                    }
+                    cx.notify();
+                });
             });
         });
         Some(
@@ -156,7 +159,7 @@ impl QuillApp {
         else {
             return;
         };
-        let note = match (act, self.live.as_mut()) {
+        let note = match (act, self.clients.live.as_mut()) {
             (DiscAct::CopyName, _) => {
                 cx.write_to_clipboard(ClipboardItem::new_string(name));
                 StatusNote::info(tr(keys::TEXT_COPIED))
@@ -195,7 +198,7 @@ impl QuillApp {
         else {
             return;
         };
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let wanted = live

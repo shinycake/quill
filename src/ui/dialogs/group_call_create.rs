@@ -133,7 +133,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         match kind {
-            CreateKind::Now => match self.live.as_mut() {
+            CreateKind::Now => match self.clients.live.as_mut() {
                 Some(live) => match live.driver.request_create_join_as(chat_id) {
                     Ok(request) => {
                         self.group_call_boxes.start_dialog = Some(GroupCallCreate {
@@ -351,9 +351,9 @@ impl QuillApp {
             Some(CreateStep::Waiting(request)) => Some(*request),
             _ => None,
         };
-        let session = match self.live.as_mut() {
+        let session = match self.clients.live.as_mut() {
             Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
+            None => self.clients.demo.as_deref_mut(),
         };
         let Some(session) = session else {
             return;
@@ -423,7 +423,7 @@ impl QuillApp {
         }
         self.group_call_boxes.start_dialog = None;
         // The call you are in ends only for a request the driver will take.
-        if let Some(live) = self.live.as_ref()
+        if let Some(live) = self.clients.live.as_ref()
             && live
                 .driver
                 .check_create_video_chat(chat_id.0, String::new(), start_date)
@@ -433,13 +433,18 @@ impl QuillApp {
             return;
         }
         self.end_current_call_for_create(cx);
-        let sent = match self.live.as_mut() {
+        let sent = match self.clients.live.as_mut() {
             Some(live) => live
                 .driver
                 .start_video_chat(chat_id.0, String::new(), start_date)
                 .ok(),
             // Screenshot demos and tests have no TDLib: nothing to send.
-            None => self.demo_session.is_some().then_some(RequestId(0)),
+            None => self
+                .clients
+                .demo
+                .as_deref()
+                .is_some()
+                .then_some(RequestId(0)),
         };
         self.created_video_chat(chat_id, sent, start_date == 0, join_as, window, cx);
     }
@@ -499,9 +504,9 @@ impl QuillApp {
             return;
         }
         if !in_call {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 live.driver.drop_group_call_locally();
-            } else if let Some(session) = self.demo_session.as_mut() {
+            } else if let Some(session) = self.clients.demo.as_deref_mut() {
                 session.leave_group_call_local();
             }
         } else {

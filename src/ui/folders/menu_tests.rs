@@ -4,6 +4,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -45,9 +46,9 @@ fn the_folder_box_keeps_its_chat_when_another_opens(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     frames(vcx);
-    let (first, second) = app.read_with(vcx, |app, _| {
+    let (first, second) = app.peek(vcx, |app, _| {
         let mut ids: Vec<i64> = app
-            .session()
+            .main_session()
             .map(|s| s.chats.keys().copied().collect())
             .unwrap_or_default();
         ids.sort_unstable();
@@ -57,9 +58,9 @@ fn the_folder_box_keeps_its_chat_when_another_opens(cx: &mut TestAppContext) {
             ids.next().expect("another chat"),
         )
     });
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(first, window, cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.chat_list.chat_lists_for_add.insert(
                 first.0,
                 quill::state::fetch::Fetch::Ready(vec![ChatList::Main]),
@@ -70,12 +71,14 @@ fn the_folder_box_keeps_its_chat_when_another_opens(cx: &mut TestAppContext) {
     });
     frames(vcx);
     assert!(vcx.update(|window, _| window.try_find("folder-menu-add-main").is_some()));
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(second, window, cx)
     });
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app.session().and_then(|s| s.open_chat_id())),
+        app.peek(vcx, |app, _| app
+            .main_session()
+            .and_then(|s| s.open_chat_id())),
         Some(second)
     );
     assert!(

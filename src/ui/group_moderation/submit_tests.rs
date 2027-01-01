@@ -4,6 +4,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::dialogs::AdminDialog;
 use crate::ui::screenshot_demo::ScreenshotDemo;
+use crate::ui::test_act::ActInWindow as _;
 use gpui_kit::{TestAppContext, WindowHandle};
 use quill::ids::ChatId;
 use quill::state::{RequestPurpose, Submit};
@@ -21,10 +22,10 @@ fn window(cx: &mut TestAppContext) -> WindowHandle<QuillApp> {
 fn a_demote_stays_until_the_answer_then_closes(cx: &mut TestAppContext) {
     let window = window(cx);
     window
-        .update(cx, |app, _, cx| {
+        .act_here(cx, |app, _, cx| {
             let id = app
-                .demo_session
-                .as_mut()
+                .clients
+                .main_demo_mut()
                 .map(|session| session.request(RequestPurpose::SetChatTitle, Some(CHAT)))
                 .expect("demo session");
             let mut dialog = AdminDialog::demote_confirm(CHAT, 5);
@@ -32,7 +33,7 @@ fn a_demote_stays_until_the_answer_then_closes(cx: &mut TestAppContext) {
             app.admin.admin_dialog = Some(dialog);
             app.settle_moderation_submits(cx);
             assert!(app.admin.admin_dialog.is_some(), "still out");
-            if let Some(session) = app.demo_session.as_mut() {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.requests.take(id);
             }
             app.settle_moderation_submits(cx);
@@ -45,16 +46,16 @@ fn a_demote_stays_until_the_answer_then_closes(cx: &mut TestAppContext) {
 fn a_refused_demote_stays_with_the_reason(cx: &mut TestAppContext) {
     let window = window(cx);
     window
-        .update(cx, |app, _, cx| {
+        .act_here(cx, |app, _, cx| {
             let id = app
-                .demo_session
-                .as_mut()
+                .clients
+                .main_demo_mut()
                 .map(|session| session.request(RequestPurpose::SetChatTitle, Some(CHAT)))
                 .expect("demo session");
             let mut dialog = AdminDialog::demote_confirm(CHAT, 5);
             dialog.submit = Submit::sent(vec![id]);
             app.admin.admin_dialog = Some(dialog);
-            if let Some(session) = app.demo_session.as_mut() {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.requests.take(id);
                 session
                     .requests

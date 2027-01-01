@@ -40,7 +40,11 @@ impl QuillApp {
         self.payments
             .pick_search
             .update(cx, |input, cx| input.set_value("", window, cx));
-        let opened = self.live.as_mut().map(|live| live.driver.open_stars_gift());
+        let opened = self
+            .clients
+            .live
+            .as_mut()
+            .map(|live| live.driver.open_stars_gift());
         if !matches!(opened, Some(Ok(()))) {
             self.set_note(StatusNote::error(tr(
                 keys::Q_MONEY_COULD_NOT_OPEN_GIFT_STARS,
@@ -50,7 +54,7 @@ impl QuillApp {
     }
 
     pub(super) fn close_stars_gift_dialog(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.close_stars_gift();
         }
         cx.notify();
@@ -67,6 +71,7 @@ impl QuillApp {
             .pick_search
             .update(cx, |input, cx| input.set_value("", window, cx));
         let sent = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.choose_stars_gift_user(user_id, &name));
@@ -77,7 +82,7 @@ impl QuillApp {
     }
 
     fn stars_gift_back(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.payments.stars_gift.clear_target();
         }
         cx.notify();

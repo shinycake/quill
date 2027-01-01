@@ -9,6 +9,7 @@ use crate::ui::media_panel::{PanelCell, PanelRow, PanelTab, StickerSource};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::send_fly;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, ImageSource, TestAppContext, VisualTestContext, px, size};
@@ -75,7 +76,7 @@ fn category(name: &str, source: EmojiCategorySource) -> EmojiCategory {
 
 /// A demo account with Premium or without, and a strip of two categories.
 fn seed(app: &mut QuillApp, premium: bool) {
-    let session = app.demo_session.as_mut().expect("demo session");
+    let session = app.clients.main_demo_mut().expect("demo session");
     session.payments.premium_option = Some(premium);
     session.stickers.emoji.sticker_categories.succeed(vec![
         category("Premium", EmojiCategorySource::Premium),
@@ -87,7 +88,7 @@ fn seed(app: &mut QuillApp, premium: bool) {
 }
 
 fn open_stickers(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
-    app.update(cx, |app, cx| app.open_media_panel(PanelTab::Stickers, cx));
+    app.act(cx, |app, cx| app.open_media_panel(PanelTab::Stickers, cx));
     frames(cx);
 }
 
@@ -129,18 +130,18 @@ fn header(app: &QuillApp) -> Option<String> {
 fn a_reloaded_category_list_keeps_the_chosen_category(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| seed(app, true));
+    app.act(vcx, |app, _| seed(app, true));
     open_stickers(&app, vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.choose_sticker_category(Some(EmojiCategorySource::Search(vec!["😀".into()])), cx)
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(header(app).as_deref(), Some("Smile"));
     });
     // The list reloads in another order: the chosen one is still Smile.
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stickers.emoji.sticker_categories.succeed(vec![
                 category("Smile", EmojiCategorySource::Search(vec!["😀".into()])),
                 category("Premium", EmojiCategorySource::Premium),
@@ -148,7 +149,7 @@ fn a_reloaded_category_list_keeps_the_chosen_category(cx: &mut TestAppContext) {
         }
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(header(app).as_deref(), Some("Smile"));
     });
 }
@@ -157,18 +158,18 @@ fn a_reloaded_category_list_keeps_the_chosen_category(cx: &mut TestAppContext) {
 fn choosing_a_category_lists_its_stickers_and_back_returns(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| seed(app, true));
+    app.act(vcx, |app, _| seed(app, true));
     open_stickers(&app, vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.pickers.media_panel.category, None);
         assert_ne!(header(app).as_deref(), Some("Premium"));
     });
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.choose_sticker_category(Some(EmojiCategorySource::Premium), cx)
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(
             app.pickers.media_panel.category,
             Some(EmojiCategorySource::Premium)
@@ -178,31 +179,31 @@ fn choosing_a_category_lists_its_stickers_and_back_returns(cx: &mut TestAppConte
     });
 
     // Typing in the search field leaves the category.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.pickers
             .sticker_search_input
             .update(cx, |input, cx| input.set_value("cat", window, cx));
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.pickers.media_panel.category, None);
         assert_eq!(header(app).as_deref(), Some("Search results"));
     });
 
     // Back from a category, and a tab change, clear it too.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.pickers
             .sticker_search_input
             .update(cx, |input, cx| input.set_value("", window, cx));
         app.choose_sticker_category(Some(EmojiCategorySource::Search(vec!["😀".into()])), cx);
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(header(app).as_deref(), Some("Smile"));
     });
-    app.update(vcx, |app, cx| app.choose_sticker_category(None, cx));
+    app.act(vcx, |app, cx| app.choose_sticker_category(None, cx));
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.pickers.media_panel.category, None);
         assert_ne!(header(app).as_deref(), Some("Smile"));
     });
@@ -214,15 +215,15 @@ fn choosing_a_category_lists_its_stickers_and_back_returns(cx: &mut TestAppConte
 fn opening_the_panel_again_starts_the_tab_over(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| seed(app, true));
+    app.act(vcx, |app, _| seed(app, true));
     open_stickers(&app, vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.choose_sticker_category(Some(EmojiCategorySource::Premium), cx);
         let tab = app.pickers.media_panel.tab();
         app.close_media_panel(cx);
         app.open_media_panel(tab, cx);
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.pickers.media_panel.category, None);
     });
 }
@@ -234,30 +235,30 @@ fn opening_the_panel_again_starts_the_tab_over(cx: &mut TestAppContext) {
 fn a_category_does_not_list_another_windows_search(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         seed(app, true);
-        let session = app.demo_session.as_mut().expect("demo session");
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.stickers.stickers.search.query = StickerSearch::Typed("cat".into());
     });
     open_stickers(&app, vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.choose_sticker_category(Some(EmojiCategorySource::Premium), cx)
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(header(app).as_deref(), Some("Premium"));
         assert_eq!(found_cells(app), 0, "the cat stickers are not Premium's");
     });
     // The category's own answer lists.
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.stickers.stickers.search.query =
             StickerSearch::Category(EmojiCategorySource::Premium);
         session.revision += 1;
         cx.notify();
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| assert_eq!(found_cells(app), 2));
+    app.peek(vcx, |app, _| assert_eq!(found_cells(app), 2));
 }
 
 /// TDLib may send an animated sticker with no thumbnail: the tile loads
@@ -268,7 +269,7 @@ fn an_animated_sticker_with_no_thumbnail_shows_its_first_frame(cx: &mut TestAppC
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let (bare, stilled) = (61, 62);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         for file in [bare, stilled] {
             app.players.stickers.set_fixture(
                 file,
@@ -283,7 +284,7 @@ fn an_animated_sticker_with_no_thumbnail_shows_its_first_frame(cx: &mut TestAppC
             format: StickerFormat::Tgs,
             ..sticker(file, false)
         };
-        let session = app.demo_session.as_mut().expect("demo session");
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.stickers.stickers.search.stickers = vec![
             animated(bare),
             StickerItem {
@@ -293,11 +294,11 @@ fn an_animated_sticker_with_no_thumbnail_shows_its_first_frame(cx: &mut TestAppC
         ];
     });
     open_stickers(&app, vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.choose_sticker_category(Some(EmojiCategorySource::Premium), cx)
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(found_cells(app), 2);
         assert_eq!(app.players.stickers.clips_of(bare), 1);
         assert_eq!(app.players.stickers.clips_of(stilled), 0);
@@ -308,25 +309,25 @@ fn an_animated_sticker_with_no_thumbnail_shows_its_first_frame(cx: &mut TestAppC
 fn premium_stickers_are_hidden_where_premium_cannot_be_bought(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| seed(app, false));
+    app.act(vcx, |app, _| seed(app, false));
     open_stickers(&app, vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.choose_sticker_category(Some(EmojiCategorySource::Premium), cx)
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(found_cells(app), 2, "a locked sticker is listed");
         assert!(app.sticker_listed(StickerSource::Found, 0));
     });
     // Premium is not sold here: the Premium sticker leaves the list.
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().unwrap();
         session.payments.premium_available = Some(false);
         session.revision += 1;
     });
-    app.update(vcx, |_, cx| cx.notify());
+    app.act(vcx, |_, cx| cx.notify());
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.sticker_listed(StickerSource::Found, 0));
         assert!(app.sticker_listed(StickerSource::Found, 1));
         assert_eq!(found_cells(app), 1);
@@ -347,16 +348,16 @@ fn premium_features() -> quill::premium_hub::PremiumInfo {
 fn a_locked_sticker_opens_the_premium_preview_instead_of_sending(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         seed(app, false);
-        let session = app.demo_session.as_mut().unwrap();
+        let session = app.clients.main_demo_mut().unwrap();
         session.payments.hub.premium.succeed(premium_features());
     });
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.send_sticker_pick(FileId(1), "😀".into(), 512, 512, None, cx);
     });
-    app.read_with(vcx, |app, _| {
-        let hub = &app.session().unwrap().payments.hub;
+    app.peek(vcx, |app, _| {
+        let hub = &app.main_session().unwrap().payments.hub;
         // The locked sticker leads the stickers feature's preview.
         assert_eq!(
             hub.promo_page(),
@@ -370,15 +371,20 @@ fn a_locked_sticker_opens_the_premium_preview_instead_of_sending(cx: &mut TestAp
     });
 
     // With Premium the same sticker is just sent.
-    app.update(vcx, |app, cx| {
-        app.demo_session.as_mut().unwrap().payments.hub.premium_box = None;
-        app.demo_session.as_mut().unwrap().payments.premium_option = Some(true);
-        app.demo_session.as_mut().unwrap().open_chat(ChatId(11));
+    app.act(vcx, |app, cx| {
+        app.clients
+            .main_demo_mut()
+            .unwrap()
+            .payments
+            .hub
+            .premium_box = None;
+        app.clients.main_demo_mut().unwrap().payments.premium_option = Some(true);
+        app.clients.main_demo_mut().unwrap().open_chat(ChatId(11));
         app.send_sticker_pick(FileId(1), "😀".into(), 512, 512, None, cx);
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
-            app.session()
+            app.main_session()
                 .unwrap()
                 .payments
                 .hub
@@ -394,15 +400,17 @@ fn a_sent_sticker_flies_from_the_panel_to_its_message_and_lands(cx: &mut TestApp
     send_fly::reset();
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         seed(app, true);
-        let session = app.demo_session.as_mut().unwrap();
+        let session = app.clients.main_demo_mut().unwrap();
         session.stickers.stickers.favorites = vec![sticker(5, false)];
         // The demo sends with a temporary id derived from this.
         session.view_generation = quill::ids::ViewGeneration(7);
     });
     let chat = app
-        .read_with(vcx, |app, _| app.session().and_then(|s| s.open_chat_id()))
+        .peek(vcx, |app, _| {
+            app.main_session().and_then(|s| s.open_chat_id())
+        })
         .expect("the demo opens a chat");
     open_stickers(&app, vcx);
 
@@ -410,7 +418,7 @@ fn a_sent_sticker_flies_from_the_panel_to_its_message_and_lands(cx: &mut TestApp
     let image = Arc::new(gpui_kit::RenderImage::new(smallvec::SmallVec::from_buf([
         image::Frame::new(image::RgbaImage::new(2, 2)),
     ])));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         send_fly::note_source(FileId(5), Some(ImageSource::Render(image)), (512, 512));
         app.send_sticker_pick(FileId(5), "😀".into(), 512, 512, None, cx);
     });
@@ -421,8 +429,8 @@ fn a_sent_sticker_flies_from_the_panel_to_its_message_and_lands(cx: &mut TestApp
         .duration_since(quill::clock::UNIX_EPOCH)
         .unwrap()
         .as_secs() as i32;
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().unwrap();
         let history = session.histories.get_mut(&chat.0).unwrap();
         let mut message = history
             .messages
@@ -450,7 +458,7 @@ fn a_sent_sticker_flies_from_the_panel_to_its_message_and_lands(cx: &mut TestApp
         app.notify_conversation(cx);
         cx.notify();
     });
-    app.update(vcx, |app, cx| app.close_media_panel(cx));
+    app.act(vcx, |app, cx| app.close_media_panel(cx));
     frames(vcx);
     assert_eq!(
         send_fly::flight_state(),
@@ -472,15 +480,15 @@ fn no_flight_when_message_effects_are_off(cx: &mut TestAppContext) {
     send_fly::reset();
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         seed(app, true);
-        let session = app.demo_session.as_mut().unwrap();
+        let session = app.clients.main_demo_mut().unwrap();
         session.open_chat(ChatId(11));
         session.stickers.stickers.favorites = vec![sticker(5, false)];
     });
     open_stickers(&app, vcx);
     quill::power_saving::set(quill::power_saving::Flag::ChatEffects.bit());
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         send_fly::note_source(
             FileId(5),
             Some(ImageSource::Render(Arc::new(gpui_kit::RenderImage::new(
@@ -501,9 +509,9 @@ fn battery_saver_stops_the_send_fly_unless_ignored(cx: &mut TestAppContext) {
     send_fly::reset();
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         seed(app, true);
-        let session = app.demo_session.as_mut().unwrap();
+        let session = app.clients.main_demo_mut().unwrap();
         session.open_chat(ChatId(11));
         session.stickers.stickers.favorites = vec![sticker(5, false)];
     });
@@ -521,12 +529,12 @@ fn battery_saver_stops_the_send_fly_unless_ignored(cx: &mut TestAppContext) {
     quill::battery_saving::set_state(Some(true));
     quill::battery_saving::set_ignore(false);
     quill::battery_saving::apply();
-    app.update(vcx, |app, cx| pick(app, cx));
+    app.act(vcx, |app, cx| pick(app, cx));
     let while_saving = send_fly::flight_state();
     send_fly::reset();
     quill::battery_saving::set_ignore(true);
     quill::battery_saving::apply();
-    app.update(vcx, |app, cx| pick(app, cx));
+    app.act(vcx, |app, cx| pick(app, cx));
     let while_ignored = send_fly::flight_state();
     quill::battery_saving::set_state(None);
     quill::battery_saving::set_ignore(false);
@@ -538,7 +546,7 @@ fn battery_saver_stops_the_send_fly_unless_ignored(cx: &mut TestAppContext) {
 
 /// Recently used custom emoji, which the Emoji tab lists in its first rows.
 fn seed_recent_custom_emoji(app: &mut QuillApp) {
-    let session = app.demo_session.as_mut().expect("demo session");
+    let session = app.clients.main_demo_mut().expect("demo session");
     session.stickers.emoji.custom_emoji_stickers = (0..8)
         .map(|ix| StickerItem {
             custom_emoji_id: Some(5000 + i64::from(ix)),
@@ -554,10 +562,10 @@ fn seed_recent_custom_emoji(app: &mut QuillApp) {
 fn the_emoji_panel_opens_with_custom_emoji_rows(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| seed_recent_custom_emoji(app));
-    app.update(vcx, |app, cx| app.open_media_panel(PanelTab::Emoji, cx));
+    app.act(vcx, |app, _| seed_recent_custom_emoji(app));
+    app.act(vcx, |app, cx| app.open_media_panel(PanelTab::Emoji, cx));
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let panel = &app.pickers.media_panel;
         let custom_row = panel.rows.iter().position(|row| {
             matches!(row, PanelRow::Cells { cells, .. }

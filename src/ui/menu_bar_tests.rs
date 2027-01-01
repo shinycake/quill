@@ -11,6 +11,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::media_panel::PanelTab;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::accesskit::{Action, HasPopup, NodeId, Role};
 use gpui_kit::base::LayoutDirection;
 use gpui_kit::component::menu::{AppMenuBar, PopupMenu, PopupMenuItem};
@@ -325,7 +326,7 @@ fn open_quill_demo_named(
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     vcx.update(|window, _| window.activate_window());
     draw_frames(&mut vcx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.composer.update(cx, |input, cx| input.focus(window, cx));
     });
     draw_frames(&mut vcx);
@@ -333,11 +334,11 @@ fn open_quill_demo_named(
 }
 
 fn menu_bar_active(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, cx| app.menu_bar.read(cx).is_active())
+    app.peek(vcx, |app, cx| app.menu_bar.read(cx).is_active())
 }
 
 fn top_layer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<&'static str> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.topmost_esc_layer().map(|layer| layer.name)
     })
 }
@@ -346,7 +347,7 @@ fn top_layer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<&'st
 /// screen, and Escape closes it again.
 fn assert_menu_bar_opens_over(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, over: &str) {
     assert!(
-        !app.read_with(vcx, |app, _| app.blocks_menu_bar_activation()),
+        !app.peek(vcx, |app, _| app.blocks_menu_bar_activation()),
         "{over} must not block the menu bar"
     );
     vcx.simulate_keystrokes("f10");
@@ -1378,11 +1379,11 @@ fn hiding_active_menu_bar_dismisses_on_alt_tap(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn quill_main_window_menu_bar_navigation_and_shortcuts(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_quill_demo(cx);
-    let composer_focus = app.read_with(&vcx, |app, cx| app.composer.read(cx).focus_handle(cx));
+    let composer_focus = app.peek(&vcx, |app, cx| app.composer.read(cx).focus_handle(cx));
 
     // Alt tap activates the real main-window menu bar without expanded noise and exposes 1-based UIA set info.
     send_alt_tap(&mut vcx);
-    assert!(app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    assert!(app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
     let bar_node = find_a11y_node(&mut vcx, Role::MenuBar, None).expect("main MenuBar node");
     assert_eq!(bar_node.size_of_set, Some(5));
     let file_bar_node = find_a11y_node(&mut vcx, Role::MenuItem, Some("File")).expect("File item");
@@ -1413,7 +1414,7 @@ fn quill_main_window_menu_bar_navigation_and_shortcuts(cx: &mut TestAppContext) 
     // Space is absorbed while expanded; Right / Left switch adjacent top-level menus and focus item 0.
     vcx.simulate_keystrokes("space");
     draw_frames(&mut vcx);
-    assert!(app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    assert!(app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
     assert!(find_a11y_node(&mut vcx, Role::Menu, Some("File")).is_some());
 
     vcx.simulate_keystrokes("right");
@@ -1448,7 +1449,7 @@ fn quill_main_window_menu_bar_navigation_and_shortcuts(cx: &mut TestAppContext) 
     vcx.simulate_keystrokes("escape");
     draw_frames(&mut vcx);
     assert!(find_a11y_node(&mut vcx, Role::Menu, None).is_none());
-    assert!(app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    assert!(app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
     let edit_bar_node = find_a11y_node(&mut vcx, Role::MenuItem, Some("Edit")).expect("Edit item");
     assert_eq!(edit_bar_node.position_in_set, Some(1));
     assert_eq!(a11y_focus(&mut vcx), Some(edit_bar_node.id));
@@ -1465,35 +1466,41 @@ fn quill_main_window_menu_bar_navigation_and_shortcuts(cx: &mut TestAppContext) 
 
     vcx.simulate_keystrokes("escape");
     draw_frames(&mut vcx);
-    assert!(!app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    assert!(!app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
     assert!(vcx.update(|window, _| composer_focus.is_focused(window)));
 }
 
 #[gpui_kit::test]
 fn quill_ctrl_tab_ignored_while_menu_bar_active(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_quill_demo(cx);
-    let initial_chat = app.read_with(&vcx, |app, _| app.session().and_then(|s| s.open_chat_id()));
+    let initial_chat = app.peek(&vcx, |app, _| {
+        app.main_session().and_then(|s| s.open_chat_id())
+    });
     assert!(initial_chat.is_some());
 
     send_alt_tap(&mut vcx);
-    assert!(app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    assert!(app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
 
     vcx.simulate_keystrokes("ctrl-tab");
     draw_frames(&mut vcx);
-    assert!(app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    assert!(app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
     assert_eq!(
-        app.read_with(&vcx, |app, _| app.session().and_then(|s| s.open_chat_id())),
+        app.peek(&vcx, |app, _| app
+            .main_session()
+            .and_then(|s| s.open_chat_id())),
         initial_chat
     );
 
     vcx.simulate_keystrokes("escape");
     draw_frames(&mut vcx);
-    assert!(!app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    assert!(!app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
 
     vcx.simulate_keystrokes("ctrl-tab");
     draw_frames(&mut vcx);
     assert_ne!(
-        app.read_with(&vcx, |app, _| app.session().and_then(|s| s.open_chat_id())),
+        app.peek(&vcx, |app, _| app
+            .main_session()
+            .and_then(|s| s.open_chat_id())),
         initial_chat
     );
 }
@@ -1503,7 +1510,7 @@ fn quill_secondary_chat_window_does_not_toggle_main_menu_bar(cx: &mut TestAppCon
     let (app, mut main_vcx) = open_quill_demo(cx);
     let main_id = main_vcx.window_handle().window_id();
 
-    app.update_in(&mut main_vcx, |app, window, cx| {
+    app.act_in(&mut main_vcx, |app, window, cx| {
         app.open_chat_in_new_window(ChatId(12), window, cx);
     });
     draw_frames(&mut main_vcx);
@@ -1521,18 +1528,18 @@ fn quill_secondary_chat_window_does_not_toggle_main_menu_bar(cx: &mut TestAppCon
     chat_vcx.simulate_keystrokes("f10");
     draw_frames(&mut chat_vcx);
     send_alt_tap(&mut chat_vcx);
-    assert!(!app.read_with(&main_vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    assert!(!app.peek(&main_vcx, |app, cx| app.menu_bar.read(cx).is_active()));
 
     // Activate the main menu bar; keystrokes dispatched to the secondary window must not dismiss it.
     main_vcx.update(|window, _| window.activate_window());
     draw_frames(&mut main_vcx);
     send_alt_tap(&mut main_vcx);
-    assert!(app.read_with(&main_vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    assert!(app.peek(&main_vcx, |app, cx| app.menu_bar.read(cx).is_active()));
 
     chat_vcx.simulate_keystrokes("f10");
     chat_vcx.simulate_keystrokes("a");
     draw_frames(&mut chat_vcx);
-    assert!(app.read_with(&main_vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    assert!(app.peek(&main_vcx, |app, cx| app.menu_bar.read(cx).is_active()));
 }
 
 #[gpui_kit::test]
@@ -1540,8 +1547,8 @@ fn quill_modal_overlays_block_menu_bar_activation(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_quill_demo(cx);
 
     // Media viewer.
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut()
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut()
             && let Some(history) = session.histories.get_mut(&11)
             && let Some(mut msg) = history.messages.values().next().cloned()
         {
@@ -1566,77 +1573,75 @@ fn quill_modal_overlays_block_menu_bar_activation(cx: &mut TestAppContext) {
         app.open_media_viewer(ChatId(11), MessageId(8901), cx);
     });
     draw_frames(&mut vcx);
-    assert!(app.read_with(&vcx, |app, _| app.viewer.state.is_open()
+    assert!(app.peek(&vcx, |app, _| app.viewer.state.is_open()
         && app.blocks_menu_bar_activation()));
     vcx.simulate_keystrokes("f10");
     send_alt_tap(&mut vcx);
-    assert!(!app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
-    app.update(&mut vcx, |app, cx| app.close_media_viewer(cx));
+    assert!(!app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    app.act(&mut vcx, |app, cx| app.close_media_viewer(cx));
     draw_frames(&mut vcx);
 
     // Context menu.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.message_ui.menu.open_archive(point(px(40.), px(80.)));
         cx.notify();
     });
     draw_frames(&mut vcx);
-    assert!(app.read_with(&vcx, |app, _| app.context_menu_open()
+    assert!(app.peek(&vcx, |app, _| app.context_menu_open()
         && app.blocks_menu_bar_activation()));
     vcx.simulate_keystrokes("f10");
     send_alt_tap(&mut vcx);
-    assert!(!app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
-    app.update(&mut vcx, |app, cx| {
+    assert!(!app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    app.act(&mut vcx, |app, cx| {
         app.message_ui.menu.close_menu();
         cx.notify();
     });
     draw_frames(&mut vcx);
 
     // Open media panel (without selector anchor).
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.open_media_panel(PanelTab::Emoji, cx);
     });
     draw_frames(&mut vcx);
-    assert!(
-        app.read_with(&vcx, |app, _| app.pickers.media_panel.is_open()
-            && app.blocks_menu_bar_activation())
-    );
-    vcx.simulate_keystrokes("f10");
-    send_alt_tap(&mut vcx);
-    assert!(!app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
-    app.update(&mut vcx, |app, cx| app.close_media_panel(cx));
-    draw_frames(&mut vcx);
-
-    // Main menu grid overlay.
-    app.update_in(&mut vcx, |app, window, cx| {
-        app.set_main_menu_open(true, window, cx);
-    });
-    draw_frames(&mut vcx);
-    assert!(app.read_with(&vcx, |app, _| app.main_menu_grid_open()
+    assert!(app.peek(&vcx, |app, _| app.pickers.media_panel.is_open()
         && app.blocks_menu_bar_activation()));
     vcx.simulate_keystrokes("f10");
     send_alt_tap(&mut vcx);
-    assert!(!app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
-    app.update_in(&mut vcx, |app, window, cx| {
+    assert!(!app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    app.act(&mut vcx, |app, cx| app.close_media_panel(cx));
+    draw_frames(&mut vcx);
+
+    // Main menu grid overlay.
+    app.act_in(&mut vcx, |app, window, cx| {
+        app.set_main_menu_open(true, window, cx);
+    });
+    draw_frames(&mut vcx);
+    assert!(app.peek(&vcx, |app, _| app.main_menu_grid_open()
+        && app.blocks_menu_bar_activation()));
+    vcx.simulate_keystrokes("f10");
+    send_alt_tap(&mut vcx);
+    assert!(!app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    app.act_in(&mut vcx, |app, window, cx| {
         app.set_main_menu_open(false, window, cx);
     });
     draw_frames(&mut vcx);
 
     // Main-window call error overlay.
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.calls.active_call = None;
             session.calls.error = Some("call failed".into());
         }
         cx.notify();
     });
     draw_frames(&mut vcx);
-    assert!(app.read_with(&vcx, |app, _| app.call_overlay_open()
+    assert!(app.peek(&vcx, |app, _| app.call_overlay_open()
         && app.blocks_menu_bar_activation()));
     vcx.simulate_keystrokes("f10");
     send_alt_tap(&mut vcx);
-    assert!(!app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    assert!(!app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.calls.error = None;
         }
         cx.notify();
@@ -1644,32 +1649,32 @@ fn quill_modal_overlays_block_menu_bar_activation(cx: &mut TestAppContext) {
     draw_frames(&mut vcx);
 
     // First-run onboarding active.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.first_run = FirstRun::Highlights {
             since: quill::clock::Instant::now(),
         };
         cx.notify();
     });
     draw_frames(&mut vcx);
-    assert!(app.read_with(&vcx, |app, _| app.first_run_active()
+    assert!(app.peek(&vcx, |app, _| app.first_run_active()
         && app.blocks_menu_bar_activation()));
     vcx.simulate_keystrokes("f10");
     send_alt_tap(&mut vcx);
-    assert!(!app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
-    app.update(&mut vcx, |app, cx| {
+    assert!(!app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    app.act(&mut vcx, |app, cx| {
         app.first_run = FirstRun::Done;
         cx.notify();
     });
     draw_frames(&mut vcx);
 
     // Disk-full / refused screen.
-    app.update(&mut vcx, |app, cx| app.refuse_screen_open(cx));
+    app.act(&mut vcx, |app, cx| app.refuse_screen_open(cx));
     draw_frames(&mut vcx);
-    assert!(app.read_with(&vcx, |app, _| app.shows_disk_screen()
+    assert!(app.peek(&vcx, |app, _| app.shows_disk_screen()
         && app.blocks_menu_bar_activation()));
     vcx.simulate_keystrokes("f10");
     send_alt_tap(&mut vcx);
-    assert!(!app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    assert!(!app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
 }
 
 #[gpui_kit::test]
@@ -1677,8 +1682,8 @@ fn quill_non_modal_layers_leave_menu_bar_activation_open(cx: &mut TestAppContext
     let (app, mut vcx) = open_quill_demo(cx);
     let vcx = &mut vcx;
     let (chat, message) = app
-        .read_with(vcx, |app, _| {
-            let session = app.session()?;
+        .peek(vcx, |app, _| {
+            let session = app.main_session()?;
             let chat = session.open_chat_id()?;
             let history = session.histories.get(&chat.0)?;
             Some((chat, history.messages.values().next_back()?.id))
@@ -1686,7 +1691,7 @@ fn quill_non_modal_layers_leave_menu_bar_activation_open(cx: &mut TestAppContext
         .expect("the demo opens a chat with messages");
 
     // A pending reply.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.chat_ui
             .set_reply(Some(ComposerReplyTo::new(chat, message)));
         cx.notify();
@@ -1696,16 +1701,16 @@ fn quill_non_modal_layers_leave_menu_bar_activation_open(cx: &mut TestAppContext
     assert_menu_bar_opens_over(&app, vcx, "a pending reply");
 
     // A context menu over the reply still blocks Alt / F10.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.message_ui.menu.open_archive(point(px(40.), px(80.)));
         cx.notify();
     });
     draw_frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.blocks_menu_bar_activation()));
+    assert!(app.peek(vcx, |app, _| app.blocks_menu_bar_activation()));
     vcx.simulate_keystrokes("f10");
     send_alt_tap(vcx);
     assert!(!menu_bar_active(&app, vcx));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.message_ui.menu.close_menu();
         app.chat_ui.set_reply(None);
         cx.notify();
@@ -1714,50 +1719,50 @@ fn quill_non_modal_layers_leave_menu_bar_activation_open(cx: &mut TestAppContext
     assert_eq!(top_layer(&app, vcx), None);
 
     // Message selection.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.toggle_forward_select(chat, message, false, cx);
     });
     draw_frames(vcx);
     assert_eq!(top_layer(&app, vcx), Some("selection-mode"));
     assert_menu_bar_opens_over(&app, vcx, "message selection");
-    app.update_in(vcx, |app, window, cx| app.end_selection(window, cx));
+    app.act_in(vcx, |app, window, cx| app.end_selection(window, cx));
     draw_frames(vcx);
     assert_eq!(top_layer(&app, vcx), None);
 
     // The chat info panel beside the conversation.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_info_panel_target(InfoPanelTarget::User(11), window, cx);
     });
     draw_frames(vcx);
     assert_eq!(top_layer(&app, vcx), Some("info-panel"));
     assert_menu_bar_opens_over(&app, vcx, "the info panel");
-    app.update(vcx, |app, cx| app.close_info_panel(cx));
+    app.act(vcx, |app, cx| app.close_info_panel(cx));
     draw_frames(vcx);
 
     // The Downloads panel.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.chat_list.downloads_panel_open = true;
         cx.notify();
     });
     draw_frames(vcx);
     assert_eq!(top_layer(&app, vcx), Some("downloads-panel"));
     assert_menu_bar_opens_over(&app, vcx, "the Downloads panel");
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.chat_list.downloads_panel_open = false;
         cx.notify();
     });
     draw_frames(vcx);
 
     // The global search.
-    app.update_in(vcx, |app, window, cx| app.open_search_ui(window, cx));
+    app.act_in(vcx, |app, window, cx| app.open_search_ui(window, cx));
     draw_frames(vcx);
     assert_eq!(top_layer(&app, vcx), Some("search"));
     assert_menu_bar_opens_over(&app, vcx, "the search");
-    app.update_in(vcx, |app, window, cx| app.close_search_ui(window, cx));
+    app.act_in(vcx, |app, window, cx| app.close_search_ui(window, cx));
     draw_frames(vcx);
 
     // The in-chat search with its hits listed.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_chat_search_ui(window, cx);
         app.sync_chat_search_query("e", cx);
     });
@@ -1771,16 +1776,16 @@ fn quill_pending_edit_leaves_menu_bar_activation_open(cx: &mut TestAppContext) {
     const GROUP: ChatId = ChatId(-2002);
     let (app, mut vcx) = open_quill_demo_named(cx, "ready-composer-bars");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open_chat(GROUP);
         }
         cx.notify();
     });
     draw_frames(vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let edit = app
-            .session()
+            .main_session()
             .and_then(|session| session.last_editable_message(GROUP));
         assert!(edit.is_some(), "the group has an own message to edit");
         if let Some(edit) = edit {
@@ -1790,17 +1795,17 @@ fn quill_pending_edit_leaves_menu_bar_activation_open(cx: &mut TestAppContext) {
     draw_frames(vcx);
     assert_eq!(top_layer(&app, vcx), Some("pending-edit"));
     assert_menu_bar_opens_over(&app, vcx, "a message being edited");
-    assert!(app.read_with(vcx, |app, _| app.chat_ui.is_editing()));
+    assert!(app.peek(vcx, |app, _| app.chat_ui.is_editing()));
 }
 
 #[gpui_kit::test]
 fn quill_chat_actions_respect_active_menu_bar(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_quill_demo(cx);
     let vcx = &mut vcx;
-    let composer_focus = app.read_with(vcx, |app, cx| app.composer.read(cx).focus_handle(cx));
+    let composer_focus = app.peek(vcx, |app, cx| app.composer.read(cx).focus_handle(cx));
     let selected_hit = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
-            app.session()
+        app.peek(vcx, |app, _| {
+            app.main_session()
                 .and_then(|session| session.search.chat_search.selected())
         })
     };
@@ -1811,11 +1816,11 @@ fn quill_chat_actions_respect_active_menu_bar(cx: &mut TestAppContext) {
     vcx.simulate_keystrokes("ctrl-f");
     draw_frames(vcx);
     assert!(!menu_bar_active(&app, vcx));
-    assert!(app.read_with(vcx, |app, _| app.chat_search_is_open()));
+    assert!(app.peek(vcx, |app, _| app.chat_search_is_open()));
     assert!(!vcx.update(|window, _| composer_focus.is_focused(window)));
 
     // Three hits for "e", the newest selected.
-    app.update(vcx, |app, cx| app.sync_chat_search_query("e", cx));
+    app.act(vcx, |app, cx| app.sync_chat_search_query("e", cx));
     draw_frames(vcx);
     assert_eq!(selected_hit(&app, vcx), Some(0));
 
@@ -1975,35 +1980,35 @@ fn quill_settings_key_capture_ptt_and_lock_block_menu_bar(cx: &mut TestAppContex
     let (app, mut vcx) = open_quill_demo(cx);
 
     // Settings open without shortcut capture allows both Alt and F10 to toggle the menu bar.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.open_settings_on(quill::settings_catalog::Page::Shortcuts, cx);
     });
     draw_frames(&mut vcx);
-    assert!(app.read_with(&vcx, |app, _| app.settings.open()
+    assert!(app.peek(&vcx, |app, _| app.settings.open()
         && !app.blocks_menu_bar_activation()));
     send_alt_tap(&mut vcx);
-    assert!(app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    assert!(app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
     send_alt_tap(&mut vcx);
-    assert!(!app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    assert!(!app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
     vcx.simulate_keystrokes("f10");
     draw_frames(&mut vcx);
-    assert!(app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    assert!(app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
     vcx.simulate_keystrokes("f10");
     draw_frames(&mut vcx);
-    assert!(!app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    assert!(!app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
 
     // Shortcut capture inside Settings blocks Alt (checked before F10 consumes capture) and F10.
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.preferences.keybinding.start_capture("test".into());
     });
     draw_frames(&mut vcx);
-    assert!(app.read_with(&vcx, |app, _| app.blocks_menu_bar_activation()));
+    assert!(app.peek(&vcx, |app, _| app.blocks_menu_bar_activation()));
     send_alt_tap(&mut vcx);
-    assert!(!app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    assert!(!app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
     vcx.simulate_keystrokes("f10");
     draw_frames(&mut vcx);
-    assert!(!app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
-    app.update(&mut vcx, |app, cx| {
+    assert!(!app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    app.act(&mut vcx, |app, cx| {
         app.preferences.keybinding.stop_capture();
         app.close_settings();
         cx.notify();
@@ -2011,21 +2016,21 @@ fn quill_settings_key_capture_ptt_and_lock_block_menu_bar(cx: &mut TestAppContex
     draw_frames(&mut vcx);
 
     // Armed push-to-talk blocks Alt and F10.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.preferences.keybinding.toggle_ptt_capture();
         cx.notify();
     });
     draw_frames(&mut vcx);
     assert!(
-        app.read_with(&vcx, |app, _| app.preferences.keybinding.ptt_armed()
+        app.peek(&vcx, |app, _| app.preferences.keybinding.ptt_armed()
             && app.blocks_menu_bar_activation())
     );
     send_alt_tap(&mut vcx);
-    assert!(!app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    assert!(!app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
     vcx.simulate_keystrokes("f10");
     draw_frames(&mut vcx);
-    assert!(!app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
-    app.update(&mut vcx, |app, cx| {
+    assert!(!app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    app.act(&mut vcx, |app, cx| {
         app.preferences.keybinding.end_ptt_capture();
         cx.notify();
     });
@@ -2033,16 +2038,16 @@ fn quill_settings_key_capture_ptt_and_lock_block_menu_bar(cx: &mut TestAppContex
 
     // Locking dismisses an active menu bar and blocks activation while locked.
     send_alt_tap(&mut vcx);
-    assert!(app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    assert!(app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
 
-    app.update(&mut vcx, |app, cx| app.set_locked(true, cx));
+    app.act(&mut vcx, |app, cx| app.set_locked(true, cx));
     draw_frames(&mut vcx);
-    assert!(!app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
-    assert!(app.read_with(&vcx, |app, _| app.blocks_menu_bar_activation()));
+    assert!(!app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    assert!(app.peek(&vcx, |app, _| app.blocks_menu_bar_activation()));
 
     vcx.simulate_keystrokes("f10");
     send_alt_tap(&mut vcx);
-    assert!(!app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    assert!(!app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
 }
 
 /// Settings > System "Show menu bar" off: the bar leaves the title row and
@@ -2052,15 +2057,15 @@ fn quill_settings_key_capture_ptt_and_lock_block_menu_bar(cx: &mut TestAppContex
 fn quill_hidden_menu_bar_ignores_alt_f10_and_closes_an_open_menu(cx: &mut TestAppContext) {
     let _prefs = crate::ui::appearance::own_appearance_prefs("quill-hidden-menu-bar");
     let (app, mut vcx) = open_quill_demo(cx);
-    let composer_focus = app.read_with(&vcx, |app, cx| app.composer.read(cx).focus_handle(cx));
+    let composer_focus = app.peek(&vcx, |app, cx| app.composer.read(cx).focus_handle(cx));
     assert!(find_a11y_node(&mut vcx, Role::MenuBar, None).is_some());
 
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_appearance(cx, |a| a.show_menu_bar = false)
     });
     draw_frames(&mut vcx);
     assert!(find_a11y_node(&mut vcx, Role::MenuBar, None).is_none());
-    assert!(app.read_with(&vcx, |app, _| app.blocks_menu_bar_activation()));
+    assert!(app.peek(&vcx, |app, _| app.blocks_menu_bar_activation()));
     send_alt_tap(&mut vcx);
     assert!(!menu_bar_active(&app, &mut vcx));
     vcx.simulate_keystrokes("f10");
@@ -2071,7 +2076,7 @@ fn quill_hidden_menu_bar_ignores_alt_f10_and_closes_an_open_menu(cx: &mut TestAp
     // Shown again, the bar is back and opens; hiding it with File expanded
     // closes the menu at once, no popup stays behind, and the composer has
     // the focus again.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_appearance(cx, |a| a.show_menu_bar = true)
     });
     draw_frames(&mut vcx);
@@ -2081,7 +2086,7 @@ fn quill_hidden_menu_bar_ignores_alt_f10_and_closes_an_open_menu(cx: &mut TestAp
     assert!(menu_bar_active(&app, &mut vcx));
     assert!(find_a11y_node(&mut vcx, Role::Menu, Some("File")).is_some());
 
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_appearance(cx, |a| a.show_menu_bar = false)
     });
     draw_frames(&mut vcx);
@@ -2106,7 +2111,7 @@ fn quill_hidden_title_bar_reveals_menu_bar_on_alt_f10_and_hides_on_dismiss(
 ) {
     let _prefs = crate::ui::appearance::own_appearance_prefs("quill-hidden-title-bar");
     let (app, mut vcx) = open_quill_demo(cx);
-    let composer_focus = app.read_with(&vcx, |app, cx| app.composer.read(cx).focus_handle(cx));
+    let composer_focus = app.peek(&vcx, |app, cx| app.composer.read(cx).focus_handle(cx));
     assert!(find_a11y_node(&mut vcx, Role::MenuBar, None).is_some());
     assert!(vcx.debug_bounds("title-strip-buttons").is_some());
 
@@ -2116,7 +2121,7 @@ fn quill_hidden_title_bar_reveals_menu_bar_on_alt_f10_and_hides_on_dismiss(
     assert!(find_a11y_node(&mut vcx, Role::Menu, Some("File")).is_some());
 
     // Turning off "Show title bar" closes the open menu and hides the top bar.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_appearance(cx, |a| a.show_title_bar = false)
     });
     draw_frames(&mut vcx);
@@ -2166,7 +2171,7 @@ fn quill_hidden_title_bar_reveals_menu_bar_on_alt_f10_and_hides_on_dismiss(
     assert!(vcx.update(|window, _| composer_focus.is_focused(window)));
 
     // Turning "Show menu bar" off too keeps Alt/F10 ignored.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_appearance(cx, |a| a.show_menu_bar = false)
     });
     draw_frames(&mut vcx);
@@ -2177,7 +2182,7 @@ fn quill_hidden_title_bar_reveals_menu_bar_on_alt_f10_and_hides_on_dismiss(
     assert!(find_a11y_node(&mut vcx, Role::MenuBar, None).is_none());
     assert!(vcx.update(|window, _| composer_focus.is_focused(window)));
 
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_appearance(cx, |a| {
             a.show_menu_bar = true;
             a.show_title_bar = true;
@@ -2217,11 +2222,11 @@ fn quill_cold_start_hidden_title_bar_toggles_before_first_draw(cx: &mut TestAppC
     let app = slot.get().expect("demo app initialized").clone();
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     vcx.update(|window, _| window.activate_window());
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.composer.update(cx, |input, cx| input.focus(window, cx));
     });
     draw_frames(&mut vcx);
-    app.read_with(&vcx, |app, cx| {
+    app.peek(&vcx, |app, cx| {
         assert!(!app.shows_title_bar());
         assert!(app.appearance.show_menu_bar);
         assert!(!app.blocks_menu_bar_activation());
@@ -2292,37 +2297,41 @@ fn quill_account_switch_shortcuts_blocked_while_menu_bar_active(cx: &mut TestApp
             display_name: "Work".into(),
         },
     ];
-    let initial_chat = app.read_with(&vcx, |app, _| app.session().and_then(|s| s.open_chat_id()));
+    let initial_chat = app.peek(&vcx, |app, _| {
+        app.main_session().and_then(|s| s.open_chat_id())
+    });
 
-    assert!(!app.update_in(&mut vcx, |app, window, cx| {
+    assert!(!app.act_in(&mut vcx, |app, window, cx| {
         app.account_shortcut_blocked(window, cx)
     }));
 
     // Activate menu bar: account switch shortcut guard blocks both direct calls and Alt+2.
     send_alt_tap(&mut vcx);
-    assert!(app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
-    assert!(app.update_in(&mut vcx, |app, window, cx| {
+    assert!(app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    assert!(app.act_in(&mut vcx, |app, window, cx| {
         app.account_shortcut_blocked(window, cx)
     }));
-    assert!(!app.update_in(&mut vcx, |app, window, cx| {
+    assert!(!app.act_in(&mut vcx, |app, window, cx| {
         app.show_account_from_records(&accounts, Some(&primary), 1, window, cx)
     }));
     vcx.simulate_keystrokes("alt-2");
     draw_frames(&mut vcx);
-    assert!(app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    assert!(app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
     assert_eq!(
-        app.read_with(&vcx, |app, _| app.session().and_then(|s| s.open_chat_id())),
+        app.peek(&vcx, |app, _| app
+            .main_session()
+            .and_then(|s| s.open_chat_id())),
         initial_chat
     );
 
     // Deactivate menu bar: the guard clears and switching to the second account proceeds.
     vcx.simulate_keystrokes("escape");
     draw_frames(&mut vcx);
-    assert!(!app.read_with(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
-    assert!(!app.update_in(&mut vcx, |app, window, cx| {
+    assert!(!app.peek(&vcx, |app, cx| app.menu_bar.read(cx).is_active()));
+    assert!(!app.act_in(&mut vcx, |app, window, cx| {
         app.account_shortcut_blocked(window, cx)
     }));
-    assert!(app.update_in(&mut vcx, |app, window, cx| {
+    assert!(app.act_in(&mut vcx, |app, window, cx| {
         app.show_account_from_records(&accounts, Some(&primary), 1, window, cx)
     }));
 }
@@ -2387,7 +2396,7 @@ fn floating_menu_words_lie_on_the_search_pill(cx: &mut TestAppContext) {
     let _prefs = crate::ui::appearance::own_appearance_prefs("quill-menu-pill");
     let (app, mut vcx) = open_quill_demo(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |a| a.layout = LayoutStyle::Classic);
     });
     draw_frames(vcx);
@@ -2397,7 +2406,7 @@ fn floating_menu_words_lie_on_the_search_pill(cx: &mut TestAppContext) {
         vcx.simulate_resize(size(px(width), px(760.)));
         for density in [Density::Standard, Density::Compact] {
             for material in [Material::Solid, Material::Glass] {
-                app.update(vcx, |app, cx| {
+                app.act(vcx, |app, cx| {
                     app.set_appearance(cx, |a| {
                         a.layout = LayoutStyle::Floating;
                         a.density = density;
@@ -2422,7 +2431,7 @@ fn floating_menu_words_lie_on_the_search_pill(cx: &mut TestAppContext) {
             }
         }
     }
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |a| a.show_title_bar = false);
     });
     draw_frames(vcx);

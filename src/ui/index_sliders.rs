@@ -118,8 +118,11 @@ impl QuillApp {
                 .step(1.0)
                 .default_value(start.min(top) as f32)
         });
+        let opened_in = self.windows.in_place;
         cx.subscribe(&slider, move |this, _, event: &SliderEvent, cx| {
-            this.on_step_slider(key, event, cx);
+            this.in_window_scope(opened_in, cx, |this, cx| {
+                this.on_step_slider(key, event, cx);
+            });
         })
         .detach();
         self.index_sliders.map.insert(key, slider);

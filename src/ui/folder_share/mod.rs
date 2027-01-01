@@ -84,10 +84,7 @@ pub(super) fn chat_title(session: Option<&Session>, chat_id: i64) -> String {
 
 impl QuillApp {
     fn session_mut_any(&mut self) -> Option<&mut Session> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
-        }
+        self.session_mut()
     }
 
     // ------------------------------------------------------------------
@@ -102,7 +99,7 @@ impl QuillApp {
     ) {
         self.folders.share = Some(FolderShareDialog::new(folder_id));
         self.open_box(DialogKind::FolderShare);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live
                 .driver
                 .session
@@ -237,7 +234,7 @@ impl QuillApp {
             return;
         }
         chat_ids.dedup();
-        let result = match self.live.as_mut() {
+        let result = match self.clients.live.as_mut() {
             Some(live) => match &link {
                 Some(link) => live
                     .driver
@@ -280,7 +277,7 @@ impl QuillApp {
         name: String,
         chat_ids: Vec<i64>,
     ) {
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return;
         };
         let share = session
@@ -330,13 +327,13 @@ impl QuillApp {
         if busy {
             return;
         }
-        let result = match self.live.as_mut() {
+        let result = match self.clients.live.as_mut() {
             Some(live) => live
                 .driver
                 .delete_folder_invite_link(folder_id, link)
                 .map(Some),
             None => {
-                if let Some(session) = self.demo_session.as_mut()
+                if let Some(session) = self.clients.demo.as_deref_mut()
                     && let Some(links) = session
                         .chat_list
                         .folder_shares
@@ -437,7 +434,7 @@ impl QuillApp {
         let Some(folder_id) = self.folders.share.as_ref().map(|d| d.folder_id) else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.refetch_outdated_folder_links(folder_id);
         }
     }
@@ -447,7 +444,7 @@ impl QuillApp {
         let Some(folder_id) = self.folders.share.as_ref().map(|d| d.folder_id) else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let spec_missing = live
                 .driver
                 .session

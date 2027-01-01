@@ -3,6 +3,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::component::slider::{SliderEvent, SliderValue};
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -34,7 +35,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 
 /// The demo's account, open chat and that chat's scope.
 fn facts(app: &QuillApp) -> (String, ChatId, NotificationSettingsScope) {
-    let Some(session) = app.session() else {
+    let Some(session) = app.main_session() else {
         panic!("demo session missing");
     };
     let Some(chat_id) = session.open_chat_id() else {
@@ -51,7 +52,7 @@ fn facts(app: &QuillApp) -> (String, ChatId, NotificationSettingsScope) {
 }
 
 fn override_for(app: &QuillApp, chat_id: ChatId) -> Option<u8> {
-    let Some(session) = app.session() else {
+    let Some(session) = app.main_session() else {
         panic!("demo session missing");
     };
     session.notification_volume_override(chat_id)
@@ -61,7 +62,7 @@ fn override_for(app: &QuillApp, chat_id: ChatId) -> Option<u8> {
 fn volume_sliders_save_on_release_and_are_keyed_by_account_and_chat(cx: &mut TestAppContext) {
     quill::notify_volume::set_persistence(false);
     let (app, mut vcx) = new_app(cx);
-    let (account, chat_id, scope) = app.update_in(&mut vcx, |app, _, cx| {
+    let (account, chat_id, scope) = app.act_in(&mut vcx, |app, _, cx| {
         let (account, chat_id, scope) = facts(app);
         quill::notify_volume::update_memory(&account, |volumes| *volumes = Default::default());
         app.ensure_scope_volume_sliders(cx);
@@ -72,7 +73,7 @@ fn volume_sliders_save_on_release_and_are_keyed_by_account_and_chat(cx: &mut Tes
     });
     let before = quill::notify_volume::persist_requests();
 
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let Some(slider) = app
             .notify
             .scope_volume_sliders
@@ -87,7 +88,7 @@ fn volume_sliders_save_on_release_and_are_keyed_by_account_and_chat(cx: &mut Tes
             });
         }
     });
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         assert_eq!(app.account_volumes().scope_percent(scope), 41);
         assert_eq!(override_for(app, chat_id), Some(41));
     });
@@ -97,7 +98,7 @@ fn volume_sliders_save_on_release_and_are_keyed_by_account_and_chat(cx: &mut Tes
         "a drag must not touch the disk"
     );
 
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let Some(slider) = app
             .notify
             .scope_volume_sliders
@@ -110,13 +111,13 @@ fn volume_sliders_save_on_release_and_are_keyed_by_account_and_chat(cx: &mut Tes
             cx.emit(SliderEvent::Release(SliderValue::Single(40.0)));
         });
     });
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         assert_eq!(app.account_volumes().scope_percent(scope), 40);
     });
     assert_eq!(quill::notify_volume::persist_requests(), before + 1);
 
     // The chat's own slider wins over the scope's.
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let Some(slider) = app
             .notify
             .chat_volume_sliders
@@ -129,12 +130,12 @@ fn volume_sliders_save_on_release_and_are_keyed_by_account_and_chat(cx: &mut Tes
             cx.emit(SliderEvent::Change(SliderValue::Single(25.0)));
         });
     });
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         assert_eq!(override_for(app, chat_id), Some(25));
     });
 
     // Rows show while the sound is on and hide when it is off.
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         assert!(app.scope_volume_row(scope, -1, cx).is_some());
         assert!(app.scope_volume_row(scope, 0, cx).is_none());
         assert!(app.chat_volume_row(chat_id, false, cx).is_some());
@@ -146,7 +147,7 @@ fn volume_sliders_save_on_release_and_are_keyed_by_account_and_chat(cx: &mut Tes
     });
 
     // Two chats (two windows) and two accounts keep separate sliders.
-    let keys = app.update_in(&mut vcx, |app, _, cx| {
+    let keys = app.act_in(&mut vcx, |app, _, cx| {
         let (account, chat_a, scope) = facts(app);
         let chat_b = ChatId(chat_a.0 + 1);
         quill::notify_volume::update_memory(&account, |volumes| *volumes = Default::default());
@@ -184,14 +185,14 @@ fn volume_sliders_save_on_release_and_are_keyed_by_account_and_chat(cx: &mut Tes
         (account, chat_a, chat_b, scope)
     });
     let (account, chat_a, chat_b, scope) = keys;
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         assert_eq!(app.account_volumes().chat_percent(chat_a), 55);
         assert_eq!(app.account_volumes().chat_percent(chat_b), 0);
 
         // Switch to another account: it gets sliders seeded from its own
         // values, and the first account's sliders stay as they were.
         app.ensure_scope_volume_sliders(cx);
-        let Some(session) = app.demo_session.as_mut() else {
+        let Some(session) = app.clients.main_demo_mut() else {
             panic!("demo session missing");
         };
         session.account = AccountKey("volume-test-other".to_string());

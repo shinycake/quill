@@ -129,7 +129,7 @@ impl QuillApp {
         revoke: bool,
         cx: &mut Context<Self>,
     ) {
-        let note = match self.live.as_mut() {
+        let note = match self.clients.live.as_mut() {
             Some(live) => match live
                 .driver
                 .delete_chat_messages_by_date(chat_id, min_date, max_date, revoke)

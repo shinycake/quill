@@ -174,7 +174,7 @@ impl QuillApp {
         member: CommunityMember,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let sent = live.driver.ban_community_member(community_id, member);
             self.community_step_went(Some(community_id), sent);
         }
@@ -216,7 +216,7 @@ impl QuillApp {
         let Some(community_id) = self.session().and_then(|s| s.chat_community_id(chat_id)) else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.want_community_full_info(community_id);
         }
     }

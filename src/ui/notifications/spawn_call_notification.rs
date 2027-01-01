@@ -240,7 +240,7 @@ impl QuillApp {
         let volume = self
             .session()
             .and_then(|session| session.notification_volume_override(chat_id));
-        let sound = match self.live.as_mut() {
+        let sound = match self.clients.live.as_mut() {
             Some(live) => notification_sound(live.driver.resolve_notification_sound(kind)),
             // No live driver (screenshot demo): the tone is the honest
             // stand-in — no TDLib file is reachable.
@@ -434,6 +434,7 @@ impl QuillApp {
 
     pub(in crate::ui) fn finish_successful_sends(&mut self, cx: &mut Context<Self>) {
         let (clears, failed, answered) = self
+            .clients
             .live
             .as_mut()
             .map(|live| {
@@ -496,7 +497,7 @@ impl QuillApp {
             if !idle {
                 continue;
             }
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 let _ = if flag.left_on_server && stored.is_none() {
                     live.driver.clear_draft_left_by_send(chat_id, topic)
                 } else {

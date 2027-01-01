@@ -190,7 +190,7 @@ impl QuillApp {
         // running (an auto download from the history row or viewer), so the
         // edit waits for that one; an ended auto download is asked again
         // rather than left stalled. Only a refused send is a failure.
-        let waiting = match (target, self.live.as_mut()) {
+        let waiting = match (target, self.clients.live.as_mut()) {
             (Some((file_id, chat_id, message_id)), Some(live)) => EditImageFetch::asked(
                 file_id,
                 &live

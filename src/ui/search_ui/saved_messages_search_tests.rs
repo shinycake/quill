@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -49,8 +50,8 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn seed_self_user(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.my_user_id = Some(11);
             if let Some(chat) = session.chats.get_mut(&11) {
                 chat.kind = ChatKind::Private {
@@ -109,7 +110,7 @@ fn searching_saved_messages_shows_bookmark_row_and_opens_it(cx: &mut TestAppCont
     let vcx = &mut vcx;
     seed_self_user(&app, vcx);
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_search_ui(window, cx);
         app.search_ui.input.update(cx, |input, cx| {
             input.set_value("Saved Messages", window, cx)
@@ -118,8 +119,8 @@ fn searching_saved_messages_shows_bookmark_row_and_opens_it(cx: &mut TestAppCont
     });
     frames(vcx);
 
-    let chat_ids = app.read_with(vcx, |app, _| {
-        app.session()
+    let chat_ids = app.peek(vcx, |app, _| {
+        app.main_session()
             .map(|s| s.search.search.merged_chat_ids())
             .unwrap_or_default()
     });
@@ -128,7 +129,7 @@ fn searching_saved_messages_shows_bookmark_row_and_opens_it(cx: &mut TestAppCont
     assert!(find_option_matching(vcx, "Alice Park").is_none());
 
     // Own @username also finds Saved Messages and displays "Saved Messages".
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.search_ui
             .input
             .update(cx, |input, cx| input.set_value("@alicepark", window, cx));
@@ -136,8 +137,8 @@ fn searching_saved_messages_shows_bookmark_row_and_opens_it(cx: &mut TestAppCont
     });
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| {
-            app.session()
+        app.peek(vcx, |app, _| {
+            app.main_session()
                 .map(|s| s.search.search.merged_chat_ids())
                 .unwrap_or_default()
         }),
@@ -146,14 +147,11 @@ fn searching_saved_messages_shows_bookmark_row_and_opens_it(cx: &mut TestAppCont
     assert!(find_option_matching(vcx, "Saved Messages").is_some());
 
     // Pressing Enter opens Saved Messages.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.activate_first_search_result(window, cx);
     });
     frames(vcx);
-    assert_eq!(
-        app.read_with(vcx, |app, _| app.open_chat_id()),
-        Some(ChatId(11))
-    );
+    assert_eq!(app.peek(vcx, |app, _| app.open_chat_id()), Some(ChatId(11)));
 }
 
 #[gpui_kit::test]
@@ -162,7 +160,7 @@ fn forward_picker_search_finds_saved_messages_by_localized_name(cx: &mut TestApp
     let vcx = &mut vcx;
     seed_self_user(&app, vcx);
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.share.forward =
             ForwardDraft::from_message(ChatId(12), TopicId::None, MessageId(40), false).map_or(
                 crate::ui::forward_stage::ForwardStage::None,
@@ -176,7 +174,7 @@ fn forward_picker_search_finds_saved_messages_by_localized_name(cx: &mut TestApp
     });
     frames(vcx);
 
-    let rows: Vec<ChatId> = app.read_with(vcx, |app, _| {
+    let rows: Vec<ChatId> = app.peek(vcx, |app, _| {
         app.chooser_rows("Saved Messages")
             .into_iter()
             .map(|row| row.id)
@@ -191,12 +189,12 @@ fn clicking_uncreated_saved_messages_in_search_falls_back_cleanly(cx: &mut TestA
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_search_ui(window, cx);
         app.search_ui.input.update(cx, |input, cx| {
             input.set_value("Saved Messages", window, cx)
         });
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.my_user_id = Some(999);
             session.apply_local_search_filter("Saved Messages");
         }
@@ -205,8 +203,8 @@ fn clicking_uncreated_saved_messages_in_search_falls_back_cleanly(cx: &mut TestA
     frames(vcx);
 
     assert_eq!(
-        app.read_with(vcx, |app, _| {
-            app.session()
+        app.peek(vcx, |app, _| {
+            app.main_session()
                 .map(|s| s.search.search.merged_chat_ids())
                 .unwrap_or_default()
         }),
@@ -214,14 +212,14 @@ fn clicking_uncreated_saved_messages_in_search_falls_back_cleanly(cx: &mut TestA
     );
     assert!(find_option_matching(vcx, "Saved Messages").is_some());
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_search_chat(ChatId(999), window, cx);
     });
     frames(vcx);
 
-    assert!(!app.read_with(vcx, |app, _| app.search_is_open()));
+    assert!(!app.peek(vcx, |app, _| app.search_is_open()));
     assert_eq!(
-        app.read_with(vcx, |app, cx| app
+        app.peek(vcx, |app, cx| app
             .search_ui
             .input
             .read(cx)
@@ -230,7 +228,7 @@ fn clicking_uncreated_saved_messages_in_search_falls_back_cleanly(cx: &mut TestA
         ""
     );
     assert_ne!(
-        app.read_with(vcx, |app, _| app.open_chat_id()),
+        app.peek(vcx, |app, _| app.open_chat_id()),
         Some(ChatId(999))
     );
 }

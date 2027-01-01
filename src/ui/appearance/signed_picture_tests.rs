@@ -14,6 +14,7 @@ use super::time_and_gradient_tests::{part_of_bubble, speak, to_the_end};
 use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::message_media::{MediaFrameKind, media_frame_for};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext, px};
 use quill::clock_style::ClockStyle;
@@ -70,7 +71,7 @@ fn width(vcx: &mut VisualTestContext, kind: &str, id: u64, what: &str) -> f32 {
 
 /// The width the inline player decodes a row's video for.
 fn decoded(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: u64) -> f32 {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let id = MessageId(id as i64);
         let mut rows = app.history.rows.iter();
         let row = rows.find(|row| row.message(id).is_some()).expect("a row");
@@ -88,8 +89,8 @@ fn a_picture_fills_the_bubble_of_an_ordinary_post(cx: &mut TestAppContext) {
     let file = Named::new("signed");
     let (app, mut vcx) = open(cx, 900.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("a session");
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("a session");
         let chat = session.chats.get_mut(&11).expect("the chat");
         // A channel, whose posts have comments.
         chat.kind = ChatKind::Supergroup {

@@ -6,6 +6,7 @@ use crate::ui::demos::shared_media::photo_message;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
 use quill::state::SharedMediaTab;
@@ -39,7 +40,7 @@ fn show_photos(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, base: i64, c
     let messages = (0..count)
         .map(|n| photo_message(base + count - n, n / 4, ""))
         .collect();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.demo_fill_shared_media(SharedMediaTab::Media, messages, cx);
     });
     vcx.update(|_, cx| cx.set_reduce_motion(true));
@@ -57,7 +58,7 @@ fn tiles_render_and_a_click_opens_the_viewer(cx: &mut TestAppContext) {
     assert!(vcx.debug_bounds("shared-media-tile-1001").is_some());
     vcx.simulate_click(bounds.center(), Modifiers::default());
     vcx.run_until_parked();
-    let opened = app.read_with(vcx, |app, _| {
+    let opened = app.peek(vcx, |app, _| {
         app.viewer.state.current().map(|item| item.message_id.0)
     });
     assert_eq!(opened, Some(1004));
@@ -78,26 +79,26 @@ fn another_page_starts_at_the_top_and_the_same_page_keeps_its_place(cx: &mut Tes
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     show_photos(&app, vcx, 1000, 400);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.shared_media_grid
             .scroll_down(SharedMediaTab::Media, 1500.);
         cx.notify();
     });
     vcx.run_until_parked();
     let offset = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.shared_media_grid.offset_y(SharedMediaTab::Media)
         })
     };
     assert!(offset(&app, vcx).is_some_and(|y| y < px(0.)), "scrolled");
     // The same page drawn again (a re-render, Load more) stays put.
-    app.update_in(vcx, |_, _, cx| cx.notify());
+    app.act_in(vcx, |_, _, cx| cx.notify());
     vcx.run_until_parked();
     assert!(offset(&app, vcx).is_some_and(|y| y < px(0.)), "kept");
     // The same chat's list with other items (its newest deleted, a new one
     // in) is the same list: it keeps its place.
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut()
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut()
             && let Some(chat) = session.media.shared_media.chat_id()
         {
             session
@@ -111,8 +112,8 @@ fn another_page_starts_at_the_top_and_the_same_page_keeps_its_place(cx: &mut Tes
     assert!(offset(&app, vcx).is_some_and(|y| y < px(0.)), "same list");
     // Another chat's first page starts at the top.
     show_photos(&app, vcx, 5000, 400);
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let chat = session
                 .media
                 .shared_media

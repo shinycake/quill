@@ -50,7 +50,7 @@ impl QuillApp {
             hub.open_premium_box(PromoPage::default(), start_ref);
         }
         self.open_box(DialogKind::PremiumFeatures);
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             // The subscribe button needs `premium_bot_username` / `premium_invoice_slug`.
             let _ = live.driver.ensure_earn_app_config();
             if matches!(

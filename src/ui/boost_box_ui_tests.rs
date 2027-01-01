@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::boost_box::{BoostBoxState, BoostDecision, BoostNotice, BoostPhase};
@@ -45,8 +46,8 @@ fn slot(id: i32, chat_id: i64, cooldown: i32) -> ParsedBoostSlot {
 
 /// Open a box on the demo's first chat, with a status loaded.
 fn open_box(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> i64 {
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let chat_id = *session.chats.keys().min().expect("a chat");
         session.groups.set_boost_status(
             chat_id,
@@ -65,8 +66,8 @@ fn open_box(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> i64 {
 }
 
 fn set_phase(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, decision: BoostDecision) {
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session
             .groups
             .boost_box
@@ -87,8 +88,8 @@ fn the_box_opens_from_session_state_and_every_phase_renders(cx: &mut TestAppCont
     shell.read_with(vcx, |shell, _| {
         assert_eq!(shell.open_dialog, Some(DialogKind::BoostBox));
     });
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.groups.boost_box.as_mut().expect("box open").phase =
             quill::boost_box::BoostPhase::Working(quill::boost_box::BoostWork::Boosting {
                 request: quill::ids::RequestId(1),
@@ -134,14 +135,14 @@ fn a_row_click_picks_a_boost_and_a_waiting_row_does_not(cx: &mut TestAppContext)
         vcx,
         BoostDecision::Reassign(vec![slot(1, 5, 0), slot(2, 6, i32::MAX)]),
     );
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.boost_box_toggle(1, cx);
         app.boost_box_toggle(2, cx);
     });
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let state = app
-            .session()
+            .main_session()
             .and_then(|session| session.groups.boost_box.as_ref())
             .expect("box open");
         let BoostPhase::Reassign { selected, .. } = &state.phase else {
@@ -161,11 +162,11 @@ fn closing_clears_the_box_without_a_connection(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     open_box(&app, vcx);
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| app.close_boost_box_state(cx));
+    app.act_in(vcx, |app, _, cx| app.close_boost_box_state(cx));
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
-            app.session()
+            app.main_session()
                 .is_some_and(|session| session.groups.boost_box.is_none())
         );
     });
@@ -184,10 +185,11 @@ fn the_dialog_close_clears_the_open_box(cx: &mut TestAppContext) {
     shell.read_with(vcx, |shell, _| {
         assert_eq!(shell.open_dialog, Some(DialogKind::BoostBox));
     });
-    app.update_in(vcx, |app, _, cx| app.close_boost_box_state(cx));
+    app.act_in(vcx, |app, _, cx| app.close_boost_box_state(cx));
     vcx.run_until_parked();
-    let open = app.read_with(vcx, |app, _| {
-        app.session().is_some_and(|s| s.groups.boost_box.is_some())
+    let open = app.peek(vcx, |app, _| {
+        app.main_session()
+            .is_some_and(|s| s.groups.boost_box.is_some())
     });
     assert!(!open);
     shell.read_with(vcx, |shell, _| assert_eq!(shell.open_dialog, None));

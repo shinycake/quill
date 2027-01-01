@@ -36,7 +36,7 @@ impl QuillApp {
             return;
         }
         self.drop_folder_invite_check();
-        let stage = match self.live.as_mut() {
+        let stage = match self.clients.live.as_mut() {
             Some(live) => match live.driver.check_folder_invite_link(&link) {
                 Ok(request) => InviteStage::Checking(request),
                 Err(err) => {
@@ -138,10 +138,10 @@ impl QuillApp {
                 .collect();
             // Asked once each, marked only once the asks went out: a send
             // that failed is tried again, an answer that failed is not.
-            let sent = self
-                .live
-                .as_mut()
-                .is_some_and(|live| live.driver.fetch_chats_for_folder_invite(&unknown).is_ok());
+            let sent =
+                self.clients.live.as_mut().is_some_and(|live| {
+                    live.driver.fetch_chats_for_folder_invite(&unknown).is_ok()
+                });
             if sent && let Some(dialog) = self.folders.invite.as_mut() {
                 dialog.asked_chats.extend(unknown.iter().copied());
             }
@@ -220,7 +220,7 @@ impl QuillApp {
             chat_ids.sort_unstable();
             chat_ids.dedup();
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             // Screenshot demo: finish without a server.
             self.folders.invite = None;
             self.set_note(StatusNote::silent(tr(keys::Q_CHATLIST_FOLDER_ADDED)));

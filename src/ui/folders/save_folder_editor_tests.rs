@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::dialogs::{FolderEditorDialog, FolderLoad};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, TestAppContext, px, size};
 
@@ -25,7 +26,7 @@ fn save_does_nothing_while_the_folder_is_loading(cx: &mut TestAppContext) {
     });
     let app = slot.borrow().clone().expect("app");
     let mut vcx = gpui_kit::VisualTestContext::from_window(handle.into(), cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let load = FolderLoad::Loading(quill::ids::RequestId(7));
         let dialog = FolderEditorDialog::new(window, cx, Some(5), load.clone());
         assert_eq!(dialog.load, load, "an existing folder is fetched first");
@@ -54,7 +55,7 @@ fn a_failed_load_cannot_save_and_retry_loads_again(cx: &mut TestAppContext) {
     });
     let app = slot.borrow().clone().expect("app");
     let mut vcx = gpui_kit::VisualTestContext::from_window(handle.into(), cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let dialog = FolderEditorDialog::new(
             window,
             cx,

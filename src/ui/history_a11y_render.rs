@@ -217,7 +217,8 @@ impl QuillApp {
         let on_key = cx.listener(|this, event: &KeyDownEvent, window, cx| {
             this.history_key_down(event, window, cx);
         });
-        let on_menu = cx.listener(
+        let on_menu = self.window_listener(
+            cx,
             |this, _: &gpui_kit::component::menu::ShowContextMenu, window, cx| {
                 this.history_show_context_menu(window, cx);
             },

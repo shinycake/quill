@@ -5,6 +5,7 @@ use super::card_form_demo::stripe_checkout;
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::payment_invoice::InputInvoice;
@@ -34,11 +35,11 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 #[gpui_kit::test]
 fn a_checkout_that_cannot_be_asked_leaves_the_old_one_and_says_so(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let old = PaymentRequest {
             invoice: InputInvoice::Name("old".into()),
         };
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.checkout =
                 CheckoutForm::ready(stripe_checkout(true, false), old.clone());
         }
@@ -47,7 +48,8 @@ fn a_checkout_that_cannot_be_asked_leaves_the_old_one_and_says_so(cx: &mut TestA
         app.start_invoice_checkout(InputInvoice::Name("new".into()), window, cx);
         assert!(app.payments.dialog.is_some(), "its dialog stays");
         assert_eq!(
-            app.session().and_then(|s| s.payments.checkout.invoice()),
+            app.main_session()
+                .and_then(|s| s.payments.checkout.invoice()),
             Some(&old),
             "and so does the checkout it shows"
         );

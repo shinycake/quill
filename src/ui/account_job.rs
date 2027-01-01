@@ -1,8 +1,8 @@
 //! Work that finishes later (a file picker, an encoder, a wait for a
-//! chat's history) and then acts through `self.live` acts only for the
+//! chat's history) and then acts through `main_client()` acts only for the
 //! account that started it. Chat, message and file ids are the account's
 //! own, and the account on screen can change while the work waits
-//! (`QuillApp::switch_account`): a continuation that read `self.live` then
+//! (`QuillApp::switch_account`): a continuation that read `main_client()` then
 //! would act as the account switched to.
 //!
 //! The work takes a [`StartedOn`] when it starts and finishes through

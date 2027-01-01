@@ -7,6 +7,7 @@ use super::tests::{click, grant, new_app, pump, refused, settle, turn_on};
 use crate::ui::agent_driver_shot::{HIDDEN_FILL, raster};
 use crate::ui::agent_state::TEST_LOCK;
 use crate::ui::app::QuillApp;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Bounds, Entity, Pixels, Quad, Rgba, TestAppContext, VisualTestContext};
 use quill::agent::grants::{self, Scope};
@@ -224,7 +225,7 @@ fn a_blocked_surface_gets_no_screenshot(cx: &mut TestAppContext) {
     let _presence = activity::connect("Test agent");
     settle(vcx);
     vcx.update(|_, cx| {
-        app.update(cx, |app, cx| app.open_settings(None, cx));
+        app.act(cx, |app, cx| app.open_settings(None, cx));
     });
     settle(vcx);
     let reply = drive_shot(&app, vcx, UiCommand::ReadTree, FULL);
@@ -235,7 +236,7 @@ fn a_blocked_surface_gets_no_screenshot(cx: &mut TestAppContext) {
 
     // The user took control: the window is theirs, no screenshot.
     vcx.update(|_, cx| {
-        app.update(cx, |app, _| app.close_settings());
+        app.act(cx, |app, _| app.close_settings());
     });
     settle(vcx);
     takeover::reset_for_test();
@@ -522,7 +523,7 @@ fn a_chat_menu_is_cut_with_its_row(cx: &mut TestAppContext) {
     settle(vcx);
     for (chat, shown) in [(12_i64, false), (11, true)] {
         let anchor = row_anchor(vcx, chat as u64);
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.message_ui
                 .menu
                 .open_row(ChatMenuState::at(ChatId(chat), anchor));
@@ -542,7 +543,7 @@ fn a_chat_menu_is_cut_with_its_row(cx: &mut TestAppContext) {
             !shown,
             "chat {chat}'s menu in the picture"
         );
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.message_ui.menu.close_menu();
             cx.notify();
         });
@@ -568,7 +569,7 @@ fn a_secret_chat_peek_is_cut_with_all_chats_on(cx: &mut TestAppContext) {
     let _presence = activity::connect("Test agent");
     settle(vcx);
     for (chat, shown) in [(SECRET, false), (12, true)] {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.message_ui.menu.open_peek(ChatPreviewState {
                 chat_id: ChatId(chat),
                 anchor: gpui_kit::point(gpui_kit::px(40.), gpui_kit::px(200.)),
@@ -615,7 +616,7 @@ fn a_secret_chat_peek_is_cut_with_all_chats_on(cx: &mut TestAppContext) {
             !shown,
             "chat {chat}'s peek in the picture"
         );
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.message_ui.menu.close_peek();
             cx.notify();
         });

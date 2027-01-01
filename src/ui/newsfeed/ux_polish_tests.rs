@@ -17,6 +17,7 @@ use crate::ui::newsfeed_state::{
 use crate::ui::on_screen::Farewell;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Bounds, Entity, TestAppContext, VisualTestContext, point, px, size};
@@ -58,7 +59,7 @@ fn new_app_sized(
     });
     let app = slot.borrow().clone().expect("app view");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.chat_prefs.show_newsfeed = true;
         app.chat_prefs.newsfeed_hide_hint_shown = false;
         app.set_newsfeed_view_mode(NewsfeedViewMode::Collapsed);
@@ -105,7 +106,7 @@ fn sample_msg(chat_id: i64, id: i64, text: &str) -> ParsedMessage {
 }
 
 fn seed_rich_newsfeed(app: &mut QuillApp, post_count: usize) {
-    let Some(session) = app.demo_session.as_mut() else {
+    let Some(session) = app.clients.main_demo_mut() else {
         panic!("demo session");
     };
     session.newsfeed.availability.available = true;
@@ -349,14 +350,14 @@ fn newsfeed_view_mode_animation_interpolates_height_preserves_anchor_and_honors_
     vcx.update(|_, cx| cx.set_reduce_motion(false));
     frames(vcx);
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         seed_rich_newsfeed(app, 8);
         app.open_newsfeed(cx);
     });
     frames(vcx);
 
     // Scroll down in Collapsed mode so post 1004 sits near the reading top.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.newsfeed.scroll.set_offset(point(px(0.), px(-240.)));
         cx.notify();
     });
@@ -366,7 +367,7 @@ fn newsfeed_view_mode_animation_interpolates_height_preserves_anchor_and_honors_
         chat_id: 13,
         message_id: 1004,
     };
-    let (collapsed_h, anchor_before, scroll_before) = app.read_with(vcx, |app, _| {
+    let (collapsed_h, anchor_before, scroll_before) = app.peek(vcx, |app, _| {
         let reading_top = app.newsfeed_reading_top();
         let h = app
             .newsfeed
@@ -387,7 +388,7 @@ fn newsfeed_view_mode_animation_interpolates_height_preserves_anchor_and_honors_
     vcx.update(|window, cx| window.click("newsfeed-view-mode-toggle", cx));
     // Frame 0 renders at t=0 and measures target Expanded natural heights.
     vcx.update(|window, cx| window.render_frame(cx));
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.newsfeed.view_transition.is_animating());
     });
 
@@ -396,7 +397,7 @@ fn newsfeed_view_mode_animation_interpolates_height_preserves_anchor_and_honors_
     vcx.update(|window, cx| window.render_frame(cx));
     vcx.update(|window, cx| window.render_frame(cx));
 
-    let (mid_h, expanded_natural_h, mid_scroll_y) = app.read_with(vcx, |app, _| {
+    let (mid_h, expanded_natural_h, mid_scroll_y) = app.peek(vcx, |app, _| {
         assert!(app.newsfeed.view_transition.is_animating());
         let mid_h = app
             .newsfeed
@@ -425,7 +426,7 @@ fn newsfeed_view_mode_animation_interpolates_height_preserves_anchor_and_honors_
         .advance_clock(VIEW_MODE_TRANSITION_DURATION + Duration::from_millis(40));
     frames(vcx);
 
-    let (settled_y, anchor_after_offset) = app.read_with(vcx, |app, _| {
+    let (settled_y, anchor_after_offset) = app.peek(vcx, |app, _| {
         assert!(!app.newsfeed.view_transition.is_animating());
         let reading_top = app.newsfeed_reading_top();
         let b = app
@@ -450,7 +451,7 @@ fn newsfeed_view_mode_animation_interpolates_height_preserves_anchor_and_honors_
 
     // Enable OS reduce-motion -> toggling Expanded -> Collapsed snaps instantly without animating.
     vcx.update(|_, cx| cx.set_reduce_motion(true));
-    let before_reduced = app.read_with(vcx, |app, _| {
+    let before_reduced = app.peek(vcx, |app, _| {
         let reading_top = app.newsfeed_reading_top();
         app.newsfeed
             .card_metrics
@@ -458,12 +459,12 @@ fn newsfeed_view_mode_animation_interpolates_height_preserves_anchor_and_honors_
             .expect("anchor before reduced toggle")
     });
     vcx.update(|window, cx| window.click("newsfeed-view-mode-toggle", cx));
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.newsfeed.view_transition.is_animating());
         assert_eq!(app.newsfeed_view_mode(), NewsfeedViewMode::Collapsed);
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let reading_top = app.newsfeed_reading_top();
         let b = app
             .newsfeed
@@ -482,7 +483,7 @@ fn newsfeed_view_mode_animation_interpolates_height_preserves_anchor_and_honors_
     vcx.update(|_, cx| cx.set_reduce_motion(false));
     quill::power_saving::set_force_all(true);
     vcx.update(|window, cx| window.click("newsfeed-view-mode-toggle", cx));
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.newsfeed.view_transition.is_animating());
     });
     quill::power_saving::set_force_all(false);
@@ -499,7 +500,7 @@ fn newsfeed_return_point_restores_folder_view_mode_search_and_scroll_across_all_
     vcx.update(|_, cx| cx.set_reduce_motion(true));
     frames(vcx);
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         seed_rich_newsfeed(app, 6);
         app.open_newsfeed(cx);
         app.select_newsfeed_folder(2, cx);
@@ -510,12 +511,12 @@ fn newsfeed_return_point_restores_folder_view_mode_search_and_scroll_across_all_
     frames(vcx);
 
     // Scroll down in Folder 2 + Expanded mode, then click Open in channel (`newsfeed_open_message`).
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.newsfeed.scroll.set_offset(point(px(0.), px(-280.)));
         cx.notify();
     });
     frames(vcx);
-    let (saved_y, saved_anchor) = app.read_with(vcx, |app, _| {
+    let (saved_y, saved_anchor) = app.peek(vcx, |app, _| {
         let reading_top = app.newsfeed_reading_top();
         (
             f32::from(app.newsfeed.scroll.offset().y),
@@ -525,13 +526,13 @@ fn newsfeed_return_point_restores_folder_view_mode_search_and_scroll_across_all_
     assert!(saved_y < -150.0);
 
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.newsfeed_open_message(ChatId(13), MessageId(1004), None, window, cx);
         });
     });
     frames(vcx);
 
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.newsfeed.is_open());
         assert_eq!(app.open_chat_id(), Some(ChatId(13)));
         assert!(app.has_newsfeed_return());
@@ -541,7 +542,7 @@ fn newsfeed_return_point_restores_folder_view_mode_search_and_scroll_across_all_
     // Click "Back to Newsfeed" -> restores exact folder, view mode, expanded post, and scroll!
     vcx.update(|window, cx| window.click("chat-newsfeed-return-btn", cx));
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.newsfeed.is_open());
         assert_eq!(app.newsfeed.active_tab(), NewsfeedTab::Channels);
         assert_eq!(app.newsfeed_view_mode(), NewsfeedViewMode::Expanded);
@@ -566,7 +567,7 @@ fn newsfeed_return_point_restores_folder_view_mode_search_and_scroll_across_all_
 
     // Entry path 2: For You + active search query + Collapsed mode -> Open Chat -> Back restores search!
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.switch_newsfeed_tab(NewsfeedTab::ForYou, cx);
             app.set_newsfeed_view_mode(NewsfeedViewMode::Collapsed);
             app.newsfeed
@@ -577,7 +578,7 @@ fn newsfeed_return_point_restores_folder_view_mode_search_and_scroll_across_all_
     });
     frames(vcx);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.newsfeed_open_chat(ChatId(13), 1003, None, window, cx);
         });
     });
@@ -586,13 +587,13 @@ fn newsfeed_return_point_restores_folder_view_mode_search_and_scroll_across_all_
 
     vcx.update(|window, cx| window.click("chat-newsfeed-return-btn", cx));
     frames(vcx);
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         assert!(app.newsfeed.is_open());
         assert_eq!(app.newsfeed.active_tab(), NewsfeedTab::ForYou);
         assert_eq!(app.newsfeed_view_mode(), NewsfeedViewMode::Collapsed);
         assert_eq!(app.newsfeed.search_input.read(cx).value(), "Post 3");
         assert!(matches!(
-            app.session().map(|s| &s.newsfeed.search),
+            app.main_session().map(|s| &s.newsfeed.search),
             Some(RecommendedSearch::Ready { query, results })
                 if query == "Post 3" && results.items.len() == 1
         ));
@@ -600,7 +601,7 @@ fn newsfeed_return_point_restores_folder_view_mode_search_and_scroll_across_all_
 
     // Entry path 3: Open media -> Back to Newsfeed works cleanly.
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.clear_newsfeed_search(cx);
             app.newsfeed_open_media(
                 ChatId(13),
@@ -616,19 +617,19 @@ fn newsfeed_return_point_restores_folder_view_mode_search_and_scroll_across_all_
     assert!(vcx.debug_bounds("chat-newsfeed-return").is_some());
     vcx.update(|window, cx| window.click("chat-newsfeed-return-btn", cx));
     frames(vcx);
-    app.read_with(vcx, |app, _| assert!(app.newsfeed.is_open()));
+    app.peek(vcx, |app, _| assert!(app.newsfeed.is_open()));
 
     // Entry path 4: Newsfeed Navigator sidebar channel row click -> Escape returns to Newsfeed.
     vcx.update(|window, cx| window.click("newsfeed-sidebar-channel-13", cx));
     frames(vcx);
     assert!(vcx.debug_bounds("chat-newsfeed-return").is_some());
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.cancel_search(window, cx);
         });
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.newsfeed.is_open());
         assert!(!app.has_newsfeed_return());
     });
@@ -642,7 +643,7 @@ fn newsfeed_return_escape_precedence_and_stale_clearing(cx: &mut TestAppContext)
     let vcx = &mut vcx;
     frames(vcx);
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         seed_rich_newsfeed(app, 4);
         app.open_newsfeed(cx);
     });
@@ -650,7 +651,7 @@ fn newsfeed_return_escape_precedence_and_stale_clearing(cx: &mut TestAppContext)
 
     // Open channel 13 from Newsfeed, then open in-chat search.
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.newsfeed_open_message(ChatId(13), MessageId(1001), None, window, cx);
             app.open_chat_search_ui(window, cx);
         });
@@ -659,10 +660,10 @@ fn newsfeed_return_escape_precedence_and_stale_clearing(cx: &mut TestAppContext)
 
     // First Escape closes in-chat search and leaves channel + return point intact.
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.cancel_search(window, cx));
+        app.act(cx, |app, cx| app.cancel_search(window, cx));
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.chat_search_is_open());
         assert!(!app.newsfeed.is_open());
         assert!(app.has_newsfeed_return());
@@ -671,16 +672,16 @@ fn newsfeed_return_escape_precedence_and_stale_clearing(cx: &mut TestAppContext)
     // Open the info panel, then verify Escape closes the info panel first
     // before the subsequent Escape returns cleanly to Newsfeed.
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_info_panel_target(quill::state::InfoPanelTarget::Supergroup(13), window, cx);
         });
     });
     frames(vcx);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.cancel_search(window, cx));
+        app.act(cx, |app, cx| app.cancel_search(window, cx));
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.info_panel_open());
         assert!(!app.newsfeed.is_open());
         assert!(app.has_newsfeed_return());
@@ -688,34 +689,34 @@ fn newsfeed_return_escape_precedence_and_stale_clearing(cx: &mut TestAppContext)
 
     // Next Escape returns cleanly to Newsfeed.
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.cancel_search(window, cx));
+        app.act(cx, |app, cx| app.cancel_search(window, cx));
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.newsfeed.is_open());
         assert!(!app.has_newsfeed_return());
     });
 
     // Navigating directly to another chat clears stale return point.
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.newsfeed_open_chat(ChatId(13), 1001, None, window, cx);
         });
     });
     frames(vcx);
     assert!(vcx.debug_bounds("chat-newsfeed-return").is_some());
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.select_listed_chat(ChatId(11), window, cx);
         });
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| assert!(!app.has_newsfeed_return()));
+    app.peek(vcx, |app, _| assert!(!app.has_newsfeed_return()));
     assert!(vcx.debug_bounds("chat-newsfeed-return").is_none());
 
     // Direct re-selection of the SAME chat from the chat list also clears return point.
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_newsfeed(cx);
             app.newsfeed_open_chat(ChatId(13), 1001, None, window, cx);
         });
@@ -723,28 +724,28 @@ fn newsfeed_return_escape_precedence_and_stale_clearing(cx: &mut TestAppContext)
     frames(vcx);
     assert!(vcx.debug_bounds("chat-newsfeed-return").is_some());
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.select_listed_chat(ChatId(13), window, cx);
         });
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| assert!(!app.has_newsfeed_return()));
+    app.peek(vcx, |app, _| assert!(!app.has_newsfeed_return()));
     assert!(vcx.debug_bounds("chat-newsfeed-return").is_none());
 
     // Explicit dismiss and Farewell both clear cleanly.
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_newsfeed(cx);
             app.newsfeed_open_chat(ChatId(13), 1001, None, window, cx);
         });
     });
     frames(vcx);
-    app.update(vcx, |app, cx| app.dismiss_newsfeed_return(cx));
+    app.act(vcx, |app, cx| app.dismiss_newsfeed_return(cx));
     frames(vcx);
-    app.read_with(vcx, |app, _| assert!(!app.has_newsfeed_return()));
+    app.peek(vcx, |app, _| assert!(!app.has_newsfeed_return()));
 
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_newsfeed(cx);
             app.newsfeed_open_chat(ChatId(13), 1001, None, window, cx);
             NewsfeedUi::farewell(app, window, cx);
@@ -752,7 +753,7 @@ fn newsfeed_return_escape_precedence_and_stale_clearing(cx: &mut TestAppContext)
         });
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| assert!(!app.has_newsfeed_return()));
+    app.peek(vcx, |app, _| assert!(!app.has_newsfeed_return()));
 }
 
 #[gpui_kit::test]
@@ -890,7 +891,7 @@ fn newsfeed_ux_polish_full_ui_permutation_matrix(cx: &mut TestAppContext) {
         cx.set_reduce_motion(true);
     });
     frames(narrow_vcx);
-    narrow_app.update(narrow_vcx, |app, cx| {
+    narrow_app.act(narrow_vcx, |app, cx| {
         app.set_appearance(cx, |a| {
             a.theme = ThemeChoice::Dark;
             a.auto_night = AutoNight::Off;
@@ -904,7 +905,7 @@ fn newsfeed_ux_polish_full_ui_permutation_matrix(cx: &mut TestAppContext) {
     });
     frames(narrow_vcx);
     narrow_vcx.update(|window, cx| {
-        narrow_app.update(cx, |app, cx| {
+        narrow_app.act(cx, |app, cx| {
             app.newsfeed_open_message(ChatId(13), MessageId(1001), None, window, cx);
         });
     });
@@ -919,7 +920,7 @@ fn newsfeed_ux_polish_full_ui_permutation_matrix(cx: &mut TestAppContext) {
     assert!(narrow_id.size.width > px(60.));
     narrow_vcx.update(|window, cx| window.click("chat-newsfeed-return-btn", cx));
     frames(narrow_vcx);
-    narrow_app.read_with(narrow_vcx, |app, _| assert!(app.newsfeed.is_open()));
+    narrow_app.peek(narrow_vcx, |app, _| assert!(app.newsfeed.is_open()));
 
     // Switch narrow window to Classic + Glass Off + Standard + Light and verify again.
     narrow_vcx.update(|window, cx| {
@@ -928,7 +929,7 @@ fn newsfeed_ux_polish_full_ui_permutation_matrix(cx: &mut TestAppContext) {
             Some(window),
             cx,
         );
-        narrow_app.update(cx, |app, cx| {
+        narrow_app.act(cx, |app, cx| {
             app.set_appearance(cx, |a| {
                 a.theme = ThemeChoice::Light;
                 a.auto_night = AutoNight::Off;
@@ -951,11 +952,11 @@ fn newsfeed_ux_polish_full_ui_permutation_matrix(cx: &mut TestAppContext) {
     assert!(narrow_classic_id.size.width > px(60.));
     narrow_vcx.update(|window, cx| window.click("chat-newsfeed-return-btn", cx));
     frames(narrow_vcx);
-    narrow_app.read_with(narrow_vcx, |app, _| assert!(app.newsfeed.is_open()));
+    narrow_app.peek(narrow_vcx, |app, _| assert!(app.newsfeed.is_open()));
     assert!(narrow_vcx.debug_bounds("newsfeed-back").is_some());
     narrow_vcx.update(|window, cx| window.click("newsfeed-back-btn", cx));
     frames(narrow_vcx);
-    narrow_app.read_with(narrow_vcx, |app, _| {
+    narrow_app.peek(narrow_vcx, |app, _| {
         assert!(!app.newsfeed.is_open());
         assert!(app.open_chat_id().is_none());
     });
@@ -1016,14 +1017,14 @@ fn no_folder_tab_is_cut_to_a_stump_over_glass(cx: &mut TestAppContext) {
     let _prefs = own_appearance_prefs("quill-newsfeed-strip");
     let (app, mut vcx) = new_app_sized(cx, "quill-newsfeed-strip-root", 1100., 860.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         seed_rich_newsfeed(app, 2);
         app.open_newsfeed(cx);
     });
     let mut cut = 0;
     crate::ui::every_look_tests::in_every_look(&app, vcx, 860., |vcx, look| {
         let glass = look.material == Material::Glass;
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             let count = app.folder_slots().len();
             let strip = app.folders.tabs_scroll.bounds();
             for ix in 0..count {

@@ -398,13 +398,13 @@ impl QuillShell {
             // An ask made since the last sync reads its requests now: the
             // code that asked has run, so its own request is out.
             if app.windows.has_unread_asks()
-                && let Some(live) = app.live.as_ref()
+                && let Some(live) = app.clients.live.as_ref()
             {
                 let pending = live.driver.session.requests.pending_ids();
                 app.windows.read_ask_waits(&pending);
             }
             for (kind, waits) in app.windows.asked_dialogs() {
-                let settled = app.live.as_ref().is_some_and(|live| {
+                let settled = app.clients.live.as_ref().is_some_and(|live| {
                     waits.settled(|id| live.driver.session.requests.get(id).is_some())
                 });
                 if settled && !Self::flag_open(app, kind) {
@@ -463,7 +463,7 @@ impl QuillShell {
                         .max_h((window.viewport_size().height - px(48.)).max(px(120.)));
                     // Every dialog's pictures go through the main window's
                     // bounded image cache, so closing one lets them go.
-                    let dialog = super::dialog_image_cache::cover(dialog, app_c.read(cx), window);
+                    let dialog = super::dialog_image_cache::cover(dialog, &app_c, host, window, cx);
                     app_c.update(cx, |app, _| app.set_window_scope(outer));
                     dialog
                 });
@@ -488,7 +488,7 @@ impl QuillShell {
         let shell = shell.clone();
         move |_, window, cx: &mut App| {
             app.update(cx, |this, cx| {
-                clear(this, window, cx);
+                this.in_window_of(window, cx, |this, window, cx| clear(this, window, cx));
                 this.drop_bans_over(kind.0);
             });
             shell.read(cx).open_dialog.close_kind(kind);

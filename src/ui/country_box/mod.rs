@@ -74,7 +74,7 @@ impl CountryBox {
 impl QuillApp {
     /// The `getCountries` rows: the live list, or the demo fixtures.
     pub(in crate::ui) fn country_box_countries(&self) -> Vec<Country> {
-        match self.live.as_ref() {
+        match self.clients.live.as_ref() {
             Some(live) => live
                 .driver
                 .session
@@ -189,7 +189,7 @@ impl QuillApp {
                 let Some(country_box) = self.card_country_box(window, cx) else {
                     return;
                 };
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.clients.live.as_mut() {
                     let _ = live.driver.retry_countries();
                 }
                 self.put_country_box(host, country_box);
@@ -217,7 +217,7 @@ impl QuillApp {
             }
         };
         let country_box = CountryBox::new(mode, &chosen, window, cx);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.retry_countries();
         }
         self.put_country_box(host, country_box);
@@ -250,7 +250,7 @@ impl QuillApp {
 
     /// Ask for the country list again after it failed.
     pub(super) fn retry_countries(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.retry_countries();
         }
         cx.notify();
@@ -258,7 +258,8 @@ impl QuillApp {
 
     /// Whether the live country list failed to load.
     pub(super) fn countries_failed(&self) -> bool {
-        self.live
+        self.clients
+            .live
             .as_ref()
             .is_some_and(|live| live.driver.session.auth_state.countries.error().is_some())
     }

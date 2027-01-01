@@ -192,7 +192,7 @@ impl QuillApp {
     /// The watched live story's feed: the driver's (the stream, or the
     /// presenter's camera or screen), or the demo fixture's.
     pub(crate) fn live_story_sink(&self) -> Option<LiveSink> {
-        match self.live.as_ref() {
+        match self.clients.live.as_ref() {
             Some(live) => live
                 .driver
                 .live_story_live_key()

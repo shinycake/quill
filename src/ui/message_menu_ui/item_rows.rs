@@ -249,7 +249,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         // A request that cannot be sent has no answer to report it later.
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live
                 .driver
                 .get_item_link(chat_id, message_id, item)
@@ -348,7 +348,7 @@ impl QuillApp {
         // A refused or failed request reaches the status line through
         // `message_action_note`; one that cannot be sent has no answer, so
         // it says so here.
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live
                 .driver
                 .delete_poll_option(chat_id, message_id, option_id)

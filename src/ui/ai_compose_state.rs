@@ -312,7 +312,9 @@ impl AiComposeUi {
                 window,
                 move |this, field, event: &InputEvent, window, cx| {
                     if matches!(event, InputEvent::Change) {
-                        this.clamp_ai_style_field(field, single_line, window, cx);
+                        this.in_window_of(window, cx, |this, window, cx| {
+                            this.clamp_ai_style_field(field, single_line, window, cx);
+                        });
                         cx.notify();
                     }
                 },

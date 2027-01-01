@@ -6,6 +6,7 @@
 //! request's answer never lands in it.
 
 use crate::ui::peer_color_dialog::ApplyStage;
+use crate::ui::test_act::ActAsMain as _;
 use quill::ids::RequestId;
 use quill::state::{Answer, RequestAcks};
 
@@ -64,24 +65,24 @@ fn another_requests_answer_changes_nothing() {
 fn leaving_the_account_forgets_the_applys_waiting_answers(cx: &mut gpui_kit::TestAppContext) {
     let (app, mut vcx) =
         crate::ui::notifications::viewer_progress_tests::open_app(cx, "ready-privacy");
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.dialogs.peer_color_dialog = Some(
             crate::ui::peer_color_dialog::PeerColorDialog::applying(vec![RequestId(7)]),
         );
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.acks.expect(RequestId(7));
             session.acks.settle(RequestId(7), Answer::Done);
         }
     });
-    assert!(app.read_with(&vcx, |app, _| app.dialogs.peer_color_dialog.is_some()));
-    app.update_in(&mut vcx, |app, window, cx| app.farewell_screen(window, cx));
-    app.read_with(&vcx, |app, _| {
+    assert!(app.peek(&vcx, |app, _| app.dialogs.peer_color_dialog.is_some()));
+    app.act_in(&mut vcx, |app, window, cx| app.farewell_screen(window, cx));
+    app.peek(&vcx, |app, _| {
         assert!(app.dialogs.peer_color_dialog.is_none());
     });
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         let left = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|session| session.acks.take(RequestId(7)));
         assert!(left.is_none(), "the settled answer was forgotten");
     });
@@ -94,7 +95,7 @@ fn an_apply_on_its_way_keeps_its_box_and_refuses_edits(cx: &mut gpui_kit::TestAp
     use quill::peer_color::PeerColorTab;
     let (app, mut vcx) =
         crate::ui::notifications::viewer_progress_tests::open_app(cx, "ready-privacy");
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.dialogs.peer_color_dialog = Some(
             crate::ui::peer_color_dialog::PeerColorDialog::applying(vec![RequestId(7)]),
         );

@@ -3,6 +3,7 @@
 
 use super::tests::new_demo_app;
 use crate::ui::demos::composer::{FORUM_CHAT, RELEASES_TOPIC};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
     AnyWindowHandle, AppContext, Modifiers, Pixels, Point, ScrollDelta, ScrollEvent,
@@ -39,11 +40,11 @@ fn a_right_swipe_in_a_narrow_forum_window_goes_back_to_the_topics(cx: &mut TestA
     let app = h.app.clone();
     cx.update_window(chat_window, |_, window, cx| {
         window.activate_window();
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_scope(app.window_at(Some(FORUM_CHAT)), cx, |app, cx| {
                 app.select_topic_ui(RELEASES_TOPIC, cx);
                 // The topic's one message, as its history answer brings it.
-                let session = app.demo_session.as_mut().expect("demo session");
+                let session = app.clients.main_demo_mut().expect("demo session");
                 let message = session
                     .histories
                     .get(&FORUM_CHAT.0)
@@ -63,9 +64,9 @@ fn a_right_swipe_in_a_narrow_forum_window_goes_back_to_the_topics(cx: &mut TestA
     draw(chat_window, cx);
     let topic = |cx: &mut TestAppContext| {
         h.app
-            .update(cx, |app, cx| {
+            .act(cx, |app, cx| {
                 app.in_window_scope(app.window_at(Some(FORUM_CHAT)), cx, |app, _| {
-                    app.session().and_then(|s| s.open_forum_topic())
+                    app.main_session().and_then(|s| s.open_forum_topic())
                 })
             })
             .flatten()
@@ -87,7 +88,7 @@ fn a_right_swipe_in_a_narrow_forum_window_goes_back_to_the_topics(cx: &mut TestA
     wheel(&mut vcx, at, TouchPhase::Ended, 0.);
     draw(chat_window, cx);
     assert_eq!(topic(cx), None, "back to the topics");
-    let forum = h.app.update(cx, |app, cx| {
+    let forum = h.app.act(cx, |app, cx| {
         app.in_window_scope(app.window_at(Some(FORUM_CHAT)), cx, |app, _| {
             app.open_chat_id()
         })

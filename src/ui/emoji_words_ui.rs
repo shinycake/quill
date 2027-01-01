@@ -272,7 +272,7 @@ impl QuillApp {
         };
         let blocked = &self.chat_prefs.emoji_word_blocklist;
         found.retain(|c| !ui.ignored.contains(&c.normalized) && !blocked.contains(&c.normalized));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live
                 .driver
                 .lookup_emoji_keywords(found.iter().map(|c| c.normalized.as_str()));
@@ -543,11 +543,13 @@ impl QuillApp {
                     this.track_word_bar(event.position, cx);
                 }
             }))
-            .on_hover(cx.listener(|this, hovered: &bool, window, cx| {
-                if !*hovered {
-                    this.leave_word_bar(window, cx);
-                }
-            }))
+            .on_hover(
+                self.window_listener(cx, |this, hovered: &bool, window, cx| {
+                    if !*hovered {
+                        this.leave_word_bar(window, cx);
+                    }
+                }),
+            )
     }
 
     /// The highlights over the Textarea (place it after the Textarea

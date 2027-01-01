@@ -107,6 +107,7 @@ impl QuillApp {
 
     fn ask_support(&mut self, cx: &mut Context<Self>) {
         let sent = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.open_support_chat());

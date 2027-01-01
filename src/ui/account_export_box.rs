@@ -118,7 +118,7 @@ impl QuillApp {
         let Some(draft) = self.screen.dialogs.account_export.draft_mut() else {
             return;
         };
-        let started = match self.live.as_mut() {
+        let started = match self.clients.live.as_mut() {
             Some(live) => live.driver.start_account_export(draft.settings.clone()),
             None => Err(std::io::Error::other(tr(
                 keys::Q_OPS_CONNECT_TO_EXPORT_YOUR_DATA,

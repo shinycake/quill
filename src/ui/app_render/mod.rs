@@ -168,8 +168,8 @@ impl Render for QuillApp {
         }
         let auth_state = self.current_auth();
         let auth = view_for(&auth_state);
-        let inputs_live =
-            (self.live.is_some() || self.auth_demo.demo_inputs) && !self.shows_disk_screen();
+        let inputs_live = (self.clients.live.as_ref().is_some() || self.auth_demo.demo_inputs)
+            && !self.shows_disk_screen();
         let show_phone = inputs_live && matches!(auth.action, AuthAction::EnterPhone);
         let show_code = inputs_live && matches!(auth.action, AuthAction::EnterCode);
         let show_password = inputs_live && matches!(auth.action, AuthAction::EnterPassword);
@@ -228,15 +228,17 @@ impl Render for QuillApp {
             // The composer, history, selection, in-chat search and viewer
             // actions, the same list every chat window binds.
             .window_actions(cx.weak_entity(), main)
-            .on_action(cx.listener(|this, _: &LockApp, _, cx| {
+            .on_action(self.window_listener(cx, |this, _: &LockApp, _, cx| {
                 this.dismiss_menu_bar_if_active(cx);
                 this.lock_by_passcode(cx);
             }))
-            .on_action(cx.listener(|this, _: &OpenSettings, window, cx| {
-                this.dismiss_menu_bar_if_active(cx);
-                this.navigate(super::navigation::NavigationAction::Settings, window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &QuitApp, window, cx| {
+            .on_action(
+                self.window_listener(cx, |this, _: &OpenSettings, window, cx| {
+                    this.dismiss_menu_bar_if_active(cx);
+                    this.navigate(super::navigation::NavigationAction::Settings, window, cx);
+                }),
+            )
+            .on_action(self.window_listener(cx, |this, _: &QuitApp, window, cx| {
                 if guard::refuse_hard_if_injecting(HardSurface::Window) {
                     return;
                 }
@@ -244,180 +246,224 @@ impl Render for QuillApp {
             }))
             // kit Phase 7: window-chrome actions behind the File / Window /
             // View / Help menus (same dispatch path as the key bindings).
-            .on_action(cx.listener(|this, _: &CloseWindow, window, cx| {
-                if guard::refuse_hard_if_injecting(HardSurface::Window) {
-                    return;
-                }
-                this.dismiss_menu_bar_if_active(cx);
-                if this.close_main_window(window, cx) {
-                    window.remove_window();
-                }
-            }))
-            .on_action(cx.listener(|this, _: &MinimizeWindow, window, cx| {
-                if guard::refuse_hard_if_injecting(HardSurface::Window) {
-                    return;
-                }
-                this.dismiss_menu_bar_if_active(cx);
-                if quill::tray::minimize_hides_main_window(
-                    this.run_in_background(),
-                    quill::tray::tray_available(),
-                    cfg!(target_os = "macos"),
-                ) {
-                    crate::ui::link_inbox::hide_main_window(window, cx);
-                } else {
-                    window.minimize_window();
-                }
-            }))
-            .on_action(cx.listener(|this, _: &ZoomWindow, window, cx| {
-                if guard::refuse_hard_if_injecting(HardSurface::Window) {
-                    return;
-                }
-                this.dismiss_menu_bar_if_active(cx);
-                window.zoom_window();
-            }))
-            .on_action(cx.listener(|this, _: &ToggleFullscreen, window, cx| {
-                if guard::refuse_hard_if_injecting(HardSurface::Window) {
-                    return;
-                }
-                this.dismiss_menu_bar_if_active(cx);
-                window.toggle_fullscreen();
-            }))
-            .on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| {
-                this.dismiss_menu_bar_if_active(cx);
-                this.toggle_sidebar(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &ToggleTheme, _, cx| {
+            .on_action(
+                self.window_listener(cx, |this, _: &CloseWindow, window, cx| {
+                    if guard::refuse_hard_if_injecting(HardSurface::Window) {
+                        return;
+                    }
+                    this.dismiss_menu_bar_if_active(cx);
+                    if this.close_main_window(window, cx) {
+                        window.remove_window();
+                    }
+                }),
+            )
+            .on_action(
+                self.window_listener(cx, |this, _: &MinimizeWindow, window, cx| {
+                    if guard::refuse_hard_if_injecting(HardSurface::Window) {
+                        return;
+                    }
+                    this.dismiss_menu_bar_if_active(cx);
+                    if quill::tray::minimize_hides_main_window(
+                        this.run_in_background(),
+                        quill::tray::tray_available(),
+                        cfg!(target_os = "macos"),
+                    ) {
+                        crate::ui::link_inbox::hide_main_window(window, cx);
+                    } else {
+                        window.minimize_window();
+                    }
+                }),
+            )
+            .on_action(
+                self.window_listener(cx, |this, _: &ZoomWindow, window, cx| {
+                    if guard::refuse_hard_if_injecting(HardSurface::Window) {
+                        return;
+                    }
+                    this.dismiss_menu_bar_if_active(cx);
+                    window.zoom_window();
+                }),
+            )
+            .on_action(
+                self.window_listener(cx, |this, _: &ToggleFullscreen, window, cx| {
+                    if guard::refuse_hard_if_injecting(HardSurface::Window) {
+                        return;
+                    }
+                    this.dismiss_menu_bar_if_active(cx);
+                    window.toggle_fullscreen();
+                }),
+            )
+            .on_action(
+                self.window_listener(cx, |this, _: &ToggleSidebar, window, cx| {
+                    this.dismiss_menu_bar_if_active(cx);
+                    this.toggle_sidebar(window, cx);
+                }),
+            )
+            .on_action(self.window_listener(cx, |this, _: &ToggleTheme, _, cx| {
                 this.dismiss_menu_bar_if_active(cx);
                 this.cycle_theme_by_key(cx);
             }))
-            .on_action(cx.listener(|this, _: &OpenHelp, _, cx| {
+            .on_action(self.window_listener(cx, |this, _: &OpenHelp, _, cx| {
                 this.dismiss_menu_bar_if_active(cx);
                 this.open_link("https://github.com/shinycake/quill", cx);
             }))
-            .on_action(cx.listener(|this, _: &OpenShortcuts, _, cx| {
+            .on_action(self.window_listener(cx, |this, _: &OpenShortcuts, _, cx| {
                 this.dismiss_menu_bar_if_active(cx);
                 this.open_settings(Some(quill::settings_catalog::Page::Shortcuts), cx);
                 cx.notify();
             }))
-            .on_action(cx.listener(|this, _: &NextChat, window, cx| {
+            .on_action(self.window_listener(cx, |this, _: &NextChat, window, cx| {
                 if this.menu_bar.read(cx).is_active() {
                     cx.propagate();
                     return;
                 }
                 this.step_open_chat(1, window, cx);
             }))
-            .on_action(cx.listener(|this, _: &PrevChat, window, cx| {
+            .on_action(self.window_listener(cx, |this, _: &PrevChat, window, cx| {
                 if this.menu_bar.read(cx).is_active() {
                     cx.propagate();
                     return;
                 }
                 this.step_open_chat(-1, window, cx);
             }))
-            .on_action(cx.listener(|this, _: &FocusSidebar, window, cx| {
-                if this.menu_bar.read(cx).is_active() {
-                    cx.propagate();
-                    return;
-                }
-                this.focus_sidebar_action(window, cx);
-            }))
+            .on_action(
+                self.window_listener(cx, |this, _: &FocusSidebar, window, cx| {
+                    if this.menu_bar.read(cx).is_active() {
+                        cx.propagate();
+                        return;
+                    }
+                    this.focus_sidebar_action(window, cx);
+                }),
+            )
             // Shortcut pack (see `shortcut_pack.rs`): a handler that has no
             // use for the key propagates it to the focused input. The chat
             // list's keys are the main window's.
-            .on_action(cx.listener(|this, action: &OpenPinnedChat, window, cx| {
-                if !this.open_pinned_by_key(action.index, window, cx) {
-                    cx.propagate();
-                }
-            }))
+            .on_action(
+                self.window_listener(cx, |this, action: &OpenPinnedChat, window, cx| {
+                    if !this.open_pinned_by_key(action.index, window, cx) {
+                        cx.propagate();
+                    }
+                }),
+            )
             // Not propagated even when nothing switches: the key would type.
-            .on_action(cx.listener(|this, action: &ShowAccount, window, cx| {
-                this.show_account_by_key(action.index, window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &OpenSavedMessages, window, cx| {
-                if !this.open_saved_by_key(window, cx) {
-                    cx.propagate();
-                }
-            }))
-            .on_action(cx.listener(|this, _: &OpenArchive, window, cx| {
-                if !this.open_archive_by_key(window, cx) {
-                    cx.propagate();
-                }
-            }))
-            .on_action(cx.listener(|this, _: &OpenContacts, window, cx| {
-                if !this.open_contacts_by_key(window, cx) {
-                    cx.propagate();
-                }
-            }))
-            .on_action(cx.listener(|this, _: &FirstChat, window, cx| {
+            .on_action(
+                self.window_listener(cx, |this, action: &ShowAccount, window, cx| {
+                    this.show_account_by_key(action.index, window, cx);
+                }),
+            )
+            .on_action(
+                self.window_listener(cx, |this, _: &OpenSavedMessages, window, cx| {
+                    if !this.open_saved_by_key(window, cx) {
+                        cx.propagate();
+                    }
+                }),
+            )
+            .on_action(
+                self.window_listener(cx, |this, _: &OpenArchive, window, cx| {
+                    if !this.open_archive_by_key(window, cx) {
+                        cx.propagate();
+                    }
+                }),
+            )
+            .on_action(
+                self.window_listener(cx, |this, _: &OpenContacts, window, cx| {
+                    if !this.open_contacts_by_key(window, cx) {
+                        cx.propagate();
+                    }
+                }),
+            )
+            .on_action(self.window_listener(cx, |this, _: &FirstChat, window, cx| {
                 if !this.open_edge_chat_by_key(false, window, cx) {
                     cx.propagate();
                 }
             }))
-            .on_action(cx.listener(|this, _: &LastChat, window, cx| {
+            .on_action(self.window_listener(cx, |this, _: &LastChat, window, cx| {
                 if !this.open_edge_chat_by_key(true, window, cx) {
                     cx.propagate();
                 }
             }))
-            .on_action(cx.listener(|this, _: &PrevFolder, window, cx| {
-                if !this.step_folder_by_key(false, window, cx) {
-                    cx.propagate();
-                }
-            }))
-            .on_action(cx.listener(|this, _: &NextFolder, window, cx| {
-                if !this.step_folder_by_key(true, window, cx) {
-                    cx.propagate();
-                }
-            }))
-            .on_action(cx.listener(|this, _: &MarkChatRead, window, cx| {
-                if !this.mark_read_by_key(window, cx) {
-                    cx.propagate();
-                }
-            }))
-            .on_action(cx.listener(|this, _: &ShowChatMenu, window, cx| {
-                if !this.chat_menu_by_key(window, cx) {
-                    cx.propagate();
-                }
-            }))
-            .on_action(cx.listener(|this, _: &ShowChatPreview, window, cx| {
-                if !this.chat_preview_by_key(window, cx) {
-                    cx.propagate();
-                }
-            }))
-            .command_actions(cx)
-            .on_action(cx.listener(|this, _: &OpenSearch, window, cx| {
-                this.dismiss_menu_bar_if_active(cx);
-                this.open_search_ui(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &CancelSearch, window, cx| {
-                if this.menu_bar.read(cx).is_active()
-                    || super::esc_stack::escape_belongs_to_popover(window)
-                {
-                    cx.propagate();
-                    return;
-                }
-                this.cancel_search(window, cx);
-            }))
+            .on_action(
+                self.window_listener(cx, |this, _: &PrevFolder, window, cx| {
+                    if !this.step_folder_by_key(false, window, cx) {
+                        cx.propagate();
+                    }
+                }),
+            )
+            .on_action(
+                self.window_listener(cx, |this, _: &NextFolder, window, cx| {
+                    if !this.step_folder_by_key(true, window, cx) {
+                        cx.propagate();
+                    }
+                }),
+            )
+            .on_action(
+                self.window_listener(cx, |this, _: &MarkChatRead, window, cx| {
+                    if !this.mark_read_by_key(window, cx) {
+                        cx.propagate();
+                    }
+                }),
+            )
+            .on_action(
+                self.window_listener(cx, |this, _: &ShowChatMenu, window, cx| {
+                    if !this.chat_menu_by_key(window, cx) {
+                        cx.propagate();
+                    }
+                }),
+            )
+            .on_action(
+                self.window_listener(cx, |this, _: &ShowChatPreview, window, cx| {
+                    if !this.chat_preview_by_key(window, cx) {
+                        cx.propagate();
+                    }
+                }),
+            )
+            .command_actions(cx.weak_entity(), main)
+            .on_action(
+                self.window_listener(cx, |this, _: &OpenSearch, window, cx| {
+                    this.dismiss_menu_bar_if_active(cx);
+                    this.open_search_ui(window, cx);
+                }),
+            )
+            .on_action(
+                self.window_listener(cx, |this, _: &CancelSearch, window, cx| {
+                    if this.menu_bar.read(cx).is_active()
+                        || super::esc_stack::escape_belongs_to_popover(window)
+                    {
+                        cx.propagate();
+                        return;
+                    }
+                    this.cancel_search(window, cx);
+                }),
+            )
             // The story viewer is the main window's. Only while it is open:
             // otherwise the key reaches the focused input.
-            .on_action(cx.listener(|this, _: &StoryTogglePause, window, cx| {
-                if this.menu_bar.read(cx).is_active() {
-                    cx.propagate();
-                    return;
-                }
-                if this.stories.viewer.is_open() && !this.story_text_input_open(window, cx) {
-                    this.toggle_story_pause(cx);
-                } else {
-                    cx.propagate();
-                }
-            }))
-            .on_action(cx.listener(|this, _: &SubmitPhone, window, cx| {
-                this.submit_phone(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &SubmitCode, window, cx| {
-                this.submit_code(window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &SubmitPassword, window, cx| {
-                this.submit_password(window, cx);
-            }))
+            .on_action(
+                self.window_listener(cx, |this, _: &StoryTogglePause, window, cx| {
+                    if this.menu_bar.read(cx).is_active() {
+                        cx.propagate();
+                        return;
+                    }
+                    if this.stories.viewer.is_open() && !this.story_text_input_open(window, cx) {
+                        this.toggle_story_pause(cx);
+                    } else {
+                        cx.propagate();
+                    }
+                }),
+            )
+            .on_action(
+                self.window_listener(cx, |this, _: &SubmitPhone, window, cx| {
+                    this.submit_phone(window, cx);
+                }),
+            )
+            .on_action(
+                self.window_listener(cx, |this, _: &SubmitCode, window, cx| {
+                    this.submit_code(window, cx);
+                }),
+            )
+            .on_action(
+                self.window_listener(cx, |this, _: &SubmitPassword, window, cx| {
+                    this.submit_password(window, cx);
+                }),
+            )
             .children(self.root_title_bar(cx))
             .children(self.frozen_banner(cx))
             .children(self.disk_low_banner(cx))
@@ -692,7 +738,7 @@ impl Render for QuillApp {
 impl QuillApp {
     fn show_demo_status_line(&self) -> bool {
         !cfg!(target_arch = "wasm32")
-            && self.live.is_none()
+            && self.clients.live.as_ref().is_none()
             && !self.connection.status_note().is_empty()
             && !self.demo_pins_toast()
             && std::env::var_os("QUILL_DEMO_HIDE_STATUS").is_none()

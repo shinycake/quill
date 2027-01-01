@@ -74,7 +74,7 @@ impl QuillApp {
                     cx.notify();
                     return;
                 }
-                match self.live.as_mut() {
+                match self.clients.live.as_mut() {
                     Some(live) => match live.driver.set_chat_member_tag(chat_id, user_id, &value) {
                         Ok(Some(id)) => Ok(id),
                         Ok(None) | Err(_) => Err(StatusNote::error(tr(
@@ -97,7 +97,7 @@ impl QuillApp {
                     cx.notify();
                     return;
                 }
-                match self.live.as_mut() {
+                match self.clients.live.as_mut() {
                     Some(live) => match live.driver.set_community_name(community_id, &value) {
                         Ok(Some(id)) => Ok(id),
                         Ok(None) | Err(_) => Err(StatusNote::error(tr(
@@ -340,7 +340,7 @@ impl QuillApp {
         // The open member box has a line for a refused removal; the info
         // panel's members have none.
         let member_box = self.admin.member_dialog.as_ref().map(|d| d.chat_id);
-        let note = match self.live.as_mut() {
+        let note = match self.clients.live.as_mut() {
             Some(live) => {
                 let result = match dialog.action {
                     GroupConfirmAction::DeleteChat { chat_id } => {

@@ -5,6 +5,7 @@ use super::tests::{Named, bounds, chat_row, come_back, declared, follow, frames,
 use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::chat_list_state::SidebarTab;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{Bounds, Entity, Hsla, Pixels, Quad, TestAppContext, VisualTestContext, px};
 use quill::density::Density;
@@ -29,8 +30,8 @@ fn open(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn open_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: i64) {
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open_chat(ChatId(chat));
         }
         app.notify_sidebar(cx);
@@ -40,7 +41,7 @@ fn open_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: i64) {
 }
 
 fn compact(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, density: Density) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| appearance.density = density);
     });
     frames(vcx);
@@ -117,7 +118,7 @@ fn the_example_file_is_drawn_on_both_bases(cx: &mut TestAppContext) {
         assert_eq!(row.size.height, px(62.), "{base}");
         assert_eq!(declared(&app, vcx), 62.);
         // From edge to edge of the list, square, in the solid accent.
-        let list = app.read_with(vcx, |app, _| app.chat_list.scroll.bounds());
+        let list = app.peek(vcx, |app, _| app.chat_list.scroll.bounds());
         assert_eq!((row.left(), row.right()), (list.left(), list.right()));
         let (corner, fill, _) = quad(vcx, row);
         assert_eq!(corner, 0.);
@@ -192,7 +193,7 @@ fn every_choice_goes_both_ways_on_both_bases(cx: &mut TestAppContext) {
         // Back to the base's own.
         file.write(&format!("base: {base};"));
         follow(&app, vcx, &file);
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             let shape = app.shape();
             assert_eq!(shape.chat_row_lines, RowLines::Centred);
             assert_eq!(shape.search_fill, FieldFill::Outlined);
@@ -284,7 +285,7 @@ fn the_selection_circle_shows_on_a_solid_row(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     let vcx = &mut vcx;
     open_chat(&app, vcx, 24);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.chat_list.selected.extend([22, 24]);
         app.notify_sidebar(cx);
     });
@@ -312,8 +313,8 @@ fn contacts_follow_what_a_file_changes(cx: &mut TestAppContext) {
     let file = Named::new("list-contacts");
     let (app, mut vcx) = open(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.users_state.contacts = quill::state::fetch::Fetch::Ready(vec![21, 24, 29]);
         }
         app.chat_list.tab = SidebarTab::Contacts;
@@ -338,21 +339,21 @@ fn a_reload_keeps_the_place_in_the_list(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_demo(cx, "ready-chats", 420.);
     let vcx = &mut vcx;
     follow(&app, vcx, &file);
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             crate::ui::demo::add_stress_chats(session, 60);
         }
         app.notify_sidebar(cx);
     });
     frames(vcx);
     let above = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             let items = app.chat_list.items.iter().take(19);
             items.map(|item| f32::from(item.height())).sum::<f32>()
         })
     };
     let top = above(&app, vcx) + 16.;
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.chat_list
             .scroll
             .set_offset(gpui_kit::point(px(0.), px(-top)));
@@ -360,7 +361,7 @@ fn a_reload_keeps_the_place_in_the_list(cx: &mut TestAppContext) {
     frames(vcx);
     file.write(&example("classic"));
     come_back(vcx);
-    let offset = app.read_with(vcx, |app, _| -f32::from(app.chat_list.scroll.offset().y));
+    let offset = app.peek(vcx, |app, _| -f32::from(app.chat_list.scroll.offset().y));
     // A quarter into the same row, which is now 62 high.
     assert!((offset - above(&app, vcx) - 15.5).abs() < 1., "{offset}");
 }

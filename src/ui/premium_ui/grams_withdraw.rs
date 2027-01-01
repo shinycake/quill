@@ -70,7 +70,7 @@ impl QuillApp {
     /// Collect: the password box (or the security check). Nothing is
     /// requested from Fragment until the password is submitted.
     pub(in crate::ui) fn start_grams_withdraw(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live.driver.start_gram_withdrawal().is_err() {
                 self.set_note(StatusNote::error(tr(keys::Q_MONEY_COULD_NOT_OPEN_FRAGMENT)));
             }
@@ -96,6 +96,7 @@ impl QuillApp {
         }
         let password = input.read(cx).value().to_string();
         let sent = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.submit_gram_withdrawal(&password));
@@ -124,7 +125,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.cancel_gram_withdrawal();
         } else if let Some(grams) = self.grams_mut() {
             grams.cancel_withdraw();

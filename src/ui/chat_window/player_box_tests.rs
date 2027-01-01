@@ -9,6 +9,7 @@
 use super::tests::{Harness, OPEN, OTHER, OTHER_LAST, new_app};
 use crate::ui::app::QuillApp;
 use crate::ui::playback_state::{ChatMessage, PlayingGif};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AnyWindowHandle, AppContext, Context, TestAppContext, Window};
 use quill::ids::{ChatId, MessageId};
@@ -23,7 +24,7 @@ fn in_window<R>(
     let app = h.app.clone();
     let result = cx
         .update_window(handle, |_, window, cx| {
-            app.update(cx, |app, cx| {
+            app.act(cx, |app, cx| {
                 app.in_window_scope(app.window_at(chat), cx, |app, cx| f(app, window, cx))
             })
         })
@@ -51,10 +52,13 @@ fn the_bar_title_jumps_in_the_tracks_own_window(cx: &mut TestAppContext) {
         Some(OPEN),
         "the main window keeps its chat"
     );
-    let jump = |app: &mut QuillApp| app.session().map(|session| session.search.chat_search.jump);
+    let jump = |app: &mut QuillApp| {
+        app.main_session()
+            .map(|session| session.search.chat_search.jump)
+    };
     let main_jump = h
         .app
-        .update(cx, |app, cx| {
+        .act(cx, |app, cx| {
             app.in_window_scope(app.window_at(None), cx, |app, _| jump(app))
         })
         .flatten();
@@ -65,7 +69,7 @@ fn the_bar_title_jumps_in_the_tracks_own_window(cx: &mut TestAppContext) {
     );
     let window_jump = h
         .app
-        .update(cx, |app, cx| {
+        .act(cx, |app, cx| {
             app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| jump(app))
         })
         .flatten();
@@ -85,7 +89,7 @@ fn a_main_window_chat_change_leaves_a_chat_windows_gif(cx: &mut TestAppContext) 
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     let gif = PlayingGif {
-        window: h.app.read_with(cx, |app, _| app.window_at(OTHER)),
+        window: h.app.peek(cx, |app, _| app.window_at(OTHER)),
         message: ChatMessage::new(OTHER, MessageId(7)),
     };
     in_window(&h, chat_window, Some(OTHER), cx, |app, _, _| {
@@ -100,7 +104,7 @@ fn a_main_window_chat_change_leaves_a_chat_windows_gif(cx: &mut TestAppContext) 
             .insert(ChatMessage::new(OPEN, MessageId(3)));
         app.select_listed_chat(ChatId(13), window, cx);
     });
-    h.app.read_with(cx, |app, _| {
+    h.app.peek(cx, |app, _| {
         assert_eq!(app.playback.animation.playing(), Some(gif), "it plays on");
         let marks = &app.playback.autoplayed_gifs;
         assert!(marks.contains(&ChatMessage::new(OTHER, MessageId(7))));
@@ -132,8 +136,8 @@ fn post_statistics_from_a_chat_window_shows_the_post(cx: &mut TestAppContext) {
         app.open_message_statistics_panel(OTHER, MessageId(40), window, cx);
     });
     cx.run_until_parked();
-    let page = h.app.read_with(cx, |app, _| {
-        app.session()
+    let page = h.app.peek(cx, |app, _| {
+        app.main_session()
             .map(|session| session.groups.stats.page(OTHER.0))
     });
     assert_eq!(page, Some(quill::state::StatsPage::Message(40)));
@@ -145,7 +149,7 @@ fn post_statistics_from_a_chat_window_shows_the_post(cx: &mut TestAppContext) {
 fn a_chat_windows_gift_box_goes_on_without_the_main_window(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
-    h.app.update(cx, |app, _| {
+    h.app.act(cx, |app, _| {
         // The box was opened from the chat window, its last input.
         app.windows.last_press = app.window_at(Some(OTHER));
         let other = app.window_at(OTHER);
@@ -155,7 +159,7 @@ fn a_chat_windows_gift_box_goes_on_without_the_main_window(cx: &mut TestAppConte
             quill::ids::RequestId(7),
             crate::ui::gift_market_state::OpeningFrom::Elsewhere,
         );
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.gift_market.auction = quill::gift_market::AuctionFetch::Ready {
                 gift_id: 5,
                 request: quill::ids::RequestId(7),
@@ -165,15 +169,12 @@ fn a_chat_windows_gift_box_goes_on_without_the_main_window(cx: &mut TestAppConte
     cx.update_window(chat_window, |_, window, cx| window.render_frame(cx))
         .unwrap();
     cx.run_until_parked();
-    h.app.read_with(cx, |app, _| {
+    h.app.peek(cx, |app, _| {
         assert!(
             app.gift_market.flow.opening().is_none(),
             "the auction answer was taken"
         );
-        let auction = app
-            .demo_session
-            .as_ref()
-            .map(|s| s.payments.gift_market.auction);
+        let auction = app.main_demo().map(|s| s.payments.gift_market.auction);
         assert_eq!(auction, Some(quill::gift_market::AuctionFetch::Idle));
     });
 }
@@ -192,7 +193,7 @@ fn viewing_a_set_closes_the_box_in_the_other_window(cx: &mut TestAppContext) {
     });
     let open_in = |chat: Option<ChatId>, cx: &mut TestAppContext| {
         h.app
-            .update(cx, |app, cx| {
+            .act(cx, |app, cx| {
                 app.in_window_scope(app.window_at(chat), cx, |app, _| app.sticker_set_open())
             })
             .unwrap_or(false)
@@ -257,7 +258,7 @@ fn viewing_another_set_closes_the_other_windows_sticker_editor(cx: &mut TestAppC
     });
     let editor_open = h
         .app
-        .update(cx, |app, cx| {
+        .act(cx, |app, cx| {
             app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
                 app.viewer.photo_editor.is_some()
             })
@@ -304,7 +305,7 @@ fn attached_stickers_close_the_box_in_the_other_window(cx: &mut TestAppContext) 
     });
     let open_in = |chat: Option<ChatId>, cx: &mut TestAppContext| {
         h.app
-            .update(cx, |app, cx| {
+            .act(cx, |app, cx| {
                 app.in_window_scope(app.window_at(chat), cx, |app, _| app.sticker_set_open())
             })
             .unwrap_or(false)
@@ -324,19 +325,25 @@ fn deleting_the_tracks_chat_stops_the_player_and_releases_its_history(cx: &mut T
             crate::ui::playback_state::Track::new(OTHER_LAST).in_chat(OTHER),
         );
         app.sync_history_holds();
-        assert!(app.session().is_some_and(|s| s.chat_history_in_use(OTHER)));
+        assert!(
+            app.main_session()
+                .is_some_and(|s| s.chat_history_in_use(OTHER))
+        );
         app.check_playing_track(cx);
         assert_eq!(
             app.playback.active.voice(),
             Some(OTHER_LAST),
             "the chat is there"
         );
-        app.demo_session.as_mut().unwrap().chats.remove(&OTHER.0);
+        app.clients.main_demo_mut().unwrap().chats.remove(&OTHER.0);
         app.check_playing_track(cx);
         assert_eq!(app.playback.active.voice(), None, "the player stopped");
         assert_eq!(app.playback.active.chat(), None, "its claim went");
         app.sync_history_holds();
-        assert!(!app.session().is_some_and(|s| s.chat_history_in_use(OTHER)));
+        assert!(
+            !app.main_session()
+                .is_some_and(|s| s.chat_history_in_use(OTHER))
+        );
     });
 }
 
@@ -358,10 +365,16 @@ fn the_next_song_downloading_keeps_its_chats_history(cx: &mut TestAppContext) {
             },
         });
         app.sync_history_holds();
-        assert!(app.session().is_some_and(|s| s.chat_history_in_use(OTHER)));
+        assert!(
+            app.main_session()
+                .is_some_and(|s| s.chat_history_in_use(OTHER))
+        );
         app.playback.intent = None;
         app.sync_history_holds();
-        assert!(!app.session().is_some_and(|s| s.chat_history_in_use(OTHER)));
+        assert!(
+            !app.main_session()
+                .is_some_and(|s| s.chat_history_in_use(OTHER))
+        );
     });
 }
 
@@ -379,10 +392,10 @@ fn a_closed_chat_windows_gif_marks_go(cx: &mut TestAppContext) {
             .autoplayed_gifs
             .insert(ChatMessage::new(OPEN, MessageId(3)));
     });
-    h.app.update(cx, |app, cx| {
+    h.app.act(cx, |app, cx| {
         app.chat_window_closed(app.window_at(OTHER), None, cx)
     });
-    h.app.read_with(cx, |app, _| {
+    h.app.peek(cx, |app, _| {
         let marks = &app.playback.autoplayed_gifs;
         assert!(!marks.contains(&ChatMessage::new(OTHER, MessageId(7))));
         assert!(
@@ -400,7 +413,7 @@ fn the_checkout_prefills_in_the_window_that_hosts_it(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     in_window(&h, chat_window, Some(OTHER), cx, |app, window, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.checkout = quill::state::CheckoutForm::Closed;
         }
         app.open_payment_dialog(window, cx);
@@ -408,8 +421,8 @@ fn the_checkout_prefills_in_the_window_that_hosts_it(cx: &mut TestAppContext) {
         app.windows
             .dialog_opened_in(crate::ui::shell::DialogKind::PaymentForm, other);
     });
-    h.app.update(cx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    h.app.act(cx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.checkout = quill::state::CheckoutForm::ready(
                 crate::ui::payments::card_form_demo::stripe_checkout(true, false),
                 quill::state::PaymentRequest {
@@ -419,7 +432,7 @@ fn the_checkout_prefills_in_the_window_that_hosts_it(cx: &mut TestAppContext) {
         }
     });
     let prefilled = |cx: &mut TestAppContext| {
-        h.app.read_with(cx, |app, _| {
+        h.app.peek(cx, |app, _| {
             app.payments
                 .dialog
                 .as_ref()

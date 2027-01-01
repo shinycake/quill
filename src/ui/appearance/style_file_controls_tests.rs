@@ -6,6 +6,7 @@ use super::message_tests::{open, set};
 use super::tests::{Named, bounds, chat_row, follow, frames};
 use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputState};
@@ -175,7 +176,7 @@ fn the_kit_s_parts_have_the_file_s_sizes(cx: &mut TestAppContext) {
     }
     // Without the file the parts are the kit's again.
     vcx.update(|_, cx| assert_ne!(cx.theme().shape, Default::default()));
-    app.update(vcx, |app, cx| app.set_appearance(cx, |a| a.style = None));
+    app.act(vcx, |app, cx| app.set_appearance(cx, |a| a.style = None));
     vcx.update(|_, cx| assert_eq!(cx.theme().shape, Default::default()));
 }
 
@@ -261,7 +262,7 @@ fn the_list_reaches_the_edge_without_moving_its_top(cx: &mut TestAppContext) {
         let mut list = |values: &str| {
             file.write(&format!("base: {base}; {values}"));
             follow(&app, vcx, &file);
-            let list = app.read_with(vcx, |app, _| app.chat_list.scroll.bounds());
+            let list = app.peek(vcx, |app, _| app.chat_list.scroll.bounds());
             (list, bounds(vcx, chat_row(11)))
         };
         let (before, row) = list("");
@@ -279,10 +280,10 @@ fn the_list_reaches_the_edge_without_moving_its_top(cx: &mut TestAppContext) {
 }
 
 fn mute(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> =
             app.demo_ui.sink.clone();
-        let session = app.demo_session.as_mut().expect("a session");
+        let session = app.clients.main_demo_mut().expect("a session");
         let json = r#"{"@type":"updateChatNotificationSettings","chat_id":12,"notification_settings":{"@type":"chatNotificationSettings","use_default_mute_for":false,"mute_for":1000000}}"#;
         let seq = std::sync::atomic::AtomicU64::new(session.last_seq);
         let update = quill::telegram::client::copy_and_parse(json, &seq, &sink);
@@ -329,7 +330,7 @@ fn a_line_under_open_in_new_window(cx: &mut TestAppContext) {
         let mut rows = |values: &str| {
             file.write(&format!("base: {base}; {values}"));
             follow(&app, vcx, &file);
-            app.update(vcx, |app, cx| {
+            app.act(vcx, |app, cx| {
                 let at = point(px(100.), px(200.));
                 let menu = crate::ui::menu_states::ChatMenuState::at(quill::ids::ChatId(12), at);
                 app.message_ui.menu.open_row(menu);
@@ -343,7 +344,7 @@ fn a_line_under_open_in_new_window(cx: &mut TestAppContext) {
                     .try_find(("menu-divider", 5_u64))
                     .map(|line| line.bounds())
             });
-            app.update(vcx, |app, cx| {
+            app.act(vcx, |app, cx| {
                 app.message_ui.menu.close_menu();
                 cx.notify();
             });

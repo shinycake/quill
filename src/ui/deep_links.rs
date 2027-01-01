@@ -92,7 +92,7 @@ impl QuillApp {
             self.as_asked_by(asker, |this| this.handle_proxy_link(&queued.link, cx));
             return;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         if !matches!(live.driver.session.auth, AuthorizationState::Ready) {
@@ -357,7 +357,7 @@ impl QuillApp {
     /// `None` without a live session, else whether the request went out.
     pub(in crate::ui) fn resolve_deep_link_here(&mut self, action: DeepLinkAction) -> Option<bool> {
         let window = self.asking_or_main().chat();
-        let live = self.live.as_mut()?;
+        let live = self.clients.live.as_mut()?;
         let sent = live.driver.resolve_deep_link(action).is_ok();
         if sent {
             live.driver.session.chats_state.set_deep_link_window(window);
@@ -538,7 +538,7 @@ impl QuillApp {
             HistoryOpen::Message(_) => HistoryOpen::Default,
             open => open,
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let opened = live
                 .driver
                 .select_search_chat_open(chat_id, open, text, reply, now_ms)
@@ -605,7 +605,7 @@ impl QuillApp {
         };
         let from = self.asking_or_main().chat();
         let mut refused = false;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             refused = live.driver.confirm_deep_link_invite(request).is_err()
                 && matches!(
                     live.driver.session.chats_state.deep_link_stage(),
@@ -627,7 +627,7 @@ impl QuillApp {
 
     fn cancel_deep_link_invite(&mut self, cx: &mut Context<Self>) {
         if let Some(request) = self.links.invite_box.take()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             live.driver
                 .session

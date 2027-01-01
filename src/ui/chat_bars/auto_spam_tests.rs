@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -56,8 +57,8 @@ fn click(vcx: &mut VisualTestContext, selector: &'static str) {
 }
 
 fn marked(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.chats.get(&SPAM_CHAT.0))
             .is_some_and(|chat| chat.is_marked_as_spam)
     })
@@ -68,8 +69,8 @@ fn edit(
     vcx: &mut VisualTestContext,
     f: impl FnOnce(&mut quill::state::Session),
 ) {
-    app.update_in(vcx, |app, _, cx| {
-        f(app.demo_session.as_mut().expect("demo session"));
+    app.act_in(vcx, |app, _, cx| {
+        f(app.clients.main_demo_mut().expect("demo session"));
         cx.notify();
     });
     redraw(vcx);
@@ -139,7 +140,7 @@ fn block_opens_the_block_box_for_the_user(cx: &mut TestAppContext) {
     shell.read_with(vcx, |shell, _| {
         assert_eq!(shell.open_dialog, Some(DialogKind::BlockBar));
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let dialog = app.dialogs.block_bar_dialog.as_ref().expect("block box");
         assert_eq!(dialog.chat_id, SPAM_CHAT);
         assert_eq!(dialog.user_id, SPAM_CHAT.0);

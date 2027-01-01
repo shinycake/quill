@@ -8,6 +8,7 @@ use crate::ui::ai_compose::AutoRewriteStage;
 use crate::ui::ai_compose_state::{AiComposeView, PreviewStage};
 use crate::ui::app::QuillApp;
 use crate::ui::shell::DialogKind;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Entity, VisualTestContext};
 use quill::ai_compose::{AiBoxError, AiComposeMode, AiResult, TextCompositionParameters};
@@ -33,7 +34,7 @@ fn click_control(vcx: &mut VisualTestContext, id: &'static str) {
 }
 
 fn close_ai(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.close_ai_compose(cx);
         app.close_kit_dialog_if_done(DialogKind::AiCompose, window, cx);
     });
@@ -42,15 +43,15 @@ fn close_ai(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 
 fn inject_json(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, value: serde_json::Value) {
     let raw = value.to_string();
-    app.update(vcx, |app, cx| {
-        let last = app.demo_session.as_ref().map_or(0, |s| s.last_seq);
+    app.act(vcx, |app, cx| {
+        let last = app.main_demo().map_or(0, |s| s.last_seq);
         app.demo_ui
             .seq
             .fetch_max(last, std::sync::atomic::Ordering::Relaxed);
         let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
         let owned = quill::telegram::client::copy_and_parse(&raw, &app.demo_ui.seq, &sink)
             .expect("valid test TDLib update");
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.apply(owned);
         }
         cx.notify();
@@ -79,26 +80,27 @@ fn always_use_in_chat_switch_requires_premium_prefills_and_turns_off_without_pre
     cx: &mut gpui_kit::TestAppContext,
 ) {
     let (app, mut main) = open_main(cx);
-    let chat_id = app.read_with(&main, |app, _| app.open_chat_id().expect("open chat"));
+    let chat_id = app.peek(&main, |app, _| app.open_chat_id().expect("open chat"));
 
     assert!(shown(&mut main, "ai-chat-style-switch"));
 
     // Turning ON without Premium opens the Premium hub instead of saving.
-    app.update(&mut main, |app, _| {
-        if let Some(s) = app.demo_session.as_mut() {
+    app.act(&mut main, |app, _| {
+        if let Some(s) = app.clients.main_demo_mut() {
             s.payments.premium_option = Some(false);
         }
     });
     click_control(&mut main, "ai-chat-style-switch");
-    assert!(app.read_with(&main, |app, _| {
-        app.session().is_some_and(|s| s.payments.hub.premium_open())
+    assert!(app.peek(&main, |app, _| {
+        app.main_session()
+            .is_some_and(|s| s.payments.hub.premium_open())
     }));
 
     // Close Premium, turn Premium ON, reopen AI Compose on Translate, and save chat style.
-    app.update_in(&mut main, |app, window, cx| {
+    app.act_in(&mut main, |app, window, cx| {
         app.close_premium(cx);
         app.close_kit_dialog_if_done(DialogKind::PremiumFeatures, window, cx);
-        if let Some(s) = app.demo_session.as_mut() {
+        if let Some(s) = app.clients.main_demo_mut() {
             s.payments.premium_option = Some(true);
         }
         app.open_ai_compose(window, cx);
@@ -106,8 +108,8 @@ fn always_use_in_chat_switch_requires_premium_prefills_and_turns_off_without_pre
     });
     frames(&mut main);
     click_control(&mut main, "ai-chat-style-switch");
-    let saved = app.read_with(&main, |app, _| {
-        app.session().and_then(|s| {
+    let saved = app.peek(&main, |app, _| {
+        app.main_session().and_then(|s| {
             s.messages
                 .ai_compose
                 .chat_text_composition_parameters(chat_id)
@@ -121,7 +123,7 @@ fn always_use_in_chat_switch_requires_premium_prefills_and_turns_off_without_pre
 
     // Re-opening AI Compose pre-populates from saved per-chat parameters.
     close_ai(&app, &mut main);
-    app.update_in(&mut main, |app, window, cx| {
+    app.act_in(&mut main, |app, window, cx| {
         app.open_ai_compose(window, cx);
         let open = app.ai_compose.open.as_ref().expect("ai compose reopened");
         assert_eq!(open.ai.mode(), AiComposeMode::Translate);
@@ -132,21 +134,22 @@ fn always_use_in_chat_switch_requires_premium_prefills_and_turns_off_without_pre
     });
 
     // Turning an already-active style OFF works even if Premium is off.
-    app.update(&mut main, |app, _| {
-        if let Some(s) = app.demo_session.as_mut() {
+    app.act(&mut main, |app, _| {
+        if let Some(s) = app.clients.main_demo_mut() {
             s.payments.premium_option = Some(false);
         }
     });
     click_control(&mut main, "ai-chat-style-switch");
-    let cleared = app.read_with(&main, |app, _| {
+    let cleared = app.peek(&main, |app, _| {
         (
-            app.session().and_then(|s| {
+            app.main_session().and_then(|s| {
                 s.messages
                     .ai_compose
                     .chat_text_composition_parameters(chat_id)
                     .cloned()
             }),
-            app.session().is_some_and(|s| s.payments.hub.premium_open()),
+            app.main_session()
+                .is_some_and(|s| s.payments.hub.premium_open()),
         )
     });
     assert_eq!(cleared, (None, false));
@@ -156,16 +159,16 @@ fn always_use_in_chat_switch_requires_premium_prefills_and_turns_off_without_pre
 fn composer_chip_send_menu_and_auto_rewrite_lifecycle(cx: &mut gpui_kit::TestAppContext) {
     let (app, mut main) = open_main(cx);
     close_ai(&app, &mut main);
-    let chat_id = app.read_with(&main, |app, _| app.open_chat_id().expect("open chat"));
+    let chat_id = app.peek(&main, |app, _| app.open_chat_id().expect("open chat"));
 
-    app.update(&mut main, |app, cx| {
+    app.act(&mut main, |app, cx| {
         let params = TextCompositionParameters {
             translate_to_language_code: String::new(),
             style_name: "formal".into(),
             add_emojis: false,
             fix_text: false,
         };
-        if let Some(s) = app.demo_session.as_mut() {
+        if let Some(s) = app.clients.main_demo_mut() {
             s.payments.premium_option = Some(true);
             s.messages
                 .ai_compose
@@ -175,12 +178,12 @@ fn composer_chip_send_menu_and_auto_rewrite_lifecycle(cx: &mut gpui_kit::TestApp
     });
     assert!(has_bounds(&mut main, "chip-ai-style"));
     assert!(shown(&mut main, "chip-ai-style-clear"));
-    let menu_state = app.read_with(&main, |app, _| app.send_options_state());
+    let menu_state = app.peek(&main, |app, _| app.send_options_state());
     assert!(menu_state.has_ai_chat_style);
     assert!(menu_state.ai_compose_available);
 
     // Submitting enters AutoRewriteStage::Rewriting; editing draft mid-flight aborts stale send.
-    let first_req = app.update_in(&mut main, |app, window, cx| {
+    let first_req = app.act_in(&mut main, |app, window, cx| {
         app.set_composer_markup("hello team", window, cx);
         app.submit_from_send_button(Default::default(), window, cx);
         match &app.chat_ui.ai_auto_rewrite {
@@ -188,9 +191,9 @@ fn composer_chip_send_menu_and_auto_rewrite_lifecycle(cx: &mut gpui_kit::TestApp
             other => panic!("expected Rewriting, got {other:?}"),
         }
     });
-    app.update_in(&mut main, |app, window, cx| {
+    app.act_in(&mut main, |app, window, cx| {
         app.set_composer_markup("changed draft", window, cx);
-        if let Some(s) = app.demo_session.as_mut() {
+        if let Some(s) = app.clients.main_demo_mut() {
             s.messages.ai_compose.auto_rewrite_answers.push(
                 first_req,
                 Ok(AiResult {
@@ -203,13 +206,13 @@ fn composer_chip_send_menu_and_auto_rewrite_lifecycle(cx: &mut gpui_kit::TestApp
         cx.notify();
     });
     frames(&mut main);
-    let after_edit = app.read_with(&main, |app, cx| {
+    let after_edit = app.peek(&main, |app, cx| {
         (app.chat_ui.ai_auto_rewrite.clone(), app.composer_markup(cx))
     });
     assert_eq!(after_edit, (AutoRewriteStage::Idle, "changed draft".into()));
 
     // FloodPremium error settles back to Idle and preserves draft untouched.
-    let flood_req = app.update_in(&mut main, |app, window, cx| {
+    let flood_req = app.act_in(&mut main, |app, window, cx| {
         app.set_composer_markup("keep this draft", window, cx);
         app.submit_from_send_button(Default::default(), window, cx);
         match &app.chat_ui.ai_auto_rewrite {
@@ -217,8 +220,8 @@ fn composer_chip_send_menu_and_auto_rewrite_lifecycle(cx: &mut gpui_kit::TestApp
             other => panic!("expected Rewriting, got {other:?}"),
         }
     });
-    app.update(&mut main, |app, cx| {
-        if let Some(s) = app.demo_session.as_mut() {
+    app.act(&mut main, |app, cx| {
+        if let Some(s) = app.clients.main_demo_mut() {
             s.messages
                 .ai_compose
                 .auto_rewrite_answers
@@ -228,11 +231,11 @@ fn composer_chip_send_menu_and_auto_rewrite_lifecycle(cx: &mut gpui_kit::TestApp
     });
     frames(&mut main);
     assert_eq!(
-        app.read_with(&main, |app, _| app.chat_ui.ai_auto_rewrite.clone()),
+        app.peek(&main, |app, _| app.chat_ui.ai_auto_rewrite.clone()),
         AutoRewriteStage::Idle
     );
     assert_eq!(
-        app.read_with(&main, |app, cx| app.composer_markup(cx)),
+        app.peek(&main, |app, cx| app.composer_markup(cx)),
         "keep this draft"
     );
 
@@ -240,7 +243,7 @@ fn composer_chip_send_menu_and_auto_rewrite_lifecycle(cx: &mut gpui_kit::TestApp
     click_control(&mut main, "chip-ai-style-clear");
     assert!(!has_bounds(&mut main, "chip-ai-style"));
     assert_eq!(
-        app.read_with(&main, |app, _| app.session().and_then(|s| s
+        app.peek(&main, |app, _| app.main_session().and_then(|s| s
             .messages
             .ai_compose
             .chat_text_composition_parameters(chat_id)
@@ -254,7 +257,7 @@ fn find_style_typing_enables_search_button_and_submits(cx: &mut gpui_kit::TestAp
     let (app, mut main) = open_main(cx);
 
     // Open Find Style with an empty field: Search starts disabled.
-    app.update_in(&mut main, |app, window, cx| {
+    app.act_in(&mut main, |app, window, cx| {
         app.ai_compose
             .style_search
             .update(cx, |input, cx| input.set_value("", window, cx));
@@ -289,7 +292,7 @@ fn find_style_typing_enables_search_button_and_submits(cx: &mut gpui_kit::TestAp
     );
 
     click_control(&mut main, "ai-style-find-submit");
-    let preview = app.read_with(&main, |app, _| {
+    let preview = app.peek(&main, |app, _| {
         (
             app.ai_compose.open.is_none(),
             app.ai_compose.preview.as_ref().map(|p| {
@@ -306,10 +309,10 @@ fn find_style_typing_enables_search_button_and_submits(cx: &mut gpui_kit::TestAp
 #[gpui_kit::test]
 fn find_style_view_and_secret_chat_guards(cx: &mut gpui_kit::TestAppContext) {
     let (app, mut main) = open_main(cx);
-    let normal_chat = app.read_with(&main, |app, _| app.open_chat_id().expect("normal chat"));
+    let normal_chat = app.peek(&main, |app, _| app.open_chat_id().expect("normal chat"));
 
     // FindStyle sub-view renders input and submit button.
-    app.update(&mut main, |app, cx| {
+    app.act(&mut main, |app, cx| {
         app.set_ai_compose_view(AiComposeView::FindStyle, cx);
     });
     assert!(shown(&mut main, "ai-style-find-submit"));
@@ -329,7 +332,7 @@ fn find_style_view_and_secret_chat_guards(cx: &mut gpui_kit::TestAppContext) {
             }
         }),
     );
-    app.update_in(&mut main, |app, window, cx| {
+    app.act_in(&mut main, |app, window, cx| {
         app.select_listed_chat(ChatId(31), window, cx);
         app.open_ai_compose(window, cx);
         assert!(
@@ -349,7 +352,7 @@ fn voice_transcript_ai_cleanup_renders_toggles_handles_flood_and_hides_in_secret
 ) {
     let (app, mut main) = open_main(cx);
     close_ai(&app, &mut main);
-    let chat_id = app.read_with(&main, |app, _| app.open_chat_id().expect("open chat"));
+    let chat_id = app.peek(&main, |app, _| app.open_chat_id().expect("open chat"));
 
     for (id, text) in [
         (9001i64, "uh hey team tomorrow works"),
@@ -399,8 +402,8 @@ fn voice_transcript_ai_cleanup_renders_toggles_handles_flood_and_hides_in_secret
     );
 
     // Cleaned state toggles Cleaned <-> Original; FloodPremium keeps original + Premium link.
-    app.update(&mut main, |app, cx| {
-        let s = app.demo_session.as_mut().unwrap();
+    app.act(&mut main, |app, cx| {
+        let s = app.clients.main_demo_mut().unwrap();
         s.messages.ai_compose.begin_transcript_fix(
             chat_id,
             MessageId(9001),
@@ -439,12 +442,12 @@ fn voice_transcript_ai_cleanup_renders_toggles_handles_flood_and_hides_in_secret
         "FloodPremium notice should render"
     );
 
-    app.update(&mut main, |app, cx| {
+    app.act(&mut main, |app, cx| {
         app.toggle_transcript_ai_view(chat_id, MessageId(9001), cx);
     });
     assert!(matches!(
-        app.read_with(&main, |app, _| app
-            .session()
+        app.peek(&main, |app, _| app
+            .main_session()
             .unwrap()
             .messages
             .ai_compose
@@ -503,7 +506,7 @@ fn voice_transcript_ai_cleanup_renders_toggles_handles_flood_and_hides_in_secret
             }
         }),
     );
-    app.update_in(&mut main, |app, window, cx| {
+    app.act_in(&mut main, |app, window, cx| {
         app.select_listed_chat(ChatId(31), window, cx);
     });
     frames(&mut main);

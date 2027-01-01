@@ -78,7 +78,7 @@ impl QuillApp {
             }
             PremiumPurchaseRoute::Unavailable => {
                 // The app config may not have arrived yet.
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.clients.live.as_mut() {
                     let _ = live.driver.ensure_earn_app_config();
                 }
                 self.set_status_note(

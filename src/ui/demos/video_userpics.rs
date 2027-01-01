@@ -141,7 +141,7 @@ fn apply_group(session: &mut Session, sink: &Arc<MemorySink>, seq: &AtomicU64) {
 
 impl QuillApp {
     fn demo_group_video_userpics(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_group(session, &self.demo_ui.sink, &self.demo_ui.seq);
             session.open_chat(ChatId(USERPIC_GROUP));

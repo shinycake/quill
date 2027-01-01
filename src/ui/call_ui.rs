@@ -278,10 +278,11 @@ impl QuillApp {
             // + camera); otherwise say exactly what's missing instead of
             // the old "ships in a later slice" note.
             let video_ready = self
+                .clients
                 .live
                 .as_ref()
                 .is_some_and(|live| live.driver.call_video_ready())
-                || self.live.is_none();
+                || self.clients.live.as_ref().is_none();
             let note = if call.is_video {
                 if video_ready {
                     tr(keys::Q_OPS_VIDEO_CONNECTING_TILES_FILL_IN)
@@ -347,13 +348,14 @@ impl QuillApp {
             // only (no live Telegram, no real hardware). Empty means the
             // engine reported none — never fabricated.
             let no_engine = self
+                .clients
                 .live
                 .as_ref()
                 .is_some_and(|live| !live.driver.has_call_engine());
             let (devices, selected): (
                 Vec<quill::calls::engine::MediaDevice>,
                 (Option<String>, Option<String>),
-            ) = if let Some(live) = self.live.as_ref() {
+            ) = if let Some(live) = self.clients.live.as_ref() {
                 let (microphone, speaker) = live.driver.selected_call_devices();
                 (
                     live.driver.call_devices().to_vec(),
@@ -422,11 +424,12 @@ impl QuillApp {
                 // engine reported other devices but no camera, the row
                 // says so honestly instead of vanishing.
                 if call.is_video {
-                    let camera_selected: Option<&str> = if let Some(live) = self.live.as_ref() {
-                        live.driver.selected_call_camera()
-                    } else {
-                        self.demo_ui.selected_camera.as_deref()
-                    };
+                    let camera_selected: Option<&str> =
+                        if let Some(live) = self.clients.live.as_ref() {
+                            live.driver.selected_call_camera()
+                        } else {
+                            self.demo_ui.selected_camera.as_deref()
+                        };
                     pickers = pickers.child(
                         div()
                             .text_xs()
@@ -529,10 +532,11 @@ impl QuillApp {
                 // fixtures). Otherwise an honest "No camera available".
                 if call.is_video {
                     let video_ready = self
+                        .clients
                         .live
                         .as_ref()
                         .is_some_and(|live| live.driver.call_video_ready())
-                        || self.live.is_none();
+                        || self.clients.live.as_ref().is_none();
                     if video_ready {
                         buttons = buttons.child(
                             Button::new("call-camera")
@@ -560,10 +564,11 @@ impl QuillApp {
                     // engine; demo: fixtures). Otherwise an honest
                     // "No screen source available".
                     let screen_ready = self
+                        .clients
                         .live
                         .as_ref()
                         .is_some_and(|live| live.driver.call_screen_source_available())
-                        || self.live.is_none()
+                        || self.clients.live.as_ref().is_none()
                         || self.uses_screen_chooser();
                     if screen_ready {
                         buttons = buttons.child(

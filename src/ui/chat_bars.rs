@@ -434,13 +434,13 @@ impl QuillApp {
     }
 
     fn submit_bar_share_phone(&mut self, chat_id: ChatId, user_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live.driver.share_phone_number(chat_id, user_id).is_err() {
                 self.set_note(StatusNote::error(tr(
                     keys::Q_CHAT_COULD_NOT_SHARE_YOUR_PHONE,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.set_chat_action_bar(chat_id.0, None);
         }
         cx.notify();

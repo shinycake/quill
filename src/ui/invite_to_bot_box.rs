@@ -55,7 +55,7 @@ impl QuillApp {
             .invite_to_bot
             .take()
             .and_then(|invite| invite.waits_for());
-        if let (Some(request), Some(live)) = (request, self.live.as_mut()) {
+        if let (Some(request), Some(live)) = (request, self.clients.live.as_mut()) {
             live.driver.forget_bot_invite(request);
         }
     }
@@ -107,7 +107,7 @@ impl QuillApp {
             return;
         };
         let (bot_id, picked) = (invite.bot_id, invite.picked().to_vec());
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             // The offline demo has no TDLib: it reads as sent.
             self.finish_bot_invite(picked.len(), window, cx);
             return;
@@ -145,7 +145,7 @@ impl QuillApp {
             return;
         };
         let picked = invite.picked().to_vec();
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let Some(answer) = live.driver.session.acks.take(request) else {

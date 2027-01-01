@@ -182,7 +182,7 @@ impl Render for ChatWindowView {
         // session keeps no view for: it could only show another window's.
         let (alive, title) = app.update(cx, |app, cx| {
             let alive = app.pane_mode() == super::super::app::PaneMode::Ready
-                && app.session().is_some_and(|session| {
+                && app.account(key.account).is_some_and(|session| {
                     key.chat().is_some_and(|chat| {
                         session.chats.contains_key(&chat.0) && session.window_chats.contains(&chat)
                     })
@@ -333,10 +333,7 @@ impl Render for ChatWindowView {
                 let app = self.owner.clone();
                 move |event: &KeyUpEvent, _, cx| {
                     let handled = app
-                        .update(cx, |app, cx| {
-                            app.note_window_press(key);
-                            app.viewer_key_up(&event.keystroke.key, cx)
-                        })
+                        .update(cx, |app, cx| app.viewer_key_up(&event.keystroke.key, cx))
                         .unwrap_or(false);
                     if handled {
                         cx.stop_propagation();
@@ -355,6 +352,7 @@ impl Render for ChatWindowView {
             .child(WindowScope {
                 app: self.owner.clone(),
                 target: key,
+                part: Part::Body,
                 child: CacheScope::new(self.images.clone(), body).into_any_element(),
             });
         // Middle-click autoscroll's mark and stop-on-press, as on the main
@@ -445,10 +443,33 @@ impl ChatWindowView {
             .child(WindowScope {
                 app: self.owner.clone(),
                 target: key,
+                part: Part::Body,
                 child: body,
             })
             .into_any_element()
     }
+}
+
+/// `surface`, all a window's root draws, as that window: the kit's layers
+/// (boxes, notifications, menus) lay out beside the window's own view. The
+/// surface of a window that shows no account's chats stays as it is.
+pub(in crate::ui) fn as_its_window(view: &AnyView, surface: AnyElement, cx: &App) -> AnyElement {
+    let (app, key) = if let Ok(shell) = view.clone().downcast::<QuillShell>() {
+        let app = &shell.read(cx).app;
+        (app.downgrade(), app.read(cx).windows.main())
+    } else if let Ok(chat) = view.clone().downcast::<ChatWindowView>() {
+        let chat = chat.read(cx);
+        (chat.owner.clone(), chat.key)
+    } else {
+        return surface;
+    };
+    WindowScope {
+        app,
+        target: key,
+        part: Part::Surface,
+        child: surface,
+    }
+    .into_any_element()
 }
 
 /// Marks a window body's layout and paint as the window `target`'s: rows the message scroller builds lazily,
@@ -458,7 +479,18 @@ impl ChatWindowView {
 pub(in crate::ui) struct WindowScope {
     app: WeakEntity<QuillApp>,
     target: WindowKey,
+    part: Part,
     child: AnyElement,
+}
+
+/// What of its window a [`WindowScope`] holds.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Part {
+    /// All of it, the kit's layers too: every key release in the window
+    /// passes here first.
+    Surface,
+    /// Its view, or one box in it.
+    Body,
 }
 
 impl WindowScope {
@@ -468,7 +500,12 @@ impl WindowScope {
         target: WindowKey,
         child: AnyElement,
     ) -> Self {
-        Self { app, target, child }
+        Self {
+            app,
+            target,
+            part: Part::Body,
+            child,
+        }
     }
 
     fn scoped<R>(&self, cx: &mut App, f: impl FnOnce(&mut App) -> R) -> R {
@@ -540,6 +577,20 @@ impl Element for WindowScope {
         window: &mut Window,
         cx: &mut App,
     ) {
+        // First on the window's root, before any handler: a button pressed
+        // with the keyboard is clicked when the key comes up, which the
+        // keystroke interceptor does not see.
+        if self.part == Part::Surface {
+            let (app, key) = (self.app.clone(), self.target);
+            window.on_key_event(move |_: &KeyUpEvent, phase, _, cx| {
+                if phase == DispatchPhase::Capture {
+                    let _ = app.update(cx, |app, cx| {
+                        app.note_window_press(key);
+                        QuillApp::rest_after_input(cx);
+                    });
+                }
+            });
+        }
         let mut child = std::mem::replace(&mut self.child, Empty.into_any_element());
         self.scoped(cx, |cx| child.paint(window, cx));
         self.child = child;

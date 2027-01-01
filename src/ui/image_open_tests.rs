@@ -3,6 +3,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::composer::{AttachmentExtras, AttachmentKind, ComposerAttachment};
@@ -41,7 +42,7 @@ fn fixture(name: &str) -> PathBuf {
 }
 
 fn attach(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, path: PathBuf) {
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         let picked = vec![ComposerAttachment {
             id: Default::default(),
             file_name: "pic".into(),
@@ -69,13 +70,13 @@ fn photo_editor_opens_when_the_decode_resolves(cx: &mut TestAppContext) {
         .save(&png)
         .expect("png");
     attach(&app, &mut vcx, png);
-    app.update_in(&mut vcx, |app, _, cx| app.open_photo_editor(0, cx));
+    app.act_in(&mut vcx, |app, _, cx| app.open_photo_editor(0, cx));
     // Nothing decoded on the calling stack.
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         assert!(app.viewer.photo_editor.is_none());
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         assert!(app.viewer.photo_editor.is_some());
     });
 }
@@ -86,9 +87,9 @@ fn photo_editor_failure_shows_the_status_note(cx: &mut TestAppContext) {
     let bad = scratch("broken.png");
     std::fs::write(&bad, b"not an image").expect("write");
     attach(&app, &mut vcx, bad);
-    app.update_in(&mut vcx, |app, _, cx| app.open_photo_editor(0, cx));
+    app.act_in(&mut vcx, |app, _, cx| app.open_photo_editor(0, cx));
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         assert!(app.viewer.photo_editor.is_none());
         assert_eq!(
             app.connection.status_note().to_string(),
@@ -108,15 +109,15 @@ fn editor_with_sticker_file(
         .save(&png)
         .expect("png");
     attach(app, vcx, png);
-    app.update_in(vcx, |app, _, cx| app.open_photo_editor(0, cx));
+    app.act_in(vcx, |app, _, cx| app.open_photo_editor(0, cx));
     vcx.run_until_parked();
     let file = FileId(9_001);
     let path = crate::ui::demo::demo_media_allowlist()
         .join(path)
         .to_string_lossy()
         .into_owned();
-    app.update_in(vcx, |app, _, _| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, _, _| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.media.files.insert(ParsedFile {
             id: file,
             size: 1,
@@ -132,13 +133,13 @@ fn editor_with_sticker_file(
 fn a_sticker_lands_on_the_photo_when_its_decode_resolves(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let file = editor_with_sticker_file(&app, &mut vcx, "demo-sticker.tgs");
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.place_editor_sticker(file, StickerFormat::Tgs, cx);
         let editor = app.viewer.photo_editor.as_ref().expect("editor open");
         assert!(editor.placed.is_empty());
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         let editor = app.viewer.photo_editor.as_ref().expect("editor open");
         assert_eq!(editor.placed.len(), 1);
     });
@@ -148,11 +149,11 @@ fn a_sticker_lands_on_the_photo_when_its_decode_resolves(cx: &mut TestAppContext
 fn a_sticker_that_will_not_decode_shows_the_status_note(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let file = editor_with_sticker_file(&app, &mut vcx, "demo-notes.txt");
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.place_editor_sticker(file, StickerFormat::Tgs, cx);
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         let editor = app.viewer.photo_editor.as_ref().expect("editor open");
         assert!(editor.placed.is_empty());
         assert_eq!(
@@ -168,9 +169,9 @@ fn a_sticker_that_will_not_decode_shows_the_status_note(cx: &mut TestAppContext)
 fn photo_editor_opens_a_heic(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     attach(&app, &mut vcx, fixture("halves.heic"));
-    app.update_in(&mut vcx, |app, _, cx| app.open_photo_editor(0, cx));
+    app.act_in(&mut vcx, |app, _, cx| app.open_photo_editor(0, cx));
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         let editor = app.viewer.photo_editor.as_ref().expect("editor opened");
         assert_eq!(editor.working.dimensions(), (32, 16));
     });
@@ -181,11 +182,11 @@ fn sticker_set_picker_reports_an_unreadable_file(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let bad = scratch("bad-sticker.png");
     std::fs::write(&bad, b"nope").expect("write");
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.edit_image_for_set(1, SetKind::Stickers, &bad, cx);
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         assert!(app.viewer.photo_editor.is_none());
         assert!(!app.connection.status_note().is_empty());
     });
@@ -199,7 +200,7 @@ fn off_ui_work_does_not_finish_on_another_screen(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let landed = std::rc::Rc::new(std::cell::Cell::new(0));
     let (a, b) = (landed.clone(), landed.clone());
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.run_off_ui_then(|| (), move |_, (), _| a.set(a.get() + 1), cx);
         app.run_off_ui_scoped_then(|| (), move |_, (), _| b.set(b.get() + 1), cx);
         app.end_account_surfaces(window, cx);

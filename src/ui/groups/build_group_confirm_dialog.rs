@@ -662,7 +662,7 @@ impl QuillApp {
     /// in a demo session), so a caller words its own note only then.
     pub(in crate::ui) fn join_channel(&mut self, chat_id: ChatId, cx: &mut Context<Self>) -> bool {
         let mut sent = false;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let result = live.driver.join_channel(chat_id);
             sent = result.is_ok();
             self.screen.connection.set_note_for(
@@ -672,7 +672,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_PEOPLE_COULD_NOT_JOIN_CHANNEL)),
                 },
             );
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             if let Some(chat) = session.chats.get_mut(&chat_id.0) {
                 chat.set_member_status(ChannelMemberStatus::Member, None);
             }
@@ -685,7 +685,7 @@ impl QuillApp {
 
     /// `leaveChat` for the open channel. Demo sessions flip the status locally.
     pub(in crate::ui) fn leave_channel(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.leave_channel(chat_id) {
@@ -693,7 +693,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_PEOPLE_COULD_NOT_LEAVE_CHANNEL)),
                 },
             );
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             if let Some(chat) = session.chats.get_mut(&chat_id.0) {
                 chat.set_member_status(ChannelMemberStatus::Left, None);
             }

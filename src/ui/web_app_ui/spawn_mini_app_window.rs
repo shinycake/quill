@@ -143,7 +143,7 @@ impl QuillApp {
     /// not start): TDLib hears `closeWebApp`, so the bot keeps no live
     /// session on the server.
     fn close_refused_launch(&mut self, launch_id: i64) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.close_web_app(launch_id);
         }
     }
@@ -156,7 +156,7 @@ impl QuillApp {
         let launch_id = window.launch.launch_id;
         let phone = window.phone.waiting_on();
         drop(window);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.close_web_app(launch_id);
             // The phone flow went with the window: nobody takes its answer.
             if let Some(request) = phone {
@@ -185,7 +185,7 @@ impl QuillApp {
         let launch_id = window.launch.launch_id;
         let phone = window.phone.waiting_on();
         let gone = window.close_with_notice();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.close_web_app(launch_id);
             if let Some(request) = phone {
                 live.driver.session.acks.forget(request);
@@ -204,7 +204,7 @@ impl QuillApp {
         self.poll_emoji_status(cx);
         self.poll_phone(cx);
         self.poll_invoice(cx);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let apps = &mut live.driver.session.bots.web_apps;
@@ -629,6 +629,7 @@ impl QuillApp {
                     _ => String::new(),
                 };
                 let sent = self
+                    .clients
                     .live
                     .as_mut()
                     .map(|live| live.driver.send_web_app_data(bot_id, &button_text, &data));
@@ -719,6 +720,7 @@ impl QuillApp {
                     return;
                 }
                 let sent = self
+                    .clients
                     .live
                     .as_mut()
                     .map(|live| live.driver.can_bot_send_messages(bot_id));
@@ -774,7 +776,7 @@ impl QuillApp {
                     .window
                     .as_ref()
                     .map_or(0, |window| window.launch.launch_id);
-                let sent = self.live.as_mut().map(|live| {
+                let sent = self.clients.live.as_mut().map(|live| {
                     live.driver.send_web_app_custom_request(
                         bot_id,
                         launch_id,
@@ -907,7 +909,8 @@ impl QuillApp {
             PopupOwner::WriteAccess => {
                 let sent = (button == "allow")
                     .then(|| {
-                        self.live
+                        self.clients
+                            .live
                             .as_mut()
                             .map(|live| live.driver.allow_bot_to_send_messages(bot_id))
                     })

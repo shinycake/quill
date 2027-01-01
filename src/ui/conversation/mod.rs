@@ -497,7 +497,7 @@ impl QuillApp {
             // comes now stays unread until the window is back, which then
             // reports its rows afresh.
             if let Some(reported) = self.history.reported_visible.take()
-                && let Some(live) = self.live.as_mut()
+                && let Some(live) = self.clients.live.as_mut()
             {
                 live.driver.session.leave_screen(reported.chat);
             }
@@ -530,7 +530,7 @@ impl QuillApp {
         // Before `viewMessages`, while the rows still count as unread: an
         // incoming lone emoji plays its interaction effect as it is read.
         let paused = quill::power_saving::on(quill::power_saving::Flag::EmojiChat);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let now_ms = quill::state::unix_ms_now();
             let _ = live
                 .driver
@@ -548,7 +548,7 @@ impl QuillApp {
             if queued {
                 self.notify_tick(crate::ui::app_slice::SliceKind::Conversation, cx);
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.autoplay_emoji_effects(chat_id, &ids, paused, rand::random());
             self.history.reported_visible = Some(ReportedVisible {
                 chat: chat_id,

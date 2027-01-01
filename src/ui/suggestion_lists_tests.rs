@@ -4,6 +4,7 @@
 
 use super::task_rig_tests::*;
 use crate::ui::app::QuillApp;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 use quill::ids::RequestId;
@@ -50,7 +51,7 @@ fn a_narrowed_command_list_highlights_its_first_row(cx: &mut TestAppContext) {
     vcx.simulate_input("s");
     vcx.simulate_keystrokes("backspace");
     frames(vcx);
-    let selected = app.read_with(vcx, |app, _| app.chat_ui.command_menu.selected());
+    let selected = app.peek(vcx, |app, _| app.chat_ui.command_menu.selected());
     assert_eq!(selected, 0, "tdesktop `clearSel` on every filter change");
 }
 
@@ -72,7 +73,7 @@ fn escape_closes_the_recent_bots_of_a_lone_at_sign(cx: &mut TestAppContext) {
         json!({"@type": "users", "total_count": 1, "user_ids": [90]}),
     );
     let rows =
-        |vcx: &mut VisualTestContext| app.update(vcx, |app, cx| app.mention_menu_items(cx).len());
+        |vcx: &mut VisualTestContext| app.act(vcx, |app, cx| app.mention_menu_items(cx).len());
     assert_eq!(rows(&mut rig.vcx), 1, "the recent bot is offered");
     rig.vcx.simulate_keystrokes("escape");
     frames(&mut rig.vcx);
@@ -95,7 +96,7 @@ fn a_message_that_starts_with_a_persons_name_opens_no_bot_panel(cx: &mut TestApp
                 "type": {"@type": "chatTypePrivate", "user_id": 81}, "positions": []}),
         );
     }
-    let shown = app.update(&mut rig.vcx, |app, cx| {
+    let shown = app.act(&mut rig.vcx, |app, cx| {
         app.inline_results_dropdown(cx).is_some()
     });
     assert!(!shown, "no \"@alice_a is not a bot\" over the field");
@@ -107,13 +108,13 @@ fn an_edited_message_runs_no_inline_query(cx: &mut TestAppContext) {
     let (app, mut vcx) = demo_app(cx);
     let vcx = &mut vcx;
     edit_last(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer
             .update(cx, |input, cx| input.set_value("", window, cx));
     });
     typed(&app, vcx, "@gif cats");
     assert!(
-        !app.read_with(vcx, |app, _| app.chat_ui.inline.is_open()),
+        !app.peek(vcx, |app, _| app.chat_ui.inline.is_open()),
         "tdesktop `parseInlineBotQuery` is empty while editing"
     );
 }
@@ -125,8 +126,8 @@ fn an_edited_message_offers_no_stickers(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     edit_last(&app, vcx);
     typed(&app, vcx, &format!(" {EMOJI}"));
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().unwrap();
         session.stickers.stickers.suggest_for = quill::state::SuggestFor::Asked {
             emoji: EMOJI.into(),
             request: RequestId(0),
@@ -134,7 +135,7 @@ fn an_edited_message_offers_no_stickers(cx: &mut TestAppContext) {
         session.stickers.stickers.suggestions = vec![sticker(1)];
         cx.notify();
     });
-    let shown = app.update(vcx, |app, cx| app.sticker_suggestions_row(cx).is_some());
+    let shown = app.act(vcx, |app, cx| app.sticker_suggestions_row(cx).is_some());
     assert!(
         !shown,
         "a click there would send a sticker and cut the edit"
@@ -150,13 +151,13 @@ fn enter_after_escape_sends_the_typed_command(cx: &mut TestAppContext) {
     vcx.simulate_keystrokes("escape");
     frames(vcx);
     assert!(
-        !app.read_with(vcx, |app, _| app.chat_ui.command_menu.is_open()),
+        !app.peek(vcx, |app, _| app.chat_ui.command_menu.is_open()),
         "Esc closed the list"
     );
     vcx.update(|window, cx| window.press("enter", cx));
     frames(vcx);
-    let last = app.read_with(vcx, |app, _| {
-        let session = app.session()?;
+    let last = app.peek(vcx, |app, _| {
+        let session = app.main_session()?;
         let history = session.histories.get(&session.open_chat_id()?.0)?;
         match &history.ordered().last()?.content {
             MessageContent::Text(text) => Some(text.text.clone()),
@@ -172,7 +173,7 @@ fn enter_picks_a_mention_when_ctrl_enter_sends(cx: &mut TestAppContext) {
     let _prefs = crate::ui::appearance::own_appearance_prefs("quill-pickers-audit");
     let mut rig = Live::new(cx);
     rig.open(GROUP);
-    rig.app.update(&mut rig.vcx, |app, cx| {
+    rig.app.act(&mut rig.vcx, |app, cx| {
         app.set_chat_prefs(cx, |prefs| {
             prefs.send_key_mode = quill::composer::SendKeyMode::CtrlEnter
         });
@@ -197,7 +198,7 @@ fn typing_on_reopens_a_list_that_escape_closed(cx: &mut TestAppContext) {
     let (app, mut vcx) = window_with(cx, "ready-bot-chat");
     let vcx = &mut vcx;
     let open = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| app.chat_ui.command_menu.is_open())
+        app.peek(vcx, |app, _| app.chat_ui.command_menu.is_open())
     };
     typed(&app, vcx, "/");
     vcx.simulate_keystrokes("escape");
@@ -222,7 +223,7 @@ fn a_blur_does_not_dismiss_the_command_list(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     typed(&app, vcx, "/st");
     away_and_back(&app, vcx);
-    assert!(app.read_with(vcx, |app, _| app.chat_ui.command_menu.is_open()));
+    assert!(app.peek(vcx, |app, _| app.chat_ui.command_menu.is_open()));
 }
 
 #[gpui_kit::test]

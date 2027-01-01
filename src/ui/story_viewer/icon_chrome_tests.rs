@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 
@@ -34,7 +35,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn acts(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<MenuAct> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.story_viewer_menu_entries()
             .into_iter()
             .map(|entry| entry.act)
@@ -62,13 +63,13 @@ fn the_menu_follows_whose_story_it_is(cx: &mut TestAppContext) {
         !theirs.contains(&MenuAct::Stealth),
         "Hide My View is only for a user's stories, not a channel's"
     );
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let key = app
             .stories
             .viewer
             .current()
             .map(|item| (item.chat_id.0, item.story_id));
-        if let (Some(key), Some(session)) = (key, app.demo_session.as_mut())
+        if let (Some(key), Some(session)) = (key, app.clients.main_demo_mut())
             && let Some(story) = session.stories.stories.get_mut(&key)
         {
             story.can_be_deleted = true;

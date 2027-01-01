@@ -47,7 +47,7 @@ impl QuillApp {
             return;
         };
         self.clear_transfer_inputs(window, cx);
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && !live.driver.session.contacts_settled()
         {
             let _ = live.driver.fetch_contacts();
@@ -151,6 +151,7 @@ impl QuillApp {
     ) {
         self.clear_export_password(window, cx);
         let sent = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.probe_gift_export());
@@ -172,6 +173,7 @@ impl QuillApp {
     /// Transfer in the confirmation.
     pub(super) fn confirm_picked_transfer(&mut self, cx: &mut Context<Self>) {
         let sent = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.transfer_picked_gift());
@@ -197,6 +199,7 @@ impl QuillApp {
         }
         let password = input.read(cx).value().to_string();
         let sent = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.export_picked_gift(&password));
@@ -307,7 +310,7 @@ impl QuillApp {
             // user's own gifts.
             self.clear_transfer_inputs(window, cx);
             self.close_gifts(cx);
-            if self.live.is_some() {
+            if self.clients.live.as_ref().is_some() {
                 self.open_user_chat(done.user_id, window, cx);
             }
             cx.notify();

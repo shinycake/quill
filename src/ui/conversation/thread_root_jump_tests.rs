@@ -5,6 +5,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -79,9 +80,9 @@ impl Sim {
     }
 
     fn session<R>(&mut self, f: impl FnOnce(&mut quill::state::Session) -> R) -> R {
-        self.app.update(&mut self.vcx, |app, cx| {
+        self.app.act(&mut self.vcx, |app, cx| {
             cx.notify();
-            f(app.demo_session.as_mut().expect("demo session"))
+            f(app.clients.main_demo_mut().expect("demo session"))
         })
     }
 
@@ -138,7 +139,7 @@ impl Sim {
     fn wheel(&mut self, dy: f32) {
         let at = self
             .app
-            .update(&mut self.vcx, |app, _| {
+            .act(&mut self.vcx, |app, _| {
                 app.history.viewport.get().map(|view| view.full)
             })
             .expect("history painted")
@@ -162,7 +163,7 @@ impl Sim {
 
     /// The row at the view's top and how far into it the view is.
     fn top(&mut self) -> (Option<MessageId>, f32) {
-        self.app.update(&mut self.vcx, |app, cx| {
+        self.app.act(&mut self.vcx, |app, cx| {
             let top = app.history.scroller.read(cx).logical_scroll_top();
             let message = app
                 .history
@@ -183,7 +184,7 @@ fn the_page_that_reaches_the_root_lands_the_view_on_it(cx: &mut TestAppContext) 
     let (before, _) = sim.top();
     assert!(before.is_some_and(|id| id.0 > ROOT));
     sim.app
-        .update(&mut sim.vcx, |app, cx| app.jump_to_thread_root(cx));
+        .act(&mut sim.vcx, |app, cx| app.jump_to_thread_root(cx));
     sim.frames();
     // The root is not loaded yet: the view waits where it is.
     assert_eq!(sim.top().0, before);
@@ -193,7 +194,7 @@ fn the_page_that_reaches_the_root_lands_the_view_on_it(cx: &mut TestAppContext) 
     assert_eq!(sim.top(), (Some(MessageId(ROOT)), 0.));
     let pending = sim
         .app
-        .update(&mut sim.vcx, |app, _| app.history.aim.goal().is_some());
+        .act(&mut sim.vcx, |app, _| app.history.aim.goal().is_some());
     assert!(!pending);
 }
 
@@ -205,7 +206,7 @@ fn a_goal_for_another_thread_ends_without_scrolling(cx: &mut TestAppContext) {
     let mut sim = Sim::new(cx);
     sim.wheel(300.);
     let (before, _) = sim.top();
-    sim.app.update(&mut sim.vcx, |app, cx| {
+    sim.app.act(&mut sim.vcx, |app, cx| {
         app.history.aim = ScrollAim::Goal(ScrollGoal::ThreadRoot {
             thread_id: i64::MIN,
         });
@@ -218,7 +219,7 @@ fn a_goal_for_another_thread_ends_without_scrolling(cx: &mut TestAppContext) {
     assert!(before.is_some());
     let pending = sim
         .app
-        .update(&mut sim.vcx, |app, _| app.history.aim.goal().is_some());
+        .act(&mut sim.vcx, |app, _| app.history.aim.goal().is_some());
     assert!(!pending, "the goal ended");
 }
 
@@ -243,7 +244,7 @@ fn the_original_post_bar_shows_only_while_the_post_is_off_screen(cx: &mut TestAp
     sim.page(ROOT..=530);
     assert!(sim.drawn("thread-root-bar"), "far above the view");
     sim.app
-        .update(&mut sim.vcx, |app, cx| app.jump_to_thread_root(cx));
+        .act(&mut sim.vcx, |app, cx| app.jump_to_thread_root(cx));
     sim.frames();
     assert!(!sim.drawn("thread-root-bar"), "the post is on screen");
     assert!(sim.has("thread-info-toggle"), "thread info stays in reach");

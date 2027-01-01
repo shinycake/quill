@@ -170,7 +170,7 @@ impl QuillApp {
                             app.group_call_screen.window_closed_by_user = None;
                         }
                         app.set_note(StatusNote::error(tr(keys::Q_MEDIA_PIP_FAILED)));
-                        app.check_live_pip(cx);
+                        app.in_helper_window(cx, |app, cx| app.check_live_pip(cx));
                     }
                 }
                 cx.notify();
@@ -420,10 +420,14 @@ fn live_pip_hooks(app: WeakEntity<QuillApp>) -> PipHooks {
     let closed = app.clone();
     PipHooks {
         closed: Rc::new(move |cx| {
-            let _ = closed.update(cx, |app, cx| app.check_live_pip(cx));
+            let _ = closed.update(cx, |app, cx| {
+                app.in_window_scope(app.windows.main(), cx, |app, cx| app.check_live_pip(cx))
+            });
         }),
         enlarge: Rc::new(move |cx| {
-            let _ = app.update(cx, |app, cx| app.live_pip_enlarge(cx));
+            let _ = app.update(cx, |app, cx| {
+                app.in_window_scope(app.windows.main(), cx, |app, cx| app.live_pip_enlarge(cx))
+            });
         }),
         // No volume line: the sound is the call's.
         volume: Rc::new(|_, _| {}),
@@ -436,7 +440,9 @@ fn live_pip_controls(app: WeakEntity<QuillApp>, source: LivePipSource) -> LivePi
     let feed_left = app.clone();
     LivePip {
         feed_left: Rc::new(move |cx| {
-            let _ = feed_left.update(cx, |app, cx| app.check_live_pip(cx));
+            let _ = feed_left.update(cx, |app, cx| {
+                app.in_window_scope(app.windows.main(), cx, |app, cx| app.check_live_pip(cx))
+            });
         }),
         facts: Rc::new(move |cx| {
             facts
@@ -445,7 +451,11 @@ fn live_pip_controls(app: WeakEntity<QuillApp>, source: LivePipSource) -> LivePi
                 .unwrap_or_default()
         }),
         toggle_mute: Rc::new(move |cx| {
-            let _ = app.update(cx, |app, cx| app.toggle_live_pip_mute(source, cx));
+            let _ = app.update(cx, |app, cx| {
+                app.in_window_scope(app.windows.main(), cx, |app, cx| {
+                    app.toggle_live_pip_mute(source, cx)
+                })
+            });
         }),
         back_label: match source {
             LivePipSource::Stream { .. } => tr(keys::Q_AV_LIVE_PIP_BACK_STREAM),

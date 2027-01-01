@@ -10,6 +10,7 @@ use crate::ui::chat_list_keys::SearchRow;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -59,7 +60,7 @@ fn open_sized(
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     frames(&mut vcx);
-    app.update_in(&mut vcx, |app, window, cx| app.open_search_ui(window, cx));
+    app.act_in(&mut vcx, |app, window, cx| app.open_search_ui(window, cx));
     frames(&mut vcx);
     (app, vcx)
 }
@@ -70,12 +71,12 @@ fn press(vcx: &mut VisualTestContext, keys: &str) {
 }
 
 fn selected(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<SearchRow> {
-    app.update(vcx, |app, _| app.chat_list.keys.search_highlight())
+    app.act(vcx, |app, _| app.chat_list.keys.search_highlight())
 }
 
 fn strip(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<ChatId> {
-    app.update(vcx, |app, _| {
-        app.session()
+    app.act(vcx, |app, _| {
+        app.main_session()
             .map(|s| s.search.search.top_chat_ids().to_vec())
             .unwrap_or_default()
     })
@@ -125,7 +126,9 @@ fn enter_opens_the_chat_of_the_selected_tile(cx: &mut TestAppContext) {
     press(vcx, "down");
     press(vcx, "right");
     press(vcx, "enter");
-    let open = app.update(vcx, |app, _| app.session().and_then(|s| s.open_chat_id()));
+    let open = app.act(vcx, |app, _| {
+        app.main_session().and_then(|s| s.open_chat_id())
+    });
     assert_eq!(open, tiles.get(1).copied());
 }
 
@@ -173,8 +176,8 @@ fn click(vcx: &mut VisualTestContext, selector: &'static str) {
 }
 
 fn view(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> StripView {
-    app.update(vcx, |app, _| {
-        app.session()
+    app.act(vcx, |app, _| {
+        app.main_session()
             .map(|s| s.search.search.top_view)
             .unwrap_or_default()
     })
@@ -185,7 +188,9 @@ fn clicking_a_tile_opens_its_chat(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     let vcx = &mut vcx;
     click(vcx, "top-tile-32");
-    let open = app.update(vcx, |app, _| app.session().and_then(|s| s.open_chat_id()));
+    let open = app.act(vcx, |app, _| {
+        app.main_session().and_then(|s| s.open_chat_id())
+    });
     assert_eq!(open, Some(ChatId(32)));
 }
 
@@ -197,7 +202,7 @@ fn the_menu_removes_one_person_or_asks_before_disabling(cx: &mut TestAppContext)
     let at = vcx.debug_bounds("top-tile-32").expect("tile").center();
     vcx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
     frames(vcx);
-    let menu = app.update(vcx, |app, _| app.message_ui.menu.row_copy());
+    let menu = app.act(vcx, |app, _| app.message_ui.menu.row_copy());
     assert_eq!(
         menu.map(|m| (
             m.chat_id,
@@ -209,23 +214,26 @@ fn the_menu_removes_one_person_or_asks_before_disabling(cx: &mut TestAppContext)
     let left = strip(&app, vcx);
     assert_eq!(left.len(), tiles.len() - 1);
     assert!(!left.contains(&ChatId(32)));
-    assert!(app.update(vcx, |app, _| app.message_ui.menu.row().is_none()));
+    assert!(app.act(vcx, |app, _| app.message_ui.menu.row().is_none()));
 
     let at = vcx.debug_bounds("top-tile-31").expect("tile").center();
     vcx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
     frames(vcx);
     click(vcx, "top-menu-disable");
-    let confirm = app.update(vcx, |app, _| {
-        app.session().and_then(|s| s.search.search.confirm.clone())
+    let confirm = app.act(vcx, |app, _| {
+        app.main_session()
+            .and_then(|s| s.search.search.confirm.clone())
     });
     assert_eq!(confirm, Some(SearchConfirm::DisableTopChats));
-    app.update(vcx, |app, cx| app.accept_search_confirm(cx));
+    app.act(vcx, |app, cx| app.accept_search_confirm(cx));
     frames(vcx);
     assert!(strip(&app, vcx).is_empty());
 }
 
 fn open_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<ChatId> {
-    app.update(vcx, |app, _| app.session().and_then(|s| s.open_chat_id()))
+    app.act(vcx, |app, _| {
+        app.main_session().and_then(|s| s.open_chat_id())
+    })
 }
 
 /// Press on a tile, drag it by `dx` with the left button down, release.
@@ -272,13 +280,13 @@ fn tile(vcx: &mut VisualTestContext, id: ChatId) -> Bounds<Pixels> {
 /// every row it has.
 fn strip_fits(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     let strip = vcx.debug_bounds("top-strip").expect("strip");
-    let width = app.update(vcx, |app, _| app.top_people_width());
+    let width = app.act(vcx, |app, _| app.top_people_width());
     assert_eq!(strip.size.width, px(width));
     click(vcx, "top-toggle");
     finish_expand(vcx);
     let strip = vcx.debug_bounds("top-strip").expect("strip");
     let (ids, columns, expanded) = app
-        .update(vcx, |app, _| app.top_people_layout())
+        .act(vcx, |app, _| app.top_people_layout())
         .expect("the strip");
     assert!(expanded);
     let at = |index: usize| *ids.get(index).expect("a tile there");
@@ -291,7 +299,7 @@ fn strip_fits(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 }
 
 fn set_density(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, density: Density) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| appearance.density = density);
     });
     frames(vcx);
@@ -301,7 +309,7 @@ fn narrowed_strip_fits(cx: &mut TestAppContext, density: Density) {
     let (app, mut vcx) = open(cx);
     let vcx = &mut vcx;
     set_density(&app, vcx, density);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.frame.sidebar_width = px(300.);
         cx.notify();
     });
@@ -345,7 +353,7 @@ fn compact_results_are_as_tall_as_the_chat_rows(cx: &mut TestAppContext) {
     let results = pitch(vcx, "search-recent-remove");
     assert!(results < standard, "{results:?} vs {standard:?}");
 
-    app.update_in(vcx, |app, window, cx| app.cancel_search(window, cx));
+    app.act_in(vcx, |app, window, cx| app.cancel_search(window, cx));
     frames(vcx);
     assert_eq!(pitch(vcx, "chat-row"), results);
 }
@@ -355,8 +363,8 @@ fn the_strip_fits_the_one_column_layout(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_sized(cx, 520., 800.);
     let vcx = &mut vcx;
     // One column shows the list only while no chat is open.
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open = quill::state::OpenView::of(None);
         }
         cx.notify();
@@ -391,7 +399,7 @@ fn only_right_enters_the_strip_and_a_hover_does_not_count(cx: &mut TestAppContex
 fn walking_a_tall_grid_scrolls_only_to_the_tile(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_sized(cx, 1100., 380.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.frame.sidebar_width = px(300.);
         cx.notify();
     });
@@ -402,7 +410,7 @@ fn walking_a_tall_grid_scrolls_only_to_the_tile(cx: &mut TestAppContext) {
         press(vcx, "down");
     }
     let last = strip(&app, vcx).last().copied().expect("people");
-    let (viewport, offset) = app.update(vcx, |app, _| {
+    let (viewport, offset) = app.act(vcx, |app, _| {
         (
             app.search_ui.results_scroll.bounds(),
             app.search_ui.results_scroll.offset(),
@@ -420,7 +428,7 @@ fn walking_a_tall_grid_scrolls_only_to_the_tile(cx: &mut TestAppContext) {
     for _ in 0..3 {
         press(vcx, "up");
     }
-    let top = app.update(vcx, |app, _| app.search_ui.results_scroll.offset().y);
+    let top = app.act(vcx, |app, _| app.search_ui.results_scroll.offset().y);
     assert!(top >= offset.y);
 }
 
@@ -433,5 +441,5 @@ fn the_menu_has_a_profile_row_for_everyone(cx: &mut TestAppContext) {
     frames(vcx);
     assert!(vcx.debug_bounds("top-menu-profile").is_some());
     click(vcx, "top-menu-profile");
-    assert!(app.update(vcx, |app, _| app.message_ui.menu.row().is_none()));
+    assert!(app.act(vcx, |app, _| app.message_ui.menu.row().is_none()));
 }

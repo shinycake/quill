@@ -44,7 +44,7 @@ const CHATS: [&str; 3] = [
 impl QuillApp {
     fn demo_story_sheet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let scene = std::env::var("QUILL_DEMO_STORY_SHEET").unwrap_or_default();
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             let sink: Arc<dyn DiagnosticSink> = self.demo_ui.sink.clone();
             for json in CHATS {
@@ -55,7 +55,7 @@ impl QuillApp {
         }
         self.open_story_composer(window, cx);
         // After the open, which asks for the list afresh.
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             session.stories.post_as = Fetch::Ready(vec![DEV_CHANNEL, HEBREW_CHANNEL, GROUP]);
         }
         let fixtures = demo_media_allowlist();

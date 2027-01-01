@@ -7,6 +7,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::chat_list::pictures::ListForm;
 use crate::ui::column_resize::tests::{drag, frames, open};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Entity, Modifiers, MouseButton, TestAppContext, VisualTestContext, px};
 use quill::ids::ChatId;
@@ -15,7 +16,7 @@ use quill::telegram::envelope::ChatList;
 const FOLDER: i32 = 1;
 
 fn apply(app: &mut QuillApp, json: &str) {
-    let session = app.demo_session.as_mut().expect("a demo session");
+    let session = app.clients.main_demo_mut().expect("a demo session");
     let envelope = quill::telegram::envelope::parse_envelope(json).expect("an update");
     session.apply(quill::telegram::client::OwnedEnvelope {
         seq: session.last_seq + 1,
@@ -46,12 +47,12 @@ fn with_folder(
     let (app, mut vcx) = open(cx, 1100.);
     // A drag only runs in an active window: one that is not ends it.
     vcx.update(|window, _| window.activate_window());
-    let chats = app.update(&mut vcx, |app, cx| {
+    let chats = app.act(&mut vcx, |app, cx| {
         apply(
             app,
             r#"{"@type":"updateChatFolders","chat_folders":[{"@type":"chatFolderInfo","id":1,"name":{"@type":"chatFolderName","text":{"@type":"formattedText","text":"Work","entities":[]},"animate_custom_emoji":true},"icon":{"@type":"chatFolderIcon","name":"Custom"},"color_id":1,"is_shareable":false,"has_my_invite_links":false}],"main_chat_list_position":0,"are_tags_enabled":false}"#,
         );
-        let session = app.demo_session.as_ref().expect("a demo session");
+        let session = app.main_demo().expect("a demo session");
         let mut ids: Vec<ChatId> = session
             .chats
             .values()
@@ -98,7 +99,7 @@ fn with_folder(
 }
 
 fn show(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, folder: Option<i32>) {
-    app.update(vcx, |app, cx| app.open_folder_tab(folder, cx));
+    app.act(vcx, |app, cx| app.open_folder_tab(folder, cx));
     frames(vcx);
 }
 
@@ -117,8 +118,8 @@ fn marked(vcx: &mut VisualTestContext, chats: [ChatId; 2]) -> Vec<ChatId> {
 }
 
 fn pinned(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, list: ChatList) -> Vec<i64> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .map(|session| session.pinned_chat_ids(list))
             .unwrap_or_default()
     })
@@ -143,7 +144,7 @@ fn the_pictures_list_marks_the_folder_pin(cx: &mut TestAppContext) {
     vcx.update(|_, cx| cx.set_reduce_motion(true));
     drag(&mut vcx, "sidebar-resize-hit", -900.);
     assert_eq!(
-        app.read_with(&vcx, |app, _| app.frame.list_column.form()),
+        app.peek(&vcx, |app, _| app.frame.list_column.form()),
         ListForm::Pictures
     );
     let [in_main, in_folder] = chats;
@@ -158,14 +159,14 @@ fn pin_and_unpin_in_a_folder_change_the_folder_pin_only(cx: &mut TestAppContext)
     let [first, _] = chats;
     show(&app, &mut vcx, Some(FOLDER));
     let offers_unpin = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
-            let chat = app.session().and_then(|s| s.chats.get(&first.0));
+        app.peek(vcx, |app, _| {
+            let chat = app.main_session().and_then(|s| s.chats.get(&first.0));
             chat.is_some_and(|chat| app.chat_swipe_facts(chat).pinned)
         })
     };
     assert!(!offers_unpin(&app, &mut vcx), "pinned in Main is not here");
     for pin in [true, false] {
-        app.update(&mut vcx, |app, cx| app.toggle_chat_pin(first, cx));
+        app.act(&mut vcx, |app, cx| app.toggle_chat_pin(first, cx));
         frames(&mut vcx);
         assert_eq!(offers_unpin(&app, &mut vcx), pin);
         assert_eq!(

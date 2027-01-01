@@ -200,7 +200,7 @@ impl QuillApp {
         });
         if askable
             && self.viewer.state.wants_older()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             let _ = live.driver.fetch_more_shared_media(tab);
         }
@@ -214,7 +214,7 @@ impl QuillApp {
         // MED1: orientation and playback error are per-item state.
         let mut orientation = ViewerOrientation::default();
         if let Some(owner) = self.viewer.state.source().profile_owner()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             live.driver.retry_photo_page(owner);
         }
@@ -256,9 +256,10 @@ impl QuillApp {
         if !matches!(
             self.viewer.state.source(),
             ViewerSource::Profile(_) | ViewerSource::Poll
-        ) && let (Some(item), Some(live)) =
-            (self.screen.viewer.state.current(), self.live.as_mut())
-        {
+        ) && let (Some(item), Some(live)) = (
+            self.screen.viewer.state.current(),
+            self.clients.live.as_mut(),
+        ) {
             let _ = live
                 .driver
                 .fetch_message_menu_actions(item.chat_id, item.message_id);
@@ -328,9 +329,9 @@ impl QuillApp {
                         session.revision = session.revision.saturating_add(1);
                     }
                 };
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.clients.live.as_mut() {
                     expire(&mut live.driver.session);
-                } else if let Some(session) = self.demo_session.as_mut() {
+                } else if let Some(session) = self.clients.demo.as_deref_mut() {
                     expire(session);
                 }
             }

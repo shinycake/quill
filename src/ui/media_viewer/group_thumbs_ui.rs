@@ -111,7 +111,7 @@ impl QuillApp {
             return;
         };
         let wanted = self.viewer.state.strip_downloads(lane);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             #[cfg(test)]
             self.viewer.extra.strip_asked.extend(wanted);
             return;

@@ -4,6 +4,7 @@
 //! a lock asked during a passcode job lands after it, and nothing connects
 //! on the cleared key.
 
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
@@ -45,17 +46,17 @@ fn frame(vcx: &mut VisualTestContext) {
 }
 
 fn lock(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.account.passcode.enabled = true;
         app.lock_by_passcode(cx);
     });
     frame(vcx);
-    assert!(app.read_with(vcx, |app, _| app.account.passcode.is_locked()));
+    assert!(app.peek(vcx, |app, _| app.account.passcode.is_locked()));
 }
 
 /// The unlock a right passcode gives (`unlock_answered`).
 fn unlock(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.unlock_answered(Ok(()), window, cx)
     });
     frame(vcx);
@@ -67,11 +68,11 @@ fn a_link_a_late_answer_opens_under_the_lock_opens_after_the_unlock(cx: &mut Tes
     let vcx = &mut vcx;
     lock(&app, vcx);
     let before = os_launch_attempts();
-    app.update(vcx, |app, cx| app.open_link(URL, cx));
+    app.act(vcx, |app, cx| app.open_link(URL, cx));
     frame(vcx);
     assert_eq!(os_launch_attempts(), before, "nothing opens over the lock");
     assert_eq!(
-        app.read_with(vcx, |app, _| app.account.passcode.unlock_intents.len()),
+        app.peek(vcx, |app, _| app.account.passcode.unlock_intents.len()),
         1,
         "the open waits, it is not dropped"
     );
@@ -79,7 +80,7 @@ fn a_link_a_late_answer_opens_under_the_lock_opens_after_the_unlock(cx: &mut Tes
     assert_eq!(os_launch_attempts(), before + 1);
     assert_eq!(os_opened_last().as_deref(), Some(URL));
     assert_eq!(
-        app.read_with(vcx, |app, _| app.account.passcode.unlock_intents.len()),
+        app.peek(vcx, |app, _| app.account.passcode.unlock_intents.len()),
         0
     );
 }
@@ -90,12 +91,16 @@ fn a_link_a_late_answer_opens_under_the_lock_opens_after_the_unlock(cx: &mut Tes
 fn a_withdrawal_page_that_lands_under_the_lock_opens_after_the_unlock(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-grams");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| app.open_grams(cx));
+    app.act_in(vcx, |app, _, cx| app.open_grams(cx));
     frame(vcx);
     lock(&app, vcx);
     let url = "https://fragment.com/withdraw?token=2";
-    app.update(vcx, |app, cx| {
-        if let Some(grams) = app.demo_session.as_mut().map(|s| &mut s.payments.hub.grams) {
+    app.act(vcx, |app, cx| {
+        if let Some(grams) = app
+            .clients
+            .main_demo_mut()
+            .map(|s| &mut s.payments.hub.grams)
+        {
             grams.put_withdraw(GramWithdraw::Finished(WithdrawOutcome::Url(
                 url.to_string(),
             )));
@@ -105,8 +110,8 @@ fn a_withdrawal_page_that_lands_under_the_lock_opens_after_the_unlock(cx: &mut T
     frame(vcx);
     frame(vcx);
     assert_ne!(os_opened_last().as_deref(), Some(url), "not under the lock");
-    let kept = app.read_with(vcx, |app, _| {
-        app.session()
+    let kept = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.payments.hub.grams.withdraw().cloned())
     });
     assert_eq!(
@@ -127,15 +132,15 @@ fn the_lock_screen_log_out_drops_what_waited_for_the_unlock(cx: &mut TestAppCont
     let vcx = &mut vcx;
     lock(&app, vcx);
     let before = os_launch_attempts();
-    app.update(vcx, |app, cx| app.open_link(URL, cx));
+    app.act(vcx, |app, cx| app.open_link(URL, cx));
     // The demo has no data on disk: its log out only lifts the lock.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.account.passcode.demo = true;
         app.confirm_lock_logout_in(None, window, cx);
         app.account.passcode.demo = false;
     });
     frame(vcx);
-    assert!(!app.read_with(vcx, |app, _| app.account.passcode.is_locked()));
+    assert!(!app.peek(vcx, |app, _| app.account.passcode.is_locked()));
     assert_eq!(
         os_launch_attempts(),
         before,
@@ -147,14 +152,14 @@ fn the_lock_screen_log_out_drops_what_waited_for_the_unlock(cx: &mut TestAppCont
 fn a_locked_window_is_not_looked_at(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.session_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.main_session_mut() {
             session.active_window_chats.insert(CHAT);
         }
     });
     lock(&app, vcx);
-    app.read_with(vcx, |app, _| {
-        let session = app.session().expect("demo session");
+    app.peek(vcx, |app, _| {
+        let session = app.main_session().expect("demo session");
         assert!(
             session.active_window_chats.is_empty(),
             "its messages notify and sound under the lock"
@@ -168,7 +173,7 @@ fn a_lock_during_a_passcode_job_lands_after_its_answer(cx: &mut TestAppContext) 
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
     // Turn off: the job removes the passcode, so the held lock finds none.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.account.passcode.enabled = true;
         app.run_passcode_job(
             || (),
@@ -180,7 +185,7 @@ fn a_lock_during_a_passcode_job_lands_after_its_answer(cx: &mut TestAppContext) 
         assert!(!app.account.passcode.is_locked(), "held for the answer");
     });
     frame(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
             !app.account.passcode.is_locked(),
             "no lock with no passcode to lift it"
@@ -188,13 +193,13 @@ fn a_lock_during_a_passcode_job_lands_after_its_answer(cx: &mut TestAppContext) 
         assert!(!app.account.passcode.job.is_running());
     });
     // A job that keeps the passcode (a failed Turn off): the lock lands.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.account.passcode.enabled = true;
         app.run_passcode_job(|| (), |_, (), _, _| {}, window, cx);
         app.lock_by_passcode(cx);
     });
     frame(vcx);
-    assert!(app.read_with(vcx, |app, _| app.account.passcode.is_locked()));
+    assert!(app.peek(vcx, |app, _| app.account.passcode.is_locked()));
 }
 
 #[gpui_kit::test]
@@ -202,7 +207,7 @@ fn closing_the_passcode_box_keeps_a_lock_waiting_for_the_job(cx: &mut TestAppCon
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
     // Turn off, then Esc (or "Lock now") on the box before the job answers.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.account.passcode.enabled = true;
         app.open_passcode(cx);
         app.run_passcode_job(
@@ -221,7 +226,7 @@ fn closing_the_passcode_box_keeps_a_lock_waiting_for_the_job(cx: &mut TestAppCon
     });
     frame(vcx);
     assert!(
-        !app.read_with(vcx, |app, _| app.account.passcode.is_locked()),
+        !app.peek(vcx, |app, _| app.account.passcode.is_locked()),
         "locked with no passcode to lift it"
     );
 }
@@ -231,7 +236,7 @@ fn a_refused_job_whose_box_closed_says_so_in_a_note(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
     // Turn off, Esc at once, and the passcode was wrong.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.account.passcode.enabled = true;
         app.open_passcode(cx);
         app.run_passcode_job(
@@ -243,7 +248,7 @@ fn a_refused_job_whose_box_closed_says_so_in_a_note(cx: &mut TestAppContext) {
         app.close_passcode(window, cx);
     });
     frame(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.account.passcode.is_open(), "the box stayed closed");
         assert_eq!(
             app.connection.status_note(),
@@ -257,7 +262,7 @@ fn a_refused_job_whose_box_closed_says_so_in_a_note(cx: &mut TestAppContext) {
 fn the_auto_lock_and_touch_id_settings_wait_for_a_running_job(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.account.passcode.enabled = true;
         // A fixture: settings write nowhere, so only the guard can refuse.
         app.account.passcode.demo = true;
@@ -270,7 +275,7 @@ fn the_auto_lock_and_touch_id_settings_wait_for_a_running_job(cx: &mut TestAppCo
         assert!(!app.account.passcode.system_unlock.is_on());
     });
     frame(vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let before = app.account.passcode.autolock_secs;
         app.set_autolock_secs(before + 3_600, cx);
         assert_eq!(app.account.passcode.autolock_secs, before + 3_600);
@@ -281,9 +286,9 @@ fn the_auto_lock_and_touch_id_settings_wait_for_a_running_job(cx: &mut TestAppCo
 fn the_lock_closes_the_call_windows_boxes_and_refuses_new_ones(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         app.call_boxes.add_people = Some(crate::ui::call_add_people::AddPeopleBox::new(1));
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.calls.active_group_call = Some(quill::state::ActiveGroupCall::fresh(77));
         }
         app.open_call_box(crate::ui::group_call_state::CallBox::Stream(
@@ -291,7 +296,7 @@ fn the_lock_closes_the_call_windows_boxes_and_refuses_new_ones(cx: &mut TestAppC
         ));
     });
     lock(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         assert!(app.call_boxes.add_people.is_none(), "Add People goes");
         assert!(app.stream_overlay().is_none(), "the stream key hides");
         app.open_group_call_settings(cx);
@@ -306,7 +311,7 @@ fn nothing_connects_on_the_cleared_key_and_the_unlock_connects(cx: &mut TestAppC
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
     lock(&app, vcx);
-    let generation = app.update(vcx, |app, cx| {
+    let generation = app.act(vcx, |app, cx| {
         let generation = app.connect.generation;
         // A remote log out under the lock restarts the connection.
         app.start_connection(cx);
@@ -324,7 +329,7 @@ fn nothing_connects_on_the_cleared_key_and_the_unlock_connects(cx: &mut TestAppC
         generation
     });
     unlock(&app, vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
             app.connect.generation > generation,
             "connects at the unlock"
@@ -341,13 +346,13 @@ fn the_unlock_connects_only_the_account_that_waited(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
     lock(&app, vcx);
-    let generation = app.update(vcx, |app, _| {
+    let generation = app.act(vcx, |app, _| {
         app.account.passcode.connect_at_unlock =
             Some(quill::ids::AccountKey("another-account".into()));
         app.connect.generation
     });
     unlock(&app, vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.connect.generation, generation, "nothing connects");
         assert!(app.account.passcode.connect_at_unlock.is_none());
     });
@@ -361,7 +366,7 @@ fn an_unanswered_system_prompt_is_left_by_typing_the_passcode(cx: &mut TestAppCo
     let vcx = &mut vcx;
     lock(&app, vcx);
     let (answer, receiver) = futures_channel::oneshot::channel();
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let master = quill::passcode::MasterKey::from_bytes([7; 32]);
         app.spawn_system_unlock_wait(
             crate::ui::system_unlock::Prompt::without_prompt(receiver),
@@ -388,14 +393,14 @@ fn an_unanswered_system_prompt_is_left_by_typing_the_passcode(cx: &mut TestAppCo
     });
     frame(vcx);
     assert!(
-        !app.read_with(vcx, |app, _| app.account.passcode.job.is_running())
-            || app.read_with(vcx, |app, _| app.account.passcode.job.is_hashing()),
+        !app.peek(vcx, |app, _| app.account.passcode.job.is_running())
+            || app.peek(vcx, |app, _| app.account.passcode.job.is_hashing()),
         "the prompt's wait is gone"
     );
     // The OS finally says yes: nobody is waiting, so nothing unlocks.
     assert!(answer.send(true).is_err());
     frame(vcx);
-    assert!(app.read_with(vcx, |app, _| app.account.passcode.is_locked()));
+    assert!(app.peek(vcx, |app, _| app.account.passcode.is_locked()));
 }
 
 /// Enter on an empty field leaves the OS prompt alone: it is still on
@@ -406,7 +411,7 @@ fn an_empty_field_does_not_leave_the_system_prompt(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     lock(&app, vcx);
     let (answer, receiver) = futures_channel::oneshot::channel();
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let master = quill::passcode::MasterKey::from_bytes([7; 32]);
         app.spawn_system_unlock_wait(
             crate::ui::system_unlock::Prompt::without_prompt(receiver),
@@ -424,7 +429,7 @@ fn an_empty_field_does_not_leave_the_system_prompt(cx: &mut TestAppContext) {
     );
     frame(vcx);
     assert!(
-        !app.read_with(vcx, |app, _| app.account.passcode.is_locked()),
+        !app.peek(vcx, |app, _| app.account.passcode.is_locked()),
         "the OS answer unlocks"
     );
 }
@@ -437,7 +442,7 @@ fn a_logout_leaves_a_system_prompt_job(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     lock(&app, vcx);
     let (_answer, receiver) = futures_channel::oneshot::channel();
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let master = quill::passcode::MasterKey::from_bytes([7; 32]);
         app.spawn_system_unlock_wait(
             crate::ui::system_unlock::Prompt::without_prompt(receiver),
@@ -458,7 +463,7 @@ fn a_running_job_holds_a_lock_and_a_logout_cancels_it(cx: &mut TestAppContext) {
     use crate::ui::passcode::JobFate;
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.account.passcode.enabled = true;
         app.run_passcode_job(|| (), |_, (), _, _| {}, window, cx);
         app.lock_by_passcode(cx);
@@ -475,7 +480,7 @@ fn a_running_job_holds_a_lock_and_a_logout_cancels_it(cx: &mut TestAppContext) {
     });
     frame(vcx);
     assert!(
-        !app.read_with(vcx, |app, _| app.account.passcode.is_locked()),
+        !app.peek(vcx, |app, _| app.account.passcode.is_locked()),
         "a cancelled job's answer locks nothing"
     );
 }

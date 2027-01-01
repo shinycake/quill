@@ -1,5 +1,6 @@
 //! GPUI UI tests for progressive video streaming in the media viewer.
 use super::navigation::wheel_ui_tests::new_app;
+use crate::ui::test_act::ActAsMain as _;
 use quill::ids::{ChatId, FileId, MessageId};
 use quill::media_viewer::{ViewerVideoStart, decide_viewer_video_start_with_stream};
 use std::sync::Arc;
@@ -71,8 +72,8 @@ fn seed_video_message(
     })
     .to_string();
 
-    app.update(cx, |app, _cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(cx, |app, _cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let sink: Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
             let parsed = quill::telegram::client::copy_and_parse(&json, &app.demo_ui.seq, &sink)
                 .expect("parse messageVideo");
@@ -88,7 +89,7 @@ fn streamable_video_opens_stream_and_cancels_on_close(cx: &mut gpui_kit::TestApp
     let vcx = &mut vcx;
     seed_video_message(&app, vcx, 9101, 91010, true, 1_000_000);
 
-    let stream_buf = app.update(vcx, |app, cx| {
+    let stream_buf = app.act(vcx, |app, cx| {
         app.open_media_viewer(ChatId(11), MessageId(9101), cx);
         let item = app.viewer.state.current().expect("viewer item");
         assert!(item.supports_streaming);
@@ -110,7 +111,7 @@ fn streamable_video_opens_stream_and_cancels_on_close(cx: &mut gpui_kit::TestApp
     assert_eq!(stream_buf.downloaded_bytes(), 0);
 
     // Simulate TDLib delivering [0, 250_000) and verify feed_active_video_streams updates it.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let update = serde_json::json!({
             "@type": "updateFile",
             "file": {
@@ -140,7 +141,7 @@ fn streamable_video_opens_stream_and_cancels_on_close(cx: &mut gpui_kit::TestApp
             }
         })
         .to_string();
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             let sink: Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
             let parsed = quill::telegram::client::copy_and_parse(&update, &app.demo_ui.seq, &sink)
                 .expect("parse updateFile");
@@ -195,7 +196,7 @@ fn an_idle_report_does_not_fail_a_stream(cx: &mut gpui_kit::TestAppContext) {
             }
         })
         .to_string();
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             let sink: Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
             let parsed = quill::telegram::client::copy_and_parse(&update, &app.demo_ui.seq, &sink)
                 .expect("parse updateFile");
@@ -203,12 +204,12 @@ fn an_idle_report_does_not_fail_a_stream(cx: &mut gpui_kit::TestAppContext) {
         }
     };
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_media_viewer(ChatId(11), MessageId(9103), cx);
         let stream = app.viewer.clip.stream().expect("a stream").buffer.clone();
         update(app, false, 0);
         assert!(
-            app.session()
+            app.main_session()
                 .is_some_and(|session| session.media.downloads.is_stalled(91030))
         );
         app.feed_active_video_streams(cx);
@@ -224,7 +225,7 @@ fn non_streamable_video_falls_back_to_full_download(cx: &mut gpui_kit::TestAppCo
     let vcx = &mut vcx;
     seed_video_message(&app, vcx, 9102, 91020, false, 1_000_000);
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_media_viewer(ChatId(11), MessageId(9102), cx);
         let item = app.viewer.state.current().expect("viewer item");
         assert!(!item.supports_streaming);

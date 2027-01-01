@@ -138,7 +138,7 @@ impl QuillApp {
     /// while a custom theme is active (outside screenshot demos, high contrast,
     /// the palette editor and Omarchy), and stop as soon as anything else is.
     pub(crate) fn sync_custom_theme_watch(&mut self, cx: &mut Context<Self>) {
-        if self.demo_session.is_some() {
+        if self.clients.demo.as_deref().is_some() {
             return;
         }
         let target = self.active_custom_theme_target(cx);

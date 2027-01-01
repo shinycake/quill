@@ -194,7 +194,7 @@ impl QuillApp {
             });
         }
         list.children(self.shared_media_last_row(tab, cx))
-            .on_scroll(watch_scroll(cx, Self::shared_media_upkeep))
+            .on_scroll(watch_scroll(self, cx, Self::shared_media_upkeep))
             .into_any_element()
     }
 
@@ -262,13 +262,13 @@ impl QuillApp {
     }
 
     pub(super) fn open_shared_media_calendar_ui(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live.driver.open_shared_media_calendar().is_err() {
                 self.set_note(StatusNote::error(tr(
                     keys::Q_OPS_COULD_NOT_OPEN_THE_CALENDAR,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.open_shared_media_calendar(quill::local_time::now_unix());
         }
         cx.notify();

@@ -91,7 +91,7 @@ impl QuillApp {
     }
 
     fn load_more_forum_topics(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             // A send that never left marks the page failed, which also
             // changes what is drawn.
             if !matches!(live.driver.load_more_forum_topics(chat_id), Ok(None)) {

@@ -127,19 +127,14 @@ fn fact_row(label: &str, value: String, cx: &App) -> Div {
 
 impl QuillApp {
     pub(super) fn grams_mut(&mut self) -> Option<&mut GramsHub> {
-        if let Some(live) = self.live.as_mut() {
-            Some(&mut live.driver.session.payments.hub.grams)
-        } else {
-            self.demo_session
-                .as_mut()
-                .map(|s| &mut s.payments.hub.grams)
-        }
+        self.session_mut()
+            .map(|session| &mut session.payments.hub.grams)
     }
 
     /// Settings → My Grams.
     pub(in crate::ui) fn open_grams(&mut self, cx: &mut Context<Self>) {
         let is_dark = cx.theme().is_dark();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             // A failed first page shows its error inside the open dialog;
             // the status line covers the case where it could not open.
             if live.driver.open_grams(is_dark).is_err()
@@ -165,7 +160,7 @@ impl QuillApp {
     }
 
     fn set_grams_filter(&mut self, filter: TxFilter, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.set_grams_filter(filter);
         } else if let Some(grams) = self.grams_mut() {
             grams.filter = filter;
@@ -176,7 +171,7 @@ impl QuillApp {
     /// Retry of a failed page: the first page starts over, a later page is
     /// asked again with the loaded rows kept.
     fn retry_grams(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.retry_grams();
         }
         cx.notify();
@@ -257,7 +252,7 @@ impl QuillApp {
             };
             let scroll = this.payments.grams_scroll.clone();
             let body = Rc::new(Cell::new(Some(
-                watch(body, cx, Self::grams_more).into_any_element(),
+                watch(body, this, cx, Self::grams_more).into_any_element(),
             )));
             dialog
                 .content(crate::ui::shell::scrollable_dialog_content_tracked(

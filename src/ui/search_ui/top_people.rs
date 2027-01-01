@@ -81,14 +81,13 @@ impl QuillApp {
 
     /// The header link: "Show more", then "Collapse" and "Show all".
     pub(super) fn toggle_top_people(&mut self, cx: &mut Context<Self>) {
-        let search = if let Some(live) = self.live.as_mut() {
-            Some(&mut live.driver.session.search.search)
-        } else {
-            self.demo_session.as_mut().map(|s| &mut s.search.search)
-        };
-        let Some(search) = search else {
+        let Some(session) = self
+            .clients
+            .window_session_mut(self.screen.windows.in_place)
+        else {
             return;
         };
+        let search = &mut session.search.search;
         search.top_view = search.top_view.toggled();
         self.screen.search_ui.top_drag.set(None);
         let expanding = search.top_view.expanded();

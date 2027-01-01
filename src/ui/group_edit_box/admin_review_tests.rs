@@ -3,6 +3,7 @@
 #![cfg(feature = "demo-capture")]
 
 use super::admin_ui_tests::{ADA, BASIC, BOB, CY, GROUP, Rig, Viewer, admin, member};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{SharedString, TestAppContext};
 use serde_json::{Value, json};
 
@@ -186,8 +187,8 @@ fn a_person_picked_during_the_typing_pause_stays_picked(cx: &mut TestAppContext)
 
 /// Whether the viewer may (manage administrators, invite) in `chat`.
 fn may(rig: &mut Rig, chat: quill::ids::ChatId) -> (bool, bool) {
-    rig.app.read_with(&rig.vcx, |app, _| {
-        let session = &app.live.as_ref().expect("live").driver.session;
+    rig.app.peek(&rig.vcx, |app, _| {
+        let session = &app.main_client().expect("live").driver.session;
         (
             session.chat_can_manage_admins(chat),
             session.chat_can_invite_users(chat),
@@ -268,7 +269,7 @@ fn a_former_channel_owner_keeps_the_invite_links_row(cx: &mut TestAppContext) {
 
 /// The name typed into "Edit group" and not saved yet.
 fn typed_title(rig: &mut Rig) -> Option<String> {
-    rig.app.read_with(&rig.vcx, |app, cx| {
+    rig.app.peek(&rig.vcx, |app, cx| {
         app.group_edit_box()
             .map(|edit| edit.title_input.read(cx).value().to_string())
     })
@@ -276,7 +277,7 @@ fn typed_title(rig: &mut Rig) -> Option<String> {
 
 fn retitle(rig: &mut Rig) {
     rig.edit_group(GROUP);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         if let Some(edit) = app.admin.group_edit_box.as_mut() {
             edit.title_input
                 .update(cx, |input, cx| input.set_value("Climbers", window, cx));
@@ -305,10 +306,7 @@ fn a_profile_opened_from_the_members_keeps_the_typed_name(cx: &mut TestAppContex
     rig.answer("getSupergroupMembers", members(vec![member(ADA), fixed]));
     rig.click_label("Bob");
     assert_eq!(rig.shown(), None, "the profile is not covered");
-    assert!(
-        rig.app
-            .read_with(&rig.vcx, |app, _| app.profile_modal_active())
-    );
+    assert!(rig.app.peek(&rig.vcx, |app, _| app.profile_modal_active()));
     rig.vcx.simulate_keystrokes("escape");
     rig.frame();
     assert_eq!(rig.shown(), Some("Member"), "the list is back");

@@ -662,9 +662,9 @@ impl QuillApp {
     }
 
     fn cycle_subsection_tabs_ui(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.cycle_subsection_tabs_mode(chat_id);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.cycle_subsection_tabs_mode(chat_id);
         }
         cx.notify();
@@ -737,7 +737,7 @@ impl QuillApp {
             }
             _ => {}
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_MISC_TOPICS_NEED_A_LIVE_CONNECTION,
             )));

@@ -94,7 +94,7 @@ language.recent | recently picked languages
 auth_demo.stage | where the startup connection stands while there is no client: the process's, before any account is on screen
 auth_demo.stage.Connecting._task | the startup connection's task, owned by the stage: the process's, before any account is on screen
 auth_demo.stage.Blocked.0 | why the client could not start: the process's, before any account is on screen
-auth_demo.stage.Shown.0 | the synthetic mode's authorization state, next to demo_session
+auth_demo.stage.Shown.0 | the synthetic mode's authorization state, next to the demo's session
 auth_demo.demo_inputs | the synthetic mode shows its inputs
 start_files.choosing | files handed to the app at start, waiting for a chat on whichever account
 start_files.choosing.Choosing.files | the files waiting for a chat

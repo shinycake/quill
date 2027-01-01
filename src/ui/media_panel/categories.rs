@@ -82,9 +82,9 @@ impl QuillApp {
         let idle = self
             .session()
             .is_some_and(|s| s.stickers.emoji.sticker_categories.is_idle());
-        if idle && self.live.is_some() {
+        if idle && self.clients.live.as_ref().is_some() {
             self.defer_screen(cx, move |this, _| {
-                if let Some(live) = this.live.as_mut() {
+                if let Some(live) = this.clients.live.as_mut() {
                     let _ = live.driver.fetch_sticker_categories();
                 }
             });
@@ -156,7 +156,7 @@ impl QuillApp {
             .collect();
         if !icon_files.is_empty() {
             self.defer_screen(cx, move |this, _| {
-                if let Some(live) = this.live.as_mut() {
+                if let Some(live) = this.clients.live.as_mut() {
                     let _ = live.driver.ensure_media_files(&icon_files);
                 }
             });

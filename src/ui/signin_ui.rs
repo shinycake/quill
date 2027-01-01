@@ -190,7 +190,7 @@ pub(super) fn demo_country_fixtures() -> Vec<Country> {
 
 impl QuillApp {
     fn signin_countries(&self) -> Vec<Country> {
-        match self.live.as_ref() {
+        match self.clients.live.as_ref() {
             Some(live) => live
                 .driver
                 .session
@@ -204,7 +204,7 @@ impl QuillApp {
     }
 
     fn signin_guess_iso(&self) -> Option<String> {
-        match self.live.as_ref() {
+        match self.clients.live.as_ref() {
             Some(live) => live
                 .driver
                 .session
@@ -225,7 +225,7 @@ impl QuillApp {
         // or an error leaves it failed, not idle, so a frame never asks
         // again (the picker's Retry does, for the list).
         if matches!(auth, AuthorizationState::WaitPhoneNumber)
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             let _ = live.driver.fetch_countries();
             let _ = live.driver.fetch_country_code();
@@ -397,7 +397,7 @@ impl QuillApp {
     fn sync_phone_step(&mut self, auth: &AuthorizationState) {
         if let PhoneStep::Sending { request, .. } = &self.auth_ui.signin.phone_step {
             let request = *request;
-            let accepted = match self.live.as_mut() {
+            let accepted = match self.clients.live.as_mut() {
                 Some(live) => {
                     let session = &mut live.driver.session;
                     match session.acks.take(request) {
@@ -626,9 +626,11 @@ impl QuillApp {
                 .on_open_change(move |open, window, cx| {
                     let open = *open;
                     let _ = view.update(cx, |this, cx| {
-                        if this.auth_ui.signin.picker_open != open {
-                            this.signin_toggle_picker(window, cx);
-                        }
+                        this.in_window_scope(this.windows.main(), cx, |this, cx| {
+                            if this.auth_ui.signin.picker_open != open {
+                                this.signin_toggle_picker(window, cx);
+                            }
+                        });
                     });
                 })
                 .trigger(
@@ -863,7 +865,7 @@ impl QuillApp {
 
     /// `resetAuthenticationEmailAddress` from the email-code step.
     fn reset_login_email(&mut self, cx: &mut Context<Self>) {
-        if self.live.is_none() {
+        if self.clients.live.as_ref().is_none() {
             return;
         }
         let Some(result) = self.send_auth(|driver| driver.reset_login_email()) else {

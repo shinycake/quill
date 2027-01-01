@@ -96,7 +96,7 @@ impl QuillApp {
     /// for everyone). TDLib answers asynchronously; a refusal surfaces
     /// through `Session::chat_action_error`.
     fn clear_history_now(&mut self, chat_id: ChatId, revoke: bool, cx: &mut Context<Self>) {
-        let note = match self.live.as_mut() {
+        let note = match self.clients.live.as_mut() {
             Some(live) => match live.driver.clear_chat_history(chat_id, revoke) {
                 Ok(Some(_)) => tr(keys::Q_PEOPLE_CLEARING_HISTORY).to_string(),
                 Ok(None) => tr(keys::Q_PEOPLE_REQUEST_ALREADY_IN_FLIGHT).to_string(),

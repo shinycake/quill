@@ -84,7 +84,7 @@ impl QuillApp {
     ) {
         self.dialogs.import_contacts_dialog = Some(ImportContactsDialog::new());
         self.open_box(crate::ui::shell::DialogKind::ImportContacts);
-        if self.live.is_none()
+        if self.clients.live.as_ref().is_none()
             && let Some(path) = std::env::var_os("QUILL_DEMO_VCF")
         {
             self.read_vcard(PathBuf::from(path), cx);
@@ -186,7 +186,7 @@ impl QuillApp {
             }
             _ => return,
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live.driver.import_contacts(&contacts) {
                 Ok(Some(_)) => {
                     self.set_note(if skipped == 0 && truncated == 0 {

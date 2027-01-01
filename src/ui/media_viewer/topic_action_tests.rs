@@ -5,6 +5,7 @@ use super::topic_viewer_tests::{open_topic, parsed};
 use super::wheel_ui_tests::new_app;
 use crate::ui::app::QuillApp;
 use crate::ui::demo::demo_media_allowlist;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 use quill::ids::{ChatId, FileId, MessageId};
 use quill::playlist::Step;
@@ -35,7 +36,7 @@ fn song(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i32) -> Message
         r#"{{"@type":"messageAudio","audio":{{"@type":"audio","duration":3,"title":"t","performer":"p","file_name":"a.mp3","mime_type":"audio/mpeg","audio":{}}},"caption":{TEXT}}}"#,
         file(id, true)
     );
-    app.update(vcx, |app, _| parsed(app, &json))
+    app.act(vcx, |app, _| parsed(app, &json))
 }
 
 fn songs(
@@ -55,7 +56,7 @@ fn play_and_step(
     id: i64,
     step: Step,
 ) -> Option<i64> {
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.close_settings();
         app.play_message(ChatId(CHAT), MessageId(id), cx);
         app.player_step(step, cx);
@@ -69,8 +70,8 @@ fn main_history(
     vcx: &mut VisualTestContext,
     rows: Vec<(i64, MessageContent)>,
 ) {
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let history = session.histories.get_mut(&CHAT).expect("history");
         let template = history.ordered()[0].clone();
         for (id, content) in rows {
@@ -93,9 +94,9 @@ fn next_stays_in_the_topic_the_track_started_from(cx: &mut TestAppContext) {
     open_topic(&app, vcx, rows);
     assert_eq!(play_and_step(&app, vcx, 401, Step::Next), Some(403));
     // Leaving the topic does not change the list that plays.
-    app.update_in(vcx, |app, _, cx| {
-        app.demo_session
-            .as_mut()
+    app.act_in(vcx, |app, _, cx| {
+        app.clients
+            .main_demo_mut()
             .expect("demo session")
             .deselect_topic();
         app.player_step(Step::Previous, cx);
@@ -108,8 +109,8 @@ fn a_reply_thread_is_a_playlist(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let rows = songs(&app, vcx, &[411, 412]);
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let template = session.histories[&CHAT].ordered()[0].clone();
         session.open_chat(ChatId(CHAT));
         session.begin_thread(ChatId(CHAT), MessageId(400));
@@ -131,8 +132,8 @@ fn a_saved_messages_topic_is_a_playlist(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let rows = songs(&app, vcx, &[421, 422]);
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let template = session.histories[&CHAT].ordered()[0].clone();
         session.my_user_id = Some(CHAT);
         session.open_chat(ChatId(CHAT));
@@ -154,8 +155,8 @@ fn an_album_in_a_topic_drags_whole(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let rows = songs(&app, vcx, &[431, 432]);
     open_topic(&app, vcx, rows);
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let history = session
             .threads
             .topic_histories
@@ -165,7 +166,7 @@ fn an_album_in_a_topic_drags_whole(cx: &mut TestAppContext) {
             history.messages.get_mut(&id).expect("row").media_album_id = 9;
         }
         let pressed = history.messages.get(&431).expect("row").clone();
-        let session = app.demo_session.as_deref();
+        let session = app.main_demo();
         let drag = crate::ui::forward_drag_source::drag_for_message(session, &pressed)
             .expect("a drag starts");
         assert_eq!(
@@ -191,9 +192,9 @@ fn the_message_menu_saves_media_of_a_topic(cx: &mut TestAppContext) {
         r#"{{"@type":"messageVideo","video":{{"@type":"video","duration":1,"width":320,"height":240,"file_name":"v.mp4","mime_type":"video/mp4","video":{}}},"caption":{TEXT}}}"#,
         file(442, true)
     );
-    let video = app.update(vcx, |app, _| parsed(app, &video));
+    let video = app.act(vcx, |app, _| parsed(app, &video));
     open_topic(&app, vcx, vec![(441, music), (442, video)]);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert_eq!(
             app.menu_media_local(ChatId(CHAT), MessageId(441))
                 .map(|(file, _)| file),
@@ -218,10 +219,10 @@ fn a_sticker_of_a_topic_can_join_a_set(cx: &mut TestAppContext) {
         r#"{{"@type":"messageSticker","sticker":{{"@type":"sticker","width":512,"height":512,"emoji":"x","format":{{"@type":"stickerFormatWebp"}},"sticker":{}}}}}"#,
         file(451, true)
     );
-    let sticker = app.update(vcx, |app, _| parsed(app, &json));
+    let sticker = app.act(vcx, |app, _| parsed(app, &json));
     open_topic(&app, vcx, vec![(451, sticker)]);
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.stickers.stickers.sets = vec![StickerSetInfo {
             id: 5,
             title: "Mine".into(),

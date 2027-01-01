@@ -111,10 +111,7 @@ pub(super) fn gift_code_open_button(
 
 impl QuillApp {
     fn link_info_session_mut(&mut self) -> Option<&mut Session> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
-        }
+        self.session_mut()
     }
 
     /// `giftcode` link: open the box and check the code. Nothing is applied.
@@ -129,7 +126,7 @@ impl QuillApp {
         if applying {
             self.set_note(StatusNote::info(tr(keys::Q_REST_WAIT_FOR_THE_CURRENT_GIFT)));
         } else {
-            match self.live.as_mut() {
+            match self.clients.live.as_mut() {
                 Some(live) => {
                     if live.driver.request_gift_code_info(&code).is_err() {
                         self.set_note(StatusNote::error(tr(keys::Q_REST_COULD_NOT_CHECK_THE_GIFT)));
@@ -146,7 +143,7 @@ impl QuillApp {
 
     /// `setlanguage` link: look the pack up and show it.
     pub(super) fn open_language_pack_link(&mut self, id: String, cx: &mut Context<Self>) {
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => {
                 if live.driver.request_language_pack_info(&id).is_err() {
                     self.set_note(StatusNote::error(tr(keys::Q_REST_COULD_NOT_LOOK_UP_THE)));
@@ -187,7 +184,7 @@ impl QuillApp {
 
     /// The Apply button: the only place that sends `applyPremiumGiftCode`.
     fn apply_gift_code_clicked(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.apply_gift_code().is_err()
         {
             self.set_note(StatusNote::error(tr(keys::Q_REST_COULD_NOT_USE_THE_GIFT)));

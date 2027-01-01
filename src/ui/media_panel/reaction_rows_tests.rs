@@ -3,6 +3,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::menu_states::MessageMenuState;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, point, px, size};
@@ -58,8 +59,8 @@ fn premium_features() -> quill::premium_hub::PremiumInfo {
 }
 
 fn free_account(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
-    app.update(cx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(cx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.payments.premium_option = Some(false);
         session.payments.hub.premium.succeed(premium_features());
         cx.notify();
@@ -69,7 +70,7 @@ fn free_account(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
 
 fn open_menu(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_message_menu(
                 MessageMenuState {
                     chat_id: CHAT,
@@ -79,7 +80,7 @@ fn open_menu(app: &Entity<QuillApp>, cx: &mut VisualTestContext) {
                 window,
                 cx,
             );
-            if let Some(session) = app.demo_session.as_mut() {
+            if let Some(session) = app.clients.main_demo_mut() {
                 crate::ui::demos::reaction_fixtures::seed_reaction_options(session, CHAT, MESSAGE);
                 if let Some(options) = session
                     .stickers
@@ -103,8 +104,8 @@ fn strip_cell(
     cx: &mut VisualTestContext,
     choice: &ReactionChoice,
 ) -> gpui_kit::SharedString {
-    let ix = app.read_with(cx, |app, _| {
-        app.session()
+    let ix = app.peek(cx, |app, _| {
+        app.main_session()
             .and_then(|s| s.stickers.message_reaction_options.ready_for(CHAT, MESSAGE))
             .and_then(|options| options.top.iter().position(|c| c == choice))
     });
@@ -112,12 +113,14 @@ fn strip_cell(
 }
 
 fn premium_page(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Option<PromoPage> {
-    app.read_with(cx, |app, _| Some(app.session()?.payments.hub.promo_page()))
+    app.peek(cx, |app, _| {
+        Some(app.main_session()?.payments.hub.promo_page())
+    })
 }
 
 fn reactions(app: &Entity<QuillApp>, cx: &mut VisualTestContext) -> Vec<(String, i32, bool)> {
-    app.read_with(cx, |app, _| {
-        app.session()
+    app.peek(cx, |app, _| {
+        app.main_session()
             .and_then(|s| s.histories.get(&CHAT.0))
             .and_then(|h| h.messages.get(&MESSAGE.0))
             .map(|m| {
@@ -158,20 +161,20 @@ fn a_locked_reaction_in_the_selector_opens_the_premium_preview(cx: &mut TestAppC
     open_menu(&app, vcx);
     let before = reactions(&app, vcx);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_reaction_selector(CHAT, MESSAGE, point(px(420.), px(300.)), window, cx);
         });
     });
     frames(vcx);
-    let picked = app.update(vcx, |app, cx| {
+    let picked = app.act(vcx, |app, cx| {
         app.react_from_panel(ReactionChoice::CustomEmoji(77), Default::default(), cx)
     });
     frames(vcx);
     assert!(picked);
     assert_eq!(premium_page(&app, vcx), Some(REACTIONS_PREVIEW));
     assert_eq!(reactions(&app, vcx), before, "nothing was sent");
-    let kept = app.read_with(vcx, |app, _| {
-        app.session()
+    let kept = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.stickers.message_reaction_options.ready_for(CHAT, MESSAGE))
             .is_some()
     });
@@ -183,8 +186,8 @@ fn a_free_account_swaps_its_reaction_from_the_strip(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-reactions");
     let vcx = &mut vcx;
     free_account(&app, vcx);
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stickers.reaction_limits = ReactionLimits {
                 default: Some(1),
                 premium: Some(3),
@@ -217,7 +220,7 @@ fn restore_on_a_locked_pack_opens_the_premium_preview(cx: &mut TestAppContext) {
     frames(vcx);
     assert_eq!(premium_page(&app, vcx), Some(REACTIONS_PREVIEW));
     assert!(
-        app.read_with(vcx, |app, _| !app.pickers.media_panel.is_open()),
+        app.peek(vcx, |app, _| !app.pickers.media_panel.is_open()),
         "the selector closes"
     );
 }
@@ -226,8 +229,8 @@ fn restore_on_a_locked_pack_opens_the_premium_preview(cx: &mut TestAppContext) {
 fn premium_packs_have_no_lock(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-reaction-packs");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.premium_option = Some(true);
         }
         cx.notify();

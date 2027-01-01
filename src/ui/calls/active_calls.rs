@@ -128,7 +128,7 @@ impl QuillApp {
         }
         let live_stream = is_live_stream(call);
         let joining = self.group_call_screen.joining_call();
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_OPS_CALLS_NEED_A_SIGNED_IN)));
             cx.notify();
             return;

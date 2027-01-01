@@ -40,7 +40,7 @@ register_demos![
 
 impl QuillApp {
     fn demo_ready_glass(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             sc::apply_ready_showcase(
                 session,

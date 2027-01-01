@@ -242,13 +242,13 @@ impl QuillApp {
         if self.chat_list.tab != SidebarTab::Contacts {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.refetch_invalidated_contacts();
         }
     }
 
     pub(super) fn retry_contacts(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && let Err(err) = live.driver.fetch_contacts()
         {
             self.set_note(StatusNote::error(user_error_for(
@@ -348,7 +348,7 @@ impl QuillApp {
     /// freeze) the tab.
     pub(super) fn set_contact_sync(&mut self, on: bool, cx: &mut Context<Self>) {
         let next = on;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             // Not saved, so not switched: the switch and the file agree
             // after a restart too.
             if let Err(err) = live.driver.set_contact_sync(next) {
@@ -372,7 +372,7 @@ impl QuillApp {
                     )));
                 }
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             // Demo mode — flip the in-memory pref so the toggle visibly
             // works in screenshots.
             session.settings.contact_prefs.sync_enabled = next;
@@ -557,7 +557,7 @@ impl QuillApp {
 
     pub(super) fn close_add_contact_dialog(&mut self, cx: &mut Context<Self>) {
         self.dialogs.add_contact_dialog = None;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.forget_new_contact();
         }
         cx.notify();
@@ -587,7 +587,7 @@ impl QuillApp {
             // The first Add is still waiting for its answer.
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live.driver.add_contact(user_id, &phone, &first, &last) {
                 // The box stays until its own request answers.
                 Ok(Some(request)) => {

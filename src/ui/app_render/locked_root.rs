@@ -32,28 +32,32 @@ impl QuillApp {
                 cx.weak_entity(),
                 main,
             ))
-            .on_action(cx.listener(|this, _: &QuitApp, window, cx| {
+            .on_action(self.window_listener(cx, |this, _: &QuitApp, window, cx| {
                 if guard::refuse_hard_if_injecting(HardSurface::Window) {
                     return;
                 }
                 this.exit_after_exports(super::super::export_quit::quit_app, window, cx);
             }))
-            .on_action(cx.listener(|this, _: &CloseWindow, window, cx| {
-                if this.close_main_window(window, cx) {
-                    window.remove_window();
-                }
-            }))
-            .on_action(cx.listener(|this, _: &MinimizeWindow, window, cx| {
-                if quill::tray::minimize_hides_main_window(
-                    this.run_in_background(),
-                    quill::tray::tray_available(),
-                    cfg!(target_os = "macos"),
-                ) {
-                    crate::ui::link_inbox::hide_main_window(window, cx);
-                } else {
-                    window.minimize_window();
-                }
-            }))
+            .on_action(
+                self.window_listener(cx, |this, _: &CloseWindow, window, cx| {
+                    if this.close_main_window(window, cx) {
+                        window.remove_window();
+                    }
+                }),
+            )
+            .on_action(
+                self.window_listener(cx, |this, _: &MinimizeWindow, window, cx| {
+                    if quill::tray::minimize_hides_main_window(
+                        this.run_in_background(),
+                        quill::tray::tray_available(),
+                        cfg!(target_os = "macos"),
+                    ) {
+                        crate::ui::link_inbox::hide_main_window(window, cx);
+                    } else {
+                        window.minimize_window();
+                    }
+                }),
+            )
             .on_action(|_: &ZoomWindow, window, _| window.zoom_window())
             .on_action(|_: &ToggleFullscreen, window, _| window.toggle_fullscreen())
             .child(self.lock_overlay(cx));

@@ -238,7 +238,7 @@ impl QuillApp {
             self.demo_ui.sink.clone();
         let seq = &self.demo_ui.seq;
         let owned = quill::telegram::client::copy_and_parse(&json, seq, &sink);
-        if let (Some(owned), Some(session)) = (owned, self.demo_session.as_mut()) {
+        if let (Some(owned), Some(session)) = (owned, self.clients.demo.as_deref_mut()) {
             session.apply(owned);
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
         }

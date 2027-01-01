@@ -3,6 +3,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -38,8 +39,8 @@ fn frames(vcx: &mut VisualTestContext) {
 /// Mark the chat's newest message as a paid post published `age` seconds
 /// ago and open the delete box for it.
 fn delete_paid_post(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, age: i64) {
-    app.update_in(vcx, |app, window, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, window, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let history = session.histories.get_mut(&CHAT.0).expect("history");
         let (&id, message) = history.messages.iter_mut().next_back().expect("a message");
         message.extras.paid_suggested_post = Some(PaidSuggestedPost::Stars);
@@ -80,8 +81,8 @@ fn deleting_messages_leaves_the_users_forward_alone(cx: &mut TestAppContext) {
     use quill::composer::ForwardDraft;
     let (app, mut vcx) = new_app(cx);
     frames(&mut vcx);
-    let id = app.read_with(&vcx, |app, _| {
-        let session = app.demo_session.as_ref().expect("demo session");
+    let id = app.peek(&vcx, |app, _| {
+        let session = app.main_demo().expect("demo session");
         let history = session.histories.get(&CHAT.0).expect("history");
         history
             .messages
@@ -90,26 +91,26 @@ fn deleting_messages_leaves_the_users_forward_alone(cx: &mut TestAppContext) {
             .next_back()
             .expect("a message")
     });
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         let draft = ForwardDraft::from_message(ChatId(12), Default::default(), MessageId(5), false)
             .expect("a sent message");
         app.share.forward = ForwardStage::Selecting(draft);
     });
-    let went_out = app.update(&mut vcx, |app, _| {
+    let went_out = app.act(&mut vcx, |app, _| {
         app.delete_messages(CHAT, &[MessageId(id)], true)
     });
     assert!(went_out, "the demo applies the delete");
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(
             matches!(app.share.forward, ForwardStage::Selecting(_)),
             "an unrelated forward draft survives"
         );
     });
     // The selection box's own delete still ends selection mode.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.delete_selection(CHAT, &[], true, cx);
     });
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(matches!(app.share.forward, ForwardStage::None));
     });
 }

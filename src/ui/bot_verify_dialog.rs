@@ -161,7 +161,7 @@ impl QuillApp {
             return;
         };
         let request = *request;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.acks.forget(request);
         }
     }
@@ -179,6 +179,7 @@ impl QuillApp {
         };
         let (request, chat, act) = (*request, *chat, *act);
         let answer = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.session.acks.take(request));
@@ -290,7 +291,7 @@ impl QuillApp {
                 Err(_) => return false,
             }
         };
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_MEDIA_DEMO_MODE_VERIFYING_NEEDS_A,
             )));

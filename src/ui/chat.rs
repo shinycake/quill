@@ -37,8 +37,8 @@ impl QuillApp {
             keys::Q_REST_SLOW_MODE_WAIT_S_BEFORE,
             &[("wait", &wait.to_string())],
         )));
-        if self.live.is_some() {
-            let supergroup_id = self.live.as_ref().and_then(|live| {
+        if self.clients.live.as_ref().is_some() {
+            let supergroup_id = self.clients.live.as_ref().and_then(|live| {
                 let session = &live.driver.session;
                 match session.chats.get(&chat_id.0)?.kind {
                     ChatKind::Supergroup {
@@ -48,7 +48,7 @@ impl QuillApp {
                     _ => None,
                 }
             });
-            if let (Some(live), Some(supergroup_id)) = (self.live.as_mut(), supergroup_id) {
+            if let (Some(live), Some(supergroup_id)) = (self.clients.live.as_mut(), supergroup_id) {
                 let _ = live.driver.refresh_supergroup_full_info(supergroup_id);
             }
         }

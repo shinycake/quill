@@ -60,7 +60,7 @@ impl QuillApp {
             return true;
         }
         let name = tr(keys::BOT_NEW_CHAT);
-        let asked = match self.live.as_mut() {
+        let asked = match self.clients.live.as_mut() {
             Some(live) => live.driver.start_bot_thread(chat_id, name).ok().flatten(),
             None => self.demo_start_bot_thread(chat_id, name),
         };
@@ -159,7 +159,7 @@ impl QuillApp {
     /// The demo has no TDLib: the thread is made from the answer TDLib
     /// would give.
     fn demo_start_bot_thread(&mut self, chat_id: ChatId, name: &str) -> Option<RequestId> {
-        let session = self.demo_session.as_mut()?;
+        let session = self.clients.demo.as_deref_mut()?;
         let request = session.request(quill::state::RequestPurpose::StartBotThread, Some(chat_id));
         let topic = session
             .threads

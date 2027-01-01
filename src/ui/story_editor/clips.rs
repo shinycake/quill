@@ -126,7 +126,7 @@ impl QuillApp {
                 self.place_story_clip(path, cx);
             }
             None => {
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.clients.live.as_mut() {
                     let _ = live.driver.download_file(file_id, 16);
                 }
                 self.set_gif_wait(GifWait::Downloading(file_id));

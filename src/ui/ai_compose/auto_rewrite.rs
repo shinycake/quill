@@ -73,12 +73,12 @@ impl QuillApp {
         }) else {
             return false;
         };
-        let sent = match self.live.as_mut() {
+        let sent = match self.clients.live.as_mut() {
             Some(live) => live
                 .driver
                 .ai_auto_rewrite_request(chat_id, &request_spec)
                 .ok(),
-            None => self.demo_session.as_mut().map(|session| {
+            None => self.clients.demo.as_deref_mut().map(|session| {
                 session.request(
                     quill::state::RequestPurpose::Messages(
                         quill::state::MessagesPurpose::AiCompose(

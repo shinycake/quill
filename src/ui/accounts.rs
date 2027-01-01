@@ -259,13 +259,13 @@ impl QuillApp {
         let outgoing = self.current_account();
         let prepared = self.prepare_account_switch(key);
         if let Err(message) = &prepared
-            && self.live.is_some()
+            && self.clients.live.as_ref().is_some()
         {
             self.fail_account_switch(message.clone(), window, cx);
             return;
         }
         // Boxes, viewers and the mini app act for the account on screen:
-        // they end while `self.live` is still that account's client.
+        // they end while `main_client()` is still that account's client.
         self.end_account_surfaces(window, cx);
         // Without a client (a screenshot demo) there is nothing to keep, so
         // the screen is replaced even when the switch is refused.

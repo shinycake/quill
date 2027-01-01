@@ -73,7 +73,7 @@ impl QuillApp {
                 appearance.preview_lines = 3;
             }
         });
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return;
         };
         let private = |id: i64| format!(r#"{{"@type":"chatTypePrivate","user_id":{id}}}"#);

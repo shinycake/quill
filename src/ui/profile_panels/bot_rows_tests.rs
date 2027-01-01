@@ -4,6 +4,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -71,7 +72,7 @@ fn join_shows_on_an_unjoined_channel_and_goes_once_joined(cx: &mut TestAppContex
         "join {join:?} report {report:?}"
     );
     vcx.update(|_, cx| {
-        app.update(cx, |app, cx| app.join_channel(ChatId(73), cx));
+        app.act(cx, |app, cx| app.join_channel(ChatId(73), cx));
     });
     frames(vcx);
     assert!(top(vcx, "info-panel-channel-join").is_none());
@@ -84,7 +85,7 @@ fn the_add_bot_box_offers_retry_when_the_bots_details_did_not_load(cx: &mut Test
     use quill::bot_invite::Invite;
     let (app, mut vcx) = open_demo(cx, "ready-info-bot");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let invite = Invite {
             scope: Default::default(),
             requested_rights: None,
@@ -100,6 +101,6 @@ fn the_add_bot_box_offers_retry_when_the_bots_details_did_not_load(cx: &mut Test
 #[gpui_kit::test]
 fn join_reports_that_it_went(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_demo(cx, "ready-info-channel-left");
-    let sent = vcx.update(|_, cx| app.update(cx, |app, cx| app.join_channel(ChatId(73), cx)));
+    let sent = vcx.update(|_, cx| app.act(cx, |app, cx| app.join_channel(ChatId(73), cx)));
     assert!(sent, "the demo applies the join");
 }

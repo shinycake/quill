@@ -160,7 +160,7 @@ impl QuillApp {
     /// `t.me/iv?url=`: the page in the Instant View reader, or its
     /// fallback in the browser when TDLib has no Instant View for it.
     fn open_instant_view_link(&mut self, url: &str, fallback: &str, cx: &mut Context<Self>) {
-        let requested = self.live.as_mut().is_some_and(|live| {
+        let requested = self.clients.live.as_mut().is_some_and(|live| {
             matches!(
                 live.driver.open_instant_view(url),
                 quill::connect::InstantViewOutcome::Requested

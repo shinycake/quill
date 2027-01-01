@@ -151,7 +151,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.reset_create_bot();
         }
         let name = cx.new(|cx| {
@@ -170,7 +170,9 @@ impl QuillApp {
             window,
             |this, input, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::Change) {
-                    this.bot_username_changed(input, window, cx);
+                    this.in_window_of(window, cx, |this, window, cx| {
+                        this.bot_username_changed(input, window, cx);
+                    });
                 }
             },
         );
@@ -226,7 +228,7 @@ impl QuillApp {
         };
         dialog.check = UsernameCheck::Idle;
         let full = owned_bots::full_username(dialog.username.read(cx).value().as_ref());
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.check_new_bot_username(&full);
         }
         cx.notify();
@@ -241,7 +243,7 @@ impl QuillApp {
             .is_some_and(|session| session.bots.owned.create.creating());
         if self.dialogs.bot_create_dialog.take().is_some()
             && !creating
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             live.driver.reset_create_bot();
         }
@@ -264,7 +266,7 @@ impl QuillApp {
             return;
         }
         let full = owned_bots::full_username(&typed);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_MEDIA_DEMO_MODE_CREATING_A_BOT)));
             cx.notify();
             return;
@@ -288,7 +290,7 @@ impl QuillApp {
     /// The box may have been closed meanwhile: the answer is reported all
     /// the same, with the name and manager fixed at the press.
     pub(super) fn drain_bot_create(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return false;
         };
         let created = live.driver.take_created_bot();
@@ -302,7 +304,7 @@ impl QuillApp {
             // window hosts it. The answer is in: the dialog may go.
             self.close_bot_create(cx);
             // tdesktop reports the new bot to the requesting bot.
-            if let (Some(share), Some(live)) = (submission.share, self.live.as_mut()) {
+            if let (Some(share), Some(live)) = (submission.share, self.clients.live.as_mut()) {
                 let _ = live.driver.share_users_with_bot(
                     share.chat_id,
                     share.message_id,
@@ -327,7 +329,7 @@ impl QuillApp {
         // Failed: an open dialog shows the reason and takes another try; a
         // closed box has nowhere to show it, so it is a toast.
         if self.dialogs.bot_create_dialog.is_none()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
             && let Some(error) = live
                 .driver
                 .session

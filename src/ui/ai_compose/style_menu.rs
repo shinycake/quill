@@ -205,7 +205,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             if creator {
                 live.driver.delete_text_composition_style(name)
             } else {

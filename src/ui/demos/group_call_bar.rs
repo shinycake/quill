@@ -20,7 +20,7 @@ impl QuillApp {
     fn demo_group_call_bar(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         let manager = std::env::var_os("QUILL_DEMO_MANAGER").is_some();
         let leave_box = std::env::var_os("QUILL_DEMO_GROUP_CALL_LEAVE").is_some();
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             session.calls.active_group_call = Some(ActiveGroupCall {
                 is_joined: true,
                 is_video_chat: true,

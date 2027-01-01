@@ -16,9 +16,9 @@ fn a_received_two_file_album_is_one_bubble(cx: &mut TestAppContext) {
     open_group(&app, vcx);
     let (first, second) = (document(204, "a.pdf", ""), document(205, "b.pdf", "Both"));
     apply(&app, vcx, &[first.as_str(), second.as_str()]);
-    app.update(vcx, |app, cx| app.jump_to_latest_messages(cx));
+    app.act(vcx, |app, cx| app.jump_to_latest_messages(cx));
     frames(vcx);
-    let albums: Vec<Vec<MessageId>> = app.read_with(vcx, |app, _| {
+    let albums: Vec<Vec<MessageId>> = app.peek(vcx, |app, _| {
         app.history
             .rows
             .iter()
@@ -56,7 +56,7 @@ fn each_file_of_an_album_keeps_its_own_caption_under_it(cx: &mut TestAppContext)
         document(205, "b.pdf", "Second"),
     );
     apply(&app, vcx, &[first.as_str(), second.as_str()]);
-    app.update(vcx, |app, cx| app.jump_to_latest_messages(cx));
+    app.act(vcx, |app, cx| app.jump_to_latest_messages(cx));
     frames(vcx);
     let painted = [
         "file-album-item-204",

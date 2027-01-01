@@ -32,6 +32,7 @@ impl QuillApp {
     /// Offline: a call cannot start, and the status line says so.
     fn refuse_offline_call(&mut self, cx: &mut Context<Self>) -> bool {
         let offline = self
+            .clients
             .live
             .as_ref()
             .is_some_and(|live| live.driver.session.is_offline());
@@ -71,7 +72,7 @@ impl QuillApp {
     /// its end or the loaded calls do not fill it.
     pub(in crate::ui) fn calls_history_more(&mut self, cx: &mut Context<Self>, scrolled: bool) {
         // Paging needs a live connection; a demo session has nothing to ask.
-        if self.live.is_none() {
+        if self.clients.live.as_ref().is_none() {
             return;
         }
         let Some(session) = self.session() else {
@@ -88,7 +89,7 @@ impl QuillApp {
         {
             return;
         }
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && let Err(err) = live.driver.fetch_more_call_history()
         {
             self.set_note(StatusNote::error(user_error_for(
@@ -159,7 +160,7 @@ impl QuillApp {
                         .label(tr(keys::Q_OPS_RETRY))
                         .ghost()
                         .on_click(cx.listener(|this, _, _, cx| {
-                            if let Some(live) = this.live.as_mut()
+                            if let Some(live) = this.clients.live.as_mut()
                                 && let Err(err) = live.driver.fetch_call_history()
                             {
                                 this.set_note(StatusNote::error(user_error_for(
@@ -213,7 +214,7 @@ impl QuillApp {
                             .label(tr(keys::Q_OPS_RETRY))
                             .ghost()
                             .on_click(cx.listener(|this, _, _, cx| {
-                                if let Some(live) = this.live.as_mut()
+                                if let Some(live) = this.clients.live.as_mut()
                                     && let Err(err) = live.driver.fetch_more_call_history()
                                 {
                                     this.set_note(StatusNote::error(user_error_for(

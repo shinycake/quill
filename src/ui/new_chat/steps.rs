@@ -472,7 +472,7 @@ impl QuillApp {
                 .label(tr(keys::GROUP_INVITE_CREATE))
                 .ghost()
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(live) = this.live.as_mut() {
+                    if let Some(live) = this.clients.live.as_mut() {
                         let _ = live.driver.replace_primary_chat_invite_link(chat);
                     }
                     cx.notify();

@@ -715,6 +715,7 @@ impl QuillApp {
                 // The query is known by the request it went out as; a send
                 // that failed answers the widget at once.
                 let sent = self
+                    .clients
                     .live
                     .as_mut()
                     .and_then(|live| live.driver.send_widget_query(key, data.as_bytes()).ok());
@@ -891,6 +892,7 @@ impl QuillApp {
             .collect();
         for key in due {
             let asked = self
+                .clients
                 .live
                 .as_mut()
                 .and_then(|live| live.driver.poll_widget_public_data(key).ok());
@@ -966,7 +968,11 @@ impl QuillApp {
     /// back), and `sessionStorage` goes with them. The runtimes go too: a
     /// live one would report storage or a height and write the folder back.
     pub(super) fn forget_widget_storage(&mut self, account: &quill::ids::AccountKey) {
-        if self.web_app_account() != account.to_string() {
+        // The widgets kept are of the main window's account.
+        if self
+            .session()
+            .is_some_and(|session| session.account != *account)
+        {
             return;
         }
         self.widgets.storage = WidgetStorage::Forgotten;

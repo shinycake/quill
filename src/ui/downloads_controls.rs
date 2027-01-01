@@ -97,7 +97,7 @@ impl QuillApp {
     }
 
     pub(super) fn toggle_all_downloads_paused(&mut self, are_paused: bool, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live.driver.toggle_all_downloads_paused(are_paused) {
                 Ok(true) => self.set_note(StatusNote::silent(tr(if are_paused {
                     keys::Q_OPS_DOWNLOADS_PAUSED
@@ -109,7 +109,7 @@ impl QuillApp {
                     keys::Q_OPS_COULD_NOT_UPDATE_DOWNLOADS,
                 ))),
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             let changed = session
                 .media
                 .downloads
@@ -239,7 +239,7 @@ impl QuillApp {
         delete_from_cache: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live.driver.remove_all_downloads(scope, delete_from_cache) {
                 Ok(true) => self.set_note(StatusNote::silent(tr(keys::Q_OPS_DOWNLOADS_CLEARED))),
                 Ok(false) => {}
@@ -247,7 +247,7 @@ impl QuillApp {
                     keys::Q_OPS_COULD_NOT_UPDATE_DOWNLOADS,
                 ))),
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             let removed = session.media.downloads.clear_listed(scope);
             for id in removed {
                 if !session.media.downloads.is_listed(id) {

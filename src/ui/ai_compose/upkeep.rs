@@ -225,7 +225,7 @@ impl QuillApp {
                 None => {}
             }
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let _ = live.driver.ensure_media_files(&files);

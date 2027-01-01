@@ -114,7 +114,7 @@ impl QuillApp {
             .takes_music()
             .then(|| self.stories.composer.music.picked().cloned())
             .flatten();
-        let (Some(music), true) = (music, self.live.is_some()) else {
+        let (Some(music), true) = (music, self.clients.live.as_ref().is_some()) else {
             self.post_story_with(target, &media, None, cx);
             return;
         };
@@ -164,7 +164,7 @@ impl QuillApp {
         music: Option<&StoryMusicInput>,
         cx: &mut Context<Self>,
     ) {
-        if self.live.is_none() {
+        if self.clients.live.as_ref().is_none() {
             self.stories
                 .composer
                 .set_error(tr(keys::Q_MEDIA_DEMO_POSTING_RUNS_WITH_LIVE));
@@ -191,7 +191,7 @@ impl QuillApp {
         let active_period = composer.expiry.seconds();
         let is_posted_to_chat_page = composer.post_to_chat_page;
         let protect_content = composer.protect_content;
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         match live.driver.post_story(

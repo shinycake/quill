@@ -12,6 +12,7 @@ use crate::ui::menu_states::MessageMenuState;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use crate::ui::status_note::NoteKind;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -140,8 +141,8 @@ fn set_local_file_path(
         .map(|m| m.len() as i64)
         .unwrap_or(24);
     let path_str = path.to_string_lossy().into_owned();
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.media.files.update(file_id, |file| {
                 file.local = LocalFileState::from_parts(path_str.clone(), true, false, true, size);
             });
@@ -185,7 +186,7 @@ fn media_viewer_file_card_quick_look_button_and_remote_omission(cx: &mut TestApp
     let vcx = &mut vcx;
     set_local_file_path(&app, vcx, 915, &local_txt);
 
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert!(app.open_file_viewer(CHAT, MessageId(903), cx));
     });
     settle(vcx);
@@ -197,7 +198,7 @@ fn media_viewer_file_card_quick_look_button_and_remote_omission(cx: &mut TestApp
     // Remote file card does not offer Quick Look.
     let (app, mut vcx) = open_demo(cx, "ready-image-files");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert!(app.open_file_viewer(CHAT, MessageId(902), cx));
     });
     settle(vcx);
@@ -215,7 +216,7 @@ fn media_viewer_space_triggers_quick_look_only_for_non_video_local_card(cx: &mut
         let (app, mut vcx) = open_demo(cx, "ready-image-files");
         let vcx = &mut vcx;
         set_local_file_path(&app, vcx, 915, &local_txt);
-        app.update_in(vcx, |app, _, cx| {
+        app.act_in(vcx, |app, _, cx| {
             assert!(app.open_file_viewer(CHAT, MessageId(903), cx));
         });
         settle(vcx);
@@ -230,7 +231,7 @@ fn media_viewer_space_triggers_quick_look_only_for_non_video_local_card(cx: &mut
         let (app, mut vcx) = open_demo(cx, "ready-image-files");
         let vcx = &mut vcx;
         set_local_file_path(&app, vcx, 911, &local_heic);
-        app.update_in(vcx, |app, _, cx| {
+        app.act_in(vcx, |app, _, cx| {
             assert!(app.open_file_viewer(CHAT, MessageId(901), cx));
         });
         settle(vcx);
@@ -244,7 +245,7 @@ fn media_viewer_space_triggers_quick_look_only_for_non_video_local_card(cx: &mut
     {
         let (app, mut vcx) = open_demo(cx, "ready-image-files");
         let vcx = &mut vcx;
-        app.update_in(vcx, |app, _, cx| {
+        app.act_in(vcx, |app, _, cx| {
             assert!(app.open_file_viewer(CHAT, MessageId(902), cx));
         });
         settle(vcx);
@@ -259,8 +260,8 @@ fn media_viewer_space_triggers_quick_look_only_for_non_video_local_card(cx: &mut
         let (app, mut vcx) = open_demo(cx, "ready-image-files");
         let vcx = &mut vcx;
         set_local_file_path(&app, vcx, 915, &local_txt);
-        app.update_in(vcx, |app, _, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act_in(vcx, |app, _, cx| {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.chats_state.protected_chats.insert(CHAT.0);
             }
             assert!(app.open_file_viewer(CHAT, MessageId(903), cx));
@@ -277,8 +278,8 @@ fn media_viewer_space_triggers_quick_look_only_for_non_video_local_card(cx: &mut
     {
         let (app, mut vcx) = open_demo(cx, "ready-video-inline");
         let vcx = &mut vcx;
-        app.update_in(vcx, |app, _, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act_in(vcx, |app, _, cx| {
+            if let Some(session) = app.clients.main_demo_mut() {
                 app.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
                 apply_ready_video_viewer(session, &app.demo_ui.sink, &app.demo_ui.seq);
             }
@@ -289,7 +290,7 @@ fn media_viewer_space_triggers_quick_look_only_for_non_video_local_card(cx: &mut
         vcx.simulate_keystrokes("space");
         settle(vcx);
         assert!(vcx.previewed_file().is_none());
-        assert!(app.read_with(vcx, |app, _| app.viewer.state.is_open()));
+        assert!(app.peek(vcx, |app, _| app.viewer.state.is_open()));
     }
 
     // 6. Focused composer -> typing space enters text and never triggers Quick Look.
@@ -298,14 +299,14 @@ fn media_viewer_space_triggers_quick_look_only_for_non_video_local_card(cx: &mut
         let vcx = &mut vcx;
         vcx.update(|window, cx| {
             window.activate_window();
-            app.update(cx, |app, cx| {
+            app.act(cx, |app, cx| {
                 app.composer.update(cx, |input, cx| input.focus(window, cx));
             });
         });
         settle(vcx);
         vcx.simulate_input("hi there");
         settle(vcx);
-        let value = app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string());
+        let value = app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string());
         assert_eq!(value, "hi there");
         assert!(vcx.previewed_file().is_none());
     }
@@ -314,14 +315,14 @@ fn media_viewer_space_triggers_quick_look_only_for_non_video_local_card(cx: &mut
     {
         let (app, mut vcx) = open_story_demo(cx);
         let vcx = &mut vcx;
-        assert!(!app.read_with(vcx, |app, _| app.story_playback_paused()));
+        assert!(!app.peek(vcx, |app, _| app.story_playback_paused()));
         vcx.simulate_keystrokes("space");
         settle(vcx);
-        assert!(app.read_with(vcx, |app, _| app.story_playback_paused()));
+        assert!(app.peek(vcx, |app, _| app.story_playback_paused()));
         assert!(vcx.previewed_file().is_none());
         vcx.simulate_keystrokes("space");
         settle(vcx);
-        assert!(!app.read_with(vcx, |app, _| app.story_playback_paused()));
+        assert!(!app.peek(vcx, |app, _| app.story_playback_paused()));
     }
 }
 
@@ -418,8 +419,8 @@ fn push_pdf_message(
         }
     })
     .to_string();
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let seq = std::sync::atomic::AtomicU64::new(session.last_seq);
             let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> =
                 app.demo_ui.sink.clone();
@@ -458,8 +459,8 @@ fn chat_document_chips_offer_quick_look_for_local_unprotected_docs_only(cx: &mut
     assert_previewed_with_space(vcx, &local_txt);
 
     // Protected chats hide Quick Look on all document chips.
-    app.update_in(vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.chats_state.protected_chats.insert(CHAT.0);
         }
         cx.notify();
@@ -480,7 +481,7 @@ fn message_context_menu_offers_quick_look_for_local_doc_only(cx: &mut TestAppCon
     set_local_file_path(&app, vcx, 915, &local_txt);
 
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_message_menu(
                 MessageMenuState {
                     chat_id: CHAT,
@@ -501,7 +502,7 @@ fn message_context_menu_offers_quick_look_for_local_doc_only(cx: &mut TestAppCon
 
     // Remote doc message omits Quick Look.
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_message_menu(
                 MessageMenuState {
                     chat_id: CHAT,
@@ -524,7 +525,7 @@ fn shared_media_files_tab_quick_look_button_and_menu(cx: &mut TestAppContext) {
 
     let (app, mut vcx) = open_demo(cx, "ready-shared-media");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.demo_fill_shared_media(
             SharedMediaTab::Files,
             tab_messages(SharedMediaTab::Files),
@@ -533,9 +534,9 @@ fn shared_media_files_tab_quick_look_button_and_menu(cx: &mut TestAppContext) {
     });
     settle(vcx);
 
-    let (local_item, remote_msg) = app.read_with(vcx, |app, _| {
+    let (local_item, remote_msg) = app.peek(vcx, |app, _| {
         let items = &app
-            .session()
+            .main_session()
             .expect("session")
             .media
             .shared_media
@@ -554,14 +555,14 @@ fn shared_media_files_tab_quick_look_button_and_menu(cx: &mut TestAppContext) {
     // Clicking Quick Look must preview without closing the panel or triggering the row jump.
     click_selector(vcx, "shared-media-quick-look-210");
     assert_previewed_with_space(vcx, &local_doc);
-    assert!(app.read_with(vcx, |app, _| {
+    assert!(app.peek(vcx, |app, _| {
         app.shared_media_panel_open() && !app.viewer.state.is_open()
     }));
 
     // Verify context-menu item model & action in a fresh window.
     let (app, mut vcx) = open_demo(cx, "ready-shared-media");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.demo_fill_shared_media(
             SharedMediaTab::Files,
             tab_messages(SharedMediaTab::Files),
@@ -569,9 +570,9 @@ fn shared_media_files_tab_quick_look_button_and_menu(cx: &mut TestAppContext) {
         );
     });
     settle(vcx);
-    let (local_item, remote_item) = app.read_with(vcx, |app, _| {
+    let (local_item, remote_item) = app.peek(vcx, |app, _| {
         let items = &app
-            .session()
+            .main_session()
             .expect("session")
             .media
             .shared_media
@@ -582,7 +583,7 @@ fn shared_media_files_tab_quick_look_button_and_menu(cx: &mut TestAppContext) {
     });
     set_local_file_path(&app, vcx, local_item.file.0, &local_doc);
 
-    let (local_has_ql, remote_has_ql) = app.read_with(vcx, |app, _| {
+    let (local_has_ql, remote_has_ql) = app.peek(vcx, |app, _| {
         let local_facts = app.shared_media_menu_facts(&local_item);
         let remote_facts = app.shared_media_menu_facts(&remote_item);
         assert_eq!(local_facts.file, MenuFileView::OnDisk);
@@ -594,7 +595,7 @@ fn shared_media_files_tab_quick_look_button_and_menu(cx: &mut TestAppContext) {
     assert!(local_has_ql);
     assert!(!remote_has_ql);
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.shared_media_menu_action(
             MediaMenuItem::QuickLook,
             local_item.message_id,
@@ -631,14 +632,14 @@ fn send_card_file_row_quick_look_and_caption_spaces(cx: &mut TestAppContext) {
 
     let (app, mut vcx) = open_demo(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.update_pending_attachments(|tray| *tray = vec![attachment.clone()])
             .expect("open chat");
         cx.notify();
     });
     settle(vcx);
 
-    assert!(app.read_with(vcx, |app, _| app.send_box_shown()));
+    assert!(app.peek(vcx, |app, _| app.send_box_shown()));
     assert!(vcx.debug_bounds("send-card-file-quick-look-0").is_some());
     click_selector(vcx, "send-card-file-quick-look-0");
     assert_previewed_with_space(vcx, &spec);
@@ -646,7 +647,7 @@ fn send_card_file_row_quick_look_and_caption_spaces(cx: &mut TestAppContext) {
     // Spaces in Send Card caption enter text instead of firing ViewerQuickLook.
     let (app, mut vcx) = open_demo(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.update_pending_attachments(|tray| *tray = vec![attachment])
             .expect("open chat");
         cx.notify();
@@ -654,14 +655,14 @@ fn send_card_file_row_quick_look_and_caption_spaces(cx: &mut TestAppContext) {
     settle(vcx);
     vcx.update(|window, cx| {
         window.activate_window();
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.composer.update(cx, |input, cx| input.focus(window, cx));
         });
     });
     settle(vcx);
     vcx.simulate_input("hello world");
     settle(vcx);
-    let caption = app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string());
+    let caption = app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string());
     assert_eq!(caption, "hello world");
     assert!(vcx.previewed_file().is_none());
 }
@@ -674,14 +675,14 @@ fn quick_look_refused_while_passcode_locked(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_demo(cx, "ready-image-files");
     let vcx = &mut vcx;
     set_local_file_path(&app, vcx, 915, &local_txt);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert!(app.open_file_viewer(CHAT, MessageId(903), cx));
         app.account.passcode.enabled = true;
         app.lock_by_passcode(cx);
     });
     settle(vcx);
 
-    let space_handled = app.update_in(vcx, |app, window, cx| {
+    let space_handled = app.act_in(vcx, |app, window, cx| {
         app.preview_file(
             &local_txt,
             tr(keys::Q_OPS_COULD_NOT_PREVIEW_THE_FILE),
@@ -707,7 +708,7 @@ fn quick_look_refused_while_agent_injecting(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_demo(cx, "ready-chats");
     let vcx = &mut vcx;
     guard::set_injecting(true);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.preview_file(
             &local_txt,
             tr(keys::Q_OPS_COULD_NOT_PREVIEW_THE_FILE),
@@ -736,7 +737,7 @@ fn quick_look_missing_or_non_local_file_shows_error_note(cx: &mut TestAppContext
     {
         let (app, mut vcx) = open_demo(cx, "ready-chats");
         let vcx = &mut vcx;
-        app.update_in(vcx, |app, window, cx| {
+        app.act_in(vcx, |app, window, cx| {
             app.preview_file(
                 &missing,
                 tr(keys::Q_OPS_COULD_NOT_PREVIEW_THE_FILE),
@@ -745,7 +746,7 @@ fn quick_look_missing_or_non_local_file_shows_error_note(cx: &mut TestAppContext
             );
         });
         assert!(vcx.previewed_file().is_none());
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             assert_eq!(app.connection.note().kind(), NoteKind::Error);
             assert_eq!(
                 app.connection.note().text(),
@@ -758,7 +759,7 @@ fn quick_look_missing_or_non_local_file_shows_error_note(cx: &mut TestAppContext
     {
         let (app, mut vcx) = open_demo(cx, "ready-chats");
         let vcx = &mut vcx;
-        app.update_in(vcx, |app, window, cx| {
+        app.act_in(vcx, |app, window, cx| {
             app.preview_file(
                 dir.path(),
                 tr(keys::Q_OPS_COULD_NOT_PREVIEW_THE_FILE),
@@ -767,7 +768,7 @@ fn quick_look_missing_or_non_local_file_shows_error_note(cx: &mut TestAppContext
             );
         });
         assert!(vcx.previewed_file().is_none());
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             assert_eq!(app.connection.note().kind(), NoteKind::Error);
             assert_eq!(
                 app.connection.note().text(),
@@ -780,11 +781,11 @@ fn quick_look_missing_or_non_local_file_shows_error_note(cx: &mut TestAppContext
     {
         let (app, mut vcx) = open_demo(cx, "ready-chats");
         let vcx = &mut vcx;
-        app.update_in(vcx, |app, window, cx| {
+        app.act_in(vcx, |app, window, cx| {
             app.preview_downloaded_file(FileId(999_999), window, cx);
         });
         assert!(vcx.previewed_file().is_none());
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             assert_eq!(app.connection.note().kind(), NoteKind::Error);
             assert_eq!(
                 app.connection.note().text(),

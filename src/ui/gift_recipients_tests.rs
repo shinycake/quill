@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
@@ -62,8 +63,8 @@ fn card_shown(vcx: &mut VisualTestContext) -> bool {
 
 /// Who the open send-gift dialog is for.
 fn gift_for(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<String> {
-    app.read_with(vcx, |app, _| {
-        let send = &app.session()?.payments.gifts_manage.send;
+    app.peek(vcx, |app, _| {
+        let send = &app.main_session()?.payments.gifts_manage.send;
         send.is_open()
             .then(|| send.recipient().map(|r| r.name.clone()))
             .flatten()
@@ -89,7 +90,7 @@ fn several_birthdays_open_the_list_and_a_row_opens_the_gift(cx: &mut TestAppCont
     click_label(vcx, &format!("Grace Hopper{today}"));
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::SendGift));
     assert_eq!(gift_for(&app, vcx).as_deref(), Some("Grace Hopper"));
-    app.read_with(vcx, |app, _| assert!(!app.payments.gift_recipients_open));
+    app.peek(vcx, |app, _| assert!(!app.payments.gift_recipients_open));
 }
 
 #[gpui_kit::test]
@@ -109,13 +110,13 @@ fn hiding_the_card_says_where_gifts_wait(cx: &mut TestAppContext) {
     shown_dialog(&shell, vcx);
     vcx.update(|window, cx| window.click("suggestion-dismiss", cx));
     shown_dialog(&shell, vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(
             app.connection.status_note(),
             tr(keys::DIALOGS_SUGGESTIONS_BIRTHDAY_CONTACT_DISMISS)
         );
         assert!(
-            app.session()
+            app.main_session()
                 .is_some_and(|s| s.chat_list.suggestions.birthdays_hidden())
         );
     });
@@ -128,8 +129,8 @@ fn no_birthday_card_where_premium_is_not_sold(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     shown_dialog(&shell, vcx);
     assert!(card_shown(vcx));
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.premium_available = Some(false);
         }
         cx.notify();
@@ -143,9 +144,9 @@ fn the_search_narrows_the_list(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx, "ready-birthday-gift");
     let vcx = &mut vcx;
     shown_dialog(&shell, vcx);
-    app.update_in(vcx, |app, window, cx| app.open_gift_recipients(window, cx));
+    app.act_in(vcx, |app, window, cx| app.open_gift_recipients(window, cx));
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::GiftRecipients));
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.payments
             .gift_recipient_search
             .update(cx, |input, cx| input.set_value("lin", window, cx));
@@ -159,17 +160,17 @@ fn the_search_narrows_the_list(cx: &mut TestAppContext) {
 fn settings_offers_premium_gifting_where_premium_is_sold(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx, "ready-birthday-gift");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_settings(Some(Page::Telegram), cx);
         cx.notify();
     });
     assert_eq!(shown_dialog(&shell, vcx), None);
     vcx.update(|window, cx| window.click("settings-row-SendGift", cx));
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::GiftRecipients));
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.payments.gift_recipients_open = false;
         app.close_kit_dialog_if_done(DialogKind::GiftRecipients, window, cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.premium_available = Some(false);
         }
         cx.notify();

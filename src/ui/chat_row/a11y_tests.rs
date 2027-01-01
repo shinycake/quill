@@ -7,6 +7,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::accesskit::Role;
 use gpui_kit::component::Root;
 use gpui_kit::{
@@ -72,8 +73,8 @@ fn chat_rows_wire_effective_muted_secret_online_bot_saved_and_mention_rules(
     let seq = AtomicU64::new(50_000);
 
     const MY_ID: i64 = 919;
-    app.update_in(&mut vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(&mut vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.my_user_id = Some(MY_ID);
         let my_id = MY_ID;
         let setup = [
@@ -186,8 +187,8 @@ fn chat_rows_wire_effective_muted_secret_online_bot_saved_and_mention_rules(
 fn archive_row_and_collapsed_archive_bar_both_have_archive_tag_and_labels(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_demo(cx, "ready-chats");
     let seq = AtomicU64::new(60_000);
-    app.update_in(&mut vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(&mut vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let setup = [
             r#"{"@type":"updateNewChat","chat":{"id":930,"title":"Old Project","type":{"@type":"chatTypeBasicGroup","basic_group_id":930},"unread_count":4,"positions":[{"@type":"chatPosition","list":{"@type":"chatListArchive"},"order":"9000000000000000002","is_pinned":false}]}}"#,
             r#"{"@type":"updateNewChat","chat":{"id":931,"title":"Receipts","type":{"@type":"chatTypeBasicGroup","basic_group_id":931},"unread_count":0,"positions":[{"@type":"chatPosition","list":{"@type":"chatListArchive"},"order":"9000000000000000001","is_pinned":false}]}}"#,
@@ -207,7 +208,7 @@ fn archive_row_and_collapsed_archive_bar_both_have_archive_tag_and_labels(cx: &m
         Some("Archived chats, 1 unread chat, Old Project, Receipts")
     );
 
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.appearance.archive_collapsed = true;
         cx.notify();
     });
@@ -247,7 +248,7 @@ fn community_row_label_and_community_mode_clear_label(cx: &mut TestAppContext) {
     );
 
     // Enter community chat-list mode and verify `community-mode-clear` has clean AccName + no dup description.
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.enter_community_chat_list_mode(900, cx);
     });
     vcx.run_until_parked();

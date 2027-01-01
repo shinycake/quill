@@ -55,7 +55,7 @@ fn rtl_group_of(
         .collect();
     let refs: Vec<&str> = updates.iter().map(String::as_str).collect();
     apply(app, cx, &refs);
-    app.read_with(cx, |app, _| app.history.rows.len())
+    app.peek(cx, |app, _| app.history.rows.len())
 }
 
 /// Brings each row in `rows` into view in turn, a frame each.
@@ -65,7 +65,7 @@ fn scroll_through(
     rows: impl Iterator<Item = usize>,
 ) {
     for row in rows {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.history
                 .scroller
                 .update(cx, |state, cx| state.scroll_to_item(row, cx));

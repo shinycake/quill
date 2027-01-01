@@ -1,6 +1,7 @@
 //! What the passcode lock reaches: a recording stops, a new one is
 //! refused, and a link that resolves while locked waits for the unlock.
 
+use crate::ui::test_act::ActAsMain as _;
 use std::sync::Arc;
 
 use gpui_kit::component::Root;
@@ -34,7 +35,7 @@ fn open_chat(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     });
     let app: Entity<QuillApp> = slot.borrow().clone().expect("demo app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.select_listed_chat(CHAT, window, cx);
         app.recording.open_voice = Arc::new(|| {
             let path = std::env::temp_dir().join("quill-lock-gate-test.ogg");
@@ -51,7 +52,7 @@ fn frame(vcx: &mut VisualTestContext) {
 }
 
 fn lock(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.account.passcode.enabled = true;
         app.lock_by_passcode(cx);
     });
@@ -62,7 +63,7 @@ fn lock(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 fn the_tray_toggles_change_nothing_while_locked(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_chat(cx);
     let both = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             (
                 app.desktop_notifications_enabled(),
                 app.notification_sounds_enabled(),
@@ -70,13 +71,13 @@ fn the_tray_toggles_change_nothing_while_locked(cx: &mut TestAppContext) {
         })
     };
     let (notifications, sounds) = both(&app, &mut vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.toggle_notifications_from_tray(cx);
         app.toggle_sounds_from_tray(cx);
     });
     assert_eq!(both(&app, &mut vcx), (!notifications, !sounds), "unlocked");
     lock(&app, &mut vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.toggle_notifications_from_tray(cx);
         app.toggle_sounds_from_tray(cx);
     });
@@ -86,13 +87,13 @@ fn the_tray_toggles_change_nothing_while_locked(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn locking_stops_a_voice_recording_without_sending_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_chat(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.start_voice_capture(CaptureFor::Message, cx)
     });
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, _| assert!(app.recording_active(), "recording"));
+    app.peek(&vcx, |app, _| assert!(app.recording_active(), "recording"));
     lock(&app, &mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.account.passcode.is_locked());
         assert!(!app.recording_busy(), "the microphone is off");
     });
@@ -102,12 +103,12 @@ fn locking_stops_a_voice_recording_without_sending_it(cx: &mut TestAppContext) {
 fn no_recording_starts_while_locked(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_chat(cx);
     lock(&app, &mut vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.start_voice_capture(CaptureFor::Message, cx);
         app.start_video_capture(CaptureFor::Message, false, cx);
     });
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(!app.recording_busy(), "the start was refused");
     });
 }
@@ -116,7 +117,7 @@ fn no_recording_starts_while_locked(cx: &mut TestAppContext) {
 fn a_link_resolved_while_locked_opens_after_the_unlock(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_chat(cx);
     lock(&app, &mut vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.links.resolved = Some(crate::ui::links_state::ResolvedLink::open(
             PendingOpen::user(OTHER, DeepLinkAction::OpenUser { user_id: OTHER.0 }),
             app.window_at(None),
@@ -124,7 +125,7 @@ fn a_link_resolved_while_locked_opens_after_the_unlock(cx: &mut TestAppContext) 
         cx.notify();
     });
     frame(&mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.links.resolved.is_some(), "held");
         assert_eq!(
             app.open_chat_id(),
@@ -132,12 +133,12 @@ fn a_link_resolved_while_locked_opens_after_the_unlock(cx: &mut TestAppContext) 
             "nothing opened under the lock"
         );
     });
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.account.passcode.force_locked(false);
         cx.notify();
     });
     frame(&mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(
             app.links.resolved.is_none(),
             "the link ran after the unlock"
@@ -152,13 +153,13 @@ fn a_mark_as_read_click_waits_for_the_unlock(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_chat(cx);
     let click = |app: &QuillApp| {
         ChatClick::new(
-            app.session().expect("session").account.clone(),
+            app.main_session().expect("session").account.clone(),
             OTHER,
             NotificationAction::MarkRead,
         )
     };
     lock(&app, &mut vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let click = click(app);
         app.delivery.notify_clicks.lock().unwrap().push(click);
         app.drain_background_clicks(cx);
@@ -182,9 +183,9 @@ fn a_mark_as_read_click_waits_for_the_unlock(cx: &mut TestAppContext) {
 fn the_self_destruct_tick_does_not_start_while_locked(cx: &mut TestAppContext) {
     use quill::telegram::envelope::{MessageSelfDestruct, SelfDestructClock, SelfDestructKind};
     let (app, mut vcx) = open_chat(cx);
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         let now = quill::state::unix_ms_now();
-        let session = app.demo_session.as_mut().expect("demo session");
+        let session = app.clients.main_demo_mut().expect("demo session");
         let open = session.open_chat_id().expect("open chat");
         let history = session.histories.get_mut(&open.0).expect("history");
         let message = history.messages.values_mut().next().expect("a message");
@@ -197,7 +198,7 @@ fn the_self_destruct_tick_does_not_start_while_locked(cx: &mut TestAppContext) {
         });
     });
     lock(&app, &mut vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.frame.window_active.set(true);
         app.frame.animation_demand.set(0);
         app.ensure_self_destruct_tick(cx);
@@ -207,7 +208,7 @@ fn the_self_destruct_tick_does_not_start_while_locked(cx: &mut TestAppContext) {
             "locked asks for no tick"
         );
     });
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_locked(false, cx);
         app.ensure_self_destruct_tick(cx);
         assert_eq!(
@@ -223,9 +224,9 @@ fn the_self_destruct_tick_does_not_start_while_locked(cx: &mut TestAppContext) {
 fn the_self_destruct_tick_does_not_run_while_the_window_is_hidden(cx: &mut TestAppContext) {
     use quill::telegram::envelope::{MessageSelfDestruct, SelfDestructClock, SelfDestructKind};
     let (app, mut vcx) = open_chat(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let now = quill::state::unix_ms_now();
-        let session = app.demo_session.as_mut().expect("demo session");
+        let session = app.clients.main_demo_mut().expect("demo session");
         let open = session.open_chat_id().expect("open chat");
         let history = session.histories.get_mut(&open.0).expect("history");
         let message = history.messages.values_mut().next().expect("a message");

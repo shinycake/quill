@@ -314,7 +314,7 @@ impl QuillApp {
         if self.history.follow_revision_in_tests {
             return true;
         }
-        self.live.is_some() || super::demo::demo_stress_size().is_some()
+        self.clients.live.as_ref().is_some() || super::demo::demo_stress_size().is_some()
     }
 }
 

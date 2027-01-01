@@ -52,7 +52,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let result = live.driver.unpin_chat_message(chat_id, message_id);
             self.set_note(match result {
                 Ok(_) => StatusNote::silent(tr(keys::Q_CHAT_UNPINNING)),
@@ -61,12 +61,12 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.demo_session.is_some() {
+        if self.clients.demo.as_deref().is_some() {
             let json = format!(
                 r#"{{"@type":"updateMessageIsPinned","chat_id":{},"message_id":{},"is_pinned":false}}"#,
                 chat_id.0, message_id.0
             );
-            if let Some(session) = self.demo_session.as_mut() {
+            if let Some(session) = self.clients.demo.as_deref_mut() {
                 let dyn_sink: Arc<dyn DiagnosticSink> = self.demo_ui.sink.clone();
                 if let Some(owned) = copy_and_parse(&json, &self.demo_ui.seq, &dyn_sink) {
                     session.apply(owned);
@@ -329,7 +329,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.jump_to_replied_message(message_id) {
@@ -337,7 +337,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_JUMP_TO_MESSAGE)),
                 },
             );
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             let _ = session.begin_chat_search_jump(message_id);
             self.screen
                 .connection

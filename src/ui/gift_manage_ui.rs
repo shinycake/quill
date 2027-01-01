@@ -43,13 +43,8 @@ pub(super) fn hint(text: impl Into<SharedString>, cx: &App) -> Div {
 
 impl QuillApp {
     pub(super) fn gift_manage_mut(&mut self) -> Option<&mut GiftManageState> {
-        if let Some(live) = self.live.as_mut() {
-            Some(&mut live.driver.session.payments.gifts_manage)
-        } else {
-            self.demo_session
-                .as_mut()
-                .map(|s| &mut s.payments.gifts_manage)
-        }
+        self.session_mut()
+            .map(|session| &mut session.payments.gifts_manage)
     }
 
     /// Show `flow` (or close the open one) and prefill its input.
@@ -111,6 +106,7 @@ impl QuillApp {
 
     fn retry_gift_collections(&mut self, cx: &mut Context<Self>) {
         let sent = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.retry_gift_collections());
@@ -122,6 +118,7 @@ impl QuillApp {
 
     fn pick_gift_collection(&mut self, id: i32, cx: &mut Context<Self>) {
         let sent = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.select_gift_collection(id));
@@ -133,6 +130,7 @@ impl QuillApp {
 
     pub(super) fn pin_received_gift(&mut self, id: &str, pinned: bool, cx: &mut Context<Self>) {
         let sent = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.set_gift_pinned(id, pinned));
@@ -153,6 +151,7 @@ impl QuillApp {
 
     pub(super) fn confirm_upgrade(&mut self, id: &str, keep_details: bool, cx: &mut Context<Self>) {
         let sent = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.upgrade_received_gift(id, keep_details));
@@ -164,6 +163,7 @@ impl QuillApp {
 
     pub(super) fn confirm_resale(&mut self, id: &str, price: Option<i64>, cx: &mut Context<Self>) {
         let sent = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.set_received_gift_resale_price(id, price));
@@ -180,7 +180,7 @@ impl QuillApp {
         add: bool,
         cx: &mut Context<Self>,
     ) {
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             live.driver
                 .change_gift_collection(collection_id, gift_id, add)
         });
@@ -197,7 +197,7 @@ impl QuillApp {
             .read(cx)
             .value()
             .to_string();
-        let sent = self.live.as_mut().map(|live| match rename {
+        let sent = self.clients.live.as_mut().map(|live| match rename {
             Some(id) => live.driver.rename_gift_collection(id, &name),
             None => live.driver.create_gift_collection(&name),
         });
@@ -243,11 +243,11 @@ impl QuillApp {
         if !listed {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live.driver.delete_received_gift(id).is_err() {
                 self.note_gift_refused(tr(keys::Q_MONEY_DELETE_GIFT_NOT_SENT));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             // The demo has no connection: answer as the server would.
             session.finish_gift_delete(Some(id.to_string()), None);
         }
@@ -256,6 +256,7 @@ impl QuillApp {
 
     fn confirm_delete_collection(&mut self, id: i32, cx: &mut Context<Self>) {
         let sent = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.delete_gift_collection(id));

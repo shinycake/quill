@@ -197,7 +197,7 @@ impl super::app::QuillApp {
     /// launch) before the poll loop can draw it
     /// (docs/decisions/launch-warm-waits.md).
     pub fn poll_before_first_frame(&mut self, cx: &mut gpui_kit::Context<Self>) {
-        if cfg!(target_os = "macos") && self.live.is_some() {
+        if cfg!(target_os = "macos") && self.clients.live.as_ref().is_some() {
             use quill::telegram::hub::{LAUNCH_CHATS, LaunchWait};
             quill::startup_trace::mark("chats_wait");
             quill::startup_trace::mark(match LAUNCH_CHATS.wait(LAUNCH_CHATS_WAIT) {
@@ -232,7 +232,7 @@ impl super::app::QuillApp {
         let sweep = self.startup_sweep();
         // The run's first connection was begun in `main`.
         let early = match super::early_connect::take() {
-            Some(First::Opened { swept, client }) if self.live.is_none() => {
+            Some(First::Opened { swept, client }) if self.clients.live.as_ref().is_none() => {
                 quill::startup_trace::mark("prepare_done");
                 self.finish_sweep(&swept.0, &swept.1);
                 self.open_client(*client, cx);
@@ -301,7 +301,7 @@ impl super::app::QuillApp {
                         // the loop comes round again for the open, which
                         // also waits for that close when it is this
                         // account's.
-                        if this.live.is_some() {
+                        if this.clients.live.as_ref().is_some() {
                             this.screen_leaves_later(cx);
                         }
                         if let Some(old) = this.take_live() {
@@ -385,7 +385,7 @@ impl super::app::QuillApp {
         }
         self.reload_account_keybindings(cx);
         self.reload_account_wallpapers(cx);
-        if self.live.is_some() {
+        if self.clients.live.as_ref().is_some() {
             self.spawn_poll_loop(cx);
             // `parity:notify-all-accounts`: the other accounts
             // connect too, after the one on screen.

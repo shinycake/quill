@@ -347,7 +347,7 @@ impl QuillApp {
                 .max_h(px(SECTION_MAX_HEIGHT))
                 .overflow_y_scroll()
                 .scrollbar_for(&posted_scroll)
-                .on_scroll(watch_scroll(cx, Self::story_posted_more));
+                .on_scroll(watch_scroll(self, cx, Self::story_posted_more));
             for story_id in &chat_page_ids {
                 let story_id = *story_id;
                 let label = label_for(story_id);
@@ -423,7 +423,7 @@ impl QuillApp {
                 .max_h(px(SECTION_MAX_HEIGHT))
                 .overflow_y_scroll()
                 .scrollbar_for(&archive_scroll)
-                .on_scroll(watch_scroll(cx, Self::story_archive_more));
+                .on_scroll(watch_scroll(self, cx, Self::story_archive_more));
             for story_id in &archived_ids {
                 let story_id = *story_id;
                 let label = label_for(story_id);

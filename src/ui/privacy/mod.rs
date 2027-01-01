@@ -102,7 +102,7 @@ impl QuillApp {
     /// the `ReadyPrivacy` fixture seeds state directly.
     pub(crate) fn fetch_privacy(&mut self) {
         let mut refreshed = false;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             for key in PrivacySettingKey::all() {
                 let _ = live.driver.fetch_privacy_rules(key);
             }
@@ -328,7 +328,7 @@ impl QuillApp {
                             .ghost()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.privacy.layer.open_block_picker();
-                                if let Some(live) = this.live.as_mut() {
+                                if let Some(live) = this.clients.live.as_mut() {
                                     let _ = live.driver.fetch_contacts();
                                 }
                                 cx.notify();
@@ -386,7 +386,7 @@ impl QuillApp {
                     .max_h(px(BLOCKED_ROWS_HEIGHT))
                     .overflow_y_scroll()
                     .scrollbar_for(&self.privacy.blocked_scroll)
-                    .child(watch(rows, cx, Self::blocked_more)),
+                    .child(watch(rows, self, cx, Self::blocked_more)),
             );
         }
         if self.privacy.layer.block_picker_open() {
@@ -399,7 +399,7 @@ impl QuillApp {
     /// their end (or the loaded ones do not fill the box).
     fn blocked_more(&mut self, cx: &mut Context<Self>, scrolled: bool) {
         // Paging needs a live connection; a demo session has nothing to ask.
-        if self.live.is_none() {
+        if self.clients.live.as_ref().is_none() {
             return;
         }
         let Some(settings) = self.session().map(|s| &s.settings) else {
@@ -418,7 +418,7 @@ impl QuillApp {
         {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.fetch_more_blocked_senders();
         }
         cx.notify();
@@ -547,7 +547,7 @@ impl QuillApp {
     /// `blockListMain`). Optimistic; the `ok`/error confirms or fails it.
     fn block_user(&mut self, user_id: i64, cx: &mut Context<Self>) {
         self.privacy.layer.close_block_picker();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let result = {
                 live.driver
                     .block_sender(user_id, quill::state::BlockOrigin::PrivacyPage)
@@ -558,7 +558,7 @@ impl QuillApp {
                     &err,
                 )));
             }
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.clients.demo.as_deref_mut() {
             demo.settings
                 .block_change_sent(quill::ids::RequestId(0), user_id, true);
         }
@@ -569,7 +569,7 @@ impl QuillApp {
     /// block list — TGX `Tdlib.unblockSender`). Optimistic.
     fn unblock_user(&mut self, user_id: i64, cx: &mut Context<Self>) {
         self.privacy.layer.clear_unblock();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let result = { live.driver.unblock_sender(user_id) };
             if let Err(err) = result {
                 self.set_note(StatusNote::error(user_error_for(
@@ -577,7 +577,7 @@ impl QuillApp {
                     &err,
                 )));
             }
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.clients.demo.as_deref_mut() {
             demo.settings
                 .block_change_sent(quill::ids::RequestId(0), user_id, false);
         }

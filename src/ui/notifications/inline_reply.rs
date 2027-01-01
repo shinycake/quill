@@ -255,7 +255,7 @@ impl QuillApp {
         chat_id: ChatId,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.mark_chat_as_read(chat_id);
         }
         self.dismiss_os_notification(chat_id, cx);
@@ -299,7 +299,7 @@ impl QuillApp {
                 plan.reply_to
                     .map(|message_id| ComposerReplyTo::new(chat_id, message_id)),
             );
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return InlineReplyOutcome::NotHere;
         };
         match live.driver.send_text_snapshot(&snapshot) {

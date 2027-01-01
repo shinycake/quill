@@ -98,7 +98,7 @@ impl QuillApp {
         if !start {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.open_voice_content(chat_id, message_id);
         }
     }

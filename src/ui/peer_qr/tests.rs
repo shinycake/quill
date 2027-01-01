@@ -8,6 +8,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -76,7 +77,7 @@ fn click(vcx: &mut VisualTestContext, selector: &'static str) {
 }
 
 fn subject(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<QrSubject> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.peer_qr
             .open
             .as_ref()
@@ -85,7 +86,7 @@ fn subject(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<QrSubj
 }
 
 fn toast(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<QrToast> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.peer_qr
             .open
             .as_ref()
@@ -94,7 +95,7 @@ fn toast(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<QrToast>
 }
 
 fn close_box(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| app.close_qr_box(cx));
+    app.act(vcx, |app, cx| app.close_qr_box(cx));
     frames(vcx);
     assert!(!shown(vcx, "peer-qr-box"));
 }
@@ -118,7 +119,7 @@ fn the_demo_opens_your_own_box_with_colors_and_emoji(cx: &mut TestAppContext) {
     ] {
         assert!(shown(vcx, selector), "{selector}");
     }
-    let label = app.read_with(vcx, |app, _| app.qr_view().and_then(|view| view.label));
+    let label = app.peek(vcx, |app, _| app.qr_view().and_then(|view| view.label));
     assert_eq!(label.as_deref(), Some("@AVERYSTONE"));
 }
 
@@ -128,14 +129,14 @@ fn a_color_circle_recolors_the_box_and_esc_closes_only_the_panel(cx: &mut TestAp
     let vcx = &mut vcx;
     frames(vcx);
     click(vcx, "peer-qr-colors");
-    let panel = app.read_with(vcx, |app, _| {
+    let panel = app.peek(vcx, |app, _| {
         app.peer_qr.open.as_ref().and_then(|open| open.state.panel)
     });
     assert_eq!(panel, Some(QrPanel::Colors));
     let (id, center, edge) = BACKDROPS[1];
     assert_eq!(id, 2);
     click(vcx, "peer-qr-swatch-2");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let open = app.peer_qr.open.as_ref().expect("open");
         assert_eq!(open.state.color(), SwatchKey::Backdrop(id));
         let view = app.qr_view().expect("view");
@@ -144,7 +145,7 @@ fn a_color_circle_recolors_the_box_and_esc_closes_only_the_panel(cx: &mut TestAp
     });
     vcx.simulate_keystrokes("escape");
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let open = app.peer_qr.open.as_ref().expect("the box stays");
         assert_eq!(open.state.panel, None);
         assert_eq!(open.state.color(), SwatchKey::Backdrop(id));
@@ -165,7 +166,7 @@ fn an_emoji_toggles_in_and_out_of_the_pattern(cx: &mut TestAppContext) {
         .next()
         .map(|entry| entry.emoji.to_string());
     let picks = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.peer_qr
                 .open
                 .as_ref()
@@ -184,7 +185,7 @@ fn the_settings_row_and_the_deep_link_open_your_own_box(cx: &mut TestAppContext)
     let vcx = &mut vcx;
     frames(vcx);
     close_box(&app, vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_settings(Some(Page::Account), cx);
         cx.notify();
     });
@@ -194,7 +195,7 @@ fn the_settings_row_and_the_deep_link_open_your_own_box(cx: &mut TestAppContext)
     assert_eq!(subject(&app, vcx), Some(QrSubject::Peer(QrPeer::User(ME))));
     assert!(shown(vcx, "peer-qr-box"));
     close_box(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.run_deep_link_ui(DeepLinkUi::Settings(SettingsTarget::QrCode), window, cx);
     });
     frames(vcx);
@@ -207,7 +208,7 @@ fn profile_rows_open_a_user_or_group_box(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     frames(vcx);
     close_box(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_info_panel_target(InfoPanelTarget::User(FRIEND), window, cx);
     });
     frames(vcx);
@@ -225,14 +226,14 @@ fn profile_rows_open_a_user_or_group_box(cx: &mut TestAppContext) {
     );
     // Another user's box has no colors or emoji.
     assert!(!shown(vcx, "peer-qr-colors"));
-    let link = app.read_with(vcx, |app, _| {
+    let link = app.peek(vcx, |app, _| {
         app.qr_view()
             .and_then(|view| view.shown)
             .map(|shown| shown.link)
     });
     assert_eq!(link.as_deref(), Some("https://t.me/mayachen"));
     close_box(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_info_panel_target(InfoPanelTarget::Supergroup(777), window, cx);
     });
     frames(vcx);
@@ -250,10 +251,10 @@ fn a_member_who_cannot_change_info_gets_no_colors(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     frames(vcx);
     close_box(&app, vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         if let Some(chat) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|session| session.chats.get_mut(&GROUP_CHAT))
         {
             chat.assume_member_status(Some(ChannelMemberStatus::Member));
@@ -272,14 +273,14 @@ fn an_invite_link_opens_a_titled_square_box(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     frames(vcx);
     close_box(&app, vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_invite_link_qr("https://t.me/+quillreaders", cx)
     });
     frames(vcx);
     assert!(shown(vcx, "peer-qr-box"));
     assert!(shown(vcx, "peer-qr-copy"));
     assert!(!shown(vcx, "peer-qr-colors"));
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let view = app.qr_view().expect("view");
         assert_eq!(view.title, Some(quill::lang::keys::GROUP_INVITE_QR_TITLE));
         assert_eq!(view.label, None);
@@ -297,8 +298,8 @@ fn only_yourself_and_public_peers_get_a_box(cx: &mut TestAppContext) {
     frames(vcx);
     close_box(&app, vcx);
     let nameless = 4_343;
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.users.insert(
                 nameless,
                 quill::telegram::envelope::ParsedUser {
@@ -376,8 +377,8 @@ fn a_failed_contact_link_is_shown_and_asked_again_on_reopen(cx: &mut TestAppCont
     let vcx = &mut vcx;
     frames(vcx);
     close_box(&app, vcx);
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             if let Some(me) = session.users.get_mut(&ME) {
                 me.username.clear();
                 me.active_usernames.clear();
@@ -398,8 +399,8 @@ fn a_failed_contact_link_is_shown_and_asked_again_on_reopen(cx: &mut TestAppCont
         app.open_own_qr_box(cx);
     });
     frames(vcx);
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let asked = quill::ids::RequestId(7);
             session.users_state.peer_qr.contact_link = UserLinkFetch::Loading(asked);
             session
@@ -416,10 +417,10 @@ fn a_failed_contact_link_is_shown_and_asked_again_on_reopen(cx: &mut TestAppCont
     );
     assert!(shown(vcx, "peer-qr-toast"));
     close_box(&app, vcx);
-    app.update(vcx, |app, cx| app.open_own_qr_box(cx));
+    app.act(vcx, |app, cx| app.open_own_qr_box(cx));
     frames(vcx);
-    let contact = app.read_with(vcx, |app, _| {
-        app.session()
+    let contact = app.peek(vcx, |app, _| {
+        app.main_session()
             .map(|session| session.users_state.peer_qr.contact_link.clone())
     });
     assert_eq!(contact, Some(UserLinkFetch::Idle), "reopening asks again");
@@ -431,7 +432,7 @@ fn the_clock_runs_only_while_a_countdown_shows(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     frames(vcx);
     let running = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.peer_qr
                 .open
                 .as_ref()
@@ -439,8 +440,8 @@ fn the_clock_runs_only_while_a_countdown_shows(cx: &mut TestAppContext) {
         })
     };
     assert!(!running(&app, vcx), "a username link never runs out");
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.privacy_data.new_chat =
                 Some(NewChatPrivacyState::Ready(NewChatPrivacy {
                     allow_from_unknown: true,
@@ -475,15 +476,15 @@ fn the_clock_rests_in_the_background_and_runs_again_on_activation(cx: &mut TestA
     let vcx = &mut vcx;
     frames(vcx);
     let running = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.peer_qr
                 .open
                 .as_ref()
                 .is_some_and(|open| open.clock.is_running())
         })
     };
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.privacy_data.new_chat =
                 Some(NewChatPrivacyState::Ready(NewChatPrivacy {
                     allow_from_unknown: true,
@@ -505,12 +506,12 @@ fn the_clock_rests_in_the_background_and_runs_again_on_activation(cx: &mut TestA
         app.sync_qr_clock(cx);
     });
     assert!(!running(&app, vcx), "no clock behind another app");
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.frame.window_active.set(true);
         app.resume_qr_clock(cx);
     });
     assert!(running(&app, vcx), "activation starts the countdown");
-    app.update(vcx, |app, _| app.frame.window_active.set(false));
+    app.act(vcx, |app, _| app.frame.window_active.set(false));
     vcx.executor()
         .advance_clock(std::time::Duration::from_millis(1_100));
     vcx.run_until_parked();
@@ -522,8 +523,8 @@ fn the_clock_rests_in_the_background_and_runs_again_on_activation(cx: &mut TestA
 
 /// A message price and a temporary free code, then the pill's menu.
 fn open_free_menu(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.privacy_data.new_chat =
                 Some(NewChatPrivacyState::Ready(NewChatPrivacy {
                     allow_from_unknown: true,
@@ -606,14 +607,14 @@ fn a_share_finishing_in_a_reopened_box_is_dropped(cx: &mut TestAppContext) {
     // The card renders off the UI thread; before it is back, the same
     // box closes and opens again.
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.qr_share(window, cx);
             app.close_qr_box(cx);
             app.open_own_qr_box(cx);
         })
     });
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.share.link_text, None, "the new box shared nothing");
         let open = app.peer_qr.open.as_ref().expect("the new box");
         assert_eq!(open.share.image(), None);
@@ -629,7 +630,7 @@ fn a_card_whose_chat_did_not_open_is_not_attached_later(cx: &mut TestAppContext)
     std::fs::write(&card, b"card").expect("a card file");
     // The shared card waits for chat 424242, but the next chat a link
     // opens is another one.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.peer_qr.pending_attach = Some((quill::ids::ChatId(424_242), card.clone()));
         app.links.resolved = Some(crate::ui::links_state::ResolvedLink::open(
             crate::ui::links_state::PendingOpen::user(
@@ -641,7 +642,7 @@ fn a_card_whose_chat_did_not_open_is_not_attached_later(cx: &mut TestAppContext)
         cx.notify();
     });
     frames(vcx);
-    let pending = app.read_with(vcx, |app, _| app.peer_qr.pending_attach.clone());
+    let pending = app.peek(vcx, |app, _| app.peer_qr.pending_attach.clone());
     assert_eq!(pending, None);
     assert!(!card.exists(), "the card file is gone");
 }
@@ -653,7 +654,7 @@ fn share_hides_the_box_under_the_chat_chooser_until_cancelled(cx: &mut TestAppCo
     frames(vcx);
     click(vcx, "peer-qr-share");
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(
             app.share.link_text.as_deref(),
             Some("https://t.me/averystone")
@@ -678,7 +679,7 @@ fn share_hides_the_box_under_the_chat_chooser_until_cancelled(cx: &mut TestAppCo
         shell.read_with(vcx, |shell, _| shell.open_dialog.kind()),
         Some(DialogKind::PeerQr)
     );
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let open = app.peer_qr.open.as_ref().expect("the box is back");
         assert_eq!(open.share.image(), None);
     });
@@ -691,11 +692,11 @@ fn a_pick_in_another_share_chooser_leaves_the_box_open(cx: &mut TestAppContext) 
     let (app, _, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     frames(vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.qr_share_chosen(quill::ids::ChatId(GROUP_CHAT), cx);
         app.qr_share_cancelled(cx);
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.peer_qr.open.is_some(), "the box stayed open");
         assert_eq!(app.peer_qr.pending_attach, None);
     });
@@ -712,7 +713,7 @@ fn leaving_the_screen_removes_a_waiting_share_card(cx: &mut TestAppContext) {
     std::fs::write(&card, b"card").expect("a card file");
     close_box(&app, vcx);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.peer_qr.pending_attach = Some((quill::ids::ChatId(424_242), card.clone()));
             super::PeerQrUi::farewell(app, window, cx);
         })
@@ -732,8 +733,8 @@ fn a_save_that_fails_after_the_box_closed_is_told(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     frames(vcx);
     close_box(&app, vcx);
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .users_state
                 .peer_qr
@@ -741,7 +742,7 @@ fn a_save_that_fails_after_the_box_closed_is_told(cx: &mut TestAppContext) {
         }
         app.drain_peer_qr(cx);
     });
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.connection.status_note(), "Too many requests");
     });
 }
@@ -772,11 +773,11 @@ fn a_newer_toast_is_not_hidden_by_the_older_toasts_timer(cx: &mut TestAppContext
     let (app, _, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     frames(vcx);
-    app.update(vcx, |app, cx| app.show_qr_toast(QrToast::Copied, cx));
+    app.act(vcx, |app, cx| app.show_qr_toast(QrToast::Copied, cx));
     vcx.executor()
         .advance_clock(std::time::Duration::from_millis(2_000));
     vcx.run_until_parked();
-    app.update(vcx, |app, cx| app.show_qr_toast(QrToast::LinkCopied, cx));
+    app.act(vcx, |app, cx| app.show_qr_toast(QrToast::LinkCopied, cx));
     vcx.executor()
         .advance_clock(std::time::Duration::from_millis(1_000));
     vcx.run_until_parked();
@@ -795,9 +796,9 @@ fn a_resize_replaces_the_gift_tiles(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let (center, edge) = (Rgb::hex(0xFF_0000), Rgb::hex(0x00_00FF));
     let count = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| app.peer_qr.gift_art_tiles())
+        app.peek(vcx, |app, _| app.peer_qr.gift_art_tiles())
     };
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         for _ in 0..2 {
             let _ = app.qr_gift_tile_image(center, edge, 40, 50, cx);
         }
@@ -805,12 +806,12 @@ fn a_resize_replaces_the_gift_tiles(cx: &mut TestAppContext) {
     });
     assert_eq!(count(&app, vcx), 2, "two gifts at one size");
     vcx.run_until_parked();
-    let old = app.update(vcx, |app, cx| {
+    let old = app.act(vcx, |app, cx| {
         app.qr_gift_tile_image(center, edge, 40, 50, cx)
             .map(|image| image.id.0)
     });
     assert!(old.is_some(), "the tile was made");
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let _ = app.qr_gift_tile_image(center, edge, 60, 70, cx);
     });
     assert_eq!(count(&app, vcx), 1, "the old size's tiles went");

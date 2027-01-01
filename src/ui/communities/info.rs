@@ -89,7 +89,7 @@ impl QuillApp {
         else {
             return;
         };
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && let Err(err) = live.driver.join_channel(quill::ids::ChatId(chat_id))
         {
             self.set_note(StatusNote::error(user_error(&err)));

@@ -90,6 +90,7 @@ impl QuillApp {
         };
         let repeat = repeat_on.map(|on| (on, handler(|this, _, cx| this.toggle_viewer_repeat(cx))));
         let hover_view = view.clone();
+        let shown_in = self.windows.in_place;
         let actions = ControllerActions {
             toggle_play: handler(|this, _, cx| this.toggle_viewer_video(cx)),
             toggle_mute: handler(|this, _, cx| this.toggle_playback_mute(cx)),
@@ -99,27 +100,29 @@ impl QuillApp {
             hover: Rc::new(move |at, window, cx| {
                 let scale = window.scale_factor();
                 let _ = hover_view.update(cx, |this, cx| {
-                    if this.viewer.controls.hover != at {
-                        this.viewer.controls.hover = at;
-                        if this.viewer.controls.seek_preview().is_none() {
-                            match at {
-                                Some(frac) => {
-                                    let duration =
-                                        this.viewer_transport().map_or(total, |t| t.total());
-                                    if duration > 0.0 {
-                                        this.update_viewer_seek_preview(
-                                            f64::from(frac.clamp(0.0, 1.0)) * duration,
-                                            duration,
-                                            scale,
-                                            cx,
-                                        );
+                    this.in_window_scope(shown_in, cx, |this, cx| {
+                        if this.viewer.controls.hover != at {
+                            this.viewer.controls.hover = at;
+                            if this.viewer.controls.seek_preview().is_none() {
+                                match at {
+                                    Some(frac) => {
+                                        let duration =
+                                            this.viewer_transport().map_or(total, |t| t.total());
+                                        if duration > 0.0 {
+                                            this.update_viewer_seek_preview(
+                                                f64::from(frac.clamp(0.0, 1.0)) * duration,
+                                                duration,
+                                                scale,
+                                                cx,
+                                            );
+                                        }
                                     }
+                                    None => this.hide_viewer_seek_preview(),
                                 }
-                                None => this.hide_viewer_seek_preview(),
                             }
+                            this.notify_viewer_panel(cx);
                         }
-                        this.notify_viewer_panel(cx);
-                    }
+                    });
                 });
             }),
         };

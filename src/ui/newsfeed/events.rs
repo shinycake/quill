@@ -22,7 +22,7 @@ impl QuillApp {
     /// is counted within TDLib's 15-second activity window.
     pub(super) fn record_newsfeed_activity(&mut self) {
         let now_ms = self.newsfeed.now_ms();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.record_view_activity(now_ms);
         }
     }
@@ -31,7 +31,7 @@ impl QuillApp {
     /// `MessageSource::Newsfeed` and any recommendation rank.
     pub(super) fn record_newsfeed_visible(&mut self, messages: &[&ParsedMessage]) {
         let now_ms = self.newsfeed.now_ms();
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let visible: Vec<VisibleMessage> = messages
@@ -57,7 +57,7 @@ impl QuillApp {
     /// or account `Farewell`).
     pub(in crate::ui) fn flush_newsfeed_view_metrics(&mut self) {
         let now_ms = self.newsfeed.now_ms();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.flush_view_metrics(now_ms);
         }
     }
@@ -70,7 +70,7 @@ impl QuillApp {
         message_id: MessageId,
     ) {
         let now_ms = self.newsfeed.now_ms();
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         live.driver.record_view_activity(now_ms);
@@ -88,7 +88,7 @@ impl QuillApp {
 
     /// Reports chronological read progress via `readNewsfeed`.
     pub(super) fn mark_newsfeed_read(&mut self, message: &ParsedMessage) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let position = NewsfeedPosition::of_message(message);
@@ -105,7 +105,7 @@ impl QuillApp {
         recommendation: Option<NewsfeedRecommendation>,
     ) {
         self.record_newsfeed_activity();
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let rec = recommendation.or_else(|| {
@@ -200,7 +200,7 @@ impl QuillApp {
             NewsfeedAction::CopyMessageLink,
             recommendation,
         );
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.get_message_link(chat_id, message_id);
         } else {
             let link = format!(
@@ -268,7 +268,7 @@ impl QuillApp {
             NewsfeedAction::OpenInstantView,
             recommendation,
         );
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.open_instant_view(url);
         } else {
             self.open_link(url, cx);
@@ -318,7 +318,7 @@ impl QuillApp {
         self.newsfeed
             .message_feedback
             .insert((chat_id, message_id), is_interesting);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live
                 .driver
                 .set_newsfeed_message_interest(chat_id, message_id, is_interesting);
@@ -368,7 +368,7 @@ impl QuillApp {
 
     /// `false`, with a note, when the request did not go out.
     fn set_newsfeed_channel_hidden(&mut self, chat_id: i64, is_hidden: bool) -> bool {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return true;
         };
         if live

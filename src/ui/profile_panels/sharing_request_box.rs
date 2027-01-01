@@ -16,7 +16,7 @@ use quill::telegram::envelope::MessageSender;
 
 impl QuillApp {
     pub(super) fn enable_private_sharing(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_PEOPLE_DEMO_MODE_THIS_NEEDS_A)));
             cx.notify();
             return;
@@ -36,10 +36,10 @@ impl QuillApp {
     }
 
     pub(in crate::ui) fn close_sharing_request_box(&mut self, cx: &mut Context<Self>) {
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => live.driver.close_sharing_request_box(),
             None => {
-                if let Some(session) = self.demo_session.as_mut() {
+                if let Some(session) = self.clients.demo.as_deref_mut() {
                     session.groups.private_sharing.enable = EnableSharing::Idle;
                 }
             }
@@ -51,7 +51,7 @@ impl QuillApp {
         let Some(chat_id) = self.sharing_request_box_chat() else {
             return;
         };
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.close_sharing_request_box(cx);
             self.set_note(StatusNote::info(tr(keys::Q_PEOPLE_DEMO_MODE_THIS_NEEDS_A)));
             return;

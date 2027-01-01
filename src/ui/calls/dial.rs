@@ -34,6 +34,7 @@ impl QuillApp {
     /// play or send, so no call of any kind starts or is joined.
     pub(in crate::ui) fn refuse_without_call_engine(&mut self, cx: &mut Context<Self>) -> bool {
         if !self
+            .clients
             .live
             .as_mut()
             .is_some_and(|live| !live.driver.ensure_call_engine())
@@ -70,6 +71,7 @@ impl QuillApp {
         // Refuse offline before the confirm dialog — a call can't be
         // queued, so confirming then failing would be dishonest.
         if self
+            .clients
             .live
             .as_ref()
             .is_some_and(|live| live.driver.session.is_offline())
@@ -117,7 +119,7 @@ impl QuillApp {
         self.call_boxes.card_window = Some(self.asking_window_or_last_press());
         // tdesktop asks for the microphone (and the camera for video)
         // before calling, so a refusal never becomes a silent call.
-        if self.live.is_some() {
+        if self.clients.live.as_ref().is_some() {
             self.with_capture_access(
                 is_video,
                 move |this, cx| this.send_dial(user_id, is_video, after, cx),
@@ -135,7 +137,7 @@ impl QuillApp {
         after: SummaryAfterDial,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live.driver.session.is_offline() {
                 self.set_note(StatusNote::error(tr(
                     keys::Q_OPS_YOURE_OFFLINE_CANT_START_A,
@@ -157,7 +159,7 @@ impl QuillApp {
                 }
                 Err(_) => StatusNote::error(tr(keys::Q_OPS_COULD_NOT_START_THE_CALL)),
             });
-        } else if self.demo_session.is_some() {
+        } else if self.clients.demo.as_deref().is_some() {
             if after == SummaryAfterDial::Dismiss {
                 self.drop_call_summary();
             }

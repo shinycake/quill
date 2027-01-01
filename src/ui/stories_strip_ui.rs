@@ -155,7 +155,7 @@ impl QuillApp {
     pub(super) fn refresh_story_tiles(&mut self) {
         let key = self.session().map(|s| StoryTilesKey {
             revision: s.revision,
-            demo: self.demo_session.is_some(),
+            demo: self.clients.demo.as_deref().is_some(),
         });
         if key.is_some() && key == self.stories.strip.tiles_key {
             return;
@@ -632,26 +632,42 @@ impl QuillApp {
                 // (including `#chat-rows` and the active tile's `FocusHandle`)
                 // while leaving `on_click` and tile mouse-down handlers intact.
                 .capture_any_mouse_down(|_, window, _| window.prevent_default())
-                .on_action(cx.listener(|this, _: &StoryTrayLeft, window, cx| {
-                    this.story_tray_move(|ix, _| ix.saturating_sub(1), window, cx);
-                }))
-                .on_action(cx.listener(|this, _: &StoryTrayRight, window, cx| {
-                    this.story_tray_move(|ix, len| (ix + 1).min(len.saturating_sub(1)), window, cx);
-                }))
-                .on_action(cx.listener(|this, _: &StoryTrayHome, window, cx| {
-                    this.story_tray_move(|_, _| 0, window, cx);
-                }))
-                .on_action(cx.listener(|this, _: &StoryTrayEnd, window, cx| {
-                    this.story_tray_move(|_, len| len.saturating_sub(1), window, cx);
-                }))
-                .on_action(cx.listener(|this, _: &CancelSearch, window, cx| {
-                    this.collapse_story_tray_escape(window, cx);
-                }))
-                .on_action(cx.listener(|this, _: &ShowContextMenu, window, cx| {
-                    if !this.open_active_story_context_menu(window, cx) {
-                        cx.propagate();
-                    }
-                }));
+                .on_action(
+                    self.window_listener(cx, |this, _: &StoryTrayLeft, window, cx| {
+                        this.story_tray_move(|ix, _| ix.saturating_sub(1), window, cx);
+                    }),
+                )
+                .on_action(
+                    self.window_listener(cx, |this, _: &StoryTrayRight, window, cx| {
+                        this.story_tray_move(
+                            |ix, len| (ix + 1).min(len.saturating_sub(1)),
+                            window,
+                            cx,
+                        );
+                    }),
+                )
+                .on_action(
+                    self.window_listener(cx, |this, _: &StoryTrayHome, window, cx| {
+                        this.story_tray_move(|_, _| 0, window, cx);
+                    }),
+                )
+                .on_action(
+                    self.window_listener(cx, |this, _: &StoryTrayEnd, window, cx| {
+                        this.story_tray_move(|_, len| len.saturating_sub(1), window, cx);
+                    }),
+                )
+                .on_action(
+                    self.window_listener(cx, |this, _: &CancelSearch, window, cx| {
+                        this.collapse_story_tray_escape(window, cx);
+                    }),
+                )
+                .on_action(
+                    self.window_listener(cx, |this, _: &ShowContextMenu, window, cx| {
+                        if !this.open_active_story_context_menu(window, cx) {
+                            cx.propagate();
+                        }
+                    }),
+                );
         }
         let tiles = self.stories.strip.tiles.clone();
         for (index, tile) in tiles.iter().enumerate() {

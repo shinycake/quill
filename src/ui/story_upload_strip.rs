@@ -364,7 +364,7 @@ impl QuillApp {
             return;
         };
         self.shut_posting_box();
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.stop_story_upload(id).is_err()
         {
             self.set_note(StatusNote::error(tr(keys::STORY_UPLOAD_FAILED)));
@@ -374,7 +374,7 @@ impl QuillApp {
 
     /// Try Again on a failed post.
     pub(super) fn retry_story_upload(&mut self, id: UploadId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.retry_story_upload(id).is_err()
         {
             self.set_note(StatusNote::error(tr(keys::STORY_UPLOAD_FAILED)));

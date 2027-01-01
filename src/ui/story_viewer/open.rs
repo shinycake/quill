@@ -79,7 +79,7 @@ impl QuillApp {
         // The opened story is asked for at once, even while a failed ask
         // waits out its retry clock; the poster's others are prefetches.
         let asks_story = fetch.contains(&story_id);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             for id in fetch {
                 let _ = if id == story_id {
                     live.driver.get_story_now(chat_id, id)
@@ -88,7 +88,7 @@ impl QuillApp {
                 };
             }
         } else {
-            if let Some(session) = self.demo_session.as_mut() {
+            if let Some(session) = self.clients.demo.as_deref_mut() {
                 session
                     .stories
                     .story_fetch
@@ -96,7 +96,7 @@ impl QuillApp {
             }
             // The demo has no connection: the ask the live app would send
             // is recorded so the open waits on a request like a live one.
-            if asks_story && let Some(session) = self.demo_session.as_mut() {
+            if asks_story && let Some(session) = self.clients.demo.as_deref_mut() {
                 session.request_for_story(RequestPurpose::GetStory, chat_id, story_id);
             }
             if !fetch.is_empty() {
@@ -258,7 +258,7 @@ impl QuillApp {
         current: Option<(ChatId, i32)>,
     ) {
         let (close, open) = story_open_switch(previous, current);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         if let Some((chat_id, story_id)) = close {

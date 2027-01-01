@@ -498,7 +498,7 @@ impl QuillApp {
     }
 
     pub(super) fn load_more_search_ui(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.load_more_search_results().is_err()
         {
             self.set_note(StatusNote::error(tr(
@@ -624,7 +624,7 @@ impl QuillApp {
         if quill::agent::ui_driver::guard::refuse_if_injecting("pay for a public post search") {
             return;
         }
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.search_public_posts_paid(query, price).is_err()
         {
             self.set_note(StatusNote::error(tr(

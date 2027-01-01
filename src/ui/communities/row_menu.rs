@@ -59,7 +59,7 @@ impl QuillApp {
             .and_then(|s| s.community_notification_settings(community_id))
             .unwrap_or_default();
         change(&mut settings);
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && let Err(err) = live
                 .driver
                 .set_community_notification_settings(community_id, settings)
@@ -87,7 +87,7 @@ impl QuillApp {
         let Some(summary) = self.community_row_summary(community_id) else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let failed = summary
                 .member_chat_ids
                 .iter()

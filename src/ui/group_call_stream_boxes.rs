@@ -70,7 +70,7 @@ impl QuillApp {
             return;
         }
         if overlay == StreamOverlay::Speakers
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             live.driver.refresh_call_devices();
         }
@@ -427,7 +427,7 @@ impl QuillApp {
     /// A Speakers pick (`setCallPlaybackDeviceId`): the call plays there
     /// at once. `None` is the system default.
     fn pick_stream_speaker(&mut self, device: Option<String>, cx: &mut Context<Self>) {
-        match (device, self.live.as_mut()) {
+        match (device, self.clients.live.as_mut()) {
             (Some(id), _) => self.select_call_device(MediaDeviceKind::Speaker, &id, cx),
             (None, Some(live)) => {
                 let microphone = live.driver.selected_call_devices().0.map(str::to_owned);
@@ -444,7 +444,7 @@ impl QuillApp {
     }
 
     fn toggle_stream_playback_muted(&mut self, muted: bool, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && let Some(call_id) = live
                 .driver
                 .session

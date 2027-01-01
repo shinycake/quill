@@ -147,7 +147,7 @@ impl QuillApp {
     /// does (`story_archive_more`): once per list length unless the reader
     /// scrolled, and never in a demo session.
     pub(super) fn picker_load_near_end(&mut self, cx: &mut Context<Self>, scrolled: bool) {
-        if self.live.is_none() {
+        if self.clients.live.as_ref().is_none() {
             return;
         }
         self.request_new_picker_thumbs(cx);

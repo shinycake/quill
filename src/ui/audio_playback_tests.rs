@@ -5,6 +5,7 @@ use crate::ui::audio::{AudioEngine, EngineView};
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::ids::{ChatId, MessageId};
@@ -41,7 +42,7 @@ fn a_long_start_shows_pause_alone_on_the_row(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx);
     let (output, _device) = device();
     let song = track("ui-long-start.wav", 4);
-    let (open, clock) = app.update(&mut vcx, |app, _| {
+    let (open, clock) = app.act(&mut vcx, |app, _| {
         let clock;
         (app.players.audio, clock) = AudioEngine::new(output).with_manual_clock();
         app.players.audio.set_simulation(None);
@@ -58,10 +59,10 @@ fn a_long_start_shows_pause_alone_on_the_row(cx: &mut TestAppContext) {
         assert_eq!(row.display_secs, 2.0);
         app.track_shown((false, false))
     };
-    let pressed = app.read_with(&vcx, |app, _| shown(app));
+    let pressed = app.peek(&vcx, |app, _| shown(app));
     clock.store(5000, std::sync::atomic::Ordering::Relaxed);
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert_eq!(app.players.audio.state(), EngineView::Loading);
         assert_eq!(shown(app), pressed);
     });
@@ -75,7 +76,7 @@ fn a_finished_build_lands_when_it_says_so_and_a_failed_one_tells_the_user(cx: &m
     let (app, mut vcx) = open_app(cx);
     let (output, _device) = device();
     let missing = track("ui-landing.wav", 1).with_file_name("ui-landing-missing.wav");
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.players.audio = AudioEngine::new(output);
         app.players.audio.set_simulation(None);
         app.watch_audio_builds(cx);
@@ -89,7 +90,7 @@ fn a_finished_build_lands_when_it_says_so_and_a_failed_one_tells_the_user(cx: &m
     });
     AUDIO_BUILT.poke();
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert_eq!(app.players.audio.state(), EngineView::Failed);
         assert_eq!(
             app.connection.status_note(),
@@ -106,7 +107,7 @@ fn a_saved_position_belongs_to_its_chat(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx);
     let song = MessageId(DEMO_SONG.0 + 1000);
     let other = ChatId(DEMO_CHAT.0 + 1);
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.playback
             .positions
             .insert(ChatMessage::new(DEMO_CHAT, song), 90.0);
@@ -138,20 +139,20 @@ fn a_slider_of_the_previous_track_does_not_seek_the_new_one(cx: &mut TestAppCont
         );
         app.playback.seek_slider().cloned().expect("its slider")
     };
-    let old = app.update(&mut vcx, |app, cx| begin(app, DEMO_SONG, cx));
-    let current = app.update(&mut vcx, |app, cx| {
+    let old = app.act(&mut vcx, |app, cx| begin(app, DEMO_SONG, cx));
+    let current = app.act(&mut vcx, |app, cx| {
         begin(app, MessageId(DEMO_SONG.0 + 1), cx)
     });
     old.update(&mut vcx, |_, cx| {
         cx.emit(SliderEvent::Change(SliderValue::Single(100.0)));
     });
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert_eq!(app.playback.scrub(), crate::ui::playback_state::Scrub::Idle);
     });
     old.update(&mut vcx, |_, cx| {
         cx.emit(SliderEvent::Release(SliderValue::Single(100.0)));
     });
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.players.audio.position_secs() < 50.0);
         assert_eq!(
             app.playback
@@ -166,7 +167,7 @@ fn a_slider_of_the_previous_track_does_not_seek_the_new_one(cx: &mut TestAppCont
     current.update(&mut vcx, |_, cx| {
         cx.emit(SliderEvent::Change(SliderValue::Single(100.0)));
     });
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert_eq!(
             app.playback.scrub(),
             crate::ui::playback_state::Scrub::Dragging(100.0)
@@ -181,7 +182,7 @@ fn stopping_the_voice_note_leaves_an_active_music_file(cx: &mut TestAppContext) 
     use crate::ui::playback::PlaybackKind;
     let (app, mut vcx) = open_app(cx);
     let song = track("ui-stop-voice.wav", 4);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.begin_track_playback(
             PlaybackKind::Audio,
             DEMO_CHAT,

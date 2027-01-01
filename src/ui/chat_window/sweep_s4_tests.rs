@@ -4,6 +4,7 @@
 
 use super::saved::SaveTimer;
 use super::tests::{Harness, OPEN, OTHER, new_app};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{AppContext, Bounds, Task, TestAppContext, point, px, size};
 use quill::ids::ChatId;
 
@@ -18,7 +19,7 @@ fn reopen(h: &Harness, cx: &mut TestAppContext) -> bool {
     let app = h.app.clone();
     let opened = cx
         .update_window(h.main, |_, window, cx| {
-            app.update(cx, |app, cx| app.reopen_last_closed_chat_window(window, cx))
+            app.act(cx, |app, cx| app.reopen_last_closed_chat_window(window, cx))
         })
         .expect("the main window");
     cx.run_until_parked();
@@ -28,27 +29,27 @@ fn reopen(h: &Harness, cx: &mut TestAppContext) -> bool {
 #[gpui_kit::test]
 fn a_reopen_the_lock_refuses_keeps_the_closed_window(cx: &mut TestAppContext) {
     let h = new_app(cx);
-    h.app.update(cx, |app, cx| {
+    h.app.act(cx, |app, cx| {
         app.windows.note_closed(OTHER, bounds());
         app.account.passcode.enabled = true;
         app.lock_by_passcode(cx);
     });
     assert!(!reopen(&h, cx), "the lock refuses the window");
-    assert_eq!(h.app.read_with(cx, |app, _| app.windows.closed.len()), 1);
-    assert!(h.app.read_with(cx, |app, _| !app.windows.in_window()));
+    assert_eq!(h.app.peek(cx, |app, _| app.windows.closed.len()), 1);
+    assert!(h.app.peek(cx, |app, _| !app.windows.in_window()));
 }
 
 #[gpui_kit::test]
 fn a_reopen_brings_the_window_back_and_a_vanished_chat_is_dropped(cx: &mut TestAppContext) {
     let h = new_app(cx);
-    h.app.update(cx, |app, _| {
+    h.app.act(cx, |app, _| {
         app.windows.note_closed(OTHER, bounds());
         // Newer, but its chat is not in the account any more.
         app.windows.note_closed(ChatId(9_999), bounds());
     });
     assert!(reopen(&h, cx), "the older window opened");
-    assert!(h.app.read_with(cx, |app, _| app.windows.closed.is_empty()));
-    assert!(h.app.read_with(cx, |app, _| app.windows.has_window(OTHER)));
+    assert!(h.app.peek(cx, |app, _| app.windows.closed.is_empty()));
+    assert!(h.app.peek(cx, |app, _| app.windows.has_window(OTHER)));
 }
 
 #[gpui_kit::test]
@@ -58,7 +59,7 @@ fn activating_the_window_in_place_focuses_its_own_compose_field(cx: &mut TestApp
     let app = h.app.clone();
     // The chat window's state is in place, as inside its own input.
     let composer = app
-        .update(cx, |app, cx| {
+        .act(cx, |app, cx| {
             app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
                 let composer = app.composer.clone();
                 app.windows.activate(OTHER, &composer, cx);
@@ -97,10 +98,10 @@ fn places_are_saved_from_what_the_windows_recorded(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_save_timer_is_due_only_on_the_screen_it_was_started_on(cx: &mut TestAppContext) {
     let h = new_app(cx);
-    let old = h.app.read_with(cx, |app, _| app.screen_epoch());
+    let old = h.app.peek(cx, |app, _| app.screen_epoch());
     let app = h.app.clone();
     cx.update_window(h.main, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             assert!(matches!(app.windows.save, SaveTimer::Idle));
             // A timer started on the old screen that never fired.
             app.windows.save = SaveTimer::Due(old, Task::ready(()));
@@ -111,7 +112,7 @@ fn the_save_timer_is_due_only_on_the_screen_it_was_started_on(cx: &mut TestAppCo
         });
     })
     .expect("the main window");
-    let (due_old, due_now) = h.app.read_with(cx, |app, _| {
+    let (due_old, due_now) = h.app.peek(cx, |app, _| {
         (
             app.windows.save.due_on(old),
             app.windows.save.due_on(app.screen_epoch()),

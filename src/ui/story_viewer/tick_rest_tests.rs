@@ -4,6 +4,7 @@
 use super::open_tests::{frames, open_app};
 use crate::ui::app::QuillApp;
 use crate::ui::stories_state::ViewerPanel;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 use quill::story_extras::CloseFriendsStage;
 use std::time::Duration;
@@ -17,7 +18,7 @@ fn wake(vcx: &mut VisualTestContext) {
 }
 
 fn running(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| app.frame.clock_running())
+    app.peek(vcx, |app, _| app.frame.clock_running())
 }
 
 /// Frames until the clock has had its idle wakes.
@@ -29,7 +30,7 @@ fn settle(vcx: &mut VisualTestContext) {
 
 /// Held with Space.
 fn hold(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| app.toggle_story_pause(cx));
+    app.act(vcx, |app, cx| app.toggle_story_pause(cx));
 }
 
 /// The close-friends panel open over a held story, with the session's list
@@ -39,11 +40,11 @@ fn open_close_friends(
     vcx: &mut VisualTestContext,
     list: quill::state::CloseFriendsList,
 ) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.stories.with_viewer_ui(|open| {
             open.show(ViewerPanel::CloseFriends(CloseFriendsStage::Awaiting))
         });
-        if let Some(session) = app.demo_session.as_deref_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stories.close_friends = list;
         }
         app.ensure_story_tick(cx);
@@ -69,7 +70,7 @@ fn a_close_friends_list_arriving_under_the_open_panel_shows_without_other_input(
     );
     wake(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app
+        app.peek(vcx, |app, _| app
             .stories
             .viewer_ui()
             .close_friends()
@@ -81,8 +82,8 @@ fn a_close_friends_list_arriving_under_the_open_panel_shows_without_other_input(
         "the load is out: the clock stays for its answer"
     );
     // The list arrives; nothing else happens.
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_deref_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stories.close_friends = CloseFriendsList::Ready(vec![4]);
         }
     });
@@ -90,7 +91,7 @@ fn a_close_friends_list_arriving_under_the_open_panel_shows_without_other_input(
     wake(vcx);
     vcx.update(|window, cx| window.draw(cx).clear(cx));
     let drawn = crate::ui::frame_clock::take_slice_renders();
-    let stage = app.read_with(vcx, |app, _| {
+    let stage = app.peek(vcx, |app, _| {
         app.stories.viewer_ui().close_friends().clone()
     });
     assert!(
@@ -136,7 +137,7 @@ fn a_held_story_with_nothing_waited_on_ends_its_tick_and_resuming_starts_it(
     hold(&app, vcx);
     settle(vcx);
     assert!(!running(&app, vcx), "held: the clock has stopped");
-    app.update(vcx, |app, cx| app.toggle_story_pause(cx));
+    app.act(vcx, |app, cx| app.toggle_story_pause(cx));
     assert!(running(&app, vcx), "resumed: it starts again");
 }
 
@@ -147,7 +148,7 @@ fn the_window_becoming_active_starts_the_tick_of_a_story_held_behind_another_app
     let (app, mut vcx) = open_app(cx, "ready-story-viewer");
     let vcx = &mut vcx;
     vcx.deactivate_window();
-    app.update(vcx, |_, cx| cx.notify());
+    app.act(vcx, |_, cx| cx.notify());
     frames(vcx);
     settle(vcx);
     assert!(
@@ -173,7 +174,7 @@ fn a_showing_stealth_toast_keeps_the_tick_until_it_is_cleared(cx: &mut TestAppCo
         toast: StealthToast::cooldown(),
         until,
     };
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let until = quill::clock::Instant::now() + Duration::from_secs(3600);
         app.stories
             .with_viewer_ui(|open| open.stealth_toast = Some(toast(until)));
@@ -182,14 +183,14 @@ fn a_showing_stealth_toast_keeps_the_tick_until_it_is_cleared(cx: &mut TestAppCo
     frames(vcx);
     wake(vcx);
     assert!(running(&app, vcx), "a toast on screen is waited on");
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let past = quill::clock::Instant::now();
         app.stories
             .with_viewer_ui(|open| open.stealth_toast = Some(toast(past)));
     });
     wake(vcx);
     assert!(
-        app.read_with(vcx, |app, _| app
+        app.peek(vcx, |app, _| app
             .stories
             .viewer_ui()
             .stealth_toast
@@ -206,8 +207,8 @@ fn a_held_story_with_a_custom_emoji_that_never_resolves_rests(cx: &mut TestAppCo
     let vcx = &mut vcx;
     hold(&app, vcx);
     // The reaction the story shows is a custom emoji no sticker is known for.
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_deref_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stories.available_reactions = quill::state::fetch::Fetch::Ready(vec![
                 quill::telegram::envelope::StoryAvailableReactionView {
                     kind: quill::telegram::envelope::StoryAvailableReactionKind::CustomEmoji(7),

@@ -153,7 +153,7 @@ impl QuillApp {
         if query == current {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.set_chat_event_log_query(chat_id, &query);
             if live.driver.refresh_chat_event_log(chat_id).is_err() {
                 self.set_note(StatusNote::error(tr(
@@ -165,7 +165,7 @@ impl QuillApp {
     }
 
     pub(super) fn refresh_event_log(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live.driver.refresh_chat_event_log(chat_id) {
                 Ok(Some(_)) => {}
                 Ok(None) => self.set_note(StatusNote::info(tr(
@@ -236,7 +236,7 @@ impl QuillApp {
         }
         self.spawn_event_log_poll(chat_id, cx);
         if !self.refused_while_locked()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             let _ = live.driver.poll_chat_event_log(chat_id);
         }
@@ -244,7 +244,7 @@ impl QuillApp {
     }
 
     fn spawn_event_log_poll(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if self.live.is_none() {
+        if self.clients.live.as_ref().is_none() {
             return;
         }
         let poll = self.spawn_scoped(cx, async move |this, cx| {
@@ -299,7 +299,7 @@ impl QuillApp {
             return false;
         }
         if !self.refused_while_locked()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             let _ = live.driver.poll_chat_event_log(chat_id);
             cx.notify();
@@ -309,7 +309,7 @@ impl QuillApp {
 
     /// Phase D3c: fetch the next older page of the event log.
     pub(super) fn load_more_event_log(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live.driver.fetch_chat_event_log_more(chat_id) {
                 Ok(_) => {}
                 Err(_) => {

@@ -31,7 +31,7 @@ impl QuillApp {
     /// request its chat list from TDLib if not yet exhausted.
     pub(super) fn select_forward_folder(&mut self, folder: Option<i32>, cx: &mut Context<Self>) {
         self.share.forward.set_folder(folder);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match folder {
                 Some(id) => {
                     let _ = live.driver.maybe_load_folder_chats(id);
@@ -63,7 +63,7 @@ impl QuillApp {
         }
         // The topic list filters locally; only the chat list asks the server.
         if self.forward_topic_step().is_none()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             let _ = live.driver.search_share_chats(text);
         }
@@ -182,7 +182,7 @@ impl QuillApp {
         // The destinations the send did not finish, each at the stage it
         // reached: a retry from the box owes only what is missing.
         let mut unfinished: Vec<(ChatId, ChatSend)> = Vec::new();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let view_generation = live.driver.session.view_generation;
             for tick in &entries {
                 let dest = tick.chat;
@@ -221,7 +221,7 @@ impl QuillApp {
                     &[("failed", &failed.to_string())],
                 ))
             });
-        } else if self.demo_session.is_none() {
+        } else if self.clients.demo.as_deref().is_none() {
             // No client to send through (the connection closed, a remote
             // log-out, between accounts): nothing was queued, so the box and
             // the ticked chats stay for a retry.
@@ -237,8 +237,9 @@ impl QuillApp {
                 self.apply_demo_forward(tick.chat, &forwarded);
             }
             if let Some(result) = self
-                .demo_session
-                .as_mut()
+                .clients
+                .demo
+                .as_deref_mut()
                 .and_then(|session| session.messages.forwards.take_result())
             {
                 self.present_forward_result(result, cx);
@@ -397,7 +398,7 @@ impl QuillApp {
                 return;
             }
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let result = live
                 .driver
                 .forward_messages_with_options(dest, &draft, &options);
@@ -413,12 +414,13 @@ impl QuillApp {
                     keys::Q_OPS_COULD_NOT_FORWARD_MESSAGES,
                 ))),
             }
-        } else if self.demo_session.is_some() {
+        } else if self.clients.demo.as_deref().is_some() {
             self.apply_demo_forward(dest, &draft);
             self.share.forward = ForwardStage::None;
             if let Some(result) = self
-                .demo_session
-                .as_mut()
+                .clients
+                .demo
+                .as_deref_mut()
                 .and_then(|session| session.messages.forwards.take_result())
             {
                 self.present_forward_result(result, cx);

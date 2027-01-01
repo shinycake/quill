@@ -14,7 +14,7 @@ register_demos![
 impl QuillApp {
     fn demo_chat_list_empty(&mut self) {
         let kind = std::env::var("QUILL_DEMO_CHAT_LIST_EMPTY").unwrap_or_default();
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return;
         };
         session.chat_list.main_paging = quill::state::ListPaging::Exhausted;

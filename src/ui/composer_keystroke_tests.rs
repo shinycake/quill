@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
@@ -40,14 +41,14 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 
 fn focus_composer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.composer.update(cx, |input, cx| input.focus(window, cx));
         });
     });
 }
 
 fn composer_text(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String {
-    app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string())
+    app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string())
 }
 
 #[gpui_kit::test]
@@ -58,8 +59,8 @@ fn a_keystroke_leaves_the_text_and_the_draft_in_step(cx: &mut TestAppContext) {
     for (typed, expected) in [("h", "h"), ("i", "hi"), (" ", "hi "), ("there", "hi there")] {
         vcx.simulate_input(typed);
         assert_eq!(composer_text(&app, vcx), expected);
-        let draft = app.read_with(vcx, |app, _| {
-            app.session()
+        let draft = app.peek(vcx, |app, _| {
+            app.main_session()
                 .and_then(|session| session.draft_for(OPEN, Default::default()))
                 .map(|draft| draft.text().to_string())
         });
@@ -89,7 +90,7 @@ fn a_keystroke_redraws_the_composer_slice(cx: &mut TestAppContext) {
 fn a_spell_check_result_redraws_only_the_composer(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.chat_prefs.spellcheck_enabled = true;
         app.spell.checker = std::sync::Arc::new(quill::spellcheck::SpellChecker::wordlist());
     });
@@ -97,7 +98,7 @@ fn a_spell_check_result_redraws_only_the_composer(cx: &mut TestAppContext) {
     vcx.simulate_input("qzxvb");
     vcx.update(|window, cx| window.draw(cx).clear(cx));
     let underlined = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             !app.composer_ui.spelling.underlines.found.is_empty()
         })
     };

@@ -36,7 +36,7 @@ impl QuillApp {
     /// automatic download that fetches it (`ConnectDriver::download_file_to_play`).
     pub(super) fn request_play_download(&mut self, file_id: FileId, cx: &mut Context<Self>) {
         self.drop_missing_original(file_id);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live.driver.download_file_to_play(file_id) {
                 Ok(Some(_)) => self.set_note(StatusNote::silent(tr(keys::Q_OPS_DOWNLOADING))),
                 Ok(None) => {}
@@ -47,7 +47,7 @@ impl QuillApp {
                     )));
                 }
             }
-        } else if let Some(session) = self.demo_session.as_mut()
+        } else if let Some(session) = self.clients.demo.as_deref_mut()
             && session.wants_play_download(file_id)
         {
             // The transfer starts as the driver records one; no bytes arrive.
@@ -73,7 +73,7 @@ impl QuillApp {
         if let Some((chat_id, message_id)) = sponsored {
             self.click_sponsored_message(chat_id, message_id, true, cx);
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let result = match target {
                 Some(target) => live
                     .driver
@@ -89,7 +89,7 @@ impl QuillApp {
                 }
             };
             self.set_note(note);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             // The transfer starts as the driver records one; no bytes arrive.
             if session.should_download(file_id) {
                 session.begin_user_download(file_id);
@@ -166,11 +166,7 @@ impl QuillApp {
     /// Before a click uses `file_id`: forget the original of a file you sent
     /// when it was moved or deleted (`Session::drop_missing_original`).
     pub(super) fn drop_missing_original(&mut self, file_id: FileId) -> bool {
-        let session = self
-            .live
-            .as_mut()
-            .map(|live| &mut live.driver.session)
-            .or(self.demo_session.as_deref_mut());
+        let session = self.session_mut();
         session.is_some_and(|session| session.drop_missing_original(file_id))
     }
 
@@ -216,14 +212,14 @@ impl QuillApp {
     /// `cancelDownloadFile` (TGX's cancel button on downloading media).
     pub(super) fn cancel_media_download(&mut self, file_id: FileId, cx: &mut Context<Self>) {
         self.drop_play_intent_for(file_id);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let note = match live.driver.cancel_download(file_id) {
                 Ok(true) => StatusNote::silent(tr(keys::Q_OPS_DOWNLOAD_CANCELED)),
                 Ok(false) => StatusNote::silent(tr(keys::Q_OPS_NOTHING_TO_CANCEL)),
                 Err(_) => StatusNote::error(tr(keys::Q_OPS_COULD_NOT_CANCEL_THE_DOWNLOAD)),
             };
             self.set_note(note);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             if session.media.downloads.is_requested(file_id.0) {
                 session.abort_download(file_id);
             }
@@ -238,7 +234,7 @@ impl QuillApp {
     /// (`toggleDownloadIsPaused`; the pause state arrives on
     /// `updateFileDownload`).
     pub(super) fn pause_media_download(&mut self, file_id: FileId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.pause_download(file_id) {
@@ -247,7 +243,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_OPS_COULD_NOT_PAUSE_THE_DOWNLOAD)),
                 },
             );
-        } else if self.demo_session.is_some() {
+        } else if self.clients.demo.as_deref().is_some() {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_OPS_DEMO_TOGGLEDOWNLOADISPAUSED_RUNS_WITH_LIVE,
             )));
@@ -257,11 +253,11 @@ impl QuillApp {
 
     /// Slice media-downloads-pause: resume a paused user-initiated download.
     pub(super) fn resume_media_download(&mut self, file_id: FileId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && !live.driver.download_fits_disk(file_id)
         {
             self.set_note(StatusNote::silent(tr(keys::Q_DISK_DOWNLOAD_NO_ROOM)));
-        } else if let Some(live) = self.live.as_mut() {
+        } else if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.resume_download(file_id) {
@@ -270,7 +266,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_OPS_COULD_NOT_RESUME_THE_DOWNLOAD)),
                 },
             );
-        } else if self.demo_session.is_some() {
+        } else if self.clients.demo.as_deref().is_some() {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_OPS_DEMO_TOGGLEDOWNLOADISPAUSED_RUNS_WITH_LIVE,
             )));

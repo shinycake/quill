@@ -36,11 +36,11 @@ impl QuillApp {
         let busy = self.auth_submit_busy();
         let can_qr = signin_open
             && quill::auth::can_request_qr_login(&self.current_auth())
-            && (self.live.is_some() || self.auth_demo.demo_inputs);
-        let live_or_demo = self.live.is_some() || self.auth_demo.demo_inputs;
+            && (self.clients.live.as_ref().is_some() || self.auth_demo.demo_inputs);
+        let live_or_demo = self.clients.live.as_ref().is_some() || self.auth_demo.demo_inputs;
         let show_retry = matches!(auth.action, AuthAction::StartupFailed)
             || (matches!(auth.action, AuthAction::Closed)
-                && (self.live.is_some() || self.auth_demo.demo_inputs));
+                && (self.clients.live.as_ref().is_some() || self.auth_demo.demo_inputs));
         let mut card = div()
             .id("onboarding-card")
             .w(px(CARD_WIDTH))
@@ -80,10 +80,10 @@ impl QuillApp {
                     .children(self.disk_full_reveal(cx)),
             );
         let mut form = div().w_full().flex().flex_col().gap_3();
-        if matches!(auth.action, AuthAction::Register) && self.live.is_some() {
+        if matches!(auth.action, AuthAction::Register) && self.clients.live.as_ref().is_some() {
             form = form.child(self.registration_form(cx));
         }
-        if matches!(auth.action, AuthAction::EnterEmail) && self.live.is_some() {
+        if matches!(auth.action, AuthAction::EnterEmail) && self.clients.live.as_ref().is_some() {
             form = form
                 .child(
                     Textarea::new(&self.auth_ui.email_input)

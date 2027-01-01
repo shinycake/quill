@@ -299,7 +299,12 @@ impl QuillApp {
                 window,
                 move |this, _, event: &InputEvent, window, cx| match event {
                     InputEvent::Change => this.card_field_changed(field, window, cx),
-                    InputEvent::PressEnter { .. } => this.card_field_submitted(field, window, cx),
+                    InputEvent::PressEnter { .. } => {
+                        this.in_window_of(window, cx, |this, window, cx| {
+                            this.card_field_submitted(field, window, cx);
+                        });
+                    }
+
                     InputEvent::Focus | InputEvent::Blur => {}
                 },
             )
@@ -640,7 +645,7 @@ impl QuillApp {
         if let Some(transport) = self.payments.card_transport.clone() {
             return transport;
         }
-        if self.demo_session.is_some() {
+        if self.clients.demo.as_deref().is_some() {
             return Arc::new(super::card_form_demo::RecordedStripe);
         }
         Arc::new(quill::payment_card::transport::UreqTransport::default())

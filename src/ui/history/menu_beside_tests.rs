@@ -8,6 +8,7 @@ use super::reaction_strip_tests::open_chat_window;
 use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::menu_states::MessageMenuState;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{
     Bounds, Entity, Modifiers, MouseButton, Pixels, Point, ScrollDelta, ScrollEvent, ScrollSource,
     TestAppContext, TouchPhase, VisualTestContext, point, px,
@@ -45,9 +46,9 @@ fn show(
     });
     vcx.run_until_parked();
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_scope(app.window_at(window_chat), cx, |app, cx| {
-                let session = app.demo_session.as_mut().expect("demo");
+                let session = app.clients.main_demo_mut().expect("demo");
                 crate::ui::demos::reaction_fixtures::seed_reaction_options(session, CHAT, MESSAGE);
                 if strip == Strip::Short {
                     session.stickers.message_reaction_options.set(
@@ -83,8 +84,14 @@ fn show(
     settle(app, vcx);
 }
 
-fn menu_position(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> Option<Point<Pixels>> {
-    app.read_with(vcx, |app, _| app.message_ui.menu.at().map(|at| at.position))
+/// Where the menu of the window under test stands.
+fn menu_position(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<Point<Pixels>> {
+    app.act_in(vcx, |app, window, cx| {
+        app.in_window_of(window, cx, |app, _, _| {
+            app.message_ui.menu.at().map(|at| at.position)
+        })
+        .flatten()
+    })
 }
 
 fn surfaces(vcx: &mut VisualTestContext) -> (Bounds<Pixels>, Bounds<Pixels>) {
@@ -159,7 +166,7 @@ fn check(
     }
     // The history of the window the menu is in.
     let history = |vcx: &mut VisualTestContext| {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.in_window_scope(app.window_at(window_chat), cx, |app, _| {
                 app.history.painted_row_center(MESSAGE)
             })
@@ -198,7 +205,7 @@ fn check(
             now.is_none() || now == Some(at),
             "{case} {place}: right press, {now:?}"
         );
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.message_ui.menu.close_message();
             cx.notify();
         });
@@ -235,7 +242,7 @@ fn dressed(
     material: Material,
 ) -> (Entity<QuillApp>, VisualTestContext) {
     let (app, mut vcx) = open(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_appearance(cx, |appearance| {
             appearance.layout = layout;
             appearance.density = density;

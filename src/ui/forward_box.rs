@@ -595,7 +595,8 @@ impl QuillApp {
             ScheduleKind::Reminder => tr(keys::Q_OPS_REMIND_ME),
             ScheduleKind::Schedule => tr(keys::Q_OPS_SCHEDULE),
         };
-        let can_link = draft.as_ref().is_some_and(|d| d.count() == 1) && self.live.is_some();
+        let can_link =
+            draft.as_ref().is_some_and(|d| d.count() == 1) && self.clients.live.as_ref().is_some();
         let hide_names = if multiple {
             tr(keys::Q_OPS_HIDE_SENDER_NAMES)
         } else {

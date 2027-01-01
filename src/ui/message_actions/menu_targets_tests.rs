@@ -5,6 +5,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::menu_states::{ChatMenuState, MessageMenuState};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, point, px, size};
@@ -44,14 +45,14 @@ fn frames(vcx: &mut VisualTestContext) {
 fn message_menu_closes_when_its_message_is_removed(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    let (chat, message) = app.read_with(vcx, |app, _| {
-        let session = app.session().expect("demo session");
+    let (chat, message) = app.peek(vcx, |app, _| {
+        let session = app.main_session().expect("demo session");
         let open = session.open_chat_id().expect("the demo opens a chat");
         let history = session.histories.get(&open.0).expect("history");
         let id = *history.messages.keys().next().expect("a message");
         (open, MessageId(id))
     });
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.message_ui.menu.open_at(MessageMenuState {
             chat_id: chat,
             message_id: message,
@@ -60,23 +61,26 @@ fn message_menu_closes_when_its_message_is_removed(cx: &mut TestAppContext) {
         cx.notify();
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.message_ui.menu.is_open()));
-    app.update(vcx, |app, cx| {
-        if let Some(history) = app.session_mut().and_then(|s| s.histories.get_mut(&chat.0)) {
+    assert!(app.peek(vcx, |app, _| app.message_ui.menu.is_open()));
+    app.act(vcx, |app, cx| {
+        if let Some(history) = app
+            .main_session_mut()
+            .and_then(|s| s.histories.get_mut(&chat.0))
+        {
             history.messages.remove(&message.0);
         }
         cx.notify();
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| !app.message_ui.menu.is_open()));
+    assert!(app.peek(vcx, |app, _| !app.message_ui.menu.is_open()));
 }
 
 #[gpui_kit::test]
 fn chat_menu_closes_when_its_chat_is_removed(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    let chat = app.read_with(vcx, |app, _| {
-        let session = app.session().expect("demo session");
+    let chat = app.peek(vcx, |app, _| {
+        let session = app.main_session().expect("demo session");
         let open = session.open_chat_id().expect("the demo opens a chat");
         session
             .chats
@@ -85,27 +89,27 @@ fn chat_menu_closes_when_its_chat_is_removed(cx: &mut TestAppContext) {
             .map(|id| ChatId(*id))
             .expect("another chat")
     });
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.message_ui
             .menu
             .open_row(ChatMenuState::at(chat, point(px(100.), px(200.))));
         cx.notify();
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.message_ui.menu.row().is_some()));
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.session_mut() {
+    assert!(app.peek(vcx, |app, _| app.message_ui.menu.row().is_some()));
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.main_session_mut() {
             session.chats.remove(&chat.0);
         }
         cx.notify();
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.message_ui.menu.row().is_none()));
+    assert!(app.peek(vcx, |app, _| app.message_ui.menu.row().is_none()));
 }
 
 fn other_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (ChatId, ChatId) {
-    app.read_with(vcx, |app, _| {
-        let session = app.session().expect("demo session");
+    app.peek(vcx, |app, _| {
+        let session = app.main_session().expect("demo session");
         let open = session.open_chat_id().expect("the demo opens a chat");
         let other = session
             .chats
@@ -122,7 +126,7 @@ fn a_pinned_list_open_for_a_chat_is_closed_when_another_chat_shows(cx: &mut Test
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let (_open, other) = other_chat(&app, vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         // The pinned messages view was left open for a chat that is no longer shown.
         app.open_pinned_messages_view(other, cx);
         assert!(app.chat_ui.pinned_view.is_some());
@@ -130,7 +134,7 @@ fn a_pinned_list_open_for_a_chat_is_closed_when_another_chat_shows(cx: &mut Test
     });
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.chat_ui.pinned_view.is_none()),
+        app.peek(vcx, |app, _| app.chat_ui.pinned_view.is_none()),
         "the pinned messages view does not follow the user into another chat"
     );
 }
@@ -140,13 +144,13 @@ fn the_inline_bot_warning_stash_stays_with_the_chat_that_asked(cx: &mut TestAppC
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let (_, other) = other_chat(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.chat_ui.bot_alert = crate::ui::inline_mode::BotAlert::Switch("query".into());
         app.select_listed_chat(other, window, cx);
     });
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_ui.bot_alert.clone()),
+        app.peek(vcx, |app, _| app.chat_ui.bot_alert.clone()),
         crate::ui::inline_mode::BotAlert::None,
         "another chat's composer never receives it"
     );
@@ -158,13 +162,13 @@ fn an_open_html_picker_ends_with_the_chat_its_selection_was_in(cx: &mut TestAppC
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let (_, other) = other_chat(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.chat_ui.html_save = HtmlSave::Picking(gpui_kit::Task::ready(()));
         app.select_listed_chat(other, window, cx);
     });
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| matches!(
+        app.peek(vcx, |app, _| matches!(
             app.chat_ui.html_save,
             HtmlSave::Idle
         )),

@@ -235,10 +235,10 @@ impl QuillApp {
             // for what failed before (as showing the chat again does).
             self.translate.pump.remove(&chat_id.0);
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.set_chat_translated_to(chat_id, to);
             quill::wake::UPDATES.poke();
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.clients.demo.as_deref_mut() {
             demo.set_chat_translated_to(chat_id, to);
         }
         cx.notify();
@@ -278,7 +278,7 @@ impl QuillApp {
         let account = self
             .session()
             .map_or_else(quill::ids::AccountKey::primary, |s| s.account.clone());
-        let sent = self.live.as_mut().and_then(|live| {
+        let sent = self.clients.live.as_mut().and_then(|live| {
             live.driver
                 .toggle_chat_is_translatable(chat_id, !hidden)
                 .ok()
@@ -460,18 +460,17 @@ impl QuillApp {
         let Some(model) = self.translate_bar_model(chat_id) else {
             // Not offered any more: the chat is shown in the original (the
             // demo session too, or this reports a change on every tick).
-            match (self.live.as_mut(), self.demo_session.as_mut()) {
-                (Some(live), _) => live.driver.session.set_chat_translated_to(chat_id, None),
-                (None, Some(demo)) => demo.set_chat_translated_to(chat_id, None),
-                (None, None) => return false,
-            }
+            let Some(session) = self.session_mut() else {
+                return false;
+            };
+            session.set_chat_translated_to(chat_id, None);
             return true;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.fail_orphaned_translations();
         }
         let followed = current != model.to;
-        if followed && let Some(live) = self.live.as_mut() {
+        if followed && let Some(live) = self.clients.live.as_mut() {
             live.driver
                 .session
                 .set_chat_translated_to(chat_id, Some(model.to));
@@ -544,7 +543,7 @@ impl QuillApp {
                 .collect()
         };
         self.translate.pump.insert(chat_id.0, scan);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             #[cfg(test)]
             self.translate
                 .asked

@@ -7,6 +7,7 @@ use super::tests::{Harness, OTHER, new_app};
 use crate::ui::actions::LockApp;
 use crate::ui::app::QuillApp;
 use crate::ui::media_panel::PanelTab;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{AnyWindowHandle, AppContext, Context, TestAppContext, point, px};
 use quill::ids::ChatId;
 
@@ -17,7 +18,7 @@ fn scoped<R>(
     f: impl FnOnce(&mut QuillApp, &mut Context<QuillApp>) -> R,
 ) -> R {
     h.app
-        .update(cx, |app, cx| {
+        .act(cx, |app, cx| {
             app.in_window_scope(app.window_at(chat), cx, f)
         })
         .expect("the window's state")
@@ -34,17 +35,14 @@ fn lock_from_a_chat_window_locks_quill(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     h.settle(cx);
-    h.app
-        .update(cx, |app, _| app.account.passcode.enabled = true);
+    h.app.act(cx, |app, _| app.account.passcode.enabled = true);
     render(chat_window, cx);
     cx.update_window(chat_window, |_, window, cx| {
         window.dispatch_action(Box::new(LockApp), cx);
     })
     .expect("the chat window");
     cx.run_until_parked();
-    let locked = h
-        .app
-        .read_with(cx, |app, _| app.account.passcode.is_locked());
+    let locked = h.app.peek(cx, |app, _| app.account.passcode.is_locked());
     assert!(locked, "Cmd/Ctrl+L in a chat window locks the app");
 }
 
@@ -53,7 +51,7 @@ fn a_main_window_menu_leaves_a_chat_windows_keys_alone(cx: &mut TestAppContext) 
     let h = new_app(cx);
     let _chat_window = h.open_in_new_window(OTHER, cx);
     h.settle(cx);
-    h.app.update(cx, |app, _| {
+    h.app.act(cx, |app, _| {
         app.message_ui.menu.open_archive(point(px(40.), px(80.)));
     });
     assert!(scoped(&h, None, cx, |app, _| app.context_menu_open()));
@@ -66,7 +64,7 @@ fn a_main_window_menu_leaves_a_chat_windows_keys_alone(cx: &mut TestAppContext) 
     assert!(!spent);
     let still = h
         .app
-        .read_with(cx, |app, _| app.message_ui.menu.archive().is_some());
+        .peek(cx, |app, _| app.message_ui.menu.archive().is_some());
     assert!(still, "the main window's menu stays open");
     assert!(scoped(&h, None, cx, |app, cx| app.dismiss_context_menus(cx)));
 }
@@ -77,8 +75,8 @@ fn each_window_has_its_own_gif_panel(cx: &mut TestAppContext) {
     let _chat_window = h.open_in_new_window(OTHER, cx);
     h.settle(cx);
     let gate = |h: &Harness, cx: &mut TestAppContext| {
-        h.app.read_with(cx, |app, _| {
-            app.session().is_some_and(|s| s.stickers.gifs.open)
+        h.app.peek(cx, |app, _| {
+            app.main_session().is_some_and(|s| s.stickers.gifs.open)
         })
     };
     scoped(&h, Some(OTHER), cx, |app, cx| {
@@ -105,8 +103,8 @@ fn the_lock_shuts_the_gif_gate_and_the_unlock_opens_it_again(cx: &mut TestAppCon
     let h = new_app(cx);
     h.settle(cx);
     let gate = |h: &Harness, cx: &mut TestAppContext| {
-        h.app.read_with(cx, |app, _| {
-            app.session().is_some_and(|s| s.stickers.gifs.open)
+        h.app.peek(cx, |app, _| {
+            app.main_session().is_some_and(|s| s.stickers.gifs.open)
         })
     };
     scoped(&h, None, cx, |app, cx| {
@@ -156,16 +154,16 @@ fn each_saved_view_has_its_own_history_key(cx: &mut TestAppContext) {
     use quill::state::{SavedSublistView, SavedTagSearch, TagView, TopicHistory};
     use quill::telegram::envelope::ReactionType;
     let h = new_app(cx);
-    let scopes = h.app.update(cx, |app, _| {
+    let scopes = h.app.act(cx, |app, _| {
         let mut scopes = Vec::new();
-        let Some(session) = app.demo_session.as_mut() else {
+        let Some(session) = app.clients.main_demo_mut() else {
             return scopes;
         };
         // The open chat becomes Saved Messages.
         session.my_user_id = session.open_chat_id().map(|chat| chat.0);
         scopes.push(app.saved_view_scope());
         for topic_id in [5, 6] {
-            if let Some(session) = app.demo_session.as_mut() {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.threads.saved.sublist = Some(SavedSublistView {
                     topic_id,
                     history: TopicHistory::default(),
@@ -174,7 +172,7 @@ fn each_saved_view_has_its_own_history_key(cx: &mut TestAppContext) {
             scopes.push(app.saved_view_scope());
         }
         for emoji in ["\u{1F44D}", "\u{2764}"] {
-            if let Some(session) = app.demo_session.as_mut() {
+            if let Some(session) = app.clients.main_demo_mut() {
                 session.threads.saved.tag_view = TagView::Filtering(Box::new(SavedTagSearch {
                     untagged: 0,
                     left: Default::default(),
@@ -252,8 +250,8 @@ fn a_saved_sublist_selection_reads_the_sublists_rows(cx: &mut TestAppContext) {
     use quill::ids::MessageId;
     use quill::state::{SavedSublistView, TopicHistory};
     let h = new_app(cx);
-    let (shown, selectable, sending, main_shown) = h.app.update(cx, |app, _| {
-        let Some(session) = app.demo_session.as_mut() else {
+    let (shown, selectable, sending, main_shown) = h.app.act(cx, |app, _| {
+        let Some(session) = app.clients.main_demo_mut() else {
             return (false, Vec::new(), true, false);
         };
         let Some(chat) = session.open_chat_id() else {

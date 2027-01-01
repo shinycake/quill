@@ -159,7 +159,7 @@ impl QuillApp {
         let state = std::env::var("QUILL_DEMO_ADMINS").unwrap_or_default();
         self.demo_group_edit_box(window, cx);
         self.open_group_settings_view(ChatId(GROUP), GroupSettingsView::Administrators, cx);
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return;
         };
         let users = [
@@ -233,7 +233,7 @@ impl QuillApp {
     }
 
     fn seed_edit_box(&mut self) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_edit_box_chats(session, &self.demo_ui.sink, &self.demo_ui.seq);
             seed_counts(session);
@@ -267,7 +267,7 @@ impl QuillApp {
         self.demo_edit_box(BASIC, "screenshot demo — basic group Edit box", window, cx);
         let failed = std::env::var("QUILL_DEMO_GROUP_EDIT_FAILED").unwrap_or_default();
         if failed == "settings"
-            && let Some(session) = self.demo_session.as_mut()
+            && let Some(session) = self.clients.demo.as_deref_mut()
         {
             session.groups.info_edit_errors.insert(
                 BASIC,

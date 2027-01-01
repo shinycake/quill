@@ -87,7 +87,7 @@ impl QuillApp {
             .value()
             .to_string();
         let hide = self.payments.gift_inputs.hide_name;
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => {
                 if live.driver.buy_gift_resale(price, &text, hide).is_err() {
                     self.set_note(StatusNote::error(tr(keys::Q_MONEY_COULDNT_BUY_THE_GIFT)));

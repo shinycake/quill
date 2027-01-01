@@ -118,7 +118,7 @@ impl QuillApp {
         }
         let chat_id = dialog.chat_id;
         let save = PermissionsSave::new(dialog.permissions, dialog.slow_mode_delay, dialog.boosts);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live.driver.save_permissions_box(chat_id, save) {
                 Ok(PermissionsSent::Sent(ids)) => {
                     if let Some(dialog) = self.admin.permissions_dialog.as_mut() {
@@ -152,7 +152,7 @@ impl QuillApp {
             }
         } else {
             self.admin.permissions_dialog = None;
-            if let Some(session) = self.demo_session.as_mut() {
+            if let Some(session) = self.clients.demo.as_deref_mut() {
                 session.apply_permissions_save_locally(chat_id, save);
             }
         }

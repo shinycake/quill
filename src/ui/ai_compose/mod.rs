@@ -100,10 +100,7 @@ fn attention_button(cx: &App) -> ButtonCustomVariant {
 }
 
 fn session_mut(app: &mut QuillApp) -> Option<&mut Session> {
-    match app.live.as_mut() {
-        Some(live) => Some(&mut live.driver.session),
-        None => app.demo_session.as_deref_mut(),
-    }
+    app.session_mut()
 }
 
 impl QuillApp {
@@ -153,7 +150,7 @@ impl QuillApp {
             (!known).then(|| name.to_string())
         });
         if let Some(style_name) = missing_custom
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             let _ = live.driver.search_text_composition_style(&style_name);
         }
@@ -216,15 +213,15 @@ impl QuillApp {
             return;
         };
         let chat_id: ChatId = open.conversation.chat_id;
-        let sent = match self.live.as_mut() {
-            Some(live) => live.driver.ai_box_request(chat_id, &send.request).ok(),
-            // A screenshot demo answers through its session, to a request of
-            // its own.
-            None => self
-                .demo_session
-                .as_mut()
-                .map(|session| session.request(quill::state::RequestPurpose::Other, Some(chat_id))),
-        };
+        let sent =
+            match self.clients.live.as_mut() {
+                Some(live) => live.driver.ai_box_request(chat_id, &send.request).ok(),
+                // A screenshot demo answers through its session, to a request of
+                // its own.
+                None => self.clients.demo.as_deref_mut().map(|session| {
+                    session.request(quill::state::RequestPurpose::Other, Some(chat_id))
+                }),
+            };
         // The card waits for the request that went out; one that could not
         // leave fails it, so it never loads for good.
         let error = self.ai_compose.open.as_mut().and_then(|open| match sent {
@@ -242,7 +239,7 @@ impl QuillApp {
     /// No connection outside a screenshot demo (it is being replaced): a
     /// request cannot go out, so what asked must fail, not wait.
     fn ai_compose_offline(&self) -> bool {
-        self.live.is_none() && self.demo_session.is_none()
+        self.clients.live.as_ref().is_none() && self.clients.demo.as_deref().is_none()
     }
 
     fn ai_compose_style_names(&self) -> Vec<String> {

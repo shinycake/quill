@@ -91,7 +91,7 @@ impl QuillApp {
             return;
         };
         self.call_boxes.add_people = Some(AddPeopleBox::new(call_id));
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.session.users_state.contacts.data().is_none()
         {
             let _ = live.driver.fetch_contacts();
@@ -102,7 +102,7 @@ impl QuillApp {
     /// Retry of a failed contacts fetch: the failure is forgotten by the
     /// fetch's own ask.
     fn retry_call_add_people_contacts(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.fetch_contacts();
         }
         cx.notify();
@@ -114,7 +114,7 @@ impl QuillApp {
     pub(in crate::ui) fn end_call_add_people(&mut self) -> Option<AddPeopleBox> {
         let open = self.call_boxes.add_people.take();
         if open.is_some()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             let _ = live.driver.search_add_people("");
         }
@@ -209,7 +209,7 @@ impl QuillApp {
             return;
         };
         let invite = if share_link { Vec::new() } else { open.picked };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live
                 .driver
                 .upgrade_call_to_conference(invite, share_link)
@@ -249,7 +249,7 @@ impl QuillApp {
             |this, state, event: &InputEvent, _, cx| match event {
                 InputEvent::Change => {
                     let query = state.read(cx).value().to_string();
-                    if let Some(live) = this.live.as_mut() {
+                    if let Some(live) = this.clients.live.as_mut() {
                         let _ = live.driver.search_add_people(&query);
                     }
                     cx.notify();
@@ -261,7 +261,7 @@ impl QuillApp {
         .detach();
         input.update(cx, |input, cx| input.focus(window, cx));
         if !initial.trim().is_empty()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             let _ = live.driver.search_add_people(&initial);
         }

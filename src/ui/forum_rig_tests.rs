@@ -3,6 +3,7 @@
 #![cfg(feature = "demo-capture")]
 
 use crate::ui::app::{PaneMode, QuillApp};
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::topic_jump_tests::{FORUM, Forum};
 use gpui_kit::{Focusable, TestAppContext};
 use quill::ids::ChatId;
@@ -63,7 +64,7 @@ pub(super) fn act(
     forum: &mut Forum,
     f: impl FnOnce(&mut QuillApp, &mut gpui_kit::Window, &mut gpui_kit::Context<QuillApp>),
 ) {
-    forum.app.update_in(&mut forum.vcx, |app, window, cx| {
+    forum.app.act_in(&mut forum.vcx, |app, window, cx| {
         f(app, window, cx);
         cx.notify();
     });
@@ -89,7 +90,7 @@ pub(super) fn keys(forum: &mut Forum, keys: &str) {
 }
 
 pub(super) fn field(forum: &mut Forum) -> String {
-    forum.app.read_with(&forum.vcx, |app, cx| {
+    forum.app.peek(&forum.vcx, |app, cx| {
         app.composer.read(cx).value().to_string()
     })
 }
@@ -115,7 +116,7 @@ pub(super) fn accept_send(forum: &mut Forum, chat: i64, temporary: i64, content:
 pub(super) fn can_write(forum: &mut Forum) -> bool {
     forum
         .app
-        .read_with(&forum.vcx, |app, _| app.composer_available(PaneMode::Ready))
+        .peek(&forum.vcx, |app, _| app.composer_available(PaneMode::Ready))
 }
 
 pub(super) fn no_texts(forum: &mut Forum) {

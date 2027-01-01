@@ -60,8 +60,8 @@ impl QuillApp {
         });
         let emoji = (!chosen).then_some("❤");
         // It flies once the request went out (in the demo, at once).
-        let mut sent = self.live.is_none();
-        if let Some(live) = self.live.as_mut() {
+        let mut sent = self.clients.live.as_ref().is_none();
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live
@@ -79,7 +79,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_MEDIA_COULD_NOT_SET_STORY_REACTION)),
                 },
             );
-        } else if self.demo_session.is_some() {
+        } else if self.clients.demo.as_deref().is_some() {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_MEDIA_DEMO_SETSTORYREACTION_RUNS_WITH_LIVE,
             )));
@@ -104,7 +104,7 @@ impl QuillApp {
         story_id: i32,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let joined = live.driver.join_live_story(chat_id, story_id);
             match joined {
                 Ok(request) => self
@@ -129,7 +129,7 @@ impl QuillApp {
                     ),
                 },
             );
-        } else if self.demo_session.is_some() {
+        } else if self.clients.demo.as_deref().is_some() {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_MEDIA_DEMO_LIVE_STORIES_JOIN_WITH,
             )));
@@ -147,7 +147,7 @@ impl QuillApp {
         if self.stories.viewer_ui().is_open(PanelKind::ReactionPicker) {
             self.stories.reaction_fx.selector_opened();
             self.retry_reaction_art();
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 if live.driver.session.stories.available_reactions.can_ask() {
                     match live.driver.get_story_available_reactions() {
                         Ok(_) => {}
@@ -156,7 +156,7 @@ impl QuillApp {
                         ))),
                     }
                 }
-            } else if self.demo_session.is_some() {
+            } else if self.clients.demo.as_deref().is_some() {
                 self.set_note(StatusNote::silent(tr(
                     keys::Q_MEDIA_DEMO_STORY_REACTIONS_RUN_WITH,
                 )));
@@ -175,8 +175,8 @@ impl QuillApp {
         let Some(item) = self.stories.viewer.current().cloned() else {
             return;
         };
-        let mut sent = self.live.is_none();
-        if let Some(live) = self.live.as_mut() {
+        let mut sent = self.clients.live.as_ref().is_none();
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live
@@ -190,7 +190,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_MEDIA_COULD_NOT_SET_STORY_REACTION)),
                 },
             );
-        } else if self.demo_session.is_some() {
+        } else if self.clients.demo.as_deref().is_some() {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_MEDIA_DEMO_STORY_REACTIONS_RUN_WITH,
             )));
@@ -269,8 +269,8 @@ impl QuillApp {
             self.open_premium_at(quill::premium_hub::PremiumFeature::UniqueReactions, cx);
             return;
         }
-        let mut sent = self.live.is_none();
-        if let Some(live) = self.live.as_mut() {
+        let mut sent = self.clients.live.as_ref().is_none();
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.set_story_custom_emoji_reaction(
@@ -285,7 +285,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_MEDIA_COULD_NOT_SET_STORY_REACTION)),
                 },
             );
-        } else if self.demo_session.is_some() {
+        } else if self.clients.demo.as_deref().is_some() {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_MEDIA_DEMO_STORY_REACTIONS_RUN_WITH,
             )));
@@ -372,7 +372,7 @@ impl QuillApp {
             return;
         }
         self.flush_leaving_draft(cx);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live
@@ -384,7 +384,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_MEDIA_COULD_NOT_OPEN_MESSAGE)),
                 },
             );
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.open_chat(chat_id);
             session.begin_jump_from(message_id, quill::state::JumpOrigin::Outside);
             self.screen
@@ -426,7 +426,7 @@ impl QuillApp {
         if self.slow_mode_blocked(item.chat_id, cx) {
             return;
         }
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             live.driver
                 .send_story_reply(item.chat_id, item.story_id, &text)
                 .is_ok()
@@ -458,7 +458,7 @@ impl QuillApp {
                 )));
             }
             None => {
-                if self.demo_session.is_some() {
+                if self.clients.demo.as_deref().is_some() {
                     self.set_note(StatusNote::silent(tr(
                         keys::Q_MEDIA_DEMO_STORY_REPLIES_RUN_WITH,
                     )));
@@ -476,7 +476,7 @@ impl QuillApp {
         let Some(item) = self.stories.viewer.current().cloned() else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.delete_story(item.chat_id, item.story_id) {
@@ -484,7 +484,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_MEDIA_COULD_NOT_DELETE_STORY)),
                 },
             );
-        } else if self.demo_session.is_some() {
+        } else if self.clients.demo.as_deref().is_some() {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_MEDIA_DEMO_DELETESTORY_RUNS_WITH_LIVE,
             )));
@@ -511,7 +511,7 @@ impl QuillApp {
             // Phase 9.5 review: reset rows before the fresh page-1
             // fetch — `begin_story_viewers` keeps rows for the same
             // story, so reopening would otherwise duplicate them.
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 live.driver.session.clear_story_viewers();
             }
             self.fetch_story_viewers(&item, "", cx);
@@ -525,7 +525,7 @@ impl QuillApp {
         offset: &str,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver
                 .session
                 .begin_story_viewers(item.chat_id.0, item.story_id);
@@ -538,7 +538,7 @@ impl QuillApp {
                     keys::Q_MEDIA_COULD_NOT_LOAD_STORY_VIEWERS,
                 )));
             }
-        } else if self.demo_session.is_some() {
+        } else if self.clients.demo.as_deref().is_some() {
             // Demo seeds the panel state directly (see the
             // `ReadyStoryViewers` demo); a live fetch says so honestly.
             self.set_note(StatusNote::silent(tr(
@@ -620,9 +620,9 @@ impl QuillApp {
         if !terminal {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.clear_story_report();
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.clear_story_report();
         }
     }
@@ -634,9 +634,9 @@ impl QuillApp {
             open.close(PanelKind::Report);
             open.close(PanelKind::Viewers);
         }
-        let session = match self.live.as_mut() {
+        let session = match self.clients.live.as_mut() {
             Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
+            None => self.clients.demo.as_deref_mut(),
         };
         if let Some(session) = session {
             session.clear_story_report();
@@ -655,7 +655,7 @@ impl QuillApp {
         text: &str,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live
@@ -691,7 +691,7 @@ impl QuillApp {
                     }
                 },
             );
-        } else if self.demo_session.is_some() {
+        } else if self.clients.demo.as_deref().is_some() {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_MEDIA_DEMO_STORY_REPORTS_RUN_WITH,
             )));
@@ -772,7 +772,7 @@ impl QuillApp {
         }
         self.leave_story_item(cx);
         if let Some(item) = self.stories.viewer.current().cloned()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             let _ = live.driver.close_story(item.chat_id, item.story_id);
             let _ = live.driver.sync_story_preloads(&[], &[]);

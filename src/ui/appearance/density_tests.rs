@@ -9,6 +9,7 @@ use crate::ui::chat_list_keys::ListRow;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::{ActiveTheme, Root};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Bounds, Entity, Pixels, TestAppContext, VisualTestContext, px, size};
@@ -60,7 +61,7 @@ fn chat_row(chat: i64) -> (&'static str, u64) {
 
 /// The height the chat list declared to its `VirtualList` for `chat`'s row.
 fn declared(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: i64) -> Pixels {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.chat_list
             .items
             .iter()
@@ -71,7 +72,7 @@ fn declared(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: i64) -> P
 }
 
 fn set_density(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, density: Density) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| appearance.density = density);
     });
     frames(vcx);
@@ -90,7 +91,7 @@ fn the_compact_switch_saves_the_density_and_the_app_follows_it(cx: &mut TestAppC
         px(classic(Density::Standard).title_bar_height)
     );
 
-    app.update(vcx, |app, cx| app.open_settings(Some(Page::Appearance), cx));
+    app.act(vcx, |app, cx| app.open_settings(Some(Page::Appearance), cx));
     frames(vcx);
     vcx.update(|window, cx| window.click("appearance-compact-mode", cx));
     frames(vcx);
@@ -115,7 +116,7 @@ fn the_compact_switch_saves_the_density_and_the_app_follows_it(cx: &mut TestAppC
     assert!(row < standard_row, "{row:?} vs {standard_row:?}");
 
     // And back.
-    app.update(vcx, |app, cx| app.open_settings(Some(Page::Appearance), cx));
+    app.act(vcx, |app, cx| app.open_settings(Some(Page::Appearance), cx));
     frames(vcx);
     vcx.update(|window, cx| window.click("appearance-compact-mode", cx));
     frames(vcx);
@@ -134,8 +135,8 @@ fn the_chat_list_keeps_its_top_row_through_a_density_change(cx: &mut TestAppCont
     let _prefs = own_appearance_prefs("quill-density-top-row");
     let (app, mut vcx) = new_app(cx, 600.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             crate::ui::demo::add_stress_chats(session, 60);
         }
         app.notify_sidebar(cx);
@@ -143,7 +144,7 @@ fn the_chat_list_keeps_its_top_row_through_a_density_change(cx: &mut TestAppCont
     });
     frames(vcx);
     // Scroll a quarter of the way into the twentieth item.
-    let (row, offset) = app.read_with(vcx, |app, _| {
+    let (row, offset) = app.peek(vcx, |app, _| {
         let items = &app.chat_list.items;
         let above: f32 = items.iter().take(19).map(|i| f32::from(i.height())).sum();
         let item = items.get(19);
@@ -153,7 +154,7 @@ fn the_chat_list_keeps_its_top_row_through_a_density_change(cx: &mut TestAppCont
     let Some(ListRow::Chat(chat)) = row else {
         panic!("the twentieth item is a chat: {row:?}");
     };
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.chat_list
             .scroll
             .set_offset(gpui_kit::point(px(0.), px(-offset)));
@@ -161,7 +162,7 @@ fn the_chat_list_keeps_its_top_row_through_a_density_change(cx: &mut TestAppCont
     frames(vcx);
     // How far the list's top edge is into that row, as a share of it.
     let top = |vcx: &mut VisualTestContext| {
-        let list = app.read_with(vcx, |app, _| app.chat_list.scroll.bounds());
+        let list = app.peek(vcx, |app, _| app.chat_list.scroll.bounds());
         let row = bounds(vcx, chat_row(chat.0));
         (list.top() - row.top()) / row.size.height
     };
@@ -186,8 +187,8 @@ fn a_noted_top_row_ends_with_the_list_it_was_noted_in(cx: &mut TestAppContext) {
     let _prefs = own_appearance_prefs("quill-density-top-row-view");
     let (app, mut vcx) = new_app(cx, 600.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             crate::ui::demo::add_stress_chats(session, 60);
         }
         app.notify_sidebar(cx);
@@ -195,7 +196,7 @@ fn a_noted_top_row_ends_with_the_list_it_was_noted_in(cx: &mut TestAppContext) {
     });
     frames(vcx);
     let scroll_down = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.update(vcx, |app, _| {
+        app.act(vcx, |app, _| {
             app.chat_list
                 .scroll
                 .set_offset(gpui_kit::point(px(0.), px(-1_000.)));
@@ -203,12 +204,12 @@ fn a_noted_top_row_ends_with_the_list_it_was_noted_in(cx: &mut TestAppContext) {
         frames(vcx);
     };
     let noted = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| app.chat_list.keep_top.is_some())
+        app.peek(vcx, |app, _| app.chat_list.keep_top.is_some())
     };
     scroll_down(&app, vcx);
 
     // Another category before the list is built again.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| appearance.density = Density::Compact);
         assert!(app.chat_list.keep_top.is_some(), "the top row is noted");
         app.set_chat_list_view(crate::ui::app::ChatListFilter::Unread, None);
@@ -216,12 +217,12 @@ fn a_noted_top_row_ends_with_the_list_it_was_noted_in(cx: &mut TestAppContext) {
     assert!(!noted(&app, vcx), "another view drops it");
 
     // The rows leave the screen (another tab) before they are built again.
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.set_chat_list_view(crate::ui::app::ChatListFilter::All, None);
     });
     frames(vcx);
     scroll_down(&app, vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| appearance.density = Density::Standard);
         assert!(app.chat_list.keep_top.is_some(), "the top row is noted");
         app.chat_list
@@ -241,7 +242,7 @@ fn the_header_fit_reckons_with_the_sizes_the_kit_draws(cx: &mut TestAppContext) 
         // The window's left edge, the list's (inside the sidebar's inset),
         // and the menu button leading the header at the same inset.
         let window = bounds(vcx, "title-bar");
-        let list = app.read_with(vcx, |app, _| app.chat_list.scroll.bounds());
+        let list = app.peek(vcx, |app, _| app.chat_list.scroll.bounds());
         let menu = bounds(vcx, "main-menu");
         assert_eq!(menu.size.width, px(m.controls.icon_button()), "{density:?}");
         assert_eq!(

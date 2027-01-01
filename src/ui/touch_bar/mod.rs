@@ -245,7 +245,7 @@ impl QuillApp {
                     .is_none()
             })
             .collect();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.ensure_library_sets(&sets);
             let _ = live.driver.ensure_media_files(&missing);
         }
@@ -319,7 +319,7 @@ impl QuillApp {
     }
 
     fn touch_bar_reorder(&mut self, ids: Vec<i64>, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live.driver.set_pinned_chat_order(ChatList::Main, ids) {
                 // Out: the panel keeps the dropped order until the model
                 // shows it.
@@ -336,7 +336,7 @@ impl QuillApp {
                     mac::reorder_refused(cx);
                 }
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.reorder_pinned_chats(ChatList::Main, &ids);
         } else {
             // Nothing took the order: the panel draws the model's again.

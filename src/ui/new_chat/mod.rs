@@ -233,9 +233,12 @@ impl QuillApp {
                     .placeholder(tr(keys::CREATE_GROUP_LINK))
                     .validate(|text, _| text.chars().count() <= USERNAME_MAX)
             });
-            cx.subscribe(&link_input, |this, _, event: &InputEvent, cx| {
+            let opened_in = self.windows.in_place;
+            cx.subscribe(&link_input, move |this, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
-                    this.group_link_changed(cx);
+                    this.in_window_scope(opened_in, cx, |this, cx| {
+                        this.group_link_changed(cx);
+                    });
                 }
             })
             .detach();
@@ -245,7 +248,7 @@ impl QuillApp {
             };
             GroupTypeBox::new(draft, link_input)
         });
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = if kind.has_auto_delete_menu() {
                 live.driver.get_default_auto_delete()
             } else {
@@ -294,7 +297,7 @@ impl QuillApp {
     /// the person does next, and an answered one is forgotten.
     pub(in crate::ui) fn drop_new_chat_dialog(&mut self) {
         if let Some(dialog) = self.admin.create_chat_dialog.take()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             match dialog.stage {
                 NewChatStage::Creating { request, .. } => live.driver.abandon_new_chat(request),
@@ -337,7 +340,7 @@ impl QuillApp {
         // The create or Save the stage left is let go; a Save that settled
         // does not leave its rows for the session.
         let release = left.released_by(now);
-        let (Some(release), Some(live)) = (release, self.live.as_mut()) else {
+        let (Some(release), Some(live)) = (release, self.clients.live.as_mut()) else {
             return;
         };
         match release {
@@ -354,7 +357,7 @@ impl QuillApp {
         });
         // The answer of the create or Save the stage waited for is in the
         // next step.
-        if let (Some(release), Some(live)) = (release, self.live.as_mut()) {
+        if let (Some(release), Some(live)) = (release, self.clients.live.as_mut()) {
             match release {
                 Release::Create(request) => live.driver.abandon_new_chat(request),
                 Release::Save(sent) => live.driver.forget_new_chat_type_save(&sent),
@@ -415,7 +418,7 @@ impl QuillApp {
             }
         };
         let photo = dialog.photo.as_ref().map(|photo| photo.input.clone());
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_CREATING_CHATS_NEEDS_A_LIVE,
             )));
@@ -455,7 +458,7 @@ impl QuillApp {
             self.set_new_chat_stage(NewChatStage::Subscribers { chat }, cx);
             return;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_PEOPLE_DEMO_MODE_THIS_NEEDS_A)));
             cx.notify();
             return;
@@ -522,7 +525,7 @@ impl QuillApp {
         }
         // tdesktop closes the box as the invite goes out; one the driver
         // refused (no right, no connection) keeps the box and the picks.
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && !live
                 .driver
                 .add_chat_members(chat, &users)

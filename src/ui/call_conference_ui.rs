@@ -182,9 +182,9 @@ impl QuillApp {
                 .text_size(px(13.))
                 .cursor_pointer()
                 .on_click(cx.listener(|this, _, _, cx| {
-                    if let Some(live) = this.live.as_mut() {
+                    if let Some(live) = this.clients.live.as_mut() {
                         live.driver.session.calls.clear_invite_results();
-                    } else if let Some(session) = this.demo_session.as_mut() {
+                    } else if let Some(session) = this.clients.demo.as_deref_mut() {
                         session.calls.clear_invite_results();
                     }
                     cx.notify();
@@ -243,6 +243,7 @@ impl QuillApp {
     /// The invite panel was closed: a conference's "Share link" is done.
     pub(super) fn close_conference_link(&mut self) {
         if let Some(conference) = self
+            .clients
             .live
             .as_mut()
             .and_then(|live| live.driver.session.calls.active_group_call.as_mut())
@@ -259,7 +260,7 @@ impl QuillApp {
         let Some(link) = self.call_boxes.conference_link.take() else {
             return;
         };
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => {
                 if live.driver.join_conference_link(link).is_err() {
                     self.set_note(StatusNote::error(tr(

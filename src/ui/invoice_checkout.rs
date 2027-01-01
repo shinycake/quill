@@ -55,6 +55,7 @@ impl QuillApp {
         // a payment waits on its verification step, leaves the checkout
         // on screen as it was.
         let sent = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.send_payment_form_request(invoice));
@@ -213,7 +214,7 @@ impl QuillApp {
         if !matches!(form.form_type, PaymentFormTypeData::Stars { .. }) {
             return;
         }
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             live.driver.session.payments.checkout.set_note(None);
             live.driver.submit_payment_form(
                 &request.invoice,

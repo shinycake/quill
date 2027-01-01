@@ -169,7 +169,7 @@ impl QuillApp {
         if std::env::var_os("QUILL_DEMO_FOLDER_ICONS").is_some() {
             self.appearance.folder_tabs_mode = quill::folder_icons::FolderTabsMode::TextAndIcons;
         }
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return;
         };
         session.payments.premium_option = Some(true);

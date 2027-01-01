@@ -6,6 +6,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
@@ -37,7 +38,7 @@ fn new_app(cx: &mut TestAppContext, kind: &str) -> (Entity<QuillApp>, VisualTest
 }
 
 fn open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(CHAT, window, cx);
     });
     vcx.update(|window, cx| window.render_frame(cx));
@@ -48,7 +49,7 @@ fn open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 fn a_click_on_the_forbidden_record_button_names_the_user(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-voice-restricted");
     open(&app, &mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.record_forbidden(SendButtonKind::Record { video: false }));
         assert!(app.record_forbidden(SendButtonKind::Record { video: true }));
         assert!(!app.record_forbidden(SendButtonKind::Send));
@@ -57,17 +58,17 @@ fn a_click_on_the_forbidden_record_button_names_the_user(cx: &mut TestAppContext
     });
     vcx.update(|window, cx| window.click("composer-send", cx));
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(!app.recording_busy(), "no recording started");
         assert_eq!(
             app.connection.status_note(),
             "Demo chat A doesn't accept voice messages."
         );
     });
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.start_video_note_recording(false, cx)
     });
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(!app.recording_busy());
         assert_eq!(
             app.connection.status_note(),
@@ -80,7 +81,7 @@ fn a_click_on_the_forbidden_record_button_names_the_user(cx: &mut TestAppContext
 fn the_record_button_is_live_for_a_user_who_accepts_voice_messages(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     open(&app, &mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(!app.record_forbidden(SendButtonKind::Record { video: false }));
         assert_eq!(app.send_denial(SendKind::VoiceMessages), None);
         assert_eq!(app.send_denial(SendKind::VideoMessages), None);

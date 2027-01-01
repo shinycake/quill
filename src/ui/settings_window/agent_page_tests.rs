@@ -8,6 +8,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -60,7 +61,7 @@ fn settle(vcx: &mut VisualTestContext) {
 fn open_page(cx: &mut TestAppContext) -> (Entity<QuillApp>, Entity<QuillShell>, VisualTestContext) {
     let (app, shell, mut vcx) = new_app(cx);
     reset_for_test(&AccountKey::primary());
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.open_settings(Some(Page::AgentAccess), cx);
         cx.notify();
     });
@@ -69,7 +70,7 @@ fn open_page(cx: &mut TestAppContext) -> (Entity<QuillApp>, Entity<QuillShell>, 
 }
 
 fn scroll_to(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, section: Section) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.agent_ui.page.scroll_to = Some(Spot::Section(section));
         cx.notify();
     });
@@ -88,7 +89,7 @@ fn bring_into_view(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: &str
     let top = vcx
         .update(|window, _| window.try_find(id.clone()).map(|it| it.bounds().origin.y))
         .unwrap_or_else(|| panic!("{id} is on the page"));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let scroll = &app.agent_ui.page.scroll;
         let offset = scroll.offset();
         scroll.set_offset(gpui_kit::point(offset.x, offset.y - top + px(120.)));
@@ -98,7 +99,7 @@ fn bring_into_view(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: &str
 }
 
 fn page_offset(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> f32 {
-    app.read_with(vcx, |app, _| f32::from(app.agent_ui.page.scroll.offset().y))
+    app.peek(vcx, |app, _| f32::from(app.agent_ui.page.scroll.offset().y))
 }
 
 #[gpui_kit::test]
@@ -228,22 +229,22 @@ fn the_chat_menu_entry_opens_the_page_at_that_chat(cx: &mut TestAppContext) {
     reset_for_test(&account);
     settle(vcx);
     let chat_id = app
-        .read_with(vcx, |app, _| app.demo_agent_chat())
+        .peek(vcx, |app, _| app.demo_agent_chat())
         .unwrap_or_else(|| panic!("the fixture has a private chat"));
 
     // An agent driving the window never gets here.
     guard::set_injecting(true);
-    app.update(vcx, |app, cx| app.open_agent_access_for_chat(chat_id, cx));
+    app.act(vcx, |app, cx| app.open_agent_access_for_chat(chat_id, cx));
     guard::set_injecting(false);
     let _ = guard::take_refusals();
     assert!(
-        !app.read_with(vcx, |app, _| app.settings.open()),
+        !app.peek(vcx, |app, _| app.settings.open()),
         "Settings stays shut to the driver"
     );
 
-    app.update(vcx, |app, cx| app.open_agent_access_for_chat(chat_id, cx));
+    app.act(vcx, |app, cx| app.open_agent_access_for_chat(chat_id, cx));
     settle(vcx);
-    assert!(app.read_with(vcx, |app, _| app.settings.open()
+    assert!(app.peek(vcx, |app, _| app.settings.open()
         && app.settings.page() == Some(Page::AgentAccess)));
     assert!(
         vcx.debug_bounds("agent-focus-chat-card").is_some(),
@@ -301,8 +302,8 @@ fn an_ask_that_cant_come_up_says_why_in_its_own_words() {
 fn the_chat_picker_fingerprint_follows_a_rename(cx: &mut TestAppContext) {
     let _guard = quill::locks::lock_or_recover(&TEST_LOCK);
     let (app, _shell, mut vcx) = new_app(cx);
-    app.update(&mut vcx, |app, _| {
-        let Some(session) = app.session_mut() else {
+    app.act(&mut vcx, |app, _| {
+        let Some(session) = app.main_session_mut() else {
             panic!("a demo session");
         };
         let before = super::listed_chats_fingerprint(session.chats.values(), &[]);

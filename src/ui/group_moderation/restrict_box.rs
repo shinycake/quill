@@ -83,7 +83,7 @@ impl QuillApp {
             }
             match held {
                 // The offline demos have nobody to ask (and nowhere to save).
-                Some(member) if self.live.is_none() => {
+                Some(member) if self.clients.live.as_ref().is_none() => {
                     if let Some(dialog) = self.admin.restrict_dialog.as_mut() {
                         dialog.start = RestrictStart::Ready(member.status());
                     }
@@ -149,7 +149,7 @@ impl QuillApp {
         else {
             return;
         };
-        let start = match self.live.as_mut() {
+        let start = match self.clients.live.as_mut() {
             Some(live) => match live.driver.look_up_member_for_restriction(chat_id, user_id) {
                 Ok(request) => RestrictStart::Asking(request),
                 Err(_) => RestrictStart::Failed(tr(keys::Q_PEOPLE_ACTION_FAILED).to_string()),
@@ -176,7 +176,12 @@ impl QuillApp {
             return;
         };
         let request = *request;
-        let Some(session) = self.live.as_mut().map(|live| &mut live.driver.session) else {
+        let Some(session) = self
+            .clients
+            .live
+            .as_mut()
+            .map(|live| &mut live.driver.session)
+        else {
             return;
         };
         if !matches!(&session.groups.box_lookup, BoxLookup::Answered(id, _) if *id == request) {
@@ -205,7 +210,7 @@ impl QuillApp {
         // A request still out answers with no box to show a refusal.
         if let Some(dialog) = self.admin.restrict_dialog.take()
             && let quill::state::Submit::Sending(requests) = dialog.submit
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             for request in requests {
                 live.driver
@@ -237,7 +242,7 @@ impl QuillApp {
             return;
         };
         let (chat_id, user_id, permissions) = (dialog.chat_id, dialog.user_id, dialog.permissions);
-        let note = match self.live.as_mut() {
+        let note = match self.clients.live.as_mut() {
             Some(live) => {
                 match live
                     .driver
@@ -396,7 +401,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        let sent = match self.live.as_mut() {
+        let sent = match self.clients.live.as_mut() {
             Some(live) => {
                 let result = if ban {
                     live.driver.ban_chat_member(chat_id, user_id, until_date)

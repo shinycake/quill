@@ -40,12 +40,7 @@ impl QuillApp {
                     .flatten()
             }))
             .collect();
-        let Some(session) = self
-            .live
-            .as_mut()
-            .map(|live| &mut live.driver.session)
-            .or(self.demo_session.as_deref_mut())
-        else {
+        let Some(session) = self.session_mut() else {
             return;
         };
         session.set_history_holds(holds);

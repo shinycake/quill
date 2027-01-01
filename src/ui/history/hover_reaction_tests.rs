@@ -3,6 +3,7 @@
 
 use super::reaction_chip_tests::{bounds, frames, open, open_with, play_for, settle};
 use crate::ui::app::QuillApp;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Bounds, Entity, Modifiers, Pixels, TestAppContext, VisualTestContext, point, px};
 use quill::ids::{ChatId, MessageId};
@@ -15,8 +16,8 @@ const COUNTS: MessageId = MessageId(9_603);
 /// The options of the demo's messages, with 👍 as the quick reaction.
 fn seed(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     vcx.update(|window, _| window.activate_window());
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stickers.default_reaction = Some(ReactionChoice::Emoji("👍".into()));
             for message in 9_601..9_605 {
                 crate::ui::demos::reaction_fixtures::seed_reaction_options(
@@ -71,8 +72,8 @@ fn open_column(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Bounds<Pi
 }
 
 fn chosen(app: &Entity<QuillApp>, vcx: &VisualTestContext, emoji: &str) -> bool {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.loaded_message(CHAT, COUNTS))
             .is_some_and(|m| m.chosen_reaction(&ReactionChoice::Emoji(emoji.into())))
     })
@@ -232,8 +233,8 @@ fn the_reaction_sits_in_the_middle_of_the_button(cx: &mut TestAppContext) {
 fn the_setting_takes_the_button_away(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     seed(&app, &mut vcx);
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.media_prefs.corner_reaction = false;
         }
         cx.notify();
@@ -274,7 +275,7 @@ fn a_resting_button_asks_for_no_frames(cx: &mut TestAppContext) {
     move_to(&mut vcx, at);
     for _ in 0..30 {
         tick(&mut vcx);
-        app.read_with(&vcx, |app, _| app.players.stickers.settle());
+        app.peek(&vcx, |app, _| app.players.stickers.settle());
     }
     assert!(button(&mut vcx).is_some());
     let _ = crate::ui::frame_clock::take_slice_renders();
@@ -294,7 +295,7 @@ fn the_button_replaces_the_one_that_opened_the_menu(cx: &mut TestAppContext) {
     move_to(&mut vcx, at);
     vcx.simulate_click(at, Modifiers::default());
     settle(&app, &mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(!app.message_ui.menu.is_open(), "it reacts, no menu");
     });
 }
@@ -303,8 +304,8 @@ fn the_button_replaces_the_one_that_opened_the_menu(cx: &mut TestAppContext) {
 fn a_message_with_no_reaction_to_give_gets_no_button(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     seed(&app, &mut vcx);
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stickers.message_reaction_options.set(
                 CHAT,
                 COUNTS,
@@ -327,7 +328,7 @@ fn an_open_menu_takes_the_button_away(cx: &mut TestAppContext) {
     let at = on_message(&mut vcx);
     vcx.simulate_mouse_down(at, gpui_kit::MouseButton::Right, Modifiers::default());
     settle(&app, &mut vcx);
-    app.read_with(&vcx, |app, _| assert!(app.message_ui.menu.is_open()));
+    app.peek(&vcx, |app, _| assert!(app.message_ui.menu.is_open()));
     assert!(button(&mut vcx).is_none(), "{shown:?}");
 }
 
@@ -349,8 +350,8 @@ fn the_button_works_in_a_chat_window(cx: &mut TestAppContext) {
 fn saved_messages_tags_keep_their_order(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     seed(&app, &mut vcx);
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.my_user_id = Some(CHAT.0);
         }
         cx.notify();
@@ -371,8 +372,8 @@ fn a_chat_windows_button_goes_when_the_setting_does(cx: &mut TestAppContext) {
     let mut vcx = super::reaction_strip_tests::open_chat_window(&app, &mut main);
     seed(&app, &mut vcx);
     show_button(&app, &mut vcx);
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.media_prefs.corner_reaction = false;
         }
         cx.notify();
@@ -392,13 +393,13 @@ fn height(vcx: &mut VisualTestContext) -> f32 {
 /// Move the timers' clock alone and draw, waiting for no clip.
 fn tick(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, ms: u64) {
     vcx.executor().advance_clock(Duration::from_millis(ms));
-    app.update(vcx, |_, cx| cx.notify());
+    app.act(vcx, |_, cx| cx.notify());
     frames(vcx);
 }
 
 fn offered(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| {
-        app.session().is_some_and(|s| {
+    app.peek(vcx, |app, _| {
+        app.main_session().is_some_and(|s| {
             s.stickers
                 .message_reaction_options
                 .state(CHAT, COUNTS)
@@ -408,8 +409,8 @@ fn offered(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> bool {
 }
 
 fn turn_off(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.media_prefs.corner_reaction = false;
         }
         cx.notify();
@@ -422,7 +423,7 @@ fn settings_cover_the_button_and_take_it_away(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     seed(&app, &mut vcx);
     show_button(&app, &mut vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.open_settings(None, cx);
         cx.notify();
     });
@@ -476,7 +477,7 @@ fn a_chat_switch_gives_the_options_back(cx: &mut TestAppContext) {
     seed(&app, &mut vcx);
     show_button(&app, &mut vcx);
     assert!(offered(&app, &vcx));
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.leave_chat_ui(cx);
         cx.notify();
     });
@@ -504,7 +505,7 @@ fn closing_a_menu_keeps_the_options_another_windows_button_reads(cx: &mut TestAp
     show_button(&app, &mut vcx);
     // A chat shows in one window, so the main window's menu on that
     // message is set up directly: one it still held as the chat moved.
-    app.update(&mut main, |app, cx| {
+    app.act(&mut main, |app, cx| {
         app.message_ui
             .menu
             .open_at(crate::ui::menu_states::MessageMenuState {
@@ -527,7 +528,7 @@ fn the_full_selector_keeps_the_options_it_reads(cx: &mut TestAppContext) {
     seed(&app, &mut vcx);
     show_button(&app, &mut vcx);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_reaction_selector(CHAT, COUNTS, point(px(420.), px(160.)), window, cx);
         });
     });
@@ -544,7 +545,7 @@ fn a_covered_button_does_not_open(cx: &mut TestAppContext) {
     seed(&app, &mut vcx);
     let at = show_button(&app, &mut vcx).center();
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_reaction_selector(CHAT, COUNTS, point(px(20.), px(20.)), window, cx);
         });
     });
@@ -560,8 +561,8 @@ fn a_custom_quick_reaction_leads_even_if_not_listed(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     seed(&app, &mut vcx);
     let custom = ReactionChoice::CustomEmoji(CUSTOM_ID);
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.premium_option = Some(true);
             session.stickers.default_reaction = Some(custom.clone());
             if let Some(options) = session
@@ -683,7 +684,7 @@ fn a_screen_readers_react_opens_the_message_menu(cx: &mut TestAppContext) {
         window.simulate_a11y_action(react, gpui_kit::accesskit::Action::Click, None, cx);
     });
     settle(&app, &mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.chat_ui.reply().is_none(), "no reply started");
         assert_eq!(
             app.message_ui.menu.at().map(|menu| menu.message_id),
@@ -743,8 +744,8 @@ fn a_row_scrolled_from_under_the_button_is_let_go(cx: &mut TestAppContext) {
     let at = show_button(&app, &mut vcx).center();
     move_to(&mut vcx, at);
     assert!(shows(&mut vcx, "message-reply-9603"));
-    app.update(&mut vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(&mut vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         for id in 9_701..9_704 {
             let json = serde_json::json!({"@type": "updateNewMessage", "message": {
                 "id": id, "chat_id": CHAT.0, "is_outgoing": false, "date": 1_760_000_100,
@@ -766,8 +767,8 @@ fn a_row_scrolled_from_under_the_button_is_let_go(cx: &mut TestAppContext) {
 
 /// The chat's allowed reactions, as an update says them.
 fn allow(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, emoji: &[&str]) {
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.stickers.default_reaction = Some(ReactionChoice::Emoji("👍".into()));
         let reactions: Vec<_> = emoji
             .iter()

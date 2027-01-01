@@ -117,10 +117,7 @@ pub(super) fn about_for(
 
 impl QuillApp {
     fn giveaway_session_mut(&mut self) -> Option<&mut Session> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
-        }
+        self.session_mut()
     }
 
     /// Open the box and ask TDLib about the giveaway. Only reads.
@@ -134,7 +131,7 @@ impl QuillApp {
         let (chat, message) = info_target(&summary, chat_id, message_id);
         // The box opens once the ask went out: a refused one leaves only
         // its note, no box host for a box that cannot show.
-        let asked = match self.live.as_mut() {
+        let asked = match self.clients.live.as_mut() {
             Some(live) => {
                 let sent = live
                     .driver

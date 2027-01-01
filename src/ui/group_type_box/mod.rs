@@ -194,9 +194,12 @@ impl QuillApp {
                 .validate(|text, _| text.chars().count() <= USERNAME_MAX)
                 .default_value(draft.username.clone())
         });
-        cx.subscribe(&link_input, |this, _, event: &InputEvent, cx| {
+        let opened_in = self.windows.in_place;
+        cx.subscribe(&link_input, move |this, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
-                this.group_link_changed(cx);
+                this.in_window_scope(opened_in, cx, |this, cx| {
+                    this.group_link_changed(cx);
+                });
             }
         })
         .detach();
@@ -204,7 +207,7 @@ impl QuillApp {
         if let Some(session) = self.session_mut() {
             session.groups.group_type.toggle_error = None;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.fetch_chat_invite_links(chat_id);
             if supergroup {
                 let _ = live.driver.fetch_chat_invite_link_counts(chat_id);
@@ -274,7 +277,7 @@ impl QuillApp {
         let Some((chat_id, _)) = self.group_type_chat() else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.check_group_username(chat_id, &text);
         }
         cx.notify();
@@ -285,6 +288,7 @@ impl QuillApp {
     /// slowly TDLib answered. True when it did something.
     pub(in crate::ui) fn drain_public_link_freed(&mut self, cx: &mut Context<Self>) -> bool {
         let freed = self
+            .clients
             .live
             .as_mut()
             .is_some_and(|live| live.driver.session.take_public_link_freed());

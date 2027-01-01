@@ -419,7 +419,7 @@ impl QuillApp {
     /// counting toward the pump's in-flight cap.
     fn release_dialog_job(&mut self) {
         if let Some(job) = self.translate.dialog.as_ref().and_then(|d| d.job())
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             live.driver.session.drop_text_translation(job);
         }

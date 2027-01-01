@@ -82,9 +82,9 @@ pub(super) fn interleave_sponsored(
 impl QuillApp {
     /// Marks a Newsfeed sponsored message as viewed once per Newsfeed session.
     pub(super) fn mark_newsfeed_sponsored_viewed(&mut self, message_id: i64) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.view_newsfeed_sponsored_message(message_id);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.newsfeed.viewed_ads.insert(message_id);
         }
     }
@@ -98,7 +98,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         self.record_newsfeed_activity();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live
                 .driver
                 .click_newsfeed_sponsored_message(message_id, is_media_click, false);
@@ -117,11 +117,11 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         self.newsfeed.report_sheet = NewsfeedReportSheet::Open { message_id };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live
                 .driver
                 .report_newsfeed_sponsored_message(message_id, option_id);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             if option_id.is_empty() {
                 session.newsfeed.reports.insert(
                     message_id,

@@ -295,7 +295,7 @@ impl QuillApp {
         if self.privacy.extra.network_reset != NetworkReset::Confirming {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let save = &mut live.driver.session.settings.data_storage_save;
             save.begin(quill::state::StorageSaveKind::ResetStatistics);
             match live.driver.reset_network_statistics() {
@@ -307,7 +307,7 @@ impl QuillApp {
             }
             return;
         }
-        if let Some(demo) = self.demo_session.as_mut() {
+        if let Some(demo) = self.clients.demo.as_deref_mut() {
             demo.settings.privacy_data.network =
                 quill::state::fetch::Fetch::Ready(NetworkUsage::default());
         }

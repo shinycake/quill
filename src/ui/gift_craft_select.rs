@@ -89,7 +89,7 @@ impl QuillApp {
 
     /// A listing on sale: bought for the user, then it fills a slot.
     fn pick_craft_listing(&mut self, name: String, cx: &mut Context<Self>) {
-        let started = match self.live.as_mut() {
+        let started = match self.clients.live.as_mut() {
             Some(live) => {
                 let started = live.driver.start_gift_resale_buy(&name, None, true).is_ok();
                 if !started {
@@ -134,28 +134,28 @@ impl QuillApp {
     }
 
     fn more_craft_candidates(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.load_more_craft_candidates();
         }
         cx.notify();
     }
 
     fn retry_craft_candidates(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.retry_craft_candidates();
         }
         cx.notify();
     }
 
     fn retry_craft_listings(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.retry_craft_listings();
         }
         cx.notify();
     }
 
     fn more_craft_listings(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.load_more_gift_resale(true);
         }
         cx.notify();

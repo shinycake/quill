@@ -60,7 +60,7 @@ fn wheel(forum: &mut Forum, dy: f32) {
 }
 
 fn offset(forum: &mut Forum) -> f32 {
-    forum.app.read_with(&forum.vcx, |app, _| {
+    forum.app.peek(&forum.vcx, |app, _| {
         f32::from(app.history.topic_list.handle.offset().y)
     })
 }
@@ -208,7 +208,7 @@ fn saved_messages_by_chat_rows_keep_their_height(cx: &mut TestAppContext) {
     let me = ChatId(777);
     let mut forum = Forum::new(cx);
     forum.update(|app, _, _| {
-        let session = &mut app.live.as_mut().expect("live").driver.session;
+        let session = &mut app.clients.main_mut().expect("live").driver.session;
         session.my_user_id = Some(me.0);
         session.set_chat_view_as_topics(me.0, true);
     });
@@ -226,7 +226,7 @@ fn saved_messages_by_chat_rows_keep_their_height(cx: &mut TestAppContext) {
     forum.serve();
     let scroll = forum
         .app
-        .read_with(&forum.vcx, |app, _| app.dialogs.saved_scroll.clone());
+        .peek(&forum.vcx, |app, _| app.dialogs.saved_scroll.clone());
     let area = scroll.bounds();
     forum.vcx.simulate_event(ScrollEvent {
         position: area.center(),
@@ -254,14 +254,14 @@ fn a_new_page_does_not_move_the_scrolled_tabs(cx: &mut TestAppContext) {
     for vertical in [false, true] {
         if vertical {
             forum.update(|app, _, cx| {
-                let session = &mut app.live.as_mut().expect("live").driver.session;
+                let session = &mut app.clients.main_mut().expect("live").driver.session;
                 session.cycle_subsection_tabs_mode(FORUM);
                 session.cycle_subsection_tabs_mode(FORUM);
                 cx.notify();
             });
             forum.serve();
         }
-        let scroll = forum.app.read_with(&forum.vcx, |app, _| {
+        let scroll = forum.app.peek(&forum.vcx, |app, _| {
             let tabs = &app.history.subsection_tabs;
             if vertical {
                 tabs.column.clone()
@@ -307,7 +307,7 @@ fn a_topic_opened_out_of_view_is_scrolled_to_in_the_tabs(cx: &mut TestAppContext
     answer_last(&mut forum, page_of(100, 40), 40);
     forum.open_topic(130);
     forum.serve();
-    let scroll = forum.app.read_with(&forum.vcx, |app, _| {
+    let scroll = forum.app.peek(&forum.vcx, |app, _| {
         app.history.subsection_tabs.strip.clone()
     });
     // "All", then topic 100 first: topic 130 is child 31.
@@ -327,7 +327,7 @@ enum Listed {
 
 impl Listed {
     fn scroll(self, forum: &mut Forum) -> gpui_kit::ScrollHandle {
-        forum.app.read_with(&forum.vcx, |app, _| match self {
+        forum.app.peek(&forum.vcx, |app, _| match self {
             Self::Column => app.history.topic_list.handle.clone(),
             Self::TopTabs => app.history.subsection_tabs.strip.clone(),
             Self::LeftTabs => app.history.subsection_tabs.column.clone(),
@@ -370,7 +370,7 @@ fn open_unheld_topic(cx: &mut TestAppContext, listed: Listed) -> Forum {
     answer_last(&mut forum, page_of(100, 40), 80);
     if matches!(listed, Listed::LeftTabs) {
         forum.update(|app, _, cx| {
-            let session = &mut app.live.as_mut().expect("live").driver.session;
+            let session = &mut app.clients.main_mut().expect("live").driver.session;
             session.cycle_subsection_tabs_mode(FORUM);
             session.cycle_subsection_tabs_mode(FORUM);
             cx.notify();

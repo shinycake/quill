@@ -259,11 +259,11 @@ impl QuillApp {
             ),
             StorageClear::Chat(chat_id) => (Vec::new(), vec![chat_id]),
         };
-        let sent = if let Some(live) = self.live.as_mut() {
+        let sent = if let Some(live) = self.clients.live.as_mut() {
             // Send failures land on `data_storage_error`, shown on this
             // dialog (the S3 pattern).
             live.driver.clear_storage(&types, &chats).is_ok()
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.clients.demo.as_deref_mut() {
             demo.settings.storage_stats = Default::default();
             demo.settings.storage_clear = quill::state::StorageClear::Freed(54_525_952);
             true
@@ -486,9 +486,9 @@ impl QuillApp {
         size: Option<i64>,
         keep: Option<i64>,
     ) -> Option<Vec<quill::ids::RequestId>> {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.set_storage_limits(size, keep).ok()
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.clients.demo.as_deref_mut() {
             for (name, value) in options_for(size, keep) {
                 let value = match value {
                     StorageOptionValue::Boolean(on) => {

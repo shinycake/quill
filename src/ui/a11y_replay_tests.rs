@@ -10,6 +10,7 @@ use crate::ui::frame_clock::take_slice_renders;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::accesskit::{ActionData, NodeId};
 use gpui_kit::component::Root;
 use gpui_kit::{
@@ -40,7 +41,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 /// The composer takes the focus and the tree is built from the next frame.
 fn read_the_tree_with_the_composer_focused(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.composer.update(cx, |input, cx| input.focus(window, cx));
         });
     });
@@ -63,7 +64,7 @@ fn tree(vcx: &mut VisualTestContext) -> (String, Option<NodeId>) {
 /// list and the composer replay their last frame.
 fn redraw_only_the_conversation(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     let (slice, _) = app
-        .read_with(vcx, |app, _| app.slices.conversation_ids())
+        .peek(vcx, |app, _| app.slices.conversation_ids())
         .expect("the conversation slice");
     let _ = take_slice_renders();
     vcx.update(|_, cx| cx.notify(slice));
@@ -101,7 +102,7 @@ fn replayed_slices_keep_their_nodes_focus_and_tags(cx: &mut TestAppContext) {
 /// Returns how many frames built a tree over it.
 fn tick_the_layer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> u64 {
     let (_, painter) = app
-        .read_with(vcx, |app, _| app.slices.conversation_ids())
+        .peek(vcx, |app, _| app.slices.conversation_ids())
         .expect("the conversation slice");
     let progress = |vcx: &mut VisualTestContext| {
         vcx.update(|window, _| (window.frame_number(), window.a11y_tree_frame()))
@@ -154,6 +155,6 @@ fn a_replayed_composer_takes_a_value_from_assistive_technology(cx: &mut TestAppC
             cx,
         );
     });
-    let text = app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string());
+    let text = app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string());
     assert_eq!(text, "hello");
 }

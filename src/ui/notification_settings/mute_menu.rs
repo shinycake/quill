@@ -82,7 +82,7 @@ impl QuillApp {
             forum_topic_id,
         };
         let own_box = self.notify.mute_target() == Some(target);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let result = live
                 .driver
                 .set_forum_topic_mute_for(chat_id, forum_topic_id, mute_for);
@@ -97,7 +97,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.demo_session.is_some() {
+        if self.clients.demo.as_deref().is_some() {
             if own_box {
                 self.close_mute_menu(cx);
             }
@@ -138,7 +138,7 @@ impl QuillApp {
         // out; muting a chat from a row, a swipe or a profile leaves another
         // chat's box open, and a refused send leaves the box to try again.
         let own_box = self.notify.mute_chat() == Some(chat_id);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let result = live.driver.set_chat_mute_for(chat_id, mute_for);
             if result.is_ok() && own_box {
                 self.close_mute_menu(cx);
@@ -151,7 +151,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.demo_session.is_some() {
+        if self.clients.demo.as_deref().is_some() {
             if own_box {
                 self.close_mute_menu(cx);
             }
@@ -502,7 +502,7 @@ impl QuillApp {
                             .ghost()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 if this.notify.toggle_mute_section(MuteSection::SoundPicker)
-                                    && let Some(live) = this.live.as_mut()
+                                    && let Some(live) = this.clients.live.as_mut()
                                 {
                                     let _ = live.driver.maybe_fetch_notification_sounds();
                                 }
@@ -628,7 +628,7 @@ impl QuillApp {
                             if this
                                 .notify
                                 .toggle_mute_section(MuteSection::StorySoundPicker)
-                                && let Some(live) = this.live.as_mut()
+                                && let Some(live) = this.clients.live.as_mut()
                             {
                                 let _ = live.driver.maybe_fetch_notification_sounds();
                             }

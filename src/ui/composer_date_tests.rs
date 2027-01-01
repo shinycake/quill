@@ -7,6 +7,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::scheduled::picker_value;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::wall_clock::WallClock;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
@@ -41,7 +42,7 @@ fn open_demo(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 
 /// Select `part` of the draft and focus the field.
 fn select(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, part: &str) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let text = app.composer.read(cx).value().to_string();
         let start = text.find(part).expect("part");
         app.composer.update(cx, |input, cx| {
@@ -57,7 +58,7 @@ fn the_date_box_turns_the_selection_into_a_date(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     vcx.update(|_, cx| cx.set_global(WallClock::chicago_repeated_hour()));
     // Nothing selected and no date under the caret: Date is off.
-    app.update(vcx, |app, cx| assert!(!app.composer_date_enabled(cx)));
+    app.act(vcx, |app, cx| assert!(!app.composer_date_enabled(cx)));
 
     select(&app, vcx, "composer");
     #[cfg(target_os = "macos")]
@@ -65,7 +66,7 @@ fn the_date_box_turns_the_selection_into_a_date(cx: &mut TestAppContext) {
     #[cfg(not(target_os = "macos"))]
     vcx.simulate_keystrokes("ctrl-shift-d");
     frames(vcx);
-    app.update(vcx, |app, _| assert!(app.chat_ui.date_dialog.is_some()));
+    app.act(vcx, |app, _| assert!(app.chat_ui.date_dialog.is_some()));
     assert!(vcx.update(|window, _| window.try_find("composer-date-dialog").is_some()));
     vcx.update(|window, cx| {
         window.draw(cx).clear(cx);
@@ -81,7 +82,7 @@ fn the_date_box_turns_the_selection_into_a_date(cx: &mut TestAppContext) {
         );
     });
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let dialog = app.chat_ui.date_dialog.as_ref().expect("box");
         let value = picker_value(TIME, cx).expect("value");
         dialog
@@ -91,7 +92,7 @@ fn the_date_box_turns_the_selection_into_a_date(cx: &mut TestAppContext) {
     });
     vcx.update(|window, cx| window.click("composer-date-save", cx));
     frames(vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         assert!(app.chat_ui.date_dialog.is_none());
         assert_eq!(
             app.composer_markup(cx),
@@ -100,7 +101,7 @@ fn the_date_box_turns_the_selection_into_a_date(cx: &mut TestAppContext) {
     });
 
     // The caret in the date: Date is on and reopens at that time.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let end = app.composer.read(cx).value().len();
         app.composer.update(cx, |input, cx| {
             input.set_selected_range(end - 2..end - 2, cx);
@@ -128,7 +129,7 @@ fn a_control_character_is_typed_over_the_selection(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     assert_eq!(CONTROL_CHARACTERS.len(), 14);
     select(&app, vcx, "from");
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.insert_composer_control_char('\u{200f}', window, cx);
         assert_eq!(app.composer.read(cx).value(), "hello \u{200f} composer");
     });
@@ -146,10 +147,10 @@ fn the_date_box_goes_with_its_chat(cx: &mut TestAppContext) {
     #[cfg(not(target_os = "macos"))]
     vcx.simulate_keystrokes("ctrl-shift-d");
     frames(vcx);
-    app.update(vcx, |app, _| assert!(app.chat_ui.date_dialog.is_some()));
+    app.act(vcx, |app, _| assert!(app.chat_ui.date_dialog.is_some()));
 
-    let other = app.read_with(vcx, |app, _| {
-        let session = app.session().expect("a demo session");
+    let other = app.peek(vcx, |app, _| {
+        let session = app.main_session().expect("a demo session");
         session
             .chats
             .keys()
@@ -158,11 +159,11 @@ fn the_date_box_goes_with_its_chat(cx: &mut TestAppContext) {
             .map(quill::ids::ChatId)
             .expect("a second chat")
     });
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(other, window, cx)
     });
     frames(vcx);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         assert!(app.chat_ui.date_dialog.is_none(), "the box is chat A's");
     });
 }

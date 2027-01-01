@@ -33,7 +33,7 @@ impl QuillApp {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) {
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return;
         };
         let seq = AtomicU64::new(session.last_seq);

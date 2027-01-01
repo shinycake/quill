@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
@@ -70,8 +71,8 @@ fn remote_rich_draft(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, premiu
         OPEN.0
     );
     let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.premium_option = Some(premium);
             let seq = AtomicU64::new(session.last_seq);
             let owned = copy_and_parse(&json, &seq, &sink).expect("update parses");
@@ -83,12 +84,12 @@ fn remote_rich_draft(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, premiu
 }
 
 fn composer_text(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> String {
-    app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string())
+    app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string())
 }
 
 fn stored_rich(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<RichDraft> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|session| session.draft_for(OPEN, Default::default()))
             .and_then(|draft| draft.rich().cloned())
     })
@@ -103,8 +104,8 @@ fn a_rich_draft_shows_in_place_of_the_field_and_survives_leaving(cx: &mut TestAp
     assert!(shown(vcx, "rich-draft-discard"));
     assert_eq!(composer_text(&app, vcx), "");
 
-    let other = app.read_with(vcx, |app, _| {
-        app.session()
+    let other = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|session| {
                 session
                     .ordered_chats()
@@ -115,7 +116,7 @@ fn a_rich_draft_shows_in_place_of_the_field_and_survives_leaving(cx: &mut TestAp
             .expect("the demo lists another chat")
     });
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.select_listed_chat(other, window, cx));
+        app.act(cx, |app, cx| app.select_listed_chat(other, window, cx));
     });
     frames(vcx);
     assert!(stored_rich(&app, vcx).is_some(), "leaving kept the draft");
@@ -128,12 +129,12 @@ fn the_editor_opens_the_draft_and_closing_it_shows_the_draft_again(cx: &mut Test
     let vcx = &mut vcx;
     remote_rich_draft(&app, vcx, true);
     click(vcx, "rich-draft-preview");
-    assert!(app.read_with(vcx, |app, _| app.chat_ui.rich.editor_open()));
+    assert!(app.peek(vcx, |app, _| app.chat_ui.rich.editor_open()));
     assert_eq!(composer_text(&app, vcx), "# Plan\n\n**ship it**");
     assert!(!shown(vcx, "rich-draft-preview"));
 
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.set_composer_markup("# Plan\n\n- [ ] ship it", window, cx);
             app.close_rich_editor(window, cx);
         });
@@ -169,12 +170,12 @@ fn sending_without_premium_offers_the_text_without_formatting(cx: &mut TestAppCo
     let vcx = &mut vcx;
     remote_rich_draft(&app, vcx, false);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.submit_from_send_button(Default::default(), window, cx)
         });
     });
     frames(vcx);
-    let choice = app.read_with(vcx, |app, _| app.chat_ui.rich.choice().map(String::from));
+    let choice = app.peek(vcx, |app, _| app.chat_ui.rich.choice().map(String::from));
     assert_eq!(choice.as_deref(), Some("Plan\n**ship it**"));
     assert!(shown(vcx, "rich-choice-plain"));
 }
@@ -189,14 +190,14 @@ fn a_rich_draft_box_goes_with_its_chat(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     remote_rich_draft(&app, vcx, false);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.submit_from_send_button(Default::default(), window, cx)
         });
     });
     frames(vcx);
     assert!(shown(vcx, "rich-choice-plain"));
-    let other = app.read_with(vcx, |app, _| {
-        app.session()
+    let other = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|session| {
                 session
                     .ordered_chats()
@@ -209,8 +210,8 @@ fn a_rich_draft_box_goes_with_its_chat(cx: &mut TestAppContext) {
     // The session's chat changes (a link clicked in a chat window, a
     // notification) and, before the frame that replaces the chat's state,
     // "Send Without Formatting" is pressed on the box still shown.
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open = quill::state::OpenView::of(Some(other));
         }
         assert!(!app.chat_ui_is_current());
@@ -218,11 +219,11 @@ fn a_rich_draft_box_goes_with_its_chat(cx: &mut TestAppContext) {
         assert_eq!(plain, None, "the box acts on chat 11 only");
     });
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.select_listed_chat(other, window, cx));
+        app.act(cx, |app, cx| app.select_listed_chat(other, window, cx));
     });
     frames(vcx);
     assert_eq!(
-        app.read_with(vcx, |app, _| app.chat_ui.rich.clone()),
+        app.peek(vcx, |app, _| app.chat_ui.rich.clone()),
         super::RichComposer::Field
     );
     assert!(!shown(vcx, "rich-choice-plain"));
@@ -235,7 +236,7 @@ fn a_rich_draft_box_goes_with_its_chat(cx: &mut TestAppContext) {
 
     // Back in chat 11 the box does not come back by itself.
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.select_listed_chat(OPEN, window, cx));
+        app.act(cx, |app, cx| app.select_listed_chat(OPEN, window, cx));
     });
     frames(vcx);
     assert!(!shown(vcx, "rich-choice-plain"));
@@ -246,13 +247,13 @@ fn the_rich_editor_shows_the_blocks_of_a_long_draft(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let markup = crate::ui::demos::composer::rich_editor_markup(32 * 1024);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.chat_ui.rich.set_editor(true);
         app.set_composer_markup(&markup, window, cx);
     });
     frames(vcx);
     assert!(shown(vcx, "rich-editor-close"));
-    let text = app.read_with(vcx, |app, cx| app.composer.read(cx).value().to_string());
+    let text = app.peek(vcx, |app, cx| app.composer.read(cx).value().to_string());
     assert_eq!(text, markup);
     let blocks = quill::rich::preview_blocks(&text);
     assert!(blocks.len() > 500, "{} blocks", blocks.len());

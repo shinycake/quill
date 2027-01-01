@@ -332,7 +332,7 @@ impl QuillApp {
 
     /// "Delete" for a removed user (tdesktop `removeKicked`).
     fn remove_from_banned(&mut self, chat_id: ChatId, user_id: i64, cx: &mut Context<Self>) {
-        let note = match self.live.as_mut() {
+        let note = match self.clients.live.as_mut() {
             Some(live) => match live.driver.remove_from_banned(chat_id, user_id) {
                 // Confirmed by the session when TDLib answers.
                 Ok(Some(_)) => {

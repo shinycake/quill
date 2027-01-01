@@ -10,6 +10,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -64,9 +65,9 @@ fn inject(
     vcx: &mut VisualTestContext,
     content: &str,
 ) -> Point<gpui_kit::Pixels> {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let present = app
-            .session()
+            .main_session()
             .and_then(|s| s.histories.get(&11))
             .is_some_and(|h| h.messages.contains_key(&901));
         if present {
@@ -77,7 +78,7 @@ fn inject(
             r#"{{"@type":"updateNewMessage","message":{{"id":901,"chat_id":11,"is_outgoing":false,"date":1790640000,"content":{content}}}}}"#
         );
         let parsed = quill::telegram::client::copy_and_parse(&json, &app.demo_ui.seq, &sink);
-        if let (Some(session), Some(parsed)) = (app.demo_session.as_mut(), parsed) {
+        if let (Some(session), Some(parsed)) = (app.clients.main_demo_mut(), parsed) {
             session.apply(parsed);
         }
         cx.notify();
@@ -85,10 +86,10 @@ fn inject(
     frames(vcx);
     // A taller history (other fonts) leaves the new row below the fold:
     // scroll to it so its media is where the press lands.
-    app.update(vcx, |app, cx| app.jump_to_latest_messages(cx));
+    app.act(vcx, |app, cx| app.jump_to_latest_messages(cx));
     frames(vcx);
     // The incoming bubble's media sits at the row's left edge.
-    let (row, at) = app.read_with(vcx, |app, _| {
+    let (row, at) = app.peek(vcx, |app, _| {
         let hits = app.history.hit_rows.borrow();
         hits.iter()
             .find_map(|(ix, bounds)| match app.history.rows.get(*ix) {
@@ -160,17 +161,19 @@ fn photo(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Point<gpui_kit:
 }
 
 fn viewer_open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| app.viewer.state.is_open())
+    app.peek(vcx, |app, _| app.viewer.state.is_open())
 }
 
 fn open_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<ChatId> {
-    app.update(vcx, |app, _| app.session().and_then(|s| s.open_chat_id()))
+    app.act(vcx, |app, _| {
+        app.main_session().and_then(|s| s.open_chat_id())
+    })
 }
 
 /// A point on the video tile of the own album (message 812 of chat 11):
 /// the right half of the mosaic at the top of that row.
 fn tile(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Point<gpui_kit::Pixels> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let hits = app.history.hit_rows.borrow();
         hits.iter()
             .find_map(|(ix, bounds)| match app.history.rows.get(*ix) {
@@ -201,7 +204,7 @@ fn press_and_move(
 }
 
 fn forward_bar(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<MessageId> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.share
             .forward
             .draft()
@@ -276,8 +279,8 @@ fn a_drag_released_back_on_its_tile_is_not_a_click(cx: &mut TestAppContext) {
 fn a_protected_chat_never_lifts_its_media(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, "ready-albums");
     let vcx = &mut vcx;
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.chats_state.protected_chats.insert(11);
         }
     });
@@ -319,10 +322,10 @@ fn a_pending_photo_does_not_lift(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, "ready-albums");
     let vcx = &mut vcx;
     photo(&app, vcx);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         if let Some(message) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|s| s.histories.get_mut(&11))
             .and_then(|h| h.messages.get_mut(&901))
         {
@@ -424,7 +427,7 @@ fn a_lifted_photo_released_over_the_history_does_not_reply(cx: &mut TestAppConte
     press_and_move(vcx, from, to);
     vcx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
     frames(vcx);
-    let replying = app.read_with(vcx, |app, _| app.chat_ui.reply().is_some());
+    let replying = app.peek(vcx, |app, _| app.chat_ui.reply().is_some());
     assert!(!replying, "the release ended a drag, not a swipe to reply");
 }
 

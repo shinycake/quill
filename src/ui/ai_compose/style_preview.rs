@@ -58,13 +58,14 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let sent = match self.live.as_mut() {
+        let sent = match self.clients.live.as_mut() {
             Some(live) => live.driver.search_text_composition_style(&name).ok(),
             // A screenshot demo answers through its session, to a request of
             // its own.
             None => self
-                .demo_session
-                .as_mut()
+                .clients
+                .demo
+                .as_deref_mut()
                 .map(|session| session.request(quill::state::RequestPurpose::Other, None)),
         };
         let Some(request) = sent else {
@@ -97,6 +98,7 @@ impl QuillApp {
             return;
         }
         let sent = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.add_text_composition_style(name));
@@ -238,7 +240,7 @@ impl QuillApp {
         let name = preview.name.clone();
         cx.notify();
         let number = i32::try_from(number).unwrap_or(i32::MAX);
-        let sent = self.live.as_mut().and_then(|live| {
+        let sent = self.clients.live.as_mut().and_then(|live| {
             live.driver
                 .get_text_composition_style_example(&name, number)
                 .ok()

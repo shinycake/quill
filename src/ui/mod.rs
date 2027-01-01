@@ -1,4 +1,4 @@
-// UI builders take many GPUI inputs by design and guard `self.live` with
+// UI builders take many GPUI inputs by design and guard `main_client()` with
 // `is_some()` before `expect`; these structural lints are allowed UI-wide.
 #![allow(
     clippy::too_many_arguments,
@@ -63,6 +63,7 @@ mod chat_theme;
 mod chat_ui_state;
 mod chat_window;
 mod chrome;
+mod clients;
 mod clipboard_files;
 mod code_highlight;
 mod composer_enter;
@@ -199,6 +200,8 @@ mod stickers_manager;
 mod storage_holds;
 mod stories_state;
 mod synthetic;
+#[cfg(test)]
+mod test_act;
 mod text_reveal;
 pub(crate) mod tooltip_timing;
 mod twofa_state;
@@ -789,3 +792,7 @@ mod slow_mode_tests;
 mod suggestion_lists_tests;
 mod task_rig_tests;
 mod topic_jump_tests;
+#[cfg(test)]
+mod two_accounts_rig_tests;
+#[cfg(test)]
+mod two_accounts_tests;

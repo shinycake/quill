@@ -3,6 +3,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -32,9 +33,9 @@ fn stored_links(
     vcx: &mut VisualTestContext,
     supergroup: i64,
 ) -> Vec<String> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let Some(info) = app
-            .session()
+            .main_session()
             .and_then(|s| s.groups.supergroup_full_infos.get(&supergroup))
         else {
             return Vec::new();
@@ -64,9 +65,9 @@ fn a_group_description_shows_only_telegram_links(cx: &mut TestAppContext) {
     // The stored list is whatever TDLib found; the panel strips it.
     let stored = stored_links(&app, &mut vcx, 72);
     assert!(stored.contains(&"https://example.com/rules".to_string()));
-    let shown = app.read_with(&vcx, |app, _| {
+    let shown = app.peek(&vcx, |app, _| {
         let info = app
-            .session()
+            .main_session()
             .and_then(|s| s.groups.supergroup_full_infos.get(&72))?;
         let kept =
             quill::text::about::strip_external_links(&info.description, &info.description_entities);
@@ -91,22 +92,22 @@ fn a_group_description_shows_only_telegram_links(cx: &mut TestAppContext) {
 fn a_users_bio_offers_translate_unless_the_button_is_off(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, "ready-info-user-bio");
     let bio = "Bonjour à tous, je suis designer à Lyon et j'adore le café.";
-    let stored = app.read_with(&vcx, |app, _| {
-        app.session()
+    let stored = app.peek(&vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.user_full_info(74).map(|i| i.bio.clone()))
     });
     assert_eq!(stored.as_deref(), Some(bio));
     let chat = quill::ids::ChatId(74);
-    let plan = app.read_with(&vcx, |app, _| app.about_menu_plan(chat, bio, None));
+    let plan = app.peek(&vcx, |app, _| app.about_menu_plan(chat, bio, None));
     assert_eq!(
         plan.copy,
         Some(quill::translate::about_menu::AboutCopy::Text(bio.into()))
     );
     assert!(plan.translate.is_some_and(|t| !t.selected));
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.preferences.translate.prefs.show_button = false;
     });
-    let off = app.read_with(&vcx, |app, _| app.about_menu_plan(chat, bio, Some("Lyon")));
+    let off = app.peek(&vcx, |app, _| app.about_menu_plan(chat, bio, Some("Lyon")));
     assert!(off.translate.is_none());
     assert!(off.copy.is_some());
 }

@@ -21,7 +21,7 @@ impl QuillApp {
     }
 
     pub(in crate::ui) fn fetch_notification_settings(&mut self) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.retry_scope_notification_settings();
             let _ = live.driver.maybe_fetch_notification_sounds();
             for scope in NotificationSettingsScope::ALL {
@@ -42,7 +42,7 @@ impl QuillApp {
         // An exceptions list dropped as stale (`updateChatNotificationSettings`)
         // is asked again while the page shows it; one on its way, one in
         // hand or a failed one asks nothing.
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             for scope in NotificationSettingsScope::ALL {
                 let _ = live.driver.maybe_fetch_notification_exceptions(scope);
             }

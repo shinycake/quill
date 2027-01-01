@@ -6,6 +6,7 @@
 
 use super::tests::{Harness, OPEN, OTHER, new_app};
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AnyWindowHandle, AppContext as _, Entity, TestAppContext};
 
@@ -18,7 +19,7 @@ fn draw(window: AnyWindowHandle, cx: &mut TestAppContext) {
 fn chat_window_shell(h: &Harness, cx: &mut TestAppContext) -> Entity<QuillShell> {
     let view = h
         .app
-        .read_with(cx, |app, _| app.windows.view_for(OTHER))
+        .peek(cx, |app, _| app.windows.view_for(OTHER))
         .expect("the chat window's view");
     view.read_with(cx, |view, _| view.shell.clone())
 }
@@ -29,7 +30,7 @@ fn shown(shell: &Entity<QuillShell>, cx: &mut TestAppContext) -> Option<DialogKi
 
 /// The chat window's Mute box, asked for by its own input.
 fn open_mute_in_chat_window(h: &Harness, chat_window: AnyWindowHandle, cx: &mut TestAppContext) {
-    h.app.update(cx, |app, cx| {
+    h.app.act(cx, |app, cx| {
         app.windows.last_press = app.window_at(Some(OTHER));
         app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
             app.open_mute_menu(cx)
@@ -49,7 +50,7 @@ fn a_box_shows_only_in_the_window_that_asked_for_it(cx: &mut TestAppContext) {
     assert_eq!(shown(&h.shell, cx), None, "the main window shows no box");
     // Input in the main window does not move it.
     h.app
-        .update(cx, |app, _| app.windows.last_press = app.window_at(None));
+        .act(cx, |app, _| app.windows.last_press = app.window_at(None));
     draw(h.main, cx);
     assert_eq!(shown(&h.shell, cx), None, "still not the main window's");
     assert_eq!(shown(&in_chat_window, cx), Some(DialogKind::MuteMenu));
@@ -64,7 +65,7 @@ fn an_app_side_close_moves_the_shells_own_value(cx: &mut TestAppContext) {
     open_mute_in_chat_window(&h, chat_window, cx);
     let in_chat_window = chat_window_shell(&h, cx);
     assert_eq!(shown(&in_chat_window, cx), Some(DialogKind::MuteMenu));
-    h.app.read_with(cx, |app, _| {
+    h.app.peek(cx, |app, _| {
         app.main_window.shown_dialogs.close(chat_window.window_id());
     });
     assert_eq!(shown(&in_chat_window, cx), None, "closed before any render");
@@ -86,7 +87,7 @@ fn a_chat_windows_box_closes_with_it_and_does_not_move(cx: &mut TestAppContext) 
         None,
         "the box did not move to the main window"
     );
-    h.app.read_with(cx, |app, _| {
+    h.app.peek(cx, |app, _| {
         assert!(app.notify.mute_box().is_none(), "its own close ran");
     });
 }
@@ -98,14 +99,14 @@ fn a_chat_windows_box_stays_there_through_a_lock(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     open_mute_in_chat_window(&h, chat_window, cx);
-    h.app.update(cx, |app, cx| {
+    h.app.act(cx, |app, cx| {
         app.set_window_scope(app.window_at(None));
         app.set_locked(true, cx);
     });
     draw(h.main, cx);
     draw(chat_window, cx);
     // The passcode is typed in the main window.
-    h.app.update(cx, |app, cx| {
+    h.app.act(cx, |app, cx| {
         app.windows.last_press = app.window_at(None);
         app.set_locked(false, cx);
     });
@@ -124,7 +125,7 @@ fn new_topic_in_a_chat_window_opens_there(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     cx.update_window(h.main, |_, window, cx| {
-        h.app.update(cx, |app, cx| {
+        h.app.act(cx, |app, cx| {
             app.windows.last_press = app.window_at(None);
             app.set_window_scope(app.window_at(None));
             app.open_forum_manage_dialog(OPEN, window, cx);
@@ -134,7 +135,7 @@ fn new_topic_in_a_chat_window_opens_there(cx: &mut TestAppContext) {
     draw(h.main, cx);
     assert_eq!(shown(&h.shell, cx), Some(DialogKind::ForumManage));
     cx.update_window(chat_window, |_, window, cx| {
-        h.app.update(cx, |app, cx| {
+        h.app.act(cx, |app, cx| {
             app.windows.last_press = app.window_at(Some(OTHER));
             app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
                 app.open_forum_topic_editor(OTHER, None, window, cx);
@@ -147,7 +148,7 @@ fn new_topic_in_a_chat_window_opens_there(cx: &mut TestAppContext) {
     assert_eq!(shown(&h.shell, cx), None, "the main window's box left it");
     let in_chat_window = chat_window_shell(&h, cx);
     assert_eq!(shown(&in_chat_window, cx), Some(DialogKind::ForumManage));
-    h.app.read_with(cx, |app, _| {
+    h.app.peek(cx, |app, _| {
         let dialog = app.admin.forum_manage_dialog.as_ref().expect("the box");
         assert_eq!(dialog.chat_id, OTHER, "the chat window's forum");
         assert!(dialog.editor.is_some(), "on the new topic's editor");
@@ -161,7 +162,7 @@ fn new_topic_for_the_main_windows_forum_opens_in_the_chat_window(cx: &mut TestAp
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     cx.update_window(h.main, |_, window, cx| {
-        h.app.update(cx, |app, cx| {
+        h.app.act(cx, |app, cx| {
             app.windows.last_press = app.window_at(None);
             app.set_window_scope(app.window_at(None));
             app.open_forum_manage_dialog(OTHER, window, cx);
@@ -171,7 +172,7 @@ fn new_topic_for_the_main_windows_forum_opens_in_the_chat_window(cx: &mut TestAp
     draw(h.main, cx);
     assert_eq!(shown(&h.shell, cx), Some(DialogKind::ForumManage));
     cx.update_window(chat_window, |_, window, cx| {
-        h.app.update(cx, |app, cx| {
+        h.app.act(cx, |app, cx| {
             app.windows.last_press = app.window_at(Some(OTHER));
             app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
                 app.open_forum_topic_editor(OTHER, None, window, cx);
@@ -193,7 +194,7 @@ fn a_create_bot_box_closes_with_its_chat_window(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     cx.update_window(chat_window, |_, window, cx| {
-        h.app.update(cx, |app, cx| {
+        h.app.act(cx, |app, cx| {
             app.windows.last_press = app.window_at(Some(OTHER));
             app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
                 app.open_bot_create(
@@ -219,7 +220,7 @@ fn a_create_bot_box_closes_with_its_chat_window(cx: &mut TestAppContext) {
     draw(h.main, cx);
     draw(h.main, cx);
     assert_eq!(shown(&h.shell, cx), None, "the box did not move");
-    h.app.read_with(cx, |app, _| {
+    h.app.peek(cx, |app, _| {
         assert!(app.dialogs.bot_create_dialog.is_none(), "its own close ran");
     });
 }
@@ -234,7 +235,7 @@ fn a_closed_windows_flow_asks_as_the_main_window(cx: &mut TestAppContext) {
     use crate::ui::status_note::StatusNote;
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
-    h.app.update(cx, |app, cx| {
+    h.app.act(cx, |app, cx| {
         app.windows.last_press = app.window_at(Some(OTHER));
         app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
             app.ensure_mini_app_poll(cx)
@@ -243,7 +244,7 @@ fn a_closed_windows_flow_asks_as_the_main_window(cx: &mut TestAppContext) {
     cx.update_window(chat_window, |_, window, _| window.remove_window())
         .unwrap();
     cx.run_until_parked();
-    h.app.update(cx, |app, _| {
+    h.app.act(cx, |app, _| {
         assert_eq!(
             app.as_asked_by(app.window_at(Some(OTHER)), |app| app.asking_window()),
             Some(app.window_at(None)),
@@ -266,7 +267,7 @@ fn a_closed_windows_flow_asks_as_the_main_window(cx: &mut TestAppContext) {
 fn a_failed_date_lookup_toasts_in_the_window_that_asked(cx: &mut TestAppContext) {
     let h = new_app(cx);
     let _chat_window = h.open_in_new_window(OTHER, cx);
-    h.app.update(cx, |app, _| {
+    h.app.act(cx, |app, _| {
         assert!(app.say_date_jumps_failed(vec![Some(OTHER)]));
         assert_eq!(
             app.connection.toasts.visible_host(),
@@ -305,7 +306,7 @@ fn a_chat_windows_video_chat_start_goes_on_in_its_own_frames(cx: &mut TestAppCon
             Some(CreateStep::Waiting(_))
         )
     };
-    h.app.update(cx, |app, _| {
+    h.app.act(cx, |app, _| {
         app.group_call_boxes.start_dialog = Some(GroupCallCreate {
             chat_id: OTHER,
             kind: CreateKind::Now,
@@ -317,18 +318,18 @@ fn a_chat_windows_video_chat_start_goes_on_in_its_own_frames(cx: &mut TestAppCon
             other,
             crate::ui::chat_window::AskWaits::Demo,
         );
-        let session = app.demo_session.as_mut().expect("a demo session");
+        let session = app.clients.main_demo_mut().expect("a demo session");
         let mut asked = CreateJoinAs::asking(OTHER.0, request);
         asked.accept(Some(request), Vec::new());
         session.calls.create_join_as = Some(asked);
     });
     draw(h.main, cx);
     assert!(
-        h.app.read_with(cx, |app, _| waiting(app)),
+        h.app.peek(cx, |app, _| waiting(app)),
         "the main window's frame leaves it"
     );
     draw(chat_window, cx);
-    h.app.read_with(cx, |app, _| {
+    h.app.peek(cx, |app, _| {
         assert!(!waiting(app), "the chat window's frame took the answer");
     });
 }
@@ -348,15 +349,15 @@ fn a_premium_limit_toast_shows_in_the_window_that_hit_it(cx: &mut TestAppContext
         .unwrap()
     };
     let (main_before, chat_before) = (toasts(h.main, cx), toasts(chat_window, cx));
-    h.app.update(cx, |app, _| {
+    h.app.act(cx, |app, _| {
         app.windows.last_press = app.window_at(Some(OTHER));
-        let session = app.demo_session.as_mut().expect("a demo session");
+        let session = app.clients.main_demo_mut().expect("a demo session");
         session.open_premium_limit(PremiumLimitKind::SavedGifs, 0);
         assert!(session.payments.hub.limit_toast().is_some(), "a toast kind");
     });
     draw(h.main, cx);
     assert!(
-        h.app.read_with(cx, |app, _| app.session().is_some_and(|s| s
+        h.app.peek(cx, |app, _| app.main_session().is_some_and(|s| s
             .payments
             .hub
             .limit_toast()
@@ -376,7 +377,7 @@ fn a_premium_limit_toast_shows_in_the_window_that_hit_it(cx: &mut TestAppContext
 #[gpui_kit::test]
 fn an_account_notice_is_freed_by_its_windows_close_not_dismissed(cx: &mut TestAppContext) {
     let h = new_app(cx);
-    h.app.update(cx, |app, _| {
+    h.app.act(cx, |app, _| {
         let other = app.window_at(OTHER);
         app.windows
             .dialog_opened_in(DialogKind::AccountNotice, other);
@@ -429,7 +430,7 @@ fn an_ask_made_before_its_request_waits_for_that_request(cx: &mut TestAppContext
     use quill::ids::RequestId;
     let h = new_app(cx);
     let sent_after = RequestId(41);
-    h.app.update(cx, |app, _| {
+    h.app.act(cx, |app, _| {
         let waits_of = |app: &crate::ui::app::QuillApp| {
             app.windows
                 .asked_dialogs()
@@ -466,13 +467,13 @@ fn closing_a_chat_window_forgets_the_acks_of_its_bar_work(cx: &mut TestAppContex
     let h = new_app(cx);
     let chat_window = h.open_in_new_window(OTHER, cx);
     let request = RequestId(4_000_001);
-    h.app.update(cx, |app, cx| {
+    h.app.act(cx, |app, cx| {
         app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
             app.chat_ui.bar_work = BarWork::Out {
                 kind: BarKind::Report,
                 waiting: vec![request],
             };
-            if let Some(session) = app.session_mut() {
+            if let Some(session) = app.main_session_mut() {
                 session.acks.expect(request);
             }
         })
@@ -480,8 +481,8 @@ fn closing_a_chat_window_forgets_the_acks_of_its_bar_work(cx: &mut TestAppContex
     cx.update_window(chat_window, |_, window, _| window.remove_window())
         .unwrap();
     cx.run_until_parked();
-    h.app.update(cx, |app, _| {
-        let session = app.session_mut().expect("a session");
+    h.app.act(cx, |app, _| {
+        let session = app.main_session_mut().expect("a session");
         session.acks.settle(request, Answer::Done);
         assert_eq!(
             session.acks.take(request),

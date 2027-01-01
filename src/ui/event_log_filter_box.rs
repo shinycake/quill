@@ -139,7 +139,7 @@ impl QuillApp {
         else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver
                 .set_chat_event_log_filter(chat_id, choice.categories, choice.admins);
         }

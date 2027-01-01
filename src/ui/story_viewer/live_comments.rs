@@ -268,7 +268,7 @@ impl QuillApp {
             ids.dedup();
             ids
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             for file_id in file_ids {
                 let _ = live.driver.download_file(file_id, 1);
             }

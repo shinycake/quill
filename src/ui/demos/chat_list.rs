@@ -45,7 +45,7 @@ impl QuillApp {
         // user / Select. The menu sits below the rows so both badges
         // and the select bar stay visible (capture at
         // QUILL_DEMO_WINDOW_SIZE=1200x1250 on a 1400x1400 display).
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_chat_list_3(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }
@@ -66,7 +66,7 @@ impl QuillApp {
     }
 
     fn demo_delete_chat_dialog(&mut self, variant: &str, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             if session.chat_list.chat_folders.is_empty() {
                 for (id, name) in [(7, "Work"), (8, "Family")] {
                     session.chat_list.chat_folders.push(ChatFolderInfo {
@@ -194,7 +194,7 @@ impl QuillApp {
         } else {
             11
         };
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             for (id, name) in [(7, "Work"), (8, "Family")] {
                 session
                     .chat_list
@@ -243,7 +243,7 @@ impl QuillApp {
 
     fn demo_ready_chat_list_search(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
         // Slice CL2: sidebar search showing the empty-result state.
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             session.open_search();
             let search = &mut session.search.search;
             search.begin_query("xyzzy-no-such-chat");
@@ -255,7 +255,7 @@ impl QuillApp {
     }
 
     fn demo_ready_typing(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_ready_typing(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }

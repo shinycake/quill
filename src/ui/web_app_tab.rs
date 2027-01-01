@@ -76,7 +76,7 @@ impl QuillApp {
 
     /// Retry of the failed Apps list.
     pub(super) fn retry_grossing_apps(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.fetch_grossing_web_app_bots();
         }
         cx.notify();

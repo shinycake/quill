@@ -4,6 +4,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::test::TestWindowExt as _;
@@ -44,7 +45,7 @@ fn the_pill_link_opens_the_proxy_list_over_sign_in(cx: &mut TestAppContext) {
     vcx.update(|window, cx| window.click("proxy-strip-settings", cx));
     vcx.run_until_parked();
     vcx.update(|window, cx| window.render_frame(cx));
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.auth_ui.proxy_list_open);
         assert!(!app.settings.open(), "no Settings window while signed out");
     });
@@ -53,7 +54,7 @@ fn the_pill_link_opens_the_proxy_list_over_sign_in(cx: &mut TestAppContext) {
 
     vcx.update(|window, cx| window.click("proxy-add", cx));
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.settings.proxy.editor.is_some(), "the edit box opens");
     });
 }
@@ -68,10 +69,10 @@ fn the_proxy_list_box_ends_with_the_sign_in_screen(cx: &mut TestAppContext) {
     vcx.update(|window, cx| window.click("proxy-strip-settings", cx));
     vcx.run_until_parked();
     vcx.update(|window, cx| window.render_frame(cx));
-    assert!(app.read_with(&vcx, |app, _| app.proxy_list_box_shown()));
+    assert!(app.peek(&vcx, |app, _| app.proxy_list_box_shown()));
 
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.session_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.main_session_mut() {
             session.auth = quill::telegram::envelope::AuthorizationState::Ready;
         }
         // What the poll does when the authorization moves on.
@@ -81,19 +82,19 @@ fn the_proxy_list_box_ends_with_the_sign_in_screen(cx: &mut TestAppContext) {
     });
     vcx.run_until_parked();
     vcx.update(|window, cx| window.render_frame(cx));
-    assert!(!app.read_with(&vcx, |app, _| app.proxy_list_box_shown()));
-    assert!(!app.read_with(&vcx, |app, _| app.auth_ui.proxy_list_open));
+    assert!(!app.peek(&vcx, |app, _| app.proxy_list_box_shown()));
+    assert!(!app.peek(&vcx, |app, _| app.auth_ui.proxy_list_open));
     assert!(!vcx.update(|window, cx| window.has_active_dialog(cx)));
 
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.session_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.main_session_mut() {
             session.auth = quill::telegram::envelope::AuthorizationState::WaitPhoneNumber;
         }
         cx.notify();
     });
     vcx.run_until_parked();
     vcx.update(|window, cx| window.render_frame(cx));
-    assert!(!app.read_with(&vcx, |app, _| app.proxy_list_box_shown()));
+    assert!(!app.peek(&vcx, |app, _| app.proxy_list_box_shown()));
 }
 
 /// The line under the list hides itself, and a newer line is not hidden by
@@ -103,15 +104,15 @@ fn the_list_notice_hides_itself_after_its_own_timer(cx: &mut TestAppContext) {
     let (app, mut vcx) = sign_in_via_proxy(cx);
     vcx.run_until_parked();
     let text = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.settings.proxy.notice.text().map(str::to_string)
         })
     };
-    app.update(&mut vcx, |app, cx| app.proxy_notice("first", cx));
+    app.act(&mut vcx, |app, cx| app.proxy_notice("first", cx));
     vcx.executor()
         .advance_clock(std::time::Duration::from_millis(3_000));
     vcx.run_until_parked();
-    app.update(&mut vcx, |app, cx| app.proxy_notice("second", cx));
+    app.act(&mut vcx, |app, cx| app.proxy_notice("second", cx));
     vcx.executor()
         .advance_clock(std::time::Duration::from_millis(2_000));
     vcx.run_until_parked();

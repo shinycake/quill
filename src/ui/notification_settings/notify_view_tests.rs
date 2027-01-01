@@ -4,6 +4,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::notify::NotifyView;
@@ -29,7 +30,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 #[gpui_kit::test]
 fn previews_show_by_default_and_the_switches_follow_tdesktop(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         // Regression: previews used to be hidden with no way to show them.
         assert_eq!(app.notify_view(), NotifyView::ShowPreview);
         assert!(app.notify_view_section(cx).is_some());
@@ -48,9 +49,9 @@ fn previews_show_by_default_and_the_switches_follow_tdesktop(cx: &mut TestAppCon
 #[gpui_kit::test]
 fn with_no_account_on_screen_the_switch_is_the_apps(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
-        app.demo_session = None;
-        assert!(app.session().is_none());
+    app.act_in(&mut vcx, |app, _, cx| {
+        app.clients.take_demo();
+        assert!(app.main_session().is_none());
         app.set_desktop_notifications(false, cx);
         assert!(!app.desktop_notifications_enabled());
         app.set_desktop_notifications(true, cx);

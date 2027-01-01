@@ -3,6 +3,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::group_call_state::CallBox;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 
@@ -26,8 +27,8 @@ fn open_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 #[gpui_kit::test]
 fn the_lock_closes_the_invite_and_share_boxes(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx);
-    app.update_in(&mut vcx, |app, _, _| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act_in(&mut vcx, |app, _, _| {
+        let Some(session) = app.clients.main_demo_mut() else {
             panic!("the demo has a session");
         };
         session.calls.active_group_call = Some(quill::state::ActiveGroupCall::fresh(1));
@@ -38,7 +39,7 @@ fn the_lock_closes_the_invite_and_share_boxes(cx: &mut TestAppContext) {
             crate::ui::group_call_state::ShareLink::Listener,
         )),
     ] {
-        app.update_in(&mut vcx, |app, _, cx| {
+        app.act_in(&mut vcx, |app, _, cx| {
             assert!(app.open_call_box(open), "the call has a window to open it");
             app.close_call_layers_for_lock(cx);
             assert!(matches!(app.call_box(), Some(CallBox::None)));

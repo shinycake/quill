@@ -189,7 +189,7 @@ impl QuillApp {
         }
         if matches!(old, PanelMode::Status(_))
             && !matches!(mode, PanelMode::Status(_))
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             live.driver.close_emoji_status_choices();
         }

@@ -90,13 +90,13 @@ impl QuillApp {
             .emoji_set_search_input
             .update(cx, |input, cx| input.set_value("", window, cx));
         self.open_box(DialogKind::EmojiSets);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live.driver.open_emoji_sets().is_err() {
                 self.set_note(StatusNote::error(tr(
                     keys::Q_MEDIA_COULD_NOT_LOAD_EMOJI_PACKS,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.stickers.emoji.open = true;
         }
         cx.notify();
@@ -104,9 +104,9 @@ impl QuillApp {
     pub(super) fn close_emoji_sets(&mut self, cx: &mut Context<Self>) {
         // A search still waiting on its pause is for a box that is gone.
         self.pickers.emoji_sets_view.cancel_typing();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.stickers.emoji.open = false;
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.stickers.emoji.open = false;
         }
         cx.notify();
@@ -128,13 +128,13 @@ impl QuillApp {
         self.pickers
             .emoji_set_scroll
             .set_offset(point(px(0.), px(0.)));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live.driver.select_emoji_set_tab(tab).is_err() {
                 self.set_note(StatusNote::error(tr(
                     keys::Q_MEDIA_COULD_NOT_LOAD_EMOJI_PACKS,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.stickers.emoji.tab = tab;
         }
         cx.notify();
@@ -178,13 +178,13 @@ impl QuillApp {
         self.pickers
             .emoji_set_scroll
             .set_offset(point(px(0.), px(0.)));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live.driver.search_emoji_packs(query).is_err() {
                 self.set_note(StatusNote::error(tr(
                     keys::Q_MEDIA_COULD_NOT_SEARCH_EMOJI_PACKS,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             let needle = query.to_lowercase();
             let emoji = &mut session.stickers.emoji;
             emoji.tab = EmojiSetTab::Search;
@@ -211,7 +211,7 @@ impl QuillApp {
         {
             return;
         }
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.more_trending_emoji_packs().is_err()
         {
             self.set_note(StatusNote::error(tr(
@@ -226,7 +226,7 @@ impl QuillApp {
         self.view_message_sticker_set(id, cx);
     }
     fn install_emoji_set(&mut self, id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.set_emoji_pack_installed(id, true) {
@@ -448,7 +448,7 @@ impl QuillApp {
             this.close_emoji_sets(cx)
         });
         app.update(cx, |this, cx| {
-            if let Some(live) = this.live.as_mut() {
+            if let Some(live) = this.clients.live.as_mut() {
                 let _ = live.driver.ensure_emoji_pack_covers();
             }
             let body = this.emoji_sets_panel(cx);

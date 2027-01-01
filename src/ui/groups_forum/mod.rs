@@ -70,7 +70,7 @@ impl QuillApp {
         }
         self.admin.forum_manage_dialog = Some(ForumManageDialog::new(window, cx, chat_id));
         self.open_box(DialogKind::ForumManage);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.refresh_forum_topics(chat_id);
         }
         cx.notify();
@@ -151,7 +151,7 @@ impl QuillApp {
                 0,
             ),
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.load_forum_topic_icons();
             // The list may be cached already: its thumbnails come now
             // (a list still loading downloads them when it lands).
@@ -249,7 +249,7 @@ impl QuillApp {
         {
             return;
         }
-        let sent = match self.live.as_mut() {
+        let sent = match self.clients.live.as_mut() {
             Some(live) => {
                 let result = match editor.target {
                     None => live.driver.create_forum_topic_with_icon(
@@ -354,7 +354,7 @@ impl QuillApp {
             );
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let result = match action {
                 ForumTopicAction::Close => live
                     .driver

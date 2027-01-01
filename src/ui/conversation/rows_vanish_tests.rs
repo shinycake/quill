@@ -10,7 +10,7 @@ fn a_dissolve_runs_and_ends_in_a_pane_without_rows(cx: &mut TestAppContext) {
     quill::power_saving::set(0);
     quill::power_saving::set_force_all(false);
     quill::power_saving::set_os_reduce_motion(false);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.begin_vanish(ChatId(GROUP), &[MessageId(202)], Deletion::Local);
         app.paint_vanishing_for_test();
     });
@@ -22,33 +22,33 @@ fn a_dissolve_runs_and_ends_in_a_pane_without_rows(cx: &mut TestAppContext) {
         ],
     );
     frames(vcx);
-    let (running, _) = app.read_with(vcx, |app, _| app.vanishing_state_for_test());
+    let (running, _) = app.peek(vcx, |app, _| app.vanishing_state_for_test());
     assert_eq!(running, 1, "the dissolve started with the rows");
     // The chat is closed: this pane builds no rows.
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open = quill::state::OpenView::of(None);
         }
         cx.notify();
     });
     frames(vcx);
-    let (_, first) = app.read_with(vcx, |app, _| app.vanishing_state_for_test());
+    let (_, first) = app.peek(vcx, |app, _| app.vanishing_state_for_test());
     // 1.2 s on: the row phase (1.05 s) is over, the dust (2 s) still flies.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.advance_vanish_clock(1.2);
         cx.notify();
     });
     frames(vcx);
-    let (running, second) = app.read_with(vcx, |app, _| app.vanishing_state_for_test());
+    let (running, second) = app.peek(vcx, |app, _| app.vanishing_state_for_test());
     assert_eq!(running, 1, "the dust is still showing");
     assert!(second > first, "the clock moves on every frame of the pane");
     // The dust settles: the next frame drops it, so no tick is asked for.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.advance_vanish_clock(5.);
         cx.notify();
     });
     frames(vcx);
-    let (running, _) = app.read_with(vcx, |app, _| app.vanishing_state_for_test());
+    let (running, _) = app.peek(vcx, |app, _| app.vanishing_state_for_test());
     assert_eq!(running, 0, "a finished dissolve is dropped without rows");
 }
 
@@ -63,7 +63,7 @@ fn a_dissolve_is_its_own_chats(cx: &mut TestAppContext) {
     quill::power_saving::set(0);
     quill::power_saving::set_force_all(false);
     quill::power_saving::set_os_reduce_motion(false);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.begin_vanish(ChatId(GROUP), &[MessageId(202)], Deletion::Local);
         app.paint_vanishing_for_test();
     });
@@ -75,7 +75,7 @@ fn a_dissolve_is_its_own_chats(cx: &mut TestAppContext) {
         ],
     );
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.vanish_progress(ChatId(GROUP), MessageId(202)).is_some());
         assert!(
             app.vanish_progress(ChatId(GROUP + 1), MessageId(202))
@@ -99,13 +99,13 @@ fn a_delete_still_waiting_asks_for_no_frames(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     open_group(&app, vcx);
     dissolves_enabled();
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.begin_vanish(ChatId(GROUP), &[MessageId(202)], Deletion::Local);
         app.paint_vanishing_for_test();
     });
     frames(vcx);
     let demand = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.frame.window_active.set(true);
             app.frame.animation_demand.set(0);
             let _ = app.vanish_overlay(cx);
@@ -132,7 +132,7 @@ fn the_last_messages_of_a_chat_dissolve_too(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     open_group(&app, vcx);
     dissolves_enabled();
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.begin_vanish(
             ChatId(GROUP),
             &[MessageId(201), MessageId(202), MessageId(203)],
@@ -148,7 +148,7 @@ fn the_last_messages_of_a_chat_dissolve_too(cx: &mut TestAppContext) {
         ],
     );
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         for id in [201, 202, 203] {
             assert!(
                 app.vanish_progress(ChatId(GROUP), MessageId(id)).is_some(),
@@ -167,20 +167,20 @@ fn dust_starts_only_from_a_row_painted_in_the_latest_frame(cx: &mut TestAppConte
     let vcx = &mut vcx;
     open_group(&app, vcx);
     dissolves_enabled();
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.begin_vanish(ChatId(GROUP), &[MessageId(202)], Deletion::Local);
     });
-    let shown = app.read_with(vcx, |app, _| app.vanishing_painted_for_test());
+    let shown = app.peek(vcx, |app, _| app.vanishing_painted_for_test());
     assert_eq!(shown, [true], "painted in the latest frame");
     // Another chat shows: the group's rows are no longer painted.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(ChatId(11), window, cx);
     });
     frames(vcx);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.begin_vanish(ChatId(GROUP), &[MessageId(203)], Deletion::Local);
     });
-    let shown = app.read_with(vcx, |app, _| app.vanishing_painted_for_test());
+    let shown = app.peek(vcx, |app, _| app.vanishing_painted_for_test());
     assert_eq!(shown, [true, false], "the group's row is out of date");
 }
 
@@ -193,10 +193,10 @@ fn a_message_missing_from_the_rows_is_not_a_deleted_one(cx: &mut TestAppContext)
     let vcx = &mut vcx;
     open_group(&app, vcx);
     dissolves_enabled();
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.begin_vanish(ChatId(GROUP), &[MessageId(202)], Deletion::Local);
         let mut rows: Vec<quill::state::HistoryMessage> = app
-            .session()
+            .main_session()
             .and_then(|s| s.histories.get(&GROUP))
             .map(|h| {
                 h.messages
@@ -225,7 +225,7 @@ fn a_refused_delete_drops_its_ghost_and_an_answered_one_waits(cx: &mut TestAppCo
     let vcx = &mut vcx;
     open_group(&app, vcx);
     dissolves_enabled();
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let mut acks = RequestAcks::default();
         let (refused, answered) = (RequestId(901), RequestId(902));
         acks.expect(refused);
@@ -251,7 +251,7 @@ fn a_delete_no_ghost_holds_registers_no_ack(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     open_group(&app, vcx);
     dissolves_enabled();
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let sent = Deletion::Sent(RequestId(910));
         assert!(app.begin_vanish(ChatId(GROUP), &[MessageId(202)], sent));
         assert!(
@@ -283,7 +283,7 @@ fn a_ghost_that_ends_or_crumbles_leaves_no_ack(cx: &mut TestAppContext) {
     open_group(&app, vcx);
     dissolves_enabled();
     let (waits, lands) = (RequestId(920), RequestId(921));
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.freeze_vanish_clock();
         app.begin_vanish(ChatId(GROUP), &[MessageId(202)], Deletion::Sent(waits));
         app.begin_vanish(ChatId(GROUP), &[MessageId(203)], Deletion::Sent(lands));
@@ -297,7 +297,7 @@ fn a_ghost_that_ends_or_crumbles_leaves_no_ack(cx: &mut TestAppContext) {
         ],
     );
     frames(vcx);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let mut acks = RequestAcks::default();
         acks.expect(waits);
         acks.expect(lands);
@@ -325,7 +325,7 @@ fn frames_stop_after_the_crumble_of_a_delete_answered_while_waiting(cx: &mut Tes
     open_group(&app, vcx);
     dissolves_enabled();
     let request = RequestId(930);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.freeze_vanish_clock();
         app.begin_vanish(ChatId(GROUP), &[MessageId(202)], Deletion::Sent(request));
         app.paint_vanishing_for_test();
@@ -344,7 +344,7 @@ fn frames_stop_after_the_crumble_of_a_delete_answered_while_waiting(cx: &mut Tes
         ],
     );
     frames(vcx);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         assert!(app.vanishing_animating_for_test(), "the dust is playing");
         assert_eq!(
             app.vanishing_held_for_test(),
@@ -359,7 +359,7 @@ fn frames_stop_after_the_crumble_of_a_delete_answered_while_waiting(cx: &mut Tes
         );
     });
     frames(vcx);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let (left, _) = app.vanishing_state_for_test();
         assert_eq!(left, 0, "pruned by the frame, with no poll after it");
     });
@@ -376,11 +376,11 @@ fn a_waiting_ghost_of_a_chat_not_shown_is_dropped_once_its_message_is_gone(
     let vcx = &mut vcx;
     open_group(&app, vcx);
     dissolves_enabled();
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.begin_vanish(ChatId(GROUP), &[MessageId(202)], Deletion::Local);
         app.paint_vanishing_for_test();
         // Another chat is shown (none here) when the deletion lands.
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.open = quill::state::OpenView::of(None);
         }
     });
@@ -391,7 +391,7 @@ fn a_waiting_ghost_of_a_chat_not_shown_is_dropped_once_its_message_is_gone(
             r#"{"@type":"updateDeleteMessages","chat_id":31,"message_ids":[202],"is_permanent":true,"from_cache":false}"#,
         ],
     );
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         assert_eq!(app.vanishing_state_for_test().0, 1, "still waiting");
         app.settle_vanishing(cx);
         assert_eq!(app.vanishing_state_for_test().0, 0, "dropped");

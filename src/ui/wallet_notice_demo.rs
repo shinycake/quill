@@ -76,8 +76,9 @@ impl QuillApp {
     /// What the open Money page shows: a transfer and an NFT.
     fn seed_demo_money_lists(&mut self) {
         let Some(money) = self
-            .demo_session
-            .as_mut()
+            .clients
+            .demo
+            .as_deref_mut()
             .and_then(|session| session.ton_wallet.money.as_mut())
         else {
             return;
@@ -96,7 +97,7 @@ impl QuillApp {
 
     fn demo_wallet_notice(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mode = demo_mode();
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             let wallet = &mut session.ton_wallet;
             wallet.set_can_use(true);
             wallet.ton_usd_rate = Some(3.0);
@@ -158,7 +159,7 @@ impl QuillApp {
             }
             "notice-send-money" => self.show_wallet_notice(WalletSurface::SendMoney, cx),
             "header" => {
-                if let Some(session) = self.demo_session.as_mut() {
+                if let Some(session) = self.clients.demo.as_deref_mut() {
                     session
                         .ton_wallet
                         .profile_addresses

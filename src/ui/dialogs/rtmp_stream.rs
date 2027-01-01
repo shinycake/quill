@@ -346,7 +346,7 @@ impl QuillApp {
     ) {
         self.group_call_boxes.rtmp_start = RtmpStartUi::default();
         self.open_box(DialogKind::RtmpStart);
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => {
                 if live.driver.begin_rtmp_start(chat_id).is_err() {
                     server_error_toast(window, cx);
@@ -355,7 +355,7 @@ impl QuillApp {
             // Screenshot demos and tests have no TDLib: the process opens
             // and the fixture supplies the answer.
             None => {
-                if let Some(session) = self.demo_session.as_mut() {
+                if let Some(session) = self.clients.demo.as_deref_mut() {
                     session.calls.rtmp_start = Some(RtmpStart::new(chat_id, RequestId(0)));
                 }
             }
@@ -366,10 +366,10 @@ impl QuillApp {
     /// The box closed (Cancel, Esc, backdrop): end the process.
     pub(in crate::ui) fn close_rtmp_start(&mut self, cx: &mut Context<Self>) {
         self.group_call_boxes.rtmp_start = RtmpStartUi::default();
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => live.driver.close_rtmp_start(),
             None => {
-                if let Some(session) = self.demo_session.as_mut() {
+                if let Some(session) = self.clients.demo.as_deref_mut() {
                     session.calls.rtmp_start = None;
                 }
             }
@@ -420,7 +420,7 @@ impl QuillApp {
             chat_id.0,
             self.session().is_some_and(|s| s.chat_am_creator(chat_id)),
         );
-        if let Some(live) = self.live.as_ref()
+        if let Some(live) = self.clients.live.as_ref()
             && live
                 .driver
                 .check_create_video_chat(chat_id.0, String::new(), 0)
@@ -432,10 +432,10 @@ impl QuillApp {
         }
         self.end_current_call_for_create(cx);
         self.group_call_boxes.rtmp_start = RtmpStartUi::default();
-        let sent = match self.live.as_mut() {
+        let sent = match self.clients.live.as_mut() {
             Some(live) => live.driver.start_rtmp_stream().ok(),
             // Screenshot demos and tests have no TDLib: the process ends.
-            None => self.demo_session.as_mut().map(|session| {
+            None => self.clients.demo.as_deref_mut().map(|session| {
                 session.calls.rtmp_start = None;
                 RequestId(0)
             }),
@@ -446,7 +446,7 @@ impl QuillApp {
     /// The revoke confirmation was accepted: ask for a new URL and key.
     fn revoke_rtmp_start_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.group_call_boxes.rtmp_start.view = RtmpBoxView::default();
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.revoke_rtmp_start_key().is_err()
         {
             server_error_toast(window, cx);
@@ -461,9 +461,9 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let session = match self.live.as_mut() {
+        let session = match self.clients.live.as_mut() {
             Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
+            None => self.clients.demo.as_deref_mut(),
         };
         let Some(session) = session else {
             return;

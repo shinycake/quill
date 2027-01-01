@@ -168,7 +168,7 @@ impl QuillApp {
             return;
         }
         let normalized = params.and_then(TextCompositionParameters::normalized);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live
                 .driver
                 .set_chat_text_composition_parameters(chat_id, normalized.as_ref())
@@ -180,7 +180,7 @@ impl QuillApp {
                     self.set_note(StatusNote::error(tr(keys::AI_COMPOSE_ERROR)));
                 }
             }
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.clients.demo.as_deref_mut() {
             demo.messages
                 .ai_compose
                 .apply_chat_params_update(chat_id.0, normalized);
@@ -375,7 +375,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live
                 .driver
                 .fix_recognized_text_with_ai(chat_id, message_id, &original)

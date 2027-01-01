@@ -200,7 +200,9 @@ impl QuillApp {
                 if !open {
                     let _ = close_owner.update(cx, |this, cx| {
                         let in_sidebar = this.focus_sidebar.contains_focused(window, cx);
-                        this.restore_select_bar_focus(in_sidebar, window, cx);
+                        this.in_window_scope(this.windows.main(), cx, |this, cx| {
+                            this.restore_select_bar_focus(in_sidebar, window, cx);
+                        });
                     });
                 }
             });

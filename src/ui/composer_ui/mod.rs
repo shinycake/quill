@@ -186,7 +186,7 @@ impl QuillApp {
             return;
         }
         let reply = self.send_reply_for(chat_id, cx);
-        let sent = if let Some(live) = self.live.as_mut() {
+        let sent = if let Some(live) = self.clients.live.as_mut() {
             let result = live.driver.send_animation(
                 chat_id,
                 quill::telegram::requests::AnimationSend {
@@ -207,7 +207,7 @@ impl QuillApp {
                 StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_SEND_GIF))
             });
             ok
-        } else if self.demo_session.is_some() {
+        } else if self.clients.demo.as_deref().is_some() {
             self.apply_demo_gif(chat_id, file_id, duration, width, height, reply);
             self.set_note(StatusNote::silent(tr(
                 keys::Q_CHAT_DEMO_GIF_APPLIED_LOCALLY_NO,
@@ -241,9 +241,9 @@ impl QuillApp {
             self.close_stickers_manager(cx);
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.close_sticker_panel();
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.stickers.stickers.close();
         }
         self.set_note(StatusNote::silent(tr(keys::Q_CHAT_STICKERS_CLOSED)));
@@ -251,7 +251,7 @@ impl QuillApp {
     }
 
     pub(super) fn select_sticker_set(&mut self, set_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.select_sticker_set(set_id) {
@@ -259,7 +259,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_OPEN_STICKER_SET)),
                 },
             );
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.select_sticker_set(set_id);
             self.set_note(StatusNote::silent(tr(keys::Q_CHAT_STICKER_SET)));
         }

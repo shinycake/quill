@@ -337,6 +337,44 @@ impl QuillApp {
         }
     }
 
+    /// `cx.listener` for an action, run as the window being built. An
+    /// action chosen in a menu goes out after the press that chose it, with
+    /// no window in place.
+    pub(in crate::ui) fn window_listener<E: ?Sized, F>(
+        &self,
+        cx: &Context<Self>,
+        f: F,
+    ) -> impl Fn(&E, &mut Window, &mut App) + 'static + use<E, F>
+    where
+        F: Fn(&mut Self, &E, &mut Window, &mut Context<Self>) + 'static,
+    {
+        let app = cx.weak_entity();
+        let in_place = self.windows.in_place;
+        move |event, window, cx| {
+            let _ = app.update(cx, |this, cx| {
+                this.in_window_scope(in_place, cx, |this, cx| f(this, event, window, cx));
+            });
+        }
+    }
+
+    /// [`Self::window_listener`] for what only the main window draws.
+    pub(in crate::ui) fn main_listener<E: ?Sized, F>(
+        cx: &Context<Self>,
+        f: F,
+    ) -> impl Fn(&E, &mut Window, &mut App) + 'static + use<E, F>
+    where
+        F: Fn(&mut Self, &E, &mut Window, &mut Context<Self>) + 'static,
+    {
+        let app = cx.weak_entity();
+        move |event, window, cx| {
+            let _ = app.update(cx, |this, cx| {
+                this.in_window_scope(this.windows.main(), cx, |this, cx| {
+                    f(this, event, window, cx)
+                });
+            });
+        }
+    }
+
     /// `cx.spawn` for work that belongs to the window whose state is in
     /// place now, on the screen on screen now.
     pub(in crate::ui) fn spawn_scoped<AsyncFn, R>(&self, cx: &Context<Self>, f: AsyncFn) -> Task<R>

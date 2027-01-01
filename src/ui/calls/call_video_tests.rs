@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -40,10 +41,10 @@ fn open_call(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext, V
     let app: Entity<QuillApp> = slot.borrow().clone().expect("the app");
     let mut main = VisualTestContext::from_window(handle.into(), cx);
     frames(&mut main);
-    app.update(&mut main, |app, cx| app.sync_call_window(cx));
+    app.act(&mut main, |app, cx| app.sync_call_window(cx));
     frames(&mut main);
     let window = app
-        .read_with(&main, |app, _| app.calls.window.handle())
+        .peek(&main, |app, _| app.calls.window.handle())
         .expect("the call window opens");
     let mut call = VisualTestContext::from_window(window, cx);
     frames(&mut call);
@@ -62,7 +63,7 @@ fn your_camera_draws_through_a_live_player_mirrored(cx: &mut TestAppContext) {
         call.debug_bounds("call-remote-picture").is_some(),
         "the peer's picture is drawn"
     );
-    app.read_with(call, |app, _| {
+    app.peek(call, |app, _| {
         let local = app
             .calls
             .local_player
@@ -94,10 +95,10 @@ fn your_camera_draws_through_a_live_player_mirrored(cx: &mut TestAppContext) {
 fn turning_the_camera_off_drops_your_preview(cx: &mut TestAppContext) {
     let (app, _main, mut call) = open_call(cx);
     let call = &mut call;
-    app.update(call, |app, cx| {
+    app.act(call, |app, cx| {
         if let Some(active) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|s| s.calls.active_call.as_mut())
         {
             active.set_camera_on(false);
@@ -106,7 +107,7 @@ fn turning_the_camera_off_drops_your_preview(cx: &mut TestAppContext) {
     });
     frames(call);
     assert!(call.debug_bounds("call-local-picture").is_none());
-    app.read_with(call, |app, _| {
+    app.peek(call, |app, _| {
         assert!(app.calls.local_player.is_none(), "the player went");
         assert!(app.calls.remote_player.is_some(), "the peer stays");
     });
@@ -116,15 +117,15 @@ fn turning_the_camera_off_drops_your_preview(cx: &mut TestAppContext) {
 fn the_players_go_with_the_call(cx: &mut TestAppContext) {
     let (app, mut main, _call) = open_call(cx);
     let main = &mut main;
-    app.update(main, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(main, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.calls.active_call = None;
             session.calls.summary = None;
         }
         app.sync_call_window(cx);
     });
     frames(main);
-    app.read_with(main, |app, _| {
+    app.peek(main, |app, _| {
         assert!(app.calls.window.handle().is_none(), "the window closed");
         assert!(app.calls.local_player.is_none());
         assert!(app.calls.remote_player.is_none());
@@ -135,7 +136,7 @@ fn the_players_go_with_the_call(cx: &mut TestAppContext) {
 fn a_low_disk_shows_its_bar_in_the_call_window(cx: &mut TestAppContext) {
     let (app, mut main, mut call) = open_call(cx);
     assert!(call.update(|window, _| window.try_find("disk-low-storage").is_none()));
-    app.update(&mut main, |app, cx| {
+    app.act(&mut main, |app, cx| {
         app.apply_disk_reading(Some(quill::disk_guard::FLOORS.warn - 1), cx);
     });
     frames(&mut call);

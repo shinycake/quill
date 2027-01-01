@@ -6,6 +6,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::frame_clock::take_slice_renders;
 use crate::ui::history::demo_chat::{A, frames, open, select};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{
     Entity, Modifiers, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase, VisualTestContext,
     point, px,
@@ -26,7 +27,7 @@ fn opened(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn scroll_to(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, row: usize) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.history.scroller.update(cx, |state, cx| {
             state.scroll_to_offset(
                 gpui_kit::ListOffset {
@@ -41,7 +42,7 @@ fn scroll_to(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, row: usize) {
 }
 
 fn day_start(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> usize {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let rows = &app.history.rows;
         (2 * CLEAR_OF_SEPARATOR..rows.len().saturating_sub(2 * CLEAR_OF_SEPARATOR))
             .find(|ix| rows.get(*ix).is_some_and(|row| row.day_label().is_some()))
@@ -50,7 +51,7 @@ fn day_start(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> usize {
 }
 
 fn day_of(app: &Entity<QuillApp>, vcx: &VisualTestContext, row: usize) -> String {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let rows = app.history.rows.get(..=row).expect("the row");
         rows.iter()
             .rev()
@@ -60,7 +61,7 @@ fn day_of(app: &Entity<QuillApp>, vcx: &VisualTestContext, row: usize) -> String
 }
 
 fn date_up(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, day: &str) -> bool {
-    let label = app.read_with(vcx, |app, _| app.history.scroll_date.top_label.clone());
+    let label = app.peek(vcx, |app, _| app.history.scroll_date.top_label.clone());
     vcx.debug_bounds("floating-date").is_some() && label.as_deref() == Some(day)
 }
 
@@ -96,7 +97,7 @@ fn the_date_draws_nothing_while_it_rests(cx: &mut TestAppContext) {
 
     assert!(renders_over(vcx, 1200) > 1, "it fades out");
     assert!(!date_up(&app, vcx, &day));
-    let clock = app.read_with(vcx, |app, _| app.frame.clock_running());
+    let clock = app.peek(vcx, |app, _| app.frame.clock_running());
     assert!(!clock, "nothing asks for ticks");
 }
 
@@ -128,7 +129,7 @@ fn the_date_shows_as_soon_as_a_separator_leaves_the_top(cx: &mut TestAppContext)
     let vcx = &mut vcx;
     let start = day_start(&app, vcx);
     let day = day_of(&app, vcx, start);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.history.scroller.update(cx, |state, cx| {
             state.scroll_to_offset(
                 gpui_kit::ListOffset {
@@ -154,7 +155,7 @@ fn the_date_shows_as_soon_as_a_separator_leaves_the_top(cx: &mut TestAppContext)
     vcx.run_until_parked();
     assert!(date_up(&app, vcx, &day));
     // One pill: the row's own one gives way to the floating one.
-    let covered = app.read_with(vcx, |app, _| app.history.scroll_date.covered_row());
+    let covered = app.peek(vcx, |app, _| app.history.scroll_date.covered_row());
     assert_eq!(covered, Some(start), "the separator under the pill hides");
 }
 
@@ -163,7 +164,7 @@ fn the_date_shows_as_soon_as_a_separator_leaves_the_top(cx: &mut TestAppContext)
 #[gpui_kit::test]
 fn scrolling_the_history_ends_a_link_tooltip(cx: &mut TestAppContext) {
     let (app, mut vcx) = opened(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_link_tooltip(
             Some((point(px(100.), px(100.)), "https://x.test".into())),
             cx,
@@ -171,7 +172,7 @@ fn scrolling_the_history_ends_a_link_tooltip(cx: &mut TestAppContext) {
         assert!(app.chat_ui.link_tooltip.is_some());
     });
     scroll_to(&app, &mut vcx, 40);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.chat_ui.link_tooltip.is_none(), "the tooltip went");
     });
 }
@@ -197,7 +198,7 @@ fn a_scroll_that_stays_scrolled_up_still_drives_the_date_and_saved_place(cx: &mu
             source: gpui_kit::ScrollSource::Pointer,
         });
     };
-    let at = app.read_with(vcx, |app, _| {
+    let at = app.peek(vcx, |app, _| {
         app.history
             .viewport
             .get()
@@ -211,7 +212,7 @@ fn a_scroll_that_stays_scrolled_up_still_drives_the_date_and_saved_place(cx: &mu
     // Let the pill shown by these scrolls fade out.
     advance(vcx, PAST_DAY_CHANGE_HOLD_MS + 2000);
     let saved = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.update(vcx, |app, _| {
+        app.act(vcx, |app, _| {
             app.history
                 .scroll_memory
                 .get((A.0, None, 0))
@@ -224,11 +225,11 @@ fn a_scroll_that_stays_scrolled_up_still_drives_the_date_and_saved_place(cx: &mu
 
     // A wheel sends no mouse move, so only the scroll handler ends a link
     // tooltip.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_link_tooltip(Some((at, "https://x.test".into())), cx);
     });
     let top = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, cx| {
+        app.peek(vcx, |app, cx| {
             let top = app.history.scroller.read(cx).logical_scroll_top();
             (top.item_ix, f32::from(top.offset_in_item))
         })
@@ -242,11 +243,11 @@ fn a_scroll_that_stays_scrolled_up_still_drives_the_date_and_saved_place(cx: &mu
     }
     frames(vcx);
     assert_ne!(top(&app, vcx), top_before, "the wheel scrolled the list");
-    let still_up = app.read_with(vcx, |app, cx| {
+    let still_up = app.peek(vcx, |app, cx| {
         app.history.scroller.read(cx).is_scrolled_up()
     });
     assert!(still_up, "the scroll kept the list scrolled up");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
             app.chat_ui.link_tooltip.is_none(),
             "the scroll handler ran and ended the tooltip"

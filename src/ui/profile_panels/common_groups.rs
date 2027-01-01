@@ -187,7 +187,7 @@ impl QuillApp {
 
     /// Ask for the next page of groups in common.
     fn load_more_common_groups(&mut self, user_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.fetch_more_groups_in_common(user_id);
         }
         cx.notify();

@@ -132,7 +132,7 @@ impl QuillApp {
             }),
             _ => None,
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.set_info_panel(Some(target));
             live.driver.session.users_state.panel_subject = subject;
             // The Fragment address and number prefixes come from the app config.
@@ -267,7 +267,7 @@ impl QuillApp {
                     &err,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.set_open_info_panel(Some(target));
         }
         if let InfoPanelTarget::Earn(panel) = target {
@@ -284,9 +284,9 @@ impl QuillApp {
     }
 
     pub(super) fn close_info_panel(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.set_info_panel(None);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.users_state.open_info_panel = None;
         }
         self.common_groups.close();
@@ -400,14 +400,14 @@ impl QuillApp {
         tab: quill::state::SharedMediaTab,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if let Err(err) = live.driver.open_panel_media(tab) {
                 let _ = err;
                 self.set_note(StatusNote::error(tr(
                     keys::Q_OPS_COULD_NOT_OPEN_SHARED_MEDIA,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut()
+        } else if let Some(session) = self.clients.demo.as_deref_mut()
             && let Some(chat_id) = session.panel_chat()
         {
             let topic = session.media_scope(chat_id);

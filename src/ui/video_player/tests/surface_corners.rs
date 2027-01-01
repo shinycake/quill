@@ -6,6 +6,7 @@ use super::inline::{ROUND, TILE, ready_script, settle};
 use super::queue_backend;
 use crate::ui::app::QuillApp;
 use crate::ui::appearance::test_window::{Named, follow, open_demo};
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::video_player::{Purpose, VideoPlayer, video_frame};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -80,7 +81,7 @@ fn playing(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     let (app, mut vcx) = open_demo(cx, "ready-video-inline", 900.);
     vcx.update(|window, _| window.activate_window());
     settle(&mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         for key in [TILE, ROUND] {
             assert!(app.players.inline_videos.player(key).is_some(), "{key:?}");
         }

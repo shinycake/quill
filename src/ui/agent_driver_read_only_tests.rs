@@ -4,6 +4,7 @@ use super::tests::{
     click, drive, grant, message_box, new_app, read_tree, refused, settle, turn_on,
 };
 use crate::ui::agent_state::TEST_LOCK;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::TestAppContext;
 use quill::agent::activity;
 use quill::agent::grants::Scope;
@@ -40,7 +41,7 @@ fn the_chat_list_takes_clicks_while_a_read_only_chat_is_open(cx: &mut TestAppCon
         "{reply:?}"
     );
     assert_eq!(
-        vcx.update(|_, cx| app.read(cx).open_chat_id().map(|c| c.0)),
+        app.peek(vcx, |app, _| app.open_chat_id().map(|c| c.0)),
         Some(13)
     );
 }

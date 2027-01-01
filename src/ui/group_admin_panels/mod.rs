@@ -121,7 +121,7 @@ impl QuillApp {
     /// Slice G2: re-request the boost status (bypasses the cache; what is
     /// held stays on screen until the answer replaces it).
     pub(super) fn refresh_boost_status(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.groups.outdate_boost_status(chat_id.0);
             if live.driver.fetch_chat_boost_status(chat_id).is_err() {
                 self.set_note(StatusNote::error(tr(

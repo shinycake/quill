@@ -67,7 +67,7 @@ impl QuillApp {
 
     fn defer_userpic_fetch(&self, fetch: UserpicFetch, cx: &mut Context<Self>) {
         self.defer_screen(cx, move |this, _| {
-            let Some(live) = this.live.as_mut() else {
+            let Some(live) = this.clients.live.as_mut() else {
                 return;
             };
             let _ = match fetch {

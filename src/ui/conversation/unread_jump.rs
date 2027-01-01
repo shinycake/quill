@@ -136,12 +136,12 @@ impl QuillApp {
         let newest = self
             .session()
             .map_or(MessageId(0), |session| session.newest_loaded_in_view(chat));
-        let sent = if let Some(live) = self.live.as_mut() {
+        let sent = if let Some(live) = self.clients.live.as_mut() {
             live.driver.step_to_first_unread(found).ok().flatten()
         } else {
             // The demo history is all in memory: no page to load.
             if let (Some(session), FirstUnread::Loaded { read, .. }) =
-                (self.demo_session.as_mut(), found)
+                (self.clients.demo.as_deref_mut(), found)
             {
                 session.show_unread_bar(chat, read);
             }
@@ -157,7 +157,7 @@ impl QuillApp {
             top,
         };
         // No page to wait for, and none that can be asked: the end.
-        let stuck = self.live.is_some()
+        let stuck = self.clients.live.as_ref().is_some()
             && sent.is_none()
             && matches!(
                 found,
@@ -257,6 +257,7 @@ impl QuillApp {
     /// Ask for the page older than `oldest` and wait for it.
     fn seek_older(&mut self, chat: ChatId, oldest: MessageId, top: Option<MessageId>) {
         let sent = self
+            .clients
             .live
             .as_mut()
             .and_then(|live| live.driver.load_older_for_unread().ok().flatten());

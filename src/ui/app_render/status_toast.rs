@@ -61,7 +61,7 @@ impl QuillApp {
         // Before a session exists the footer status line shows the note and
         // keeps showing it (a blocker stays until it is resolved), so it is
         // not toasted a second time.
-        if self.live.is_none() && !self.demo_pins_toast() {
+        if self.clients.live.as_ref().is_none() && !self.demo_pins_toast() {
             self.connection.drop_toasts();
             return None;
         }
@@ -235,7 +235,7 @@ impl QuillApp {
                     })
                     .text_color(cx.theme().popover_foreground)
                     .text_sm()
-                    .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                    .on_hover(self.window_listener(cx, |this, hovered: &bool, _, cx| {
                         this.hover_status_toast(*hovered, cx);
                     }))
                     .on_click(cx.listener(|this, _, _, cx| this.dismiss_status_toast(cx)))
@@ -312,8 +312,8 @@ impl QuillApp {
     /// not run), for the captures that prove how a toast looks.
     #[cfg(feature = "demo-capture")]
     pub(super) fn demo_pins_toast(&self) -> bool {
-        self.live.is_none()
-            && self.demo_session.is_some()
+        self.clients.live.as_ref().is_none()
+            && self.clients.demo.as_deref().is_some()
             && (std::env::var_os("QUILL_DEMO_SHOW_TOAST").is_some() || pinned_for_tests())
     }
 

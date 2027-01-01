@@ -87,7 +87,7 @@ impl StreamPictureParts {
 impl QuillApp {
     /// The stream's feed: the driver's, or a demo fixture's.
     pub(crate) fn stream_sink(&self, chat_id: i64) -> Option<LiveSink> {
-        match self.live.as_ref() {
+        match self.clients.live.as_ref() {
             Some(live) => live.driver.live_sink(LiveKey::Stream { chat_id }),
             None => self
                 .group_call
@@ -193,7 +193,9 @@ impl Render for StreamPictureView {
         let Some(owner) = self.owner.upgrade() else {
             return frame;
         };
-        let Some(parts) = owner.update(cx, |app, cx| app.stream_picture_parts(cx)) else {
+        let Some(parts) = owner.update(cx, |app, cx| {
+            app.in_helper_window(cx, |app, cx| app.stream_picture_parts(cx))
+        }) else {
             return frame;
         };
         let drawn = parts
@@ -218,13 +220,17 @@ impl Render for StreamPictureView {
             wide: true,
             on_leave: Some(Rc::new(move |window, cx| {
                 let _ = leave_owner.update(cx, |app, cx| {
-                    if let Some(facts) = app.group_call_stream_facts() {
-                        app.stream_leave_clicked(&facts, window, cx);
-                    }
+                    app.in_helper_window(cx, |app, cx| {
+                        if let Some(facts) = app.group_call_stream_facts() {
+                            app.stream_leave_clicked(&facts, window, cx);
+                        }
+                    })
                 });
             })),
             on_retry: Some(Rc::new(move |_, cx| {
-                let _ = retry_owner.update(cx, |app, cx| app.retry_stream(cx));
+                let _ = retry_owner.update(cx, |app, cx| {
+                    app.in_helper_window(cx, |app, cx| app.retry_stream(cx))
+                });
             })),
             detail: parts
                 .failure()
@@ -241,7 +247,7 @@ impl Render for StreamPictureView {
             let chat_id = parts.chat_id;
             Rc::new(move |width, cx: &mut App| {
                 let _ = owner.update(cx, |app, _| {
-                    if let Some(live) = app.live.as_mut() {
+                    if let Some(live) = app.clients.live.as_mut() {
                         live.driver.report_stream_tile_width(chat_id, width);
                     }
                 });

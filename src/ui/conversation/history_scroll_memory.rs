@@ -82,7 +82,7 @@ impl QuillApp {
         let reader = saved.map_or(ReaderPosition::Tail, |scroll| ReaderPosition::Away {
             top: scroll.anchor,
         });
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.note_history_reader(key, reader);
         } else if let Some(session) = self.session_mut() {
             session.note_history_reader(key, reader);

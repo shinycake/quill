@@ -86,7 +86,7 @@ impl UndoAction {
 impl QuillApp {
     /// Open the pending requests list and ask for its first page.
     pub(super) fn open_community_requests(&mut self, community_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && let Err(err) = live
                 .driver
                 .fetch_community_add_chat_requests(community_id, true)
@@ -170,7 +170,7 @@ impl QuillApp {
         action: UndoAction,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && let Err(err) = live.driver.process_community_add_chat_request(
                 community_id,
                 action.chat_id,
@@ -215,7 +215,7 @@ impl QuillApp {
         else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live
                 .driver
                 .process_community_add_chat_requests(community_id, approve, count)
@@ -427,7 +427,7 @@ impl QuillApp {
         {
             return;
         }
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && let Err(err) = live
                 .driver
                 .fetch_community_add_chat_requests(community_id, false)
@@ -545,7 +545,7 @@ impl QuillApp {
             if let Some(error) = error {
                 list = list.child(div().text_sm().text_color(cx.theme().danger).child(error));
             }
-            let list = list.on_scroll(watch_scroll(cx, Self::community_requests_more));
+            let list = list.on_scroll(watch_scroll(this, cx, Self::community_requests_more));
             body = body.child(list).children(undo_bar);
             let has_requests = !requests.is_empty();
             let footer = div()

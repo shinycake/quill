@@ -8,6 +8,7 @@ use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::history::demo_chat::{A, frames, select};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -76,7 +77,7 @@ fn open_sized(
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     let code = format!("let line = \\\"{}\\\";", "wide ".repeat(16));
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         for id in ALL {
             let (ours, text) = match id {
                 SHORT_THEIRS => (false, "ok"),
@@ -116,7 +117,7 @@ fn say(app: &mut QuillApp, id: i64, ours: bool, text: &str, entities: &str) {
 
 fn apply(app: &mut QuillApp, json: &str) {
     let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
-    let session = app.demo_session.as_mut().expect("a session");
+    let session = app.clients.main_demo_mut().expect("a session");
     let seq = std::sync::atomic::AtomicU64::new(session.last_seq);
     let owned = quill::telegram::client::copy_and_parse(json, &seq, &sink);
     session.apply(owned.expect("the update is read"));
@@ -144,7 +145,7 @@ fn buttons(vcx: &mut VisualTestContext, id: i64) -> Vec<Bounds<Pixels>> {
 
 /// The rows of the messages in sight, first to last: id, and a point on it.
 fn rows(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> Vec<(i64, Point<Pixels>)> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let view = app.history.viewport.get().expect("a history").readable;
         // The space under a message belongs to no row.
         let gap = app.shape().message_gap;
@@ -231,9 +232,9 @@ fn set(
     vcx: &mut VisualTestContext,
     change: impl FnOnce(&mut AppearancePrefs),
 ) {
-    app.update(vcx, |app, cx| app.set_appearance(cx, change));
+    app.act(vcx, |app, cx| app.set_appearance(cx, change));
     frames(vcx);
-    app.update(vcx, |_, cx| cx.notify());
+    app.act(vcx, |_, cx| cx.notify());
     frames(vcx);
 }
 
@@ -312,7 +313,7 @@ fn a_long_post_has_its_buttons_in_one_column(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, 1100.);
     let vcx = &mut vcx;
     select(&app, vcx, CHANNEL);
-    let post = app.read_with(vcx, |app, _| {
+    let post = app.peek(vcx, |app, _| {
         app.history.painted_row_center(MessageId(POST))
     });
     point_at(vcx, post);
@@ -334,7 +335,7 @@ fn a_button_over_the_row_above_is_its_own_message_s(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     select(&app, vcx, A);
     // One of these is that wide, whatever the font's widths.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         for words in 10..26 {
             let text = "in ".repeat(words as usize);
             say(app, 3_100 + words, false, text.trim_end(), "[]");
@@ -345,7 +346,7 @@ fn a_button_over_the_row_above_is_its_own_message_s(cx: &mut TestAppContext) {
     let mut found = None;
     for (id, at) in rows(&app, vcx) {
         point_at(vcx, at);
-        let row = app.read_with(vcx, |app, _| app.history.painted_row_center(MessageId(id)));
+        let row = app.peek(vcx, |app, _| app.history.painted_row_center(MessageId(id)));
         let all = buttons(vcx, id);
         let column = all.first().copied().filter(|_| all.len() == 2);
         if let Some(reply) = column.filter(|reply| reply.top() < row.y - px(32.)) {
@@ -358,7 +359,7 @@ fn a_button_over_the_row_above_is_its_own_message_s(cx: &mut TestAppContext) {
     point_at(vcx, at);
     vcx.simulate_click(at, Modifiers::default());
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let reply = app.chat_ui.reply().expect("a reply started");
         assert_eq!(reply.message_id, MessageId(id));
     });
@@ -397,7 +398,7 @@ fn an_album_s_button_keeps_off_its_reaction_button(cx: &mut TestAppContext) {
         (4_021, 9_403, false, false),
         (4_031, 9_404, true, false),
     ];
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         for (first, album, ours, photo) in albums {
             apply(app, &album_item(first, album, ours, photo));
             apply(app, &album_item(first + 1, album, ours, photo));
@@ -409,7 +410,7 @@ fn an_album_s_button_keeps_off_its_reaction_button(cx: &mut TestAppContext) {
     });
     frames(vcx);
     let wheel = |vcx: &mut VisualTestContext, by: f32| {
-        let view = app.read_with(vcx, |app, _| app.history.viewport.get());
+        let view = app.peek(vcx, |app, _| app.history.viewport.get());
         vcx.simulate_event(gpui_kit::ScrollEvent {
             position: view.expect("a history").readable.center(),
             delta: gpui_kit::ScrollDelta::Pixels(point(px(0.), px(by))),
@@ -422,7 +423,7 @@ fn an_album_s_button_keeps_off_its_reaction_button(cx: &mut TestAppContext) {
         crate::ui::vanish::painted_now(bubble).and_then(|painted| painted.1)
     };
     let view_of = |vcx: &VisualTestContext| {
-        let view = app.read_with(vcx, |app, _| app.history.viewport.get());
+        let view = app.peek(vcx, |app, _| app.history.viewport.get());
         view.expect("a history").readable
     };
     // The new messages are unread: from the bar over them to the end.

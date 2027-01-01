@@ -2,46 +2,13 @@
 //! reach (issue 1765). The real window over two signed-in accounts whose
 //! `tdjson` only records, with real keys.
 
-use crate::ui::app::QuillApp;
-use crate::ui::background_accounts::test_support::background;
-use crate::ui::keybindings::bind_keys;
 use crate::ui::keyboard_home::reaches_actions;
-use crate::ui::screenshot_demo::ScreenshotDemo;
-use crate::ui::shell::QuillShell;
-use gpui_kit::component::Root;
+use crate::ui::test_act::ActAsMain as _;
+use crate::ui::two_accounts_rig_tests::{Two, frames};
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{
-    AppContext as _, Entity, Focusable as _, TestAppContext, VisualTestContext, px, size,
-};
-use quill::connect::{LiveConnect, prepare_connect};
-use quill::credentials::TelegramCredentials;
-use quill::diagnostics::{DiagnosticSink, MemorySink};
+use gpui_kit::{Focusable as _, TestAppContext, VisualTestContext};
 use quill::ids::AccountKey;
-use quill::platform::MemorySecretStore;
-use quill::settings::add_account;
-use quill::telegram::client::{OwnedEnvelope, copy_and_parse};
 use serde_json::{Value, json};
-use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::atomic::AtomicU64;
-use std::sync::mpsc::Sender;
-
-struct Two {
-    app: Entity<QuillApp>,
-    vcx: VisualTestContext,
-    second: AccountKey,
-    /// Each account's updates; kept, so neither bridge reports its client
-    /// gone.
-    answers: Vec<Sender<OwnedEnvelope>>,
-    seq: AtomicU64,
-    dir: PathBuf,
-}
-
-impl Drop for Two {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
 
 /// The chord for the `n`th account as this platform binds it by default
 /// (`account_action!` in the keybindings).
@@ -59,90 +26,7 @@ fn typing_chord(n: u8) -> String {
     format!("{}->{n}", account_chord(n))
 }
 
-fn frames(vcx: &mut VisualTestContext) {
-    for _ in 0..4 {
-        vcx.run_until_parked();
-        vcx.update(|window, cx| window.render_frame(cx));
-    }
-    vcx.run_until_parked();
-}
-
 impl Two {
-    fn new(cx: &mut TestAppContext, width: f32) -> Self {
-        cx.update(gpui_kit::init);
-        cx.update(bind_keys);
-        let slot = std::rc::Rc::new(std::cell::RefCell::new(None));
-        let slot_in = slot.clone();
-        let demo = ScreenshotDemo::named("ready-chats");
-        let handle = cx.open_window(size(px(width), px(800.)), move |window, cx| {
-            let view = cx.new(|cx| QuillApp::new_with_demo(window, cx, None, Some(demo)));
-            *slot_in.borrow_mut() = Some(view.clone());
-            let shell = cx.new(|_| QuillShell::new(view));
-            Root::new(shell, window, cx)
-        });
-        let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
-        let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-        vcx.update(|window, _| window.activate_window());
-        vcx.run_until_parked();
-        let dir = quill::scratch::unique_dir("quill-account-focus");
-        let second = add_account(&dir, "Second").expect("an account");
-        let credentials = TelegramCredentials {
-            api_id: 99,
-            api_hash: "unit-test-hash-not-for-network".into(),
-        };
-        let mut answers = Vec::new();
-        let mut lives = Vec::new();
-        for key in [AccountKey::primary(), second.clone()] {
-            let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
-            let prepared =
-                prepare_connect(&dir, key.clone(), &MemorySecretStore::new(), &credentials)
-                    .expect("prepare");
-            let (mut live, sender) =
-                LiveConnect::stub(credentials.clone(), prepared, sink.clone()).expect("stub");
-            // The stub's session is the primary's whoever it was made for.
-            live.driver.session.account = key;
-            lives.push((live, sender.clone(), sink));
-            answers.push(sender);
-        }
-        let seq = AtomicU64::new(0);
-        let root = dir.clone();
-        app.update(&mut vcx, |app, cx| {
-            app.background.test_root = Some(root);
-            app.background.secrets = Arc::new(|| Box::new(MemorySecretStore::new()));
-            app.credentials = Some(credentials);
-            app.demo_session = None;
-            // The second account first: it then waits in the background.
-            for (ix, (live, sender, sink)) in lives.into_iter().enumerate().rev() {
-                app.live = Some(live);
-                for update in signed_in(ix) {
-                    let parsed = copy_and_parse(&update.to_string(), &seq, &sink).expect("parses");
-                    sender.send(parsed).expect("the bridge");
-                    app.poll_pass(cx);
-                }
-                if ix == 1 {
-                    let live = app.live.take().expect("live");
-                    background(app, live);
-                }
-            }
-            cx.notify();
-        });
-        frames(&mut vcx);
-        Self {
-            app,
-            vcx,
-            second,
-            answers,
-            seq,
-            dir,
-        }
-    }
-
-    fn on_screen(&self) -> AccountKey {
-        self.app.read_with(&self.vcx, |app, _| {
-            app.session().expect("session").account.clone()
-        })
-    }
-
     /// What has the keyboard.
     fn focus(&mut self) -> &'static str {
         let app = self.app.clone();
@@ -175,13 +59,12 @@ impl Two {
     /// Open `chat` of the account on screen, with a message in it so its
     /// history is drawn.
     fn open_chat(&mut self, chat: i64) {
-        self.app.update_in(&mut self.vcx, |app, window, cx| {
+        self.app.act_in(&mut self.vcx, |app, window, cx| {
             app.select_listed_chat(quill::ids::ChatId(chat), window, cx);
         });
         frames(&mut self.vcx);
-        let account = usize::from(self.on_screen() == self.second);
-        let asked = self.app.read_with(&self.vcx, |app, _| {
-            let live = app.live.as_ref().expect("live");
+        let asked = self.app.peek(&self.vcx, |app, _| {
+            let live = app.main_client().expect("live");
             live.stub_sent()
                 .iter()
                 .filter_map(|raw| serde_json::from_str::<Value>(raw).ok())
@@ -195,16 +78,13 @@ impl Two {
                     "sender_id": {"@type": "messageSenderUser", "user_id": chat},
                     "content": {"@type": "messageText", "text":
                         {"@type": "formattedText", "text": "hello", "entities": []}}}]});
-            let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
-            let parsed = copy_and_parse(&answer.to_string(), &self.seq, &sink).expect("parses");
-            self.answers[account].send(parsed).expect("the bridge");
-            self.app.update(&mut self.vcx, |app, cx| app.poll_pass(cx));
+            self.tell(answer);
         }
         frames(&mut self.vcx);
     }
 
     fn focus_composer(&mut self) {
-        self.app.update_in(&mut self.vcx, |app, window, cx| {
+        self.app.act_in(&mut self.vcx, |app, window, cx| {
             app.composer.update(cx, |input, cx| input.focus(window, cx));
         });
         frames(&mut self.vcx);
@@ -228,7 +108,7 @@ fn signed_in(account: usize) -> Vec<Value> {
 /// The reporter's six steps, then the window's Settings chord.
 #[gpui_kit::test]
 fn switching_back_and_forth_keeps_the_keyboard(cx: &mut TestAppContext) {
-    let mut two = Two::new(cx, 1100.);
+    let mut two = Two::new(cx, 1100., signed_in);
     let (first, second) = (AccountKey::primary(), two.second.clone());
     two.open_chat(100);
     two.focus_composer();
@@ -246,7 +126,7 @@ fn switching_back_and_forth_keeps_the_keyboard(cx: &mut TestAppContext) {
     }
     two.keys("secondary-,");
     assert!(
-        two.app.read_with(&two.vcx, |app, _| app.settings.open()),
+        two.app.peek(&two.vcx, |app, _| app.settings.open()),
         "the Settings chord"
     );
 }
@@ -277,7 +157,7 @@ impl Two {
             self.open_chat(chat);
         }
         self.app
-            .update_in(&mut self.vcx, |app, window, cx| match from {
+            .act_in(&mut self.vcx, |app, window, cx| match from {
                 From::Composer => app.composer.update(cx, |input, cx| input.focus(window, cx)),
                 From::ChatList => window.focus(&app.chat_list.focus_chat_list.clone(), cx),
                 From::SearchField => app.open_search_ui(window, cx),
@@ -304,7 +184,7 @@ impl Two {
         match route {
             Route::Keys => self.keys(&account_chord(n)),
             Route::AccountMenu => {
-                self.app.update_in(&mut self.vcx, |app, window, cx| {
+                self.app.act_in(&mut self.vcx, |app, window, cx| {
                     let _ = window;
                     app.open_accounts(cx)
                 });
@@ -323,7 +203,7 @@ impl Two {
         let focus = self.focus();
         assert_ne!(focus, "nothing", "{case}");
         self.keys("secondary-,");
-        let open = |two: &Self| two.app.read_with(&two.vcx, |app, _| app.settings.open());
+        let open = |two: &Self| two.app.peek(&two.vcx, |app, _| app.settings.open());
         assert!(
             open(self),
             "{case}: the Settings chord, keyboard on {focus}"
@@ -357,7 +237,7 @@ fn from_everywhere(cx: &mut TestAppContext, route: Route) {
         (From::SearchField, false),
         (From::History, true),
     ] {
-        let mut two = Two::new(cx, 1100.);
+        let mut two = Two::new(cx, 1100., signed_in);
         there_and_back(&mut two, from, route, chat_open, "default");
     }
 }
@@ -386,8 +266,8 @@ fn every_layout_keeps_the_keyboard(cx: &mut TestAppContext) {
             (380., FolderTabsView::Left, Density::Standard),
         ] {
             for (from, chat_open) in [(From::Composer, true), (From::ChatList, false)] {
-                let mut two = Two::new(cx, width);
-                two.app.update(&mut two.vcx, |app, cx| {
+                let mut two = Two::new(cx, width, signed_in);
+                two.app.act(&mut two.vcx, |app, cx| {
                     app.set_appearance(cx, |a| {
                         a.layout = layout;
                         a.density = density;
@@ -418,11 +298,7 @@ impl Two {
         for state in states {
             let update = json!({"@type": "updateAuthorizationState",
                 "authorization_state": {"@type": state}});
-            let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
-            let parsed = copy_and_parse(&update.to_string(), &self.seq, &sink).expect("parses");
-            self.answers[account].send(parsed).expect("the bridge");
-            self.app.update(&mut self.vcx, |app, cx| app.poll_pass(cx));
-            frames(&mut self.vcx);
+            self.tell_account(account, update);
         }
     }
 }
@@ -432,7 +308,7 @@ impl Two {
 fn every_replaced_screen_keeps_the_keyboard(cx: &mut TestAppContext) {
     for (from, chat_open) in [(From::Composer, true), (From::ChatList, false)] {
         // The account logs out, here or from another device.
-        let mut two = Two::new(cx, 1100.);
+        let mut two = Two::new(cx, 1100., signed_in);
         two.stand_at(from, chat_open);
         two.authorization(
             0,
@@ -446,17 +322,17 @@ fn every_replaced_screen_keeps_the_keyboard(cx: &mut TestAppContext) {
 
         // The client is closed under the screen (a full disk, a new
         // connection).
-        let mut two = Two::new(cx, 1100.);
+        let mut two = Two::new(cx, 1100., signed_in);
         two.stand_at(from, chat_open);
         two.app
-            .update(&mut two.vcx, |app, cx| app.close_screen_client(cx));
+            .act(&mut two.vcx, |app, cx| app.close_screen_client(cx));
         frames(&mut two.vcx);
         two.assert_reaches(&format!("{from:?}: the client closed"));
 
         // An account is added, then its sign-in left again.
-        let mut two = Two::new(cx, 1100.);
+        let mut two = Two::new(cx, 1100., signed_in);
         two.stand_at(from, chat_open);
-        two.app.update_in(&mut two.vcx, |app, window, cx| {
+        two.app.act_in(&mut two.vcx, |app, window, cx| {
             app.account
                 .accounts
                 .add_name
@@ -465,7 +341,7 @@ fn every_replaced_screen_keeps_the_keyboard(cx: &mut TestAppContext) {
         });
         frames(&mut two.vcx);
         two.assert_reaches(&format!("{from:?}: adding an account"));
-        two.app.update_in(&mut two.vcx, |app, window, cx| {
+        two.app.act_in(&mut two.vcx, |app, window, cx| {
             let back = app.sign_in_escape().expect("a way back");
             app.leave_sign_in(&back, window, cx);
         });
@@ -475,9 +351,9 @@ fn every_replaced_screen_keeps_the_keyboard(cx: &mut TestAppContext) {
         two.assert_shortcuts_work(&format!("{from:?}: after cancelling"));
 
         // Lock and unlock.
-        let mut two = Two::new(cx, 1100.);
+        let mut two = Two::new(cx, 1100., signed_in);
         two.stand_at(from, chat_open);
-        two.app.update(&mut two.vcx, |app, cx| {
+        two.app.act(&mut two.vcx, |app, cx| {
             app.account.passcode.enabled = true;
             app.lock_by_passcode(cx);
         });
@@ -485,7 +361,7 @@ fn every_replaced_screen_keeps_the_keyboard(cx: &mut TestAppContext) {
         // Under the lock the keyboard is the passcode field's.
         assert_ne!(two.focus(), "nothing", "{from:?}: locked");
         two.app
-            .update(&mut two.vcx, |app, cx| app.set_locked(false, cx));
+            .act(&mut two.vcx, |app, cx| app.set_locked(false, cx));
         frames(&mut two.vcx);
         two.assert_shortcuts_work(&format!("{from:?}: unlocked"));
     }
@@ -494,7 +370,7 @@ fn every_replaced_screen_keeps_the_keyboard(cx: &mut TestAppContext) {
 /// Nothing to switch to, and the chord is still the shortcut's: it types
 /// nothing, in the message field or in a box's field.
 fn types_nothing(cx: &mut TestAppContext, chords: [&str; 2]) {
-    let mut two = Two::new(cx, 1100.);
+    let mut two = Two::new(cx, 1100., signed_in);
     let [own, missing] = chords;
     if own != typing_chord(1) {
         two.vcx.update(|_, cx| {
@@ -512,13 +388,12 @@ fn types_nothing(cx: &mut TestAppContext, chords: [&str; 2]) {
     // The account on screen, then a place with no account.
     two.keys(own);
     two.keys(missing);
-    two.app.read_with(&two.vcx, |app, cx| {
+    two.app.peek(&two.vcx, |app, cx| {
         assert_eq!(app.composer_markup(cx), "", "{chords:?}: the message field");
     });
     assert_eq!(two.on_screen(), AccountKey::primary());
     // A box over the window holds the switch back, and the key with it.
-    two.app
-        .update(&mut two.vcx, |app, cx| app.open_accounts(cx));
+    two.app.act(&mut two.vcx, |app, cx| app.open_accounts(cx));
     frames(&mut two.vcx);
     let field = two.app.clone();
     two.vcx.update(|window, cx| {
@@ -528,7 +403,7 @@ fn types_nothing(cx: &mut TestAppContext, chords: [&str; 2]) {
     frames(&mut two.vcx);
     two.keys(own);
     two.keys(missing);
-    two.app.read_with(&two.vcx, |app, cx| {
+    two.app.peek(&two.vcx, |app, cx| {
         let typed = app.account.accounts.add_name.read(cx).value().to_string();
         assert_eq!(typed, "", "{chords:?}: a box's field");
     });
@@ -554,9 +429,9 @@ fn a_changed_account_chord_never_types(cx: &mut TestAppContext) {
 /// A chat window has no account switch of its own, and types nothing either.
 #[gpui_kit::test]
 fn the_account_chord_types_nothing_in_a_chat_window(cx: &mut TestAppContext) {
-    let mut two = Two::new(cx, 1100.);
+    let mut two = Two::new(cx, 1100., signed_in);
     let main = two.vcx.update(|window, _| window.window_handle());
-    two.app.update_in(&mut two.vcx, |app, window, cx| {
+    two.app.act_in(&mut two.vcx, |app, window, cx| {
         app.open_chat_in_new_window(quill::ids::ChatId(100), window, cx);
     });
     two.vcx.run_until_parked();
@@ -571,7 +446,7 @@ fn the_account_chord_types_nothing_in_a_chat_window(cx: &mut TestAppContext) {
     frames(&mut chat);
     let app = two.app.clone();
     chat.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_scope(
                 app.window_at(Some(quill::ids::ChatId(100))),
                 cx,
@@ -584,7 +459,7 @@ fn the_account_chord_types_nothing_in_a_chat_window(cx: &mut TestAppContext) {
     frames(&mut chat);
     chat.simulate_keystrokes(&format!("{} {}", typing_chord(1), typing_chord(2)));
     frames(&mut chat);
-    let typed = two.app.update(&mut chat, |app, cx| {
+    let typed = two.app.act(&mut chat, |app, cx| {
         app.in_window_scope(
             app.window_at(Some(quill::ids::ChatId(100))),
             cx,

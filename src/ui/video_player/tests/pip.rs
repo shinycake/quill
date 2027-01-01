@@ -11,6 +11,7 @@ use crate::ui::frame_clock::take_video_targets;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::video_player::VideoPlayer;
 use crate::ui::video_player::controls::pip::{VideoPip, set_system_frame, take_frames};
 use gpui_kit::component::Root;
@@ -78,8 +79,8 @@ pub(super) fn open_pip_on(
     let (app, mut vcx) = new_app(cx);
     let vcx_ref = &mut vcx;
     vcx_ref.update(|window, _| window.activate_window());
-    app.update_in(vcx_ref, |app, window, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(vcx_ref, |app, window, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             app.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             crate::ui::demos::video_fixtures::apply_ready_video_viewer(
                 session,
@@ -93,15 +94,15 @@ pub(super) fn open_pip_on(
         cx.notify();
     });
     queue_backend(script);
-    app.update_in(vcx_ref, |app, _, cx| {
+    app.act_in(vcx_ref, |app, _, cx| {
         app.open_media_viewer_at(ChatId(11), message, offset, cx);
     });
     settle(vcx_ref);
     let player = app
-        .read_with(vcx_ref, |app, _| app.viewer.clip.player().cloned())
+        .peek(vcx_ref, |app, _| app.viewer.clip.player().cloned())
         .expect("the viewer plays the clip");
     calls(script);
-    app.update_in(vcx_ref, |app, _, cx| app.open_video_pip(cx));
+    app.act_in(vcx_ref, |app, _, cx| app.open_video_pip(cx));
     settle(vcx_ref);
     (app, vcx, player)
 }
@@ -111,7 +112,7 @@ pub(super) fn pip_of(
     app: &Entity<QuillApp>,
     vcx: &mut VisualTestContext,
 ) -> (WindowHandle<Root>, Entity<VideoPip>) {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let link = app
             .viewer
             .pip
@@ -147,7 +148,7 @@ fn the_viewer_hands_its_player_over_and_the_window_plays_pauses_and_closes(
     let (app, mut vcx, viewer_player) = open_pip(cx, &script);
     let vcx = &mut vcx;
     // The viewer closed and let go of its player; the window has it.
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.viewer.state.is_open());
         assert!(app.viewer.clip.player().is_none());
     });
@@ -201,7 +202,7 @@ fn the_viewer_hands_its_player_over_and_the_window_plays_pauses_and_closes(
     pip.run_until_parked();
     settle(vcx);
     assert!(script.borrow().dropped, "closing dropped the player");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.viewer.pip.is_none());
         assert!(!app.viewer.state.is_open());
     });
@@ -229,7 +230,7 @@ fn back_to_the_viewer_reopens_it_with_the_same_player_where_it_was(cx: &mut Test
     });
     pip.run_until_parked();
     settle(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.viewer.pip.is_none(), "the window closed");
         assert!(app.viewer.state.is_open(), "the viewer is back");
         let item = app.viewer.state.current().expect("an item");
@@ -442,8 +443,8 @@ fn a_secret_chats_clip_never_goes_to_picture_in_picture(cx: &mut TestAppContext)
     }));
     let secret = |app: &mut QuillApp| {
         let chat = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|session| session.chats.get_mut(&11));
         if let Some(chat) = chat {
             chat.kind = ChatKind::Secret {
@@ -453,7 +454,7 @@ fn a_secret_chats_clip_never_goes_to_picture_in_picture(cx: &mut TestAppContext)
         }
     };
     let (app, vcx, _) = open_pip_on(cx, &script, secret, MessageId(204), 0);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.viewer.pip.is_none(), "no floating window");
         assert!(app.viewer.state.is_open(), "the viewer keeps the clip");
         assert!(app.viewer.clip.player().is_some());

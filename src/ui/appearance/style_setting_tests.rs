@@ -8,6 +8,7 @@ use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -45,7 +46,7 @@ fn open(cx: &mut TestAppContext, width: f32) -> (Entity<QuillApp>, VisualTestCon
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     frames(&mut vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_custom_style(true, cx);
         app.open_settings(Some(Page::Appearance), cx);
     });
@@ -88,11 +89,11 @@ fn click(vcx: &mut VisualTestContext, selector: &'static str) {
 }
 
 fn row_height(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> f32 {
-    app.read_with(vcx, |app, _| app.shape().chat_row_height)
+    app.peek(vcx, |app, _| app.shape().chat_row_height)
 }
 
 fn chosen(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (Option<String>, LayoutStyle) {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         (app.appearance.style_name.clone(), app.appearance.layout)
     })
 }
@@ -104,7 +105,7 @@ fn stored() -> (Option<String>, LayoutStyle) {
 }
 
 fn failed(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<String> {
-    app.read_with(vcx, |app, _| match &app.preferences.styles.work {
+    app.peek(vcx, |app, _| match &app.preferences.styles.work {
         StyleWork::Failed(why) => Some(why.to_string()),
         _ => None,
     })
@@ -185,7 +186,7 @@ fn many_notes_stand_in_a_box_that_scrolls(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, 380.);
     let vcx = &mut vcx;
     for density in [Density::Standard, Density::Compact] {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.set_appearance(cx, |appearance| appearance.density = density);
         });
         import(vcx, file("notes", "name: \"One\"; not.known: 1;"));
@@ -244,7 +245,7 @@ fn a_new_style_begins_as_its_layout(cx: &mut TestAppContext) {
         press(vcx, id);
         assert_eq!(chosen(&app, vcx), (Some(name.into()), layout));
         let same = quill::style::built_in(layout.widest_look(), Density::Standard);
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             assert_eq!(app.shape(), *same);
             assert_eq!(app.style_said(), Some(&Said::Notes(Vec::new())));
         });
@@ -279,11 +280,11 @@ fn a_file_that_cannot_be_used_at_start_leaves_its_base(cx: &mut TestAppContext) 
     for name in ["Gone", "Damaged", "Newer", "Binary"] {
         if name != "Gone" {
             prefs.style_name = Some(name.into());
-            app.update(vcx, |app, cx| app.choose_style(name.into(), cx));
+            app.act(vcx, |app, cx| app.choose_style(name.into(), cx));
             frames(vcx);
         }
         assert_eq!(row_height(&app, vcx), 72., "{name}: Floating's rows");
-        app.read_with(vcx, |app, _| match (name, app.style_said()) {
+        app.peek(vcx, |app, _| match (name, app.style_said()) {
             ("Gone", Some(Said::Refused(Refused::Gone)))
             | ("Damaged", Some(Said::Refused(Refused::Syntax { .. })))
             | ("Newer", Some(Said::Refused(Refused::NewerFormat)))
@@ -294,7 +295,7 @@ fn a_file_that_cannot_be_used_at_start_leaves_its_base(cx: &mut TestAppContext) 
         assert_eq!(stored(), (Some(name.into()), LayoutStyle::Floating));
     }
     // Any other setting keeps the choice.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| appearance.font_size_px = 16);
     });
     assert_eq!(stored().0.as_deref(), Some("Binary"));
@@ -319,7 +320,7 @@ fn the_variable_wins_and_the_choice_waits(cx: &mut TestAppContext) {
         file("variable", "name: \"Chosen\"; chat_row.height: 90;"),
     );
     let named = file("variable-named", "chat_row.height: 100; not.known: 1;");
-    app.update(vcx, |app, cx| app.follow_named_file(named, cx));
+    app.act(vcx, |app, cx| app.follow_named_file(named, cx));
     frames(vcx);
     assert_eq!(row_height(&app, vcx), 100.);
     assert!(vcx.debug_bounds("style-variable").is_some());
@@ -329,7 +330,7 @@ fn the_variable_wins_and_the_choice_waits(cx: &mut TestAppContext) {
     click(vcx, "layout-option-floating");
     assert_eq!(stored(), (None, LayoutStyle::Floating));
     assert_eq!(row_height(&app, vcx), 100.);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.preferences.styles.named = None;
         app.set_appearance(cx, |_| {});
     });
@@ -351,10 +352,10 @@ fn started_with_classic_the_choice_stays_stored(cx: &mut TestAppContext) {
         ),
     );
     let classic = |vcx: &mut VisualTestContext| {
-        app.update(vcx, |app, cx| app.start_with_classic(cx));
+        app.act(vcx, |app, cx| app.start_with_classic(cx));
         frames(vcx);
         assert_eq!(row_height(&app, vcx), 64.);
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             assert_eq!(app.layout_choice(), LayoutStyle::Classic);
         });
         assert_eq!(stored(), (Some("Wild".into()), LayoutStyle::Floating));
@@ -373,7 +374,7 @@ fn started_with_classic_the_choice_stays_stored(cx: &mut TestAppContext) {
     press(vcx, "style-stay-classic");
     assert_eq!(stored(), (None, LayoutStyle::Classic));
     assert!(vcx.debug_bounds("style-started-with-classic").is_none());
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.appearance.start_with, StartWith::Stored);
     });
 }
@@ -395,7 +396,7 @@ fn another_choice_leaves_a_dialog_and_a_removal_alone(cx: &mut TestAppContext) {
     assert_eq!(chosen(&app, vcx).0.as_deref(), Some("Second"));
 
     // Confirmed, and another tile pressed before the file is gone.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.ask_remove_style("Second".into(), cx);
         app.remove_style(cx);
         app.choose_style("First".into(), cx);

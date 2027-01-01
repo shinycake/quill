@@ -20,7 +20,7 @@ const GLYPH: f32 = 32.;
 
 impl QuillApp {
     pub(super) fn open_ai_style_icons(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.load_forum_topic_icons();
             let _ = live.driver.open_media_panel();
         }
@@ -104,7 +104,7 @@ impl QuillApp {
             .filter(|item| self.panel_still(item).is_none())
             .filter_map(|item| item.display_file_id())
             .collect();
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let _ = live.driver.ensure_library_sets(&set_ids);

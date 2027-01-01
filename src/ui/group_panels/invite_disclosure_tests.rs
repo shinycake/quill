@@ -5,6 +5,7 @@ use crate::ui::dialogs::GroupSettingsView;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -38,13 +39,12 @@ fn the_revoked_links_row_is_a_disclosure_that_toggles(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     vcx.run_until_parked();
     vcx.update(|_, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_group_settings_view(ChatId(61), GroupSettingsView::InviteLinks, cx);
         })
     });
     vcx.run_until_parked();
-    let open =
-        |vcx: &VisualTestContext| app.read_with(vcx, |app, _| app.revoked_links_open(ChatId(61)));
+    let open = |vcx: &VisualTestContext| app.peek(vcx, |app, _| app.revoked_links_open(ChatId(61)));
     assert!(!open(&vcx));
     vcx.update(|window, cx| {
         window.render_frame(cx);

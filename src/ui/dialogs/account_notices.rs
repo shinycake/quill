@@ -142,6 +142,7 @@ impl QuillApp {
             self.auth_ui.terms_prompt = None;
         }
         let outcome = self
+            .clients
             .live
             .as_mut()
             .and_then(|live| live.driver.session.settings.notices.review.take_outcome());
@@ -240,16 +241,16 @@ impl QuillApp {
         // "No" ends in the prevented-login box, which the answer sets; the
         // box opens only once the request went out, so a refused send does
         // not leave an empty box behind.
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let sent = live.driver.review_unconfirmed_sessions(confirmed).is_ok();
             if sent && !confirmed {
                 self.open_box(DialogKind::AccountNotice);
             }
-        } else if self.demo_session.is_some() {
+        } else if self.clients.demo.as_deref().is_some() {
             if !confirmed {
                 self.open_box(DialogKind::AccountNotice);
             }
-            if let Some(demo) = self.demo_session.as_mut() {
+            if let Some(demo) = self.clients.demo.as_deref_mut() {
                 demo.settings.notices.unconfirmed = None;
             }
             if !confirmed {
@@ -275,9 +276,9 @@ impl QuillApp {
                         .front()
                         .is_some_and(|notice| notice.is_force_logout())
                 });
-                if !forced && let Some(live) = self.live.as_mut() {
+                if !forced && let Some(live) = self.clients.live.as_mut() {
                     live.driver.session.dismiss_service_notice();
-                } else if !forced && let Some(demo) = self.demo_session.as_mut() {
+                } else if !forced && let Some(demo) = self.clients.demo.as_deref_mut() {
                     demo.dismiss_service_notice();
                 }
             }
@@ -445,11 +446,11 @@ impl QuillApp {
                                             &terms_id,
                                             TermsStage::Terms(AgeLine::Missing),
                                         );
-                                    } else if let Some(live) = this.live.as_mut() {
+                                    } else if let Some(live) = this.clients.live.as_mut() {
                                         // A failed send lands in `terms`,
                                         // which the box draws.
                                         let _ = live.driver.accept_terms();
-                                    } else if let Some(demo) = this.demo_session.as_mut() {
+                                    } else if let Some(demo) = this.clients.demo.as_deref_mut() {
                                         demo.settings.notices.terms.dismiss();
                                     }
                                     cx.notify();
@@ -540,7 +541,7 @@ impl QuillApp {
                                 // `deleteAccount` with this reason.
                                 // A send that did not go out says so in the box
                                 // (`account_error`), so Delete now can be pressed again.
-                                if let Some(live) = this.live.as_mut()
+                                if let Some(live) = this.clients.live.as_mut()
                                     && live
                                         .driver
                                         .delete_account(tr(keys::Q_OPS_DECLINE_TOS_UPDATE), "")
@@ -597,7 +598,7 @@ impl QuillApp {
                         // An account that is no longer signed in (already
                         // logging out, closed) has nothing to log out of:
                         // the notice goes, or it could never be dismissed.
-                        let sent = this.live.as_mut().map(|live| {
+                        let sent = this.clients.live.as_mut().map(|live| {
                             if !matches!(
                                 live.driver.session.auth,
                                 quill::telegram::envelope::AuthorizationState::Ready
@@ -623,9 +624,9 @@ impl QuillApp {
                     .label(tr(keys::BOX_OK))
                     .primary()
                     .on_click(cx.listener(|this, _, _, cx| {
-                        if let Some(live) = this.live.as_mut() {
+                        if let Some(live) = this.clients.live.as_mut() {
                             live.driver.session.dismiss_service_notice();
-                        } else if let Some(demo) = this.demo_session.as_mut() {
+                        } else if let Some(demo) = this.clients.demo.as_deref_mut() {
                             demo.dismiss_service_notice();
                         }
                         cx.notify();

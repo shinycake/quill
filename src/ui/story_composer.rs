@@ -36,12 +36,12 @@ impl QuillApp {
         self.stories
             .composer_reaction
             .update(cx, |input, cx| input.set_value("", window, cx));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.stories.post = StoryPostState::default();
             // Phase 9.5: eligible "post as" chats (channels/supergroups).
             let _ = live.driver.get_chats_to_post_stories();
         }
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             session.stories.post = StoryPostState::default();
         }
         self.note_story_composer_opened(None, cx);
@@ -111,11 +111,11 @@ impl QuillApp {
         self.stories
             .composer_reaction
             .update(cx, |input, cx| input.set_value("", window, cx));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.stories.post = StoryPostState::default();
             let _ = live.driver.get_chats_to_post_stories();
         }
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             session.stories.post = StoryPostState::default();
         }
         self.note_story_composer_opened(None, cx);
@@ -207,7 +207,7 @@ impl QuillApp {
         // when `as_chat_id` is `None`. Computed before the mutable
         // `live` borrow below.
         let target = self.story_composer_target_chat();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.stories.composer.clear_error();
             live.driver.session.stories.post.check.clear();
             // The stage is entered only once the check went out, with its
@@ -223,7 +223,7 @@ impl QuillApp {
                         .set_error(tr(keys::Q_MEDIA_COULD_NOT_CHECK_POSTING_ELIGIBILITY));
                 }
             }
-        } else if self.demo_session.is_some() {
+        } else if self.clients.demo.as_deref().is_some() {
             self.stories
                 .composer
                 .set_error(tr(keys::Q_MEDIA_DEMO_POSTING_RUNS_WITH_LIVE));
@@ -286,7 +286,7 @@ impl QuillApp {
                 .clone()
                 .unwrap_or_else(|| StoryComposer::areas_json(&link_url, &reactions))
         });
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.stories
                 .composer
                 .set_error(tr(keys::Q_MEDIA_DEMO_EDITING_RUNS_WITH_LIVE));

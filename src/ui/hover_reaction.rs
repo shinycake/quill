@@ -478,7 +478,7 @@ impl QuillApp {
         }
         button.asked = Asked::Done;
         let target = button.target;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live
                 .driver
                 .fetch_message_reactions(target.chat, target.message);
@@ -571,7 +571,7 @@ impl QuillApp {
     pub(super) fn hover_reaction_forget(&mut self, at: ChatMessage) {
         // A demo's options are seeded once; only a driver can ask again
         // (the tests seed their own, and watch them go).
-        if self.live.is_some() || cfg!(test) {
+        if self.clients.live.as_ref().is_some() || cfg!(test) {
             self.forget_message_reactions(at.chat, at.message);
         }
     }
@@ -873,7 +873,7 @@ impl QuillApp {
             if leaving.is_none() {
                 cell = cell
                     .cursor_pointer()
-                    .on_hover(cx.listener(move |_, over: &bool, _, cx| {
+                    .on_hover(self.window_listener(cx, move |_, over: &bool, _, cx| {
                         let now = cx.background_executor().now();
                         if *over {
                             strip.select(Some(ix), now);

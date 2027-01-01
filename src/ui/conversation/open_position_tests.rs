@@ -7,6 +7,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -93,9 +94,9 @@ impl Sim {
     }
 
     fn session<R>(&mut self, f: impl FnOnce(&mut quill::state::Session) -> R) -> R {
-        self.app.update(&mut self.vcx, |app, cx| {
+        self.app.act(&mut self.vcx, |app, cx| {
             cx.notify();
-            f(app.demo_session.as_mut().expect("demo session"))
+            f(app.clients.main_demo_mut().expect("demo session"))
         })
     }
 
@@ -121,7 +122,7 @@ impl Sim {
     }
 
     fn select(&mut self, chat: ChatId) {
-        self.app.update_in(&mut self.vcx, |app, window, cx| {
+        self.app.act_in(&mut self.vcx, |app, window, cx| {
             app.select_listed_chat(chat, window, cx)
         });
         self.frames();
@@ -131,9 +132,9 @@ impl Sim {
     /// the window is replaced unless it reaches back to the read boundary,
     /// and an empty one asks for its first page. Returns that request.
     fn open(&mut self) -> Option<RequestId> {
-        let request = self.app.update_in(&mut self.vcx, |app, window, cx| {
+        let request = self.app.act_in(&mut self.vcx, |app, window, cx| {
             app.select_listed_chat(A, window, cx);
-            let session = app.demo_session.as_mut().expect("demo session");
+            let session = app.clients.main_demo_mut().expect("demo session");
             session.prepare_history_window(A);
             let history = session.histories.get(&A.0)?;
             if !history.messages.is_empty() {
@@ -177,7 +178,7 @@ impl Sim {
     }
 
     fn viewport(&mut self) -> Bounds<Pixels> {
-        let viewport = self.app.update(&mut self.vcx, |app, _| {
+        let viewport = self.app.act(&mut self.vcx, |app, _| {
             app.history.viewport.get().map(|view| view.full)
         });
         viewport.expect("history painted")
@@ -200,7 +201,7 @@ impl Sim {
 
     /// Where message `id`'s row was painted.
     fn row(&mut self, id: i64) -> Option<Bounds<Pixels>> {
-        self.app.update(&mut self.vcx, |app, _| {
+        self.app.act(&mut self.vcx, |app, _| {
             let rows = app.history.hit_rows.borrow();
             rows.iter()
                 .find(|(ix, _)| {
@@ -216,26 +217,26 @@ impl Sim {
     /// A landing is still bringing the history to its goal.
     fn landing(&mut self) -> bool {
         self.app
-            .update(&mut self.vcx, |app, _| app.history.aim.landing().is_some())
+            .act(&mut self.vcx, |app, _| app.history.aim.landing().is_some())
     }
 
     /// The reader presses the jump-down button.
     fn press_jump_down(&mut self) {
         self.app
-            .update(&mut self.vcx, |app, cx| app.jump_down_messages(cx));
+            .act(&mut self.vcx, |app, cx| app.jump_down_messages(cx));
         self.frames();
     }
 
     /// The scroller's top row and how far into it the view is.
     fn scroll_top(&mut self) -> (usize, Pixels) {
-        self.app.update(&mut self.vcx, |app, cx| {
+        self.app.act(&mut self.vcx, |app, cx| {
             let top = app.history.scroller.read(cx).logical_scroll_top();
             (top.item_ix, top.offset_in_item)
         })
     }
 
     fn following(&mut self) -> bool {
-        self.app.update(&mut self.vcx, |app, cx| {
+        self.app.act(&mut self.vcx, |app, cx| {
             app.history.scroller.read(cx).is_following_tail()
         })
     }
@@ -243,7 +244,7 @@ impl Sim {
     /// The newest row's bottom is inside the view.
     fn shows_the_end(&mut self) -> bool {
         let viewport = self.viewport();
-        let last = self.app.update(&mut self.vcx, |app, _| {
+        let last = self.app.act(&mut self.vcx, |app, _| {
             app.history.rows.last().and_then(|row| row.last_id())
         });
         let last = last.expect("rows").0;
@@ -399,7 +400,7 @@ fn a_deletion_next_to_the_top_row_leaves_the_view(cx: &mut TestAppContext) {
     let request = sim.open().expect("first page asked");
     sim.answer(request, 1_051..=1_100);
     sim.wheel(1_200.);
-    let top = sim.app.update(&mut sim.vcx, |app, cx| {
+    let top = sim.app.act(&mut sim.vcx, |app, cx| {
         let (ix, _) = app
             .history
             .scroller

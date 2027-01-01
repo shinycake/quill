@@ -106,7 +106,7 @@ impl QuillApp {
     }
 
     fn demo_voice_restricted(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             let infos = &mut session.users_state.user_full_infos;
             let mut info = infos
                 .get(&DEMO_RESTRICTED_USER)

@@ -106,7 +106,8 @@ impl QuillApp {
         // background client on screen since: that client stays, and the
         // call answered on it with it.
         let held = self.account.passcode.connect_at_unlock.take();
-        if held.is_some() && held == self.current_account() && self.live.is_none() {
+        if held.is_some() && held == self.current_account() && self.clients.live.as_ref().is_none()
+        {
             self.start_connection(cx);
         }
         self.ensure_background_accounts(cx);

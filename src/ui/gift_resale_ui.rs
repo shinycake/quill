@@ -91,7 +91,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let opened = match self.live.as_mut() {
+        let opened = match self.clients.live.as_mut() {
             Some(live) => live.driver.open_gift_resale(gift_id, title).is_ok(),
             None => self
                 .session()
@@ -155,10 +155,13 @@ impl QuillApp {
     ) {
         let query =
             cx.new(|cx| InputState::new(window, cx).placeholder(tr(keys::PARTICIPANT_FILTER)));
-        let changes = cx.subscribe(&query, |this, input, event: &InputEvent, cx| {
+        let opened_in = self.windows.in_place;
+        let changes = cx.subscribe(&query, move |this, input, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 let text = input.read(cx).value().to_string();
-                this.edit_resale_filter(|f| f.query = text, cx);
+                this.in_window_scope(opened_in, cx, |this, cx| {
+                    this.edit_resale_filter(|f| f.query = text, cx);
+                });
             }
         });
         self.gift_market.resale = Some(ResaleBoxUi {
@@ -169,7 +172,7 @@ impl QuillApp {
     }
 
     fn set_resale_filter(&mut self, filter: ResaleFilter, cx: &mut Context<Self>) {
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => {
                 let _ = live.driver.set_gift_resale_filter(filter);
             }
@@ -222,7 +225,7 @@ impl QuillApp {
     }
 
     fn more_resale(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.load_more_gift_resale(false);
         }
         cx.notify();
@@ -231,7 +234,7 @@ impl QuillApp {
     pub(super) fn pick_resale_listing(&mut self, name: String, cx: &mut Context<Self>) {
         // The send box's recipient, or none for yourself.
         let recipient = self.gift_market.flow.recipient().cloned();
-        let started = match self.live.as_mut() {
+        let started = match self.clients.live.as_mut() {
             Some(live) => {
                 let started = live
                     .driver

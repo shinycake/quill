@@ -87,8 +87,7 @@ impl QuillApp {
         // `MessagePinAlbum` semantics: unpins when any member is pinned).
         let album_pin_label: Option<String> =
             self.viewer_album_id(item.message_id).and_then(|album_id| {
-                let session = self.live.as_ref().map(|live| &live.driver.session);
-                let session = session.or(self.demo_session.as_deref())?;
+                let session = self.clients.window_session(self.screen.windows.in_place)?;
                 let can_pin = session
                     .chats
                     .get(&item.chat_id.0)

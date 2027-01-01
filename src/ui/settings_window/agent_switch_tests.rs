@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -63,7 +64,7 @@ fn sidebar_lists_agent_access(vcx: &mut VisualTestContext) -> bool {
 }
 
 fn shown_page(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Page {
-    app.update(vcx, |app, _| app.settings_page_shown())
+    app.act(vcx, |app, _| app.settings_page_shown())
 }
 
 #[gpui_kit::test]
@@ -73,7 +74,7 @@ fn off_leaves_one_switch_on_advanced_and_on_reveals_the_page(cx: &mut TestAppCon
     let vcx = &mut vcx;
     crate::ui::agent_state::reset_for_test(&AccountKey::primary());
     access::set_enabled(false);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_settings(Some(Page::Advanced), cx);
         cx.notify();
     });
@@ -85,7 +86,7 @@ fn off_leaves_one_switch_on_advanced_and_on_reveals_the_page(cx: &mut TestAppCon
     assert!(!sidebar_lists_agent_access(vcx), "no Agent access page");
 
     // Whatever asked for the page gets Advanced, where the switch is.
-    app.update(vcx, |app, cx| app.show_settings_page(Page::AgentAccess, cx));
+    app.act(vcx, |app, cx| app.show_settings_page(Page::AgentAccess, cx));
     settle(vcx);
     assert_eq!(shown_page(&app, vcx), Page::Advanced);
     assert!(vcx.debug_bounds("agent-summary").is_none());
@@ -104,14 +105,14 @@ fn off_leaves_one_switch_on_advanced_and_on_reveals_the_page(cx: &mut TestAppCon
         "the page is in the sidebar"
     );
 
-    app.update(vcx, |app, cx| app.show_settings_page(Page::Advanced, cx));
+    app.act(vcx, |app, cx| app.show_settings_page(Page::Advanced, cx));
     settle(vcx);
     assert!(
         vcx.debug_bounds("advanced-agent-access").is_none(),
         "on, the switch lives on the page"
     );
 
-    app.update(vcx, |app, cx| app.show_settings_page(Page::AgentAccess, cx));
+    app.act(vcx, |app, cx| app.show_settings_page(Page::AgentAccess, cx));
     settle(vcx);
     vcx.update(|window, cx| window.click("agent-access-switch", cx));
     settle(vcx);
@@ -128,12 +129,12 @@ fn an_agent_driving_the_window_cannot_flip_the_switch(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     crate::ui::agent_state::reset_for_test(&AccountKey::primary());
     access::set_enabled(false);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_settings(Some(Page::Advanced), cx);
         cx.notify();
     });
     settle(vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         guard::set_injecting(true);
         app.set_agent_access(true, cx);
         guard::set_injecting(false);
@@ -156,13 +157,13 @@ fn off_hides_the_chat_menu_entry_and_search(cx: &mut TestAppContext) {
     assert!(crate::ui::agent_state::sees_agents());
     access::set_enabled(false);
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_settings(Some(Page::Advanced), cx);
         cx.notify();
     });
     settle(vcx);
     let hits = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.update_in(vcx, |app, window, cx| {
+        app.act_in(vcx, |app, window, cx| {
             app.clear_settings_search(window, cx);
             app.focus_settings_search(Some("agent"), window, cx);
             app.settings_search_ids(cx)

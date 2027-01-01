@@ -8,6 +8,7 @@ use crate::ui::group_call_stream_layout::StreamJoinIntent;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -53,7 +54,7 @@ fn frames(vcx: &mut VisualTestContext) {
 /// One envelope through the demo session's own parser, as the demos feed
 /// their fixtures.
 fn feed(app: &mut QuillApp, json: &str) {
-    let last = app.session().map_or(0, |session| session.last_seq);
+    let last = app.main_session().map_or(0, |session| session.last_seq);
     app.demo_ui
         .seq
         .store(last, std::sync::atomic::Ordering::SeqCst);
@@ -61,7 +62,7 @@ fn feed(app: &mut QuillApp, json: &str) {
     let Some(owned) = copy_and_parse(json, &app.demo_ui.seq, &sink) else {
         return;
     };
-    if let Some(session) = app.demo_session.as_deref_mut() {
+    if let Some(session) = app.clients.main_demo_mut() {
         session.apply(owned);
     }
 }
@@ -90,7 +91,7 @@ fn seed_two_calls(app: &mut QuillApp) {
 }
 
 fn wish(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> Option<StreamJoinIntent> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.group_call_screen
             .stream_wish()
             .map(|(intent, _)| intent)
@@ -98,7 +99,7 @@ fn wish(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> Option<StreamJoinInt
 }
 
 fn note(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> String {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.screen.connection.status_note().to_string()
     })
 }
@@ -106,14 +107,16 @@ fn note(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> String {
 #[gpui_kit::test]
 fn the_section_lists_running_calls_above_the_history(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         seed_two_calls(app);
         app.chat_list.tab = SidebarTab::Calls;
         app.notify_sidebar(cx);
     });
     frames(&mut vcx);
 
-    let listed = app.read_with(&vcx, |app, _| app.session().unwrap().live_group_calls());
+    let listed = app.peek(&vcx, |app, _| {
+        app.main_session().unwrap().live_group_calls()
+    });
     assert_eq!(
         listed
             .iter()
@@ -149,7 +152,7 @@ fn the_section_lists_running_calls_above_the_history(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn join_without_a_driver_says_calls_need_an_account(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         seed_two_calls(app);
         app.chat_list.tab = SidebarTab::Calls;
         app.notify_sidebar(cx);
@@ -170,7 +173,7 @@ fn join_without_a_driver_says_calls_need_an_account(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_listed_offer_joins_and_its_failures_say_something_went_wrong(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.show_call_offer(
             Ok(CallLinkStep::Offer { group_call_id: 62 }),
             false,
@@ -185,7 +188,7 @@ fn a_listed_offer_joins_and_its_failures_say_something_went_wrong(cx: &mut TestA
         Ok(CallLinkStep::NoCall),
         Err(ConnectSendError::InvalidRequest),
     ] {
-        app.update_in(&mut vcx, |app, _, cx| {
+        app.act_in(&mut vcx, |app, _, cx| {
             app.group_call_screen.clear_stream_wish();
             app.show_call_offer(step, false, OfferMode::Join, cx);
         });
@@ -198,11 +201,11 @@ fn a_listed_offer_joins_and_its_failures_say_something_went_wrong(cx: &mut TestA
     }
 
     // A link's offer keeps its own notes and only opens the call.
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.show_call_offer(Ok(CallLinkStep::NoCall), false, OfferMode::OpenScreen, cx);
     });
     assert_eq!(note(&app, &vcx), BAD_LINK_NOTE);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.show_call_offer(
             Ok(CallLinkStep::Offer { group_call_id: 62 }),
             false,

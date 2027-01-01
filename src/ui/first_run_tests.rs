@@ -9,6 +9,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::first_run_state::FirstRun;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
@@ -77,7 +78,7 @@ fn the_replay_from_settings_plays_over_the_signed_in_app(cx: &mut TestAppContext
     let (app, mut vcx) = new_app(cx, "ready-settings-advanced");
     frames(&mut vcx);
     assert!(vcx.debug_bounds("first-run-understand").is_none());
-    vcx.update(|window, cx| app.update(cx, |app, cx| app.replay_first_run(window, cx)));
+    vcx.update(|window, cx| app.act(cx, |app, cx| app.replay_first_run(window, cx)));
     frames(&mut vcx);
     vcx.read(|cx| {
         let app = app.read(cx);
@@ -86,7 +87,7 @@ fn the_replay_from_settings_plays_over_the_signed_in_app(cx: &mut TestAppContext
     });
     // Without its clip the notice shows at once; then the highlights.
     vcx.update(|_, cx| {
-        app.update(cx, |app, _| {
+        app.act(cx, |app, _| {
             app.first_run = FirstRun::welcome(None, quill::clock::Instant::now());
         });
     });
@@ -117,7 +118,7 @@ fn the_style_card_picks_the_layout_and_escape_finishes(cx: &mut TestAppContext) 
     assert!(vcx.debug_bounds("layout-wallpaper-offer").is_some());
 
     // Escape: the topmost layer is the card.
-    let dismissed = app.update_in(&mut vcx, |app, window, cx| {
+    let dismissed = app.act_in(&mut vcx, |app, window, cx| {
         app.dismiss_topmost_layer(window, cx)
     });
     assert!(dismissed);

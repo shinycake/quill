@@ -68,7 +68,7 @@ impl QuillApp {
         let message = match gate {
             WallpaperGate::Allowed => return None,
             WallpaperGate::LevelUnknown => {
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.clients.live.as_mut() {
                     let _ = live.driver.refresh_chat_boost_level(ChatId(chat_id));
                 }
                 tr(keys::Q_MISC_CHECKING_THE_BOOST_LEVEL_PRESS).to_string()

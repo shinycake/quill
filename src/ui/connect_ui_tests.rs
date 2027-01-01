@@ -2,6 +2,7 @@ use crate::ui::app::{PaneMode, QuillApp};
 use crate::ui::connect_ui::ConnectStage;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -28,7 +29,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
     });
     let app = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.background.test_root = Some(root);
     });
     vcx.run_until_parked();
@@ -69,14 +70,14 @@ fn each_blocker_shows_its_reason_and_retry_and_never_the_phone_form(cx: &mut Tes
         (ConnectBlocker::TdjsonVersion, StartupFailure::Library),
         (ConnectBlocker::ReceiveThread, StartupFailure::NoThread),
     ] {
-        app.update(&mut vcx, |app, cx| {
+        app.act(&mut vcx, |app, cx| {
             app.auth_demo.stage = ConnectStage::Idle;
             app.open_client(Err(blocker), cx);
         });
         assert!(reads(&mut vcx, failure.reason()), "{failure:?}");
         assert!(shown(&mut vcx, RETRY));
         assert!(!shown(&mut vcx, PHONE_FORM));
-        assert!(app.read_with(&vcx, |app, _| app.connection.status_note().is_empty()));
+        assert!(app.peek(&vcx, |app, _| app.connection.status_note().is_empty()));
     }
 }
 
@@ -87,7 +88,7 @@ fn a_database_tdlib_refused_shows_its_reason_and_retry(cx: &mut TestAppContext) 
         StartupFailure::WrongKey,
         StartupFailure::DataFolder { detail: None },
     ] {
-        app.update(&mut vcx, |app, cx| {
+        app.act(&mut vcx, |app, cx| {
             app.auth_demo.stage = ConnectStage::Blocked(failure.clone());
             cx.notify();
         });
@@ -100,10 +101,10 @@ fn a_database_tdlib_refused_shows_its_reason_and_retry(cx: &mut TestAppContext) 
 #[gpui_kit::test]
 fn a_build_without_credentials_keeps_its_note_and_offers_no_retry(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.open_client(Err(ConnectBlocker::MissingCredentials), cx);
     });
-    assert!(app.read_with(&vcx, |app, _| {
+    assert!(app.peek(&vcx, |app, _| {
         matches!(app.pane_mode(), PaneMode::Synthetic) && !app.connection.status_note().is_empty()
     }));
     assert!(!shown(&mut vcx, RETRY));
@@ -112,23 +113,23 @@ fn a_build_without_credentials_keeps_its_note_and_offers_no_retry(cx: &mut TestA
 #[gpui_kit::test]
 fn trying_again_leaves_the_card_for_a_new_connection(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.open_client(Err(ConnectBlocker::LockedStore), cx);
     });
     assert!(shown(&mut vcx, RETRY));
-    let generation = app.read_with(&vcx, |app, _| app.connect.generation);
+    let generation = app.peek(&vcx, |app, _| app.connect.generation);
     vcx.update(|window, cx| {
         window.render_frame(cx);
         window.click(RETRY, cx);
     });
     assert_eq!(
-        app.read_with(&vcx, |app, _| app.current_auth()),
+        app.peek(&vcx, |app, _| app.current_auth()),
         AuthorizationState::WaitTdlibParameters,
         "the reason goes as soon as a new attempt starts"
     );
     assert!(!shown(&mut vcx, RETRY));
     assert_eq!(
-        app.read_with(&vcx, |app, _| app.connect.generation),
+        app.peek(&vcx, |app, _| app.connect.generation),
         generation + 1
     );
     vcx.run_until_parked();

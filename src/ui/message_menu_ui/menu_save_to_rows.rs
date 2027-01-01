@@ -41,7 +41,7 @@ impl QuillApp {
                 {
                     let target = target.clone();
                     move |this, _, cx| {
-                        if let Some(live) = this.live.as_mut() {
+                        if let Some(live) = this.clients.live.as_mut() {
                             this.screen.connection.set_note_for(
                                 &this.screen.windows,
                                 match live.driver.save_audio_to_profile(
@@ -86,7 +86,7 @@ impl QuillApp {
                         message_id,
                         false,
                     );
-                    match (this.live.as_mut(), me, draft) {
+                    match (this.clients.live.as_mut(), me, draft) {
                         (Some(live), Some(me), Some(draft)) => {
                             this.screen.connection.set_note_for(
                                 &this.screen.windows,
@@ -355,7 +355,7 @@ impl QuillApp {
         tab: Option<ReactionType>,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live
                 .driver
                 .fetch_reactors_tab(chat_id, message_id, tab.as_ref(), false);
@@ -378,7 +378,7 @@ impl QuillApp {
         // The flow is the session's: one report at a time, so it replaces
         // the one another window showed. The box shows in this window.
         self.open_box(DialogKind::MessageReport);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live
                 .driver
                 .report_messages(chat_id, &message_ids, "", "", None)
@@ -388,7 +388,7 @@ impl QuillApp {
                     keys::Q_CHAT_COULD_NOT_START_THE_REPORT,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             let request =
                 session.request(quill::state::RequestPurpose::ReportMessages, Some(chat_id));
             session.begin_message_report(chat_id, message_ids, request);
@@ -406,9 +406,9 @@ impl QuillApp {
             .menu_ui
             .report_text
             .update(cx, |input, cx| input.set_value("", window, cx));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.clear_message_report();
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.clear_message_report();
         }
         cx.notify();
@@ -431,7 +431,7 @@ impl QuillApp {
         let MessageReportStage::PickOption { title, options } = flow.stage.clone() else {
             return;
         };
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live
                 .driver
                 .report_messages(
@@ -483,7 +483,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             live.driver
                 .report_messages(flow.chat_id, &flow.message_ids, &option_id, &text, None)
         });
@@ -504,9 +504,9 @@ impl QuillApp {
     }
 
     pub(super) fn message_report_back(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.message_report_back();
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.message_report_back();
         }
         cx.notify();

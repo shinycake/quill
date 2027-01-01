@@ -501,7 +501,7 @@ fn install_main_window_tray(
                         // badge on the app/taskbar icon
                         // (Linux LauncherEntry D-Bus signal,
                         // macOS dock tile, Windows taskbar overlay).
-                        quill::icon_badge::sync_icon_badge(this.session())
+                        quill::icon_badge::sync_icon_badge(this.main_session())
                     })
                     .is_ok();
                 if !alive {

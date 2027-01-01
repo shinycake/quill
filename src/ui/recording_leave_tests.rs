@@ -5,6 +5,7 @@
 use super::task_rig_tests::*;
 use crate::ui::app::QuillApp;
 use crate::ui::media_panel::PanelTab;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Entity, Modifiers, TestAppContext, VisualTestContext};
 
 /// Another chat opened while a voice message records.
@@ -13,12 +14,12 @@ fn opening_another_chat_does_not_throw_a_recording_away(cx: &mut TestAppContext)
     let (app, mut vcx) = demo_app(cx);
     let vcx = &mut vcx;
     record(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(OTHER, window, cx)
     });
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.recording_active()),
+        app.peek(vcx, |app, _| app.recording_active()),
         "tdesktop asks before it discards a recording"
     );
 }
@@ -29,9 +30,9 @@ fn the_emoji_button_does_not_throw_a_recording_away(cx: &mut TestAppContext) {
     let (app, mut vcx) = demo_app(cx);
     let vcx = &mut vcx;
     record(&app, vcx);
-    app.update(vcx, |app, cx| app.toggle_media_panel(PanelTab::Emoji, cx));
+    app.act(vcx, |app, cx| app.toggle_media_panel(PanelTab::Emoji, cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.recording_active()));
+    assert!(app.peek(vcx, |app, _| app.recording_active()));
 }
 
 /// Discard carries out the move that was asked for; Keep drops it.
@@ -40,31 +41,31 @@ fn the_discard_answer_decides_the_chat_switch(cx: &mut TestAppContext) {
     let (app, mut vcx) = demo_app(cx);
     let vcx = &mut vcx;
     let open = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| app.open_chat_id())
+        app.peek(vcx, |app, _| app.open_chat_id())
     };
     let ask = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
         record(app, vcx);
-        app.update_in(vcx, |app, window, cx| {
+        app.act_in(vcx, |app, window, cx| {
             app.select_listed_chat(OTHER, window, cx)
         });
         frames(vcx);
     };
     ask(&app, vcx);
     assert_eq!(open(&app, vcx), Some(CHAT), "the chat waits for the answer");
-    app.update(vcx, |app, cx| app.keep_recording(cx));
+    app.act(vcx, |app, cx| app.keep_recording(cx));
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.recording_active()));
-    app.update_in(vcx, |app, window, cx| {
+    assert!(app.peek(vcx, |app, _| app.recording_active()));
+    app.act_in(vcx, |app, window, cx| {
         app.confirm_discard_recording(window, cx)
     });
     frames(vcx);
     assert_eq!(open(&app, vcx), Some(CHAT), "keeping dropped the switch");
     ask(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.confirm_discard_recording(window, cx)
     });
     frames(vcx);
-    assert!(!app.read_with(vcx, |app, _| app.recording_active()));
+    assert!(!app.peek(vcx, |app, _| app.recording_active()));
     assert_eq!(open(&app, vcx), Some(OTHER));
 }
 
@@ -89,7 +90,7 @@ fn an_edited_message_does_not_become_the_voice_messages_caption(cx: &mut TestApp
     record(&app, vcx);
     let before = voice_captions(&app, vcx).len();
     edit_last(&app, vcx);
-    app.update_in(vcx, |app, window, cx| app.send_recording(window, cx));
+    app.act_in(vcx, |app, window, cx| app.send_recording(window, cx));
     frames(vcx);
     let captions = voice_captions(&app, vcx);
     assert_eq!(captions.len(), before + 1, "the voice message went");
@@ -107,7 +108,7 @@ fn the_time_limit_does_not_send_what_the_user_is_discarding(cx: &mut TestAppCont
     let vcx = &mut vcx;
     record(&app, vcx);
     let before = voice_captions(&app, vcx).len();
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.request_discard_recording(cx);
         app.send_recording_at_time_limit(cx);
     });
@@ -127,7 +128,7 @@ use serde_json::{Value, json};
 pub(super) fn assert_asks(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     frames(vcx);
     assert!(
-        app.read_with(vcx, |app, _| app.recording_active()),
+        app.peek(vcx, |app, _| app.recording_active()),
         "the recording goes on"
     );
     assert!(
@@ -142,13 +143,13 @@ pub(super) fn click(vcx: &mut VisualTestContext, id: &'static str) {
 }
 
 fn open_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<ChatId> {
-    app.read_with(vcx, |app, _| app.open_chat_id())
+    app.peek(vcx, |app, _| app.open_chat_id())
 }
 
 /// A private chat of the demo other than the open one, and its user.
 fn another_private_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (ChatId, i64) {
-    app.read_with(vcx, |app, _| {
-        let session = app.session().expect("session");
+    app.peek(vcx, |app, _| {
+        let session = app.main_session().expect("session");
         let mut chats: Vec<_> = session
             .chats
             .values()
@@ -171,21 +172,21 @@ fn the_question_shows_where_there_is_no_record_bar(cx: &mut TestAppContext) {
     let (app, mut vcx) = demo_app(cx);
     let vcx = &mut vcx;
     record(&app, vcx);
-    app.update(vcx, |app, cx| app.open_pinned_messages_view(CHAT, cx));
+    app.act(vcx, |app, cx| app.open_pinned_messages_view(CHAT, cx));
     frames(vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(OTHER, window, cx)
     });
     assert_asks(&app, vcx);
     click(vcx, "keep-recording");
-    assert!(app.read_with(vcx, |app, _| app.recording_active()));
+    assert!(app.peek(vcx, |app, _| app.recording_active()));
     assert_eq!(open_chat(&app, vcx), Some(CHAT));
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(OTHER, window, cx)
     });
     assert_asks(&app, vcx);
     click(vcx, "discard-record-confirm");
-    assert!(!app.read_with(vcx, |app, _| app.recording_active()));
+    assert!(!app.peek(vcx, |app, _| app.recording_active()));
     assert_eq!(open_chat(&app, vcx), Some(OTHER));
 }
 
@@ -214,8 +215,9 @@ fn leaving_talk_asks(
 }
 
 fn topic(forum: &mut Forum) -> Option<i32> {
-    forum.app.read_with(&forum.vcx, |app, _| {
-        app.session().and_then(|session| session.open_forum_topic())
+    forum.app.peek(&forum.vcx, |app, _| {
+        app.main_session()
+            .and_then(|session| session.open_forum_topic())
     })
 }
 
@@ -230,7 +232,7 @@ fn selecting_another_topic_asks(cx: &mut TestAppContext) {
 fn selecting_the_open_topic_again_does_not_ask(cx: &mut TestAppContext) {
     let mut forum = recording_in_a_topic(cx);
     act(&mut forum, |app, _, cx| app.select_topic_ui(TALK, cx));
-    forum.app.read_with(&forum.vcx, |app, _| {
+    forum.app.peek(&forum.vcx, |app, _| {
         assert!(app.recording.question().is_none());
     });
 }
@@ -310,7 +312,7 @@ fn a_jump_into_another_topic_asks(cx: &mut TestAppContext) {
     click(&mut forum.vcx, "keep-recording");
     forum.serve();
     assert_eq!(topic(&mut forum), Some(TALK), "the jump was dropped");
-    assert!(app.read_with(&forum.vcx, |app, _| app.recording_active()));
+    assert!(app.peek(&forum.vcx, |app, _| app.recording_active()));
 }
 
 /// Comments that resolve after the recording started do not move it.
@@ -345,7 +347,7 @@ fn comments_resolving_during_a_recording_ask(cx: &mut TestAppContext) {
     let app = forum.app.clone();
     assert_asks(&app, &mut forum.vcx);
     click(&mut forum.vcx, "keep-recording");
-    app.read_with(&forum.vcx, |app, _| {
+    app.peek(&forum.vcx, |app, _| {
         assert!(!app.thread_active() && !app.thread_pending());
         assert!(app.recording_active());
     });
@@ -357,7 +359,7 @@ fn the_recording_goes_to_its_own_topic(cx: &mut TestAppContext, at_limit: bool) 
     let _ = std::fs::write(std::env::temp_dir().join("quill-pickers-audit.ogg"), b"x");
     // A move nothing asked about (the driver's own).
     act(&mut forum, |app, _, _| {
-        if let Some(live) = app.live.as_mut() {
+        if let Some(live) = app.clients.main_mut() {
             let _ = live.driver.select_topic(PHOTOS);
         }
     });
@@ -400,13 +402,13 @@ fn asked_then_discarded(
     let (app, mut vcx) = demo_app(cx);
     let vcx = &mut vcx;
     record(&app, vcx);
-    app.update_in(vcx, go);
+    app.act_in(vcx, go);
     assert_asks(&app, vcx);
     assert_eq!(open_chat(&app, vcx), Some(CHAT), "nothing moved");
-    app.read_with(vcx, |app, cx| before(app, cx));
+    app.peek(vcx, |app, cx| before(app, cx));
     click(vcx, "discard-record-confirm");
-    assert!(!app.read_with(vcx, |app, _| app.recording_active()));
-    app.read_with(vcx, |app, cx| after(app, cx));
+    assert!(!app.peek(vcx, |app, _| app.recording_active()));
+    app.peek(vcx, |app, cx| after(app, cx));
 }
 
 #[gpui_kit::test]
@@ -414,7 +416,7 @@ fn an_account_switch_asks(cx: &mut TestAppContext) {
     let (app, mut vcx) = demo_app(cx);
     let vcx = &mut vcx;
     record(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         if let Some(key) = AccountKey::new("account-2") {
             app.switch_account(&key, "Work", window, cx)
         }
@@ -427,7 +429,7 @@ fn adding_an_account_asks(cx: &mut TestAppContext) {
     let (app, mut vcx) = demo_app(cx);
     let vcx = &mut vcx;
     record(&app, vcx);
-    app.update_in(vcx, |app, window, cx| app.add_account_named(window, cx));
+    app.act_in(vcx, |app, window, cx| app.add_account_named(window, cx));
     assert_asks(&app, vcx);
 }
 
@@ -448,7 +450,7 @@ fn a_bot_command_from_a_profile_waits_with_its_chat(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let (chat, user) = another_private_chat(&app, vcx);
     let commands = |app: &QuillApp, chat: ChatId| {
-        app.session()
+        app.main_session()
             .and_then(|session| session.histories.get(&chat.0))
             .map_or(0, |history| {
                 history
@@ -459,15 +461,15 @@ fn a_bot_command_from_a_profile_waits_with_its_chat(cx: &mut TestAppContext) {
             })
     };
     record(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.send_profile_bot_command(user, "qqq", window, cx)
     });
     assert_asks(&app, vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!((commands(app, CHAT), commands(app, chat)), (0, 0));
     });
     click(vcx, "discard-record-confirm");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.open_chat_id(), Some(chat));
         assert_eq!((commands(app, CHAT), commands(app, chat)), (0, 1));
     });
@@ -479,28 +481,28 @@ fn restarting_a_bot_waits_with_its_chat(cx: &mut TestAppContext) {
     let (app, mut vcx) = demo_app(cx);
     let vcx = &mut vcx;
     let (chat, user) = another_private_chat(&app, vcx);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         if let Some(chat) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|session| session.chats.get_mut(&chat.0))
         {
             chat.blocked = true;
         }
     });
     let blocked = move |app: &QuillApp| {
-        app.session()
+        app.main_session()
             .and_then(|session| session.chats.get(&chat.0))
             .is_some_and(|chat| chat.blocked)
     };
     record(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.toggle_bot_block(user, true, window, cx)
     });
     assert_asks(&app, vcx);
-    assert!(app.read_with(vcx, |app, _| blocked(app)), "still blocked");
+    assert!(app.peek(vcx, |app, _| blocked(app)), "still blocked");
     click(vcx, "discard-record-confirm");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.open_chat_id(), Some(chat));
         assert!(!blocked(app));
     });
@@ -511,24 +513,24 @@ fn restarting_a_bot_waits_with_its_chat(cx: &mut TestAppContext) {
 fn a_reply_taken_to_another_chat_waits_with_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = demo_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let message = app
-            .session()
+            .main_session()
             .and_then(|session| session.histories.get(&CHAT.0))
             .and_then(|history| history.ordered().last().map(|m| m.id))
             .expect("a message");
         app.begin_reply_from_message(CHAT, message, window, cx);
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.chat_ui.reply().is_some()));
+    assert!(app.peek(vcx, |app, _| app.chat_ui.reply().is_some()));
     record(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.choose_reply_chat(OTHER, window, cx)
     });
     assert_asks(&app, vcx);
-    app.read_with(vcx, |app, _| assert!(app.chat_ui.reply().is_some()));
+    app.peek(vcx, |app, _| assert!(app.chat_ui.reply().is_some()));
     click(vcx, "discard-record-confirm");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.open_chat_id(), Some(OTHER));
         assert!(app.chat_ui.reply().is_some(), "the reply came along");
     });
@@ -554,15 +556,15 @@ fn a_chat_picked_for_files_from_outside_asks(cx: &mut TestAppContext) {
     record(&app, vcx);
     let file = std::env::temp_dir().join("quill-recording-leave.txt");
     let _ = std::fs::write(&file, b"x");
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.begin_start_files(vec![file.clone()], cx);
         app.choose_start_files_chat(OTHER, window, cx);
     });
     assert_asks(&app, vcx);
-    assert!(app.read_with(vcx, |app, _| app.start_files.choosing.is_choosing()));
+    assert!(app.peek(vcx, |app, _| app.start_files.choosing.is_choosing()));
     click(vcx, "discard-record-confirm");
     assert_eq!(open_chat(&app, vcx), Some(OTHER));
-    assert!(app.read_with(vcx, |app, _| !app.start_files.choosing.is_choosing()));
+    assert!(app.peek(vcx, |app, _| !app.start_files.choosing.is_choosing()));
 }
 
 #[gpui_kit::test]
@@ -609,7 +611,7 @@ fn a_chat_named_by_an_answer_asks_before_it_opens(cx: &mut TestAppContext) {
     rig.open(GROUP);
     record(&rig.app.clone(), &mut rig.vcx);
     let app = rig.app.clone();
-    app.update_in(&mut rig.vcx, |app, window, cx| {
+    app.act_in(&mut rig.vcx, |app, window, cx| {
         app.open_saved_messages(window, cx)
     });
     rig.take(
@@ -655,21 +657,21 @@ fn the_share_boxs_continue_in_chat_asks(cx: &mut TestAppContext) {
 fn going_back_to_an_inline_query_asks(cx: &mut TestAppContext) {
     let (app, mut vcx) = demo_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(OTHER, window, cx);
         app.begin_inline_return(900_001, "gifs", "");
         app.select_listed_chat(CHAT, window, cx);
     });
     frames(vcx);
     record(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.return_to_inline_query("cat", window, cx)
     });
     assert_asks(&app, vcx);
-    assert!(app.read_with(vcx, |app, _| app.composer_ui.inline_return.is_some()));
+    assert!(app.peek(vcx, |app, _| app.composer_ui.inline_return.is_some()));
     click(vcx, "discard-record-confirm");
     assert_eq!(open_chat(&app, vcx), Some(OTHER));
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         assert!(app.composer.read(cx).value().contains("@gifs cat"));
     });
 }

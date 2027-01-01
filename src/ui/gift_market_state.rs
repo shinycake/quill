@@ -351,7 +351,7 @@ impl crate::ui::on_screen::Farewell for GiftMarketUi {
         _: &mut gpui_kit::Window,
         _: &mut gpui_kit::Context<crate::ui::app::QuillApp>,
     ) {
-        if let Some(live) = app.live.as_mut() {
+        if let Some(live) = app.clients.live.as_mut() {
             let _ = live.driver.follow_gift_auction(None);
         }
     }

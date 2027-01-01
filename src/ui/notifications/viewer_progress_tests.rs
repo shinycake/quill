@@ -4,6 +4,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -39,7 +40,7 @@ fn renders_after_progress(
     vcx: &mut VisualTestContext,
 ) -> std::collections::BTreeMap<&'static str, u32> {
     let _ = crate::ui::frame_clock::take_slice_renders();
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.frame.window_active.set(true);
         app.redraw_polled(RedrawNeed::Conversation, false, cx);
     });
@@ -51,7 +52,7 @@ fn renders_after_progress(
 #[gpui_kit::test]
 fn the_viewer_follows_the_progress_of_the_download_it_shows(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx, "ready-status-toast-viewer");
-    assert!(app.read_with(&vcx, |app, _| app.viewer.state.is_open()));
+    assert!(app.peek(&vcx, |app, _| app.viewer.state.is_open()));
     let rendered = renders_after_progress(&app, &mut vcx);
     assert!(rendered.contains_key("(app notified)"), "{rendered:?}");
 }

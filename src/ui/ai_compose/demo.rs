@@ -175,7 +175,7 @@ impl QuillApp {
     fn demo_ai_compose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.apply_ai_demo_appearance(cx);
         let variant = std::env::var("QUILL_DEMO_AI").unwrap_or_default();
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             seed_ai_compose(session, &self.demo_ui.seq, &self.demo_ui.sink);
             if matches!(
@@ -208,7 +208,7 @@ impl QuillApp {
             return;
         }
         if variant == "chat-style" {
-            if let Some(session) = self.demo_session.as_mut()
+            if let Some(session) = self.clients.demo.as_deref_mut()
                 && let Some(chat_id) = session.open_chat_id()
             {
                 session.messages.ai_compose.apply_chat_params_update(
@@ -277,7 +277,7 @@ impl QuillApp {
 
     fn demo_ai_chat_style_composer(&mut self, cx: &mut Context<Self>) {
         let dyn_sink: Arc<dyn DiagnosticSink> = self.demo_ui.sink.clone();
-        if let Some(session) = self.demo_session.as_mut()
+        if let Some(session) = self.clients.demo.as_deref_mut()
             && let Some(chat_id) = session.open_chat_id()
         {
             session.messages.ai_compose.apply_chat_params_update(

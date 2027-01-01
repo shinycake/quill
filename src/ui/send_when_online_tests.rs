@@ -7,6 +7,7 @@ use super::composer_sends::SendOnce;
 use super::photo_editor::PhotoEditor;
 use super::rich_draft::tests::RICH;
 use super::task_rig_tests::*;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{TestAppContext, point, px};
 use quill::agent::ui_driver::guard;
@@ -38,7 +39,7 @@ fn rig(cx: &mut TestAppContext, status: Value) -> Live {
 fn send_menu(rig: &mut Live, chat: ChatId) -> Vec<String> {
     rig.open(chat);
     typed(&rig.app.clone(), &mut rig.vcx, "see you");
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.open_send_menu(point(px(900.), px(700.)), true, window, cx)
     });
     frames(&mut rig.vcx);
@@ -110,8 +111,7 @@ fn the_menu_entry_is_absent_in_groups_and_with_bots(cx: &mut TestAppContext) {
             "the menu is open: {labels:?}"
         );
         assert!(!offered(&labels), "{chat:?}: {labels:?}");
-        rig.app
-            .update(&mut rig.vcx, |app, cx| app.close_send_menu(cx));
+        rig.app.act(&mut rig.vcx, |app, cx| app.close_send_menu(cx));
     }
 }
 
@@ -130,7 +130,7 @@ fn refused_when_online(rig: &mut Live) {
     std::fs::File::create(&huge)
         .and_then(|file| file.set_len(5 << 30))
         .expect("a sparse file");
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.attach_dropped_files(std::slice::from_ref(&huge), cx);
         app.send_when_online(window, cx);
         assert_eq!(app.pending_attachments().len(), 1, "refused");
@@ -143,7 +143,7 @@ fn refused_when_online(rig: &mut Live) {
 
 fn ordinary_send(rig: &mut Live) -> Value {
     typed(&rig.app.clone(), &mut rig.vcx, "see you");
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.submit_from_send_button(SendOnce::default(), window, cx)
     });
     frames(&mut rig.vcx);
@@ -163,7 +163,7 @@ fn a_refused_send_when_online_leaves_the_next_send_to_go_at_once(cx: &mut TestAp
 fn a_chosen_time_survives_a_refused_send_when_online(cx: &mut TestAppContext) {
     let mut rig = offline(cx);
     rig.open(ALICE);
-    rig.app.update(&mut rig.vcx, |app, _| {
+    rig.app.act(&mut rig.vcx, |app, _| {
         app.update_pending_send(|send| send.scheduling = ComposerScheduling::at(CHOSEN));
     });
     refused_when_online(&mut rig);
@@ -185,12 +185,12 @@ fn a_send_held_for_a_photo_edit_still_goes_when_online(cx: &mut TestAppContext) 
         .save(&photo)
         .expect("a picture");
     let photo = std::fs::canonicalize(photo).expect("there");
-    rig.app.update(&mut rig.vcx, |app, cx| {
+    rig.app.act(&mut rig.vcx, |app, cx| {
         app.attach_dropped_files(std::slice::from_ref(&photo), cx);
         app.open_photo_editor_on(&photo, cx);
     });
     frames(&mut rig.vcx);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.photo_editor_mut(PhotoEditor::rotate, cx);
         app.save_photo_editor(window, cx);
         app.send_when_online(window, cx);
@@ -215,7 +215,7 @@ fn a_send_agreed_to_without_formatting_still_goes_when_online(cx: &mut TestAppCo
         json!({"@type": "updateChatDraftMessage", "chat_id": ALICE.0,
         "draft_message": draft, "positions": []}),
     );
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.send_when_online(window, cx);
     });
     frames(&mut rig.vcx);
@@ -236,7 +236,7 @@ fn an_agents_send_when_online_sends_nothing(cx: &mut TestAppContext) {
     let mut rig = offline(cx);
     rig.open(ALICE);
     typed(&rig.app.clone(), &mut rig.vcx, "see you");
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         // While the command is open its reply takes the refusals.
         let _command = guard::OpenCommand::begin("test", "ui_click");
         let _ = guard::take_refusals();

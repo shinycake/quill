@@ -4,6 +4,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::dialogs::{PollView, PollVotersDialog};
 use crate::ui::screenshot_demo::ScreenshotDemo;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::ids::{ChatId, MessageId};
@@ -26,7 +27,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 #[gpui_kit::test]
 fn retrying_the_stats_keeps_the_dialog_and_its_option(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let (chat, message) = (ChatId(7), MessageId(108));
         app.message_ui.poll_voters_dialog = Some(PollVotersDialog {
             chat_id: chat,

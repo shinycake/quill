@@ -7,6 +7,7 @@ use super::super::navigation::wheel_ui_tests::{add_photo, new_app, open as open_
 use crate::ui::anim_layer::layer_tick_tests::open_stickers;
 use crate::ui::app::QuillApp;
 use crate::ui::frame_clock::frames_over;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Bounds, Entity, Hsla, TestAppContext, VisualTestContext, point, px, rgba, size};
 use quill::ids::{ChatId, MessageId};
@@ -25,7 +26,7 @@ fn frames_not_from_the_fade(drawn: &BTreeMap<&'static str, u32>) -> u32 {
 }
 
 fn clock_runs(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| app.frame.clock_running())
+    app.peek(vcx, |app, _| app.frame.clock_running())
 }
 
 #[gpui_kit::test]
@@ -47,7 +48,7 @@ fn the_chat_behind_the_viewer_holds_still_until_it_closes(cx: &mut TestAppContex
     assert_eq!(frames_not_from_the_fade(&hidden), 0, "{hidden:?}");
     assert!(!clock_runs(&app, vcx), "nothing asks for ticks");
 
-    app.update(vcx, |app, cx| app.close_media_viewer(cx));
+    app.act(vcx, |app, cx| app.close_media_viewer(cx));
     let back = frames_over(vcx, 2);
     assert!(count(&back, "animation layer") > 10, "it plays: {back:?}");
 }
@@ -59,7 +60,7 @@ fn a_chat_left_behind_another_opening_shows_through_its_fade(cx: &mut TestAppCon
     add_photo(&app, vcx, PHOTO);
     open_viewer(&app, vcx, PHOTO);
     let _ = frames_over(vcx, 2);
-    app.update(vcx, |app, cx| app.close_media_viewer(cx));
+    app.act(vcx, |app, cx| app.close_media_viewer(cx));
     open_viewer(&app, vcx, PHOTO);
     let fade = frames_over(vcx, 1);
     assert!(
@@ -105,7 +106,7 @@ fn a_chat_window_behind_its_viewer_holds_still(cx: &mut TestAppContext) {
     add_photo(&app, vcx, PHOTO);
     // Over the whole main window, which then draws nothing.
     let bounds = Bounds::new(point(px(0.), px(0.)), size(px(1100.), px(700.)));
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_chat_window_at(ChatId(11), Some(bounds), window, cx);
     });
     vcx.run_until_parked();
@@ -113,7 +114,7 @@ fn a_chat_window_behind_its_viewer_holds_still(cx: &mut TestAppContext) {
     let playing = frames_over(vcx, 2);
     assert!(count(&playing, "chat window layer") > 10, "{playing:?}");
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.in_window_scope(app.window_at(Some(ChatId(11))), cx, |app, cx| {
             app.open_media_viewer(ChatId(11), MessageId(PHOTO), cx);
         });
@@ -125,7 +126,7 @@ fn a_chat_window_behind_its_viewer_holds_still(cx: &mut TestAppContext) {
     let hidden = frames_over(vcx, 2);
     assert_eq!(count(&hidden, "chat window layer"), 0, "{hidden:?}");
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.in_window_scope(app.window_at(Some(ChatId(11))), cx, |app, cx| {
             app.close_media_viewer(cx)
         });

@@ -56,7 +56,7 @@ impl QuillApp {
         if paid_giveaway && self.giveaway.form.is_some() {
             self.close_giveaway_form(cx);
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.close_checkout();
         }
         cx.notify();
@@ -94,7 +94,7 @@ impl QuillApp {
 
     /// Slice P1: close the receipt dialog.
     pub(super) fn close_payment_receipt(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             // box-host: closing the receipt, nothing to host
             live.driver.session.payments.receipt = quill::state::ReceiptStage::Closed;
         }
@@ -312,7 +312,7 @@ impl QuillApp {
                                 )
                             }))
                             .on_click(cx.listener(move |this, &ix: &usize, _, cx| {
-                                if let Some(live) = this.live.as_mut()
+                                if let Some(live) = this.clients.live.as_mut()
                                     && let Some(id) = shipping_ids.get(ix)
                                 {
                                     live.driver
@@ -429,7 +429,7 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             live.driver.session.payments.receipt = quill::state::ReceiptStage::Closed;
             live.driver.fetch_payment_receipt(chat_id, message_id)
         });
@@ -462,7 +462,7 @@ impl QuillApp {
             cx.notify();
             return;
         };
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             live.driver.session.payments.checkout.set_note(None);
             live.driver
                 .validate_payment_order_info(&request.invoice, &order, allow_save)
@@ -536,7 +536,7 @@ impl QuillApp {
             .map(|validated| validated.order_info_id.as_str())
             .unwrap_or("");
         let shipping_option_id = shipping_id.as_deref().unwrap_or("");
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             live.driver.session.payments.checkout.set_note(None);
             live.driver.submit_payment_form(
                 &request.invoice,
@@ -623,7 +623,7 @@ impl QuillApp {
             cx.notify();
             return;
         };
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             live.driver
                 .send_login_url(&confirm.request, confirm.request_write_access)
         });

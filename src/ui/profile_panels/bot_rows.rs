@@ -228,7 +228,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         if !blocked {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 if live.driver.set_user_blocked(user_id, true).is_err() {
                     self.set_note(StatusNote::error(tr(
                         keys::Q_MEDIA_COULDNT_REACH_TELEGRAM_TRY_AGAIN,
@@ -236,8 +236,9 @@ impl QuillApp {
                 }
             } else if let Some(chat_id) = self.listed_private_chat(user_id)
                 && let Some(chat) = self
-                    .demo_session
-                    .as_mut()
+                    .clients
+                    .demo
+                    .as_deref_mut()
                     .and_then(|session| session.chats.get_mut(&chat_id.0))
             {
                 chat.blocked = true;
@@ -260,7 +261,7 @@ impl QuillApp {
                 self.select_listed_chat(chat_id, window, cx);
             }
             None => {
-                if let Some(live) = self.live.as_mut()
+                if let Some(live) = self.clients.live.as_mut()
                     && live.driver.set_user_blocked(user_id, false).is_err()
                 {
                     self.set_note(StatusNote::error(tr(

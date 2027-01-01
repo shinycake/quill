@@ -43,7 +43,7 @@ fn stamp(date: i32) -> String {
 /// Fetch a recent post's preview once (the driver skips repeats).
 fn request_post(app: &QuillApp, chat_id: i64, message_id: i64, cx: &mut Context<QuillApp>) {
     app.defer_screen(cx, move |this, cx| {
-        if let Some(live) = this.live.as_mut()
+        if let Some(live) = this.clients.live.as_mut()
             && matches!(
                 live.driver
                     .fetch_stats_post(ChatId(chat_id), MessageId(message_id)),
@@ -59,7 +59,7 @@ fn request_post(app: &QuillApp, chat_id: i64, message_id: i64, cx: &mut Context<
 fn request_poll_votes(app: &QuillApp, chat_id: i64, message_id: i64, cx: &mut Context<QuillApp>) {
     app.defer_screen(cx, move |this, cx| {
         let is_dark = super::chat_theme::is_dark_palette();
-        if let Some(live) = this.live.as_mut()
+        if let Some(live) = this.clients.live.as_mut()
             && matches!(
                 live.driver
                     .fetch_stats_poll_votes(ChatId(chat_id), MessageId(message_id), is_dark),
@@ -245,10 +245,7 @@ impl QuillApp {
     }
 
     fn stats_session(&mut self) -> Option<&mut quill::state::Session> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
-        }
+        self.session_mut()
     }
 
     /// The message menu's "Statistics": the panel opens on the post.
@@ -283,7 +280,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let is_dark = super::chat_theme::is_dark_palette();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live
                 .driver
                 .fetch_message_statistics(ChatId(chat_id), MessageId(message_id), is_dark)
@@ -293,7 +290,7 @@ impl QuillApp {
                     keys::Q_MONEY_COULD_NOT_LOAD_STATISTICS,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.open_message_stats_page(chat_id, message_id);
         }
         cx.notify();
@@ -303,7 +300,7 @@ impl QuillApp {
         let is_dark = super::chat_theme::is_dark_palette();
         // The page opens once the request is accepted: a refused one
         // would leave a page that waits for an answer nothing will give.
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live
                 .driver
                 .fetch_story_insights(ChatId(chat_id), story_id, is_dark)
@@ -460,7 +457,7 @@ impl QuillApp {
                             .small()
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 let is_dark = super::chat_theme::is_dark_palette();
-                                if let Some(live) = this.live.as_mut()
+                                if let Some(live) = this.clients.live.as_mut()
                                     && live
                                         .driver
                                         .retry_message_statistics(
@@ -530,7 +527,7 @@ impl QuillApp {
                                 .small()
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     let is_dark = super::chat_theme::is_dark_palette();
-                                    if let Some(live) = this.live.as_mut()
+                                    if let Some(live) = this.clients.live.as_mut()
                                         && live
                                             .driver
                                             .retry_stats_poll_votes(
@@ -559,7 +556,7 @@ impl QuillApp {
                         .ghost()
                         .small()
                         .on_click(cx.listener(|this, _, _, cx| {
-                            if let Some(live) = this.live.as_mut() {
+                            if let Some(live) = this.clients.live.as_mut() {
                                 let _ = live.driver.load_more_message_forwards();
                             }
                             cx.notify();
@@ -575,7 +572,7 @@ impl QuillApp {
                         .ghost()
                         .small()
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(live) = this.live.as_mut() {
+                            if let Some(live) = this.clients.live.as_mut() {
                                 let _ = live.driver.fetch_message_public_forwards(
                                     ChatId(chat_id),
                                     MessageId(message_id),
@@ -679,7 +676,7 @@ impl QuillApp {
                             .small()
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 let is_dark = super::chat_theme::is_dark_palette();
-                                if let Some(live) = this.live.as_mut()
+                                if let Some(live) = this.clients.live.as_mut()
                                     && live
                                         .driver
                                         .retry_story_statistics(ChatId(chat_id), story_id, is_dark)
@@ -724,7 +721,7 @@ impl QuillApp {
                 .ghost()
                 .small()
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    if let Some(live) = this.live.as_mut() {
+                    if let Some(live) = this.clients.live.as_mut() {
                         let _ = live.driver.fetch_story_public_forwards(
                             ChatId(chat_id),
                             story_id,

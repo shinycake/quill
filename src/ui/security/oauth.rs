@@ -85,7 +85,7 @@ fn outcome_toast_text(domain: &str, phone_requested: bool, phone_shared: bool) -
 impl QuillApp {
     /// Entry point from `internalLinkTypeOauth` external deep links.
     pub(in crate::ui) fn open_oauth_url(&mut self, url: &str, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.open_oauth_link(url, "", "").is_ok()
         {
             self.open_box(DialogKind::OauthApproval);
@@ -95,9 +95,9 @@ impl QuillApp {
 
     /// Decline or clear when the OAuth dialog closes (Esc, backdrop, X, Farewell).
     pub(in crate::ui) fn close_oauth_dialog(&mut self) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.decline_oauth_request();
-        } else if let Some(demo) = self.demo_session.as_mut() {
+        } else if let Some(demo) = self.clients.demo.as_deref_mut() {
             demo.auth_state.oauth.clear();
         }
     }
@@ -415,9 +415,9 @@ impl QuillApp {
                     .disabled(checking)
                     .loading(selected)
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(live) = this.live.as_mut() {
+                        if let Some(live) = this.clients.live.as_mut() {
                             let _ = live.driver.check_oauth_match_code(&value);
-                        } else if let Some(demo) = this.demo_session.as_mut() {
+                        } else if let Some(demo) = this.clients.demo.as_deref_mut() {
                             let req = quill::ids::RequestId(1);
                             demo.auth_state
                                 .oauth
@@ -739,9 +739,9 @@ impl QuillApp {
                     .primary()
                     .disabled(!can_accept)
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(live) = this.live.as_mut() {
+                        if let Some(live) = this.clients.live.as_mut() {
                             let _ = live.driver.accept_oauth_request();
-                        } else if let Some(demo) = this.demo_session.as_mut() {
+                        } else if let Some(demo) = this.clients.demo.as_deref_mut() {
                             let req = quill::ids::RequestId(2);
                             demo.auth_state
                                 .oauth

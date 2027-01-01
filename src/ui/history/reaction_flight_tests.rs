@@ -5,6 +5,7 @@ use super::reaction_chip_tests::{bounds, open, open_with, settle};
 use crate::ui::app::QuillApp;
 use crate::ui::frame_clock::frames_over;
 use crate::ui::menu_states::MessageMenuState;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext, point, px};
 use quill::ids::{ChatId, FileId, MessageId};
@@ -18,7 +19,7 @@ const COUNTS: i64 = 9_603;
 const CENTER_FILE: i32 = 7_601;
 
 fn pick_thumb(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.pick_reaction(
             CHAT,
             MessageId(COUNTS),
@@ -31,7 +32,7 @@ fn pick_thumb(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 }
 
 fn started(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.players
             .stickers
             .head_progress(reaction_head(CHAT, MessageId(COUNTS), "👍", 1), CENTER_FILE)
@@ -41,7 +42,7 @@ fn started(app: &Entity<QuillApp>, vcx: &VisualTestContext) -> bool {
 
 fn advance(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, by: u64) {
     vcx.executor().advance_clock(Duration::from_millis(by));
-    app.update(vcx, |_, cx| cx.notify());
+    app.act(vcx, |_, cx| cx.notify());
     settle(app, vcx);
 }
 
@@ -69,8 +70,8 @@ fn a_picked_reaction_flies_to_its_chip_and_then_plays(cx: &mut TestAppContext) {
 fn a_click_in_the_menu_strip_starts_the_flight(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act(cx, |app, cx| {
+            if let Some(session) = app.clients.main_demo_mut() {
                 crate::ui::demos::reaction_fixtures::seed_reaction_options(
                     session,
                     CHAT,
@@ -133,8 +134,8 @@ fn a_flight_over_the_media_viewer_lands(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     let vcx = &mut vcx;
     vcx.update(|window, _| window.activate_window());
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let history = session.histories.get_mut(&CHAT.0).expect("history");
         let mut message = history.messages.get(&COUNTS).expect("a message").clone();
         message.id = MessageId(PHOTO);
@@ -158,20 +159,17 @@ fn a_flight_over_the_media_viewer_lands(cx: &mut TestAppContext) {
     });
     settle(&app, vcx);
     let _ = frames_over(vcx, 20);
-    assert!(app.read_with(vcx, |app, _| app.viewer.state.is_open()));
+    assert!(app.peek(vcx, |app, _| app.viewer.state.is_open()));
     pick_thumb(&app, vcx);
     assert!(bounds(vcx, "reaction-flight").is_some(), "in the air");
     // The viewer's wall-clock fade asks for frames of its own here, so look
     // at what the frame clock was asked: the flight's 60 a second.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.frame.animation_demand.set(0);
         cx.notify();
     });
     vcx.update(|window, cx| window.render_frame(cx));
-    assert_eq!(
-        app.read_with(vcx, |app, _| app.frame.animation_demand.get()),
-        60
-    );
+    assert_eq!(app.peek(vcx, |app, _| app.frame.animation_demand.get()), 60);
     advance(&app, vcx, 350);
     assert!(bounds(vcx, "reaction-flight").is_none(), "landed");
 }

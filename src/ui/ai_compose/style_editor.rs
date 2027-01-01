@@ -268,7 +268,7 @@ impl QuillApp {
             return;
         }
         let editor = editor.clone();
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let sent = match editor.editing.as_deref() {

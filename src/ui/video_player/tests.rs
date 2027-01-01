@@ -717,6 +717,7 @@ mod viewer {
     use crate::ui::keybindings::bind_keys;
     use crate::ui::screenshot_demo::ScreenshotDemo;
     use crate::ui::shell::QuillShell;
+    use crate::ui::test_act::ActAsMain as _;
     use crate::ui::video_player::PlayState;
     use gpui_kit::component::Root;
     use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -746,7 +747,7 @@ mod viewer {
         let app = slot.borrow().clone().unwrap();
         let mut vcx = VisualTestContext::from_window(handle.into(), cx);
         // The demo opens Settings on Privacy; the viewer opens over the chats.
-        app.update(&mut vcx, |app, _| app.close_settings());
+        app.act(&mut vcx, |app, _| app.close_settings());
         (app, vcx)
     }
 
@@ -768,8 +769,8 @@ mod viewer {
     fn the_viewer_shows_an_opening_clip_and_closes_while_it_opens(cx: &mut TestAppContext) {
         let (app, mut vcx) = new_app(cx);
         let vcx = &mut vcx;
-        app.update_in(vcx, |app, _, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act_in(vcx, |app, _, cx| {
+            if let Some(session) = app.clients.main_demo_mut() {
                 app.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
                 crate::ui::demos::video_fixtures::apply_ready_video_viewer(
                     session,
@@ -781,20 +782,20 @@ mod viewer {
         });
         let script = Rc::new(RefCell::new(Script::default()));
         queue_backend(&script);
-        app.update_in(vcx, |app, _, cx| {
+        app.act_in(vcx, |app, _, cx| {
             app.open_media_viewer(ChatId(11), MessageId(204), cx);
         });
         settle(vcx);
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             assert!(app.viewer.state.is_open());
             let transport = app.viewer_transport().expect("a player for the clip");
             assert_eq!(transport.state, PlayState::NotOpen);
             assert_eq!(transport.duration, Some(10.0));
             assert!(app.viewer.video_layer.is_some(), "the video layer is drawn");
         });
-        app.update_in(vcx, |app, _, cx| app.close_media_viewer(cx));
+        app.act_in(vcx, |app, _, cx| app.close_media_viewer(cx));
         settle(vcx);
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             assert!(!app.viewer.state.is_open());
             assert!(app.viewer.clip.player().is_none());
         });
@@ -813,7 +814,7 @@ mod viewer {
         let (app, mut vcx) = open_scripted(cx, &script);
         let vcx = &mut vcx;
         let state = |vcx: &mut VisualTestContext| {
-            app.read_with(vcx, |app, _| {
+            app.peek(vcx, |app, _| {
                 (
                     app.viewer_video_playing(),
                     app.viewer.controls.boost.is_active(),
@@ -862,11 +863,11 @@ mod viewer {
         let (app, mut vcx) = open_scripted(cx, &script);
         let vcx = &mut vcx;
         hold_space(vcx);
-        assert!(app.read_with(vcx, |app, _| app.viewer.controls.boost.is_active()));
+        assert!(app.peek(vcx, |app, _| app.viewer.controls.boost.is_active()));
         script.borrow_mut().calls.clear();
         vcx.deactivate_window();
         settle(vcx);
-        assert!(!app.read_with(vcx, |app, _| app.viewer.controls.boost.is_active()));
+        assert!(!app.peek(vcx, |app, _| app.viewer.controls.boost.is_active()));
         let calls = std::mem::take(&mut script.borrow_mut().calls);
         assert!(calls.iter().any(|c| c == "rate 1"), "restored: {calls:?}");
     }
@@ -883,8 +884,8 @@ mod viewer {
         }));
         let (app, mut vcx) = open_scripted(cx, &script);
         let vcx = &mut vcx;
-        assert!(app.read_with(vcx, |app, _| app.viewer.video_layer.is_some()));
-        app.update(vcx, |app, _| wake_controls(app));
+        assert!(app.peek(vcx, |app, _| app.viewer.video_layer.is_some()));
+        app.act(vcx, |app, _| wake_controls(app));
         let (panel, viewport) = vcx.update(|window, cx| {
             window.render_frame(cx);
             (
@@ -916,14 +917,14 @@ mod viewer {
         let vcx = &mut vcx;
         vcx.update(|window, cx| window.blur(cx));
         vcx.simulate_keystrokes("space");
-        let probe = app.read_with(vcx, |app, _| app.viewer.controls.focus.clone());
+        let probe = app.peek(vcx, |app, _| app.viewer.controls.focus.clone());
         let focused = vcx.update(|window, cx| window.focused(cx));
         assert!(probe.is_some() && focused == probe, "the probe took focus");
         drop(probe);
         space_up(vcx);
-        app.update_in(vcx, |app, _, cx| app.close_media_viewer(cx));
+        app.act_in(vcx, |app, _, cx| app.close_media_viewer(cx));
         settle(vcx);
-        assert!(app.read_with(vcx, |app, _| app.viewer.controls.focus.is_none()));
+        assert!(app.peek(vcx, |app, _| app.viewer.controls.focus.is_none()));
         assert_eq!(vcx.update(|window, cx| window.focused(cx)), None);
     }
 
@@ -940,7 +941,7 @@ mod viewer {
         let (app, mut vcx) = open_scripted(cx, &script);
         let vcx = &mut vcx;
         let slider = |vcx: &mut VisualTestContext| {
-            app.read_with(vcx, |app, _| {
+            app.peek(vcx, |app, _| {
                 app.viewer.controls.seek.as_ref().map(|s| s.entity_id())
             })
         };
@@ -982,8 +983,8 @@ mod viewer {
         let vcx_ref = &mut vcx;
         // A background window ends holds (its key-up goes elsewhere).
         vcx_ref.update(|window, _| window.activate_window());
-        app.update_in(vcx_ref, |app, window, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act_in(vcx_ref, |app, window, cx| {
+            if let Some(session) = app.clients.main_demo_mut() {
                 app.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
                 crate::ui::demos::video_fixtures::apply_ready_video_viewer(
                     session,
@@ -996,7 +997,7 @@ mod viewer {
             cx.notify();
         });
         queue_backend(script);
-        app.update_in(vcx_ref, |app, _, cx| {
+        app.act_in(vcx_ref, |app, _, cx| {
             app.open_media_viewer(ChatId(11), MessageId(204), cx);
         });
         settle(vcx_ref);
@@ -1010,10 +1011,10 @@ mod viewer {
         script: &Rc<RefCell<Script>>,
     ) -> (Entity<QuillApp>, VisualTestContext) {
         let (app, mut vcx) = open_scripted(cx, script);
-        app.update_in(&mut vcx, |app, _, cx| app.close_media_viewer(cx));
+        app.act_in(&mut vcx, |app, _, cx| app.close_media_viewer(cx));
         settle(&mut vcx);
-        app.update_in(&mut vcx, |app, _, cx| {
-            let session = app.demo_session.as_mut().expect("demo session");
+        app.act_in(&mut vcx, |app, _, cx| {
+            let session = app.clients.main_demo_mut().expect("demo session");
             app.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             crate::ui::demos::video_fixtures::apply_clip_animation(
                 session,
@@ -1025,7 +1026,7 @@ mod viewer {
             cx.notify();
         });
         queue_backend(script);
-        app.update_in(&mut vcx, |app, _, cx| {
+        app.act_in(&mut vcx, |app, _, cx| {
             app.open_media_viewer(ChatId(11), MessageId(205), cx);
         });
         settle(&mut vcx);

@@ -162,7 +162,7 @@ impl QuillApp {
         else {
             return;
         };
-        let sent = match (self.live.as_mut(), &link) {
+        let sent = match (self.clients.live.as_mut(), &link) {
             (None, _) => {
                 self.business_error(Self::DEMO_LINE, cx);
                 return;
@@ -184,7 +184,7 @@ impl QuillApp {
     }
 
     fn delete_business_link(&mut self, link: &str, cx: &mut Context<Self>) {
-        let sent = match self.live.as_mut() {
+        let sent = match self.clients.live.as_mut() {
             None => {
                 self.business_error(Self::DEMO_LINE, cx);
                 return;
@@ -385,7 +385,7 @@ impl QuillApp {
                             .label(tr(keys::Q_CHAT_RETRY))
                             .small()
                             .on_click(cx.listener(|this, _, _, cx| {
-                                if let Some(live) = this.live.as_mut() {
+                                if let Some(live) = this.clients.live.as_mut() {
                                     let _ = live.driver.retry_chat_links();
                                 }
                                 cx.notify();

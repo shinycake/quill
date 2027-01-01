@@ -121,11 +121,11 @@ impl QuillApp {
             self.wait_for_unlock(move |this, cx| this.begin_tone_upload(target, &path, cx));
             return;
         }
-        let started = if let Some(live) = self.live.as_mut() {
+        let started = if let Some(live) = self.clients.live.as_mut() {
             live.driver
                 .upload_notification_tone(path, target)
                 .map(|_| ())
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             let size = std::fs::metadata(path).map_or(0, |meta| meta.len());
             check_file(path, size, session.messages.tone_limits).map(|()| {
                 let request = session.request(
@@ -150,11 +150,12 @@ impl QuillApp {
     /// React to an upload that ended: select the new sound where it was
     /// asked for, or tell why it was refused.
     pub(in crate::ui) fn settle_tone_upload(&mut self, cx: &mut Context<Self>) {
-        let outcome = match self.live.as_mut() {
+        let outcome = match self.clients.live.as_mut() {
             Some(live) => live.driver.take_tone_upload_outcome(),
             None => self
-                .demo_session
-                .as_mut()
+                .clients
+                .demo
+                .as_deref_mut()
                 .filter(|s| s.settings.tone_upload.is_settled())
                 .map(|s| std::mem::take(&mut s.settings.tone_upload)),
         };
@@ -202,7 +203,7 @@ impl QuillApp {
                 PopupMenuItem::new(tr(keys::BOX_DELETE)).on_click(move |_, _, cx| {
                     let _ = owner.update(cx, |this, cx| {
                         // tdesktop deletes from this menu without a box.
-                        if let Some(live) = this.live.as_mut()
+                        if let Some(live) = this.clients.live.as_mut()
                             && live.driver.remove_notification_tone(sound_id).is_err()
                         {
                             this.set_note(StatusNote::error(tr(keys::Q_TONE_DELETE_FAILED)));

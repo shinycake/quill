@@ -9,6 +9,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -90,11 +91,13 @@ fn lit(vcx: &mut VisualTestContext, chat: u64) -> bool {
 }
 
 fn open_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<ChatId> {
-    app.update(vcx, |app, _| app.session().and_then(|s| s.open_chat_id()))
+    app.act(vcx, |app, _| {
+        app.main_session().and_then(|s| s.open_chat_id())
+    })
 }
 
 fn attached(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> usize {
-    app.update(vcx, |app, _| app.pending_attachments().len())
+    app.act(vcx, |app, _| app.pending_attachments().len())
 }
 
 fn wait(vcx: &mut VisualTestContext, millis: u64) {
@@ -171,11 +174,11 @@ fn a_drop_on_a_chat_that_takes_no_files_does_not_open_it(cx: &mut TestAppContext
     let (app, mut vcx) = open(cx);
     let vcx = &mut vcx;
     // A group that allows text but no files.
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let id = ChatId(13);
         if let Some(summary) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|s| s.chats.get_mut(&id.0))
         {
             summary.kind = quill::telegram::envelope::ChatKind::Supergroup {
@@ -303,12 +306,12 @@ fn only_the_visible_part_of_a_row_takes_the_drag(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_sized(cx, 420.);
     let vcx = &mut vcx;
     // Scroll the list so the first row sits half under the header.
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let handle = app.chat_list.scroll.base_handle();
         handle.set_offset(point(px(0.), px(-24.)));
     });
     frames(vcx);
-    let viewport_top = app.update(vcx, |app, _| {
+    let viewport_top = app.act(vcx, |app, _| {
         app.chat_list.scroll.base_handle().bounds().origin.y
     });
     let hidden = row_top(vcx, 71);
@@ -336,10 +339,10 @@ fn only_the_visible_part_of_a_row_takes_the_drag(cx: &mut TestAppContext) {
 }
 
 fn move_chat_to_top(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: i64) {
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> =
             app.demo_ui.sink.clone();
-        let Some(session) = app.demo_session.as_mut() else {
+        let Some(session) = app.clients.main_demo_mut() else {
             return;
         };
         let seq = AtomicU64::new(session.last_seq);
@@ -372,20 +375,20 @@ fn the_list_keeps_its_order_while_a_drag_hovers_it(cx: &mut TestAppContext) {
 fn rows_of_a_pane_that_is_not_drawn_are_not_kept(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     let vcx = &mut vcx;
-    assert!(app.update(vcx, |app, _| !app.chat_list.items.is_empty()));
+    assert!(app.act(vcx, |app, _| !app.chat_list.items.is_empty()));
     // Contacts takes the column: stepping and file drags must not read the
     // rows the chats render left behind.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.chat_list
             .show_tab(crate::ui::chat_list_state::SidebarTab::Contacts);
         cx.notify();
     });
     frames(vcx);
-    assert!(app.update(vcx, |app, _| app.chat_list.items.is_empty()));
-    app.update(vcx, |app, cx| {
+    assert!(app.act(vcx, |app, _| app.chat_list.items.is_empty()));
+    app.act(vcx, |app, cx| {
         app.chat_list.tab = crate::ui::chat_list_state::SidebarTab::Chats;
         cx.notify();
     });
     frames(vcx);
-    assert!(app.update(vcx, |app, _| !app.chat_list.items.is_empty()));
+    assert!(app.act(vcx, |app, _| !app.chat_list.items.is_empty()));
 }

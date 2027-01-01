@@ -81,7 +81,7 @@ impl QuillApp {
             .children(self.shared_media_date_bar(tab, cx))
             .child(list)
             .children(handle.map(scroll_bar))
-            .on_scroll(watch_scroll(cx, Self::shared_media_upkeep))
+            .on_scroll(watch_scroll(self, cx, Self::shared_media_upkeep))
             .into_any_element()
     }
 

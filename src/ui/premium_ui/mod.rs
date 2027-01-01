@@ -97,11 +97,7 @@ fn fact_row(label: &str, value: String, cx: &App) -> Div {
 
 impl QuillApp {
     pub(in crate::ui) fn hub_mut(&mut self) -> Option<&mut PremiumHub> {
-        if let Some(live) = self.live.as_mut() {
-            Some(&mut live.driver.session.payments.hub)
-        } else {
-            self.demo_session.as_mut().map(|s| &mut s.payments.hub)
-        }
+        self.session_mut().map(|session| &mut session.payments.hub)
     }
 
     // ---- Stars ----------------------------------------------------------
@@ -112,7 +108,7 @@ impl QuillApp {
         ) {
             return;
         }
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             live.driver.session.payments.hub.stars.open();
             // "View Statistics" and "Earn Stars from Mini Apps" gates.
             let _ = live.driver.probe_self_star_stats();
@@ -137,7 +133,7 @@ impl QuillApp {
     }
 
     fn set_tx_filter(&mut self, filter: TxFilter, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.set_star_transactions_filter(filter);
         } else if let Some(hub) = self.hub_mut() {
             hub.stars.filter = filter;
@@ -245,7 +241,7 @@ impl QuillApp {
                 );
             }
             let scroll = this.payments.stars_scroll.clone();
-            let body = watch(body, cx, Self::stars_more);
+            let body = watch(body, this, cx, Self::stars_more);
             dialog
                 .content(crate::ui::shell::scrollable_dialog_content_tracked(
                     Some(scroll),
@@ -266,6 +262,7 @@ impl QuillApp {
     /// Open the received gifts of `owner` (a user or a channel).
     pub(super) fn open_gifts(&mut self, owner: MessageSender, cx: &mut Context<Self>) {
         let sent = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.open_received_gifts(owner));
@@ -311,6 +308,7 @@ impl QuillApp {
 
     fn toggle_gift(&mut self, id: String, saved: bool, cx: &mut Context<Self>) {
         let sent = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.toggle_gift_saved(&id, saved));
@@ -324,6 +322,7 @@ impl QuillApp {
 
     fn convert_gift(&mut self, id: String, cx: &mut Context<Self>) {
         let sent = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.convert_gift_to_stars(&id));
@@ -430,7 +429,7 @@ impl QuillApp {
                 }
             }
             let scroll = this.payments.gifts_scroll.clone();
-            let body = watch(body, cx, Self::gifts_more);
+            let body = watch(body, this, cx, Self::gifts_more);
             dialog
                 .content(crate::ui::shell::scrollable_dialog_content_tracked(
                     Some(scroll),

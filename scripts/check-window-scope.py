@@ -104,6 +104,7 @@ not checked (they name their screen and window by construction).
 Usage: python3 scripts/check-window-scope.py [src/ui directory]
 """
 
+import functools
 import os
 import pathlib
 import re
@@ -138,7 +139,27 @@ CONTINUATION = re.compile(
 # The app's own work, whose body must not touch the screen's state.
 APP_WORK = re.compile(r"\bspawn_app(?:_in)?\s*\(")
 ON_SCREEN_FIELD = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?([a-z_][a-z0-9_]*)\s*:", re.M)
-SCREEN_ACCESS = r"(?:live|demo_session)\b|session(?:_mut)?\s*\("
+SCREEN_ACCESS = r"clients\b|(?:window|main)_(?:client|session|demo)(?:_mut)?\s*\(|session(?:_mut)?\s*\("
+# The client of the window in place (src/ui/clients.rs): empty with none.
+WINDOW_CLIENT = re.compile(
+    r"\bwindow_(?:client|session|demo)(?:_mut)?\s*\(|\bof_window(?:_mut)?\s*\("
+)
+# What GPUI calls later with no window in place.
+RUNS_AT_REST = re.compile(
+    r"(?:\b(?:cx\.spawn|cx\.defer|window\.spawn|window\.defer|on_next_frame"
+    r"|cx\.subscribe(?:_in)?|cx\.observe\w*|cx\.on_\w+)"
+    r"|\.(?:spawn_in|defer_in|on_focus_in|on_focus_out|on_focus|on_blur|when_os_answers"
+    # A menu's action goes out after its press; a hover also changes when a
+    # frame moves what is under the pointer.
+    r"|on_action|capture_action|on_hover|on_open_change))\s*\("
+)
+CLIENT_MARKER = re.compile(r"//\s*window-client:\s*\S")
+# What puts a window in place for the closure it takes.
+NAMES_A_WINDOW = re.compile(
+    r"\b(?:in_window_scope|in_chat_window|in_window_of|in_screen_scope|in_every_window"
+    r"|in_helper_window|as_main_window_command|on_app|window_listener|main_listener"
+    r"|window_where|spawn_screen(?:_in)?|defer_screen(?:_in)?|spawn_app(?:_in)?)\s*\("
+)
 SCREEN_MARKER = re.compile(r"//\s*screen-scope:\s*\S")
 SCREEN_SCOPE_CALL = re.compile(r"\bin_screen_scope\s*\(")
 # The session's view (`Session::swap_view`) and the accessors that read it.
@@ -202,31 +223,29 @@ NOT_A_STEP = {"frame_profile_tick", "lock_waits", "asked_in_place"}
 SELF_FIELD = re.compile(r"\bself\s*\.\s*([a-z_0-9]+)\b(?!\s*\()")
 
 
+BRACES = re.compile(r"[{}]")
+PARENS = re.compile(r"[()]")
+
+
 def block_after(text: str, at: int) -> str:
     start = text.find("{", at)
     if start < 0:
         return ""
     depth = 0
-    for i in range(start, len(text)):
-        if text[i] == "{":
-            depth += 1
-        elif text[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return text[start : i + 1]
+    for m in BRACES.finditer(text, start):
+        depth += 1 if m.group() == "{" else -1
+        if depth == 0:
+            return text[start : m.end()]
     return text[start:]
 
 
 def call_args(text: str, at: int) -> str:
     depth = 1
-    i = at
-    while i < len(text) and depth:
-        if text[i] == "(":
-            depth += 1
-        elif text[i] == ")":
-            depth -= 1
-        i += 1
-    return text[at:i]
+    for m in PARENS.finditer(text, at):
+        depth += 1 if m.group() == "(" else -1
+        if depth == 0:
+            return text[at : m.end()]
+    return text[at:]
 
 
 def without_calls(body: str, call: re.Pattern) -> str:
@@ -278,8 +297,9 @@ def closure_part(args: str) -> str:
     return args[m.start() :] if m else args
 
 
-def receivers(body: str) -> set[str]:
-    return BASE_RECEIVERS | set(CLOSURE_APP.findall(body))
+@functools.cache
+def receivers(body: str) -> frozenset[str]:
+    return frozenset(BASE_RECEIVERS | set(CLOSURE_APP.findall(body)))
 
 
 def alternation(names: set[str]) -> str:
@@ -331,9 +351,12 @@ def slot_field_hits(body: str, recv: set[str]) -> list[str]:
     return [m.group(0) for m in pattern.finditer(body)]
 
 
-def calls_on(body: str, recv: set[str]) -> list[str]:
-    pattern = re.compile(rf"\b(?:{alternation(recv)})\.([a-z_0-9]+)\s*\(")
-    return pattern.findall(body)
+CALL = re.compile(r"\b(\w+)\.([a-z_0-9]+)\s*\(")
+
+
+@functools.cache
+def calls_on(body: str, recv: frozenset[str]) -> list[str]:
+    return [name for on, name in CALL.findall(body) if on in recv]
 
 
 def is_test(path: pathlib.Path) -> bool:
@@ -351,6 +374,36 @@ def flat(text: str) -> str:
     return re.sub(r"\s+\.", ".", text)
 
 
+def clients_at_rest(root: pathlib.Path, texts: dict[pathlib.Path, str]) -> list[str]:
+    """A closure GPUI calls later (a defer, a subscription, an observer)
+    runs with no window in place, so the window accessors are empty there.
+    One that reaches them names its window first."""
+    named = lambda body: without_calls(body, NAMES_A_WINDOW)
+    bodies: dict[str, list[str]] = {}
+    for text in texts.values():
+        for name, body in methods(text, APP_IMPL):
+            bodies.setdefault(name, []).append(named(body))
+    reaches = closure_of(
+        bodies, lambda b: bool(WINDOW_CLIENT.search(b)), lambda b: calls_on(b, receivers(b))
+    )
+    failures = []
+    for path, text in texts.items():
+        for m in RUNS_AT_REST.finditer(text):
+            body = flat(closure_part(named(call_args(text, m.end()))))
+            direct = sorted({x.group(0).rstrip("(") for x in WINDOW_CLIENT.finditer(body)})
+            via = sorted({c for c in calls_on(body, receivers(body)) if c in reaches})
+            if not direct and not via:
+                continue
+            line = text.count("\n", 0, m.start()) + 1
+            lines = text.split("\n")
+            if any(CLIENT_MARKER.search(l) for l in lines[max(0, line - 4) : line]):
+                continue
+            what = ", ".join((direct + via)[:4])
+            failures.append(f"{path.relative_to(root.parent.parent)}:{line}: {what}")
+    return failures
+
+
+@functools.cache
 def methods(text: str, impl_re: re.Pattern) -> list[tuple[str, str]]:
     """(name, body) of every `&self` method in an impl block `impl_re` finds."""
     found = []
@@ -368,15 +421,19 @@ def closure_of(bodies: dict[str, list[str]], seeded, calls) -> set[str]:
         for n, blocks in bodies.items()
         if n not in NOT_WINDOW_STATE and any(seeded(b) for b in blocks)
     }
-    grew = True
-    while grew:
-        grew = False
-        for name, blocks in bodies.items():
-            if name in touching or name in NOT_WINDOW_STATE:
-                continue
-            if any(c in touching for b in blocks for c in calls(b)):
+    callers: dict[str, set[str]] = {}
+    for name, blocks in bodies.items():
+        if name in NOT_WINDOW_STATE:
+            continue
+        for block in blocks:
+            for called in calls(block):
+                callers.setdefault(called, set()).add(name)
+    found = list(touching)
+    while found:
+        for name in callers.get(found.pop(), ()):
+            if name not in touching:
                 touching.add(name)
-                grew = True
+                found.append(name)
     return touching
 
 
@@ -603,6 +660,17 @@ def main() -> int:
                 rel = path.relative_to(root.parent.parent)
                 what = ", ".join((direct + [f"{c}()" for c in via])[:4])
                 screen_failures.append(f"{rel}:{line}: {kind} touches the screen's state ({what})")
+    at_rest = clients_at_rest(root, texts)
+    if at_rest:
+        print("\n".join(at_rest))
+        print(
+            f"\n{len(at_rest)} closure(s) in src/ui run with no window in place and ask for its\n"
+            "client, which is not there (src/ui/clients.rs): they would do nothing.\n"
+            "Name the window: in_window_of(window, ..) for a subscription or an observer of\n"
+            "one window, in_window_scope(window, ..), spawn_scoped / defer_screen, or the\n"
+            "main_* accessors when the main window's account is meant; or say what puts it in\n"
+            "place with `// window-client: <why>` on one of the three lines above the call.\n"
+        )
     view_failures = view_reads.problems(root.parent.parent)
     if view_failures:
         print("\n".join(view_failures))
@@ -694,7 +762,8 @@ def main() -> int:
         )
         return 1
     if (
-        screen_failures
+        at_rest
+        or screen_failures
         or main_only
         or view_failures
         or unrouted

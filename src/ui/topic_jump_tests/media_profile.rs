@@ -82,8 +82,8 @@ fn a_session_on_its_way_out_is_not_paged(cx: &mut TestAppContext) {
     forum.serve();
     let before = notified.get();
     let asked = forum.sent().len();
-    forum.app.update(&mut forum.vcx, |app, cx| {
-        let gallery = &app.session().expect("session").media.shared_media;
+    forum.app.act(&mut forum.vcx, |app, cx| {
+        let gallery = &app.main_session().expect("session").media.shared_media;
         let state = gallery.tab_at(SharedMediaTab::Stories).expect("the tab");
         assert!(state.can_load_more(), "there is a page to ask for");
         let key = crate::ui::shared_media_grid_state::PageKey::of(gallery.chat_id(), state);
@@ -95,13 +95,13 @@ fn a_session_on_its_way_out_is_not_paged(cx: &mut TestAppContext) {
         // The reader is at the end while the session logs out.
         let offset = scroll.offset();
         scroll.set_offset(gpui_kit::point(offset.x, -scroll.max_offset().y));
-        let live = app.live.as_mut().expect("live");
+        let live = app.clients.main_mut().expect("live");
         let auth = std::mem::replace(
             &mut live.driver.session.auth,
             quill::telegram::envelope::AuthorizationState::LoggingOut,
         );
         app.shared_media_upkeep(cx, false);
-        app.live.as_mut().expect("live").driver.session.auth = auth;
+        app.clients.main_mut().expect("live").driver.session.auth = auth;
         scroll.set_offset(offset);
     });
     assert_eq!(notified.get(), before, "it redrew");

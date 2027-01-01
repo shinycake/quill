@@ -321,7 +321,7 @@ impl QuillApp {
         if !self.search_is_open() {
             self.chat_list.leave_rows();
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live.driver.set_search_query(query) {
                 Ok(SearchQueryOutcome::Sent(_)) => {
                     self.chat_list.keys.clear_search_layout();
@@ -339,7 +339,7 @@ impl QuillApp {
                 Ok(SearchQueryOutcome::Unchanged) => {}
                 Err(_) => self.set_note(StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_SEARCH))),
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             let trimmed = query.trim();
             if session.search.search.is_open()
                 && session.search.search.query == trimmed
@@ -362,7 +362,7 @@ impl QuillApp {
         self.search_ui.debounce.global = self.spawn_screen(cx, async move |this, cx| {
             cx.background_executor().timer(SEARCH_DEBOUNCE).await;
             this.update(cx, |this, cx| {
-                if let Some(live) = this.live.as_mut() {
+                if let Some(live) = this.clients.live.as_mut() {
                     match live.driver.commit_debounced_search(token) {
                         Ok(Some(_)) => {
                             this.set_note(StatusNote::silent(tr(keys::Q_CHAT_SEARCHING_2)))
@@ -470,9 +470,9 @@ impl QuillApp {
             .is_some_and(|s| s.is_saved_messages(chat_id) && !s.chats.contains_key(&chat_id.0))
         {
             self.chat_list.keys.clear_search();
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 live.driver.close_search();
-            } else if let Some(session) = self.demo_session.as_mut() {
+            } else if let Some(session) = self.clients.demo.as_deref_mut() {
                 session.close_search();
             }
             self.search_ui
@@ -496,7 +496,7 @@ impl QuillApp {
         }
         let (text, reply, now_ms) = self.leaving_draft_parts(cx);
         let open = self.chat_open_at(chat_id, None);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let opened = live
                 .driver
                 .select_search_chat_open(chat_id, open, text, reply, now_ms);
@@ -513,7 +513,7 @@ impl QuillApp {
                 cx.notify();
                 return;
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             if let Some(prev) = session.open_chat_id()
                 && prev != chat_id
             {
@@ -560,7 +560,7 @@ impl QuillApp {
         let (text, reply, now_ms) = self.leaving_draft_parts(cx);
         // The found message wins over the chat's saved scroll position.
         let _ = self.chat_open_at(chat_id, Some(message_id));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let opened = live
                 .driver
                 .select_search_message(chat_id, message_id, text, reply, now_ms);
@@ -575,7 +575,7 @@ impl QuillApp {
                 cx.notify();
                 return;
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             if let Some(prev) = session.open_chat_id()
                 && prev != chat_id
             {

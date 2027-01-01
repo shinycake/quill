@@ -42,7 +42,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let lookup = LookupSpec::new(entity, owner_name, owner_chat, copy_text);
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.request_collectible_info(lookup).is_err()
         {
             self.set_note(StatusNote::error(tr(
@@ -66,7 +66,7 @@ impl QuillApp {
         if !failed {
             return;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let Some(lookup) = live.driver.session.payments.hub.collectible.take() else {
@@ -93,11 +93,7 @@ impl QuillApp {
     }
 
     fn session_hub_mut(&mut self) -> Option<&mut quill::premium_hub::PremiumHub> {
-        if let Some(live) = self.live.as_mut() {
-            Some(&mut live.driver.session.payments.hub)
-        } else {
-            self.demo_session.as_mut().map(|s| &mut s.payments.hub)
-        }
+        self.session_mut().map(|session| &mut session.payments.hub)
     }
 
     /// The copy button and the header: tdesktop's `copyCallback`.

@@ -113,7 +113,7 @@ impl QuillApp {
             .get(&chat_id.0)
             .is_some_and(|chat| chat.can_pin_messages());
         TopicExtras {
-            link: !bot && self.live.is_some(),
+            link: !bot && self.clients.live.as_ref().is_some(),
             up: manage
                 && topic.is_pinned
                 && session
@@ -126,7 +126,7 @@ impl QuillApp {
                     .is_some(),
             mentions: topic.unread_mention_count > 0,
             reactions: topic.unread_reaction_count > 0,
-            unpin_messages: can_pin && self.live.is_some(),
+            unpin_messages: can_pin && self.clients.live.as_ref().is_some(),
             edit: manage || bot,
         }
     }
@@ -143,7 +143,7 @@ impl QuillApp {
             self.open_forum_topic_editor(chat_id, Some(topic_id), window, cx);
             return;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_MISC_TOPICS_NEED_A_LIVE_CONNECTION,
             )));
@@ -214,7 +214,7 @@ impl QuillApp {
             return;
         }
         let mut action = std::mem::take(&mut self.chat_ui.topic_action);
-        let settled = match self.live.as_mut() {
+        let settled = match self.clients.live.as_mut() {
             Some(live) => {
                 action.settle(|request| live.driver.session.take_topic_action_answer(request))
             }

@@ -114,7 +114,7 @@ impl QuillApp {
         self.chat_ui.set_reply(None);
         let chat = ChatId(chat_id);
         let topic = self.open_draft_topic(chat);
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => {
                 let _ = live.driver.clear_draft_after_agent_send(chat, topic);
             }

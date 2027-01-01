@@ -437,7 +437,7 @@ impl QuillApp {
     /// load the next newer page (the driver dedupes in-flight requests).
     pub(in crate::ui) fn maybe_auto_load_newer(&mut self, cx: &mut Context<Self>) {
         let in_thread = self.thread_active();
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && (in_thread || live.driver.session.threads.thread.is_none())
             && live.driver.session.threads.saved.sublist.is_none()
             && live
@@ -480,6 +480,7 @@ impl QuillApp {
         // divider goes, and a window short of the newest replies is
         // replaced (the scroller lands at the end when the page arrives).
         let in_topic = self
+            .clients
             .live
             .as_ref()
             .is_some_and(|live| live.driver.session.open_forum_topic().is_some());
@@ -493,15 +494,17 @@ impl QuillApp {
         let replaced = if in_sublist {
             false
         } else if in_thread {
-            self.live
+            self.clients
+                .live
                 .as_mut()
                 .is_some_and(|live| matches!(live.driver.thread_jump_to_latest(), Ok(Some(_))))
         } else if in_topic {
-            self.live
+            self.clients
+                .live
                 .as_mut()
                 .is_some_and(|live| matches!(live.driver.topic_jump_to_latest(), Ok(Some(_))))
         } else {
-            self.live.as_mut().is_some_and(|live| {
+            self.clients.live.as_mut().is_some_and(|live| {
                 live.driver
                     .session
                     .open_chat_id()
@@ -528,7 +531,7 @@ impl QuillApp {
     /// The "Couldn't load messages · Retry" row: ask for the first page
     /// again.
     pub(in crate::ui) fn retry_history_load(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.retry_history().is_err()
         {
             self.set_note(StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_LOAD_HISTORY)));
@@ -579,7 +582,7 @@ impl QuillApp {
 
     /// The topic pane's Retry row: ask for the topic's first page again.
     pub(in crate::ui) fn retry_topic_load(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.retry_topic_history().is_err()
         {
             self.set_note(StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_LOAD_HISTORY)));
@@ -622,7 +625,7 @@ impl QuillApp {
     }
 
     pub(in crate::ui) fn maybe_auto_load_older(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             // Phase 5.1: a topic view pages its own history.
             let result = if live
                 .driver

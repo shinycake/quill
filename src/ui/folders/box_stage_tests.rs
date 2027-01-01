@@ -13,6 +13,7 @@ use crate::ui::dialogs::{
 };
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::ids::RequestId;
@@ -38,7 +39,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 
 /// A request the demo session registered, as a box would have sent it.
 fn sent(app: &mut QuillApp, purpose: RequestPurpose, folder: Option<i32>) -> RequestId {
-    let session = app.demo_session.as_mut().expect("demo session");
+    let session = app.clients.main_demo_mut().expect("demo session");
     match folder {
         Some(id) => session.request_for_folder(purpose, id),
         None => session.request(purpose, None),
@@ -47,7 +48,7 @@ fn sent(app: &mut QuillApp, purpose: RequestPurpose, folder: Option<i32>) -> Req
 
 /// The folder's spec fetch waits for `request`, as the driver records it.
 fn spec_waits_for(app: &mut QuillApp, folder_id: i32, request: RequestId) {
-    if let Some(session) = app.demo_session.as_mut() {
+    if let Some(session) = app.clients.main_demo_mut() {
         let fetch = session.chat_list.folder_specs.fetch_mut(folder_id);
         fetch.begin_with(request);
     }
@@ -60,7 +61,7 @@ fn answer(app: &mut QuillApp, request: RequestId, body: &str) {
     let mut owned = copy_and_parse(&json, &app.demo_ui.seq, &sink).expect("parses");
     // A local answer: it does not depend on the demo session's counter.
     owned.seq = quill::telegram::client::LOCAL_ANSWER_SEQ;
-    app.demo_session.as_mut().expect("demo").apply(owned);
+    app.clients.main_demo_mut().expect("demo").apply(owned);
 }
 
 const REFUSED: &str = r#""@type":"error","code":400,"message":"CHAT_ADMIN_REQUIRED""#;
@@ -69,7 +70,7 @@ const FOLDER_INFO: &str = r#""@type":"chatFolderInfo","id":5,"name":{"@type":"ch
 #[gpui_kit::test]
 fn the_folder_editor_closes_on_its_answer_and_shows_a_refusal(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let request = sent(app, RequestPurpose::EditChatFolder, Some(5));
         let mut dialog = FolderEditorDialog::new(window, cx, Some(5), FolderLoad::ready());
         dialog.load = FolderLoad::Saving(request);
@@ -90,7 +91,7 @@ fn the_folder_editor_closes_on_its_answer_and_shows_a_refusal(cx: &mut TestAppCo
         assert!(dialog.load.is_ready());
         assert!(dialog.load.error().is_some(), "the box says why");
     });
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let request = sent(app, RequestPurpose::EditChatFolder, Some(5));
         if let Some(dialog) = app.folders.editor.as_mut() {
             dialog.load = FolderLoad::Saving(request);
@@ -104,7 +105,7 @@ fn the_folder_editor_closes_on_its_answer_and_shows_a_refusal(cx: &mut TestAppCo
 #[gpui_kit::test]
 fn a_failed_folder_fetch_ends_the_editor_in_the_error(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let request = sent(app, RequestPurpose::GetChatFolder, Some(5));
         app.folders.editor = Some(FolderEditorDialog::new(
             window,
@@ -127,7 +128,7 @@ fn a_failed_folder_fetch_ends_the_editor_in_the_error(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_share_save_answer_lands_only_in_the_form_that_sent_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let first = sent(app, RequestPurpose::EditChatFolderInviteLink, Some(5));
         let mut dialog = FolderShareDialog::new(5);
         dialog.view = FolderShareView::edit(
@@ -163,7 +164,7 @@ fn a_share_save_answer_lands_only_in_the_form_that_sent_it(cx: &mut TestAppConte
 #[gpui_kit::test]
 fn a_failed_check_of_an_addlist_ends_the_box_in_the_error(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, _window, cx| {
+    app.act_in(&mut vcx, |app, _window, cx| {
         let request = sent(app, RequestPurpose::CheckChatFolderInviteLink, None);
         app.folders.invite = Some(FolderInviteDialog::new(
             "https://t.me/addlist/x".into(),
@@ -184,7 +185,7 @@ fn a_failed_check_of_an_addlist_ends_the_box_in_the_error(cx: &mut TestAppContex
 #[gpui_kit::test]
 fn the_add_contact_box_closes_on_the_answer_and_shows_a_refusal(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let request = sent(app, RequestPurpose::AddContact, None);
         let mut dialog = AddContactDialog::new(window, cx, 42, "+1555", "Ada", "");
         dialog.stage = AddContactStage::Saving(request);
@@ -213,14 +214,14 @@ fn the_add_contact_box_closes_on_the_answer_and_shows_a_refusal(cx: &mut TestApp
 #[gpui_kit::test]
 fn a_lost_add_contact_request_ends_in_the_refusal(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let request = sent(app, RequestPurpose::AddContact, None);
         let mut dialog = AddContactDialog::new(window, cx, 42, "+1555", "Ada", "");
         dialog.stage = AddContactStage::Saving(request);
         app.dialogs.add_contact_dialog = Some(dialog);
         assert!(!app.settle_add_contact(cx), "still out: it waits");
         // The session forgets the request with no answer.
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session.requests.take(request);
         }
         assert!(app.settle_add_contact(cx));
@@ -237,7 +238,7 @@ fn a_lost_add_contact_request_ends_in_the_refusal(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_save_after_the_folder_changed_goes_onto_the_fresh_folder(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         // The form was filled from a folder with chats 1 and 2; the person
         // adds chat 5 and presses Save, which finds the folder changed.
         let base = quill::telegram::envelope::ChatFolderSpec {
@@ -266,8 +267,7 @@ fn a_save_after_the_folder_changed_goes_onto_the_fresh_folder(cx: &mut TestAppCo
         app.maybe_prefill_folder_editor(window, cx);
         assert!(app.folders.editor.is_none(), "saved");
         let saved = app
-            .demo_session
-            .as_ref()
+            .main_demo()
             .and_then(|s| s.chat_list.folder_specs.get(&5))
             .cloned()
             .expect("the saved spec");
@@ -287,7 +287,7 @@ fn edit_contact_save(app: &QuillApp) -> Option<ContactSave> {
 fn the_edit_contact_box_closes_on_its_answer_and_shows_a_refusal(cx: &mut TestAppContext) {
     use crate::ui::dialogs::ProfileDialog;
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let request = sent(app, RequestPurpose::AddContact, None);
         let mut dialog = EditContactDialog::new(window, cx, 42, "Ada", "", None);
         dialog.save = ContactSave::Saving(request);
@@ -317,7 +317,7 @@ fn the_edit_contact_box_closes_on_its_answer_and_shows_a_refusal(cx: &mut TestAp
 #[gpui_kit::test]
 fn a_limit_box_leaves_the_folder_editor_without_an_error_line(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let request = sent(app, RequestPurpose::CreateChatFolder, None);
         let mut dialog = FolderEditorDialog::new(window, cx, None, FolderLoad::ready());
         dialog.load = FolderLoad::Saving(request);
@@ -340,7 +340,7 @@ fn a_limit_box_leaves_the_folder_editor_without_an_error_line(cx: &mut TestAppCo
 #[gpui_kit::test]
 fn a_save_waiting_for_the_fresh_folder_never_spins_without_a_request(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let mut dialog = FolderEditorDialog::new(window, cx, Some(5), FolderLoad::ready());
         // The fetch is in flight: the stage waits and asks nothing more.
         let request = sent(app, RequestPurpose::GetChatFolder, Some(5));
@@ -363,12 +363,12 @@ fn a_save_waiting_for_the_fresh_folder_never_spins_without_a_request(cx: &mut Te
 #[gpui_kit::test]
 fn a_save_waiting_for_the_fresh_folder_ends_when_its_own_request_is_gone(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let mut dialog = FolderEditorDialog::new(window, cx, Some(5), FolderLoad::ready());
         // Its own request is no longer out (swept), while another box's
         // fetch of the same folder is: that one is not ours to wait for.
         let own = sent(app, RequestPurpose::GetChatFolder, Some(5));
-        if let Some(s) = app.demo_session.as_mut() {
+        if let Some(s) = app.clients.main_demo_mut() {
             s.requests.take(own);
         }
         let _other = sent(app, RequestPurpose::GetChatFolder, Some(5));
@@ -390,7 +390,7 @@ fn shared_delete_box(app: &mut QuillApp) -> RequestId {
         keep: Default::default(),
     });
     let request = sent(app, RequestPurpose::GetChatFolderChatsToLeave, Some(5));
-    if let Some(session) = app.demo_session.as_mut() {
+    if let Some(session) = app.clients.main_demo_mut() {
         let to_leave = session
             .chat_list
             .folder_chats_to_leave
@@ -404,7 +404,7 @@ fn shared_delete_box(app: &mut QuillApp) -> RequestId {
 #[gpui_kit::test]
 fn deleting_a_shared_folder_waits_for_the_chats_it_could_leave(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let request = shared_delete_box(app);
         // An early click does not delete without offering the chats.
         app.confirm_folder_delete(cx);
@@ -424,11 +424,11 @@ fn a_failed_list_of_chats_to_leave_ends_in_an_error_the_box_can_delete_past(
     cx: &mut TestAppContext,
 ) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let request = shared_delete_box(app);
         answer(app, request, REFUSED);
         let failed = app
-            .session()
+            .main_session()
             .and_then(|s| s.chat_list.folder_chats_to_leave.get(&5))
             .and_then(|f| f.error().map(str::to_string));
         assert!(failed.is_some(), "the box draws the error and a Retry");
@@ -452,7 +452,7 @@ fn joining_new_chats_sends_only_what_the_folder_still_offers(cx: &mut TestAppCon
 #[gpui_kit::test]
 fn the_copied_check_mark_goes_back_to_the_copy_icon(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, _window, cx| {
+    app.act_in(&mut vcx, |app, _window, cx| {
         app.folders.share = Some(FolderShareDialog::new(5));
         app.copy_folder_link("https://t.me/addlist/a", cx);
         assert!(matches!(
@@ -463,7 +463,7 @@ fn the_copied_check_mark_goes_back_to_the_copy_icon(cx: &mut TestAppContext) {
     vcx.executor()
         .advance_clock(std::time::Duration::from_millis(2100));
     vcx.run_until_parked();
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(matches!(
             app.folders.share.as_ref().map(|d| d.copy_mark()),
             Some(CopyMark::Idle)
@@ -475,7 +475,7 @@ fn the_copied_check_mark_goes_back_to_the_copy_icon(cx: &mut TestAppContext) {
 fn the_reset_statistics_confirmation_ends_on_the_confirm(cx: &mut TestAppContext) {
     use crate::ui::dialogs::data_extra::NetworkReset;
     let (app, mut vcx) = open(cx);
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         // Without a live driver the confirmed reset is local and done.
         app.privacy.extra.network_reset = NetworkReset::Confirming;
         app.reset_network_usage();
@@ -490,9 +490,12 @@ fn the_reset_statistics_confirmation_ends_on_the_confirm(cx: &mut TestAppContext
 fn a_limit_release_settles_on_the_answers_of_its_own_requests(cx: &mut TestAppContext) {
     use crate::ui::index_sliders::StorageDrag;
     let (app, mut vcx) = open(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.ensure_storage_sliders(cx);
-        let account = app.session().map(|s| s.account.clone()).expect("session");
+        let account = app
+            .main_session()
+            .map(|s| s.account.clone())
+            .expect("session");
         let first = sent(app, RequestPurpose::SetStorageOption, None);
         let second = sent(app, RequestPurpose::SetStorageOption, None);
         app.index_sliders.storage = StorageDrag::Sent {
@@ -510,7 +513,7 @@ fn a_limit_release_settles_on_the_answers_of_its_own_requests(cx: &mut TestAppCo
         answer(app, first, REFUSED);
         app.settle_storage_sliders(cx);
         assert!(matches!(app.index_sliders.storage, StorageDrag::Settled));
-        let held = app.session().map(|s| {
+        let held = app.main_session().map(|s| {
             (
                 s.settings.storage_limits.size_limit(),
                 s.settings.storage_limits.keep_for(),
@@ -533,7 +536,7 @@ fn a_limit_release_settles_on_the_answers_of_its_own_requests(cx: &mut TestAppCo
 #[gpui_kit::test]
 fn the_folder_delete_toast_waits_for_tdlibs_answer(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let refused = sent(app, RequestPurpose::DeleteChatFolder, Some(5));
         let accepted = sent(app, RequestPurpose::DeleteChatFolder, Some(6));
         app.folders.deletes.insert(refused);
@@ -564,7 +567,7 @@ fn the_folder_delete_toast_waits_for_tdlibs_answer(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn another_link_does_not_replace_an_add_in_flight(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let request = sent(app, RequestPurpose::AddChatFolderByInviteLink, None);
         let info = Box::new(quill::telegram::envelope::ChatFolderInviteLinkInfo {
             folder: quill::telegram::envelope::ChatFolderInfo {
@@ -602,7 +605,7 @@ fn another_link_does_not_replace_an_add_in_flight(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn closing_the_add_folder_box_keeps_the_adds_answer(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let request = sent(app, RequestPurpose::AddChatFolderByInviteLink, None);
         let info = Box::new(quill::telegram::envelope::ChatFolderInviteLinkInfo {
             folder: quill::telegram::envelope::ChatFolderInfo {
@@ -636,7 +639,7 @@ fn closing_the_add_folder_box_keeps_the_adds_answer(cx: &mut TestAppContext) {
         answer(app, request, REFUSED);
         assert!(app.settle_folder_share(cx));
         assert!(app.folders.closed_asks.is_empty());
-        let demo = app.demo_session.as_mut().expect("demo session");
+        let demo = app.clients.main_demo_mut().expect("demo session");
         assert!(demo.chat_list.dialog_answers.take(request).is_none());
     });
 }
@@ -646,7 +649,7 @@ fn closing_the_add_folder_box_keeps_the_adds_answer(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn closing_the_share_box_keeps_a_link_saves_answer(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let request = sent(app, RequestPurpose::CreateChatFolderInviteLink, Some(5));
         let mut dialog = FolderShareDialog::new(5);
         dialog.view = FolderShareView::edit(
@@ -674,7 +677,7 @@ fn closing_the_share_box_keeps_a_link_saves_answer(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn closing_the_folder_editor_keeps_its_saves_answer(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let request = sent(app, RequestPurpose::EditChatFolder, Some(5));
         let mut dialog = FolderEditorDialog::new(window, cx, Some(5), FolderLoad::ready());
         dialog.load = FolderLoad::Saving(request);
@@ -708,7 +711,7 @@ fn closing_the_folder_editor_keeps_its_saves_answer(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_closed_ask_ends_when_its_answer_was_evicted(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let request = sent(app, RequestPurpose::CreateChatFolderInviteLink, Some(5));
         let mut dialog = FolderShareDialog::new(5);
         dialog.view = FolderShareView::edit(
@@ -723,7 +726,7 @@ fn a_closed_ask_ends_when_its_answer_was_evicted(cx: &mut TestAppContext) {
         assert!(app.folders.closed_asks.contains_key(&request));
         // Answered, then the answer is evicted before anyone takes it.
         answer(app, request, REFUSED);
-        let demo = app.demo_session.as_mut().expect("demo session");
+        let demo = app.clients.main_demo_mut().expect("demo session");
         assert!(demo.chat_list.dialog_answers.take(request).is_some());
         assert!(!app.settle_folder_share(cx), "no toast for a lost answer");
         assert!(app.folders.closed_asks.is_empty());
@@ -737,8 +740,8 @@ fn a_closed_ask_ends_when_its_answer_was_evicted(cx: &mut TestAppContext) {
 fn the_join_box_waits_for_its_answer(cx: &mut TestAppContext) {
     use crate::ui::folder_extras::{FolderNewChatsDialog, JoinStage};
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act_in(&mut vcx, |app, window, cx| {
+        let Some(session) = app.clients.main_demo_mut() else {
             return;
         };
         session.chat_list.folder_new_chats.insert(5, vec![1, 2]);
@@ -760,7 +763,7 @@ fn the_join_box_waits_for_its_answer(cx: &mut TestAppContext) {
             };
         }
         // The offer is gone: it went through.
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.chat_list.folder_new_chats.remove(&5);
         }
         app.folder_new_chats_upkeep(window, cx);
@@ -771,7 +774,7 @@ fn the_join_box_waits_for_its_answer(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_delete_in_flight_keeps_the_list_and_takes_no_second_request(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let delete = sent(app, RequestPurpose::DeleteChatFolderInviteLink, Some(5));
         let mut dialog = FolderShareDialog::new(5);
         dialog.view.set_op(LinkOp::Saving(delete));
@@ -799,7 +802,7 @@ fn a_delete_in_flight_keeps_the_list_and_takes_no_second_request(cx: &mut TestAp
 #[gpui_kit::test]
 fn two_deletes_of_one_folder_each_settle_on_their_own_answer(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let first = sent(app, RequestPurpose::DeleteChatFolder, Some(5));
         let second = sent(app, RequestPurpose::DeleteChatFolder, Some(5));
         app.folders.deletes.insert(first);
@@ -819,18 +822,18 @@ fn two_deletes_of_one_folder_each_settle_on_their_own_answer(cx: &mut TestAppCon
 #[gpui_kit::test]
 fn a_replaced_link_check_leaves_no_request_and_no_answer_behind(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let old = sent(app, RequestPurpose::CheckChatFolderInviteLink, None);
         app.folders.invite = Some(FolderInviteDialog::new(
             "first".into(),
             InviteStage::Checking(old),
         ));
         app.open_folder_invite("second".into(), cx);
-        let demo = app.demo_session.as_mut().expect("demo session");
+        let demo = app.clients.main_demo_mut().expect("demo session");
         assert!(demo.requests.get(old).is_none(), "the old check is dropped");
         // Its answer comes after the new link opened the box: nobody waits.
         answer(app, old, REFUSED);
-        let demo = app.demo_session.as_mut().expect("demo session");
+        let demo = app.clients.main_demo_mut().expect("demo session");
         assert!(
             demo.chat_list.dialog_answers.take(old).is_none(),
             "a late answer for a replaced check is not kept"
@@ -842,7 +845,7 @@ fn a_replaced_link_check_leaves_no_request_and_no_answer_behind(cx: &mut TestApp
             InviteStage::Checking(checking),
         ));
         app.close_folder_invite(cx);
-        let demo = app.demo_session.as_mut().expect("demo session");
+        let demo = app.clients.main_demo_mut().expect("demo session");
         assert!(demo.requests.get(checking).is_none());
     });
 }
@@ -852,7 +855,7 @@ fn a_replaced_link_check_leaves_no_request_and_no_answer_behind(cx: &mut TestApp
 #[gpui_kit::test]
 fn cancelling_the_form_keeps_the_save_it_sent(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |_, window, cx| {
+    app.act_in(&mut vcx, |_, window, cx| {
         let mut form = FolderShareView::edit(
             Some("https://t.me/addlist/a".into()),
             LinkForm::new(window, cx, String::new(), Default::default()),
@@ -914,7 +917,7 @@ mod queued_invite {
     fn the_queued_link_opens_after_each_way_the_add_ends(cx: &mut TestAppContext) {
         for body in [ADDED, REFUSED, LIMIT] {
             let (app, mut vcx) = open(cx);
-            app.update_in(&mut vcx, |app, _, cx| {
+            app.act_in(&mut vcx, |app, _, cx| {
                 let request = start_add(app);
                 app.open_folder_invite("second".into(), cx);
                 assert_eq!(opened_link(app), Some("first"));
@@ -931,7 +934,7 @@ mod queued_invite {
     #[gpui_kit::test]
     fn the_link_being_added_queues_nothing(cx: &mut TestAppContext) {
         let (app, mut vcx) = open(cx);
-        app.update_in(&mut vcx, |app, _, cx| {
+        app.act_in(&mut vcx, |app, _, cx| {
             let request = start_add(app);
             app.open_folder_invite("first".into(), cx);
             answer(app, request, ADDED);
@@ -946,7 +949,7 @@ mod queued_invite {
     #[gpui_kit::test]
     fn closing_keeps_the_queued_link_for_the_adds_answer(cx: &mut TestAppContext) {
         let (app, mut vcx) = open(cx);
-        app.update_in(&mut vcx, |app, _, cx| {
+        app.act_in(&mut vcx, |app, _, cx| {
             let request = start_add(app);
             app.open_folder_invite("second".into(), cx);
             // A caller that closes until the box is gone opens nothing.
@@ -989,7 +992,7 @@ fn adding(link: &str, request: RequestId, next: Option<&str>) -> FolderInviteDia
 #[gpui_kit::test]
 fn a_link_queued_behind_a_closed_add_does_not_replace_a_newer_box(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let request = sent(app, RequestPurpose::AddChatFolderByInviteLink, None);
         app.folders.invite = Some(adding("one", request, Some("two")));
         app.close_folder_invite(cx);
@@ -1005,7 +1008,7 @@ fn a_link_queued_behind_a_closed_add_does_not_replace_a_newer_box(cx: &mut TestA
 #[gpui_kit::test]
 fn the_newest_queued_link_opens_when_closed_adds_settle_together(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let first = sent(app, RequestPurpose::AddChatFolderByInviteLink, None);
         app.folders.invite = Some(adding("a", first, Some("older")));
         app.close_folder_invite(cx);
@@ -1024,12 +1027,12 @@ fn the_newest_queued_link_opens_when_closed_adds_settle_together(cx: &mut TestAp
 #[gpui_kit::test]
 fn an_evicted_closed_add_still_opens_its_queued_link(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let request = sent(app, RequestPurpose::AddChatFolderByInviteLink, None);
         app.folders.invite = Some(adding("one", request, Some("two")));
         app.close_folder_invite(cx);
         answer(app, request, REFUSED);
-        let demo = app.demo_session.as_mut().expect("demo session");
+        let demo = app.clients.main_demo_mut().expect("demo session");
         assert!(demo.chat_list.dialog_answers.take(request).is_some());
         app.settle_folder_share(cx);
         let dialog = app.folders.invite.as_ref().expect("a box opens");

@@ -68,7 +68,7 @@ impl QuillApp {
             self.push_ai_toast(text_toast(tr(keys::AI_COMPOSE_APPLY_EMPTY)), window, cx);
             return true;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return true;
         };
         let Ok(request) = live

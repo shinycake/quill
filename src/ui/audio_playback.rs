@@ -234,7 +234,9 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) -> bool {
         let simulation = self
-            .demo_session
+            .clients
+            .demo
+            .as_deref()
             .is_some()
             .then(|| super::audio::Simulation {
                 fail: std::env::var_os("QUILL_DEMO_AUDIO_FAIL").is_some(),
@@ -828,11 +830,11 @@ impl QuillApp {
     }
 
     pub(super) fn mark_voice_opened(&mut self, chat_id: ChatId, message_id: MessageId) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.open_voice_content(chat_id, message_id);
             return;
         }
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return;
         };
         let dyn_sink: Arc<dyn DiagnosticSink> = self.demo_ui.sink.clone();

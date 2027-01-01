@@ -24,7 +24,7 @@ impl QuillApp {
         else {
             return;
         };
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => match live.driver.create_chat_folder(&spec) {
                 Ok(request) => {
                     self.folders.recommended_adds.insert(spec.name, request);
@@ -178,6 +178,7 @@ impl QuillApp {
     ) -> Result<quill::ids::RequestId, String> {
         let line = |err| user_error_for(keys::Q_NOTES_FAILED_FOLDER, &err);
         let live = self
+            .clients
             .live
             .as_mut()
             .ok_or_else(|| line(quill::connect::ConnectSendError::Native))?;

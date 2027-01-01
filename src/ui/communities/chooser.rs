@@ -141,7 +141,7 @@ impl QuillApp {
     /// one that was not sent reads as failed in the box
     /// ([`Self::community_candidates`]), with its Retry.
     fn ask_community_candidates(&mut self) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let suitable = live.driver.fetch_suitable_community_chats();
@@ -240,7 +240,7 @@ impl QuillApp {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             // An owned bot may have no chat yet; TDLib
                             // adds chats, so make it before the add.
-                            if let Some(live) = this.live.as_mut()
+                            if let Some(live) = this.clients.live.as_mut()
                                 && let Err(err) = live.driver.ensure_private_chat(chat_id)
                             {
                                 this.set_note(StatusNote::error(user_error(&err)));

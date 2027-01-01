@@ -12,6 +12,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::message_media::upload_ui;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
@@ -46,16 +47,16 @@ fn open(cx: &mut TestAppContext, updates: Vec<String>) -> (Entity<QuillApp>, Vis
 }
 
 fn receive(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, updates: Vec<String>) {
-    app.update(vcx, |app, cx| app.apply_demo_uploads(updates, cx));
+    app.act(vcx, |app, cx| app.apply_demo_uploads(updates, cx));
     frames(vcx);
-    app.update(vcx, |app, cx| app.jump_to_latest_messages(cx));
+    app.act(vcx, |app, cx| app.jump_to_latest_messages(cx));
     frames(vcx);
 }
 
 /// What the bubble of message `id` in chat 11 draws.
 fn drawn(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i64) -> Option<UploadView> {
-    app.read_with(vcx, |app, _| {
-        let session = app.session()?;
+    app.peek(vcx, |app, _| {
+        let session = app.main_session()?;
         let message = session.loaded_message(ChatId(11), MessageId(id))?;
         upload_ui(message, Some(session)).map(|upload| upload.view)
     })
@@ -96,12 +97,12 @@ fn the_cross_asks_before_cancelling(cx: &mut TestAppContext) {
     let disc = vcx.debug_bounds("upload-disc-941").expect("the ring");
     vcx.simulate_click(disc.center(), Modifiers::default());
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.cancel_upload_asked()));
-    assert!(!app.read_with(vcx, |app, _| app.viewer.state.is_open()));
+    assert!(app.peek(vcx, |app, _| app.cancel_upload_asked()));
+    assert!(!app.peek(vcx, |app, _| app.viewer.state.is_open()));
     // "No" closes the box and the upload goes on.
-    app.update(vcx, |app, cx| app.keep_uploading(cx));
+    app.act(vcx, |app, cx| app.keep_uploading(cx));
     frames(vcx);
-    assert!(!app.read_with(vcx, |app, _| app.cancel_upload_asked()));
+    assert!(!app.peek(vcx, |app, _| app.cancel_upload_asked()));
     assert!(has(vcx, "upload-disc-941"));
 }
 
@@ -237,8 +238,8 @@ fn every_paid_item_going_up_shows_its_ring(cx: &mut TestAppContext) {
 
 /// A media edit of message 941 whose file is all up: nothing to press.
 fn edit_all_up(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("a demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("a demo session");
         let request = session.request_for_message(
             quill::state::RequestPurpose::EditMessage,
             ChatId(11),
@@ -333,8 +334,8 @@ fn an_edit_that_already_went_out_is_not_called_cancelled(cx: &mut TestAppContext
         serde_json::from_str(&video_content(&clip, None, "")).expect("content");
     rig.take(json!({"@type": "updateNewMessage", "message": {"id": 941,
         "chat_id": CHANNEL.0, "is_outgoing": true, "date": 1790640000, "content": content}}));
-    let held = rig.app.update(&mut rig.vcx, |app, _| {
-        let session = &mut app.live.as_mut().expect("live").driver.session;
+    let held = rig.app.act(&mut rig.vcx, |app, _| {
+        let session = &mut app.clients.main_mut().expect("live").driver.session;
         let request = session.request_for_message(
             quill::state::RequestPurpose::EditMessage,
             CHANNEL,
@@ -354,12 +355,12 @@ fn an_edit_that_already_went_out_is_not_called_cancelled(cx: &mut TestAppContext
         );
         request
     });
-    rig.app.update(&mut rig.vcx, |app, cx| {
+    rig.app.act(&mut rig.vcx, |app, cx| {
         app.ask_cancel_upload(UploadTarget::Edit(CHANNEL, MessageId(941)), cx);
         app.confirm_cancel_upload(cx);
     });
     // The message may still change: the person has to see that said.
-    rig.app.read_with(&rig.vcx, |app, _| {
+    rig.app.peek(&rig.vcx, |app, _| {
         let note = app.connection.toasts.note();
         assert_eq!(note.kind(), crate::ui::status_note::NoteKind::Info);
         assert!(note.text().contains("Stopping"), "{}", note.text());
@@ -378,7 +379,7 @@ fn an_edit_that_already_went_out_is_not_called_cancelled(cx: &mut TestAppContext
     );
     let note = rig
         .app
-        .read_with(&rig.vcx, |app, _| app.connection.note().text().to_string());
+        .peek(&rig.vcx, |app, _| app.connection.note().text().to_string());
     assert!(note.contains("still changes"), "{note}");
     assert!(!note.to_lowercase().contains("canceled"), "{note}");
 }

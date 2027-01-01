@@ -549,7 +549,7 @@ impl QuillApp {
                     .ghost()
                     .disabled(history.load.is_loading())
                     .on_click(cx.listener(|this, _, _, cx| {
-                        if let Some(live) = this.live.as_mut() {
+                        if let Some(live) = this.clients.live.as_mut() {
                             let _ = live.driver.more_earn_ton_history();
                         }
                         cx.notify();
@@ -594,7 +594,7 @@ impl QuillApp {
                     .ghost()
                     .disabled(history.load.is_loading())
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(live) = this.live.as_mut() {
+                        if let Some(live) = this.clients.live.as_mut() {
                             let _ = live.driver.more_earn_star_history(filter);
                         }
                         cx.notify();
@@ -730,7 +730,7 @@ impl QuillApp {
     /// Ask again for the boost level and features behind the lock.
     fn ask_boost_level(&mut self, chat_id: i64) {
         let chat_id = quill::ids::ChatId(chat_id);
-        let refused = self.live.as_mut().is_some_and(|live| {
+        let refused = self.clients.live.as_mut().is_some_and(|live| {
             let status = live.driver.fetch_chat_boost_status(chat_id);
             let features = live.driver.fetch_chat_boost_features(chat_id);
             status.is_err() || features.is_err()
@@ -803,7 +803,7 @@ impl QuillApp {
                     });
                     this.open_box(crate::ui::shell::DialogKind::EarnAskBoost);
                     this.ask_boost_link(chat_id, cx);
-                } else if let Some(live) = this.live.as_mut() {
+                } else if let Some(live) = this.clients.live.as_mut() {
                     let sent = live
                         .driver
                         .set_channel_sponsored_messages(quill::ids::ChatId(chat_id), off);

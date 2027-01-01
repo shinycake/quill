@@ -269,7 +269,9 @@ impl LiveStoryUi {
                 InputEvent::PressEnter { secondary, shift } => {
                     let marked = state.update(cx, |input, cx| input.marked_text_range(window, cx));
                     if marked.is_none() && !*shift && !*secondary {
-                        this.send_live_comment(window, cx);
+                        this.in_window_of(window, cx, |this, window, cx| {
+                            this.send_live_comment(window, cx);
+                        });
                     }
                 }
                 // The placeholder follows the text.

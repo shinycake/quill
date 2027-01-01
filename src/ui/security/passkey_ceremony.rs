@@ -328,7 +328,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let _ = self.passkey_pin_input(window, cx);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         if live.driver.begin_register().is_err() {
@@ -344,6 +344,7 @@ impl QuillApp {
     pub(in crate::ui) fn passkey_creation_busy(&self) -> bool {
         self.privacy.passkeys.ceremony().is_some()
             || self
+                .clients
                 .live
                 .as_ref()
                 .is_some_and(|live| live.driver.session.settings.passkeys.add_busy())
@@ -394,7 +395,7 @@ impl QuillApp {
             return false;
         }
         let mut changed = false;
-        let (start, start_login, added) = match self.live.as_mut() {
+        let (start, start_login, added) = match self.clients.live.as_mut() {
             Some(live) => {
                 let state = &mut live.driver.session.settings.passkeys;
                 (
@@ -489,7 +490,7 @@ impl QuillApp {
                 // The dialog closes; the server gets the result.
                 let ui = self.privacy.passkeys.take_ceremony();
                 if ui.is_some_and(|ui| ui.mode == CeremonyMode::Register)
-                    && let Some(live) = self.live.as_mut()
+                    && let Some(live) = self.clients.live.as_mut()
                     && live.driver.finish_register(&registration).is_err()
                 {
                     // The key was touched for nothing: say so.
@@ -501,7 +502,7 @@ impl QuillApp {
                 // `FinishPasskeyLogin`; the auth state takes it from there.
                 let ui = self.privacy.passkeys.take_ceremony();
                 if ui.is_some_and(|ui| ui.mode == CeremonyMode::Login)
-                    && let Some(live) = self.live.as_mut()
+                    && let Some(live) = self.clients.live.as_mut()
                     && live.driver.finish_login(&assertion).is_err()
                 {
                     self.set_note(StatusNote::error(tr(keys::PASSKEY_ERROR_LOGIN)));
@@ -594,7 +595,7 @@ impl QuillApp {
         {
             ceremony.cancel();
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.cancel_register();
         }
         if let Some(input) = self.privacy.passkeys.pin_input.clone() {
@@ -617,7 +618,7 @@ impl QuillApp {
         }
         self.privacy.passkeys.pin_input = None;
         self.privacy.passkeys.stop_ticker();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let state = &mut live.driver.session.settings.passkeys;
             state.cancel_register();
             state.login.leave_sign_in();

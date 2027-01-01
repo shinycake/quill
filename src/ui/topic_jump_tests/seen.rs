@@ -105,7 +105,7 @@ impl Forum {
             .vcx
             .cx
             .update_window(pane.window, |_, window, cx| {
-                app.update(cx, |app, cx| {
+                app.act(cx, |app, cx| {
                     app.in_window_scope(app.window_at(pane.scope), cx, |app, cx| f(app, window, cx))
                         .expect("the window's state")
                 })
@@ -244,7 +244,7 @@ fn leave_talk_for(cx: &mut TestAppContext, leave: fn(&mut QuillApp, &mut Context
     forum.open_forum();
     forum.open_topic(TALK);
     let before = forum.sent().len();
-    forum.app.update(&mut forum.vcx, leave);
+    forum.app.act(&mut forum.vcx, leave);
     forum.frames();
     let talk =
         |(source, ids): &(String, Vec<i64>)| (source.clone(), ids.iter().any(|id| *id >= 2_000));
@@ -265,7 +265,7 @@ fn leaving_a_topic_for_another_sends_none_of_its_rows(cx: &mut TestAppContext) {
 fn leaving_a_topic_for_view_as_messages_sends_none_of_its_rows(cx: &mut TestAppContext) {
     leave_talk_for(cx, |app, cx| {
         app.deselect_topic_ui(cx);
-        if let Some(live) = app.live.as_mut() {
+        if let Some(live) = app.clients.main_mut() {
             let _ = live.driver.toggle_view_as_topics(FORUM, false);
         }
         cx.notify();
@@ -287,7 +287,7 @@ fn sent_as(forum: &mut Forum, from: usize, source: &str) -> Vec<i64> {
 fn expect_no_second_report(forum: &mut Forum) {
     let before = forum.sent().len();
     for _ in 0..3 {
-        forum.app.update(&mut forum.vcx, |_, cx| cx.notify());
+        forum.app.act(&mut forum.vcx, |_, cx| cx.notify());
         forum.frames();
     }
     assert_eq!(views(forum, before), []);

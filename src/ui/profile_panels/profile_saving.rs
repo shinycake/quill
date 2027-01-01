@@ -25,7 +25,7 @@ impl QuillApp {
             self.set_note(saved);
             return true;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.users_state.saves.watch(request);
         }
         // box-host: the box is already open where it shows; this only changes its stage.
@@ -79,7 +79,7 @@ impl QuillApp {
             return;
         };
         let request = *request;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.users_state.saves.forget(request);
         }
     }
@@ -96,7 +96,7 @@ impl QuillApp {
             return;
         };
         let request = *request;
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let session = &mut live.driver.session;

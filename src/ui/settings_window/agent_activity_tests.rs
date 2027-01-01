@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -39,7 +40,7 @@ fn open_page_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContex
         .borrow()
         .clone()
         .unwrap_or_else(|| panic!("window opened"));
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.open_settings(Some(Page::AgentAccess), cx);
         cx.notify();
     });
@@ -186,7 +187,7 @@ fn another_accounts_log_offers_no_undo_open_or_add_a_chat(cx: &mut TestAppContex
 
     // Another account: Undo and Open would act on the open account's
     // chats, and the picker lists them, so none of them shows.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.agent_ui.picked = Some(other.clone());
         cx.notify();
     });
@@ -196,7 +197,7 @@ fn another_accounts_log_offers_no_undo_open_or_add_a_chat(cx: &mut TestAppContex
     assert!(!shown(vcx, "agent-activity-0-open"));
     assert!(vcx.debug_bounds("agent-add-chat").is_none());
     // Adding a chat by hand goes nowhere either.
-    app.update(vcx, |app, cx| app.add_agent_chat(7, cx));
+    app.act(vcx, |app, cx| app.add_agent_chat(7, cx));
     assert!(
         !quill::agent::grants::for_account(&other)
             .chats
@@ -208,7 +209,7 @@ fn another_accounts_log_offers_no_undo_open_or_add_a_chat(cx: &mut TestAppContex
             .contains_key(&7)
     );
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.agent_ui.picked = None;
         cx.notify();
     });
@@ -224,8 +225,8 @@ fn undo_never_offers_someone_elses_message(cx: &mut TestAppContext) {
     let _guard = quill::locks::lock_or_recover(&TEST_LOCK);
     let (app, mut vcx) = open_page_app(cx);
     let vcx = &mut vcx;
-    let found = app.update(vcx, |app, _| {
-        app.session().and_then(|session| {
+    let found = app.act(vcx, |app, _| {
+        app.main_session().and_then(|session| {
             session.histories.iter().find_map(|(chat, history)| {
                 let theirs = history.messages.iter().find(|(_, m)| !m.is_outgoing)?.0;
                 let mine = history.messages.iter().find(|(_, m)| m.is_outgoing)?.0;
@@ -248,7 +249,7 @@ fn undo_never_offers_someone_elses_message(cx: &mut TestAppContext) {
         id: 0,
         message_ids,
     };
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         assert_eq!(app.agent_undo_for(&action(vec![theirs])), None);
         assert_eq!(
             app.agent_undo_for(&action(vec![theirs, mine])),

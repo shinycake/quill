@@ -7,6 +7,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, Role, TestAppContext, VisualTestContext, px, size};
 
@@ -26,7 +27,7 @@ fn an_open_dialog_is_named_by_its_title(cx: &mut TestAppContext) {
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     vcx.run_until_parked();
 
-    let title = app.read_with(&vcx, |app, _| app.mute_menu_title());
+    let title = app.peek(&vcx, |app, _| app.mute_menu_title());
     let dialogs: Vec<Option<String>> = vcx.update(|window, cx| {
         window.set_a11y_forced(true);
         window.draw(cx).clear(cx);

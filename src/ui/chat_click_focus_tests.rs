@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -41,9 +42,9 @@ fn open_demo(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 
 /// A chat that is not the open one, and the first that can be written to.
 fn other_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> ChatId {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let open = app.open_chat_id();
-        app.session()
+        app.main_session()
             .into_iter()
             .flat_map(|session| session.chats.values())
             .filter(|chat| chat.can_post() && !chat.is_forum_chat() && Some(chat.id) != open)
@@ -60,7 +61,7 @@ fn click_row(vcx: &mut VisualTestContext, chat: ChatId, modifiers: Modifiers) {
 }
 
 fn composer_focused(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer.read(cx).focus_handle(cx).is_focused(window)
     })
 }
@@ -72,6 +73,6 @@ fn a_row_click_opens_the_chat_with_the_composer_focused(cx: &mut TestAppContext)
     let chat = other_chat(&app, vcx);
     assert!(!composer_focused(&app, vcx));
     click_row(vcx, chat, Modifiers::none());
-    assert_eq!(app.read_with(vcx, |app, _| app.open_chat_id()), Some(chat));
+    assert_eq!(app.peek(vcx, |app, _| app.open_chat_id()), Some(chat));
     assert!(composer_focused(&app, vcx));
 }

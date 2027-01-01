@@ -111,7 +111,9 @@ impl QuillApp {
             window,
             |this, input, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::Change) {
-                    let max = this.invite_link_stars_max();
+                    let max = this
+                        .in_window_of(window, cx, |this, _, _| this.invite_link_stars_max())
+                        .unwrap_or(i64::MAX);
                     let text = input.read(cx).value().to_string();
                     if text.trim().parse::<i64>().is_ok_and(|stars| stars > max) {
                         let capped = max.to_string();
@@ -126,7 +128,7 @@ impl QuillApp {
             && self
                 .session()
                 .is_some_and(|s| s.groups.stars_usd_rate.is_none())
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             let _ = live.driver.ensure_earn_app_config();
         }
@@ -182,7 +184,7 @@ impl QuillApp {
             request,
             InviteLinkRequest::Create { .. } | InviteLinkRequest::CreateSubscription { .. }
         );
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_INVITE_LINKS_NEED_A_LIVE,
             )));

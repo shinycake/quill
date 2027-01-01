@@ -320,7 +320,7 @@ impl QuillApp {
         let Some(share) = self.message_ui.request_share.take() else {
             return;
         };
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_OPS_SHARING_WITH_A_BOT_NEEDS)));
             cx.notify();
             return;

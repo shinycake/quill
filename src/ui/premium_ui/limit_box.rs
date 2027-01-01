@@ -121,10 +121,10 @@ impl QuillApp {
         extra: i64,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.open_premium_limit(kind, extra);
             let _ = live.driver.ensure_premium_limit(kind);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.open_premium_limit(kind, extra);
         }
         cx.notify();

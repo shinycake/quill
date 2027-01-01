@@ -3,6 +3,7 @@
 
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, px, size};
 use quill::state::{InfoPanelTarget, MemberList, MemberListFilter, MoreMembers};
@@ -31,8 +32,8 @@ fn demo_window(cx: &mut TestAppContext) -> (Entity<QuillApp>, gpui_kit::WindowHa
 /// Opens the info panel of the demo's first supergroup or channel;
 /// returns its chat id.
 fn open_group_panel(app: &Entity<QuillApp>, cx: &mut TestAppContext) -> i64 {
-    app.update(cx, |app, _| {
-        let session = app.session_mut().expect("the demo session");
+    app.act(cx, |app, _| {
+        let session = app.main_session_mut().expect("the demo session");
         let (chat, supergroup) = session
             .chats
             .values()
@@ -52,8 +53,8 @@ fn a_failed_page_is_asked_for_again_at_the_next_scroll(cx: &mut TestAppContext) 
     let chat = open_group_panel(&app, cx);
     let key = (chat, MemberListFilter::Recent);
     let set = |app: &Entity<QuillApp>, cx: &mut TestAppContext, more: MoreMembers| {
-        app.update(cx, |app, _| {
-            if let Some(session) = app.session_mut() {
+        app.act(cx, |app, _| {
+            if let Some(session) = app.main_session_mut() {
                 session
                     .groups
                     .supergroup_members
@@ -72,21 +73,21 @@ fn a_failed_page_is_asked_for_again_at_the_next_scroll(cx: &mut TestAppContext) 
         })
     };
     let blocked = |app: &Entity<QuillApp>, cx: &mut TestAppContext| {
-        app.read_with(cx, |app, _| {
-            app.session()
+        app.peek(cx, |app, _| {
+            app.main_session()
                 .and_then(|s| s.groups.member_more_blocked(key))
         })
     };
     set(&app, cx, MoreMembers::Failed { offset: 20 });
     // A frame looks again: it does not ask a failing server in a loop.
-    app.update(cx, |app, cx| app.maybe_load_more_inline(false, cx));
+    app.act(cx, |app, cx| app.maybe_load_more_inline(false, cx));
     assert_eq!(blocked(&app, cx), Some(20));
-    app.update(cx, |app, cx| app.maybe_load_more_inline(true, cx));
+    app.act(cx, |app, cx| app.maybe_load_more_inline(true, cx));
     assert_eq!(blocked(&app, cx), None, "the scroll may ask again");
 
     // A page that came back empty stays where it stopped.
     set(&app, cx, MoreMembers::Settled { offset: 20 });
-    app.update(cx, |app, cx| app.maybe_load_more_inline(true, cx));
+    app.act(cx, |app, cx| app.maybe_load_more_inline(true, cx));
     assert_eq!(blocked(&app, cx), Some(20));
 }
 
@@ -100,13 +101,13 @@ fn the_administrators_fallback_is_asked_once_until_retry(cx: &mut TestAppContext
     let chat = open_group_panel(&app, cx);
     let admins = (chat, MemberListFilter::Administrators);
     let held = |app: &Entity<QuillApp>, cx: &mut TestAppContext| {
-        app.read_with(cx, |app, _| {
-            app.session()
+        app.peek(cx, |app, _| {
+            app.main_session()
                 .is_some_and(|s| s.groups.supergroup_members.contains_key(&admins))
         })
     };
-    app.update(cx, |app, cx| {
-        if let Some(session) = app.session_mut() {
+    app.act(cx, |app, cx| {
+        if let Some(session) = app.main_session_mut() {
             session.groups.set_member_fetch(
                 (chat, MemberListFilter::Recent),
                 quill::state::SupergroupMembersFetch::Failed("CHANNEL_PRIVATE".into()),
@@ -116,8 +117,8 @@ fn the_administrators_fallback_is_asked_once_until_retry(cx: &mut TestAppContext
     });
     // A demo has no connection to ask with: nothing is held yet.
     assert!(!held(&app, cx), "nothing was sent, so nothing is held");
-    app.update(cx, |app, cx| {
-        if let Some(session) = app.session_mut() {
+    app.act(cx, |app, cx| {
+        if let Some(session) = app.main_session_mut() {
             session.groups.set_member_fetch(
                 admins,
                 quill::state::SupergroupMembersFetch::Failed("CHANNEL_PRIVATE".into()),
@@ -130,14 +131,14 @@ fn the_administrators_fallback_is_asked_once_until_retry(cx: &mut TestAppContext
         "a failed list is not asked again by a frame"
     );
     // A membership change leaves a failed list as it is (it draws Retry).
-    app.update(cx, |app, cx| {
-        if let Some(session) = app.session_mut() {
+    app.act(cx, |app, cx| {
+        if let Some(session) = app.main_session_mut() {
             session.groups.members_changed(chat);
         }
         app.inline_members_refresh_stale(cx);
     });
     assert!(held(&app, cx), "a failed list keeps its Retry");
-    app.update(cx, |app, cx| app.inline_members_retry(cx));
+    app.act(cx, |app, cx| app.inline_members_retry(cx));
     assert!(!held(&app, cx), "Retry drops the failed list to ask again");
 }
 
@@ -147,12 +148,13 @@ fn the_administrators_fallback_is_asked_once_until_retry(cx: &mut TestAppContext
 fn the_block_starts_over_each_time_the_panel_opens(cx: &mut TestAppContext) {
     let (app, window) = demo_window(cx);
     open_group_panel(&app, cx);
-    let target = app.read_with(cx, |app, _| {
-        app.session().and_then(|s| s.users_state.open_info_panel)
+    let target = app.peek(cx, |app, _| {
+        app.main_session()
+            .and_then(|s| s.users_state.open_info_panel)
     });
     let target = target.expect("the open group panel");
-    let chat = app.read_with(cx, |app, _| {
-        app.session()
+    let chat = app.peek(cx, |app, _| {
+        app.main_session()
             .and_then(|s| match s.users_state.open_info_panel {
                 Some(InfoPanelTarget::Supergroup(_)) => {
                     s.chats.values().find_map(|c| match c.kind {
@@ -166,8 +168,8 @@ fn the_block_starts_over_each_time_the_panel_opens(cx: &mut TestAppContext) {
     let chat = chat.expect("the open group");
     let key = (chat, MemberListFilter::Recent);
     let stale = |app: &Entity<QuillApp>, cx: &mut TestAppContext| {
-        app.update(cx, |app, _| {
-            if let Some(session) = app.session_mut() {
+        app.act(cx, |app, _| {
+            if let Some(session) = app.main_session_mut() {
                 session
                     .groups
                     .supergroup_members
@@ -191,8 +193,8 @@ fn the_block_starts_over_each_time_the_panel_opens(cx: &mut TestAppContext) {
         });
     };
     let fresh = |app: &Entity<QuillApp>, cx: &mut TestAppContext| {
-        app.read_with(cx, |app, _| {
-            let session = app.session().expect("the demo session");
+        app.peek(cx, |app, _| {
+            let session = app.main_session().expect("the demo session");
             assert_eq!(session.groups.member_more_blocked(key), None);
             assert!(
                 !session
@@ -204,10 +206,10 @@ fn the_block_starts_over_each_time_the_panel_opens(cx: &mut TestAppContext) {
         });
     };
     stale(&app, cx);
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.close_info_panel(cx);
     });
-    app.read_with(cx, |app, _| {
+    app.peek(cx, |app, _| {
         assert_eq!(app.inline_members.shown, quill::inline_members::ROWS_STEP)
     });
 
@@ -215,7 +217,7 @@ fn the_block_starts_over_each_time_the_panel_opens(cx: &mut TestAppContext) {
     stale(&app, cx);
     window
         .update(cx, |_, window, cx| {
-            app.update(cx, |app, cx| app.inline_members_opened(target, window, cx))
+            app.act(cx, |app, cx| app.inline_members_opened(target, window, cx))
         })
         .expect("the window is open");
     fresh(&app, cx);
@@ -231,9 +233,9 @@ fn a_locally_refused_send_keeps_the_recent_list(cx: &mut TestAppContext) {
     let filter_after = |app: &Entity<QuillApp>,
                         cx: &mut TestAppContext,
                         fetch: quill::state::SupergroupMembersFetch| {
-        app.update(cx, |app, _| {
+        app.act(cx, |app, _| {
             let shape = app.inline_members_current().expect("the open group");
-            if let Some(session) = app.session_mut() {
+            if let Some(session) = app.main_session_mut() {
                 session
                     .groups
                     .set_member_fetch((chat, MemberListFilter::Recent), fetch);
@@ -267,7 +269,7 @@ fn the_poll_refreshes_the_shown_list_not_the_typed_text(cx: &mut TestAppContext)
     let chat = open_group_panel(&app, cx);
     window
         .update(cx, |_, window, cx| {
-            app.update(cx, |app, cx| {
+            app.act(cx, |app, cx| {
                 app.open_member_dialog_on(
                     quill::ids::ChatId(chat),
                     crate::ui::dialogs::member::MemberTab::All,
@@ -283,7 +285,7 @@ fn the_poll_refreshes_the_shown_list_not_the_typed_text(cx: &mut TestAppContext)
             })
         })
         .expect("the window is open");
-    app.read_with(cx, |app, _| {
+    app.peek(cx, |app, _| {
         let dialog = app.admin.member_dialog.as_ref().expect("the dialog");
         assert_eq!(dialog.searched, "", "the poll did not search for the text");
     });

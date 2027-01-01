@@ -3,6 +3,7 @@
 //! which is what tdesktop does (`DiscreteSlider::setSelectedSection` animates,
 //! `ChatsFiltersTabs::setUnreadCount` does not).
 
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::IntoElement;
 use gpui_kit::component::Root;
 use gpui_kit::component::tab::{Tab, TabBar};
@@ -181,7 +182,7 @@ fn classic_folder_switch_springs_underline_on_animation_layer(cx: &mut TestAppCo
     });
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_appearance(cx, |appearance| appearance.layout = LayoutStyle::Classic);
     });
     vcx.run_until_parked();
@@ -195,11 +196,11 @@ fn classic_folder_switch_springs_underline_on_animation_layer(cx: &mut TestAppCo
     let _ = crate::ui::frame_clock::frames_over(&mut vcx, 1);
 
     let start = app
-        .read_with(&vcx, |app, _| app.folders.tabs_underline.drawn_bounds())
+        .peek(&vcx, |app, _| app.folders.tabs_underline.drawn_bounds())
         .expect("underline drawn");
 
     // Switch to the Unread folder slot via the folder-tab action path.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.select_folder_slot(FolderSlotKind::Unread, cx);
     });
     vcx.update(|window, cx| window.draw(cx).clear(cx));
@@ -218,7 +219,7 @@ fn classic_folder_switch_springs_underline_on_animation_layer(cx: &mut TestAppCo
         vcx.run_until_parked();
     }
     let mid = app
-        .read_with(&vcx, |app, _| app.folders.tabs_underline.drawn_bounds())
+        .peek(&vcx, |app, _| app.folders.tabs_underline.drawn_bounds())
         .expect("underline drawn mid-spring");
     assert!(
         mid.origin.x > start.origin.x,
@@ -227,7 +228,7 @@ fn classic_folder_switch_springs_underline_on_animation_layer(cx: &mut TestAppCo
 
     let drawn = crate::ui::frame_clock::frames_over(&mut vcx, 1);
     let end = app
-        .read_with(&vcx, |app, _| app.folders.tabs_underline.drawn_bounds())
+        .peek(&vcx, |app, _| app.folders.tabs_underline.drawn_bounds())
         .expect("underline drawn settled");
     assert!(
         end.origin.x > mid.origin.x,

@@ -17,7 +17,7 @@ register_demos![
 
 impl QuillApp {
     fn demo_owned_sticker_set(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui
                 .seq
                 .store(session.last_seq, std::sync::atomic::Ordering::SeqCst);
@@ -102,8 +102,9 @@ impl QuillApp {
             }
             Ok("delete") => {
                 let item = self
-                    .demo_session
-                    .as_ref()
+                    .clients
+                    .demo
+                    .as_deref()
                     .and_then(|s| s.stickers.sticker_set_view.as_ref())
                     .and_then(|view| match &view.stage {
                         StickerSetViewStage::Ready { stickers, .. } => stickers.get(2).cloned(),

@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -38,8 +39,8 @@ fn open_demo(cx: &mut TestAppContext, name: &'static str) -> (Entity<QuillApp>, 
 }
 
 fn held(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<ChatId> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .map(|session| session.history_pruning.held_chats().collect())
             .unwrap_or_default()
     })
@@ -47,7 +48,7 @@ fn held(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<ChatId> {
 
 /// The demo opens the Edit box on its supergroup.
 fn edit_box_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> ChatId {
-    app.read_with(vcx, |app, _| app.group_edit_box().map(|edit| edit.chat_id))
+    app.peek(vcx, |app, _| app.group_edit_box().map(|edit| edit.chat_id))
         .expect("the box is open")
 }
 
@@ -72,10 +73,10 @@ fn a_member_dialog_holds_its_chat(cx: &mut TestAppContext) {
     vcx.update(|window, cx| window.press("escape", cx));
     frames(vcx);
     assert!(held(&app, vcx).is_empty());
-    vcx.update(|window, cx| app.update(cx, |app, cx| app.open_member_dialog(chat, window, cx)));
+    vcx.update(|window, cx| app.act(cx, |app, cx| app.open_member_dialog(chat, window, cx)));
     frames(vcx);
     assert_eq!(held(&app, vcx), vec![chat]);
-    app.update(vcx, |app, cx| app.close_member_dialog(cx));
+    app.act(vcx, |app, cx| app.close_member_dialog(cx));
     frames(vcx);
     assert!(held(&app, vcx).is_empty(), "closing the dialog lets it go");
 }
@@ -88,17 +89,15 @@ fn the_info_panel_holds_the_group_it_shows(cx: &mut TestAppContext) {
     let chat = edit_box_chat(&app, vcx);
     vcx.update(|window, cx| window.press("escape", cx));
     frames(vcx);
-    let supergroup = app.read_with(vcx, |app, _| {
-        app.session()
+    let supergroup = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|session| session.chat_supergroup(chat))
     });
     let target = InfoPanelTarget::Supergroup(supergroup.expect("a supergroup"));
-    vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.open_info_panel_target(target, window, cx))
-    });
+    vcx.update(|window, cx| app.act(cx, |app, cx| app.open_info_panel_target(target, window, cx)));
     frames(vcx);
     assert_eq!(held(&app, vcx), vec![chat]);
-    app.update(vcx, |app, cx| app.close_info_panel(cx));
+    app.act(vcx, |app, cx| app.close_info_panel(cx));
     frames(vcx);
     assert!(held(&app, vcx).is_empty(), "closing the panel lets it go");
 }
@@ -109,17 +108,17 @@ fn the_info_panel_holds_the_group_it_shows(cx: &mut TestAppContext) {
 fn an_ad_being_reported_holds_its_chat(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_demo(cx, "ready-sponsored");
     let vcx = &mut vcx;
-    let ad = app.read_with(vcx, |app, _| {
-        let session = app.session()?;
+    let ad = app.peek(vcx, |app, _| {
+        let session = app.main_session()?;
         let ad = session.open_sponsored_rows().first()?.message_id;
         Some((session.open_chat_id()?, ad))
     });
     let (chat, ad) = ad.expect("the demo shows an ad");
     assert!(held(&app, vcx).is_empty());
-    app.update(vcx, |app, cx| app.report_sponsored_message_ui(chat, ad, cx));
+    app.act(vcx, |app, cx| app.report_sponsored_message_ui(chat, ad, cx));
     frames(vcx);
     assert_eq!(held(&app, vcx), vec![chat], "the option picker is open");
-    app.update(vcx, |app, cx| app.dismiss_sponsored_report_ui(cx));
+    app.act(vcx, |app, cx| app.dismiss_sponsored_report_ui(cx));
     frames(vcx);
     assert!(held(&app, vcx).is_empty(), "cancelling lets it go");
 }

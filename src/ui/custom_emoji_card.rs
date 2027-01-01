@@ -61,7 +61,7 @@ impl QuillApp {
         let Some(set_id) = set_id else {
             return;
         };
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         // A send that failed asked nothing: no card waits for an answer.

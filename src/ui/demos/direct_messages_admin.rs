@@ -84,7 +84,7 @@ fn topic_json(topic: i64, order: i64, unread: i32, read: i64, marked: bool, free
 
 impl QuillApp {
     pub(super) fn demo_apply_jsons(&mut self, jsons: impl IntoIterator<Item = String>) {
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
@@ -141,7 +141,7 @@ impl QuillApp {
             topic_json(PRIYA, 100, 0, 3001, false, true),
         ]);
         self.demo_apply_jsons(jsons);
-        if !all && let Some(session) = self.demo_session.as_mut() {
+        if !all && let Some(session) = self.clients.demo.as_deref_mut() {
             session.select_direct_topic(ChatId(DIRECT), Some(MAYA));
         }
         self.select_listed_chat(ChatId(DIRECT), window, cx);
@@ -161,7 +161,7 @@ impl QuillApp {
                 message_json(*message)
             )
         }));
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             session
                 .histories
                 .entry(DIRECT)

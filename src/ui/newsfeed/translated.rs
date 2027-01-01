@@ -135,7 +135,7 @@ impl QuillApp {
     /// Asks for the translations the recommended posts drawn still need,
     /// in their order: one batch, the next when it is answered.
     pub(super) fn translate_newsfeed_posts(&mut self, shown: &[ParsedMessage]) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         if !live.driver.session.newsfeed.translation_rules().is_on() {

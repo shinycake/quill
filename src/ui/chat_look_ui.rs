@@ -195,7 +195,7 @@ impl QuillApp {
         self.ask_for_wallpapers(cx);
         self.download_wallpaper_files();
         let boosted = self.is_boosted_look(chat_id);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.download_chat_look_files(chat_id, true);
             if boosted {
                 let _ = live.driver.refresh_chat_boost_level(ChatId(chat_id));
@@ -256,7 +256,7 @@ impl QuillApp {
             .take()
             .map(|d| d.stage.in_flight())
             .unwrap_or_default();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             for id in waiting {
                 live.driver.session.acks.forget(id);
             }
@@ -302,7 +302,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => {
                 if changes.is_empty() {
                     self.close_chat_look_dialog(cx);
@@ -348,7 +348,7 @@ impl QuillApp {
             }
             None => {
                 // Screenshot demo: apply locally.
-                if let Some(session) = self.demo_session.as_mut() {
+                if let Some(session) = self.clients.demo.as_deref_mut() {
                     for change in changes {
                         match change {
                             LookChange::Theme(name) => session
@@ -382,7 +382,7 @@ impl QuillApp {
     /// the dialog once all are acknowledged; on a failure keep it open (the
     /// error shows inline, the next Apply sends only what failed).
     pub(super) fn drain_chat_look(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return false;
         };
         let Some(dialog) = self.screen.dialogs.chat_look_dialog.as_mut() else {
@@ -589,7 +589,7 @@ impl QuillApp {
                             .label(tr(keys::Q_MONEY_RETRY))
                             .small()
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                if let Some(live) = this.live.as_mut() {
+                                if let Some(live) = this.clients.live.as_mut() {
                                     let _ = live.driver.retry_installed_backgrounds(dark);
                                 }
                                 cx.notify();
@@ -622,7 +622,7 @@ impl QuillApp {
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     // The grid shows thumbnails; the preview needs the photo.
-                    if let Some(live) = this.live.as_mut()
+                    if let Some(live) = this.clients.live.as_mut()
                         && let Some(bg) = live
                             .driver
                             .session

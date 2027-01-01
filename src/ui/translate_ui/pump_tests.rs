@@ -2,6 +2,7 @@ use super::dialog_state::TranslateAsk;
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, TestAppContext, VisualTestContext, px, size};
 use quill::ids::{ChatId, MessageId};
@@ -27,22 +28,22 @@ fn a_picked_language_is_asked_for_by_the_pass_the_pick_wakes(cx: &mut TestAppCon
     let Some(app) = slot.borrow().clone() else {
         panic!("the window opened");
     };
-    let shown_in = app.update_in(&mut vcx, |app, window, cx| {
+    let shown_in = app.act_in(&mut vcx, |app, window, cx| {
         app.toggle_chat_translation(CHANNEL, cx);
         app.open_translate_chooser("en", window, cx);
-        let session = app.session().expect("the demo session");
+        let session = app.main_session().expect("the demo session");
         session.chat_translated_to(CHANNEL).map(str::to_string)
     });
     assert_eq!(shown_in.as_deref(), Some("en"));
 
     let before = UPDATES.pokes_on_this_thread();
-    app.update(&mut vcx, |app, cx| app.choose_translate_language("ar", cx));
+    app.act(&mut vcx, |app, cx| app.choose_translate_language("ar", cx));
     assert!(
         UPDATES.pokes_on_this_thread() > before,
         "a resting poll loop runs a pass"
     );
 
-    let asked = app.update(&mut vcx, |app, _| {
+    let asked = app.act(&mut vcx, |app, _| {
         app.pump_translation();
         app.translate.asked.clone()
     });
@@ -77,9 +78,9 @@ fn new_app(cx: &mut TestAppContext) -> (gpui_kit::Entity<QuillApp>, VisualTestCo
 #[gpui_kit::test]
 fn the_offer_cache_keeps_an_entry_for_each_chat(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         let chats: Vec<ChatId> = app
-            .session()
+            .main_session()
             .expect("the demo session")
             .histories
             .iter()
@@ -109,7 +110,7 @@ fn the_offer_cache_keeps_an_entry_for_each_chat(cx: &mut TestAppContext) {
 fn a_refused_selection_translation_shows_failed_not_loading(cx: &mut TestAppContext) {
     use quill::state::Translation;
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_translate_selection(CHANNEL, "hola".into(), window, cx);
         assert_eq!(app.dialog_translation(), None, "nothing asked of the demo");
         if let Some(shown) = app
@@ -133,7 +134,7 @@ fn a_refused_selection_translation_shows_failed_not_loading(cx: &mut TestAppCont
 fn the_chooser_returns_to_the_box_it_opened_over(cx: &mut TestAppContext) {
     use super::TranslateStage;
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_translate_selection(CHANNEL, "hola".into(), window, cx);
         let Some(dialog) = app.translate.dialog.as_mut() else {
             panic!("the box opened");
@@ -164,7 +165,7 @@ fn the_chooser_returns_to_the_box_it_opened_over(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_toast_leaves_with_its_own_timer(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.show_translate_toast(
             CHANNEL,
             "one".into(),
@@ -176,7 +177,7 @@ fn a_toast_leaves_with_its_own_timer(cx: &mut TestAppContext) {
     });
     vcx.executor().advance_clock(super::TOAST_DURATION / 2);
     vcx.run_until_parked();
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         assert!(app.translate.toast.toast().is_some(), "not yet");
         app.show_translate_toast(
             CHANNEL,
@@ -189,7 +190,7 @@ fn a_toast_leaves_with_its_own_timer(cx: &mut TestAppContext) {
     vcx.executor()
         .advance_clock(super::TOAST_DURATION / 2 + std::time::Duration::from_millis(1));
     vcx.run_until_parked();
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         assert!(
             app.translate.toast.toast().is_some(),
             "the replaced toast's timer did not clear the newer one"
@@ -197,7 +198,7 @@ fn a_toast_leaves_with_its_own_timer(cx: &mut TestAppContext) {
     });
     vcx.executor().advance_clock(super::TOAST_DURATION);
     vcx.run_until_parked();
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         assert!(app.translate.toast.toast().is_none())
     });
 }
@@ -208,28 +209,28 @@ fn a_toast_leaves_with_its_own_timer(cx: &mut TestAppContext) {
 fn a_failed_translation_is_asked_again_when_the_chat_is_reopened(cx: &mut TestAppContext) {
     use quill::state::Translation;
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.toggle_chat_translation(CHANNEL, cx);
         // The language is whatever the saved preferences give (another test
         // may have saved one), so the test reads it back.
         app.open_translate_chooser("en", window, cx);
     });
-    let to = app.read_with(&vcx, |app, _| {
-        app.session()
+    let to = app.peek(&vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.chat_translated_to(CHANNEL))
             .unwrap_or("en")
             .to_string()
     });
     let failed = |app: &QuillApp| {
         matches!(
-            app.session()
+            app.main_session()
                 .and_then(|s| s.message_translation(CHANNEL, NEWEST_POST, &to)),
             Some(Translation::Failed { .. })
         )
     };
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.pump_translation();
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session.messages.translate.messages.insert(
                 (CHANNEL.0, NEWEST_POST.0, to.to_string()),
                 Translation::failed("send"),
@@ -243,17 +244,17 @@ fn a_failed_translation_is_asked_again_when_the_chat_is_reopened(cx: &mut TestAp
         // Leaving for a chat that is not translated drops the scan, so the
         // chat shown again starts a new one, which asks once more.
         let other = app
-            .session()
+            .main_session()
             .and_then(|s| s.chats.keys().copied().find(|id| *id != CHANNEL.0))
             .map(ChatId)
             .expect("the demo has another chat");
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session.open_chat(other);
         }
         app.pump_translation();
         assert!(failed(app), "a chat that is not shown is not asked for");
         assert!(app.translate.pump.is_empty(), "its scan left with it");
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session.open_chat(CHANNEL);
         }
         app.pump_translation();
@@ -272,21 +273,21 @@ fn a_failed_translation_is_asked_again_when_the_chat_is_reopened(cx: &mut TestAp
 fn turning_translation_on_again_asks_for_failed_messages(cx: &mut TestAppContext) {
     use quill::state::Translation;
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.toggle_chat_translation(CHANNEL, cx);
         // The language is whatever the saved preferences give (another test
         // may have saved one), so the test reads it back.
         app.open_translate_chooser("en", window, cx);
     });
-    let to = app.read_with(&vcx, |app, _| {
-        app.session()
+    let to = app.peek(&vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.chat_translated_to(CHANNEL))
             .unwrap_or("en")
             .to_string()
     });
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.pump_translation();
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session.messages.translate.messages.insert(
                 (CHANNEL.0, NEWEST_POST.0, to.to_string()),
                 Translation::failed("send"),
@@ -315,25 +316,25 @@ fn a_failure_out_of_attempts_is_asked_again_after_a_reconnect(cx: &mut TestAppCo
     // The chat shows in Arabic. Set in memory and on the session: picking
     // it through the chooser would save the prefs files the other tests of
     // this module share.
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.preferences.translate.prefs.translate_to = "ar".into();
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session.set_chat_translated_to(CHANNEL, Some("ar"));
         }
     });
     let to = "ar".to_string();
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         // Shown once (as the reopen tests above get it): the pass asks.
         let other = app
-            .session()
+            .main_session()
             .and_then(|s| s.chats.keys().copied().find(|id| *id != CHANNEL.0))
             .map(ChatId)
             .expect("the demo has another chat");
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session.open_chat(other);
         }
         app.pump_translation();
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session.open_chat(CHANNEL);
         }
         app.pump_translation();
@@ -342,7 +343,7 @@ fn a_failure_out_of_attempts_is_asked_again_after_a_reconnect(cx: &mut TestAppCo
             "first pass asked: {:?}",
             app.translate.asked
         );
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session.messages.translate.messages.insert(
                 (CHANNEL.0, NEWEST_POST.0, to.to_string()),
                 Translation::Failed {
@@ -358,7 +359,7 @@ fn a_failure_out_of_attempts_is_asked_again_after_a_reconnect(cx: &mut TestAppCo
             "out of attempts: {:?}",
             app.translate.asked
         );
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session.translations_back_online();
         }
         app.pump_translation();
@@ -380,20 +381,20 @@ fn a_pending_ask_that_fails_is_asked_again_after_a_reconnect(cx: &mut TestAppCon
     let (app, mut vcx) = new_app(cx);
     // The chat shows in Arabic (set on the session: nothing saved to the
     // prefs files the other tests share).
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.preferences.translate.prefs.translate_to = "ar".into();
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session.set_chat_translated_to(CHANNEL, Some("ar"));
         }
     });
     let to = "ar".to_string();
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         let key = (CHANNEL.0, NEWEST_POST.0, to.clone());
         let pending = |attempts| Translation::Pending {
             request: RequestId(9_001),
             attempts,
         };
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session
                 .messages
                 .translate
@@ -405,7 +406,7 @@ fn a_pending_ask_that_fails_is_asked_again_after_a_reconnect(cx: &mut TestAppCon
         app.pump_translation();
         assert!(!app.translate.asked.iter().any(|(id, _)| *id == NEWEST_POST));
         for round in 0..TRANSLATE_PUMP_ATTEMPTS {
-            if let Some(session) = app.session_mut() {
+            if let Some(session) = app.main_session_mut() {
                 if round > 0 {
                     session
                         .messages
@@ -420,7 +421,7 @@ fn a_pending_ask_that_fails_is_asked_again_after_a_reconnect(cx: &mut TestAppCon
         app.translate.asked.clear();
         app.pump_translation();
         assert!(!app.translate.asked.iter().any(|(id, _)| *id == NEWEST_POST));
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session.translations_back_online();
         }
         app.pump_translation();
@@ -450,7 +451,7 @@ fn a_refused_hide_ends_its_undo_toast_with_an_error_note(cx: &mut TestAppContext
             cx,
         );
         let request = app
-            .session_mut()
+            .main_session_mut()
             .map(|session| {
                 let request = session.request(
                     quill::state::RequestPurpose::ToggleChatIsTranslatable,
@@ -464,17 +465,17 @@ fn a_refused_hide_ends_its_undo_toast_with_an_error_note(cx: &mut TestAppContext
         request
     };
     let failed = |app: &mut QuillApp, request: RequestId| {
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             // As the reducer answers it: out of flight, the answer settled.
             drop(session.requests.take(request));
             session.acks.settle(request, Answer::Failed("no".into()));
         }
     };
     let (app, mut vcx) = new_app(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let request = hide_sent(app, cx);
         // An unrelated `updateChatIsTranslatable true` is no refusal.
-        if let Some(demo) = app.demo_session.as_mut() {
+        if let Some(demo) = app.clients.main_demo_mut() {
             demo.messages.translate.translatable_chats.insert(CHANNEL.0);
         }
         app.pump_translation();
@@ -491,7 +492,7 @@ fn a_refused_hide_ends_its_undo_toast_with_an_error_note(cx: &mut TestAppContext
         );
     });
     // A refusal that comes after the toast went still says so.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.connection.clear_note();
         let request = hide_sent(app, cx);
         app.translate.toast = super::ToastStage::None;
@@ -503,7 +504,7 @@ fn a_refused_hide_ends_its_undo_toast_with_an_error_note(cx: &mut TestAppContext
         );
     });
     // An Undo forgets the wait: a later answer says nothing.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.connection.clear_note();
         let request = hide_sent(app, cx);
         app.forget_hide();
@@ -524,9 +525,9 @@ fn a_switch_forgets_the_hide_still_out(cx: &mut TestAppContext) {
     use crate::ui::on_screen::Farewell;
     use quill::state::Answer;
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let request = app
-            .session_mut()
+            .main_session_mut()
             .map(|session| {
                 let request = session.request(
                     quill::state::RequestPurpose::ToggleChatIsTranslatable,
@@ -539,7 +540,7 @@ fn a_switch_forgets_the_hide_still_out(cx: &mut TestAppContext) {
         app.translate.hide = HideStage::Sent(request);
         super::TranslateScreen::farewell(app, window, cx);
         assert!(matches!(app.translate.hide, HideStage::Idle));
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session.acks.settle(request, Answer::Done);
             assert!(session.acks.take(request).is_none(), "nobody keeps it");
         }

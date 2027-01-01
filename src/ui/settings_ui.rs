@@ -76,7 +76,7 @@ impl QuillApp {
     /// `SettingsArchiveChatListController` fetches
     /// `getArchiveChatListSettings` on open).
     pub(super) fn open_archive_settings(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && let Err(err) = live.driver.fetch_archive_chat_list_settings()
         {
             self.set_note(StatusNote::error(user_error_for(
@@ -94,7 +94,7 @@ impl QuillApp {
     /// values (driver rollback).
     /// kit Phase 6: write the requested value (was: flip the bit).
     pub(super) fn set_archive_setting(&mut self, index: usize, on: bool, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let Some(mut settings) = live.driver.session.chat_list.archive_chat_list_settings()
             else {
                 self.set_note(StatusNote::silent(tr(
@@ -110,7 +110,7 @@ impl QuillApp {
                     &err,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut()
+        } else if let Some(session) = self.clients.demo.as_deref_mut()
             && let Some(mut settings) = session.chat_list.archive_chat_list_settings()
         {
             archive_setting_set(&mut settings, index, on);
@@ -428,13 +428,13 @@ impl QuillApp {
                             .checked(on)
                             .accessibility_label(tr(keys::Q_PREFS_USE_LESS_DATA_FOR_CALLS))
                             .on_click(cx.listener(move |this, &on, _, cx| {
-                                if let Some(live) = this.live.as_mut() {
+                                if let Some(live) = this.clients.live.as_mut() {
                                     if live.driver.set_less_data_for_calls(on).is_err() {
                                         this.set_note(StatusNote::error(tr(
                                             keys::Q_PREFS_COULDNT_UPDATE_CALL_SETTINGS,
                                         )));
                                     }
-                                } else if let Some(demo) = this.demo_session.as_mut() {
+                                } else if let Some(demo) = this.clients.demo.as_deref_mut() {
                                     // Demo: show the chosen value immediately
                                     // (no live TDLib to confirm it).
                                     for n in NetworkKind::ALL {
@@ -544,7 +544,7 @@ impl QuillApp {
                         .label(tr(keys::Q_PREFS_RETRY))
                         .ghost()
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(live) = this.live.as_mut() {
+                            if let Some(live) = this.clients.live.as_mut() {
                                 let _ = live.driver.fetch_privacy_rules(key);
                             }
                             cx.notify();

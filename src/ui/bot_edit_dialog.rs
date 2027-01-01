@@ -102,7 +102,7 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_MEDIA_DEMO_MODE_EDITING_A_BOT)));
             cx.notify();
             return;
@@ -170,7 +170,7 @@ impl QuillApp {
 
     pub(super) fn close_bot_edit(&mut self, cx: &mut Context<Self>) {
         if self.dialogs.bot_edit_dialog.take().is_some()
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             live.driver.end_bot_edit();
         }
@@ -213,7 +213,7 @@ impl QuillApp {
         if let Some(dialog) = self.dialogs.bot_edit_dialog.as_mut() {
             dialog.stage = EditStage::Editing(SaveCheck::Accepted);
         }
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && !changes.is_empty()
             && live.driver.save_bot_edit(bot_id, &changes).is_err()
         {
@@ -249,7 +249,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live
                 .driver
                 .set_bot_photo(bot_id, &path.to_string_lossy())

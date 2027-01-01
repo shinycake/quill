@@ -8,6 +8,7 @@ use crate::ui::column_resize::tests::{double_click, drag, frames, open};
 use crate::ui::navigation::NavigationAction;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
@@ -18,21 +19,21 @@ use quill::ids::ChatId;
 use quill::settings::{DEFAULT_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH, WindowState};
 
 fn form(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> ListForm {
-    app.read_with(vcx, |app, _| app.frame.list_column.form())
+    app.peek(vcx, |app, _| app.frame.list_column.form())
 }
 
 fn shown(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> f32 {
-    app.read_with(vcx, |app, _| f32::from(app.list_width()))
+    app.peek(vcx, |app, _| f32::from(app.list_width()))
 }
 
 fn pictures(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| app.list_is_pictures())
+    app.peek(vcx, |app, _| app.list_is_pictures())
 }
 
 /// A chat in the list other than the open one.
 fn listed(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> ChatId {
-    app.read_with(vcx, |app, _| {
-        let open = app.session().and_then(|s| s.open_chat_id());
+    app.peek(vcx, |app, _| {
+        let open = app.main_session().and_then(|s| s.open_chat_id());
         app.chat_list
             .items
             .iter()
@@ -90,18 +91,18 @@ fn a_restart_keeps_the_pictures_and_an_older_quill_reads_the_state(cx: &mut Test
     let _prefs = own_appearance_prefs("quill-pictures-saved");
     let (app, mut vcx) = narrowed(cx, 1400.);
     let vcx = &mut vcx;
-    let state = app.update_in(vcx, |app, window, _| app.window_state(window));
+    let state = app.act_in(vcx, |app, window, _| app.window_state(window));
     assert!(state.sidebar_narrow);
     assert_eq!(state.sidebar_width, MIN_SIDEBAR_WIDTH);
     let json = serde_json::to_string(&state).expect("json");
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.frame.restore_columns(None);
         cx.notify();
     });
     frames(vcx);
     assert!(!pictures(&app, vcx));
     let stored: WindowState = serde_json::from_str(&json).expect("read back");
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.frame.restore_columns(Some(stored));
         cx.notify();
     });
@@ -132,10 +133,10 @@ fn search_has_the_full_width_while_it_is_open(cx: &mut TestAppContext) {
         .center();
     vcx.simulate_click(at, Modifiers::default());
     frames(vcx);
-    app.read_with(vcx, |app, _| assert!(app.search_is_open()));
+    app.peek(vcx, |app, _| assert!(app.search_is_open()));
     assert!(!pictures(&app, vcx));
     assert_eq!(shown(&app, vcx), MIN_SIDEBAR_WIDTH);
-    app.update_in(vcx, |app, window, cx| app.close_search_ui(window, cx));
+    app.act_in(vcx, |app, window, cx| app.close_search_ui(window, cx));
     frames(vcx);
     assert_eq!(shown(&app, vcx), narrow);
     assert!(pictures(&app, vcx));
@@ -147,13 +148,13 @@ fn a_drag_below_the_limit_during_a_search_shows_when_it_ends(cx: &mut TestAppCon
     let (app, mut vcx) = open(cx, 1400.);
     let vcx = &mut vcx;
     vcx.update(|_, cx| cx.set_reduce_motion(true));
-    app.update_in(vcx, |app, window, cx| app.open_search_ui(window, cx));
+    app.act_in(vcx, |app, window, cx| app.open_search_ui(window, cx));
     frames(vcx);
     drag(vcx, "sidebar-resize-hit", -900.);
     // The search holds the column at its smallest width.
     assert_eq!(form(&app, vcx), ListForm::Pictures);
     assert_eq!(shown(&app, vcx), MIN_SIDEBAR_WIDTH);
-    app.update_in(vcx, |app, window, cx| app.close_search_ui(window, cx));
+    app.act_in(vcx, |app, window, cx| app.close_search_ui(window, cx));
     frames(vcx);
     assert!(pictures(&app, vcx));
 }
@@ -164,17 +165,17 @@ fn what_needs_the_width_has_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = narrowed(cx, 1400.);
     let vcx = &mut vcx;
     let narrow = shown(&app, vcx);
-    app.update(vcx, |app, cx| app.open_contacts_tab(cx));
+    app.act(vcx, |app, cx| app.open_contacts_tab(cx));
     frames(vcx);
     assert_eq!(shown(&app, vcx), MIN_SIDEBAR_WIDTH, "contacts");
-    app.update(vcx, |app, cx| app.open_chats_tab(cx));
+    app.act(vcx, |app, cx| app.open_chats_tab(cx));
     frames(vcx);
     assert_eq!(shown(&app, vcx), narrow);
     let chat = listed(&app, vcx);
-    app.update(vcx, |app, cx| app.enter_select_mode(chat, cx));
+    app.act(vcx, |app, cx| app.enter_select_mode(chat, cx));
     frames(vcx);
     assert_eq!(shown(&app, vcx), MIN_SIDEBAR_WIDTH, "multi-select");
-    app.update(vcx, |app, cx| app.exit_select_mode(cx));
+    app.act(vcx, |app, cx| app.exit_select_mode(cx));
     frames(vcx);
     assert_eq!(shown(&app, vcx), narrow);
 }
@@ -185,7 +186,7 @@ fn one_column_keeps_the_full_list(cx: &mut TestAppContext) {
     let (app, mut vcx) = narrowed(cx, 1400.);
     let vcx = &mut vcx;
     vcx.simulate_resize(size(px(500.), px(800.)));
-    app.update_in(vcx, |app, window, cx| app.back_to_chat_list(window, cx));
+    app.act_in(vcx, |app, window, cx| app.back_to_chat_list(window, cx));
     frames(vcx);
     assert!(!pictures(&app, vcx));
     assert_eq!(form(&app, vcx), ListForm::Pictures, "the choice stays");
@@ -207,12 +208,14 @@ fn a_row_still_opens_its_chat_and_its_menu(cx: &mut TestAppContext) {
     vcx.simulate_mouse_down(row.center(), MouseButton::Right, Modifiers::default());
     vcx.simulate_mouse_up(row.center(), MouseButton::Right, Modifiers::default());
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.message_ui.menu.row().is_some()));
+    assert!(app.peek(vcx, |app, _| app.message_ui.menu.row().is_some()));
     vcx.simulate_keystrokes("escape");
     frames(vcx);
     vcx.simulate_click(row.center(), Modifiers::default());
     frames(vcx);
-    let open = app.read_with(vcx, |app, _| app.session().and_then(|s| s.open_chat_id()));
+    let open = app.peek(vcx, |app, _| {
+        app.main_session().and_then(|s| s.open_chat_id())
+    });
     assert_eq!(open, Some(chat));
 }
 
@@ -221,19 +224,19 @@ fn the_width_glides_and_reduced_motion_does_not(cx: &mut TestAppContext) {
     let _prefs = own_appearance_prefs("quill-pictures-motion");
     let (app, mut vcx) = open(cx, 1400.);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.set_list_form(ListForm::Pictures, window, cx)
     });
     frames(vcx);
     let start = shown(&app, vcx);
     vcx.executor()
         .advance_clock(crate::ui::motion::REVEAL_DURATION / 2);
-    app.update(vcx, |_, cx| cx.notify());
+    app.act(vcx, |_, cx| cx.notify());
     frames(vcx);
     let half = shown(&app, vcx);
     vcx.executor()
         .advance_clock(crate::ui::motion::REVEAL_DURATION);
-    app.update(vcx, |_, cx| cx.notify());
+    app.act(vcx, |_, cx| cx.notify());
     frames(vcx);
     let end = shown(&app, vcx);
     assert!(start > half && half > end, "{start} {half} {end}");
@@ -247,8 +250,8 @@ fn a_pinned_picture_is_dragged_by_its_own_height(cx: &mut TestAppContext) {
     let (app, mut vcx) = narrowed(cx, 1400.);
     let vcx = &mut vcx;
     vcx.update(|window, _| window.activate_window());
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         let folder = r#"{"@type":"updateChatFolders","chat_folders":[{"@type":"chatFolderInfo","id":1,"name":{"@type":"chatFolderName","text":{"@type":"formattedText","text":"Work","entities":[]},"animate_custom_emoji":true},"icon":{"@type":"chatFolderIcon","name":"Custom"},"color_id":1,"is_shareable":false,"has_my_invite_links":false}],"main_chat_list_position":0,"are_tags_enabled":true}"#;
         let envelope = quill::telegram::envelope::parse_envelope(folder).expect("folders");
         session.apply(quill::telegram::client::OwnedEnvelope {
@@ -274,11 +277,11 @@ fn a_pinned_picture_is_dragged_by_its_own_height(cx: &mut TestAppContext) {
         }
         cx.notify();
     });
-    app.update(vcx, |app, cx| app.notify_chat_list(cx));
+    app.act(vcx, |app, cx| app.notify_chat_list(cx));
     frames(vcx);
     let pinned = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
-            app.session()
+        app.peek(vcx, |app, _| {
+            app.main_session()
                 .map(|s| s.pinned_chat_ids(quill::telegram::envelope::ChatList::Main))
         })
         .expect("a session")
@@ -331,7 +334,7 @@ fn narrow_demo(
         window.activate_window();
         cx.set_reduce_motion(true);
     });
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.frame.restore_columns(None);
         app.frame.window_active.set(true);
         cx.notify();
@@ -363,8 +366,8 @@ fn a_lost_connection_is_said_in_the_header(cx: &mut TestAppContext) {
     let (app, mut vcx) = narrow_demo(cx, "ready-chats");
     let vcx = &mut vcx;
     wait(vcx, 10);
-    app.update(vcx, |app, cx| {
-        app.demo_session.as_mut().expect("demo").connection =
+    app.act(vcx, |app, cx| {
+        app.clients.main_demo_mut().expect("demo").connection =
             quill::telegram::envelope::ConnectionState::Connecting;
         cx.notify();
     });
@@ -381,11 +384,11 @@ fn contacts_and_calls_open_the_list_wide(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let narrow = shown(&app, vcx);
     for action in [NavigationAction::Calls, NavigationAction::Contacts] {
-        app.update_in(vcx, |app, window, cx| app.navigate(action, window, cx));
+        app.act_in(vcx, |app, window, cx| app.navigate(action, window, cx));
         frames(vcx);
         assert_eq!(shown(&app, vcx), MIN_SIDEBAR_WIDTH);
     }
-    app.update(vcx, |app, cx| app.open_chats_tab(cx));
+    app.act(vcx, |app, cx| app.open_chats_tab(cx));
     frames(vcx);
     assert_eq!(shown(&app, vcx), narrow);
 }
@@ -397,13 +400,13 @@ fn the_list_keeps_its_place_when_the_rows_change_form(cx: &mut TestAppContext) {
     let _prefs = own_appearance_prefs("quill-pictures-place");
     let (app, mut vcx) = narrow_demo(cx, "ready-forum-row-topics");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         crate::ui::demo::add_stress_chats(session, 40);
         app.notify_chat_list(cx);
     });
     frames(vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let mut offset = app.chat_list.scroll.offset();
         offset.y = px(-600.);
         app.chat_list.scroll.set_offset(offset);
@@ -411,7 +414,7 @@ fn the_list_keeps_its_place_when_the_rows_change_form(cx: &mut TestAppContext) {
     });
     frames(vcx);
     let list = vcx.debug_bounds("chat-list-rows").expect("rows");
-    let ids: Vec<i64> = app.read_with(vcx, |app, _| {
+    let ids: Vec<i64> = app.peek(vcx, |app, _| {
         app.chat_list
             .items
             .iter()
@@ -437,16 +440,16 @@ fn the_list_keeps_its_place_when_the_rows_change_form(cx: &mut TestAppContext) {
         let now = under_top(vcx, when);
         assert!((now - was).abs() < 8., "{when}: {was} to {now}");
     };
-    app.update(vcx, |app, cx| app.enter_select_mode(ChatId(chat), cx));
+    app.act(vcx, |app, cx| app.enter_select_mode(ChatId(chat), cx));
     frames(vcx);
     assert!(!pictures(&app, vcx));
     on_screen(vcx, "multi-select");
-    app.update(vcx, |app, cx| app.exit_select_mode(cx));
+    app.act(vcx, |app, cx| app.exit_select_mode(cx));
     frames(vcx);
     on_screen(vcx, "narrow again");
-    app.update_in(vcx, |app, window, cx| app.open_search_ui(window, cx));
+    app.act_in(vcx, |app, window, cx| app.open_search_ui(window, cx));
     frames(vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.set_list_form(ListForm::Full, window, cx);
         app.close_search_ui(window, cx);
     });
@@ -459,8 +462,8 @@ fn a_pinned_picture_of_a_forum_is_dragged_by_its_own_height(cx: &mut TestAppCont
     let _prefs = own_appearance_prefs("quill-pictures-pin-forum");
     let (app, mut vcx) = narrow_demo(cx, "ready-forum-row-topics");
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         for chat in session.chats.values_mut() {
             if let Some(position) = chat.main.as_mut() {
                 position.is_pinned = false;
@@ -475,13 +478,13 @@ fn a_pinned_picture_of_a_forum_is_dragged_by_its_own_height(cx: &mut TestAppCont
         app.notify_chat_list(cx);
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| {
-        app.session()
+    assert!(app.peek(vcx, |app, _| {
+        app.main_session()
             .is_some_and(|s| s.chat_shown_as_forum(ChatId(72)))
     }));
     let pinned = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
-            app.session()
+        app.peek(vcx, |app, _| {
+            app.main_session()
                 .map(|s| s.pinned_chat_ids(quill::telegram::envelope::ChatList::Main))
         })
         .expect("a session")
@@ -513,7 +516,7 @@ fn a_file_dropped_on_a_picture_attaches_it(cx: &mut TestAppContext) {
     let _ = std::fs::create_dir_all(&dir);
     let path = dir.join("sent.txt");
     let _ = std::fs::write(&path, b"hello");
-    let before = app.update(vcx, |app, _| app.pending_attachments().len());
+    let before = app.act(vcx, |app, _| app.pending_attachments().len());
     let at = row_bounds(vcx, 12).expect("its row").center();
     for event in [
         FileDropEvent::Entered {
@@ -528,9 +531,9 @@ fn a_file_dropped_on_a_picture_attaches_it(cx: &mut TestAppContext) {
         });
         frames(vcx);
     }
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(
-            app.session().and_then(|s| s.open_chat_id()),
+            app.main_session().and_then(|s| s.open_chat_id()),
             Some(ChatId(12))
         );
         assert_eq!(app.pending_attachments().len(), before + 1);
@@ -570,7 +573,7 @@ fn the_story_trays_focus_moves_to_the_list(cx: &mut TestAppContext) {
     let _prefs = own_appearance_prefs("quill-pictures-focus");
     let (app, mut vcx) = narrow_demo(cx, "ready-chats");
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         window.focus(&app.stories.strip.focus_story_tray, cx);
         app.notify_sidebar(cx);
     });
@@ -584,7 +587,7 @@ fn an_empty_list_keeps_its_reason_as_a_mark(cx: &mut TestAppContext) {
     let (app, mut vcx) = narrow_demo(cx, "ready-chats");
     let vcx = &mut vcx;
     assert!(vcx.debug_bounds("chat-list-empty-mark").is_none());
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_chat_list_view(crate::ui::app::ChatListFilter::Archived, None);
         app.notify_chat_list(cx);
     });

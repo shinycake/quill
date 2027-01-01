@@ -263,13 +263,13 @@ impl QuillApp {
             return;
         }
         let split = self.chat_prefs.profile_media_tabs_expanded;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let gallery = &mut live.driver.session.media.shared_media;
             if !gallery.open() {
                 gallery.media_split = split;
             }
         }
-        let opened = if let Some(live) = self.live.as_mut() {
+        let opened = if let Some(live) = self.clients.live.as_mut() {
             match live.driver.open_shared_media() {
                 Ok(true) => {
                     self.set_note(StatusNote::silent(tr(keys::Q_OPS_SHARED_MEDIA)));
@@ -286,7 +286,7 @@ impl QuillApp {
                     false
                 }
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             match session.open_chat_id() {
                 Some(chat_id) => {
                     session.media.shared_media.open_for(chat_id);
@@ -307,9 +307,9 @@ impl QuillApp {
     }
 
     pub(super) fn close_shared_media_ui(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.close_shared_media();
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.media.shared_media.close();
         }
         self.set_note(StatusNote::silent(tr(keys::Q_OPS_SHARED_MEDIA_CLOSED)));
@@ -323,18 +323,18 @@ impl QuillApp {
         tab: SharedMediaTab,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if live.driver.select_shared_media_tab(tab).is_err() {
                 self.set_note(StatusNote::error(tr(keys::Q_OPS_COULD_NOT_LOAD_THAT_TAB)));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.media.shared_media.select_tab_dropping_search(tab);
         }
         cx.notify();
     }
 
     pub(super) fn retry_shared_media_ui(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let tab = live.driver.session.media.shared_media.active_tab;
             if live.driver.fetch_shared_media(tab).is_err() {
                 self.set_note(StatusNote::error(tr(
@@ -391,14 +391,14 @@ impl QuillApp {
             self.go_to_message_from_gallery(chat_id, message_id, cx);
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live.driver.jump_to_shared_media_item(message_id) {
                 Ok(_) => self.set_note(StatusNote::silent(tr(keys::Q_OPS_JUMPED_TO_MESSAGE))),
                 Err(_) => self.set_note(StatusNote::error(tr(
                     keys::Q_OPS_COULD_NOT_OPEN_THAT_MESSAGE,
                 ))),
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.media.shared_media.close();
             session.begin_jump_from(message_id, quill::state::JumpOrigin::View);
         }

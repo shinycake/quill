@@ -8,6 +8,7 @@ use crate::ui::frame_clock::frames_over as frames;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::diagnostics::{DiagnosticSink, MemorySink};
@@ -41,8 +42,8 @@ fn open_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn apply(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, json: &str) {
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let seq = AtomicU64::new(session.last_seq + 1);
         let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
         let owned = quill::telegram::client::copy_and_parse(json, &seq, &sink)
@@ -54,8 +55,8 @@ fn apply(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, json: &str) {
 /// Apply `json` as the poll does an update for a chat not on screen:
 /// it redraws the chat list and nothing else, and pokes `wake::CHROME`.
 fn apply_off_screen(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, json: &str) {
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let seq = AtomicU64::new(session.last_seq + 1);
         let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
         let owned = quill::telegram::client::copy_and_parse(json, &seq, &sink)
@@ -77,8 +78,8 @@ fn new_track(id: i64) -> String {
 
 /// What the bar shows from the loaded messages, scanned fresh.
 fn scanned(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<i64> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.histories.get(&CHAT.0))
             .map(|h| {
                 h.ordered()
@@ -92,7 +93,7 @@ fn scanned(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<i64> {
 }
 
 fn kept(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Rc<[i64]> {
-    app.read_with(vcx, |app, _| app.playlist_audio_ids(CHAT))
+    app.peek(vcx, |app, _| app.playlist_audio_ids(CHAT))
 }
 
 #[gpui_kit::test]
@@ -107,7 +108,7 @@ fn the_playlist_follows_the_messages_and_is_kept_between(cx: &mut TestAppContext
         "unchanged messages keep the list"
     );
     assert_eq!(
-        app.read_with(vcx, |app, _| app.playlist_can_move()),
+        app.peek(vcx, |app, _| app.playlist_can_move()),
         (true, true)
     );
 
@@ -125,7 +126,7 @@ fn the_playlist_follows_the_messages_and_is_kept_between(cx: &mut TestAppContext
     assert_eq!(&*shrunk, &[801]);
     assert_eq!(&*shrunk, scanned(&app, vcx).as_slice());
     assert_eq!(
-        app.read_with(vcx, |app, _| app.playlist_can_move()),
+        app.peek(vcx, |app, _| app.playlist_can_move()),
         (false, false),
         "one track has no neighbour"
     );
@@ -175,16 +176,16 @@ fn next_turns_on_for_a_song_arriving_off_screen_while_paused(cx: &mut TestAppCon
         window.activate_window();
         window.set_a11y_forced(true);
     });
-    app.update(vcx, |app, cx| app.toggle_active_playback(cx));
-    assert!(app.read_with(vcx, |app, _| !app.is_playing()));
+    app.act(vcx, |app, cx| app.toggle_active_playback(cx));
+    assert!(app.peek(vcx, |app, _| !app.is_playing()));
     // One song left, and another chat open.
     apply(
         &app,
         vcx,
         r#"{"@type":"updateDeleteMessages","chat_id":11,"message_ids":[802],"is_permanent":true,"from_cache":false}"#,
     );
-    let other = app.read_with(vcx, |app, _| {
-        app.session()
+    let other = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|session| {
                 session
                     .ordered_chats()
@@ -195,7 +196,7 @@ fn next_turns_on_for_a_song_arriving_off_screen_while_paused(cx: &mut TestAppCon
             .expect("the demo lists another chat")
     });
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.select_listed_chat(other, window, cx));
+        app.act(cx, |app, cx| app.select_listed_chat(other, window, cx));
     });
     let _ = frames(vcx, 1);
     assert!(next_disabled(vcx), "one song: nothing to go to");
@@ -213,13 +214,13 @@ fn a_saved_track_has_no_neighbours_in_the_chat(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx);
     let vcx = &mut vcx;
     let saved = quill::state::playlist_message_id(quill::ids::FileId(5));
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.playback.active = crate::ui::playback_state::ActiveTrack::Audio(
             crate::ui::playback_state::Track::new(saved),
         );
     });
     assert_eq!(
-        app.read_with(vcx, |app, _| app.playlist_can_move()),
+        app.peek(vcx, |app, _| app.playlist_can_move()),
         (false, false)
     );
 }
@@ -227,8 +228,8 @@ fn a_saved_track_has_no_neighbours_in_the_chat(cx: &mut TestAppContext) {
 /// User 77's saved music holds file 5, and it is the active track,
 /// started from chat 11.
 fn give_saved_track(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let playlist = session.media.playlists.entry(77).or_default();
         playlist.set_ready(vec![quill::telegram::envelope::ProfileAudio {
             file_id: quill::ids::FileId(5),
@@ -253,12 +254,12 @@ fn a_saved_track_title_opens_its_playlist(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_app(cx);
     let vcx = &mut vcx;
     give_saved_track(&app, vcx);
-    let before = app.read_with(vcx, |app, _| app.open_chat_id());
+    let before = app.peek(vcx, |app, _| app.open_chat_id());
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.jump_to_playing(window, cx));
+        app.act(cx, |app, cx| app.jump_to_playing(window, cx));
     });
-    app.read_with(vcx, |app, _| {
-        let session = app.demo_session.as_ref().expect("demo session");
+    app.peek(vcx, |app, _| {
+        let session = app.main_demo().expect("demo session");
         assert_eq!(session.media.shared_media.playlist_user(), Some(77));
         assert_eq!(app.open_chat_id(), before, "the chat shown stays");
     });
@@ -273,7 +274,7 @@ fn a_saved_track_row_is_active_from_another_chat(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     give_saved_track(&app, vcx);
     let saved = quill::state::playlist_message_id(quill::ids::FileId(5));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.toggle_audio_playback(ChatId(999), saved, quill::ids::FileId(5), 30.0, cx);
         assert!(app.playback.intent.is_none(), "not started again");
     });

@@ -69,7 +69,7 @@ register_demos![
         );
         session.auth = AuthorizationState::WaitPhoneNumber;
         session.connection = ConnectionState::ConnectingToProxy;
-        app.demo_session = Some(Box::new(session));
+        app.fill_demo(Box::new(session));
     })
     // Past the quiet start, when the pill shows.
     .timing(4500, 6500),
@@ -100,7 +100,7 @@ register_demos![
             has_recovery_email: true,
         };
         session.auth_state.password_recovery = quill::state::PasswordRecovery::CodeVerified;
-        app.demo_session = Some(Box::new(session));
+        app.fill_demo(Box::new(session));
         app.screen
             .auth_ui
             .recovery_code_input
@@ -126,7 +126,7 @@ impl QuillApp {
         session.auth = AuthorizationState::WaitPassword {
             has_recovery_email: true,
         };
-        self.demo_session = Some(Box::new(session));
+        self.fill_demo(Box::new(session));
     }
 
     /// The phone step's country list and IP guess, as fixtures.

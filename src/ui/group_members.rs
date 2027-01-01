@@ -63,9 +63,9 @@ impl QuillApp {
         self.open_box(DialogKind::Member);
         // Slice G1: a fresh dialog open clears the last action error —
         // stale failures from a previous open must not linger.
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.groups.open_member_actions(chat_id.0);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.groups.open_member_actions(chat_id.0);
         }
         cx.notify();
@@ -75,12 +75,12 @@ impl QuillApp {
     pub(super) fn close_member_dialog(&mut self, cx: &mut Context<Self>) {
         if let Some(dialog) = self.admin.member_dialog.take() {
             let chat_id = dialog.chat_id;
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 live.driver
                     .session
                     .groups
                     .clear_add_members_failed(chat_id.0);
-            } else if let Some(session) = self.demo_session.as_mut() {
+            } else if let Some(session) = self.clients.demo.as_deref_mut() {
                 session.groups.clear_add_members_failed(chat_id.0);
             }
         }
@@ -113,7 +113,7 @@ impl QuillApp {
             return;
         };
         let (chat_id, is_basic_group, tab) = (dialog.chat_id, dialog.is_basic_group, dialog.tab);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             if let Some(dialog) = self.admin.member_dialog.as_mut() {
                 dialog.searched = query;
             }
@@ -445,7 +445,7 @@ impl QuillApp {
                                         .label(tr(keys::GROUP_REQUESTS_DISMISS))
                                         .ghost()
                                         .on_click(cx.listener(move |this, _, window, cx| {
-                                            if let Some(live) = this.live.as_mut() {
+                                            if let Some(live) = this.clients.live.as_mut() {
                                                 live.driver
                                                     .session
                                                     .groups
@@ -660,7 +660,7 @@ impl QuillApp {
         else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live
                 .driver
                 .fetch_supergroup_members_more(chat_id, filter, query, loaded);

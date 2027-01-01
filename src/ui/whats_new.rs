@@ -155,7 +155,7 @@ impl QuillApp {
     }
 
     fn load_release_notes(&mut self, cx: &mut Context<Self>) {
-        if self.demo_session.is_some() {
+        if self.clients.demo.as_deref().is_some() {
             return;
         }
         let shown = match std::mem::take(&mut self.preferences.whats_new.notes) {

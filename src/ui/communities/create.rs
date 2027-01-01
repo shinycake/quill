@@ -182,7 +182,7 @@ impl QuillApp {
             .photo
             .as_ref()
             .map(|path| path.to_string_lossy().into_owned());
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_CREATING_COMMUNITIES_NEEDS_A_LIVE,
             )));

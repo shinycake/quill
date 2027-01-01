@@ -10,6 +10,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -81,25 +82,27 @@ fn drop_file_on(vcx: &mut VisualTestContext, chat: u64) {
 }
 
 fn open_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<ChatId> {
-    app.update(vcx, |app, _| app.session().and_then(|s| s.open_chat_id()))
+    app.act(vcx, |app, _| {
+        app.main_session().and_then(|s| s.open_chat_id())
+    })
 }
 
 fn open_topic(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<i32> {
-    app.update(vcx, |app, _| {
-        app.session().and_then(|s| s.open_forum_topic())
+    app.act(vcx, |app, _| {
+        app.main_session().and_then(|s| s.open_forum_topic())
     })
 }
 
 fn attached(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> usize {
-    app.update(vcx, |app, _| app.pending_attachments().len())
+    app.act(vcx, |app, _| app.pending_attachments().len())
 }
 
 fn chooser_open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| app.chat_list.drop_topic.is_some())
+    app.peek(vcx, |app, _| app.chat_list.drop_topic.is_some())
 }
 
 fn listed(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<String> {
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         app.drop_topic_choices(cx)
             .into_iter()
             .map(|choice| choice.name)
@@ -168,7 +171,7 @@ fn typing_narrows_the_list_by_word_prefixes(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, "ready-forum-row-topics");
     let vcx = &mut vcx;
     drop_file_on(vcx, 71);
-    let search = app.read_with(vcx, |app, _| {
+    let search = app.peek(vcx, |app, _| {
         app.chat_list
             .drop_topic
             .as_ref()
@@ -210,8 +213,8 @@ fn a_chat_that_is_not_a_forum_still_takes_the_drop_straight_away(cx: &mut TestAp
 
 /// Chat 13 of the selection demo turned into a forum with two topics.
 fn forum_of_13(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, _| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act(vcx, |app, _| {
+        let Some(session) = app.clients.main_demo_mut() else {
             return;
         };
         if let Some(summary) = session.chats.get_mut(&13) {
@@ -259,9 +262,9 @@ fn message_centre(
     id: MessageId,
 ) -> Point<gpui_kit::Pixels> {
     // A taller layout (other fonts) can leave the row below the fold.
-    app.update(vcx, |app, cx| app.jump_to_latest_messages(cx));
+    app.act(vcx, |app, cx| app.jump_to_latest_messages(cx));
     frames(vcx);
-    let at = app.read_with(vcx, |app, _| {
+    let at = app.peek(vcx, |app, _| {
         let hits = app.history.hit_rows.borrow();
         hits.iter()
             .find_map(|(ix, bounds)| match app.history.rows.get(*ix) {
@@ -319,14 +322,11 @@ fn a_forward_drop_on_a_forum_row_asks_for_a_topic_then_waits_in_its_bar(cx: &mut
     drop_selection_on_13(&app, vcx);
     assert!(chooser_open(&app, vcx));
     assert_eq!(open_chat(&app, vcx), Some(ChatId(11)));
-    assert_eq!(
-        app.read_with(vcx, |app, _| app.share.forward.bar_dest()),
-        None
-    );
+    assert_eq!(app.peek(vcx, |app, _| app.share.forward.bar_dest()), None);
     pick(vcx, 2);
     assert_eq!(open_chat(&app, vcx), Some(ChatId(13)));
     assert_eq!(open_topic(&app, vcx), Some(2));
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.share.forward.bar_dest(), Some(ChatId(13)));
         let ids = app.share.forward.draft().map(|d| d.message_ids.clone());
         assert_eq!(ids, Some(vec![MessageId(101), MessageId(102)]));
@@ -348,10 +348,7 @@ fn cancelling_a_forward_drop_leaves_the_forward_bar_alone(cx: &mut TestAppContex
     frames(vcx);
     assert!(!chooser_open(&app, vcx));
     assert_eq!(open_chat(&app, vcx), Some(ChatId(11)));
-    assert_eq!(
-        app.read_with(vcx, |app, _| app.share.forward.bar_dest()),
-        None
-    );
+    assert_eq!(app.peek(vcx, |app, _| app.share.forward.bar_dest()), None);
 }
 
 fn direct_messages_of_13(
@@ -359,8 +356,8 @@ fn direct_messages_of_13(
     vcx: &mut VisualTestContext,
     role: DirectMessagesRole,
 ) {
-    app.update(vcx, |app, _| {
-        let Some(session) = app.demo_session.as_mut() else {
+    app.act(vcx, |app, _| {
+        let Some(session) = app.clients.main_demo_mut() else {
             return;
         };
         if let Some(summary) = session.chats.get_mut(&13) {
@@ -378,7 +375,7 @@ fn direct_messages_of_13(
 /// conversations of Maya and Sam (Maya's is the newer one).
 fn admin_direct_messages_of_13(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     direct_messages_of_13(app, vcx, DirectMessagesRole::Admin);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         apply(
             app,
             r#"{"@type":"updateUser","user":{"id":501,"first_name":"Maya","last_name":"Chen","type":{"@type":"userTypeRegular"}}}"#,
@@ -403,8 +400,8 @@ const MAYA: i64 = 501;
 const SAM: i64 = 502;
 
 fn set_direct_load(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, load: TopicsLoad) {
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.threads.direct.loads.insert(13, load);
         }
         cx.notify();
@@ -414,7 +411,7 @@ fn set_direct_load(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, load: To
 
 fn apply(app: &mut QuillApp, json: &str) {
     let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
-    let Some(session) = app.demo_session.as_mut() else {
+    let Some(session) = app.clients.main_demo_mut() else {
         return;
     };
     app.demo_ui
@@ -426,18 +423,19 @@ fn apply(app: &mut QuillApp, json: &str) {
 }
 
 fn open_direct(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<i64> {
-    app.read_with(vcx, |app, _| {
-        app.session().and_then(|s| s.open_direct_topic(ChatId(13)))
+    app.peek(vcx, |app, _| {
+        app.main_session()
+            .and_then(|s| s.open_direct_topic(ChatId(13)))
     })
 }
 
 fn forward_dest(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<ChatId> {
-    app.read_with(vcx, |app, _| app.share.forward.bar_dest())
+    app.peek(vcx, |app, _| app.share.forward.bar_dest())
 }
 
 /// Clears the demo's selection, so the chat list takes a file drag.
 fn end_selection(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.share.forward = crate::ui::forward_stage::ForwardStage::None;
         cx.notify();
     });
@@ -462,8 +460,8 @@ fn a_file_drop_on_an_administrators_direct_messages_lists_who_writes(cx: &mut Te
     assert_eq!(open_direct(&app, vcx), Some(SAM));
     assert_eq!(attached(&app, vcx), 1);
     // What the composer sends now goes to the person picked.
-    let to = app.read_with(vcx, |app, _| {
-        app.session().and_then(|s| s.send_topic(ChatId(13)))
+    let to = app.peek(vcx, |app, _| {
+        app.main_session().and_then(|s| s.send_topic(ChatId(13)))
     });
     assert_eq!(to, Some(TopicId::direct_messages(SAM)));
 }
@@ -482,7 +480,7 @@ fn a_forward_drop_on_an_administrators_direct_messages_waits_for_the_person_pick
     assert_eq!(open_chat(&app, vcx), Some(ChatId(13)));
     assert_eq!(open_direct(&app, vcx), Some(MAYA));
     assert_eq!(forward_dest(&app, vcx), Some(ChatId(13)));
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let draft = app.share.forward.draft();
         assert_eq!(
             draft.map(|d| d.message_ids.clone()),
@@ -501,8 +499,8 @@ fn picking_another_person_leaves_the_conversation_that_was_open(cx: &mut TestApp
     let vcx = &mut vcx;
     end_selection(&app, vcx);
     admin_direct_messages_of_13(&app, vcx);
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.select_direct_topic(ChatId(13), Some(MAYA));
         }
     });
@@ -595,10 +593,10 @@ fn a_person_whose_conversation_is_gone_keeps_the_chooser_open(cx: &mut TestAppCo
     admin_direct_messages_of_13(&app, vcx);
     let chat = open_chat(&app, vcx);
     drop_file_on(vcx, 13);
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         if let Some(topics) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|s| s.threads.direct.topics.get_mut(&13))
         {
             topics.remove(&SAM);
@@ -635,7 +633,7 @@ fn a_chooser_closes_when_the_direct_messages_are_no_longer_ours_to_answer(cx: &m
     drop_file_on(vcx, 13);
     assert!(chooser_open(&app, vcx));
     direct_messages_of_13(&app, vcx, DirectMessagesRole::Member);
-    app.update(vcx, |app, _| app.prune_drop_topic());
+    app.act(vcx, |app, _| app.prune_drop_topic());
     assert!(!chooser_open(&app, vcx));
 }
 
@@ -647,7 +645,7 @@ fn a_members_direct_messages_take_the_drop_like_any_chat(cx: &mut TestAppContext
     drop_selection_on_13(&app, vcx);
     assert!(!chooser_open(&app, vcx));
     assert_eq!(
-        app.read_with(vcx, |app, _| app.share.forward.bar_dest()),
+        app.peek(vcx, |app, _| app.share.forward.bar_dest()),
         Some(ChatId(13))
     );
 }
@@ -658,7 +656,7 @@ fn choose(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, topic: Option<i32
 
 fn choose_in(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, topic: TopicId) {
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.choose_drop_topic(topic, window, cx));
+        app.act(cx, |app, cx| app.choose_drop_topic(topic, window, cx));
     });
     frames(vcx);
 }
@@ -669,8 +667,8 @@ fn a_topic_that_vanished_keeps_the_chooser_open_and_the_chat_closed(cx: &mut Tes
     let vcx = &mut vcx;
     let chat = open_chat(&app, vcx);
     drop_file_on(vcx, 71);
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .threads
                 .forum_topics
@@ -692,7 +690,7 @@ fn all_messages_leaves_the_topic_the_chat_was_open_in(cx: &mut TestAppContext) {
     assert_eq!(open_topic(&app, vcx), Some(4));
     // The dropped file waits in the send box, which covers the list: it
     // goes before the next drop on the row.
-    app.update(vcx, |app, cx| app.clear_attachment(cx));
+    app.act(vcx, |app, cx| app.clear_attachment(cx));
     frames(vcx);
     drop_file_on(vcx, 71);
     choose(&app, vcx, None);
@@ -706,13 +704,13 @@ fn a_chooser_closes_when_its_forum_is_no_longer_one(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     drop_file_on(vcx, 71);
     assert!(chooser_open(&app, vcx));
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.chats.remove(&71);
         }
     });
     // The poll that applies TDLib updates drops the stale chooser.
-    app.update(vcx, |app, _| app.prune_drop_topic());
+    app.act(vcx, |app, _| app.prune_drop_topic());
     frames(vcx);
     assert!(!chooser_open(&app, vcx));
 }
@@ -722,11 +720,11 @@ fn a_topics_request_that_fails_leaves_loading_for_the_error_line(cx: &mut TestAp
     let (app, mut vcx) = open(cx, "ready-forum-row-topics");
     let vcx = &mut vcx;
     drop_file_on(vcx, 73);
-    assert!(!app.read_with(vcx, |app, _| app.drop_topic_failed()));
+    assert!(!app.peek(vcx, |app, _| app.drop_topic_failed()));
     // TDLib answers the topics request of the forum with an error.
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             let extra = session.ask_forum_topics(ChatId(73));
             let json = format!(
                 r#"{{"@type":"error","@extra":"{}","code":400,"message":"CHANNEL_INVALID"}}"#,
@@ -740,7 +738,7 @@ fn a_topics_request_that_fails_leaves_loading_for_the_error_line(cx: &mut TestAp
         }
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| app.drop_topic_failed()));
+    assert!(app.peek(vcx, |app, _| app.drop_topic_failed()));
     assert!(listed(&app, vcx).is_empty());
     // The error line offers Retry, which asks again (it needs a live
     // client, so the demo only shows the button).
@@ -753,8 +751,8 @@ fn choosing_on_a_forum_that_went_away_drops_the_chooser_and_does_nothing(cx: &mu
     let vcx = &mut vcx;
     let chat = open_chat(&app, vcx);
     drop_file_on(vcx, 71);
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.chats.remove(&71);
         }
     });
@@ -779,7 +777,7 @@ fn a_refused_open_keeps_the_drop_in_the_chooser_with_a_note(cx: &mut TestAppCont
     assert!(chooser_open(&app, vcx), "the chooser still holds the file");
     assert_eq!(open_chat(&app, vcx), chat);
     assert_eq!(attached(&app, vcx), 0);
-    let noted = app.read_with(vcx, |app, _| !app.connection.note().text().is_empty());
+    let noted = app.peek(vcx, |app, _| !app.connection.note().text().is_empty());
     assert!(noted, "the person is told");
 }
 
@@ -790,8 +788,8 @@ fn choosing_a_topic_during_a_recording_asks_and_then_takes_the_files(cx: &mut Te
     let vcx = &mut vcx;
     let before = open_chat(&app, vcx);
     drop_file_on(vcx, 71);
-    let topic = app.read_with(vcx, |app, _| {
-        app.session().and_then(|s| {
+    let topic = app.peek(vcx, |app, _| {
+        app.main_session().and_then(|s| {
             s.ordered_forum_topic_refs(ChatId(71))
                 .first()
                 .map(|t| t.forum_topic_id)

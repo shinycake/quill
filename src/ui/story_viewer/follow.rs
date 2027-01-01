@@ -55,7 +55,7 @@ impl QuillApp {
         for file_id in pictures {
             self.request_media_download(file_id, None, cx);
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             for (chat, id) in fetch {
                 let _ = live.driver.get_story(chat, id);
             }

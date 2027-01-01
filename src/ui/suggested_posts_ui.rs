@@ -85,10 +85,7 @@ pub(super) fn price_amount(price: SuggestedPrice, size: f32, cx: &App) -> AnyEle
 impl QuillApp {
     /// The session to change: the live driver's, or the demo's.
     pub(super) fn suggest_session_mut(&mut self) -> Option<&mut Session> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
-        }
+        self.session_mut()
     }
 
     pub(super) fn suggest_role(&self, chat_id: ChatId) -> Option<DirectMessagesRole> {
@@ -344,7 +341,7 @@ impl QuillApp {
             cx.notify();
             return true;
         }
-        let sent = match self.live.as_mut() {
+        let sent = match self.clients.live.as_mut() {
             Some(live) => live
                 .driver
                 .send_suggested_change(chat_id, message_id, text, is_media, terms)
@@ -394,7 +391,7 @@ impl QuillApp {
         if self.refused_while_locked() {
             return;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         // Every failure toasts, and every refused payment asks for its

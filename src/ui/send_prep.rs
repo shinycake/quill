@@ -208,7 +208,7 @@ impl QuillApp {
             .session()
             .is_some_and(|session| &session.account == account);
         if on_screen {
-            self.live.as_mut()
+            self.clients.live.as_mut()
         } else {
             self.background
                 .client_mut(account)

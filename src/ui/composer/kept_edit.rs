@@ -74,6 +74,7 @@ impl QuillApp {
                     // A background account's refusal waits in its own
                     // notes until that account is shown, as a parked Save's.
                     let on_screen = self
+                        .clients
                         .live
                         .as_ref()
                         .is_none_or(|live| live.driver.session.account == slot.account);
@@ -149,7 +150,7 @@ impl QuillApp {
         let chat_id = mode.edit.chat_id;
         let topic = slot.draft.topic;
         let moved_on = self.session().filter(|session| {
-            self.live.is_some()
+            self.clients.live.as_ref().is_some()
                 && session.accepts_composer_draft(chat_id, topic)
                 && !session.draft_is_dirty(chat_id, topic)
         });

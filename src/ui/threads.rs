@@ -183,12 +183,13 @@ impl QuillApp {
         self.flush_leaving_draft(cx);
         // The session resolves it for this window.
         let asker = ThreadAsker::of(self.windows.in_place.chat());
-        let opened = self.live.as_mut().map(|live| {
+        let opened = self.clients.live.as_mut().map(|live| {
             live.driver
                 .open_thread_for(chat_id, message_id, asker)
                 .is_ok()
         });
         if let Some(thread) = self
+            .clients
             .live
             .as_mut()
             .and_then(|live| live.driver.session.threads.thread.as_mut())
@@ -239,7 +240,7 @@ impl QuillApp {
             .map_or(ThreadAsker::Nobody, |thread| thread.asker);
         let asker_is_here =
             thread_asker_is_here(asker, scope, |chat| self.windows.has_window(chat));
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         if live.driver.thread_needs_start() {
@@ -263,14 +264,14 @@ impl QuillApp {
                     MoveTo::ThreadSwitch(thread.chat_id, Some(topic))
                 });
             if self.hold_queued_move(to, cx, |this, cx| {
-                if let Some(live) = this.live.as_mut() {
+                if let Some(live) = this.clients.live.as_mut() {
                     live.driver.session.close_thread();
                 }
                 cx.notify();
             }) {
                 return;
             }
-            let Some(live) = self.live.as_mut() else {
+            let Some(live) = self.clients.live.as_mut() else {
                 return;
             };
             // An opened thread lands at its first unread reply or its
@@ -326,7 +327,7 @@ impl QuillApp {
         {
             self.jump_to_replied_message(comment, cx);
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         // The reducer replaced the window (an own send while newer replies
@@ -410,8 +411,8 @@ impl QuillApp {
             return;
         }
         self.chat_ui.info_card.close_thread();
-        let Some(live) = self.live.as_mut() else {
-            if let Some(session) = self.demo_session.as_mut() {
+        let Some(live) = self.clients.live.as_mut() else {
+            if let Some(session) = self.clients.demo.as_deref_mut() {
                 session.close_thread();
             }
             cx.notify();
@@ -426,7 +427,7 @@ impl QuillApp {
             .map(|thread| thread.origin_message_id);
         // Save the thread's draft while the thread is still the open slot.
         self.flush_leaving_draft(cx);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let back = live.driver.close_thread();
@@ -462,11 +463,11 @@ impl QuillApp {
         }) {
             return;
         }
-        if self.live.is_none() {
+        if self.clients.live.as_ref().is_none() {
             return;
         }
         self.flush_leaving_draft(cx);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let root = live
@@ -628,6 +629,7 @@ impl QuillApp {
                                 .label(tr(keys::Q_OPS_RETRY))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     let sent = this
+                                        .clients
                                         .live
                                         .as_mut()
                                         .map(|live| live.driver.retry_thread().is_ok());

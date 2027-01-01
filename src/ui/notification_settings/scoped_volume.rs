@@ -154,7 +154,7 @@ impl QuillApp {
             -1 => NotificationSoundKind::Default,
             id => NotificationSoundKind::Custom(id),
         };
-        let sound = match self.live.as_mut() {
+        let sound = match self.clients.live.as_mut() {
             Some(live) => {
                 crate::ui::audio::notification_sound(live.driver.resolve_notification_sound(kind))
             }

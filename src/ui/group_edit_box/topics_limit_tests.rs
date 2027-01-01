@@ -6,6 +6,7 @@
 
 use crate::ui::app::QuillApp;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext as _, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
@@ -75,9 +76,9 @@ impl Rig {
             sink,
             dir,
         };
-        rig.app.update(&mut rig.vcx, |app, cx| {
-            app.demo_session = None;
-            app.live = Some(live);
+        rig.app.act(&mut rig.vcx, |app, cx| {
+            app.clients.take_demo();
+            app.fill_main(live);
             cx.notify();
         });
         rig.take(json!({"@type": "updateAuthorizationState",
@@ -103,16 +104,15 @@ impl Rig {
         let parsed =
             copy_and_parse(&value.to_string(), &self.seq, &self.sink).expect("a parsed answer");
         self.answers.send(parsed).expect("the app holds the bridge");
-        self.app.update(&mut self.vcx, |app, cx| {
+        self.app.act(&mut self.vcx, |app, cx| {
             app.poll_pass(cx);
         });
         self.vcx.run_until_parked();
     }
 
     fn sent(&mut self, kind: &str) -> Vec<Value> {
-        self.app.read_with(&self.vcx, |app, _| {
-            app.live
-                .as_ref()
+        self.app.peek(&self.vcx, |app, _| {
+            app.main_client()
                 .map(|live| live.stub_sent())
                 .unwrap_or_default()
                 .iter()
@@ -133,10 +133,10 @@ impl Rig {
 
     /// The group's info panel, then its "Manage" button.
     fn edit_group(&mut self) {
-        self.app.update_in(&mut self.vcx, |app, window, cx| {
+        self.app.act_in(&mut self.vcx, |app, window, cx| {
             app.select_listed_chat(GROUP, window, cx);
             let target = app
-                .session()
+                .main_session()
                 .and_then(|s| s.chat_info_target(GROUP))
                 .expect("group info");
             app.open_info_panel_target(target, window, cx);

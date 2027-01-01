@@ -9,6 +9,7 @@ use crate::ui::dialogs::group_admin_settings::GroupSettingsView;
 use crate::ui::event_log_rows::LogBody;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
@@ -45,9 +46,9 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 #[gpui_kit::test]
 fn rows_run_oldest_first_with_the_message_each_action_concerns(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         let page = match app
-            .session()
+            .main_session()
             .and_then(|session| session.groups.event_log_fetch(CHANNEL.0))
         {
             Some(ChatEventLogFetch::Loaded(page)) => page.clone(),
@@ -75,7 +76,7 @@ fn rows_run_oldest_first_with_the_message_each_action_concerns(cx: &mut TestAppC
 #[gpui_kit::test]
 fn the_filter_box_applies_on_save_and_drops_on_cancel(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.open_group_settings_view(CHANNEL, GroupSettingsView::RecentActions, cx);
         app.open_event_log_filter(CHANNEL, cx);
         let view = app.admin.group_settings_dialog.as_ref().map(|d| &d.view);
@@ -112,9 +113,9 @@ fn the_filter_box_applies_on_save_and_drops_on_cancel(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn another_admins_links_close_with_the_group_settings_box(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.open_group_settings_view(CHANNEL, GroupSettingsView::InviteLinks, cx);
-        let Some(session) = app.session_mut() else {
+        let Some(session) = app.main_session_mut() else {
             panic!("the demo session");
         };
         session.groups.invite_pages.set_admin_links(
@@ -127,7 +128,7 @@ fn another_admins_links_close_with_the_group_settings_box(cx: &mut TestAppContex
         );
         app.close_group_settings_dialog(cx);
         let open = app
-            .session()
+            .main_session()
             .is_some_and(|s| s.groups.invite_pages.admin_links(CHANNEL.0).is_some());
         assert!(!open, "the admin's page went with the box");
     });
@@ -140,9 +141,9 @@ fn another_admins_links_close_with_the_group_settings_box(cx: &mut TestAppContex
 fn the_box_for_another_chat_replaces_the_invite_pages(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let other = ChatId(CHANNEL.0 + 1);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.open_group_settings_view(CHANNEL, GroupSettingsView::InviteLinks, cx);
-        let Some(session) = app.session_mut() else {
+        let Some(session) = app.main_session_mut() else {
             panic!("the demo session");
         };
         session.groups.revoked_invite_links.insert(
@@ -160,13 +161,16 @@ fn the_box_for_another_chat_replaces_the_invite_pages(cx: &mut TestAppContext) {
         // The same chat again keeps its pages.
         app.open_group_settings_view(CHANNEL, GroupSettingsView::InviteLinks, cx);
         assert!(
-            app.session()
-                .is_some_and(|s| s.groups.invite_pages.admin_links(CHANNEL.0).is_some())
+            app.main_session().is_some_and(|s| s
+                .groups
+                .invite_pages
+                .admin_links(CHANNEL.0)
+                .is_some())
         );
         app.open_group_settings_view(other, GroupSettingsView::Boosts, cx);
         app.close_group_settings_dialog(cx);
         app.open_group_settings_view(CHANNEL, GroupSettingsView::InviteLinks, cx);
-        let pages = app.session().map(|s| s.groups.invite_pages.chat());
+        let pages = app.main_session().map(|s| s.groups.invite_pages.chat());
         assert_eq!(pages, Some(None), "no page of either chat is left");
         assert!(
             !app.revoked_links_open(CHANNEL),
@@ -181,7 +185,7 @@ fn the_box_for_another_chat_replaces_the_invite_pages(cx: &mut TestAppContext) {
 fn the_search_box_follows_the_chat_whose_log_is_open(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let other = ChatId(CHANNEL.0 + 1);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let shown = |app: &QuillApp, cx: &gpui_kit::App| {
             app.admin
                 .event_log_page
@@ -203,7 +207,7 @@ fn the_search_box_follows_the_chat_whose_log_is_open(cx: &mut TestAppContext) {
                 .input
                 .update(cx, |state, cx| state.set_value("foo", window, cx));
         }
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session
                 .groups
                 .event_logs
@@ -230,7 +234,7 @@ fn the_search_box_follows_the_chat_whose_log_is_open(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_older_events_mark_is_cleared_when_the_list_starts_over(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.event_log_page_for(CHANNEL)
             .autoload
             .set(EventLogAutoload::AskedAt { len: 3 });
@@ -245,7 +249,7 @@ fn the_older_events_mark_is_cleared_when_the_list_starts_over(cx: &mut TestAppCo
 #[gpui_kit::test]
 fn a_second_chats_page_replaces_the_first(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         app.event_log_page_for(CHANNEL)
             .autoload
             .set(EventLogAutoload::AskedAt { len: 3 });
@@ -263,7 +267,7 @@ fn a_second_chats_page_replaces_the_first(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_poll_stops_while_the_window_is_inactive(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.open_group_settings_view(CHANNEL, GroupSettingsView::RecentActions, cx);
         app.event_log_page_for(CHANNEL).poll = crate::ui::admin_state::EventLogPoll::Running {
             _task: cx.spawn(async |_, _| {}),
@@ -289,7 +293,7 @@ fn the_poll_stops_while_the_window_is_inactive(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_poll_tick_on_a_closed_page_stops_the_poll(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.open_group_settings_view(CHANNEL, GroupSettingsView::RecentActions, cx);
         app.event_log_page_for(CHANNEL).poll = EventLogPoll::Running {
             _task: cx.spawn(async |_, _| {}),

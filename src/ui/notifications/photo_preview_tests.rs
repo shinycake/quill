@@ -3,12 +3,13 @@
 use super::PreviewWait;
 use crate::ui::app::QuillApp;
 use crate::ui::notifications::viewer_progress_tests::open_app;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 use quill::ids::{AccountKey, ChatId, FileId};
 use std::time::Duration;
 
 fn wait_for(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, key: &(AccountKey, ChatId)) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.arm_preview_wait(
             key.clone(),
             |deadline| PreviewWait {
@@ -25,7 +26,7 @@ fn wait_for(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, key: &(AccountK
 }
 
 fn waiting(app: &Entity<QuillApp>, vcx: &VisualTestContext, key: &(AccountKey, ChatId)) -> bool {
-    app.read_with(vcx, |app, _| app.delivery.preview_waits.contains_key(key))
+    app.peek(vcx, |app, _| app.delivery.preview_waits.contains_key(key))
 }
 
 #[gpui_kit::test]
@@ -34,7 +35,7 @@ fn a_wait_settled_early_leaves_no_deadline_to_end_the_next_wait(cx: &mut TestApp
     let key = (AccountKey::new("account-1").expect("a key"), ChatId(5));
     wait_for(&app, &mut vcx, &key);
     // The photo lands at once: the poll shows it and the entry goes.
-    app.update(&mut vcx, |app, cx| app.settle_preview_wait(&key, cx));
+    app.act(&mut vcx, |app, cx| app.settle_preview_wait(&key, cx));
     assert!(!waiting(&app, &vcx, &key));
     vcx.executor().advance_clock(Duration::from_secs(1));
     wait_for(&app, &mut vcx, &key);
@@ -54,7 +55,7 @@ fn a_wait_settled_early_leaves_no_deadline_to_end_the_next_wait(cx: &mut TestApp
 fn a_wait_keeps_its_account_through_a_switch(cx: &mut TestAppContext) {
     let (app, vcx) = open_app(cx, "ready-voice-playing");
     let other = AccountKey::new("account-2").expect("a key");
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         let on_screen = app.notification_account(None);
         assert_eq!(
             app.account_arg(&on_screen),
@@ -79,12 +80,12 @@ fn a_wait_settled_after_a_switch_shows_under_its_own_account(cx: &mut TestAppCon
     use quill::state::Session;
     let (app, mut vcx) = open_app(cx, "ready-voice-playing");
     let other = AccountKey::new("account-2").expect("a key");
-    let queued_for = app.update(&mut vcx, |app, _| {
+    let queued_for = app.act(&mut vcx, |app, _| {
         app.delivery.windows.platform = NotifyPlatform::Windows;
         app.notification_account(None)
     });
     let key = (queued_for.clone(), ChatId(5));
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.arm_preview_wait(
             key.clone(),
             |deadline| PreviewWait {
@@ -106,12 +107,12 @@ fn a_wait_settled_after_a_switch_shows_under_its_own_account(cx: &mut TestAppCon
         );
         // The other account comes on screen while the photo is awaited.
         let sink: std::sync::Arc<dyn DiagnosticSink> = std::sync::Arc::new(MemorySink::new());
-        app.demo_session = Some(Box::new(Session::new(other.clone(), sink)));
+        app.fill_demo(Box::new(Session::new(other.clone(), sink)));
         assert_ne!(app.notification_account(None), queued_for);
         app.settle_preview_wait(&key, cx);
     });
     assert!(!waiting(&app, &vcx, &key), "the wait settled");
-    let shown = app.read_with(&vcx, |app, _| {
+    let shown = app.peek(&vcx, |app, _| {
         app.delivery
             .windows
             .shown_keys()

@@ -5,6 +5,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AnyWindowHandle, AppContext, Entity, TestAppContext, px, size};
 use quill::ids::ChatId;
@@ -39,7 +40,7 @@ pub(super) fn open_chat_window(
     cx: &mut TestAppContext,
 ) {
     cx.update_window(main, |_, window, cx| {
-        app.update(cx, |app, cx| app.open_chat_in_new_window(OTHER, window, cx));
+        app.act(cx, |app, cx| app.open_chat_in_new_window(OTHER, window, cx));
     })
     .expect("the main window");
     cx.run_until_parked();
@@ -53,7 +54,7 @@ fn a_main_window_surface_opened_in_a_chat_window_opens_in_the_main_window(cx: &m
     open_chat_window(&app, main, cx);
     let ran_in: Rc<Cell<Option<Option<ChatId>>>> = Rc::default();
     let seen = ran_in.clone();
-    let handed = app.update(cx, |app, cx| {
+    let handed = app.act(cx, |app, cx| {
         app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
             app.hand_to_main_window(cx, move |app, _, _| {
                 seen.set(Some(app.windows.in_place.chat()))
@@ -64,7 +65,7 @@ fn a_main_window_surface_opened_in_a_chat_window_opens_in_the_main_window(cx: &m
     cx.run_until_parked();
     assert_eq!(ran_in.get(), Some(None), "ran as the main window");
 
-    let in_main = app.update(cx, |app, cx| app.hand_to_main_window(cx, |_, _, _| {}));
+    let in_main = app.act(cx, |app, cx| app.hand_to_main_window(cx, |_, _, _| {}));
     assert!(!in_main, "the main window goes on at once");
 }
 
@@ -76,7 +77,7 @@ fn a_decoded_picture_lands_in_the_window_that_asked(cx: &mut TestAppContext) {
     open_chat_window(&app, main, cx);
     let landed: Rc<Cell<Option<Option<ChatId>>>> = Rc::default();
     let seen = landed.clone();
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
             let path = std::path::PathBuf::from("/nonexistent/quill-test.png");
             app.decode_image_then(
@@ -99,7 +100,7 @@ fn a_parked_viewer_clip_or_gif_belongs_to_its_window(cx: &mut TestAppContext) {
     use quill::ids::{FileId, MessageId};
     let (app, main) = new_app(cx, "ready-chats");
     open_chat_window(&app, main, cx);
-    let window = app.read_with(cx, |app, _| app.window_at(OTHER));
+    let window = app.peek(cx, |app, _| app.window_at(OTHER));
     for target in [
         PlayTarget::Viewer {
             chat: ChatId(11),
@@ -111,7 +112,7 @@ fn a_parked_viewer_clip_or_gif_belongs_to_its_window(cx: &mut TestAppContext) {
             window,
         },
     ] {
-        let dropped = app.update(cx, |app, _| {
+        let dropped = app.act(cx, |app, _| {
             app.playback.intent = Some(PlayIntent {
                 wait: Default::default(),
                 file: FileId(1),
@@ -132,10 +133,10 @@ fn a_secret_chats_window_blocks_capture_of_itself(cx: &mut TestAppContext) {
     use quill::ids::UserId;
     use quill::telegram::envelope::ChatKind;
     let (app, main) = new_app(cx, "ready-chats");
-    app.update(cx, |app, _| {
+    app.act(cx, |app, _| {
         let chat = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|session| session.chats.get_mut(&OTHER.0));
         if let Some(chat) = chat {
             chat.kind = ChatKind::Secret {
@@ -153,14 +154,14 @@ fn a_secret_chats_window_blocks_capture_of_itself(cx: &mut TestAppContext) {
     cx.update_window(window, |_, window, cx| window.render_frame(cx))
         .expect("the chat window draws");
     let view = app
-        .read_with(cx, |app, _| {
+        .peek(cx, |app, _| {
             app.windows
                 .iter_open()
                 .next()
                 .and_then(|open| open.view.upgrade())
         })
         .expect("the window view");
-    let (window_blocked, main_blocked) = app.update(cx, |app, cx| {
+    let (window_blocked, main_blocked) = app.act(cx, |app, cx| {
         (
             view.read(cx).is_capture_blocked(),
             app.frame.capture_blocked,
@@ -180,7 +181,7 @@ fn a_gif_plays_in_its_window_and_stops_when_the_window_closes(cx: &mut TestAppCo
     let (app, main) = new_app(cx, "ready-chats");
     open_chat_window(&app, main, cx);
     let message = MessageId(40);
-    let (here, in_main) = app.update(cx, |app, cx| {
+    let (here, in_main) = app.act(cx, |app, cx| {
         app.playback.animation =
             crate::ui::playback_state::GifPlayback::waiting_in_tests(PlayingGif {
                 window: app.window_at(Some(OTHER)),
@@ -193,9 +194,9 @@ fn a_gif_plays_in_its_window_and_stops_when_the_window_closes(cx: &mut TestAppCo
     });
     assert_eq!(here, Some(true), "the chat window's row plays it");
     assert!(!in_main, "the main window's row does not");
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.forget_chat_window(app.window_at(OTHER), cx)
     });
-    let playing = app.read_with(cx, |app, _| app.playback.animation.playing().is_some());
+    let playing = app.peek(cx, |app, _| app.playback.animation.playing().is_some());
     assert!(!playing, "the window's GIF stopped with it");
 }

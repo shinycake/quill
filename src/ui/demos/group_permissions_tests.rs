@@ -9,6 +9,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::scheduled::picked_unix;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::wall_clock::WallClock;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
@@ -63,8 +64,8 @@ fn settle_animation(vcx: &mut VisualTestContext) {
 }
 
 fn saved(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> ChatPermissions {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|session| session.chats.get(&GROUP))
             .and_then(|chat| chat.permissions)
             .unwrap_or_default()
@@ -77,7 +78,7 @@ fn a_media_permission_is_toggled_and_saved(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     assert!(!saved(&app, vcx).can_send_photos);
     click(vcx, "permission-media-expand");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
             app.admin
                 .permissions_dialog
@@ -87,7 +88,7 @@ fn a_media_permission_is_toggled_and_saved(cx: &mut TestAppContext) {
     });
     settle_animation(vcx);
     click_start(vcx, "permission-photos");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let staged = app.admin.permissions_dialog.as_ref().map(|d| d.permissions);
         assert!(staged.is_some_and(|p| p.can_send_photos), "staged");
     });
@@ -96,9 +97,9 @@ fn a_media_permission_is_toggled_and_saved(cx: &mut TestAppContext) {
     let permissions = saved(&app, vcx);
     assert!(permissions.can_send_photos);
     assert!(!permissions.can_send_polls, "the other rows are kept");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.admin.permissions_dialog.is_none());
-        let session = app.session().expect("demo session");
+        let session = app.main_session().expect("demo session");
         assert_eq!(session.chat_slow_mode_delay(quill::ids::ChatId(GROUP)), 30);
     });
 }
@@ -108,7 +109,7 @@ fn adding_an_exception_opens_the_restrict_box_after_the_admin_question(cx: &mut 
     let (app, mut vcx) = new_app(cx, "group-add-exception");
     let vcx = &mut vcx;
     click(vcx, "add-special-1");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let picker = app.admin.add_special.as_ref().expect("the picker");
         assert_eq!(
             picker.stage,
@@ -121,7 +122,7 @@ fn adding_an_exception_opens_the_restrict_box_after_the_admin_question(cx: &mut 
     });
     click(vcx, "add-special-back");
     click(vcx, "add-special-5");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let restrict = app
             .admin
             .restrict_dialog
@@ -141,7 +142,7 @@ fn the_custom_end_opens_a_day_after_the_installed_clock(cx: &mut TestAppContext)
     let tomorrow = clock.now() + 86_400;
     vcx.update(|_, cx| cx.set_global(clock));
     click(vcx, "add-special-5");
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         let restrict = app
             .admin
             .restrict_dialog
@@ -162,7 +163,7 @@ fn a_ban_answer_closes_only_the_picker_that_sent_it(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     click(vcx, "add-special-1");
     click(vcx, "add-special-back");
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         if let Some(picker) = app.admin.add_special.as_mut() {
             picker.stage = SpecialStage::Kicking {
                 request: RequestId(7),
@@ -201,7 +202,7 @@ fn a_kick_answer_closes_only_its_own_picker(cx: &mut TestAppContext) {
         request: RequestId(request),
         kind: MemberChangeKind::Kick,
     };
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         assert!(app.admin.add_special.is_some(), "the picker is open");
         if let Some(picker) = app.admin.add_special.as_mut() {
             picker.stage = SpecialStage::Kicking {

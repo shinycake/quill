@@ -28,7 +28,7 @@ impl QuillApp {
     fn demo_origin_menus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use std::sync::atomic::Ordering;
         let mode = std::env::var("QUILL_DEMO_ORIGIN").unwrap_or_else(|_| "forward".into());
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.main_demo_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_origin_menus(session, &self.demo_ui.sink, &self.demo_ui.seq);
             session.open_chat(match mode.as_str() {
@@ -58,7 +58,7 @@ impl QuillApp {
                     window,
                     cx,
                 );
-                if let Some(session) = this.demo_session.as_mut() {
+                if let Some(session) = this.main_demo_mut() {
                     let mut audience =
                         quill::state::MessageAudience::new(TIMES_CHAT, MessageId(71));
                     audience.read_date = quill::state::Audience::Ready(read);

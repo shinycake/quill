@@ -7,6 +7,7 @@ use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
@@ -43,7 +44,7 @@ fn new_app(cx: &mut TestAppContext, layout: LayoutStyle) -> (Entity<QuillApp>, V
     });
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_appearance(cx, |appearance| appearance.layout = layout);
     });
     frames(&mut vcx);
@@ -58,15 +59,15 @@ fn frames(vcx: &mut VisualTestContext) {
 }
 
 fn chats(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<ChatId> {
-    app.read_with(vcx, |app, _| {
-        let session = app.session().expect("demo session");
+    app.peek(vcx, |app, _| {
+        let session = app.main_session().expect("demo session");
         session.chats.keys().map(|id| ChatId(*id)).collect()
     })
 }
 
 fn open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: Option<ChatId>) {
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             match chat {
                 Some(chat) => session.open_chat(chat),
                 None => session.open = quill::state::OpenView::of(None),
@@ -79,7 +80,7 @@ fn open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: Option<ChatId
 
 /// The chat the window is crossing into, if it is.
 fn crossing(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<ChatId> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.slices.window.chat_switch.crossing().map(|(to, _)| to)
     })
 }

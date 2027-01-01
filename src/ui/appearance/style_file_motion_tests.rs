@@ -10,6 +10,7 @@ use crate::ui::menu_states::ChatMenuState;
 use crate::ui::motion::{MENU_ENTER_DURATION, short};
 use crate::ui::pressable::PressableDiv;
 use crate::ui::surface_reveal::enable_test_motion;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::button::Button;
 use gpui_kit::test::TestWindowExt;
@@ -185,7 +186,7 @@ fn without_motion_there_is_no_ripple(cx: &mut TestAppContext) {
             false => vcx.update(|_, cx| cx.set_reduce_motion(true)),
             true => {
                 vcx.update(|_, cx| cx.set_reduce_motion(false));
-                app.update(vcx, |app, cx| {
+                app.act(vcx, |app, cx| {
                     app.set_appearance(cx, |prefs| {
                         prefs.power_saving = with_flag(prefs.power_saving, Flag::Animations, true);
                     });
@@ -204,7 +205,7 @@ fn without_motion_there_is_no_ripple(cx: &mut TestAppContext) {
         assert_ne!(quads(vcx, row), hovered, "the fill, battery {battery}");
         assert_eq!(asked(vcx), 0, "battery {battery}");
         up(vcx, point(px(700.), px(300.)));
-        let _ = app.read_with(vcx, |app, _| app.appearance.power_saving);
+        let _ = app.peek(vcx, |app, _| app.appearance.power_saving);
     }
 }
 
@@ -309,7 +310,7 @@ fn a_click_during_a_ripple_counts_once(cx: &mut TestAppContext) {
 
 /// Opens the menu of a chat, or closes it.
 fn chat_menu(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, open: bool) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let at = point(px(150.), px(200.));
         match open {
             true => app
@@ -429,7 +430,7 @@ fn a_bubble_has_its_shadow_below(cx: &mut TestAppContext) {
             assert!(shadows(vcx) >= without + 3, "one for each message, {base}");
             assert_eq!(bounds(vcx, ("row", 101_u64)), row, "no room, {base}");
         }
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.set_appearance(cx, |prefs| {
                 prefs.theme = quill::settings::ThemeChoice::HighContrast
             });
@@ -440,7 +441,7 @@ fn a_bubble_has_its_shadow_below(cx: &mut TestAppContext) {
         follow(&app, vcx, &file);
         rest(vcx);
         assert_eq!(contrast, shadows(vcx), "none in high contrast, {base}");
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.set_appearance(cx, |prefs| {
                 prefs.theme = quill::settings::ThemeChoice::Light
             });
@@ -459,7 +460,7 @@ fn a_style_names_the_font_and_a_choice_wins(cx: &mut TestAppContext) {
     // What Quill asks for: the tests' text system has no fonts of its own and
     // calls the first one it hears of the system's.
     let font = |vcx: &mut VisualTestContext| {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             let own = app.appearance.font_family.clone();
             let style = app.style().font().to_string();
             interface_font(&own, &style, cx)
@@ -478,23 +479,23 @@ fn a_style_names_the_font_and_a_choice_wins(cx: &mut TestAppContext) {
         follow(&app, vcx, &file);
         assert_eq!(font(vcx), "Open Sans", "{base}");
         if let Some(other) = &other {
-            app.update(vcx, |app, cx| {
+            app.act(vcx, |app, cx| {
                 app.set_appearance(cx, |prefs| prefs.font_family = other.clone());
             });
             assert_eq!(font(vcx), *other, "the person's, {base}");
-            app.update(vcx, |app, cx| {
+            app.act(vcx, |app, cx| {
                 app.set_appearance(cx, |prefs| prefs.font_family.clear());
             });
         }
         file.write(&format!("base: {base};\nfont.family: \"No Such Letters\";"));
         follow(&app, vcx, &file);
-        let drawn = app.read_with(vcx, |app, _| {
+        let drawn = app.peek(vcx, |app, _| {
             let style = app.appearance.style.as_ref();
             style.map(|style| style.font().to_string())
         });
         assert_eq!(drawn.as_deref(), Some("No Such Letters"), "{base}");
         assert_eq!(font(vcx), usual, "{base}");
-        let notes = app.read_with(vcx, |app, _| app.style_notes_for_tests());
+        let notes = app.peek(vcx, |app, _| app.style_notes_for_tests());
         assert_eq!(notes.len(), 1, "{notes:?}");
         assert!(
             notes[0].to_string().contains("No Such Letters"),
@@ -552,7 +553,7 @@ fn a_compact_pinned_line_has_room_for_open_sans(cx: &mut TestAppContext) {
     let _prefs = own_appearance_prefs("quill-style-prefs-pinned-line");
     let (app, mut vcx) = open(cx, 700.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |prefs| prefs.density = quill::density::Density::Compact);
     });
     rest(vcx);
@@ -562,7 +563,7 @@ fn a_compact_pinned_line_has_room_for_open_sans(cx: &mut TestAppContext) {
     // The room is taken from around the line: the bar is as high as its shape
     // has it, and as `style_file_bar_tests` finds the other bars.
     let bar = bounds(vcx, "pinned-message-bar").size.height;
-    let shape = app.read_with(vcx, |app, _| app.shape().pinned_bar_height);
+    let shape = app.peek(vcx, |app, _| app.shape().pinned_bar_height);
     assert_eq!(bar, px(shape));
     assert_eq!(shape, 37.);
 }

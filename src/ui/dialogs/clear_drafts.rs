@@ -90,12 +90,12 @@ impl QuillApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live.driver.clear_all_draft_messages(exclude_secret_chats) {
                 Ok(_) => self.set_note(StatusNote::silent(tr(keys::Q_OPS_CLEARING_DRAFTS))),
                 Err(_) => self.set_note(StatusNote::error(tr(keys::Q_OPS_COULD_NOT_CLEAR_DRAFTS))),
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.clear_all_local_drafts(exclude_secret_chats);
             self.adopt_remote_draft(window, cx);
             self.set_note(StatusNote::info(tr(keys::Q_OPS_DRAFTS_CLEARED)));

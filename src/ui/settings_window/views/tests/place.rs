@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::ui::dialogs::auto_download::AutoDownloadEditor;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Pixels, ScrollDelta, ScrollEvent, point};
 use quill::settings::AutoDownloadSource;
 
@@ -93,7 +94,7 @@ const ROWS: &[Row] = &[
         name: "link device",
         page: Page::Devices,
         arrive: |ui| {
-            ui.app.update_in(&mut ui.vcx, |app, window, cx| {
+            ui.app.act_in(&mut ui.vcx, |app, window, cx| {
                 app.demo_ready_sessions(window, cx)
             });
             ui.frames();

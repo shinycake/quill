@@ -4,6 +4,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::telegram::envelope::MessageSender;
@@ -35,7 +36,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn texts(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (String, String) {
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         (
             app.search_ui.chat_input.read(cx).value().to_string(),
             app.search_ui.member_input.read(cx).value().to_string(),
@@ -47,7 +48,7 @@ fn texts(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (String, String
 fn picking_a_sender_leaves_the_message_query_and_each_picker_starts_empty(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.search_ui
             .chat_input
             .update(cx, |input, cx| input.set_value("hello", window, cx));
@@ -58,12 +59,12 @@ fn picking_a_sender_leaves_the_message_query_and_each_picker_starts_empty(cx: &m
     });
     assert_eq!(texts(&app, vcx), ("hello".into(), "ann".into()));
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.chat_search_pick_sender(Some(MessageSender::User { user_id: 5 }), window, cx);
     });
     assert_eq!(texts(&app, vcx).0, "hello");
 
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.toggle_chat_search_picker(window, cx);
     });
     assert_eq!(texts(&app, vcx), ("hello".into(), String::new()));

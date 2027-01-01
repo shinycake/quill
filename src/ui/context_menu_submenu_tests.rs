@@ -5,6 +5,7 @@
 use super::context_menu_focus_tests::{focus_chat_list, new_app, open_chat_menu};
 use crate::ui::app::QuillApp;
 use crate::ui::menu_states::ChatMenuSubmenu;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 use quill::lang::{keys, tr};
@@ -87,13 +88,13 @@ fn mute_label() -> String {
 }
 
 fn submenu(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<ChatMenuSubmenu> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.message_ui.menu.row().and_then(|menu| menu.submenu)
     })
 }
 
 fn menu_open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| app.context_menu_open())
+    app.peek(vcx, |app, _| app.context_menu_open())
 }
 
 /// Down until the Mute row has the focus.
@@ -215,7 +216,7 @@ fn down_and_up_wrap_inside_the_submenu(cx: &mut TestAppContext) {
 /// focus stays on the parent row.
 fn hover_open_with_focus_on_mute(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     focus_mute_row(app, vcx);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_chat_submenu(ChatMenuSubmenu::Mute, cx);
     });
     settle(vcx);
@@ -328,7 +329,7 @@ fn a_drawn_submenu_without_live_rows_keeps_the_focus_on_its_parent(cx: &mut Test
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     hover_open_with_focus_on_mute(&app, vcx);
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         let dropped = app.frame.menu.items.drop_submenu_claims();
         assert!(
             dropped > 0,
@@ -351,7 +352,7 @@ fn a_drawn_submenu_without_live_rows_keeps_the_focus_on_its_parent(cx: &mut Test
 /// parent, before any key arrives.
 fn open_stale_folders_submenu(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     focus_mute_row(app, vcx);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_chat_submenu(ChatMenuSubmenu::Folders, cx);
     });
     settle(vcx);
@@ -431,7 +432,7 @@ fn a_floating_menus_submenu_is_drawn_and_clickable(cx: &mut TestAppContext) {
     let _prefs = crate::ui::appearance::own_appearance_prefs("quill-floating-submenu");
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| {
             appearance.layout = quill::layout_style::LayoutStyle::Floating;
         });
@@ -455,8 +456,8 @@ fn a_floating_menus_submenu_is_drawn_and_clickable(cx: &mut TestAppContext) {
     let center = center.expect("the submenu draws Mute forever");
     vcx.simulate_click(center, gpui_kit::Modifiers::none());
     settle(vcx);
-    let muted = app.read_with(vcx, |app, _| {
-        app.session()
+    let muted = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|session| session.chats.get(&11))
             .is_some_and(|chat| chat.is_muted())
     });

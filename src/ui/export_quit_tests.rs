@@ -4,6 +4,7 @@ use super::super::export_progress::take_ended_exports;
 use super::super::keybindings::bind_keys;
 use super::super::screenshot_demo::ScreenshotDemo;
 use super::super::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{
     AppContext, Entity, KeyDownEvent, KeyUpEvent, Keystroke, QuitAnswer, TestAppContext,
@@ -111,7 +112,7 @@ fn ask(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Rc<Cell<bool>> {
     settle(vcx);
     let exited = Rc::new(Cell::new(false));
     let done = exited.clone();
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.exit_after_exports(move |_, _| done.set(true), window, cx);
     });
     settle(vcx);
@@ -125,7 +126,7 @@ fn app_wide_actions(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 }
 
 fn box_open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| app.main_window.quit_gate.is_held())
+    app.peek(vcx, |app, _| app.main_window.quit_gate.is_held())
 }
 
 #[gpui_kit::test]
@@ -142,8 +143,8 @@ fn a_running_export_asks_and_cancel_leaves_it_running(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let dir = scratch("cancel");
     let export = running_chat_export(&dir);
-    app.update(vcx, |app, _| {
-        app.demo_session.as_mut().unwrap().settings.chat_export = Some(export);
+    app.act(vcx, |app, _| {
+        app.clients.main_demo_mut().unwrap().settings.chat_export = Some(export);
     });
     let exited = ask(&app, vcx);
     assert!(!exited.get(), "held back");
@@ -154,16 +155,16 @@ fn a_running_export_asks_and_cancel_leaves_it_running(cx: &mut TestAppContext) {
     settle(vcx);
     assert!(!box_open(&app, vcx), "one Cancel closes it");
     assert!(!exited.get() && !again.get());
-    app.read_with(vcx, |app, _| {
-        let session = app.session().unwrap();
+    app.peek(vcx, |app, _| {
+        let session = app.main_session().unwrap();
         let export = session.settings.chat_export.as_ref().unwrap();
         assert!(!export.progress().is_settled(), "still exporting");
     });
 
     assert!(!ask(&app, vcx).get());
     assert!(box_open(&app, vcx));
-    app.update(vcx, |app, _| {
-        app.demo_session.as_mut().unwrap().settings.chat_export = None;
+    app.act(vcx, |app, _| {
+        app.clients.main_demo_mut().unwrap().settings.chat_export = None;
     });
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -174,15 +175,15 @@ fn stop_ends_the_export_and_then_quits(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let dir = scratch("stop");
     let export = running_account_export(&dir);
-    app.update(vcx, |app, _| {
-        app.demo_session.as_mut().unwrap().settings.account_export = Some(export);
+    app.act(vcx, |app, _| {
+        app.clients.main_demo_mut().unwrap().settings.account_export = Some(export);
     });
     let exited = ask(&app, vcx);
     assert!(!exited.get());
     confirm_alert(vcx);
     assert!(exited.get(), "stopped, then exited");
-    let export = app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().unwrap();
+    let export = app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().unwrap();
         session.settings.account_export.take().unwrap()
     });
     wait_for_the_end(|| export.progress().is_settled());
@@ -199,12 +200,12 @@ fn a_replaced_screen_leaves_the_quit_and_its_alert_in_step(cx: &mut TestAppConte
     let vcx = &mut vcx;
     let dir = scratch("switch");
     let export = running_account_export(&dir);
-    app.update(vcx, |app, _| {
-        app.demo_session.as_mut().unwrap().settings.account_export = Some(export);
+    app.act(vcx, |app, _| {
+        app.clients.main_demo_mut().unwrap().settings.account_export = Some(export);
     });
     let exited = ask(&app, vcx);
     assert!(!exited.get());
-    app.update_in(vcx, |app, window, cx| app.replace_screen(window, cx));
+    app.act_in(vcx, |app, window, cx| app.replace_screen(window, cx));
     settle(vcx);
     assert!(
         box_open(&app, vcx),
@@ -213,9 +214,9 @@ fn a_replaced_screen_leaves_the_quit_and_its_alert_in_step(cx: &mut TestAppConte
     confirm_alert(vcx);
     assert!(exited.get(), "Stop still quits");
     assert!(!box_open(&app, vcx));
-    let export = app.update(vcx, |app, _| {
-        app.demo_session
-            .as_mut()
+    let export = app.act(vcx, |app, _| {
+        app.clients
+            .main_demo_mut()
             .unwrap()
             .settings
             .account_export
@@ -234,20 +235,20 @@ fn the_quit_action_asks_while_an_export_runs(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let dir = scratch("action");
     let export = running_chat_export(&dir);
-    app.update(vcx, |app, _| {
-        app.demo_session.as_mut().unwrap().settings.chat_export = Some(export);
+    app.act(vcx, |app, _| {
+        app.clients.main_demo_mut().unwrap().settings.chat_export = Some(export);
     });
     settle(vcx);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.composer.update(cx, |input, cx| input.focus(window, cx));
         });
     });
     vcx.dispatch_action(QuitApp);
     settle(vcx);
     assert!(box_open(&app, vcx), "asked instead of quitting");
-    app.update(vcx, |app, _| {
-        app.demo_session.as_mut().unwrap().settings.chat_export = None;
+    app.act(vcx, |app, _| {
+        app.clients.main_demo_mut().unwrap().settings.chat_export = None;
     });
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -261,8 +262,8 @@ fn an_export_that_ended_holds_nothing_and_reports_from_off_screen(cx: &mut TestA
     export.cancel();
     wait_for_the_end(|| export.progress().is_settled());
     let running = running_account_export(&dir);
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().unwrap();
         session.settings.chat_export = Some(export);
         session.settings.account_export = Some(running);
         let notes = take_ended_exports(session);
@@ -292,8 +293,8 @@ fn a_running_save_as_html_asks_and_stop_ends_it(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let dir = scratch("rich-html");
     let export = running_rich_html_export(&dir);
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().unwrap();
         session.settings.rich_html_exports.push(export);
     });
     let exited = ask(&app, vcx);
@@ -301,8 +302,8 @@ fn a_running_save_as_html_asks_and_stop_ends_it(cx: &mut TestAppContext) {
     assert!(box_open(&app, vcx));
     confirm_alert(vcx);
     assert!(exited.get(), "stopped, then exited");
-    let export = app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().unwrap();
+    let export = app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().unwrap();
         session.settings.rich_html_exports.remove(0)
     });
     wait_for_the_end(|| export.outcome().is_some());
@@ -373,14 +374,14 @@ fn an_os_quit_with_the_main_window_gone_is_refused_during_an_export(cx: &mut Tes
     app_wide_actions(&app, vcx);
     let dir = scratch("os-quit-no-window");
     let export = running_chat_export(&dir);
-    app.update(vcx, |app, _| {
-        app.demo_session.as_mut().unwrap().settings.chat_export = Some(export);
+    app.act(vcx, |app, _| {
+        app.clients.main_demo_mut().unwrap().settings.chat_export = Some(export);
     });
     vcx.update(|window, _| window.remove_window());
     settle(vcx);
     assert_eq!(vcx.cx.simulate_quit_request(), QuitAnswer::Refuse);
-    let export = app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().unwrap();
+    let export = app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().unwrap();
         session.settings.chat_export.take().unwrap()
     });
     export.cancel();
@@ -396,8 +397,8 @@ fn an_os_quit_during_an_export_is_refused_and_stop_ends_the_app(cx: &mut TestApp
     app_wide_actions(&app, vcx);
     let dir = scratch("os-quit");
     let export = running_chat_export(&dir);
-    app.update(vcx, |app, _| {
-        app.demo_session.as_mut().unwrap().settings.chat_export = Some(export);
+    app.act(vcx, |app, _| {
+        app.clients.main_demo_mut().unwrap().settings.chat_export = Some(export);
     });
     settle(vcx);
     assert_eq!(vcx.cx.simulate_quit_request(), QuitAnswer::Refuse);
@@ -414,8 +415,8 @@ fn an_os_quit_during_an_export_is_refused_and_stop_ends_the_app(cx: &mut TestApp
 
     confirm_alert(vcx);
     assert!(vcx.cx.windows().is_empty(), "Stop ends the app");
-    let export = app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().unwrap();
+    let export = app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().unwrap();
         session.settings.chat_export.take().unwrap()
     });
     wait_for_the_end(|| export.progress().is_settled());
@@ -430,8 +431,8 @@ fn cmd_q_with_the_box_focused_becomes_what_stop_does(cx: &mut TestAppContext) {
     app_wide_actions(&app, vcx);
     let dir = scratch("cmd-q");
     let export = running_chat_export(&dir);
-    app.update(vcx, |app, _| {
-        app.demo_session.as_mut().unwrap().settings.chat_export = Some(export);
+    app.act(vcx, |app, _| {
+        app.clients.main_demo_mut().unwrap().settings.chat_export = Some(export);
     });
     let restart = ask(&app, vcx);
     assert!(box_open(&app, vcx));
@@ -449,8 +450,8 @@ fn cmd_q_with_the_box_focused_becomes_what_stop_does(cx: &mut TestAppContext) {
     confirm_alert(vcx);
     assert!(!restart.get(), "the first request gave way");
     assert!(vcx.cx.windows().is_empty(), "Stop quits");
-    let export = app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().unwrap();
+    let export = app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().unwrap();
         session.settings.chat_export.take().unwrap()
     });
     wait_for_the_end(|| export.progress().is_settled());
@@ -464,8 +465,8 @@ fn plain_enter_on_quit_alert_cancels_cleanly(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let dir = scratch("plain-enter-cancel");
     let export = running_account_export(&dir);
-    app.update(vcx, |app, _| {
-        app.demo_session.as_mut().unwrap().settings.account_export = Some(export);
+    app.act(vcx, |app, _| {
+        app.clients.main_demo_mut().unwrap().settings.account_export = Some(export);
     });
     let exited = ask(&app, vcx);
     assert!(!exited.get());
@@ -475,8 +476,8 @@ fn plain_enter_on_quit_alert_cancels_cleanly(cx: &mut TestAppContext) {
     settle(vcx);
     assert!(!box_open(&app, vcx), "alert dismissed cleanly");
     assert!(!exited.get(), "did not quit on plain Enter");
-    let export = app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().unwrap();
+    let export = app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().unwrap();
         session.settings.account_export.take().unwrap()
     });
     assert!(!export.progress().is_settled(), "export keeps running");
@@ -492,19 +493,19 @@ fn a_quit_waits_for_a_stopped_export_to_end(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let dir = scratch("quit-wait");
     let export = running_chat_export(&dir);
-    app.update(vcx, |app, _| {
-        app.demo_session.as_mut().unwrap().settings.chat_export = Some(export);
+    app.act(vcx, |app, _| {
+        app.clients.main_demo_mut().unwrap().settings.chat_export = Some(export);
     });
     let far_off = Instant::now() + Duration::from_secs(600);
-    app.update(vcx, |app, _| app.stop_exports_and_wait(far_off));
-    let settled = app.read_with(vcx, |app, _| {
-        let session = app.session().unwrap();
+    app.act(vcx, |app, _| app.stop_exports_and_wait(far_off));
+    let settled = app.peek(vcx, |app, _| {
+        let session = app.main_session().unwrap();
         let export = session.settings.chat_export.as_ref().unwrap();
         export.progress().is_settled()
     });
     assert!(settled, "the worker ended before the wait did");
-    app.update(vcx, |app, _| {
-        app.demo_session.as_mut().unwrap().settings.chat_export = None;
+    app.act(vcx, |app, _| {
+        app.clients.main_demo_mut().unwrap().settings.chat_export = None;
     });
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -517,15 +518,15 @@ fn closing_for_quit_stops_every_export(cx: &mut TestAppContext) {
     let chat = running_chat_export(&dir);
     let account = running_account_export(&dir);
     let rich_html = running_rich_html_export(&dir);
-    app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().unwrap();
         session.settings.chat_export = Some(chat);
         session.settings.account_export = Some(account);
         session.settings.rich_html_exports.push(rich_html);
     });
-    app.update(vcx, |app, _| app.close_all_for_quit(Instant::now()));
-    app.update(vcx, |app, _| {
-        let settings = &mut app.demo_session.as_mut().unwrap().settings;
+    app.act(vcx, |app, _| app.close_all_for_quit(Instant::now()));
+    app.act(vcx, |app, _| {
+        let settings = &mut app.clients.main_demo_mut().unwrap().settings;
         assert_eq!(settings.export_links().count(), 3);
         assert!(settings.export_links().all(|link| link.is_cancelled()));
         settings.chat_export = None;
@@ -541,8 +542,8 @@ fn a_quit_from_the_lock_screen_stops_the_export_and_quits(cx: &mut TestAppContex
     let vcx = &mut vcx;
     let dir = scratch("locked");
     let export = running_account_export(&dir);
-    app.update(vcx, |app, cx| {
-        app.demo_session.as_mut().unwrap().settings.account_export = Some(export);
+    app.act(vcx, |app, cx| {
+        app.clients.main_demo_mut().unwrap().settings.account_export = Some(export);
         app.account.passcode.enabled = true;
         app.lock_by_passcode(cx);
     });
@@ -552,8 +553,8 @@ fn a_quit_from_the_lock_screen_stops_the_export_and_quits(cx: &mut TestAppContex
         "no box the lock screen cannot show holds the quit"
     );
     assert!(!box_open(&app, vcx), "nothing held for a later Quit");
-    let export = app.update(vcx, |app, _| {
-        let session = app.demo_session.as_mut().unwrap();
+    let export = app.act(vcx, |app, _| {
+        let session = app.clients.main_demo_mut().unwrap();
         session.settings.account_export.take().unwrap()
     });
     wait_for_the_end(|| export.progress().is_settled());
@@ -570,11 +571,11 @@ fn the_exports_ending_closes_the_alert_not_the_box_above(cx: &mut TestAppContext
     let vcx = &mut vcx;
     let dir = scratch("alert-id");
     let export = running_chat_export(&dir);
-    app.update(vcx, |app, _| {
-        app.demo_session.as_mut().unwrap().settings.chat_export = Some(export);
+    app.act(vcx, |app, _| {
+        app.clients.main_demo_mut().unwrap().settings.chat_export = Some(export);
     });
     use gpui::Focusable as _;
-    let base = app.read_with(vcx, |app, cx| app.focus_handle(cx));
+    let base = app.peek(vcx, |app, cx| app.focus_handle(cx));
     vcx.update(|window, cx| window.focus(&base, cx));
     settle(vcx);
     assert!(!ask(&app, vcx).get(), "held back");
@@ -587,10 +588,10 @@ fn the_exports_ending_closes_the_alert_not_the_box_above(cx: &mut TestAppContext
     });
     settle(vcx);
     let focus_before = vcx.update(|window, cx| window.focused(cx));
-    app.update(vcx, |app, _| {
-        app.demo_session.as_mut().unwrap().settings.chat_export = None;
+    app.act(vcx, |app, _| {
+        app.clients.main_demo_mut().unwrap().settings.chat_export = None;
     });
-    app.update_in(vcx, |app, window, cx| app.quit_gate_upkeep(window, cx));
+    app.act_in(vcx, |app, window, cx| app.quit_gate_upkeep(window, cx));
     settle(vcx);
     assert!(!box_open(&app, vcx), "the hold is over");
     let focus_after = vcx.update(|window, cx| window.focused(cx));
@@ -625,7 +626,7 @@ fn shell_dialog_closes_by_id_leaving_stacked_alert_above_open(cx: &mut TestAppCo
     use gpui_kit::component::WindowExt as _;
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| app.open_archive_hint(cx));
+    app.act(vcx, |app, cx| app.open_archive_hint(cx));
     settle(vcx);
     assert!(
         vcx.update(|window, cx| window.has_active_dialog(cx)),
@@ -635,7 +636,7 @@ fn shell_dialog_closes_by_id_leaving_stacked_alert_above_open(cx: &mut TestAppCo
         window.open_alert_dialog(cx, |alert, _, _| alert.description("Stacked"));
     });
     settle(vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.close_archive_hint();
         app.close_kit_dialog_if_done(DialogKind::ArchiveHint, window, cx);
     });

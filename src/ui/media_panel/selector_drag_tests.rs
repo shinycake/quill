@@ -8,6 +8,7 @@ use crate::ui::frame_clock::take_slice_renders;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
@@ -54,8 +55,8 @@ fn frames(vcx: &mut VisualTestContext) {
 /// The reaction selector for [`MESSAGE`], opened where a menu would be.
 fn select(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act(cx, |app, cx| {
+            if let Some(session) = app.clients.main_demo_mut() {
                 crate::ui::demos::reaction_fixtures::seed_reaction_options(session, CHAT, MESSAGE);
             }
             app.open_reaction_selector(CHAT, MESSAGE, point(px(420.), px(200.)), window, cx);
@@ -104,11 +105,11 @@ fn drag(vcx: &mut VisualTestContext, from: Point<Pixels>, delta: Point<Pixels>) 
 }
 
 fn place(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> SelectorPlace {
-    app.read_with(vcx, |app, _| app.pickers.media_panel.selector_place())
+    app.peek(vcx, |app, _| app.pickers.media_panel.selector_place())
 }
 
 fn target(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<(ChatId, MessageId)> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.pickers
             .media_panel
             .reaction()
@@ -117,8 +118,8 @@ fn target(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<(ChatId
 }
 
 fn chosen(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Vec<String> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.histories.get(&CHAT.0))
             .and_then(|h| h.messages.get(&MESSAGE.0))
             .map(|m| {
@@ -138,7 +139,7 @@ fn the_panel_moves_by_exactly_the_pointers_distance(cx: &mut TestAppContext) {
     for style in [LayoutStyle::Classic, LayoutStyle::Floating] {
         for density in [Density::default(), Density::Compact] {
             let (app, mut vcx) = open(cx);
-            app.update(&mut vcx, |app, cx| {
+            app.act(&mut vcx, |app, cx| {
                 app.appearance.layout = style;
                 app.appearance.density = density;
                 cx.notify();
@@ -360,7 +361,7 @@ fn a_drag_leaves_the_rest_as_it_was(cx: &mut TestAppContext) {
 fn a_chat_windows_selector_drags_too(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     let main: AnyWindowHandle = vcx.update(|window, _| window.window_handle());
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_chat_in_new_window(CHAT, window, cx);
     });
     frames(&mut vcx);
@@ -372,9 +373,9 @@ fn a_chat_windows_selector_drags_too(cx: &mut TestAppContext) {
     let mut chat = VisualTestContext::from_window(other, &vcx);
     frames(&mut chat);
     chat.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_scope(app.window_at(Some(CHAT)), cx, |app, cx| {
-                if let Some(session) = app.demo_session.as_mut() {
+                if let Some(session) = app.clients.main_demo_mut() {
                     crate::ui::demos::reaction_fixtures::seed_reaction_options(
                         session, CHAT, MESSAGE,
                     );

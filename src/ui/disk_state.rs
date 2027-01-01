@@ -290,11 +290,12 @@ impl QuillApp {
         };
         let mut running = false;
         let repaused = self
+            .clients
             .live
             .as_mut()
             .and_then(|live| live.driver.note_disk(after, free, &floors).ok())
             .unwrap_or(0);
-        running |= self.live.is_some();
+        running |= self.clients.live.as_ref().is_some();
         for live in self.background.live_clients_mut() {
             running = true;
             let _ = live.driver.note_disk(after, free, &floors);
@@ -410,6 +411,7 @@ impl QuillApp {
 
     fn close_clients_for_full_disk(&mut self, cx: &mut Context<Self>) {
         let held = self
+            .clients
             .live
             .as_ref()
             .is_some_and(|live| live.driver.call_in_progress());

@@ -126,6 +126,7 @@ impl QuillApp {
         let chat_shown = self.call_view().is_some_and(|view| view.chat_shown);
         let share_link = self.group_call_can_share_link(&call);
         let screen_source = self
+            .clients
             .live
             .as_ref()
             .is_some_and(|live| live.driver.group_call_screen_source_available())

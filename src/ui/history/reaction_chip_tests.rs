@@ -9,6 +9,7 @@ use crate::ui::frame_clock::frames_over;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Bounds, Entity, Pixels, TestAppContext, VisualTestContext, px, size};
@@ -38,8 +39,8 @@ pub(super) fn frames(vcx: &mut VisualTestContext) {
 pub(super) fn settle(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     for _ in 0..3 {
         frames(vcx);
-        app.read_with(vcx, |app, _| app.players.stickers.settle());
-        app.update(vcx, |_, cx| cx.notify());
+        app.peek(vcx, |app, _| app.players.stickers.settle());
+        app.act(vcx, |_, cx| cx.notify());
     }
     frames(vcx);
 }
@@ -99,8 +100,8 @@ pub(super) fn play_for(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, by: 
     let mut left = by;
     while !left.is_zero() {
         let now = step.min(left);
-        app.read_with(vcx, |app, _| app.players.stickers.skip(now));
-        app.update(vcx, |_, cx| cx.notify());
+        app.peek(vcx, |app, _| app.players.stickers.skip(now));
+        app.act(vcx, |_, cx| cx.notify());
         settle(app, vcx);
         left -= now;
     }
@@ -127,7 +128,7 @@ fn position(
     emoji: &str,
     generation: u32,
 ) -> Option<(Duration, Duration)> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.players.stickers.head_progress(
             reaction_head(CHAT, MessageId(message), emoji, generation),
             CENTER_FILE,
@@ -136,7 +137,7 @@ fn position(
 }
 
 pub(super) fn add_thumb(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.toggle_reaction(
             CHAT,
             MessageId(COUNTS),
@@ -197,12 +198,12 @@ fn an_added_reaction_plays_once_and_rests(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_reaction_from_someone_else_plays_when_it_arrives_unread(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let sink: Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
         let json = r#"{"@type":"updateMessageUnreadReactions","chat_id":11,"message_id":9601,"unread_reactions":[{"@type":"unreadReaction","type":{"@type":"reactionTypeEmoji","emoji":"✍"},"sender_id":{"@type":"messageSenderUser","user_id":11},"is_big":false}],"unread_reaction_count":1}"#;
         let update = quill::telegram::client::copy_and_parse(json, &app.demo_ui.seq, &sink)
             .expect("parses");
-        app.demo_session.as_mut().expect("demo").apply(update);
+        app.clients.main_demo_mut().expect("demo").apply(update);
         cx.notify();
     });
     settle(&app, &mut vcx);
@@ -217,7 +218,7 @@ fn a_custom_emoji_loops(cx: &mut TestAppContext) {
         ("reaction-emoji", CUSTOM_ID),
     );
     let at = |app: &Entity<QuillApp>, vcx: &VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.players.stickers.head_progress(head, CUSTOM_FILE)
         })
         .expect("playing")
@@ -267,10 +268,10 @@ fn reduced_motion_keeps_chips_still(cx: &mut TestAppContext) {
 fn a_still_custom_emoji_is_decoded_at_the_chip_size(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     // A static custom emoji: its file is far larger than the 20px chip.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let sticker = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .expect("demo")
             .stickers
             .emoji
@@ -281,8 +282,8 @@ fn a_still_custom_emoji_is_decoded_at_the_chip_size(cx: &mut TestAppContext) {
             .expect("the demo custom emoji");
         let mut still = sticker;
         still.format = quill::telegram::envelope::StickerFormat::Webp;
-        app.demo_session
-            .as_mut()
+        app.clients
+            .main_demo_mut()
             .expect("demo")
             .stickers
             .emoji
@@ -293,7 +294,7 @@ fn a_still_custom_emoji_is_decoded_at_the_chip_size(cx: &mut TestAppContext) {
             });
         cx.notify();
     });
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let path = crate::ui::demo::demo_media_allowlist().join("demo-thumb.png");
         let json = format!(
             r#"{{"@type":"updateFile","file":{}}}"#,
@@ -302,12 +303,12 @@ fn a_still_custom_emoji_is_decoded_at_the_chip_size(cx: &mut TestAppContext) {
         let sink: Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
         let update = quill::telegram::client::copy_and_parse(&json, &app.demo_ui.seq, &sink)
             .expect("parses");
-        app.demo_session.as_mut().expect("demo").apply(update);
+        app.clients.main_demo_mut().expect("demo").apply(update);
         cx.notify();
     });
     settle(&app, &mut vcx);
     let images = app
-        .read_with(&vcx, |app, _| app.slices.image_cache())
+        .peek(&vcx, |app, _| app.slices.image_cache())
         .expect("the window's cache");
     let loaded = images.read_with(&vcx, |images, _| images.loaded_images());
     let tallest = loaded
@@ -324,8 +325,8 @@ fn a_still_custom_emoji_is_decoded_at_the_chip_size(cx: &mut TestAppContext) {
 
 /// Keep only `ids` in the chat, so nothing else on screen animates.
 pub(super) fn only(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, ids: &[i64]) {
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         if let Some(history) = session.histories.get_mut(&CHAT.0) {
             history.messages.retain(|id, _| ids.contains(id));
         }
@@ -379,7 +380,7 @@ fn with_animated_emoji_off_no_chip_draws_on_ticks(cx: &mut TestAppContext) {
 
 fn open_in_main(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: ChatId) {
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| app.select_listed_chat(chat, window, cx));
+        app.act(cx, |app, cx| app.select_listed_chat(chat, window, cx));
     });
 }
 
@@ -389,13 +390,13 @@ fn leave_until_the_clips_close(app: &Entity<QuillApp>, vcx: &mut VisualTestConte
     settle(app, vcx);
     assert!(bounds(vcx, "reaction-art-9601-0").is_none(), "left");
     for _ in 0..8 {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.players.stickers.skip(Duration::from_secs(1));
         });
         vcx.executor().advance_clock(Duration::from_secs(1));
         frames(vcx);
     }
-    let open = app.read_with(vcx, |app, _| app.players.stickers.engine().stats().clips);
+    let open = app.peek(vcx, |app, _| app.players.stickers.engine().stats().clips);
     assert_eq!(open, 0, "every clip closed");
 }
 
@@ -404,7 +405,7 @@ fn a_reopened_chat_shows_the_art_in_its_first_frame(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     leave_until_the_clips_close(&app, &mut vcx);
     // No clip can open again: only what was kept can be drawn.
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         for file in [CENTER_FILE, CUSTOM_FILE] {
             app.players.stickers.set_fixture(
                 file,
@@ -427,7 +428,7 @@ fn a_play_seen_once_does_not_run_again_when_the_chat_reopens(cx: &mut TestAppCon
     let (app, mut vcx) = open(cx);
     // The one frame the add draws starts the play, and nothing builds the
     // row again before the chat is left.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.toggle_reaction(
             CHAT,
             MessageId(COUNTS),
@@ -449,7 +450,7 @@ fn another_sizes_picture_is_not_kept_while_a_clip_opens(cx: &mut TestAppContext)
     // The same head at two sizes, as when a window moves to a display of
     // another scale.
     let still = |vcx: &mut VisualTestContext, side: f32| {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             let head = crate::ui::sticker_player::HeadId::of(
                 crate::ui::sticker_player::Part::Chat,
                 "still-test",
@@ -470,7 +471,7 @@ fn another_sizes_picture_is_not_kept_while_a_clip_opens(cx: &mut TestAppContext)
     // The other size stays opening until the test lets it go.
     let (release, held) = std::sync::mpsc::channel::<()>();
     let held = std::sync::Mutex::new(held);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         app.players.stickers.set_fixture(
             CENTER_FILE,
             Arc::new(move |edge| {
@@ -499,8 +500,8 @@ fn a_large_count_is_drawn_short(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     let vcx = &mut vcx;
     let mut width_at = |count: i32| {
-        app.update(vcx, |app, cx| {
-            let session = app.demo_session.as_mut().expect("demo session");
+        app.act(vcx, |app, cx| {
+            let session = app.clients.main_demo_mut().expect("demo session");
             let message = session
                 .histories
                 .get_mut(&CHAT.0)

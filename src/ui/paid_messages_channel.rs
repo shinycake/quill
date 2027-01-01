@@ -112,7 +112,7 @@ impl QuillApp {
             return;
         };
         let max = session.payments.paid_messages.max();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             // A refusal of an earlier Save is not this box's.
             live.driver
                 .session
@@ -186,7 +186,7 @@ impl QuillApp {
         }
         let stars = if boxed.enabled { boxed.price.price } else { 0 };
         let enabled = boxed.enabled;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             // The save is the session's (`PaidSave`): the box shows it out,
             // refused or done from there.
             if live

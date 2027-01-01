@@ -307,7 +307,7 @@ impl QuillApp {
         key: i64,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let lists = &mut live.driver.session.users_state.profile_chat_lists;
             let failed = lists.remove(&(kind, key));
             let sent = match kind {
@@ -344,7 +344,7 @@ impl QuillApp {
     /// "Set as My Photo" under a suggested profile photo
     /// (`setProfilePhoto` with the suggestion's `chatPhoto.id`).
     pub(super) fn accept_suggested_photo(&mut self, photo_id: i64, cx: &mut Context<Self>) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_PROFILE_PHOTO_CHANGES_NEED_A,
             )));

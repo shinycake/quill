@@ -39,7 +39,7 @@ impl QuillApp {
             return false;
         }
         let reply = self.send_reply_for(chat_id, cx);
-        let sent = if let Some(live) = self.live.as_mut() {
+        let sent = if let Some(live) = self.clients.live.as_mut() {
             let result = live.driver.send_sticker(
                 chat_id,
                 quill::telegram::requests::StickerSend {
@@ -61,7 +61,7 @@ impl QuillApp {
                 StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_SEND_STICKER))
             });
             ok
-        } else if self.demo_session.is_some() {
+        } else if self.clients.demo.as_deref().is_some() {
             self.apply_demo_sticker(chat_id, &emoji, file_id, reply);
             self.set_note(StatusNote::silent(tr(keys::Q_CHAT_STICKER_SENT)));
             true
@@ -154,7 +154,7 @@ impl QuillApp {
     pub(in crate::ui) fn maybe_prefetch_link_preview(&mut self, cx: &mut Context<Self>) {
         // Live sessions only — the screenshot demo injects its preview,
         // and without a driver every frame would spawn a no-op timer.
-        if self.live.is_none() {
+        if self.clients.live.as_ref().is_none() {
             return;
         }
         let text = self.composer_link_text(cx);
@@ -171,7 +171,7 @@ impl QuillApp {
         // session's, whichever window asked. A failed one is forgotten
         // when the URL is typed into a field again
         // (`retry_failed_link_preview`), so it is asked once more then.
-        let already = self.live.as_ref().is_some_and(|live| {
+        let already = self.clients.live.as_ref().is_some_and(|live| {
             live.driver
                 .session
                 .messages
@@ -205,7 +205,7 @@ impl QuillApp {
                 if this.preview_choice().disabled {
                     return;
                 }
-                if let Some(live) = this.live.as_mut()
+                if let Some(live) = this.clients.live.as_mut()
                     && live.driver.request_composer_link_preview(&url).is_err()
                 {
                     this.set_note(StatusNote::error(tr(
@@ -230,7 +230,7 @@ impl QuillApp {
         if self.chosen_preview_url(prev).as_deref() == Some(url.as_str()) {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver
                 .session
                 .messages
@@ -675,6 +675,7 @@ impl QuillApp {
             self.composer.read(cx).value().chars().count()
         };
         let limit = self
+            .clients
             .live
             .as_ref()
             .map(|live| live.driver.session.messages.message_caption_length_max)

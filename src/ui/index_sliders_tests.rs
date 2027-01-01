@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::index_sliders::StepSlider;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::component::slider::{SliderEvent, SliderValue};
 use gpui_kit::test::TestWindowExt;
@@ -54,7 +55,7 @@ fn move_slider(
     index: usize,
     release: bool,
 ) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let Some(slider) = app.index_sliders.get(key).cloned() else {
             panic!("slider {key:?} missing");
         };
@@ -72,8 +73,8 @@ fn move_slider(
 }
 
 fn groups_limits(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<SourceLimits> {
-    app.read_with(vcx, |app, _| {
-        app.session()
+    app.peek(vcx, |app, _| {
+        app.main_session()
             .map(|s| s.settings.media_prefs.auto_download.groups)
     })
 }
@@ -87,7 +88,7 @@ fn click(vcx: &mut VisualTestContext, id: &'static str) {
 fn the_auto_download_box_saves_its_switches_and_sliders(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.demo_ready_storage_usage(window, cx)
     });
     frames(vcx);
@@ -137,8 +138,8 @@ fn the_auto_download_box_saves_its_switches_and_sliders(cx: &mut TestAppContext)
 
     // The master switch pauses every automatic download.
     click(vcx, "auto-download-master");
-    let paused = app.read_with(vcx, |app, _| {
-        app.session()
+    let paused = app.peek(vcx, |app, _| {
+        app.main_session()
             .is_some_and(|s| s.settings.media_prefs.data_saver)
     });
     assert!(paused);
@@ -149,12 +150,12 @@ fn the_auto_download_box_saves_its_switches_and_sliders(cx: &mut TestAppContext)
 fn the_exception_picker_stages_its_list_until_the_box_saves(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.demo_ready_storage_usage(window, cx)
     });
     frames(vcx);
-    let private_chat = app.read_with(vcx, |app, _| {
-        app.session().and_then(|s| {
+    let private_chat = app.peek(vcx, |app, _| {
+        app.main_session().and_then(|s| {
             s.ordered_chats()
                 .into_iter()
                 .find(|chat| {
@@ -175,8 +176,8 @@ fn the_exception_picker_stages_its_list_until_the_box_saves(cx: &mut TestAppCont
     click(vcx, pick);
     click(vcx, "auto-download-pick-save");
     let exception = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
-            app.session().and_then(|s| {
+        app.peek(vcx, |app, _| {
+            app.main_session().and_then(|s| {
                 s.settings
                     .media_prefs
                     .auto_download
@@ -193,14 +194,14 @@ fn the_exception_picker_stages_its_list_until_the_box_saves(cx: &mut TestAppCont
 fn storage_limit_sliders_apply_when_let_go(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.demo_ready_storage_usage(window, cx)
     });
     frames(vcx);
     assert!(shown(vcx, "local-storage-size-limit"));
     assert!(shown(vcx, "local-storage-time-limit"));
     let limits = |app: &QuillApp| {
-        let Some(session) = app.session() else {
+        let Some(session) = app.main_session() else {
             panic!("demo session missing");
         };
         (
@@ -210,23 +211,20 @@ fn storage_limit_sliders_apply_when_let_go(cx: &mut TestAppContext) {
     };
     // Dragging only moves the label.
     move_slider(&app, vcx, StepSlider::StorageSize, 9, false);
-    assert_eq!(app.read_with(vcx, |app, _| limits(app)), (None, None));
+    assert_eq!(app.peek(vcx, |app, _| limits(app)), (None, None));
     // Letting go applies the step: index 9 is 2 GB.
     move_slider(&app, vcx, StepSlider::StorageSize, 9, true);
-    assert_eq!(
-        app.read_with(vcx, |app, _| limits(app)),
-        (Some(2 * GIB), None)
-    );
+    assert_eq!(app.peek(vcx, |app, _| limits(app)), (Some(2 * GIB), None));
     // The time slider keeps the size: index 3 is one month.
     move_slider(&app, vcx, StepSlider::StorageKeep, 3, true);
     assert_eq!(
-        app.read_with(vcx, |app, _| limits(app)),
+        app.peek(vcx, |app, _| limits(app)),
         (Some(2 * GIB), Some(31 * 86_400))
     );
     // The last steps read "No limit" and "Never".
     move_slider(&app, vcx, StepSlider::StorageSize, 18, true);
     move_slider(&app, vcx, StepSlider::StorageKeep, 15, true);
-    assert_eq!(app.read_with(vcx, |app, _| limits(app)), (None, None));
+    assert_eq!(app.peek(vcx, |app, _| limits(app)), (None, None));
 }
 
 /// Round 8, 2c: the limit sliders show one account's TDLib limits. The
@@ -237,20 +235,20 @@ fn storage_limit_sliders_apply_when_let_go(cx: &mut TestAppContext) {
 fn storage_limit_sliders_restart_from_the_account_shown(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.demo_ready_storage_usage(window, cx)
     });
     frames(vcx);
     move_slider(&app, vcx, StepSlider::StorageSize, 9, true);
     let index = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, cx| {
+        app.peek(vcx, |app, cx| {
             app.index_sliders.index(StepSlider::StorageSize, cx)
         })
     };
     assert_eq!(index(&app, vcx), Some(9));
     // Another account, with no limits set, is shown now.
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.storage_limits = Default::default();
         }
         app.settings.nav = crate::ui::settings_window::SettingsNav::List;
@@ -271,18 +269,18 @@ fn storage_limit_sliders_restart_from_the_account_shown(cx: &mut TestAppContext)
 fn a_storage_drag_without_a_release_applies_when_the_page_is_left(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.demo_ready_storage_usage(window, cx)
     });
     frames(vcx);
     let size_limit = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
-            app.session()
+        app.peek(vcx, |app, _| {
+            app.main_session()
                 .and_then(|session| session.settings.storage_limits.size_limit())
         })
     };
     move_slider(&app, vcx, StepSlider::StorageSize, 9, false);
     assert_eq!(size_limit(&app, vcx), None, "no release yet");
-    app.update(vcx, |app, _| app.leave_data_storage());
+    app.act(vcx, |app, _| app.leave_data_storage());
     assert_eq!(size_limit(&app, vcx), Some(2 * GIB), "the leave applied it");
 }

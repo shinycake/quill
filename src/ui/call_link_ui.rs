@@ -36,7 +36,7 @@ impl QuillApp {
         live_stream: bool,
         cx: &mut Context<Self>,
     ) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(keys::Q_OPS_CALLS_NEED_A_SIGNED_IN)));
             cx.notify();
             return;
@@ -96,6 +96,7 @@ impl QuillApp {
     /// joining the call, and the note.
     pub(super) fn take_offered_call_link(&mut self, cx: &mut Context<Self>) {
         let Some(offered) = self
+            .clients
             .live
             .as_mut()
             .and_then(|live| live.driver.session.calls.call_link_stage.take_offered())
@@ -108,14 +109,14 @@ impl QuillApp {
     }
 
     pub(super) fn cancel_call_link_leave(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.cancel_call_link_leave();
         }
         cx.notify();
     }
 
     fn confirm_call_link_leave(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.confirm_call_link_leave().is_err()
         {
             self.set_note(StatusNote::error(tr(keys::Q_OPS_COULDNT_LEAVE_THE_CALL)));

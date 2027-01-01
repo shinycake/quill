@@ -121,10 +121,10 @@ impl QuillApp {
         if self.group_call_needs_unlock(cx) {
             return;
         }
-        let asked = match self.live.as_mut() {
+        let asked = match self.clients.live.as_mut() {
             Some(live) => live.driver.request_video_chat_share_links().is_ok(),
             // Screenshot demos and tests carry their links in the session.
-            None => self.demo_session.is_some(),
+            None => self.clients.demo.as_deref().is_some(),
         };
         if asked {
             // A call that is gone has no links to share: nothing opens.

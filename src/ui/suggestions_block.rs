@@ -30,7 +30,7 @@ impl QuillApp {
     /// Dismiss: `hideSuggestedAction` / `hideContactCloseBirthdays`. The
     /// birthday card says where gifts can still be sent.
     pub(super) fn dismiss_suggestion(&mut self, suggestion: &Suggestion, cx: &mut Context<Self>) {
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => {
                 if live.driver.hide_suggestion(suggestion).is_err() {
                     self.set_note(StatusNote::error(tr(
@@ -41,7 +41,7 @@ impl QuillApp {
                 }
             }
             None => {
-                if let Some(demo) = self.demo_session.as_mut() {
+                if let Some(demo) = self.clients.demo.as_deref_mut() {
                     match quill::chatlist_suggestions::dismiss_action(suggestion) {
                         Some(action) => {
                             demo.chat_list.suggestions.remove_action(action);
@@ -319,6 +319,7 @@ mod tests {
     use crate::ui::keybindings::bind_keys;
     use crate::ui::screenshot_demo::ScreenshotDemo;
     use crate::ui::shell::QuillShell;
+    use crate::ui::test_act::ActAsMain as _;
     use gpui_kit::component::Root;
     use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
     use quill::chatlist_suggestions::{ACTION_BIRTHDATE, Suggestion};
@@ -344,9 +345,9 @@ mod tests {
     fn dismissing_birthday_suggestion_stays_hidden_when_reoffered(cx: &mut TestAppContext) {
         let _prefs = own_appearance_prefs("quill-birthday-suggestion-hidden");
         let (app, mut vcx) = new_app(cx);
-        app.update(&mut vcx, |app, cx| {
+        app.act(&mut vcx, |app, cx| {
             app.chat_prefs.birthday_suggestion_hidden = false;
-            if let Some(session) = app.demo_session.as_mut() {
+            if let Some(session) = app.clients.demo.as_deref_mut() {
                 session.chat_list.suggestions.add_action(ACTION_BIRTHDATE);
             }
             assert_eq!(app.current_suggestion(), Some(Suggestion::SetBirthdate));
@@ -356,7 +357,7 @@ mod tests {
             assert_eq!(app.current_suggestion(), None);
 
             // Telegram re-offering the suggested action keeps it suppressed locally.
-            if let Some(session) = app.demo_session.as_mut() {
+            if let Some(session) = app.clients.demo.as_deref_mut() {
                 session.chat_list.suggestions.add_action(ACTION_BIRTHDATE);
             }
             assert_eq!(app.current_suggestion(), None);
@@ -372,8 +373,8 @@ mod tests {
         let _prefs = own_appearance_prefs("quill-login-email-suggestion-ui");
         let (app, mut vcx) = new_app(cx);
         let vcx = &mut vcx;
-        app.update(vcx, |app, cx| {
-            if let Some(session) = app.demo_session.as_mut() {
+        app.act(vcx, |app, cx| {
+            if let Some(session) = app.clients.demo.as_deref_mut() {
                 session.chat_list.suggestions.login_email_can_be_hidden = false;
                 session
                     .chat_list
@@ -400,7 +401,7 @@ mod tests {
         vcx.simulate_click(bounds.center(), gpui_kit::Modifiers::default());
         vcx.run_until_parked();
         vcx.update(|window, cx| window.render_frame(cx));
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             assert!(app.twofa.is_open());
             assert_eq!(app.twofa.view(), crate::ui::TwofaView::LoginEmail);
         });

@@ -73,7 +73,7 @@ impl QuillApp {
         let now = self.vanish_clock_now();
         let unseen = self.drop_unseen_deleted();
         let vanishing = &self.screen.history.vanishing;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             for request in unseen {
                 live.driver.session.acks.forget(request);
             }

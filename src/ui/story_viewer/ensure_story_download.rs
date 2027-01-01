@@ -78,7 +78,7 @@ impl QuillApp {
                     .collect()
             })
             .unwrap_or_default();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.sync_story_preloads(&plan, &keep);
         }
     }
@@ -94,7 +94,8 @@ impl QuillApp {
     /// whether a fetch ran.
     pub(in crate::ui) fn warm_story_custom_emoji(&mut self) -> bool {
         self.warm_story_custom_emoji_with(quill::clock::Instant::now(), |app, ids| {
-            app.live
+            app.clients
+                .live
                 .as_mut()
                 .is_some_and(|live| live.driver.warm_story_custom_emoji_stickers(ids))
         })
@@ -160,7 +161,7 @@ impl QuillApp {
                 .collect()
         };
         for file_id in file_ids {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 // Display chrome uses one-shot downloadFile, like chat
                 // thumbnails, rather than the user's downloads list.
                 let _ = live.driver.download_file(file_id, 1);
@@ -214,9 +215,12 @@ impl QuillApp {
                             .id(("story-reaction-option", index))
                             .relative()
                             .debug_selector(move || format!("story-reaction-option-{index}"))
-                            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                                this.story_picker_hover(index, *hovered, cx);
-                            }))
+                            .on_hover(self.window_listener(
+                                cx,
+                                move |this, hovered: &bool, _, cx| {
+                                    this.story_picker_hover(index, *hovered, cx);
+                                },
+                            ))
                             .role(gpui_kit::Role::Button)
                             .aria_label(tr_with(
                                 keys::Q_MEDIA_REACT_WITH,

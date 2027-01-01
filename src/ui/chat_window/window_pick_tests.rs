@@ -7,6 +7,7 @@ use super::tests::{CHANNEL, Harness, OTHER, new_app};
 use crate::ui::app::QuillApp;
 use crate::ui::business::View;
 use crate::ui::media_panel::PanelTab;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{AnyWindowHandle, AppContext, Context, TestAppContext};
 use quill::ids::{ChatId, FileId};
 
@@ -17,7 +18,7 @@ fn scoped<R>(
     f: impl FnOnce(&mut QuillApp, &mut Context<QuillApp>) -> R,
 ) -> R {
     h.app
-        .update(cx, |app, cx| {
+        .act(cx, |app, cx| {
             app.in_window_scope(app.window_at(chat), cx, f)
         })
         .expect("the window's state")
@@ -30,7 +31,7 @@ fn in_main(
 ) {
     let app = h.app.clone();
     cx.update_window(h.main, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_scope(app.window_at(None), cx, |app, cx| f(app, window, cx));
         });
     })
@@ -93,7 +94,7 @@ fn a_sticker_flies_only_in_the_window_it_was_sent_from(cx: &mut TestAppContext) 
     let image = std::sync::Arc::new(gpui_kit::RenderImage::new(smallvec::SmallVec::from_buf([
         image::Frame::new(image::RgbaImage::new(2, 2)),
     ])));
-    let sent_from = h.app.read_with(cx, |app, _| app.window_at(OTHER));
+    let sent_from = h.app.peek(cx, |app, _| app.window_at(OTHER));
     crate::ui::send_fly::arm_for_test(
         sent_from,
         OTHER,
@@ -118,7 +119,7 @@ fn ending_the_flight_and_a_refused_send_leave_nothing_to_fly(cx: &mut TestAppCon
         image::Frame::new(image::RgbaImage::new(2, 2)),
     ])));
     crate::ui::send_fly::reset();
-    let sent_from = h.app.read_with(cx, |app, _| app.window_at(None));
+    let sent_from = h.app.peek(cx, |app, _| app.window_at(None));
     crate::ui::send_fly::arm_for_test(
         sent_from,
         OTHER,
@@ -173,7 +174,7 @@ fn recent_hashtags_are_the_accounts_and_every_windows(cx: &mut TestAppContext) {
     }
     let saved = h
         .app
-        .read_with(cx, |app, _| app.session().map(|s| s.account.clone()));
+        .peek(cx, |app, _| app.main_session().map(|s| s.account.clone()));
     let saved = saved.expect("an account on screen");
     let on_disk = quill::settings::safe_app_root()
         .map(|root| quill::settings::AccountPaths::for_root(&root, &saved))
@@ -183,8 +184,8 @@ fn recent_hashtags_are_the_accounts_and_every_windows(cx: &mut TestAppContext) {
         on_disk.tags.iter().any(|(t, _)| t == tag),
         "saved in the account's own folder"
     );
-    h.app.update(cx, |app, _| {
-        if let Some(session) = app.session_mut() {
+    h.app.act(cx, |app, _| {
+        if let Some(session) = app.main_session_mut() {
             session.account = quill::ids::AccountKey("r12b-other-account".into());
         }
     });
@@ -203,7 +204,7 @@ fn a_chat_windows_title_emoji_opens_its_panel(cx: &mut TestAppContext) {
     let chat_window = open_chat_window(&h, cx);
     let app = h.app.clone();
     cx.update_window(chat_window, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
                 app.open_group_edit_box(CHANNEL, window, cx);
             });

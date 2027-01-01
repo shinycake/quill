@@ -6,6 +6,7 @@ use super::CountryHost;
 use super::demo::shipping_form;
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -37,8 +38,8 @@ fn search(app: &QuillApp, host: CountryHost, cx: &gpui_kit::App) -> String {
 #[gpui_kit::test]
 fn the_shipping_country_is_picked_from_the_list(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(&mut vcx, |app, window, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.checkout = quill::state::CheckoutForm::ready(
                 shipping_form(),
                 quill::state::PaymentRequest {
@@ -76,8 +77,8 @@ fn the_shipping_country_is_picked_from_the_list(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn cancelling_keeps_the_shipping_country(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(&mut vcx, |app, window, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.checkout = quill::state::CheckoutForm::ready(
                 shipping_form(),
                 quill::state::PaymentRequest {
@@ -98,8 +99,8 @@ fn cancelling_keeps_the_shipping_country(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_poll_takes_several_countries_up_to_the_limit(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(&mut vcx, |app, window, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.poll_countries_max = Some(2);
         }
         app.demo_take_polls();
@@ -151,12 +152,12 @@ fn dialog_codes(app: &QuillApp) -> Vec<String> {
 #[gpui_kit::test]
 fn the_poll_limit_falls_back_to_tdesktops_until_tdlib_reports_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         assert_eq!(
             app.poll_countries_max(),
             quill::country_select::POLL_COUNTRIES_FALLBACK
         );
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.poll_countries_max = Some(7);
         }
         assert_eq!(app.poll_countries_max(), 7);
@@ -166,8 +167,8 @@ fn the_poll_limit_falls_back_to_tdesktops_until_tdlib_reports_it(cx: &mut TestAp
 #[gpui_kit::test]
 fn both_boxes_render_their_rows_and_buttons(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(&mut vcx, |app, window, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.checkout = quill::state::CheckoutForm::ready(
                 shipping_form(),
                 quill::state::PaymentRequest {
@@ -203,7 +204,7 @@ fn the_limit_switch_is_for_channels_and_off_forgets_the_countries(cx: &mut TestA
         vcx.update(|window, _| window.try_find("poll-toggle-country").is_some())
     };
     // A chat that is no channel: the box, with no switch.
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.demo_take_polls();
         app.open_poll_dialog(window, cx);
         assert!(app.chat_ui.poll_dialog.is_some(), "the box opened");
@@ -211,16 +212,16 @@ fn the_limit_switch_is_for_channels_and_off_forgets_the_countries(cx: &mut TestA
     assert!(!shown(&mut vcx));
     // A channel shows it. The box goes with the chat change (it is the
     // chat's, `ChatUi`), so it opens again once the channel is shown.
-    app.update_in(&mut vcx, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(&mut vcx, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             super::demo::open_demo_channel(session);
         }
         cx.notify();
     });
     let _ = shown(&mut vcx);
-    app.update_in(&mut vcx, |app, window, cx| app.open_poll_dialog(window, cx));
+    app.act_in(&mut vcx, |app, window, cx| app.open_poll_dialog(window, cx));
     assert!(shown(&mut vcx));
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let dialog = app.chat_ui.poll_dialog.as_mut().unwrap();
         dialog.set_limit_by_country(true);
         dialog.set_country_codes(vec!["US".into()]);

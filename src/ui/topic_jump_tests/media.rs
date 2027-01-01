@@ -38,8 +38,8 @@ impl Forum {
     /// The photos the open gallery lists, oldest first.
     fn gallery(&mut self) -> Option<Vec<i64>> {
         self.serve();
-        self.app.read_with(&self.vcx, |app, _| {
-            let gallery = &app.session()?.media.shared_media;
+        self.app.peek(&self.vcx, |app, _| {
+            let gallery = &app.main_session()?.media.shared_media;
             gallery.chat_id()?;
             let mut ids: Vec<i64> = gallery
                 .tab_at(gallery.active_tab)?
@@ -54,8 +54,8 @@ impl Forum {
 
     fn count(&mut self, key: u8) -> Option<i32> {
         self.serve();
-        self.app.read_with(&self.vcx, |app, _| {
-            let session = app.session()?;
+        self.app.peek(&self.vcx, |app, _| {
+            let session = app.main_session()?;
             let scope = session.media_scope(FORUM);
             session
                 .media
@@ -179,7 +179,7 @@ fn a_topic_gallery_pages_and_searches_in_its_topic(cx: &mut TestAppContext) {
     forum.click_info();
     // The search field is offered for a long list only.
     forum.update(|app, _, cx| {
-        let session = &mut app.live.as_mut().expect("live").driver.session;
+        let session = &mut app.clients.main_mut().expect("live").driver.session;
         let counts = session
             .media
             .chat_media_counts
@@ -244,7 +244,7 @@ fn the_viewer_of_a_topic_gallery_steps_through_the_topic(cx: &mut TestAppContext
     let mut seen = std::collections::BTreeSet::new();
     for delta in [1, 1, 1, -1, -1, -1] {
         forum.update(|app, _, cx| app.step_media_viewer(delta, cx));
-        let shown = forum.app.read_with(&forum.vcx, |app, _| {
+        let shown = forum.app.peek(&forum.vcx, |app, _| {
             app.viewer_item_key().map(|key| key.message.0)
         });
         seen.extend(shown);
@@ -330,7 +330,7 @@ fn a_saved_messages_topic_has_its_own_media(cx: &mut TestAppContext) {
     let days = forum.asked("getChatMessageCalendar");
     assert_eq!(days["topic_id"]["saved_messages_topic_id"], 77);
     forum.update(|app, _, cx| {
-        let live = app.live.as_mut().expect("live");
+        let live = app.clients.main_mut().expect("live");
         live.driver.session.search.history_calendar = None;
         cx.notify();
     });
@@ -442,15 +442,17 @@ impl Forum {
 
     fn tabs(&mut self) -> Vec<SharedMediaTab> {
         self.serve();
-        self.app.read_with(&self.vcx, |app, _| {
-            app.session().expect("session").shared_media_visible_tabs()
+        self.app.peek(&self.vcx, |app, _| {
+            app.main_session()
+                .expect("session")
+                .shared_media_visible_tabs()
         })
     }
 
     fn active_tab(&mut self) -> SharedMediaTab {
         self.serve();
-        self.app.read_with(&self.vcx, |app, _| {
-            app.session()
+        self.app.peek(&self.vcx, |app, _| {
+            app.main_session()
                 .expect("session")
                 .media
                 .shared_media
@@ -464,8 +466,8 @@ impl Forum {
 
     fn gallery_topic(&mut self) -> Option<quill::ids::TopicId> {
         self.serve();
-        self.app.read_with(&self.vcx, |app, _| {
-            let gallery = &app.session()?.media.shared_media;
+        self.app.peek(&self.vcx, |app, _| {
+            let gallery = &app.main_session()?.media.shared_media;
             gallery.chat_id().map(|_| gallery.topic)
         })
     }
@@ -633,7 +635,7 @@ fn deleting_the_open_saved_topic_closes_its_gallery(cx: &mut TestAppContext) {
     forum.click_header_menu(shared_media_label());
     assert!(forum.gallery_topic().is_some());
     forum.update(|app, _, cx| {
-        let live = app.live.as_mut().expect("live");
+        let live = app.clients.main_mut().expect("live");
         live.driver.delete_saved_topic_history(77).expect("sent");
         cx.notify();
     });

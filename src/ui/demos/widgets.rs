@@ -82,7 +82,7 @@ impl QuillApp {
     }
 
     fn demo_widgets(&mut self, widgets: &[(i64, bool, &str, &str)], note: &'static str) {
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);

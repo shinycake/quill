@@ -4,6 +4,7 @@
 
 use super::tests::{drag, frames, open, widths};
 use crate::ui::app::QuillApp;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext, Window};
 use quill::diagnostics::DiagnosticSink;
 use quill::folder_icons::FolderTabsView;
@@ -29,7 +30,7 @@ enum Search {
 fn answer(app: &mut QuillApp, json: &str, seq: &AtomicU64) {
     let sink: Arc<dyn DiagnosticSink> = app.demo_ui.sink.clone();
     let envelope = quill::telegram::client::copy_and_parse(json, seq, &sink).expect("parses");
-    app.demo_session.as_mut().expect("demo").apply(envelope);
+    app.clients.main_demo_mut().expect("demo").apply(envelope);
 }
 
 fn messages(chat: i64) -> String {
@@ -51,12 +52,12 @@ fn start(
     window: &mut Window,
     cx: &mut gpui_kit::Context<QuillApp>,
 ) {
-    let seq = AtomicU64::new(app.demo_session.as_ref().expect("demo").last_seq);
+    let seq = AtomicU64::new(app.main_demo().expect("demo").last_seq);
     match search {
         Search::Empty => app.open_search_ui(window, cx),
         Search::Results => {
             app.open_search_ui(window, cx);
-            let session = app.demo_session.as_mut().expect("demo");
+            let session = app.clients.main_demo_mut().expect("demo");
             session.search.search.begin_query("result");
             let extra = session.request_search(RequestPurpose::SearchMessages);
             let json = format!(
@@ -68,7 +69,7 @@ fn start(
         }
         Search::NoResults => {
             app.open_search_ui(window, cx);
-            let session = app.demo_session.as_mut().expect("demo");
+            let session = app.clients.main_demo_mut().expect("demo");
             let global = &mut session.search.search;
             global.begin_query("xyzzy-no-such-chat");
             global.accept_chats(Vec::new(), false);
@@ -77,7 +78,7 @@ fn start(
         }
         Search::InChat | Search::InChatList => {
             app.open_chat_search_ui(window, cx);
-            let session = app.demo_session.as_mut().expect("demo");
+            let session = app.clients.main_demo_mut().expect("demo");
             let chat = session.open_chat_id().expect("an open chat");
             session.search.chat_search.begin_query("result");
             let extra = session.request_chat_search(RequestPurpose::SearchChatMessages, chat);
@@ -99,8 +100,8 @@ fn start(
 }
 
 fn assert_started(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, search: Search) {
-    app.read_with(vcx, |app, _| {
-        let session = app.session().expect("session");
+    app.peek(vcx, |app, _| {
+        let session = app.main_session().expect("session");
         match search {
             Search::Empty | Search::NoResults => assert!(app.search_is_open(), "{search:?}"),
             Search::Results => assert_eq!(session.search.search.messages.len(), 100),
@@ -137,7 +138,7 @@ fn both_ways(
     // chat list may be the narrow column of pictures by now.
     let by = match selector {
         "sidebar-resize-hit" => {
-            let shown = app.read_with(vcx, |app, _| f32::from(app.list_width()));
+            let shown = app.peek(vcx, |app, _| f32::from(app.list_width()));
             smallest + 40. - shown
         }
         _ => 40.,
@@ -166,17 +167,17 @@ fn every_look(cx: &mut TestAppContext, search: Search) {
                 let (app, mut vcx) = open(cx, width);
                 let vcx = &mut vcx;
                 // Say both halves every time: the last case's is stored.
-                app.update(vcx, |app, cx| {
+                app.act(vcx, |app, cx| {
                     app.set_floating_layout(floating, cx);
                     app.set_appearance(cx, |a| a.folder_tabs_view = folders);
                 });
                 frames(vcx);
-                app.update_in(vcx, |app, window, cx| start(app, search, window, cx));
+                app.act_in(vcx, |app, window, cx| start(app, search, window, cx));
                 frames(vcx);
                 assert_started(&app, vcx, search);
-                let cards = app.read_with(vcx, |app, _| app.shell_layout().gutter() > 0.);
+                let cards = app.peek(vcx, |app, _| app.shell_layout().gutter() > 0.);
                 assert_eq!(cards, floating, "{case}");
-                let rail = app.read_with(vcx, |app, _| app.folder_rail_width() > 0.);
+                let rail = app.peek(vcx, |app, _| app.folder_rail_width() > 0.);
                 assert_eq!(rail, folders == FolderTabsView::Left, "{case}");
                 for &selector in edges {
                     both_ways(&app, vcx, selector, &case);
@@ -222,14 +223,14 @@ fn the_edges_drag_over_frequent_contacts_and_recents(cx: &mut TestAppContext) {
         let case = format!("list at {start_width}");
         let (app, mut vcx) = open(cx, 1400.);
         let vcx = &mut vcx;
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.set_appearance(cx, |a| a.folder_tabs_view = FolderTabsView::Left);
             app.frame.sidebar_width = gpui_kit::px(start_width);
         });
         frames(vcx);
-        app.update_in(vcx, |app, window, cx| {
+        app.act_in(vcx, |app, window, cx| {
             app.open_search_ui(window, cx);
-            let session = app.demo_session.as_mut().expect("demo");
+            let session = app.clients.main_demo_mut().expect("demo");
             let global = &mut session.search.search;
             global.top_chats = quill::state::fetch::Fetch::Ready(vec![ChatId(11), ChatId(12)]);
             global.chat_ids = vec![ChatId(11), ChatId(12)];
@@ -237,10 +238,10 @@ fn the_edges_drag_over_frequent_contacts_and_recents(cx: &mut TestAppContext) {
             cx.notify();
         });
         frames(vcx);
-        app.read_with(vcx, |app, _| assert!(app.search_is_open(), "{case}"));
+        app.peek(vcx, |app, _| assert!(app.search_is_open(), "{case}"));
         for selector in ["sidebar-resize-hit", "forum-resize-hit"] {
             both_ways(&app, vcx, selector, &case);
         }
-        app.read_with(vcx, |app, _| assert!(app.search_is_open(), "{case}"));
+        app.peek(vcx, |app, _| assert!(app.search_is_open(), "{case}"));
     }
 }

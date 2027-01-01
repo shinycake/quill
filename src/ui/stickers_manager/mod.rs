@@ -182,7 +182,7 @@ impl QuillApp {
             .sticker_manager
             .scroll
             .set_offset(point(px(0.), px(0.)));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.set_sticker_manager_open(true);
             let driver = &mut live.driver;
             let loaded = driver
@@ -197,7 +197,7 @@ impl QuillApp {
                     keys::Q_MEDIA_COULD_NOT_LOAD_STICKER_TAB,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.stickers.stickers.open = true;
             session.stickers.stickers.tab = StickerTab::Installed;
             session.stickers.manager.covers.show();
@@ -213,9 +213,9 @@ impl QuillApp {
         self.settings
             .set_box(crate::ui::settings_state::SettingsBox::Stickers, false);
         self.finish_manager(Kind::Stickers);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.close_sticker_panel();
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.stickers.stickers.close();
         }
         // Only a box that was open has a tab of the composer's to give back.
@@ -251,7 +251,7 @@ impl QuillApp {
         // could not be sent at all keeps them, so opening the box again
         // shows the user's removals and order for another try.
         let mut sent = true;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if kind == Kind::Stickers {
                 let _ = live.driver.view_shown_trending_stickers();
             }
@@ -267,7 +267,7 @@ impl QuillApp {
                 );
             }
             live.driver.set_sticker_manager_open(false);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.stickers.manager.covers.hide();
             apply_demo_commit(session, kind, &removed, order.as_deref());
         }
@@ -281,7 +281,7 @@ impl QuillApp {
             .sticker_manager
             .scroll
             .set_offset(point(px(0.), px(0.)));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let result = match (kind, tab) {
                 (Kind::Stickers, tab) => {
                     if tab != ManagerTab::Trending {
@@ -303,7 +303,7 @@ impl QuillApp {
                     keys::Q_MEDIA_COULD_NOT_LOAD_STICKER_TAB,
                 )));
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             match kind {
                 Kind::Stickers => {
                     session.stickers.stickers.tab = match tab {
@@ -374,7 +374,7 @@ impl QuillApp {
             return;
         }
         let view = self.manager_view(kind);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let session = &live.driver.session;

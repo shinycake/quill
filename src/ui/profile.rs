@@ -198,7 +198,7 @@ impl QuillApp {
             None => None,
         };
         let has_dialog = self.screen.dialogs.edit_profile_dialog.is_some();
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         if let Some(id) = old {
@@ -212,7 +212,7 @@ impl QuillApp {
     /// Poll-loop half: the box's section operation leaves `Sending` on its
     /// own answer.
     pub(in crate::ui) fn settle_profile_op(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return false;
         };
         let Some(dialog) = self.screen.dialogs.edit_profile_dialog.as_mut() else {
@@ -240,7 +240,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_DEMO_MODE_PROFILE_EDITS_NEED,
             )));
@@ -283,7 +283,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_DEMO_MODE_PROFILE_EDITS_NEED,
             )));
@@ -331,7 +331,7 @@ impl QuillApp {
         };
         let mut new_order = order;
         new_order.swap(pos, swap);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_DEMO_MODE_PROFILE_EDITS_NEED,
             )));
@@ -356,7 +356,7 @@ impl QuillApp {
         is_active: bool,
         cx: &mut Context<Self>,
     ) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_DEMO_MODE_PROFILE_EDITS_NEED,
             )));
@@ -392,7 +392,7 @@ impl QuillApp {
             cx.notify();
             return;
         };
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_DEMO_MODE_PROFILE_EDITS_NEED,
             )));

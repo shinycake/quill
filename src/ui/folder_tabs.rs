@@ -165,16 +165,19 @@ pub(super) fn folder_menu_action<E: InteractiveElement>(
     anchor: impl Fn(&QuillApp, &App) -> Point<Pixels> + 'static,
     cx: &mut Context<QuillApp>,
 ) -> E {
-    element.on_action(cx.listener(move |this, _: &ShowContextMenu, window, cx| {
-        if this.sidebar_overlay_blocked(window, cx) {
-            cx.propagate();
-            return;
-        }
-        if let Some(target) = menu_target {
-            let pos = anchor(this, cx);
-            this.open_folder_tab_menu(target, pos, cx);
-        }
-    }))
+    element.on_action(QuillApp::main_listener(
+        cx,
+        move |this, _: &ShowContextMenu, window, cx| {
+            if this.sidebar_overlay_blocked(window, cx) {
+                cx.propagate();
+                return;
+            }
+            if let Some(target) = menu_target {
+                let pos = anchor(this, cx);
+                this.open_folder_tab_menu(target, pos, cx);
+            }
+        },
+    ))
 }
 
 /// One folder tab. The kit draws an icon tab as the icon alone and names

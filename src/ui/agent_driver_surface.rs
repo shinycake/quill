@@ -18,7 +18,7 @@ use super::esc_stack::ESC_LAYERS;
 use super::first_run_state::FirstRun;
 use super::on_screen::ScreenEpoch;
 use super::shell::QuillShell;
-use crate::ui::chat_window::WindowKey;
+use crate::ui::chat_window::{InPlace, WindowKey};
 use gpui_kit::{App, Entity, Window};
 use quill::agent::grants::{self, ChatClass, Scope};
 use quill::agent::ui_driver::guard;
@@ -346,6 +346,11 @@ impl QuillApp {
     /// The surface the window shows now.
     pub(super) fn driver_surface(&self) -> Surface {
         let blocked = |what: &str| Surface::Blocked(what.to_string());
+        // With no window in place the boxes and layers below would all look
+        // closed: an agent must not take that for a free window.
+        if self.windows.in_place == InPlace::Rest {
+            return blocked("no window");
+        }
         if self.pane_mode() != PaneMode::Ready {
             return blocked("the sign-in screen");
         }

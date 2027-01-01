@@ -124,7 +124,7 @@ impl QuillApp {
         }
         // Slice G1: the poll carries the composer's quote, if any.
         let reply_to = self.send_reply_for(chat_id, cx);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let result = live
                 .driver
                 .send_poll_draft(chat_id, &draft, reply_to, options.as_ref());

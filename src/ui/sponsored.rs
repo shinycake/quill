@@ -317,7 +317,7 @@ impl QuillApp {
         is_media_click: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.click_chat_sponsored_message(
                 chat_id,
                 message_id,
@@ -474,7 +474,7 @@ impl QuillApp {
         if shown.is_empty() {
             return;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.view_sponsored_messages(chat_id, &shown);
         }
     }
@@ -489,7 +489,7 @@ impl QuillApp {
         message_id: i64,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.hide_sponsored_messages(chat_id, message_id) {
@@ -498,7 +498,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_OPS_COULD_NOT_HIDE_ADS)),
                 },
             );
-        } else if let Some(session) = self.demo_session.as_mut()
+        } else if let Some(session) = self.clients.demo.as_deref_mut()
             && session.begin_sponsored_hide(chat_id, message_id) == Some(true)
         {
             session.accept_sponsored_hidden(chat_id);
@@ -559,7 +559,7 @@ impl QuillApp {
         message_id: i64,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live
@@ -571,7 +571,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_OPS_COULD_NOT_SEND_REPORT)),
                 },
             );
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             if session
                 .begin_sponsored_report(chat_id, message_id)
                 .is_some()
@@ -609,7 +609,7 @@ impl QuillApp {
         else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             self.screen.connection.set_note_for(
                 &self.screen.windows,
                 match live.driver.report_sponsored_message(
@@ -621,7 +621,7 @@ impl QuillApp {
                     Err(_) => StatusNote::error(tr(keys::Q_OPS_COULD_NOT_SEND_REPORT)),
                 },
             );
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             let extra = session.request(
                 RequestPurpose::ReportChatSponsoredMessage,
                 Some(flight.chat_id),
@@ -640,18 +640,18 @@ impl QuillApp {
     }
 
     pub(super) fn dismiss_sponsored_report_ui(&mut self, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             session.dismiss_sponsored_report();
-        } else if let Some(live) = self.live.as_mut() {
+        } else if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.dismiss_sponsored_report();
         }
         cx.notify();
     }
 
     pub(super) fn dismiss_sponsored_outcome_ui(&mut self, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             session.clear_sponsored_report_outcome();
-        } else if let Some(live) = self.live.as_mut() {
+        } else if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.clear_sponsored_report_outcome();
         }
         cx.notify();

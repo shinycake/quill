@@ -5,6 +5,7 @@
 
 use super::admin_ui_tests::{BASIC, BOB, CY, GROUP, Rig, Viewer, member};
 use crate::ui::status_note::NoteKind;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{SharedString, TestAppContext};
 use serde_json::{Value, json};
 
@@ -14,7 +15,7 @@ fn refusal() -> Value {
 
 /// The note on screen, if it is one the person sees (a toast).
 fn said(rig: &mut Rig) -> Option<String> {
-    rig.app.read_with(&rig.vcx, |app, _| {
+    rig.app.peek(&rig.vcx, |app, _| {
         let note = app.connection.toasts.note();
         (note.kind() != NoteKind::Silent && !note.is_empty()).then(|| note.text().to_string())
     })
@@ -24,7 +25,7 @@ fn said(rig: &mut Rig) -> Option<String> {
 fn inert(rig: &mut Rig, id: &'static str) -> bool {
     let note = |rig: &mut Rig| {
         rig.app
-            .read_with(&rig.vcx, |app, _| app.connection.status_note().to_string())
+            .peek(&rig.vcx, |app, _| app.connection.status_note().to_string())
     };
     let (sent, before) = (rig.asked_after_edit().len(), note(rig));
     rig.click(id);
@@ -32,7 +33,7 @@ fn inert(rig: &mut Rig, id: &'static str) -> bool {
 }
 
 fn picked(rig: &mut Rig) -> Vec<i64> {
-    rig.app.read_with(&rig.vcx, |app, _| {
+    rig.app.peek(&rig.vcx, |app, _| {
         app.admin
             .member_dialog
             .as_ref()
@@ -203,7 +204,7 @@ fn a_locked_permission_switch_says_why(cx: &mut TestAppContext) {
     rig.edit_group(GROUP);
     rig.click("g1-open-permissions");
     rig.click(SharedString::from("permission-pin-messages-switch"));
-    let hint = rig.app.read_with(&rig.vcx, |app, _| {
+    let hint = rig.app.peek(&rig.vcx, |app, _| {
         app.admin
             .permissions_dialog
             .as_ref()
@@ -339,8 +340,8 @@ fn a_restricted_members_new_limits_take_effect(cx: &mut TestAppContext) {
                 "can_send_photos": photos}})
     };
     let limits = |rig: &mut Rig| {
-        rig.app.read_with(&rig.vcx, |app, _| {
-            app.session()
+        rig.app.peek(&rig.vcx, |app, _| {
+            app.main_session()
                 .and_then(|s| s.chats.get(&GROUP.0))
                 .and_then(|chat| chat.restriction())
                 .map(|r| (r.permissions.can_send_photos, r.until_date))
@@ -364,8 +365,8 @@ fn a_step_refused_after_the_upgrade_is_said(cx: &mut TestAppContext) {
     let mut rig = Rig::new(cx, Viewer::Owner);
     rig.basic_group();
     rig.edit_group(BASIC);
-    rig.app.update(&mut rig.vcx, |app, _| {
-        let driver = &mut app.live.as_mut().expect("live").driver;
+    rig.app.act(&mut rig.vcx, |app, _| {
+        let driver = &mut app.clients.main_mut().expect("live").driver;
         driver
             .save_group_type(
                 BASIC,
@@ -384,8 +385,8 @@ fn a_step_refused_after_the_upgrade_is_said(cx: &mut TestAppContext) {
     // Permissions Save with a slow mode, which needs a supergroup.
     let mut rig = Rig::new(cx, Viewer::Owner);
     rig.basic_group();
-    rig.app.update(&mut rig.vcx, |app, _| {
-        let driver = &mut app.live.as_mut().expect("live").driver;
+    rig.app.act(&mut rig.vcx, |app, _| {
+        let driver = &mut app.clients.main_mut().expect("live").driver;
         let save = PermissionsSave::new(Default::default(), 30, 0);
         driver.save_permissions_box(BASIC, save).expect("sent");
     });

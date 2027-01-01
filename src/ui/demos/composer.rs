@@ -149,7 +149,7 @@ impl QuillApp {
 
     fn demo_group_commands(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use std::sync::atomic::Ordering;
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_group_commands(session, &self.demo_ui.sink, &self.demo_ui.seq);
         }
@@ -166,7 +166,7 @@ impl QuillApp {
     fn demo_composer_bars(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use std::sync::atomic::Ordering;
         let mode = std::env::var("QUILL_DEMO_BARS").unwrap_or_else(|_| "reply".into());
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             apply_composer_bars(session, &self.demo_ui.sink, &self.demo_ui.seq);
             let chat = match mode.as_str() {

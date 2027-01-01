@@ -210,7 +210,7 @@ impl QuillApp {
     /// different queries share the session's one results slot, and would
     /// otherwise replace each other's query at every answer.
     pub(super) fn progress_inline_mode(&mut self, cx: &mut Context<Self>) {
-        if self.live.is_none() {
+        if self.clients.live.as_ref().is_none() {
             return;
         }
         self.in_every_window(cx, |this, cx| this.progress_inline_mode_here(cx));
@@ -274,7 +274,7 @@ impl QuillApp {
                 })
                 .map(|user| (user.id, user.is_bot, user.is_inline))
         });
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         match hit {
@@ -374,7 +374,7 @@ impl QuillApp {
                         gpui_kit::gpui::px(0.),
                         gpui_kit::gpui::px(0.),
                     ));
-                let Some(live) = this.live.as_mut() else {
+                let Some(live) = this.clients.live.as_mut() else {
                     return;
                 };
                 match live.driver.inline_query(user_id, chat_id, &query, "") {
@@ -468,7 +468,7 @@ impl QuillApp {
             return;
         };
         // No connection: nothing is cleared, the typed query stays.
-        if self.live.is_none() {
+        if self.clients.live.as_ref().is_none() {
             self.set_note(StatusNote::error(tr(
                 keys::Q_MEDIA_COULD_NOT_SEND_THE_INLINE,
             )));
@@ -484,7 +484,7 @@ impl QuillApp {
         });
         self.chat_ui.inline.close();
         let reply = self.send_reply_for(chat_id, cx);
-        let sent = self.live.as_mut().map(|live| {
+        let sent = self.clients.live.as_mut().map(|live| {
             live.driver
                 .send_inline_query_result(chat_id, query_id, &result_id, reply)
         });

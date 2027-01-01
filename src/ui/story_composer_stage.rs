@@ -22,9 +22,9 @@ impl QuillApp {
         let Some((chat_id, story_id)) = story else {
             return;
         };
-        let session = match self.live.as_mut() {
+        let session = match self.clients.live.as_mut() {
             Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
+            None => self.clients.demo.as_deref_mut(),
         };
         if let Some(session) = session
             && let Some(reason) = session.stories.manage.failure(request).map(str::to_string)

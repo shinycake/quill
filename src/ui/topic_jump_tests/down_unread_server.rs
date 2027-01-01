@@ -475,7 +475,7 @@ impl Run {
         });
         if view == View::Topic {
             self.forum.update(|app, _, _| {
-                if let Some(live) = app.live.as_mut() {
+                if let Some(live) = app.clients.main_mut() {
                     let _ = live.driver.refresh_forum_topics(FORUM);
                 }
             });
@@ -574,7 +574,7 @@ impl Run {
             .vcx
             .cx
             .update_window(self.handle, |_, window, cx| {
-                app.update(cx, |app, cx| {
+                app.act(cx, |app, cx| {
                     app.in_window_scope(app.window_at(scope), cx, |app, cx| f(app, window, cx))
                         .expect("the window's state")
                 })

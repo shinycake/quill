@@ -38,7 +38,7 @@ use super::super::viewer_state::ViewerUi;
 use super::window_key::{InPlace, WindowKey};
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::*;
-use quill::ids::{ChatId, ChatMessage};
+use quill::ids::{AccountId, ChatId, ChatMessage};
 use quill::lang::{keys, tr};
 use quill::media_viewer::MediaViewerItem;
 use std::cell::{Cell, RefCell};
@@ -298,7 +298,7 @@ impl QuillApp {
             {
                 return false;
             }
-            self.enter_session_view(None);
+            self.enter_session_view(self.windows.here().account, None);
         }
         self.windows.in_place = InPlace::Rest;
         let InPlace::Window(window) = target else {
@@ -319,7 +319,7 @@ impl QuillApp {
         let Some(slot) = self.windows.slot_for(window) else {
             return false;
         };
-        if !self.enter_session_view(Some(chat)) {
+        if !self.enter_session_view(window.account, Some(chat)) {
             return false;
         }
         if self.swap_slot(&slot) {
@@ -327,21 +327,16 @@ impl QuillApp {
         }
         // The session goes back to the main window's view, like a window
         // with no view.
-        self.enter_session_view(None);
+        self.enter_session_view(window.account, None);
         false
     }
 
-    /// Put the view of `target`'s window (`None`: the main window's) in
-    /// the session's place. `false` when the
-    /// session has no view for it (the main window's is in place then).
-    fn enter_session_view(&mut self, target: Option<ChatId>) -> bool {
-        if let Some(live) = self.live.as_mut() {
-            live.driver.session.enter_view(target)
-        } else if let Some(session) = self.demo_session.as_mut() {
-            session.enter_view(target)
-        } else {
-            true
-        }
+    /// Put the view of `chat`'s window (`None`: the main window's) in the
+    /// place of `account`'s session. `false` when that session is gone, or
+    /// has no view for it (the main window's is in place then).
+    fn enter_session_view(&mut self, account: AccountId, chat: Option<ChatId>) -> bool {
+        self.account_session_mut(account)
+            .is_some_and(|session| session.enter_view(chat))
     }
 
     /// Exchange the app's view state with the slot's (symmetric). `false`,
@@ -404,6 +399,20 @@ impl QuillApp {
     ) -> Option<R> {
         let window = self.windows.window_of(chat)?;
         self.in_window_scope(window, cx, f)
+    }
+
+    /// Run `f` for one of the app's helper windows (a call's, the screen
+    /// chooser), which draws and acts for the main window's account.
+    pub(in crate::ui) fn in_helper_window<R>(
+        &mut self,
+        cx: &mut Context<Self>,
+        f: impl FnOnce(&mut Self, &mut Context<Self>) -> R,
+    ) -> R {
+        let outer = self.windows.in_place;
+        self.set_window_scope(self.windows.main());
+        let result = f(self, cx);
+        self.set_window_scope(outer);
+        result
     }
 
     /// Whether a menu, the full selector or the hover button, in any
@@ -587,6 +596,17 @@ impl QuillApp {
         self.set_window_scope(window);
     }
 
+    /// The window of the input being handled lets go once its handlers have
+    /// run: whatever comes after (deferred work, the events an edit emitted,
+    /// the next timer) names its own window, or runs with none in place.
+    pub(super) fn rest_after_input(cx: &mut Context<Self>) {
+        let app = cx.weak_entity();
+        // window-scope: ends the input's own scope; it reads no state.
+        cx.defer(move |cx| {
+            let _ = app.update(cx, |app, _| app.set_window_scope(InPlace::Rest));
+        });
+    }
+
     /// The pointer moved or scrolled over `window`: its state goes
     /// in place for the handlers. An inactive window under the pointer
     /// gets these too, so they say nothing about where a box or a toast
@@ -594,6 +614,37 @@ impl QuillApp {
     pub(super) fn note_window_pointer(&mut self, window: WindowKey) {
         self.set_window_scope(window);
     }
+}
+
+/// [`scope_probe`] for the root of one of the app's helper windows: its
+/// pointer input acts for the main window's account
+/// (`QuillApp::in_helper_window`). It is not a press in the main window, so
+/// a toast or a box still goes where the last one was.
+pub(in crate::ui) fn helper_probe(app: WeakEntity<QuillApp>) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |_, _, window, _| {
+            let enter = move |phase: DispatchPhase, cx: &mut App| {
+                if phase == DispatchPhase::Capture {
+                    let _ = app.update(cx, |app, cx| {
+                        app.note_window_pointer(app.windows.main());
+                        QuillApp::rest_after_input(cx);
+                    });
+                }
+            };
+            let on = enter.clone();
+            window.on_mouse_event(move |_: &MouseDownEvent, phase, _, cx| on(phase, cx));
+            let on = enter.clone();
+            window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| on(phase, cx));
+            let on = enter.clone();
+            window.on_mouse_event(move |_: &MouseMoveEvent, phase, _, cx| on(phase, cx));
+            let on = enter.clone();
+            window.on_mouse_event(move |_: &MouseExitEvent, phase, _, cx| on(phase, cx));
+            window.on_mouse_event(move |_: &ScrollEvent, phase, _, cx| enter(phase, cx));
+        },
+    )
+    .absolute()
+    .size_0()
 }
 
 /// Painted first in a window's root: its capture-phase pointer listeners
@@ -608,11 +659,17 @@ pub(in crate::ui) fn scope_probe(app: WeakEntity<QuillApp>, key: WindowKey) -> i
             let press = {
                 let app = app.clone();
                 move |cx: &mut App| {
-                    let _ = app.update(cx, |app, _| app.note_window_press(key));
+                    let _ = app.update(cx, |app, cx| {
+                        app.note_window_press(key);
+                        QuillApp::rest_after_input(cx);
+                    });
                 }
             };
             let pointer = move |cx: &mut App| {
-                let _ = app.update(cx, |app, _| app.note_window_pointer(key));
+                let _ = app.update(cx, |app, cx| {
+                    app.note_window_pointer(key);
+                    QuillApp::rest_after_input(cx);
+                });
             };
             let on = press.clone();
             window.on_mouse_event(move |_: &MouseDownEvent, phase, _, cx| {
@@ -636,6 +693,18 @@ pub(in crate::ui) fn scope_probe(app: WeakEntity<QuillApp>, key: WindowKey) -> i
             });
             let on = pointer.clone();
             window.on_mouse_event(move |_: &MouseMoveEvent, phase, _, cx| {
+                if phase == DispatchPhase::Capture {
+                    on(cx);
+                }
+            });
+            let on = pointer.clone();
+            window.on_mouse_event(move |_: &MouseExitEvent, phase, _, cx| {
+                if phase == DispatchPhase::Capture {
+                    on(cx);
+                }
+            });
+            let on = pointer.clone();
+            window.on_mouse_event(move |_: &PinchEvent, phase, _, cx| {
                 if phase == DispatchPhase::Capture {
                     on(cx);
                 }

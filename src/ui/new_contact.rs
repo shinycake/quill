@@ -80,14 +80,14 @@ impl QuillApp {
             input.update(cx, |input, cx| input.focus(window, cx));
             return;
         }
-        let sent = match self.live.as_mut() {
+        let sent = match self.clients.live.as_mut() {
             Some(live) => live.driver.add_contact_by_phone(&phone, &first, &last),
             // Demo: no driver, so nothing can join.
             None => Ok(None),
         };
         match sent {
             Ok(request) => {
-                let demo = self.live.is_none();
+                let demo = self.clients.live.as_ref().is_none();
                 if let Some(dialog) = self.screen.dialogs.add_contact_dialog.as_mut()
                     && (request.is_some() || demo)
                 {
@@ -126,6 +126,7 @@ impl QuillApp {
                 _ => None,
             });
         let outcome = self
+            .clients
             .live
             .as_mut()
             .and_then(|live| live.driver.session.users_state.new_contact.take_outcome())

@@ -68,7 +68,7 @@ impl QuillApp {
     /// replaced): its answer is dropped.
     pub(super) fn forget_box_send(&mut self) {
         if let BoxSend::Sending { request, .. } = self.dialogs.box_send {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 live.driver.session.acks.forget(request);
             }
             self.dialogs.box_send = BoxSend::Idle;
@@ -83,7 +83,7 @@ impl QuillApp {
         chat: ChatId,
         then_start: Option<(i64, String)>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.acks.expect(request);
         }
         self.dialogs.box_send = BoxSend::Sending {
@@ -117,6 +117,7 @@ impl QuillApp {
             return;
         }
         let outcome = self
+            .clients
             .live
             .as_mut()
             .and_then(|live| live.driver.session.acks.take(request));
@@ -133,7 +134,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if let (Some((bot_id, parameter)), Some(live)) = (then_start, self.live.as_mut()) {
+        if let (Some((bot_id, parameter)), Some(live)) = (then_start, self.clients.live.as_mut()) {
             let _ = live.driver.send_bot_start_message(chat, bot_id, &parameter);
         }
         if kind == BoxKind::ShareGame {

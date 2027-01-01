@@ -4,6 +4,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -39,8 +40,8 @@ pub(in crate::ui) fn open(
     });
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
             let seq = AtomicU64::new(session.last_seq);
             for i in 0..messages {
@@ -62,7 +63,7 @@ pub(in crate::ui) fn open(
 }
 
 pub(in crate::ui) fn select(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat: ChatId) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(chat, window, cx)
     });
     frames(vcx);

@@ -117,7 +117,9 @@ impl QuillApp {
                 let value = match event {
                     SliderEvent::Change(value) | SliderEvent::Release(value) => value.end(),
                 };
-                this.setup_slider_moved(knob, slider, value, window, cx);
+                this.in_window_of(window, cx, |this, window, cx| {
+                    this.setup_slider_moved(knob, slider, value, window, cx);
+                });
             },
         )
         .detach();

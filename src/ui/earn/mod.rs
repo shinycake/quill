@@ -206,7 +206,7 @@ impl QuillApp {
             &mut quill::connect::ConnectDriver<quill::connect::LiveSender>,
         ) -> Result<(), quill::connect::ConnectSendError>,
     ) {
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => {
                 if call(&mut live.driver).is_err() {
                     self.set_note(StatusNote::error(failure));
@@ -221,10 +221,7 @@ impl QuillApp {
 
     /// The session the earn screens read and write: live or the demo's.
     pub(super) fn earn_session_mut(&mut self) -> Option<&mut Session> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
-        }
+        self.session_mut()
     }
 
     pub(super) fn earn_mut(&mut self) -> Option<&mut EarnState> {
@@ -252,7 +249,7 @@ impl QuillApp {
             return;
         }
         self.enter_earn_layer(panel);
-        if self.live.is_some()
+        if self.clients.live.as_ref().is_some()
             && let Some(earn) = self.earn_mut()
         {
             // A fresh open loads again; going back keeps what was shown.
@@ -321,7 +318,7 @@ impl QuillApp {
 
     /// Load an earn page on the live path; the info panel's open calls it.
     pub(in crate::ui) fn load_earn_panel(&mut self, panel: EarnPanel, is_dark: bool) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let earn = &live.driver.session.payments.earn;
@@ -359,6 +356,7 @@ impl QuillApp {
     /// Poll-loop half: toasts, the browser and the setup page's close.
     pub(in crate::ui) fn drain_earn(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(earn) = self
+            .clients
             .live
             .as_mut()
             .map(|l| &mut l.driver.session.payments.earn)
@@ -388,7 +386,7 @@ impl QuillApp {
             // tdesktop `showBackFromStack` after saving or ending.
             match self.earn.layer.back_pop() {
                 Some(target) => {
-                    if let Some(live) = self.live.as_mut() {
+                    if let Some(live) = self.clients.live.as_mut() {
                         live.driver.set_info_panel(Some(target));
                     }
                 }

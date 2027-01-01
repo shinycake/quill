@@ -20,7 +20,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let picker_open = self.notify.sound_picker_open();
-        if let Some(drain) = self.live.as_mut().map(|live| {
+        if let Some(drain) = self.clients.live.as_mut().map(|live| {
             if !picker_open {
                 live.driver.session.settings.forget_sound_previews();
             }

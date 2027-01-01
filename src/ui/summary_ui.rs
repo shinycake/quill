@@ -225,9 +225,9 @@ impl QuillApp {
         message_id: MessageId,
         cx: &mut Context<Self>,
     ) {
-        let press = match self.live.as_mut() {
+        let press = match self.clients.live.as_mut() {
             Some(live) => live.driver.press_message_summary(chat_id, message_id),
-            None => match self.demo_session.as_deref_mut() {
+            None => match self.clients.demo.as_deref_mut() {
                 Some(session) => Ok(demo_press(session, chat_id, message_id)),
                 None => return,
             },
@@ -244,7 +244,7 @@ impl QuillApp {
     /// again), and the open chat's shown summaries follow its translation
     /// language. True when a row may have changed.
     pub(in crate::ui) fn pump_summaries(&mut self) -> bool {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return false;
         };
         let before = live.driver.session.messages.summaries.revision;

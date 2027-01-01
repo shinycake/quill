@@ -5,6 +5,7 @@
 use super::super::navigation::wheel_ui_tests::{add_photo, new_app, open};
 use crate::ui::forward_stage::{ForwardStage, ShareAt};
 use crate::ui::play_intent::{PlayIntent, PlayTarget};
+use crate::ui::test_act::ActAsMain as _;
 use quill::composer::ForwardDraft;
 use quill::ids::{ChatId, ChatMessage, FileId, MessageId, TopicId};
 
@@ -14,7 +15,7 @@ fn closing_the_viewer_drops_a_timestamp_start(cx: &mut gpui_kit::TestAppContext)
     let vcx = &mut vcx;
     add_photo(&app, vcx, 8801);
     open(&app, vcx, 8801);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.viewer.pending_seek = Some((ChatMessage::new(ChatId(11), MessageId(8802)), 45.0));
         app.close_media_viewer(cx);
         assert_eq!(app.viewer.pending_seek, None);
@@ -29,7 +30,7 @@ fn stepping_to_another_item_drops_a_timestamp_start(cx: &mut gpui_kit::TestAppCo
     add_photo(&app, vcx, 8802);
     open(&app, vcx, 8801);
     let key = ChatMessage::new(ChatId(11), MessageId(8801));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.viewer.pending_seek = Some((key, 45.0));
         // The call that armed it (an open, a quality change) keeps it.
         app.reset_viewer_item_state(cx);
@@ -47,7 +48,7 @@ fn stepping_ends_a_pan_but_not_a_rest_on_a_control(cx: &mut gpui_kit::TestAppCon
     add_photo(&app, vcx, 8801);
     add_photo(&app, vcx, 8802);
     open(&app, vcx, 8801);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.viewer.pointer = Pointer::Panning((1., 1.));
         app.step_media_viewer(1, cx);
         assert_eq!(app.viewer.pointer, Pointer::Away);
@@ -63,7 +64,7 @@ fn stepping_ends_a_pan_but_not_a_rest_on_a_control(cx: &mut gpui_kit::TestAppCon
 fn closing_the_forward_picker_drops_share_at(cx: &mut gpui_kit::TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.share.forward = ForwardStage::Selecting(
             ForwardDraft::from_message(ChatId(11), TopicId::None, MessageId(101), false)
                 .expect("a message to forward"),
@@ -95,7 +96,7 @@ fn a_main_viewer_stop_keeps_a_chat_windows_parked_clip(cx: &mut gpui_kit::TestAp
             window: crate::ui::chat_window::WindowKey::for_tests(Some(ChatId(12))),
         },
     };
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         assert_eq!(
             app.windows.in_place.chat(),
             None,
@@ -120,7 +121,7 @@ fn the_idle_clock_arms_no_timer_while_the_pointer_rests_on_a_control(
     let vcx = &mut vcx;
     add_photo(&app, vcx, 8801);
     open(&app, vcx, 8801);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.viewer_note_pointer(true, cx);
         assert!(app.viewer.visibility.has_timer(), "the open armed it");
     });
@@ -128,7 +129,7 @@ fn the_idle_clock_arms_no_timer_while_the_pointer_rests_on_a_control(
     vcx.executor()
         .advance_clock(std::time::Duration::from_secs(3));
     vcx.run_until_parked();
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         assert!(!app.viewer.visibility.has_timer(), "held: nothing runs");
         // The pointer leaving the controls arms the real deadline.
         app.viewer_note_pointer(false, cx);
@@ -141,10 +142,10 @@ fn every_open_counts_once(cx: &mut gpui_kit::TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     add_photo(&app, vcx, 8801);
-    let before = app.read_with(vcx, |app, _| app.viewer.state.opened());
+    let before = app.peek(vcx, |app, _| app.viewer.state.opened());
     open(&app, vcx, 8801);
-    let once = app.read_with(vcx, |app, _| app.viewer.state.opened());
+    let once = app.peek(vcx, |app, _| app.viewer.state.opened());
     assert_ne!(once, before, "one open, one new count");
-    app.update(vcx, |app, cx| app.close_media_viewer(cx));
-    assert_eq!(app.read_with(vcx, |app, _| app.viewer.state.opened()), once);
+    app.act(vcx, |app, cx| app.close_media_viewer(cx));
+    assert_eq!(app.peek(vcx, |app, _| app.viewer.state.opened()), once);
 }

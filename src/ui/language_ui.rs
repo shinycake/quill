@@ -260,12 +260,12 @@ impl QuillApp {
     /// `getLocalizationTargetInfo`, when this session was never asked. A
     /// failure is `Failed` (drawn with Retry), so this never repeats.
     fn ask_language_packs(&mut self) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.session.settings.language.packs.is_idle()
         {
             let _ = live.driver.request_language_packs();
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.request_beta_language_packs(false);
         }
     }
@@ -274,12 +274,12 @@ impl QuillApp {
     fn retry_language_packs(&mut self, cx: &mut Context<Self>) {
         // The request begins the stage itself (Failed -> Loading); a send
         // that fails lands in Failed again, drawn with this Retry.
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.session.settings.language.packs.can_ask()
         {
             let _ = live.driver.request_language_packs();
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.request_beta_language_packs(true);
         }
         cx.notify();
@@ -310,7 +310,7 @@ impl QuillApp {
 
     /// The official packs: TDLib's list, or the demo fixture.
     fn official_language_packs(&self) -> Vec<LanguagePackInfoData> {
-        match self.live.as_ref() {
+        match self.clients.live.as_ref() {
             Some(live) => live
                 .driver
                 .session
@@ -327,7 +327,7 @@ impl QuillApp {
     /// The beta packs translated far enough to list: TDLib's answers, or
     /// the demo fixture.
     fn beta_language_packs(&self) -> Vec<LanguagePackInfoData> {
-        match self.live.as_ref() {
+        match self.clients.live.as_ref() {
             Some(live) => live.driver.session.settings.language.listed_betas(),
             None => super::language_demo::demo_beta_packs(),
         }
@@ -338,7 +338,7 @@ impl QuillApp {
     /// pack being fetched. Picking the pack in use during a switch cancels
     /// that switch.
     pub(super) fn choose_language(&mut self, info: LanguagePackInfoData, cx: &mut Context<Self>) {
-        let in_flight = self.live.as_ref().and_then(|live| {
+        let in_flight = self.clients.live.as_ref().and_then(|live| {
             live.driver
                 .session
                 .settings
@@ -350,7 +350,7 @@ impl QuillApp {
         if info.id == target {
             return;
         }
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => {
                 if let Err(err) = live.driver.switch_language(info) {
                     self.set_note(StatusNote::error(user_error_for(
@@ -371,6 +371,7 @@ impl QuillApp {
     /// strings, a reload request or an error.
     pub(super) fn drain_language(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(state) = self
+            .clients
             .live
             .as_mut()
             .map(|live| &mut live.driver.session.settings.language)
@@ -398,14 +399,14 @@ impl QuillApp {
                 // A switch the person started wins over a reload of the old
                 // pack: its strings are newer anyway.
                 LanguageEvent::Reload => {
-                    if let (Some(info), Some(live)) = (current.clone(), self.live.as_mut())
+                    if let (Some(info), Some(live)) = (current.clone(), self.clients.live.as_mut())
                         && live.driver.session.settings.language.switching().is_none()
                     {
                         let _ = live.driver.switch_language(info);
                     }
                 }
                 LanguageEvent::SwitchFailed(error) => {
-                    if let Some(live) = self.live.as_mut() {
+                    if let Some(live) = self.clients.live.as_mut() {
                         let _ = live.driver.restore_language_option();
                     }
                     self.set_note(StatusNote::error(error));
@@ -467,7 +468,7 @@ impl QuillApp {
         {
             return;
         }
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live
                 .driver
                 .session
@@ -501,7 +502,7 @@ impl QuillApp {
 
     /// Where the choice is saved; demos never write it.
     fn language_root(&self) -> Option<std::path::PathBuf> {
-        self.live.as_ref()?;
+        self.clients.live.as_ref()?;
         quill::settings::safe_app_root()
     }
 
@@ -670,6 +671,7 @@ impl QuillApp {
             beta,
         } = language_rows(&official, &betas, &shown_recent, &current, &query);
         let packs = self
+            .clients
             .live
             .as_ref()
             .map(|l| &l.driver.session.settings.language.packs);

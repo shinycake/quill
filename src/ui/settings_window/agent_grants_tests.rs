@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -53,7 +54,7 @@ fn settle(vcx: &mut VisualTestContext) {
 fn open_page(cx: &mut TestAppContext) -> (Entity<QuillApp>, Entity<QuillShell>, VisualTestContext) {
     let (app, shell, mut vcx) = new_app(cx);
     reset_for_test(&AccountKey::primary());
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.open_settings(Some(Page::AgentAccess), cx);
         cx.notify();
     });
@@ -100,7 +101,7 @@ fn all_other_chats_ask_first(cx: &mut TestAppContext) {
     vcx.update(|window, cx| window.click("agent-consent-cancel", cx));
     settle(vcx);
     assert_eq!(now().all_chats, None);
-    assert!(app.read_with(vcx, |app, _| app.agent_ui.consent().is_none()));
+    assert!(app.peek(vcx, |app, _| app.agent_ui.consent().is_none()));
     assert_eq!(
         shell.read_with(vcx, |shell, _| shell.open_dialog.kind()),
         None
@@ -141,7 +142,7 @@ fn contacts_and_added_chats_are_editable(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = open_page(cx);
     let vcx = &mut vcx;
     // The contacts row sits below the window's first screen.
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let scroll = &app.agent_ui.page.scroll;
         let offset = scroll.offset();
         scroll.set_offset(gpui_kit::point(offset.x, offset.y - px(240.)));

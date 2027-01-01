@@ -245,10 +245,13 @@ impl QuillApp {
             .map(|call| call.id);
         self.group_call_screen.want_stream(intent, tracked);
         // A new ask starts clean: only an error after it ends the wish.
-        let calls = if let Some(live) = self.live.as_mut() {
+        let calls = if let Some(live) = self.clients.live.as_mut() {
             Some(&mut live.driver.session.calls)
         } else {
-            self.demo_session.as_mut().map(|session| &mut session.calls)
+            self.clients
+                .demo
+                .as_deref_mut()
+                .map(|session| &mut session.calls)
         };
         if let Some(calls) = calls {
             calls.group_call_error = None;
@@ -522,7 +525,7 @@ impl QuillApp {
     /// Whether you muted the stream's sound for yourself (tdesktop's
     /// local mute, the Settings box's "Mute for me").
     pub(super) fn stream_muted(&self) -> bool {
-        match self.live.as_ref() {
+        match self.clients.live.as_ref() {
             Some(live) => live
                 .driver
                 .session
@@ -538,7 +541,7 @@ impl QuillApp {
     /// for you only, through the call's playback.
     pub(super) fn toggle_stream_mute(&mut self, cx: &mut Context<Self>) {
         let muted = self.stream_muted();
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => {
                 let call_id = live
                     .driver

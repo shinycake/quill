@@ -20,6 +20,7 @@ impl QuillApp {
         use quill::settings::CustomKeybinding;
 
         let customs: Vec<CustomKeybinding> = self
+            .clients
             .live
             .as_ref()
             .map(|live| live.driver.load_custom_keybindings())
@@ -125,7 +126,7 @@ impl QuillApp {
                                             id: id.clone(),
                                             keystroke: String::new(),
                                         };
-                                        if let Some(live) = this.live.as_mut() {
+                                        if let Some(live) = this.clients.live.as_mut() {
                                             live.driver.save_custom_keybinding(custom);
                                             let customs = live.driver.load_custom_keybindings();
                                             if !apply_custom_bindings(cx, &customs) {
@@ -215,6 +216,7 @@ impl QuillApp {
             return;
         };
         let customs = self
+            .clients
             .live
             .as_ref()
             .map(|live| live.driver.load_custom_keybindings())
@@ -230,7 +232,7 @@ impl QuillApp {
             id: id.clone(),
             keystroke: chord,
         };
-        let saved = self.live.as_mut().map(|live| {
+        let saved = self.clients.live.as_mut().map(|live| {
             live.driver.save_custom_keybinding(custom);
             live.driver.load_custom_keybindings()
         });

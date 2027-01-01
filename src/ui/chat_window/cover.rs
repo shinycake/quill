@@ -281,9 +281,11 @@ impl QuillApp {
             self.tick_app(cx);
         }
         if woke {
-            self.resume_event_log_poll(cx);
-            self.resume_global_ptt_permission(cx);
-            self.resume_qr_clock(cx);
+            self.in_window_scope(self.windows.main(), cx, |this, cx| {
+                this.resume_event_log_poll(cx);
+                this.resume_global_ptt_permission(cx);
+                this.resume_qr_clock(cx);
+            });
         }
     }
 

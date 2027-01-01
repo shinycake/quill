@@ -6,6 +6,7 @@ use crate::ui::chat_row::ChatPreviewState;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -42,8 +43,8 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 fn preview_row_menu_opens_the_chat(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    let (open, other) = app.read_with(vcx, |app, _| {
-        let session = app.session().expect("demo session");
+    let (open, other) = app.peek(vcx, |app, _| {
+        let session = app.main_session().expect("demo session");
         let open = session.open_chat_id().expect("the demo opens a chat");
         let other = session
             .histories
@@ -54,7 +55,7 @@ fn preview_row_menu_opens_the_chat(cx: &mut TestAppContext) {
         (open, other)
     });
     assert_ne!(open, other);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.message_ui.menu.open_peek(ChatPreviewState {
             chat_id: other,
             anchor: point(px(300.), px(300.)),
@@ -79,8 +80,11 @@ fn preview_row_menu_opens_the_chat(cx: &mut TestAppContext) {
     vcx.simulate_mouse_move(item, None, Modifiers::default());
     vcx.simulate_click(item, Modifiers::default());
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.message_ui.menu.peek_idle(), "the preview closes");
-        assert_eq!(app.session().and_then(|s| s.open_chat_id()), Some(other));
+        assert_eq!(
+            app.main_session().and_then(|s| s.open_chat_id()),
+            Some(other)
+        );
     });
 }

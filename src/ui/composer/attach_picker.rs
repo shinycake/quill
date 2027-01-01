@@ -19,13 +19,15 @@ impl QuillApp {
             "QUILL_ATTACH_PHOTO"
         };
         let preset = std::env::var_os(env_key).map(PathBuf::from).or_else(|| {
-            (self.live.is_none() && self.demo_session.is_some()).then(|| {
-                demo_media_allowlist().join(if as_files {
-                    "demo-notes.txt"
-                } else {
-                    "demo-thumb.png"
-                })
-            })
+            (self.clients.live.as_ref().is_none() && self.clients.demo.as_deref().is_some()).then(
+                || {
+                    demo_media_allowlist().join(if as_files {
+                        "demo-notes.txt"
+                    } else {
+                        "demo-thumb.png"
+                    })
+                },
+            )
         });
         if let Some(path) = preset {
             self.attach_picked(vec![path], as_files, cx);

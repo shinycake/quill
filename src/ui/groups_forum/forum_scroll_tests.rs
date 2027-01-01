@@ -6,6 +6,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -43,8 +44,8 @@ fn open(cx: &mut TestAppContext, width: f32) -> (Entity<QuillApp>, VisualTestCon
 
 /// `count` topics, ids 1000.., newest first, the last one the oldest.
 fn fill(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, count: i32) {
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.deselect_topic();
         let seed = session.ordered_forum_topics(quill::ids::ChatId(FORUM))[0].clone();
         let topics = (0..count)
@@ -89,7 +90,7 @@ fn scrolls_to_the_last_topic(cx: &mut TestAppContext, width: f32, pane: &'static
     let (app, mut vcx) = open(cx, width);
     for layout in [LayoutStyle::Classic, LayoutStyle::Floating] {
         for density in [Density::Standard, Density::Compact] {
-            app.update(&mut vcx, |app, cx| {
+            app.act(&mut vcx, |app, cx| {
                 app.set_appearance(cx, |appearance| {
                     appearance.layout = layout;
                     appearance.density = density;
@@ -97,7 +98,7 @@ fn scrolls_to_the_last_topic(cx: &mut TestAppContext, width: f32, pane: &'static
             });
             for count in [5, 40, 150] {
                 fill(&app, &mut vcx, count);
-                let height = app.update(&mut vcx, |app, _| app.shape().topic_row_height);
+                let height = app.act(&mut vcx, |app, _| app.shape().topic_row_height);
                 let area = bounds(&mut vcx, pane);
                 wheel(&mut vcx, area, -100_000.);
                 let at = format!("{layout:?} {density:?} {count} topics at {width}");
@@ -129,15 +130,15 @@ fn a_one_column_window_scrolls_to_its_last_topic(cx: &mut TestAppContext) {
 fn the_topic_tabs_scroll_to_their_last_tab(cx: &mut TestAppContext) {
     let _prefs = crate::ui::appearance::own_appearance_prefs("quill-forum-tabs-scroll");
     let (app, mut vcx) = open(cx, 1100.);
-    app.update(&mut vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(&mut vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.threads.forum_tabs_supergroups.insert(FORUM);
         cx.notify();
     });
     fill(&app, &mut vcx, 60);
     // Top, Bottom, Left: the toggle's order.
     for vertical in [false, false, true] {
-        let scroll = app.update(&mut vcx, |app, _| {
+        let scroll = app.act(&mut vcx, |app, _| {
             let tabs = &app.history.subsection_tabs;
             if vertical {
                 tabs.column.clone()
@@ -167,9 +168,9 @@ fn the_topic_tabs_scroll_to_their_last_tab(cx: &mut TestAppContext) {
             scroll.offset().x
         };
         assert!(moved < px(0.), "vertical {vertical}: nothing scrolled");
-        app.update(&mut vcx, |app, cx| {
+        app.act(&mut vcx, |app, cx| {
             let chat = app.open_chat_id().expect("open");
-            let session = app.demo_session.as_mut().expect("demo session");
+            let session = app.clients.main_demo_mut().expect("demo session");
             session.cycle_subsection_tabs_mode(chat);
             cx.notify();
         });
@@ -184,7 +185,7 @@ fn the_manage_topics_box_scrolls_to_its_last_topic(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, 1280.);
     fill(&app, &mut vcx, 60);
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.open_forum_manage_dialog(quill::ids::ChatId(FORUM), window, cx);
         });
     });
@@ -205,7 +206,7 @@ fn the_topics_in_the_conversation_pane_scroll(cx: &mut TestAppContext) {
     let _prefs = crate::ui::appearance::own_appearance_prefs("quill-forum-pane-scroll");
     let (app, mut vcx) = open(cx, 900.);
     fill(&app, &mut vcx, 60);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.history.forum_peek = crate::ui::history_state::ForumPeek::Chats {
             forum: quill::ids::ChatId(FORUM),
         };
@@ -213,7 +214,7 @@ fn the_topics_in_the_conversation_pane_scroll(cx: &mut TestAppContext) {
     });
     frames(&mut vcx);
     assert!(vcx.debug_bounds("forum-column").is_none(), "no column here");
-    let area = app.update(&mut vcx, |app, _| app.history.topic_list.handle.bounds());
+    let area = app.act(&mut vcx, |app, _| app.history.topic_list.handle.bounds());
     wheel(&mut vcx, area, -100_000.);
     let last = row(&mut vcx, 1059);
     assert!(last.bottom() <= area.bottom() && last.top() >= area.top());

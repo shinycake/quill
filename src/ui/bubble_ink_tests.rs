@@ -12,6 +12,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::message_media::{bubble_accent, call_colors, disc_colors};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{App, AppContext, Entity, Hsla, Rgba, TestAppContext, VisualTestContext, px, size};
 use quill::app_theme::{BuiltinTheme, ThemeId};
@@ -134,7 +135,7 @@ fn hidden(name: &str, drawn: &Drawn, text: Hsla, stops: &[u32]) -> Vec<String> {
 fn controls_show_on_every_built_in_theme_and_accent(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let mut failures = Vec::new();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         for theme in BuiltinTheme::ALL {
             let accents = std::iter::once(None).chain(theme.accent_choices().iter().map(Some));
             for accent in accents {
@@ -250,7 +251,7 @@ fn layout_density_and_glass_do_not_change_the_fill(cx: &mut TestAppContext) {
     use quill::glass::Material;
     use quill::layout_style::LayoutStyle;
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.appearance.day_theme = ThemeId::Builtin(BuiltinTheme::Classic);
         app.appearance.theme = quill::settings::ThemeChoice::Light;
         app.appearance.auto_night = quill::settings::AutoNight::Off;
@@ -284,7 +285,7 @@ fn controls_show_on_the_wallpaper_without_bubbles(cx: &mut TestAppContext) {
     use quill::settings::WallpaperSource;
     let (app, mut vcx) = new_app(cx);
     let mut failures = Vec::new();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         let chosen = [None, Some(0xffffff), Some(0x6ba587), Some(0x101418)];
         for theme in BuiltinTheme::ALL {
             let accents = std::iter::once(None).chain(theme.accent_choices().iter().map(Some));

@@ -23,7 +23,7 @@ impl QuillApp {
         let chat = session.and_then(|s| s.open_chat_id().and_then(|id| s.chats.get(&id.0)));
         let muted = session.is_some_and(|s| chat.is_some_and(|c| s.effective_muted(c)));
         let archived = chat.is_some_and(|c| c.in_archive());
-        let live = self.live.is_some();
+        let live = self.clients.live.as_ref().is_some();
         let owner = cx.entity().downgrade();
         let chat_id = chat.map(|c| c.id);
         // What the entries were built for: a click acts on that chat on

@@ -438,7 +438,7 @@ impl QuillApp {
             self.session().and_then(|s| s.users_state.open_info_panel),
             Some(InfoPanelTarget::Earn(EarnPanel::Join { .. }))
         );
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         // The file layer asks once per file and again only after a refused

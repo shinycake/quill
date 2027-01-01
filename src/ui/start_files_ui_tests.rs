@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
 use quill::ids::ChatId;
@@ -42,8 +43,8 @@ fn a_file() -> PathBuf {
 }
 
 fn first_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> ChatId {
-    app.update_in(vcx, |app, _, _| {
-        let session = app.demo_session.as_ref().expect("demo session");
+    app.act_in(vcx, |app, _, _| {
+        let session = app.main_demo().expect("demo session");
         ChatId(*session.chats.keys().min().expect("a chat"))
     })
 }
@@ -53,7 +54,7 @@ fn files_from_outside_open_the_chooser(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let file = a_file();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.begin_start_files(vec![file.clone(), file.clone()], cx);
         assert_eq!(
             app.start_files.choosing.files(),
@@ -71,8 +72,8 @@ fn a_chat_that_takes_no_files_keeps_the_chooser_open(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let chat = first_chat(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
-        let session = app.demo_session.as_mut().unwrap();
+    app.act_in(vcx, |app, window, cx| {
+        let session = app.clients.main_demo_mut().unwrap();
         let summary = session.chats.get_mut(&chat.0).unwrap();
         summary.kind = ChatKind::Supergroup {
             supergroup_id: 4242,
@@ -98,7 +99,7 @@ fn a_chat_that_takes_files_opens_with_them_attached(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     let chat = first_chat(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.begin_start_files(vec![a_file()], cx);
         app.choose_start_files_chat(chat, window, cx);
         assert!(!app.start_files.choosing.is_choosing());
@@ -111,10 +112,10 @@ fn a_chat_that_takes_files_opens_with_them_attached(cx: &mut TestAppContext) {
 fn a_chat_that_does_not_open_keeps_the_files_in_the_chooser(cx: &mut TestAppContext) {
     let (app, _shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| app.begin_start_files(vec![a_file()], cx));
-    let chat = app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, cx| app.begin_start_files(vec![a_file()], cx));
+    let chat = app.act_in(vcx, |app, _, _| {
         let open = app.open_chat_id();
-        let session = app.demo_session.as_ref().expect("demo session");
+        let session = app.main_demo().expect("demo session");
         session
             .chats
             .keys()
@@ -123,7 +124,7 @@ fn a_chat_that_does_not_open_keeps_the_files_in_the_chooser(cx: &mut TestAppCont
             .find(|id| Some(*id) != open)
             .expect("a second chat")
     });
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         // A driver that is not granted the chat cannot open it: the list
         // does not open it either.
         quill::agent::ui_driver::guard::set_injecting(true);

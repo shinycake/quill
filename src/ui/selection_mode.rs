@@ -418,6 +418,7 @@ impl QuillApp {
             return;
         }
         let sent = self
+            .clients
             .live
             .as_mut()
             .is_none_or(|live| live.driver.ensure_media_files(&missing).is_ok());
@@ -633,7 +634,8 @@ impl QuillApp {
                         // Reports and "delete all" name the messages, so
                         // they go out before the delete; a send that fails
                         // keeps the box open and deletes nothing.
-                        if let (Some((choice, people)), Some(live)) = (&picked, this.live.as_mut())
+                        if let (Some((choice, people)), Some(live)) =
+                            (&picked, this.clients.live.as_mut())
                             && live
                                 .driver
                                 .moderate_selection(chat_id, people, *choice)
@@ -689,7 +691,7 @@ impl QuillApp {
         let ids = ids.as_slice();
         let mut went_out = true;
         if !ids.is_empty() {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 match live.driver.delete_selected(chat_id, ids, revoke) {
                     Err(_) => {
                         went_out = false;
@@ -699,13 +701,13 @@ impl QuillApp {
                     }
                     Ok(request) => {
                         if self.begin_vanish(chat_id, ids, Deletion::Sent(request))
-                            && let Some(live) = self.live.as_mut()
+                            && let Some(live) = self.clients.live.as_mut()
                         {
                             live.driver.session.acks.expect(request);
                         }
                     }
                 }
-            } else if self.demo_session.is_some() {
+            } else if self.clients.demo.as_deref().is_some() {
                 self.begin_vanish(chat_id, ids, Deletion::Local);
                 for id in ids {
                     self.apply_demo_delete(chat_id, *id);

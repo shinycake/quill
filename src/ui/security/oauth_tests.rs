@@ -6,6 +6,7 @@ use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -60,8 +61,11 @@ fn oauth_dialog_renders_details_accepts_and_declines(cx: &mut TestAppContext) {
         window.click("oauth-accept", cx);
     });
     assert_eq!(settle(&shell, vcx), None);
-    app.read_with(vcx, |app, _| {
-        assert!(app.session().is_some_and(|s| !s.auth_state.oauth.is_open()));
+    app.peek(vcx, |app, _| {
+        assert!(
+            app.main_session()
+                .is_some_and(|s| !s.auth_state.oauth.is_open())
+        );
     });
 }
 
@@ -153,7 +157,7 @@ fn oauth_twofa_and_login_email_render_across_ui_permutation_matrix(cx: &mut Test
     for (label, layout, density, glass, rail, theme, width) in matrix {
         // 1. OAuth TON Connect policy dialog
         let (app, shell, mut vcx) = open_demo(cx, "ready-oauth-ton", width, 820.);
-        app.update(&mut vcx, |app, cx| {
+        app.act(&mut vcx, |app, cx| {
             app.appearance.layout = layout;
             app.appearance.density = density;
             app.appearance.glassiness = glass;
@@ -178,7 +182,7 @@ fn oauth_twofa_and_login_email_render_across_ui_permutation_matrix(cx: &mut Test
 
         // 2. Two-Step verified recovery code view
         let (app, shell, mut vcx) = open_demo(cx, "ready-twofa-recovery", width, 820.);
-        app.update(&mut vcx, |app, cx| {
+        app.act(&mut vcx, |app, cx| {
             app.appearance.layout = layout;
             app.appearance.density = density;
             app.appearance.glassiness = glass;
@@ -194,7 +198,7 @@ fn oauth_twofa_and_login_email_render_across_ui_permutation_matrix(cx: &mut Test
 
         // 3. Privacy & Security page with login-email-required card + setting-Passkeys row
         let (app, shell, mut vcx) = open_demo(cx, "ready-login-email-required", width, 820.);
-        app.update(&mut vcx, |app, cx| {
+        app.act(&mut vcx, |app, cx| {
             app.seed_demo_passkeys();
             app.appearance.layout = layout;
             app.appearance.density = density;

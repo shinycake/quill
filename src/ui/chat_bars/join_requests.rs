@@ -84,10 +84,12 @@ impl QuillApp {
         let subscription = cx.subscribe_in(
             &search,
             window,
-            move |this, state, event: &InputEvent, _window, cx| {
+            move |this, state, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::Change) {
                     let query = state.read(cx).value().trim().to_string();
-                    this.search_join_requests(chat_id, &query, cx);
+                    this.in_window_of(window, cx, |this, _, cx| {
+                        this.search_join_requests(chat_id, &query, cx);
+                    });
                 }
             },
         );
@@ -103,7 +105,7 @@ impl QuillApp {
 
     /// Ask for the list: see `ConnectDriver::ask_join_requests`.
     pub(in crate::ui) fn ask_join_requests(&mut self, chat_id: ChatId, query: &str, refresh: bool) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.ask_join_requests(chat_id, query, refresh);
         }
     }
@@ -116,7 +118,7 @@ impl QuillApp {
             .as_ref()
             .map(|dialog| dialog.search.read(cx).value().trim().to_string())
             .unwrap_or_default();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.retry_join_requests(chat_id, &query);
         }
         cx.notify();
@@ -130,7 +132,7 @@ impl QuillApp {
         query: &str,
         cx: &mut Context<Self>,
     ) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let current = live
@@ -217,7 +219,7 @@ impl QuillApp {
     ) {
         self.screen.connection.set_note_for(
             &self.screen.windows,
-            match self.live.as_mut() {
+            match self.clients.live.as_mut() {
                 Some(live) => match live.driver.process_all_chat_join_requests(chat_id, approve) {
                     Ok(_) => StatusNote::silent(tr(keys::Q_CHAT_PROCESSING_JOIN_REQUESTS)),
                     Err(_) => StatusNote::error(tr(keys::Q_CHAT_COULD_NOT_PROCESS_JOIN_REQUESTS)),
@@ -230,7 +232,7 @@ impl QuillApp {
 
     /// B8: next page of the join-request list.
     pub(super) fn load_more_join_requests(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.load_more_chat_join_requests(chat_id).is_err()
         {
             self.set_status_note(

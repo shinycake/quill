@@ -15,7 +15,7 @@ use quill::telegram::envelope::ChatKind;
 impl QuillApp {
     /// Retry on a boost status that did not arrive.
     fn retry_boost_status(&mut self, chat_id: ChatId, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.fetch_chat_boost_status(chat_id);
         }
         cx.notify();

@@ -7,6 +7,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::saved_sublists::SavedMode;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
@@ -31,8 +32,8 @@ const LAST: i64 = 9_760;
 const UNNAMED: i64 = 9_751;
 
 fn apply(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, update: serde_json::Value) {
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let sink: Arc<dyn DiagnosticSink> = Arc::new(MemorySink::new());
         let seq = AtomicU64::new(session.last_seq + 1);
         let json = update.to_string();
@@ -133,12 +134,12 @@ fn settle(vcx: &mut VisualTestContext) {
 }
 
 fn mode(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<SavedMode> {
-    app.read_with(vcx, |app, _| app.saved_mode())
+    app.peek(vcx, |app, _| app.saved_mode())
 }
 
 /// Where `id`'s row starts on the screen.
 fn row_on_screen(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i64) -> f32 {
-    app.update(vcx, |_, _| {
+    app.act(vcx, |_, _| {
         let at = ChatMessage::new(CHAT, MessageId(id));
         let row = crate::ui::vanish::painted_now(at).expect("painted").0;
         f32::from(row.top())
@@ -147,7 +148,7 @@ fn row_on_screen(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i64) -
 
 /// How far below the view's top `id`'s row starts.
 fn row_top(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i64) -> Option<f32> {
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         let view = app.history.viewport.get()?.readable;
         let at = ChatMessage::new(CHAT, MessageId(id));
         let row = crate::ui::vanish::painted_now(at)?.0;
@@ -191,7 +192,7 @@ fn click(vcx: &mut VisualTestContext, selector: &'static str) {
 }
 
 fn composer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (bool, String, bool) {
-    let shown = app.read_with(vcx, |app, _| app.composer_available(app.pane_mode()));
+    let shown = app.peek(vcx, |app, _| app.composer_available(app.pane_mode()));
     let (text, focused) = vcx.update(|window, cx| {
         let composer = &app.read(cx).composer;
         (
@@ -203,7 +204,7 @@ fn composer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (bool, Strin
 }
 
 fn draft(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, text: &str) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer.update(cx, |input, cx| input.focus(window, cx));
     });
     frames(vcx);
@@ -239,7 +240,7 @@ fn the_clicked_message_stays_where_it_was_both_ways(cx: &mut TestAppContext) {
     let filtered = row_top(&app, &mut vcx, id).expect("still on screen");
     assert!((filtered - before).abs() <= 1., "{before} to {filtered}");
     assert_eq!(
-        app.read_with(&vcx, |app, _| app.chat_ui.tag_place),
+        app.peek(&vcx, |app, _| app.chat_ui.tag_place),
         TagPlace::Filtered(Held {
             message: MessageId(id),
             from_top: before
@@ -262,7 +263,7 @@ fn the_clicked_message_stays_where_it_was_both_ways(cx: &mut TestAppContext) {
 fn the_header_says_what_is_shown(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     let status = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.update(vcx, |app, _| app.saved_tag_status().map(|(line, _)| line))
+        app.act(vcx, |app, _| app.saved_tag_status().map(|(line, _)| line))
     };
     let (_, chip) = chip(&app, &mut vcx);
     click(&mut vcx, chip);
@@ -282,7 +283,7 @@ fn the_header_says_what_is_shown(cx: &mut TestAppContext) {
     assert_eq!(status(&app, &mut vcx), None);
 
     // A tag with no name is its picture alone, never "Tag tag".
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let tag = quill::telegram::envelope::ReactionType::emoji("🦄");
         app.click_saved_tag(tag, None, cx);
     });
@@ -323,7 +324,7 @@ fn the_views_cross_unless_motion_is_off(cx: &mut TestAppContext) {
         });
         frames(&mut vcx);
         let crossing = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-            app.read_with(vcx, |app, _| app.history.saved_cross.crossing().is_some())
+            app.peek(vcx, |app, _| app.history.saved_cross.crossing().is_some())
         };
         scroll_back(&mut vcx);
         let (id, chip) = chip(&app, &mut vcx);
@@ -370,19 +371,19 @@ fn a_message_from_elsewhere_keeps_the_filter(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn removing_tags_in_the_filter_lets_messages_go(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let tag = quill::telegram::envelope::ReactionType::emoji("🦄");
         app.click_saved_tag(tag, None, cx);
     });
     settle(&mut vcx);
     let shown = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.saved_history().map_or(0, |(_, h)| h.messages.len())
         })
     };
     assert_eq!(shown(&app, &mut vcx), 1);
     // The chosen tag picked again takes it off, as in the message's menu.
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let choice = quill::state::ReactionChoice::Emoji("🦄".into());
         app.toggle_reaction(CHAT, MessageId(UNNAMED), choice, cx);
     });
@@ -401,7 +402,7 @@ fn adding_and_removing_a_reaction_keeps_the_view(cx: &mut TestAppContext) {
     for _ in 0..2 {
         let row = format!("reaction-strip-{}", 1);
         let at = app
-            .update(&mut vcx, |_, _| {
+            .act(&mut vcx, |_, _| {
                 let at = ChatMessage::new(CHAT, MessageId(id));
                 crate::ui::vanish::painted_now(at).and_then(|p| p.1)
             })
@@ -410,8 +411,8 @@ fn adding_and_removing_a_reaction_keeps_the_view(cx: &mut TestAppContext) {
         vcx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
         vcx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
         frames(&mut vcx);
-        app.update(&mut vcx, |app, cx| {
-            let session = app.demo_session.as_mut().expect("demo session");
+        app.act(&mut vcx, |app, cx| {
+            let session = app.clients.main_demo_mut().expect("demo session");
             crate::ui::demos::reaction_fixtures::seed_reaction_options(
                 session,
                 CHAT,
@@ -433,8 +434,8 @@ fn adding_and_removing_a_reaction_keeps_the_view(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_sublists_filter_stays_read_only(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
-    app.update(&mut vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act(&mut vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.open_saved_sublist(CHAT.0);
         session
             .begin_saved_tag_search(CHAT.0, quill::telegram::envelope::ReactionType::emoji("👍"));
@@ -452,7 +453,7 @@ fn the_composer_stays_in_every_look_and_a_chat_window(cx: &mut TestAppContext) {
     for style in [LayoutStyle::Classic, LayoutStyle::Floating] {
         for (density, width) in [(Density::default(), 560.), (Density::Compact, 1100.)] {
             let (app, mut vcx) = open(cx);
-            app.update(&mut vcx, |app, cx| {
+            app.act(&mut vcx, |app, cx| {
                 app.appearance.layout = style;
                 app.appearance.density = density;
                 cx.notify();
@@ -473,7 +474,7 @@ fn the_composer_stays_in_every_look_and_a_chat_window(cx: &mut TestAppContext) {
 fn a_chat_windows_filter_keeps_its_composer(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     let main = vcx.update(|window, _| window.window_handle());
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_chat_in_new_window(CHAT, window, cx);
     });
     settle(&mut vcx);
@@ -488,7 +489,7 @@ fn a_chat_windows_filter_keeps_its_composer(cx: &mut TestAppContext) {
     let at = own.debug_bounds("reaction-chip-9760-0").expect("a chip");
     own.simulate_click(at.center(), Modifiers::default());
     settle(&mut own);
-    let (filtered, available) = app.update(&mut own, |app, cx| {
+    let (filtered, available) = app.act(&mut own, |app, cx| {
         app.in_window_scope(app.window_at(Some(CHAT)), cx, |app, _| {
             (app.saved_mode(), app.composer_available(app.pane_mode()))
         })

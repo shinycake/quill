@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::link_inbox::attach_main_window;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::input::{InputEvent, TextareaState};
 use gpui_kit::component::{Root, WindowExt as _};
 use gpui_kit::test::TestWindowExt as _;
@@ -119,10 +120,8 @@ fn a_reset_keeps_the_open_chat_the_dialog_and_the_session(cx: &mut TestAppContex
     let opened = open(cx);
     let mut old = VisualTestContext::from_window(opened.window, cx);
     old.run_until_parked();
-    let session_before = old.update(|_, cx| {
-        let app = app_of(&opened);
-        let app = app.read(cx);
-        let session = app.session().map(|s| s as *const _);
+    let session_before = app_of(&opened).peek(&old, |app, _| {
+        let session = app.main_session().map(|s| s as *const _);
         (app.open_chat_id(), session)
     });
     assert!(session_before.0.is_some(), "the demo has a chat open");
@@ -131,12 +130,12 @@ fn a_reset_keeps_the_open_chat_the_dialog_and_the_session(cx: &mut TestAppContex
 
     let mut new = reset(&opened, cx);
 
-    let chat: Option<ChatId> = new.update(|_, cx| app_of(&opened).read(cx).open_chat_id());
+    let chat: Option<ChatId> = app_of(&opened).peek(&new, |app, _| app.open_chat_id());
     assert_eq!(chat, session_before.0);
     let session = new.update(|_, cx| {
         let app = app_of(&opened);
         let app = app.read(cx);
-        app.session().map(|s| s as *const _)
+        app.main_session().map(|s| s as *const _)
     });
     assert_eq!(session, session_before.1, "the same session, never rebuilt");
     assert!(new.update(|window, cx| window.has_active_dialog(cx)));
@@ -158,11 +157,11 @@ fn a_reset_hands_the_capture_block_to_the_new_window(cx: &mut TestAppContext) {
     let opened = open(cx);
     let mut old = VisualTestContext::from_window(opened.window, cx);
     old.update(|_, cx| {
-        app_of(&opened).update(cx, |app, _| {
+        app_of(&opened).act(cx, |app, _| {
             let open = app.open_chat_id();
             let chat = app
-                .demo_session
-                .as_mut()
+                .clients
+                .main_demo_mut()
                 .zip(open)
                 .and_then(|(session, open)| session.chats.get_mut(&open.0));
             if let Some(chat) = chat {

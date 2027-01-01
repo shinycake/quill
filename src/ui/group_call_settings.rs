@@ -152,7 +152,7 @@ impl QuillApp {
     /// now. 1:1 calls always denoise, as in tdesktop.
     pub(super) fn set_call_noise_suppression(&mut self, on: bool, cx: &mut Context<Self>) {
         self.set_call_pref(|prefs| prefs.call_noise_suppression = on, cx);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.apply_call_noise_suppression();
         }
     }

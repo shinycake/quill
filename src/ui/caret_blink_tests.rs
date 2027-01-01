@@ -9,6 +9,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -36,7 +37,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn focus_composer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer
             .update(cx, |composer, cx| composer.focus(window, cx));
     });
@@ -47,7 +48,7 @@ fn focus_composer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 /// of the test clock.
 fn redraws(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> usize {
     let count = Rc::new(Cell::new(0));
-    let composer = app.read_with(vcx, |app, _| app.composer.clone());
+    let composer = app.peek(vcx, |app, _| app.composer.clone());
     let _watch = vcx.update(|_, cx| {
         let count = count.clone();
         cx.observe(&composer, move |_, _| count.set(count.get() + 1))

@@ -57,7 +57,7 @@ impl QuillApp {
             gallery.open() || !gallery.asked_thumbs.is_empty()
         });
         if busy {
-            after_layout(cx, |this, cx| this.shared_media_upkeep(cx, false));
+            after_layout(self, cx, |this, cx| this.shared_media_upkeep(cx, false));
         }
     }
 
@@ -68,6 +68,7 @@ impl QuillApp {
         // nothing to ask, and neither has one logging out or closing (an ask
         // would fail and redraw, frame after frame).
         if !self
+            .clients
             .live
             .as_ref()
             .is_some_and(|live| live.driver.chats_path_active())
@@ -75,7 +76,7 @@ impl QuillApp {
             return;
         }
         let wanted = self.shared_media_wanted_pictures();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             // Not connected: the next look asks again.
             let _ = live.driver.sync_shared_media_thumbs(&wanted);
         }

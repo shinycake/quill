@@ -135,7 +135,7 @@ impl QuillApp {
         };
         self.screen.connection.set_note_for(
             &self.screen.windows,
-            match self.live.as_mut() {
+            match self.clients.live.as_mut() {
                 Some(live) => match live.driver.get_message_link_at(chat_id, message_id, secs) {
                     Ok(_) => StatusNote::info(tr(keys::Q_AV_FETCHING_MESSAGE_LINK)),
                     Err(_) => StatusNote::error(tr(keys::Q_AV_COULD_NOT_GET_MESSAGE_LINK)),

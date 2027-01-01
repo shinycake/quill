@@ -437,7 +437,7 @@ impl QuillApp {
 
     /// The manage screen's "Add Group to a Community".
     pub(super) fn open_add_to_community(&mut self, chat_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && let Err(err) = live.driver.fetch_joined_communities()
         {
             self.set_note(StatusNote::error(user_error(&err)));
@@ -544,7 +544,7 @@ impl QuillApp {
         hidden: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let sent = live
                 .driver
                 .add_community_chat(community_id, chat_id, hidden);
@@ -561,7 +561,7 @@ impl QuillApp {
     /// then `close()`). A refusal says so in a toast (`CollapseFailed`); one
     /// the driver refuses to send is a note.
     pub(super) fn confirm_ungroup(&mut self, community_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && let Some(note) = send_ungroup(&mut live.driver, community_id)
         {
             self.set_note(StatusNote::error(note));
@@ -611,7 +611,7 @@ impl QuillApp {
         else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let sent = live.driver.remove_community_chat(community_id, chat_id);
             self.community_step_went(Some(community_id), sent);
         }
@@ -625,7 +625,7 @@ impl QuillApp {
         collapsed: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && let Err(err) = live
                 .driver
                 .toggle_community_chats_collapsed(community_id, collapsed)
@@ -652,7 +652,7 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         let over = QuillShell::open_dialog_name(self);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let sent = live

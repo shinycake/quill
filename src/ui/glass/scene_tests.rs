@@ -9,6 +9,7 @@ use crate::ui::chat_row::ChatListItem;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, point, px, size};
@@ -48,7 +49,7 @@ fn glass(vcx: &mut VisualTestContext) -> (usize, usize) {
 }
 
 fn set_material(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, material: Material) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| appearance.material = material);
     });
     frames(vcx);
@@ -56,7 +57,7 @@ fn set_material(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, material: M
 
 /// The Glassiness slider on `notch`.
 fn set_notch(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, notch: Glassiness) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| {
             appearance.glassiness = GlassCoverage::Notch(notch);
         });
@@ -65,7 +66,7 @@ fn set_notch(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, notch: Glassin
 }
 
 fn open_archive_menu(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.message_ui.menu.open_archive(point(px(40.), px(80.)));
         cx.notify();
     });
@@ -104,7 +105,7 @@ fn an_open_menu_is_one_lens_with_glass_on(cx: &mut TestAppContext) {
 
 /// The highlighted chat in the list.
 fn highlighted(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<ChatId> {
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         app.chat_list.items.iter().find_map(|item| match item {
             ChatListItem::Chat { id, .. }
                 if app.chat_list.keys.list_highlighted(ListRow::Chat(*id)) =>
@@ -128,7 +129,9 @@ fn click_below(
         gpui_kit::Modifiers::default(),
     );
     frames(vcx);
-    app.update(vcx, |app, _| app.session().and_then(|s| s.open_chat_id()))
+    app.act(vcx, |app, _| {
+        app.main_session().and_then(|s| s.open_chat_id())
+    })
 }
 
 #[gpui_kit::test]
@@ -136,8 +139,8 @@ fn the_glass_header_stays_above_the_rows_on_every_tab(cx: &mut TestAppContext) {
     quill::settings::use_isolated_app_root(quill::scratch::process_dir("quill-glass-bar"));
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             crate::ui::demo::add_stress_chats(session, 40);
         }
         app.notify_sidebar(cx);
@@ -157,7 +160,7 @@ fn the_glass_header_stays_above_the_rows_on_every_tab(cx: &mut TestAppContext) {
         panic!("the rows are drawn");
     };
     assert!(rows.top() >= bar.bottom(), "the rows start below the bar");
-    let first = app.update(vcx, |app, _| {
+    let first = app.act(vcx, |app, _| {
         app.chat_list.items.iter().find_map(|item| match item {
             ChatListItem::Chat { id, .. } => Some(*id),
             _ => None,
@@ -166,7 +169,7 @@ fn the_glass_header_stays_above_the_rows_on_every_tab(cx: &mut TestAppContext) {
     assert_eq!(click_below(&app, vcx, rows), first);
     // Walking up from the end, the highlight scrolls in at the rows' top,
     // just under the bar.
-    app.update_in(vcx, |app, window, cx| app.focus_chat_list(window, cx));
+    app.act_in(vcx, |app, window, cx| app.focus_chat_list(window, cx));
     frames(vcx);
     vcx.simulate_keystrokes("end");
     frames(vcx);
@@ -184,7 +187,7 @@ fn the_glass_header_stays_above_the_rows_on_every_tab(cx: &mut TestAppContext) {
     assert_eq!(scrolled.origin, rows.origin, "scrolled, the rows stay put");
     // Contacts and Calls keep the same bar at the same place.
     for open in [QuillApp::open_contacts_tab, QuillApp::open_calls_tab] {
-        app.update(vcx, open);
+        app.act(vcx, open);
         frames(vcx);
         let Some(tab_bar) = vcx.debug_bounds("chat-list-glass-bar") else {
             panic!("every tab has the glass bar");
@@ -201,7 +204,7 @@ fn floating_cards_are_glass_only_at_everything_with_the_look_glass(cx: &mut Test
     let _prefs = crate::ui::appearance::own_appearance_prefs("quill-glass-floating-prefs");
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| {
             appearance.layout = quill::layout_style::LayoutStyle::Floating;
         });

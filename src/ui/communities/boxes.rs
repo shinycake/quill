@@ -215,7 +215,7 @@ impl QuillApp {
                                 .label(tr(keys::Q_CHAT_RETRY))
                                 .small()
                                 .on_click(cx.listener(|this, _, _, cx| {
-                                    if let Some(live) = this.live.as_mut()
+                                    if let Some(live) = this.clients.live.as_mut()
                                         && let Err(err) = live.driver.fetch_joined_communities()
                                     {
                                         this.set_note(crate::ui::status_note::StatusNote::error(

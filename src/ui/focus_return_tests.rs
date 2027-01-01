@@ -8,6 +8,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::media_panel::PanelTab;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
@@ -38,7 +39,7 @@ fn open_demo(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn focus_composer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer.update(cx, |input, cx| input.focus(window, cx));
     });
     frames(vcx);
@@ -46,7 +47,7 @@ fn focus_composer(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 
 /// Something inside the open layer takes focus, as its search field does.
 fn focus_search(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.pickers
             .reaction_search_input
             .update(cx, |input, cx| input.focus(window, cx));
@@ -55,7 +56,7 @@ fn focus_search(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 }
 
 fn composer_focused(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.composer.read(cx).focus_handle(cx).is_focused(window)
     })
 }
@@ -67,12 +68,12 @@ fn closing_the_emoji_panel_returns_focus_to_the_composer(cx: &mut TestAppContext
     focus_composer(&app, vcx);
     assert!(composer_focused(&app, vcx));
 
-    app.update(vcx, |app, cx| app.open_media_panel(PanelTab::Emoji, cx));
+    app.act(vcx, |app, cx| app.open_media_panel(PanelTab::Emoji, cx));
     frames(vcx);
     focus_search(&app, vcx);
     assert!(!composer_focused(&app, vcx));
 
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         assert!(app.pickers.media_panel.is_open());
         app.close_media_panel(cx);
     });
@@ -85,12 +86,12 @@ fn the_close_button_returns_focus_to_the_composer(cx: &mut TestAppContext) {
     let (app, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
     focus_composer(&app, vcx);
-    app.update(vcx, |app, cx| app.open_media_panel(PanelTab::Emoji, cx));
+    app.act(vcx, |app, cx| app.open_media_panel(PanelTab::Emoji, cx));
     frames(vcx);
     focus_search(&app, vcx);
     vcx.update(|window, cx| window.click("media-panel-close", cx));
     frames(vcx);
-    app.update(vcx, |app, _| assert!(!app.pickers.media_panel.is_open()));
+    app.act(vcx, |app, _| assert!(!app.pickers.media_panel.is_open()));
     assert!(composer_focused(&app, vcx));
 }
 
@@ -99,8 +100,8 @@ fn escape_on_the_sticker_panel_returns_focus_to_the_composer(cx: &mut TestAppCon
     let (app, mut vcx) = open_demo(cx);
     let vcx = &mut vcx;
     focus_composer(&app, vcx);
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.stickers.stickers.open = true;
         }
         cx.notify();
@@ -108,10 +109,10 @@ fn escape_on_the_sticker_panel_returns_focus_to_the_composer(cx: &mut TestAppCon
     frames(vcx);
     focus_search(&app, vcx);
     assert!(!composer_focused(&app, vcx));
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         assert!(app.dismiss_topmost_layer(window, cx));
     });
     frames(vcx);
-    app.update(vcx, |app, _| assert!(!app.sticker_panel_open()));
+    app.act(vcx, |app, _| assert!(!app.sticker_panel_open()));
     assert!(composer_focused(&app, vcx));
 }

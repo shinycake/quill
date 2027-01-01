@@ -85,13 +85,14 @@ impl QuillApp {
     fn demo_live_story_stars(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.seed_demo_live_story(cx);
         if let Some(live) = self
-            .demo_session
-            .as_mut()
+            .clients
+            .demo
+            .as_deref_mut()
             .and_then(|s| s.stories.live.as_mut())
         {
             live.pending_reaction = Some(PendingLiveReaction::add(None, 5, unix_ms_now()));
         }
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             let sink: Arc<dyn DiagnosticSink> = self.demo_ui.sink.clone();
             seed_star_burst(session, &sink, &self.demo_ui.seq);
         }
@@ -102,12 +103,14 @@ impl QuillApp {
         // window-scope: a screenshot demo of the story viewer, which no
         // chat window shows; it only seeds the viewer's star effects.
         cx.observe_self(move |this, cx| {
-            if placed.get() || !this.star_bursts_settled(cx) {
-                return;
-            }
-            placed.set(true);
-            this.demo_star_effects(cx);
-            cx.notify();
+            this.in_helper_window(cx, |this, cx| {
+                if placed.get() || !this.star_bursts_settled(cx) {
+                    return;
+                }
+                placed.set(true);
+                this.demo_star_effects(cx);
+                cx.notify();
+            });
         })
         .detach();
         cx.notify();
@@ -180,7 +183,7 @@ impl QuillApp {
     }
 
     fn demo_live_story_in_call(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             let sink: Arc<dyn DiagnosticSink> = self.demo_ui.sink.clone();
             crate::ui::calls::call_video_demo::seed_video_call(
@@ -196,8 +199,9 @@ impl QuillApp {
     fn demo_live_story_key_taken(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.demo_live_story_in_call(window, cx);
         if let Some(call) = self
-            .demo_session
-            .as_mut()
+            .clients
+            .demo
+            .as_deref_mut()
             .and_then(|s| s.calls.story_stream.as_mut())
         {
             call.transport
@@ -207,7 +211,7 @@ impl QuillApp {
     }
 
     fn seed_demo_live_story(&mut self, cx: &mut Context<Self>) {
-        let Some(session) = self.demo_session.as_mut() else {
+        let Some(session) = self.clients.demo.as_deref_mut() else {
             return;
         };
         self.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);

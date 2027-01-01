@@ -316,7 +316,7 @@ impl QuillApp {
     }
 
     pub(in crate::ui) fn clear_recent_reactions_now(&mut self, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live.driver.clear_recent_reactions() {
                 Ok(_) => {
                     self.pickers.media_panel.key = None;
@@ -330,7 +330,7 @@ impl QuillApp {
                     )));
                 }
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.stickers.message_reaction_options.clear_recent();
             self.pickers.media_panel.key = None;
             self.set_note(crate::ui::status_note::StatusNote::info(tr(

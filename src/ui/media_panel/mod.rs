@@ -324,7 +324,7 @@ impl QuillApp {
         self.cancel_recording_here(cx);
         self.set_media_panel_mode(PanelMode::Compose);
         self.set_media_panel_tab(tab, true, cx);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.open_media_panel();
         }
         self.sync_gif_downloads();
@@ -497,7 +497,7 @@ impl QuillApp {
             .then(|| self.wanted_sticker_search(query))
             .flatten()
             .filter(|wanted| session.stickers.stickers.search.query != *wanted);
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         if keywords {
@@ -804,7 +804,7 @@ impl QuillApp {
         };
         if !need_sets.is_empty() || !need_files.is_empty() {
             self.defer_screen(cx, move |this, _| {
-                if let Some(live) = this.live.as_mut() {
+                if let Some(live) = this.clients.live.as_mut() {
                     let _ = live.driver.ensure_library_sets(&need_sets);
                     let _ = live.driver.ensure_media_files(&need_files);
                 }

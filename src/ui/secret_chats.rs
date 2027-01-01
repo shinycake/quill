@@ -65,13 +65,13 @@ impl QuillApp {
         let Some(chat_id) = self.chat_list.pending_close_secret_chat.take() else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let result = live.driver.close_secret_chat(chat_id);
             self.set_note(match result {
                 Ok(_) => StatusNote::silent(tr(keys::Q_OPS_CLOSING_SECRET_CHAT)),
                 Err(_) => StatusNote::error(tr(keys::Q_OPS_COULD_NOT_CLOSE_SECRET_CHAT)),
             });
-        } else if self.demo_session.is_some() {
+        } else if self.clients.demo.as_deref().is_some() {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_OPS_DEMO_SECRET_CHAT_CLOSE_NO,
             )));
@@ -91,13 +91,13 @@ impl QuillApp {
     /// opens when its `updateNewChat` arrives; the state (Pending →
     /// Ready) arrives as `updateSecretChat`.
     pub(super) fn start_secret_chat_for_user(&mut self, user_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let result = live.driver.start_secret_chat(user_id);
             self.set_note(match result {
                 Ok(_) => StatusNote::silent(tr(keys::Q_OPS_CREATING_SECRET_CHAT)),
                 Err(_) => StatusNote::error(tr(keys::Q_OPS_COULD_NOT_START_SECRET_CHAT)),
             });
-        } else if self.demo_session.is_some() {
+        } else if self.clients.demo.as_deref().is_some() {
             self.set_note(StatusNote::silent(tr(
                 keys::Q_OPS_DEMO_SECRET_CHAT_CREATE_NO,
             )));
@@ -132,7 +132,7 @@ impl QuillApp {
     /// Demo: apply the same update through the reducer so the screenshot
     /// fixture shows the new timer immediately.
     pub(super) fn apply_chat_ttl(&mut self, chat_id: ChatId, secs: i32, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let result = live.driver.set_chat_message_auto_delete_time(chat_id, secs);
             // A refused send keeps the picker, so the pick can be retried
             // (as the sound and mute pickers do).
@@ -148,7 +148,7 @@ impl QuillApp {
             return;
         }
         self.close_ttl_picker();
-        if let Some(session) = self.demo_session.as_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             if let Some(chat) = session.chats.get_mut(&chat_id.0) {
                 chat.message_auto_delete_time = secs;
             }

@@ -677,7 +677,7 @@ impl QuillApp {
         };
         // The set is not known yet; the box is this window's alone.
         self.claim_sticker_set_box(None, cx);
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.fetch_attached_sticker_sets(file_id).is_err()
         {
             self.close_sticker_set_dialog(cx);
@@ -786,7 +786,7 @@ impl QuillApp {
             .filter(|id| history.iter().any(|m| m.id == **id && m.is_pinned))
             .copied()
             .collect();
-        if self.demo_session.is_some() {
+        if self.clients.demo.as_deref().is_some() {
             // Demo: toggle only the messages whose pin state must change.
             let pin_target = pinned.is_empty();
             for id in &ids {
@@ -799,7 +799,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::silent(tr(keys::Q_AV_NO_LIVE_CONNECTION)));
             cx.notify();
             return;

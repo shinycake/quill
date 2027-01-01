@@ -7,6 +7,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::chat_theme::{accent_strong, bg_bubble_incoming};
 use crate::ui::menu_states::MessageMenuState;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{Bounds, Entity, Hsla, Pixels, Quad, TestAppContext, VisualTestContext, point, px};
 use quill::density::Density;
@@ -54,7 +55,7 @@ pub(in crate::ui) fn send(
     let json = format!(
         r#"{{"@type":"updateNewMessage","message":{{"id":{id},"chat_id":11,"is_outgoing":{ours},"date":1790700000,"content":{content}}}}}"#
     );
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         apply(app, &json);
         cx.notify();
     });
@@ -62,7 +63,7 @@ pub(in crate::ui) fn send(
 
 fn apply(app: &mut QuillApp, json: &str) {
     let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
-    let session = app.demo_session.as_mut().expect("a session");
+    let session = app.clients.main_demo_mut().expect("a session");
     let seq = std::sync::atomic::AtomicU64::new(session.last_seq);
     let owned =
         quill::telegram::client::copy_and_parse(json, &seq, &sink).expect("the update is read");
@@ -74,7 +75,7 @@ pub(in crate::ui) fn open(
     height: f32,
 ) -> (Entity<QuillApp>, VisualTestContext) {
     let (app, mut vcx) = open_demo(cx, "ready-reactions", height);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.close_message_menu();
         cx.notify();
     });
@@ -85,7 +86,7 @@ pub(in crate::ui) fn open(
         say(&app, &mut vcx, id, true, "One line of ours");
     }
     frames(&mut vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.history
             .scroller
             .update(cx, |state, cx| state.scroll_to_end(cx));
@@ -153,7 +154,7 @@ fn close(a: impl Into<f32>, b: f32) {
 }
 
 pub(super) fn set(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, density: Density, font: u8) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| {
             appearance.density = density;
             appearance.font_size_px = font;
@@ -164,7 +165,7 @@ pub(super) fn set(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, density: 
 
 fn show_menu(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             let menu = MessageMenuState {
                 chat_id: ChatId(11),
                 message_id: MessageId(OURS[1] as i64),
@@ -197,7 +198,7 @@ fn the_example_s_messages_are_drawn_on_both_bases(cx: &mut TestAppContext) {
         let history = bounds(vcx, ("row", THEIRS[0]));
         close(at(vcx, THEIRS[0]).left() - history.left(), 0.);
         close(history.right() - at(vcx, OURS[0]).right(), 0.);
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             assert_eq!(app.shape().message_side_margin, 16.);
         });
 
@@ -258,12 +259,12 @@ fn the_example_s_menu_is_drawn_on_both_bases(cx: &mut TestAppContext) {
             close(row.left() - panel.left(), 1.);
             close(panel.right() - row.right(), 1.);
         }
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             let menu = app.menu_look().sizes;
             assert_eq!((menu.row_side(), menu.text), (15., 13.));
             assert_eq!(menu.row_side() + 16. + menu.row_gap(), 54.);
         });
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.close_message_menu();
             cx.notify();
         });
@@ -305,7 +306,7 @@ fn every_choice_of_a_bubble_goes_both_ways_on_both_bases(cx: &mut TestAppContext
         }
         file.write(&format!("base: {base};"));
         follow(&app, vcx, &file);
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             let shape = app.shape();
             assert_eq!(shape.bubble_tail, BubbleTail::None);
             assert_eq!(shape.bubble_small_corners, SmallCorners::AlwaysBelow);
@@ -363,7 +364,7 @@ fn every_size_of_a_message_is_drawn(cx: &mut TestAppContext) {
     );
     let at = tail(vcx, OURS[2]).expect("a tail");
     assert_eq!((at.size.width, at.size.height), (px(16.), px(20.)));
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(app.shape().message_side_margin, 18.);
     });
     assert_eq!(bounds(vcx, ("row", OURS[2])).size.height, row);
@@ -420,11 +421,11 @@ fn a_reload_keeps_the_place_far_up_in_a_long_chat(cx: &mut TestAppContext) {
     }
     frames(vcx);
     let place = |vcx: &mut VisualTestContext| {
-        app.read_with(vcx, |app, cx| {
+        app.peek(vcx, |app, cx| {
             app.history.scroller.read(cx).logical_scroll_top()
         })
     };
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.history.scroller.update(cx, |state, cx| {
             state.scroll_to_item(40, cx);
             state.scroll_by(px(12.), cx);
@@ -456,13 +457,13 @@ fn the_wide_layout_puts_every_tail_on_the_left(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx, 900.);
     let vcx = &mut vcx;
     vcx.simulate_resize(gpui_kit::size(px(1600.), px(900.)));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.appearance.adaptive_for_wide = true;
         cx.notify();
     });
     file.write(&example("classic"));
     follow(&app, vcx, &file);
-    assert!(app.read_with(vcx, |app, _| app.chat_wide()));
+    assert!(app.peek(vcx, |app, _| app.chat_wide()));
     assert_eq!(corners(vcx, OURS[1]), [6., 16., 16., 6.]);
     assert_eq!(corners(vcx, OURS[2]), [6., 16., 16., 0.]);
     let at = tail(vcx, OURS[2]).expect("a tail");
@@ -477,7 +478,7 @@ fn without_bubbles_a_file_s_paddings_leave_the_time_alone(cx: &mut TestAppContex
     let file = Named::new("message-plain");
     let (app, mut vcx) = open(cx, 900.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_appearance(cx, |appearance| appearance.bubbles = false);
     });
     for base in ["classic", "floating"] {
@@ -518,7 +519,7 @@ fn a_line_without_a_bubble_ends_a_run_on_both_sides(cx: &mut TestAppContext) {
         say(&app, vcx, above, false, "Above the line");
         send(&app, vcx, above + 1, false, line);
         say(&app, vcx, above + 2, false, "Under the line");
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.history
                 .scroller
                 .update(cx, |state, cx| state.scroll_to_end(cx));
@@ -562,7 +563,7 @@ fn a_caption_that_fits_does_not_wrap_at_any_side_padding(cx: &mut TestAppContext
             side => format!("bubble.side_padding: {side};"),
         });
         follow(&app, vcx, &file);
-        let (counted, text, beside) = app.update(vcx, |app, cx| {
+        let (counted, text, beside) = app.act(vcx, |app, cx| {
             let look = app.bubble_look(cx);
             let width =
                 |look| crate::ui::history::bubble_width::caption_width(cx, &content, look, None);

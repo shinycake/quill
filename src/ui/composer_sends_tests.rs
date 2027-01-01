@@ -10,6 +10,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::scheduled::{ScheduleTarget, picker_value};
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::wall_clock::WallClock;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
@@ -98,13 +99,14 @@ fn assert_nothing_chosen(app: &QuillApp, path: &str) {
 }
 
 fn open_chat(app: &QuillApp) -> Option<ChatId> {
-    app.session().and_then(|session| session.open_chat_id())
+    app.main_session()
+        .and_then(|session| session.open_chat_id())
 }
 
 #[gpui_kit::test]
 fn a_chat_switch_shows_the_other_chats_choices_and_back_restores_them(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.select_listed_chat(A, window, cx);
         choose_everything(app);
         app.select_listed_chat(B, window, cx);
@@ -149,12 +151,12 @@ fn every_way_of_opening_a_chat_shows_its_own_choices(cx: &mut TestAppContext) {
         // Deep links, Settings > Ask a Question and new private chats are
         // opened by the driver once TDLib answers: nothing in the UI runs.
         ("driver", |app, _, _| {
-            app.demo_session.as_mut().expect("demo").open_chat(B);
+            app.clients.main_demo_mut().expect("demo").open_chat(B);
         }),
     ];
     let (app, mut vcx) = new_app(cx);
     for (path, open) in paths {
-        app.update_in(&mut vcx, |app, window, cx| {
+        app.act_in(&mut vcx, |app, window, cx| {
             app.select_listed_chat(A, window, cx);
             if app.pending_attachments().is_empty() {
                 choose_everything(app);
@@ -169,7 +171,7 @@ fn every_way_of_opening_a_chat_shows_its_own_choices(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_send_starts_its_chat_over_and_keeps_the_silent_choice(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.select_listed_chat(A, window, cx);
         app.update_pending_send(|send| {
             send.scheduling = ComposerScheduling::SendWhenOnline;
@@ -193,8 +195,8 @@ fn a_send_starts_its_chat_over_and_keeps_the_silent_choice(cx: &mut TestAppConte
 #[gpui_kit::test]
 fn silent_follows_each_chats_default_and_its_own_override(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
-        let session = app.demo_session.as_mut().expect("demo");
+    app.act_in(&mut vcx, |app, window, cx| {
+        let session = app.clients.main_demo_mut().expect("demo");
         session.sync.set_default_silent(C.0, true);
         app.select_listed_chat(C, window, cx);
         assert!(
@@ -214,7 +216,7 @@ fn silent_follows_each_chats_default_and_its_own_override(cx: &mut TestAppContex
         // Toggled back to the default, nothing is left over.
         app.toggle_composer_silent();
         assert_eq!(
-            app.session()
+            app.main_session()
                 .and_then(|s| s.sync.silent_choice(&s.account, B.0)),
             None
         );
@@ -227,7 +229,7 @@ fn a_chat_window_keys_its_choices_by_chat_not_by_window(cx: &mut TestAppContext)
     let main: AnyWindowHandle = vcx.window_handle();
     drop(vcx);
     cx.update_window(main, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.select_listed_chat(A, window, cx);
             app.update_pending_attachments(|tray| tray.push(photo("a.jpg")))
                 .expect("an open chat");
@@ -243,7 +245,7 @@ fn a_chat_window_keys_its_choices_by_chat_not_by_window(cx: &mut TestAppContext)
         .expect("B's window");
     cx.update_window(other, |_, window, cx| window.render_frame(cx))
         .unwrap();
-    app.update(cx, |app, _| {
+    app.act(cx, |app, _| {
         // B's window: B's (empty) tray, then a file attached there.
         app.set_window_scope(app.window_at(Some(B)));
         assert_eq!(open_chat(app), Some(B));
@@ -261,7 +263,7 @@ fn a_chat_window_keys_its_choices_by_chat_not_by_window(cx: &mut TestAppContext)
         assert_eq!(names, ["a.jpg"]);
         // B's choice is stored under B, whichever window is drawing.
         let b = SendSlot {
-            account: app.session().expect("demo").account.clone(),
+            account: app.main_session().expect("demo").account.clone(),
             draft: quill::composer::DraftTopic::Chat.key(B.0),
         };
         assert_eq!(app.composer_sends.get(&b).attachments.len(), 1);
@@ -271,7 +273,7 @@ fn a_chat_window_keys_its_choices_by_chat_not_by_window(cx: &mut TestAppContext)
 /// Make the demo session another account: same chats, same chat ids, as
 /// when two accounts share a group or talk to the same user.
 fn become_account(app: &mut QuillApp, key: &AccountKey) {
-    app.demo_session.as_mut().expect("demo").account = key.clone();
+    app.clients.main_demo_mut().expect("demo").account = key.clone();
 }
 
 fn second_account() -> AccountKey {
@@ -312,8 +314,7 @@ fn attachment_at(path: PathBuf, kind: AttachmentKind) -> ComposerAttachment {
 }
 
 fn history_len(app: &QuillApp, chat: ChatId) -> usize {
-    app.demo_session
-        .as_ref()
+    app.main_demo()
         .and_then(|session| session.histories.get(&chat.0))
         .map_or(0, |history| history.messages.len())
 }
@@ -321,8 +322,8 @@ fn history_len(app: &QuillApp, chat: ChatId) -> usize {
 #[gpui_kit::test]
 fn another_account_never_sees_this_accounts_choices_for_the_same_chat_id(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
-        let first = app.session().expect("demo").account.clone();
+    app.act_in(&mut vcx, |app, window, cx| {
+        let first = app.main_session().expect("demo").account.clone();
         let second = second_account();
         app.select_listed_chat(A, window, cx);
         choose_everything(app);
@@ -370,7 +371,7 @@ fn another_account_never_sees_this_accounts_choices_for_the_same_chat_id(cx: &mu
 #[gpui_kit::test]
 fn a_cover_picked_after_a_chat_switch_lands_in_the_chat_it_was_picked_for(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let cover = picture("cover.png");
         let clip_a = std::env::temp_dir().join("a.mp4");
         let clip_b = std::env::temp_dir().join("b.mp4");
@@ -414,7 +415,7 @@ fn a_photo_edit_saved_after_a_chat_switch_replaces_the_photo_it_was_opened_on(
     let (app, mut vcx) = new_app(cx);
     let photo_a = picture("edit-a.png");
     let photo_b = picture("edit-b.png");
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.select_listed_chat(A, window, cx);
         app.update_pending_attachments(|tray| {
             tray.push(attachment_at(photo_a.clone(), AttachmentKind::Photo))
@@ -422,7 +423,7 @@ fn a_photo_edit_saved_after_a_chat_switch_replaces_the_photo_it_was_opened_on(
         app.open_photo_editor(0, cx);
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         assert!(app.viewer.photo_editor.is_some());
         app.select_listed_chat(B, window, cx);
         app.update_pending_attachments(|tray| {
@@ -431,7 +432,7 @@ fn a_photo_edit_saved_after_a_chat_switch_replaces_the_photo_it_was_opened_on(
         app.save_photo_editor(window, cx);
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         assert_eq!(app.pending_attachments()[0].path, photo_b, "B untouched");
         app.select_listed_chat(A, window, cx);
         let edited = &app.pending_attachments()[0];
@@ -446,7 +447,7 @@ fn a_photo_edit_saved_after_a_chat_switch_replaces_the_photo_it_was_opened_on(
 #[gpui_kit::test]
 fn a_schedule_picker_left_by_a_chat_switch_is_dropped_and_sends_nothing(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         // The picker opens at 01:15, which went by once already as CDT.
         cx.set_global(WallClock::chicago_repeated_hour());
         app.select_listed_chat(A, window, cx);
@@ -474,7 +475,7 @@ fn a_schedule_picker_left_by_a_chat_switch_is_dropped_and_sends_nothing(cx: &mut
 #[gpui_kit::test]
 fn a_schedule_in_the_repeated_hour_confirmed_unchanged_keeps_its_pass(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         // The evening before, a message is set for 01:20 CST, the second
         // showing of 01:20.
         let second_pass = WallClock::CHICAGO_FALL_BACK + 1200;
@@ -495,7 +496,7 @@ fn a_schedule_in_the_repeated_hour_confirmed_unchanged_keeps_its_pass(cx: &mut T
 #[gpui_kit::test]
 fn a_time_picked_just_before_its_first_showing_takes_the_second(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         // 01:29:58 CDT: 01:30 CDT is two seconds off, too soon to schedule,
         // and the clock shows 01:30 again an hour later, as CST.
         let first_pass = WallClock::CHICAGO_FALL_BACK - 1800;
@@ -525,7 +526,7 @@ fn a_time_picked_just_before_its_first_showing_takes_the_second(cx: &mut TestApp
 #[gpui_kit::test]
 fn a_price_saved_after_a_chat_switch_goes_to_the_chat_the_box_opened_in(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.select_listed_chat(A, window, cx);
         app.open_price_dialog(window, cx);
         let input = app
@@ -548,9 +549,9 @@ fn a_price_saved_after_a_chat_switch_goes_to_the_chat_the_box_opened_in(cx: &mut
 #[gpui_kit::test]
 fn pay_sends_only_in_the_chat_and_account_it_was_asked_in(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.select_listed_chat(A, window, cx);
-        let session = app.demo_session.as_mut().expect("demo");
+        let session = app.clients.main_demo_mut().expect("demo");
         session.payments.paid_messages.record_answer(
             A.0,
             CanSend::HasPaidMessages { stars: 25 },
@@ -566,7 +567,7 @@ fn pay_sends_only_in_the_chat_and_account_it_was_asked_in(cx: &mut TestAppContex
         assert_eq!(history_len(app, B), before);
         // Another account with the same chat id open: nothing either.
         app.select_listed_chat(A, window, cx);
-        let first = app.session().expect("demo").account.clone();
+        let first = app.main_session().expect("demo").account.clone();
         assert!(app.paid_send_waits(A, "hello", Default::default(), None, cx));
         become_account(app, &second_account());
         let before = history_len(app, A);
@@ -583,7 +584,7 @@ fn pay_sends_only_in_the_chat_and_account_it_was_asked_in(cx: &mut TestAppContex
 #[gpui_kit::test]
 fn an_entry_back_to_nothing_chosen_is_dropped(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.select_listed_chat(A, window, cx);
         assert_eq!(app.composer_sends.slot_count(), 0);
         app.update_pending_send(|send| send.preview.disabled = true);
@@ -602,7 +603,7 @@ fn an_entry_back_to_nothing_chosen_is_dropped(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_file_another_tray_holds_keeps_its_checks_when_one_tray_drops_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let shared = photo("shared.mp4");
         app.select_listed_chat(A, window, cx);
         app.update_pending_attachments(|tray| tray.push(shared.clone()));
@@ -628,7 +629,7 @@ fn a_file_picker_answered_after_a_chat_switch_fills_the_chat_it_was_opened_in(
     cx: &mut TestAppContext,
 ) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let file = picture("late.png");
         app.select_listed_chat(A, window, cx);
         let asked_in = app.send_slot().expect("an open chat");
@@ -646,7 +647,7 @@ fn a_file_picker_answered_after_a_chat_switch_fills_the_chat_it_was_opened_in(
 #[gpui_kit::test]
 fn a_file_picker_answer_for_a_gone_account_or_chat_is_dropped(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let file = picture("gone.png");
         app.select_listed_chat(A, window, cx);
         let account = app.send_slot().expect("an open chat").account;
@@ -666,14 +667,14 @@ fn a_file_picker_answer_for_a_gone_account_or_chat_is_dropped(cx: &mut TestAppCo
 fn the_choices_go_when_the_session_leaves_ready_without_a_logout(cx: &mut TestAppContext) {
     use quill::telegram::envelope::AuthorizationState as Auth;
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.select_listed_chat(A, window, cx);
         choose_everything(app);
         // Still signed in: Ready to Ready keeps them.
         app.forget_sends_after_auth(&Auth::Ready, false);
         assert_eq!(app.pending_attachments().len(), 1);
         // A phone-number prompt that was never a Ready session keeps them.
-        app.demo_session.as_mut().expect("demo").auth = Auth::WaitPhoneNumber;
+        app.clients.main_demo_mut().expect("demo").auth = Auth::WaitPhoneNumber;
         app.forget_sends_after_auth(&Auth::WaitTdlibParameters, false);
         assert_eq!(app.pending_attachments().len(), 1);
         // Ready to WaitPhoneNumber (session terminated): gone.
@@ -682,7 +683,7 @@ fn the_choices_go_when_the_session_leaves_ready_without_a_logout(cx: &mut TestAp
         assert_nothing_chosen(app, "after the session ended");
         // Ready to Closed (bridge lost): gone too.
         choose_everything(app);
-        app.demo_session.as_mut().expect("demo").auth = Auth::Closed;
+        app.clients.main_demo_mut().expect("demo").auth = Auth::Closed;
         app.forget_sends_after_auth(&Auth::Ready, false);
         assert_eq!(app.composer_sends.slot_count(), 0);
     });
@@ -691,7 +692,7 @@ fn the_choices_go_when_the_session_leaves_ready_without_a_logout(cx: &mut TestAp
 #[gpui_kit::test]
 fn a_pending_check_for_another_chats_file_does_not_block_a_send_here(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.select_listed_chat(A, window, cx);
         let in_a = photo("checking-a.mp4");
         app.update_pending_send(|send| send.attachments.push(in_a.clone()))
@@ -713,15 +714,15 @@ fn a_pending_check_for_another_chats_file_does_not_block_a_send_here(cx: &mut Te
 fn a_session_closing_over_two_polls_ends_like_one_that_closed_at_once(cx: &mut TestAppContext) {
     use quill::telegram::envelope::AuthorizationState as Auth;
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.select_listed_chat(A, window, cx);
         choose_everything(app);
         // Poll 1: Ready to Closing keeps them (still on its way out).
-        app.demo_session.as_mut().expect("demo").auth = Auth::Closing;
+        app.clients.main_demo_mut().expect("demo").auth = Auth::Closing;
         app.forget_sends_after_auth(&Auth::Ready, false);
         assert_eq!(app.pending_attachments().len(), 1);
         // Poll 2: Closing to Closed drops them.
-        app.demo_session.as_mut().expect("demo").auth = Auth::Closed;
+        app.clients.main_demo_mut().expect("demo").auth = Auth::Closed;
         app.forget_sends_after_auth(&Auth::Closing, false);
         assert_eq!(app.composer_sends.slot_count(), 0);
         // Batched Ready to Closed drops them too.
@@ -734,18 +735,15 @@ fn a_session_closing_over_two_polls_ends_like_one_that_closed_at_once(cx: &mut T
 /// Apply a TDLib update to the demo session.
 fn apply_json(app: &mut QuillApp, json: &str) {
     // Numbered after the seed's updates, which would drop it as old.
-    let last = app
-        .demo_session
-        .as_ref()
-        .map_or(0, |session| session.last_seq);
+    let last = app.main_demo().map_or(0, |session| session.last_seq);
     app.demo_ui
         .seq
         .fetch_max(last, std::sync::atomic::Ordering::Relaxed);
     let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
     let owned = quill::telegram::client::copy_and_parse(json, &app.demo_ui.seq, &sink)
         .expect("a valid update");
-    app.demo_session
-        .as_mut()
+    app.clients
+        .main_demo_mut()
         .expect("a demo session")
         .apply(owned);
 }
@@ -776,11 +774,14 @@ fn slow_group(app: &mut QuillApp) -> ChatId {
 #[gpui_kit::test]
 fn slow_mode_refuses_a_send_of_more_than_one_message_and_keeps_the_tray(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let group = slow_group(app);
         app.select_listed_chat(group, window, cx);
         assert_eq!(app.open_chat_id(), Some(group));
-        assert!(app.session().is_some_and(|s| s.slow_mode_applies(group)));
+        assert!(
+            app.main_session()
+                .is_some_and(|s| s.slow_mode_applies(group))
+        );
         // Eleven photos make two albums.
         app.update_pending_attachments(|tray| {
             tray.extend(
@@ -792,7 +793,7 @@ fn slow_mode_refuses_a_send_of_more_than_one_message_and_keeps_the_tray(cx: &mut
         app.check_tray_videos(cx);
     });
     vcx.run_until_parked();
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let group = slow_group(app);
         let before = history_len(app, group);
         app.submit_composer("caption".into(), Default::default(), window, cx);
@@ -816,8 +817,8 @@ fn slow_mode_refuses_a_send_of_more_than_one_message_and_keeps_the_tray(cx: &mut
 fn a_background_accounts_failed_preparation_does_not_toast_the_screen(cx: &mut TestAppContext) {
     use crate::ui::send_prep::SendOrigin;
     let (app, mut vcx) = new_app(cx);
-    app.update(&mut vcx, |app, cx| {
-        let screen = app.session().expect("demo session").account.clone();
+    app.act(&mut vcx, |app, cx| {
+        let screen = app.main_session().expect("demo session").account.clone();
         let other = AccountKey(format!("{}-other", screen.0));
         let finish = |app: &mut QuillApp, account: AccountKey, cx: &mut Context<QuillApp>| {
             let slot = SendSlot {

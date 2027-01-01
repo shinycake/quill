@@ -4,6 +4,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::index_sliders::StepSlider;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::component::slider::{SliderEvent, SliderValue};
 use gpui_kit::test::TestWindowExt;
@@ -51,8 +52,8 @@ fn shown(vcx: &mut VisualTestContext, selector: &'static str) -> bool {
 }
 
 fn open_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> ChatId {
-    app.read_with(vcx, |app, _| {
-        let Some(chat_id) = app.session().and_then(|s| s.open_chat_id()) else {
+    app.peek(vcx, |app, _| {
+        let Some(chat_id) = app.main_session().and_then(|s| s.open_chat_id()) else {
             panic!("demo has no open chat");
         };
         chat_id
@@ -60,8 +61,8 @@ fn open_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> ChatId {
 }
 
 fn ttl_of(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat_id: ChatId) -> i32 {
-    app.read_with(vcx, |app, _| {
-        let Some(chat) = app.session().and_then(|s| s.chats.get(&chat_id.0)) else {
+    app.peek(vcx, |app, _| {
+        let Some(chat) = app.main_session().and_then(|s| s.chats.get(&chat_id.0)) else {
             panic!("chat missing");
         };
         chat.message_auto_delete_time
@@ -69,7 +70,7 @@ fn ttl_of(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, chat_id: ChatId) 
 }
 
 fn move_ttl_slider(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, index: usize) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let Some(slider) = app.index_sliders.get(StepSlider::AutoDelete).cloned() else {
             panic!("auto-delete slider missing");
         };
@@ -88,13 +89,13 @@ fn auto_delete_slider_saves_the_period_it_is_on(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     frames(vcx);
     let chat_id = open_chat(&app, vcx);
-    app.update(vcx, |app, cx| app.open_ttl_picker(chat_id, cx));
+    app.act(vcx, |app, cx| app.open_ttl_picker(chat_id, cx));
     frames(vcx);
     assert!(shown(vcx, "ttl-slider"));
     assert!(shown(vcx, "ttl-save"));
     assert!(!shown(vcx, "ttl-disable"), "Off is a slider step");
     // No timer yet: the slider starts on Off.
-    let start = app.read_with(vcx, |app, cx| {
+    let start = app.peek(vcx, |app, cx| {
         app.index_sliders.index(StepSlider::AutoDelete, cx)
     });
     assert_eq!(start, Some(0));
@@ -108,9 +109,9 @@ fn auto_delete_slider_saves_the_period_it_is_on(cx: &mut TestAppContext) {
     assert!(!shown(vcx, "ttl-slider"), "saving closes the picker");
 
     // Reopened on the saved period; Off and Save disables it.
-    app.update(vcx, |app, cx| app.open_ttl_picker(chat_id, cx));
+    app.act(vcx, |app, cx| app.open_ttl_picker(chat_id, cx));
     frames(vcx);
-    let start = app.read_with(vcx, |app, cx| {
+    let start = app.peek(vcx, |app, cx| {
         app.index_sliders.index(StepSlider::AutoDelete, cx)
     });
     assert_eq!(start, Some(3));
@@ -127,7 +128,7 @@ fn cancel_closes_the_auto_delete_picker_without_a_change(cx: &mut TestAppContext
     let vcx = &mut vcx;
     frames(vcx);
     let chat_id = open_chat(&app, vcx);
-    app.update(vcx, |app, cx| app.open_ttl_picker(chat_id, cx));
+    app.act(vcx, |app, cx| app.open_ttl_picker(chat_id, cx));
     frames(vcx);
     move_ttl_slider(&app, vcx, 5);
     vcx.update(|window, cx| window.click("ttl-cancel", cx));
@@ -142,7 +143,7 @@ fn custom_mute_is_three_fields_that_start_at_eight_hours(cx: &mut TestAppContext
     let vcx = &mut vcx;
     frames(vcx);
     let chat_id = open_chat(&app, vcx);
-    app.update(vcx, |app, cx| app.open_mute_menu_for(chat_id, true, cx));
+    app.act(vcx, |app, cx| app.open_mute_menu_for(chat_id, true, cx));
     frames(vcx);
     for id in [
         "mute-days",
@@ -152,29 +153,29 @@ fn custom_mute_is_three_fields_that_start_at_eight_hours(cx: &mut TestAppContext
     ] {
         assert!(shown(vcx, id), "{id}");
     }
-    let value = app.read_with(vcx, |app, cx| app.mute_time_value(cx));
+    let value = app.peek(vcx, |app, cx| app.mute_time_value(cx));
     assert_eq!(value.map(|v| v.mute_for()), Some(8 * 3600));
 
     // Typing into the fields changes the total.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let Some(inputs) = app.notify.mute_time.as_ref() else {
             panic!("fields missing");
         };
         inputs.set_for_test("1", "2", "30", window, cx);
     });
     frames(vcx);
-    let value = app.read_with(vcx, |app, cx| app.mute_time_value(cx));
+    let value = app.peek(vcx, |app, cx| app.mute_time_value(cx));
     assert_eq!(value.map(|v| v.mute_for()), Some(DAY + 2 * 3600 + 30 * 60));
 
     // All zero reads "Unmute", and applying it lifts the mute.
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let Some(inputs) = app.notify.mute_time.as_ref() else {
             panic!("fields missing");
         };
         inputs.set_for_test("0", "0", "0", window, cx);
     });
     frames(vcx);
-    let value = app.read_with(vcx, |app, cx| app.mute_time_value(cx));
+    let value = app.peek(vcx, |app, cx| app.mute_time_value(cx));
     assert_eq!(value.map(|v| v.mute_for()), Some(0));
 }
 
@@ -184,19 +185,19 @@ fn reopening_custom_mute_starts_at_eight_hours_again(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     frames(vcx);
     let chat_id = open_chat(&app, vcx);
-    app.update(vcx, |app, cx| app.open_mute_menu_for(chat_id, true, cx));
+    app.act(vcx, |app, cx| app.open_mute_menu_for(chat_id, true, cx));
     frames(vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         let Some(inputs) = app.notify.mute_time.as_ref() else {
             panic!("fields missing");
         };
         inputs.set_for_test("3", "0", "0", window, cx);
     });
     frames(vcx);
-    app.update(vcx, |app, cx| app.close_mute_menu(cx));
-    app.update(vcx, |app, cx| app.open_mute_menu_for(chat_id, true, cx));
+    app.act(vcx, |app, cx| app.close_mute_menu(cx));
+    app.act(vcx, |app, cx| app.open_mute_menu_for(chat_id, true, cx));
     frames(vcx);
-    let value = app.read_with(vcx, |app, cx| app.mute_time_value(cx));
+    let value = app.peek(vcx, |app, cx| app.mute_time_value(cx));
     assert_eq!(value.map(|v| v.mute_for()), Some(8 * 3600));
 }
 
@@ -205,7 +206,7 @@ fn the_mute_panel_reopens_collapsed_after_a_story_sound_picker(cx: &mut TestAppC
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     frames(vcx);
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.open_mute_menu(cx);
         app.notify
             .set_mute_section(crate::ui::notify_state::MuteSection::StorySoundPicker);
@@ -224,13 +225,13 @@ fn custom_mute_applies_the_total_and_closes_the_panel(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     frames(vcx);
     let chat_id = open_chat(&app, vcx);
-    app.update(vcx, |app, cx| app.open_mute_menu_for(chat_id, true, cx));
+    app.act(vcx, |app, cx| app.open_mute_menu_for(chat_id, true, cx));
     frames(vcx);
     vcx.update(|window, cx| window.click("mute-custom-apply", cx));
     frames(vcx);
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.notify.mute_box().is_none());
-        let Some(chat) = app.session().and_then(|s| s.chats.get(&chat_id.0)) else {
+        let Some(chat) = app.main_session().and_then(|s| s.chats.get(&chat_id.0)) else {
             panic!("chat missing");
         };
         assert!(chat.is_muted(), "muted for the default 8 hours");
@@ -244,21 +245,24 @@ fn the_mute_box_keeps_the_chat_it_was_opened_for(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     frames(&mut vcx);
     let first = open_chat(&app, &mut vcx);
-    app.update(&mut vcx, |app, cx| app.open_mute_menu(cx));
-    let other = app.read_with(&vcx, |app, _| {
-        app.session()
+    app.act(&mut vcx, |app, cx| app.open_mute_menu(cx));
+    let other = app.peek(&vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.chats.keys().copied().find(|id| *id != first.0))
             .map(ChatId)
     });
     let Some(other) = other else {
         panic!("demo has a second chat");
     };
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.select_listed_chat(other, window, cx)
     });
     frames(&mut vcx);
-    app.read_with(&vcx, |app, _| {
-        assert_eq!(app.session().and_then(|s| s.open_chat_id()), Some(other));
+    app.peek(&vcx, |app, _| {
+        assert_eq!(
+            app.main_session().and_then(|s| s.open_chat_id()),
+            Some(other)
+        );
         assert_eq!(app.notify.mute_chat(), Some(first), "the box's own chat");
     });
 }
@@ -271,15 +275,15 @@ fn the_auto_delete_picker_saves_for_the_chat_it_was_opened_for(cx: &mut TestAppC
     let vcx = &mut vcx;
     frames(vcx);
     let open = open_chat(&app, vcx);
-    let other = app.read_with(vcx, |app, _| {
-        app.session()
+    let other = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|s| s.chats.keys().copied().find(|id| *id != open.0))
             .map(ChatId)
     });
     let Some(other) = other else {
         panic!("demo has a second chat");
     };
-    app.update(vcx, |app, cx| app.open_ttl_picker(other, cx));
+    app.act(vcx, |app, cx| app.open_ttl_picker(other, cx));
     frames(vcx);
     move_ttl_slider(&app, vcx, 3);
     vcx.update(|window, cx| window.click("ttl-save", cx));

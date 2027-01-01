@@ -8,6 +8,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use crate::ui::suggested_posts_state::{SuggestTarget, TimeTarget};
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::wall_clock::WallClock;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -45,8 +46,8 @@ fn state_of(
     vcx: &mut VisualTestContext,
     id: i64,
 ) -> Option<SuggestedPostState> {
-    app.update_in(vcx, |app, _, _| {
-        app.session()
+    app.act_in(vcx, |app, _, _| {
+        app.main_session()
             .and_then(|s| s.histories.get(&CHAT))
             .and_then(|h| h.messages.get(&id))
             .and_then(|m| m.extras.suggested_post)
@@ -59,7 +60,7 @@ fn the_toggle_shows_for_a_member_only_while_the_bar_is_down(cx: &mut TestAppCont
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         assert_eq!(
             app.suggest_role(ChatId(CHAT)),
             Some(DirectMessagesRole::Member)
@@ -71,7 +72,7 @@ fn the_toggle_shows_for_a_member_only_while_the_bar_is_down(cx: &mut TestAppCont
         assert!(app.suggest_bar_panel(cx).is_none());
         assert!(app.suggest_post_toggle(cx).is_some());
         // An admin has no toggle.
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .groups
                 .supergroup_direct_messages
@@ -86,7 +87,7 @@ fn the_toggle_takes_the_reply_s_place(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.set_suggest_bar(ChatId(CHAT), None, cx);
         app.chat_ui
             .set_reply(Some(quill::composer::ComposerReplyTo::new(
@@ -96,7 +97,7 @@ fn the_toggle_takes_the_reply_s_place(cx: &mut TestAppContext) {
         assert!(app.suggest_post_toggle(cx).is_some());
         app.toggle_suggest_post(ChatId(CHAT), cx);
         assert!(app.chat_ui.reply().is_none());
-        let bar = app.session().and_then(|s| s.suggest_bar(ChatId(CHAT)));
+        let bar = app.main_session().and_then(|s| s.suggest_bar(ChatId(CHAT)));
         assert_eq!(bar.map(|bar| bar.terms), Some(SuggestTerms::default()));
         // No box opens: the bar's line asks for the terms.
         assert!(app.suggested_posts.price().is_none());
@@ -108,7 +109,7 @@ fn the_toggle_takes_the_reply_s_place(cx: &mut TestAppContext) {
 fn the_price_box_fills_the_bar_and_rejects_a_too_small_price(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_suggest_price(
             SuggestTarget::Bar(ChatId(CHAT)),
             SuggestMode::New,
@@ -134,7 +135,7 @@ fn the_price_box_fills_the_bar_and_rejects_a_too_small_price(cx: &mut TestAppCon
         input.update(cx, |input, cx| input.set_value("40", window, cx));
         assert!(app.submit_suggest_price(cx));
         assert!(app.suggested_posts.price().is_none());
-        let bar = app.session().and_then(|s| s.suggest_bar(ChatId(CHAT)));
+        let bar = app.main_session().and_then(|s| s.suggest_bar(ChatId(CHAT)));
         assert_eq!(
             bar.map(|bar| bar.terms.price),
             Some(Some(SuggestedPrice::Stars(40)))
@@ -165,7 +166,7 @@ fn the_price_box_fills_the_bar_and_rejects_a_too_small_price(cx: &mut TestAppCon
 fn the_time_box_answers_the_price_box(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_suggest_price(
             SuggestTarget::Bar(ChatId(CHAT)),
             SuggestMode::New,
@@ -194,9 +195,9 @@ fn only_the_counter_offer_has_decision_buttons(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     vcx.run_until_parked();
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let message = |id: i64| {
-            app.session()
+            app.main_session()
                 .and_then(|s| s.histories.get(&CHAT))
                 .and_then(|h| h.messages.get(&id))
                 .cloned()
@@ -208,7 +209,7 @@ fn only_the_counter_offer_has_decision_buttons(cx: &mut TestAppContext) {
             crate::ui::history::suggested_post_block::suggestion_buttons(&counter, cx).is_some()
         );
         assert!(crate::ui::history::suggested_post_block::suggestion_buttons(&offer, cx).is_none());
-        let session = app.session().expect("the demo session");
+        let session = app.main_session().expect("the demo session");
         assert!(
             crate::ui::history::suggested_post_block::suggested_post_block(session, &counter, cx)
                 .is_some()
@@ -220,7 +221,7 @@ fn only_the_counter_offer_has_decision_buttons(cx: &mut TestAppContext) {
 fn accepting_asks_for_the_terms_then_publishes(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.begin_suggest_accept(ChatId(CHAT), MessageId(COUNTER), window, cx);
         let text = app
             .suggested_posts
@@ -239,7 +240,7 @@ fn accepting_asks_for_the_terms_then_publishes(cx: &mut TestAppContext) {
 }
 
 fn set_busy(app: &mut QuillApp, busy: bool) {
-    let Some(session) = app.demo_session.as_mut() else {
+    let Some(session) = app.clients.main_demo_mut() else {
         return;
     };
     use quill::state::{PaymentsPurpose, RequestPurpose};
@@ -273,7 +274,7 @@ fn a_publish_in_flight_refuses_a_second_terms_box_and_a_decided_post_closes_one(
     cx: &mut TestAppContext,
 ) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         // The first Publish is out: opening the box again opens nothing.
         set_busy(app, true);
         app.open_suggest_accept(ChatId(CHAT), MessageId(COUNTER), 0, window, cx);
@@ -283,7 +284,7 @@ fn a_publish_in_flight_refuses_a_second_terms_box_and_a_decided_post_closes_one(
         app.drain_suggested_post_notes(cx);
         assert!(app.suggested_posts.accept().is_some(), "still pending");
         // The post is decided elsewhere.
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.edit_suggested_post(ChatId(CHAT), MessageId(COUNTER), |info| {
                 if let Some(info) = info.as_mut() {
                     info.state = SuggestedPostState::Approved;
@@ -303,7 +304,7 @@ fn a_publish_in_flight_refuses_a_second_terms_box_and_a_decided_post_closes_one(
 #[gpui_kit::test]
 fn a_publish_in_flight_refuses_a_decline_box_and_a_decline_confirm(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_suggest_decline(ChatId(CHAT), MessageId(COUNTER), window, cx);
         assert!(app.suggested_posts.decline().is_some(), "free: it opens");
         // The Publish goes out while the box is open: confirming sends
@@ -327,11 +328,11 @@ fn a_publish_in_flight_refuses_a_decline_box_and_a_decline_confirm(cx: &mut Test
 #[gpui_kit::test]
 fn a_decided_post_closes_its_decline_box_and_declines_nothing(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_suggest_decline(ChatId(CHAT), MessageId(COUNTER), window, cx);
         app.drain_suggested_post_notes(cx);
         assert!(app.suggested_posts.decline().is_some(), "still pending");
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.edit_suggested_post(ChatId(CHAT), MessageId(COUNTER), |info| {
                 if let Some(info) = info.as_mut() {
                     info.state = SuggestedPostState::Approved;
@@ -358,7 +359,7 @@ fn a_decided_post_closes_its_decline_box_and_declines_nothing(cx: &mut TestAppCo
 fn the_accept_terms_date_reads_the_pickers_clock(cx: &mut TestAppContext) {
     let _clock = ClockStyle::Hour24.pin();
     let (app, mut vcx) = new_app(cx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         cx.set_global(WallClock::chicago_repeated_hour());
         // 01:20 CST, fifteen minutes ahead on the Chicago clock.
         let send_date = i32::try_from(WallClock::CHICAGO_FALL_BACK + 1200).unwrap_or(0);
@@ -390,7 +391,7 @@ fn the_history_block_time_reads_the_pickers_clock(cx: &mut TestAppContext) {
 fn declining_takes_a_reason(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_suggest_decline(ChatId(CHAT), MessageId(COUNTER), window, cx);
         let decline = app.suggested_posts.decline().expect("the Decline box");
         assert_eq!(
@@ -412,10 +413,10 @@ fn declining_takes_a_reason(cx: &mut TestAppContext) {
 fn add_offer_is_offered_for_plain_messages_only(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, _| {
+    app.act_in(vcx, |app, _, _| {
         // Both demo messages are suggestions already.
         assert!(!app.can_add_offer(ChatId(CHAT), MessageId(OFFER)));
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.edit_suggested_post(ChatId(CHAT), MessageId(OFFER), |info| {
                 *info = None;
             });

@@ -53,10 +53,10 @@ impl QuillApp {
         cx: &mut Context<Self>,
     ) {
         self.stories.page = Some(StoryPage::new(chat_id, window, cx));
-        if let Some(session) = self.demo_session.as_deref_mut() {
+        if let Some(session) = self.clients.demo.as_deref_mut() {
             session.settle_story_page_op();
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             // Another chat's finished op does not show on this page.
             live.driver.session.settle_story_page_op();
             if let Err(err) = live.driver.get_chat_story_albums(chat_id) {
@@ -123,9 +123,9 @@ impl QuillApp {
         let chat_id = self.stories.page.take().map(|page| page.chat_id.0);
         // A finished op's line was about this page, and what it still
         // waits on is no longer tracked.
-        let session = match self.live.as_mut() {
+        let session = match self.clients.live.as_mut() {
             Some(live) => Some(&mut live.driver.session),
-            None => self.demo_session.as_deref_mut(),
+            None => self.clients.demo.as_deref_mut(),
         };
         if let Some(session) = session {
             session.settle_story_page_op();
@@ -168,7 +168,7 @@ impl QuillApp {
             .and_then(|s| s.stories.album_stories.get(&(chat_id.0, album_id)))
             .map(|ids| ids.len() as i32)
             .unwrap_or(0);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if let Err(err) = live
                 .driver
                 .get_story_album_stories(chat_id, album_id, offset, 50)
@@ -234,7 +234,7 @@ impl QuillApp {
         if busy {
             return PageSend::Nothing;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::silent(tr_with(
                 keys::Q_MEDIA_DEMO_RUNS_WITH_LIVE_TDLIB,
                 &[("what", what)],
@@ -266,7 +266,7 @@ impl QuillApp {
         f: impl FnOnce(&mut LiveConnect) -> Result<(), quill::connect::ConnectSendError>,
         cx: &mut Context<Self>,
     ) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::silent(tr_with(
                 keys::Q_MEDIA_DEMO_RUNS_WITH_LIVE_TDLIB,
                 &[("what", what)],
@@ -429,6 +429,7 @@ impl QuillApp {
         story_ids: &[i32],
     ) -> (Vec<i32>, Vec<i32>) {
         let stories = self
+            .clients
             .live
             .as_ref()
             .map(|live| &live.driver.session.stories.stories);
@@ -862,8 +863,8 @@ impl QuillApp {
         };
         // Demo mode: surface the same notice as `story_composer_save_edit`
         // — management calls need live TDLib.
-        if self.live.is_none() {
-            if let Some(demo) = self.demo_session.as_mut() {
+        if self.clients.live.as_ref().is_none() {
+            if let Some(demo) = self.clients.demo.as_deref_mut() {
                 demo.stories.manage.fail_locally(
                     edit.chat_id,
                     edit.story_id,
@@ -874,7 +875,7 @@ impl QuillApp {
             return;
         }
         if edit.privacy == StoryPrivacy::SelectedUsers && edit.selected_user_ids.is_empty() {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 live.driver.session.stories.manage.fail_locally(
                     edit.chat_id,
                     edit.story_id,
@@ -885,7 +886,7 @@ impl QuillApp {
             return;
         }
         let settings = edit.privacy.settings_json(&edit.selected_user_ids);
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live.driver.set_story_privacy_settings(
                 ChatId(edit.chat_id),
                 edit.story_id,

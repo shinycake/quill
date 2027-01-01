@@ -42,7 +42,7 @@ impl QuillApp {
             };
             self.set_media_panel_mode(PanelMode::Reaction(target, Default::default()));
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             // Loads the installed custom emoji packs.
             let _ = live.driver.open_media_panel();
         }
@@ -90,7 +90,7 @@ impl QuillApp {
         });
         self.retry_reaction_art();
         self.enter_selector_mode(PanelMode::QuickReaction(position));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             // Loads the installed custom emoji packs.
             let _ = live.driver.open_media_panel();
         }

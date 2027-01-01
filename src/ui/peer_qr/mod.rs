@@ -325,13 +325,8 @@ impl QuillApp {
 
     /// The session's part for the box, live or demo.
     fn qr_data_mut(&mut self) -> Option<&mut PeerQrData> {
-        match self.live.as_mut() {
-            Some(live) => Some(&mut live.driver.session.users_state.peer_qr),
-            None => self
-                .demo_session
-                .as_mut()
-                .map(|session| &mut session.users_state.peer_qr),
-        }
+        self.session_mut()
+            .map(|session| &mut session.users_state.peer_qr)
     }
 
     /// Open the box for `subject`, replacing any open one, and ask the
@@ -367,7 +362,7 @@ impl QuillApp {
         if own && let Some(data) = self.qr_data_mut() {
             data.retry_contact_link();
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             if let Some(peer) = peer {
                 let _ = live
                     .driver
@@ -467,6 +462,7 @@ impl QuillApp {
             match effect {
                 QrEffect::RequestFreeCode(what) => {
                     let sent = self
+                        .clients
                         .live
                         .as_mut()
                         .and_then(|live| live.driver.fetch_free_code(what).ok());
@@ -479,7 +475,7 @@ impl QuillApp {
                 QrEffect::SaveTheme { choice } => self.qr_save_theme(choice, cx),
                 QrEffect::LoadGifts { more } => {
                     let now = quill::local_time::now_unix();
-                    if let (Some(peer), Some(live)) = (self.qr_peer(), self.live.as_mut()) {
+                    if let (Some(peer), Some(live)) = (self.qr_peer(), self.clients.live.as_mut()) {
                         let _ = live.driver.fetch_share_theme_gifts(peer, more, now);
                     } else if more {
                         self.qr_demo_more_gifts(now);
@@ -495,7 +491,7 @@ impl QuillApp {
         let Some(peer) = self.qr_peer() else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let action = match live.driver.save_share_theme(peer, choice.clone()) {
                 Ok(request) => QrAction::SaveSent { request, choice },
                 Err(_) => QrAction::SaveUnsent { choice },
@@ -506,7 +502,7 @@ impl QuillApp {
         let owner = self
             .session()
             .and_then(|session| session.qr_theme_owner(peer));
-        let (Some(owner), Some(session)) = (owner, self.demo_session.as_mut()) else {
+        let (Some(owner), Some(session)) = (owner, self.clients.demo.as_deref_mut()) else {
             return;
         };
         // A local token for the demo's save: the request is answered here,
@@ -787,7 +783,7 @@ impl QuillApp {
             .open
             .as_ref()
             .is_some_and(|open| self.qr_own_link(&open.state.subject).is_some());
-        if own && let Some(live) = self.live.as_mut() {
+        if own && let Some(live) = self.clients.live.as_mut() {
             let _ = live
                 .driver
                 .ensure_own_contact_link(quill::local_time::now_unix());

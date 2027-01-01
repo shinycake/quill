@@ -119,7 +119,8 @@ impl QuillApp {
         let message_id = MessageId(msg_key.1 as i64);
         match link {
             LinkTarget::Url { url, .. }
-                if self.live.is_some() && quill::deep_link_types::is_telegram_link(&url) =>
+                if self.clients.live.as_ref().is_some()
+                    && quill::deep_link_types::is_telegram_link(&url) =>
             {
                 self.open_link(&url, cx);
             }
@@ -144,7 +145,7 @@ impl QuillApp {
             },
             LinkTarget::Mention(name) => {
                 let username = name.trim_start_matches('@');
-                if self.live.is_some() {
+                if self.clients.live.as_ref().is_some() {
                     self.queue_deep_link(format!("https://t.me/{username}"));
                     self.set_note(StatusNote::silent(tr_with(
                         keys::Q_OPS_OPENING,
@@ -173,7 +174,7 @@ impl QuillApp {
                     // Telegram Desktop asks `getBankCardInfo`; the menu
                     // adds the issuer and its links once the answer lands.
                     let number = number.clone();
-                    if let Some(live) = self.live.as_mut() {
+                    if let Some(live) = self.clients.live.as_mut() {
                         let _ = live.driver.request_bank_card_info(&number);
                     }
                 }
@@ -239,8 +240,8 @@ impl QuillApp {
         command: &str,
         cx: &mut Context<Self>,
     ) {
-        let session = self.live.as_ref().map(|live| &live.driver.session);
-        let session = session.or(self.demo_session.as_deref());
+        let session = self.clients.live.as_ref().map(|live| &live.driver.session);
+        let session = session.or(self.clients.demo.as_deref());
         let Some(session) = session else {
             return;
         };
@@ -279,15 +280,15 @@ impl QuillApp {
         reply: Option<ComposerReplyTo>,
         cx: &mut Context<Self>,
     ) -> bool {
-        let session = self.live.as_ref().map(|live| &live.driver.session);
-        let session = session.or(self.demo_session.as_deref());
+        let session = self.clients.live.as_ref().map(|live| &live.driver.session);
+        let session = session.or(self.clients.demo.as_deref());
         let Some(view_generation) = session.map(|session| session.view_generation) else {
             return false;
         };
         if self.slow_mode_blocked(chat_id, cx) {
             return false;
         }
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let snapshot =
                 ComposerSnapshot::capture(chat_id, view_generation, text).with_reply(reply);
             let sent = live.driver.send_snapshot(&snapshot).is_ok();

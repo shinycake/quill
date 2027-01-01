@@ -117,7 +117,7 @@ impl QuillApp {
         if let Some(root) = &self.background.test_root {
             return Some(root.clone());
         }
-        if self.demo_session.is_some() {
+        if self.clients.demo.as_deref().is_some() {
             return None;
         }
         quill::settings::safe_app_root()
@@ -141,8 +141,9 @@ impl QuillApp {
         skip.extend(self.background.prepare.keys().cloned());
         skip.extend(self.background.clients().iter().map(|c| c.key.clone()));
         skip.extend(
-            self.live
-                .iter()
+            self.clients
+                .live
+                .as_ref()
                 .map(|live| live.driver.session.account.clone()),
         );
         let keys = pending_deletes(&root)
@@ -180,6 +181,7 @@ impl QuillApp {
         // A second click on Remove while the first is still closing.
         if self.background.deleting.contains_key(key)
             || self
+                .clients
                 .live
                 .as_ref()
                 .is_some_and(|live| &live.driver.session.account == key)
@@ -404,6 +406,7 @@ impl QuillApp {
                     .client(key)
                     .is_some_and(|client| client.live().is_some())
                 || self
+                    .clients
                     .live
                     .as_ref()
                     .is_some_and(|live| &live.driver.session.account == key)

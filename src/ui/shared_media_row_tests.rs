@@ -6,6 +6,7 @@ use crate::ui::demos::shared_media::{link_message, tab_messages, text_link_messa
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
 use quill::state::SharedMediaTab;
@@ -35,7 +36,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 
 fn show_link(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, url: &str) {
     let message = link_message(300, 0, &format!("Sign in: {url}"), url, "Sign in", "");
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.demo_fill_shared_media(SharedMediaTab::Links, vec![message], cx);
     });
     vcx.run_until_parked();
@@ -60,7 +61,7 @@ fn a_look_alike_address_asks_before_opening(cx: &mut TestAppContext) {
     show_link(&app, vcx, url);
     click(vcx, "shared-media-link-0");
     let confirm = app
-        .read_with(vcx, |app, _| app.message_ui.open_link_confirm.clone())
+        .peek(vcx, |app, _| app.message_ui.open_link_confirm.clone())
         .expect("the Open this link? box");
     assert_eq!(confirm.url, url);
     assert!(!confirm.suspicious.is_empty());
@@ -73,13 +74,13 @@ fn a_label_that_ends_the_address_still_asks(cx: &mut TestAppContext) {
     // The line reads "apple.com" but leads to phish-apple.com.
     let url = "https://phish-apple.com";
     let message = text_link_message(301, "see apple.com", "apple.com", url);
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.demo_fill_shared_media(SharedMediaTab::Links, vec![message], cx);
     });
     vcx.run_until_parked();
     click(vcx, "shared-media-link-0");
     let confirm = app
-        .read_with(vcx, |app, _| app.message_ui.open_link_confirm.clone())
+        .peek(vcx, |app, _| app.message_ui.open_link_confirm.clone())
         .expect("the Open this link? box");
     assert_eq!(confirm.url, url);
 }
@@ -89,7 +90,7 @@ fn a_music_row_plays_in_place_and_a_second_press_cancels(cx: &mut TestAppContext
     use crate::ui::play_intent::PlayTarget;
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.demo_fill_shared_media(
             SharedMediaTab::Music,
             tab_messages(SharedMediaTab::Music),
@@ -99,7 +100,7 @@ fn a_music_row_plays_in_place_and_a_second_press_cancels(cx: &mut TestAppContext
     vcx.run_until_parked();
     // Not downloaded: the press asks for the file and waits to play it.
     click(vcx, "shared-media-item-220");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let target = app
             .playback
             .intent
@@ -111,9 +112,9 @@ fn a_music_row_plays_in_place_and_a_second_press_cancels(cx: &mut TestAppContext
         );
     });
     click(vcx, "shared-media-item-220");
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(app.playback.intent.is_none(), "the second press cancels");
-        let session = app.session().expect("the demo session");
+        let session = app.main_session().expect("the demo session");
         let file = app.playback.active.audio();
         assert_eq!(file, None);
         assert!(

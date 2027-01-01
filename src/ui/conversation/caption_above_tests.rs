@@ -137,7 +137,7 @@ fn show(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, updates: &[String])
 fn resize(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, width: f32) {
     vcx.simulate_resize(size(px(width), px(9000.)));
     frames(vcx);
-    app.update(vcx, |app, cx| app.jump_to_latest_messages(cx));
+    app.act(vcx, |app, cx| app.jump_to_latest_messages(cx));
     frames(vcx);
 }
 
@@ -165,7 +165,7 @@ fn caption_of(vcx: &mut VisualTestContext, row: u64, id: u64) -> Option<Bounds<P
 /// The inside of the bubble of `row`: its line left out.
 fn inside(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, row: u64) -> (Pixels, Pixels) {
     let around = vcx.update(|window, _| window.find(("row", row)).bounds());
-    let padding = app.update(vcx, |app, cx| app.bubble_look(cx).sizes.row_padding);
+    let padding = app.act(vcx, |app, cx| app.bubble_look(cx).sizes.row_padding);
     let edge = px(padding + LINE);
     (around.top() + edge, around.bottom() - edge)
 }
@@ -201,7 +201,7 @@ fn wear(
 ) {
     vcx.update(|window, cx| {
         crate::ui::chat_theme::set_theme_mode(mode, Some(window), cx);
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.set_appearance(cx, |appearance| {
                 appearance.layout = layout;
                 appearance.material = material;
@@ -222,7 +222,7 @@ fn in_every_look(
     for width in [1100., 460.] {
         resize(app, vcx, width);
         let one_column = width < 600.;
-        let drawn = app.update(vcx, |app, _| app.slices.window.width.get());
+        let drawn = app.act(vcx, |app, _| app.slices.window.width.get());
         assert_eq!(drawn, px(width), "one column: {one_column}");
         for layout in [LayoutStyle::Classic, LayoutStyle::Floating] {
             for material in [Material::Solid, Material::Glass] {
@@ -509,7 +509,7 @@ fn a_style_file_sets_the_inset_above_as_below(cx: &mut TestAppContext) {
             ));
             follow(&app, vcx, &file);
             frames(vcx);
-            let beside = app.update(vcx, |app, cx| app.bubble_look(cx).sizes.beside_picture());
+            let beside = app.act(vcx, |app, cx| app.bubble_look(cx).sizes.beside_picture());
             let what = format!("{base}, {side}");
             assert_eq!(
                 above(&app, vcx, 300, false),

@@ -11,6 +11,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::round_speed::SPEED_PILL;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::video_player::VideoPlayer;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
@@ -80,7 +81,7 @@ fn open_chat(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext, S
 }
 
 fn round_player(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> VideoPlayer {
-    app.read_with(vcx, |app, _| app.players.inline_videos.player(ROUND))
+    app.peek(vcx, |app, _| app.players.inline_videos.player(ROUND))
         .expect("the round video's player")
 }
 
@@ -110,7 +111,7 @@ fn dial_open(vcx: &mut VisualTestContext) -> bool {
 /// with sound, not paused), held by a seek drag, and the viewer's state.
 fn heard(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (f64, f64, bool, bool, bool) {
     let rate = round_player(app, vcx).transport().rate;
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let videos = &app.players.inline_videos;
         (
             app.players.speed,

@@ -87,7 +87,7 @@ impl QuillApp {
         let Some(reaction) = self.screen.message_ui.menu.take_first_tab() else {
             return false;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live
                 .driver
                 .fetch_reactors_tab(chat, message, Some(&reaction), false);
@@ -157,7 +157,7 @@ impl QuillApp {
                     super::message_menu_state::MenuScope::WholeAlbum
                 },
             });
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live
                 .driver
                 .fetch_message_reactions(menu.chat_id, menu.message_id);
@@ -445,9 +445,9 @@ impl QuillApp {
 
     /// Settings, "Quick reaction": make `emoji` the double-click reaction.
     pub(super) fn set_default_reaction(&mut self, choice: ReactionChoice, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.set_default_reaction(&choice);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.stickers.default_reaction = Some(choice);
         }
         cx.notify();
@@ -474,7 +474,7 @@ impl QuillApp {
             .session()
             .and_then(|s| s.loaded_message(chat_id, message_id))
             .is_some_and(|m| !m.chosen_reaction(&choice));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let sent = live
                 .driver
                 .toggle_reaction_choice(chat_id, message_id, &choice)
@@ -498,7 +498,7 @@ impl QuillApp {
             cx.notify();
             return sent;
         }
-        if adding && let Some(session) = self.demo_session.as_mut() {
+        if adding && let Some(session) = self.clients.demo.as_deref_mut() {
             session
                 .stickers
                 .reaction_art
@@ -523,7 +523,7 @@ impl QuillApp {
         emoji: String,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let result = live
                 .driver
                 .toggle_message_reaction(chat_id, message_id, &emoji);
@@ -534,7 +534,7 @@ impl QuillApp {
             cx.notify();
             return;
         }
-        if self.demo_session.is_some() {
+        if self.clients.demo.as_deref().is_some() {
             self.apply_demo_reaction_toggle(chat_id, message_id, &emoji);
             self.set_note(StatusNote::silent(tr(keys::Q_MISC_REACTION_UPDATED)));
             cx.notify();

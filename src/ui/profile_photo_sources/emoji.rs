@@ -149,7 +149,7 @@ impl QuillApp {
                 .filter(|id| session.should_download(*id))
                 .collect()
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             for id in missing {
                 let _ = live.driver.download_file(id, 8);
             }

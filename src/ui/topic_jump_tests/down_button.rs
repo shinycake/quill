@@ -101,7 +101,7 @@ impl Forum {
         forum.custom = Some(long_topic(len, unread));
         // The list was preloaded before the answers above were in place.
         forum.update(|app, _, _| {
-            let live = app.live.as_mut().expect("live");
+            let live = app.clients.main_mut().expect("live");
             live.driver.refresh_forum_topics(FORUM).expect("asked");
         });
         forum
@@ -138,7 +138,7 @@ impl Forum {
         self.vcx
             .cx
             .update_window(at.handle, |_, _, cx| {
-                app.update(cx, |app, cx| {
+                app.act(cx, |app, cx| {
                     app.in_window_scope(app.window_at(scope), cx, |app, cx| {
                         app.select_topic_ui(LONG, cx)
                     });
@@ -151,7 +151,7 @@ impl Forum {
     fn shown(&mut self, at: &Window) -> Shown {
         self.serve();
         let scope = at.scope;
-        self.app.update(&mut self.vcx, |app, cx| {
+        self.app.act(&mut self.vcx, |app, cx| {
             app.in_window_scope(app.window_at(scope), cx, |app, _| {
                 let (first, last) = app.history.scroll_view_probe.get().expect("painted");
                 let rows = &app.history.rows;

@@ -165,7 +165,7 @@ impl QuillApp {
                 self.show_stealth_toast(StealthToast::cooldown(), cx);
             }
             StealthPress::Activate => {
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.clients.live.as_mut() {
                     // The stage is entered once the request is out, with its
                     // id: only its answer (or the refusal to it) moves the box.
                     match live.driver.activate_story_stealth_mode() {
@@ -178,7 +178,7 @@ impl QuillApp {
                             keys::Q_MEDIA_COULD_NOT_ENABLE_STEALTH_MODE,
                         ))),
                     }
-                } else if self.demo_session.is_some() {
+                } else if self.clients.demo.as_deref().is_some() {
                     self.set_note(StatusNote::info(tr(
                         keys::Q_MEDIA_DEMO_STEALTH_MODE_NEEDS_LIVE,
                     )));

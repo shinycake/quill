@@ -9,6 +9,7 @@ use crate::ui::folder_tabs::FolderSlotKind;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AppContext, Entity, Focusable, TestAppContext, VisualTestContext, px, size};
@@ -48,7 +49,7 @@ fn new_app(cx: &mut TestAppContext, layout: LayoutStyle) -> (Entity<QuillApp>, V
     });
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_appearance(cx, |appearance| appearance.layout = layout);
     });
     frames(&mut vcx);
@@ -63,7 +64,7 @@ fn frames(vcx: &mut VisualTestContext) {
 }
 
 fn show(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, filter: ChatListFilter) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.set_chat_list_view(filter, None);
         cx.notify();
     });
@@ -71,7 +72,7 @@ fn show(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, filter: ChatListFil
 }
 
 fn sliding(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<(FolderSlotKind, bool)> {
-    app.read_with(vcx, |app, _| app.chat_list.folder_slide.crossing())
+    app.peek(vcx, |app, _| app.chat_list.folder_slide.crossing())
 }
 
 fn held(vcx: &mut VisualTestContext) -> bool {

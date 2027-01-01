@@ -141,10 +141,11 @@ impl QuillApp {
                 .step(1.)
                 .default_value(range.step_of(chosen))
         });
+        let account = self.windows.here().account;
         cx.subscribe(&slider, move |this, _, event: &SliderEvent, cx| {
             let (SliderEvent::Change(value) | SliderEvent::Release(value)) = event;
             let Some(state) = this
-                .session()
+                .account(account)
                 .and_then(|s| s.payments.gift_market.auctions.get(&gift_id))
             else {
                 return;
@@ -303,7 +304,7 @@ impl QuillApp {
             .value()
             .to_string();
         let hide = self.gift_market.flow.hide_name();
-        let sent = match self.live.as_mut() {
+        let sent = match self.clients.live.as_mut() {
             Some(live) => live
                 .driver
                 .bid_gift_auction(gift_id, stars, recipient, &text, hide)
@@ -322,7 +323,7 @@ impl QuillApp {
                     MarketBox::AuctionSend { .. } | MarketBox::ChangeRecipient { .. }
                 )
             });
-        } else if self.live.is_some() {
+        } else if self.clients.live.as_ref().is_some() {
             self.set_note(StatusNote::error(tr(keys::Q_MONEY_COULDNT_PLACE_THE_BID)));
         }
         cx.notify();

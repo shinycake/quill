@@ -120,7 +120,7 @@ impl QuillApp {
     }
 
     fn open_auction_bought(&mut self, gift_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.fetch_gift_auction_acquired(gift_id);
         }
         self.market_push(MarketBox::AuctionBought { gift_id }, cx);
@@ -484,7 +484,7 @@ impl QuillApp {
                 body = body.child(self.retry_line(
                     "auction-bought-retry",
                     move |this, cx| {
-                        if let Some(live) = this.live.as_mut() {
+                        if let Some(live) = this.clients.live.as_mut() {
                             let _ = live.driver.fetch_gift_auction_acquired(gift_id);
                         }
                         cx.notify();
@@ -572,7 +572,7 @@ impl QuillApp {
             body = body.child(self.retry_line(
                 "variants-retry",
                 move |this, cx| {
-                    if let Some(live) = this.live.as_mut() {
+                    if let Some(live) = this.clients.live.as_mut() {
                         let _ = live.driver.fetch_gift_upgrade_preview(gift_id);
                     }
                     cx.notify();

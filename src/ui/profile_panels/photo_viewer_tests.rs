@@ -5,6 +5,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::demos::group_photos::PHOTO_GROUP;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{AppContext, Modifiers, TestAppContext, VisualTestContext, px, size};
@@ -39,7 +40,7 @@ fn the_group_avatar_opens_its_photos_newest_first(cx: &mut TestAppContext) {
     vcx.simulate_click(avatar.center(), Modifiers::default());
     frames(&mut vcx);
 
-    let opened = app.read_with(&vcx, |app, _| {
+    let opened = app.peek(&vcx, |app, _| {
         (
             app.viewer.state.source().profile_owner(),
             app.viewer.state.current().map(|item| item.message_id.0),
@@ -63,9 +64,9 @@ fn the_group_avatar_opens_its_photos_newest_first(cx: &mut TestAppContext) {
     );
     assert!(!actions.set_main && !actions.report);
 
-    app.update(&mut vcx, |app, cx| app.step_media_viewer(1, cx));
+    app.act(&mut vcx, |app, cx| app.step_media_viewer(1, cx));
     frames(&mut vcx);
-    let next = app.read_with(&vcx, |app, _| {
+    let next = app.peek(&vcx, |app, _| {
         (
             app.viewer.state.current().map(|item| item.message_id.0),
             app.profile_photo_facts()
@@ -77,14 +78,14 @@ fn the_group_avatar_opens_its_photos_newest_first(cx: &mut TestAppContext) {
     // A gallery still waiting for its photos opens when they land, but
     // not over a viewer opened since.
     let owner = PhotoOwner::Chat(ChatId(PHOTO_GROUP));
-    let reopened = app.update(&mut vcx, |app, cx| {
+    let reopened = app.act(&mut vcx, |app, cx| {
         app.close_media_viewer(cx);
         app.wait_for_profile_gallery(owner);
         app.pump_profile_gallery(cx);
         app.viewer.state.is_open()
     });
     assert!(reopened, "the photos landed: the gallery opens");
-    let late = app.update(&mut vcx, |app, cx| {
+    let late = app.act(&mut vcx, |app, cx| {
         // The gallery that just opened gives the photo to open (and close)
         // again meanwhile.
         let photo = app.viewer.state.items().to_vec();
@@ -102,7 +103,7 @@ fn the_group_avatar_opens_its_photos_newest_first(cx: &mut TestAppContext) {
 
     // A lock in between drops it, even unlocked again before the photos
     // land: the pump first runs after the unlock.
-    let after_lock = app.update(&mut vcx, |app, cx| {
+    let after_lock = app.act(&mut vcx, |app, cx| {
         app.wait_for_profile_gallery(owner);
         app.account.passcode.force_locked(true);
         app.account.passcode.force_locked(false);
@@ -115,7 +116,7 @@ fn the_group_avatar_opens_its_photos_newest_first(cx: &mut TestAppContext) {
     assert_eq!(after_lock, (false, false), "the lock dropped it");
 
     // So does closing the info panel that asked, in the same chat.
-    let after_close = app.update(&mut vcx, |app, cx| {
+    let after_close = app.act(&mut vcx, |app, cx| {
         app.wait_for_profile_gallery(owner);
         app.close_info_panel(cx);
         app.pump_profile_gallery(cx);
@@ -129,7 +130,7 @@ fn the_group_avatar_opens_its_photos_newest_first(cx: &mut TestAppContext) {
     // A user's photos whose request is gone with no answer end the wait
     // with a note instead of leaving it armed.
     let user = PhotoOwner::User(4242);
-    let dropped = app.update(&mut vcx, |app, cx| {
+    let dropped = app.act(&mut vcx, |app, cx| {
         app.wait_for_profile_gallery(user);
         app.pump_profile_gallery(cx);
         (

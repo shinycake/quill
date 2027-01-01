@@ -13,6 +13,7 @@ use super::live_pip::{
 use super::pip::{new_app, settle};
 use crate::ui::app::QuillApp;
 use crate::ui::calls::demo_feed::DemoFeed;
+use crate::ui::test_act::ActAsMain as _;
 use crate::ui::video_player::{VideoPlayer, shows_feed};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext, WindowId};
@@ -42,7 +43,7 @@ fn feed_with_picture() -> DemoFeed {
 
 /// The PiP's own player.
 fn pip_player(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<VideoPlayer> {
-    app.read_with(vcx, |app, cx| {
+    app.peek(vcx, |app, cx| {
         let view = app
             .group_call
             .live_pip
@@ -56,7 +57,7 @@ fn pip_player(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<Vid
 }
 
 fn pip_window_id(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<WindowId> {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         let link = app.group_call.live_pip.as_ref()?;
         link.window.window().map(|window| window.window.window_id())
     })
@@ -65,7 +66,7 @@ fn pip_window_id(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<
 /// The rejoin's leave: the stream's feed ends as left, and no new one is
 /// there yet. Returns the old feed (kept, so its drop changes nothing).
 fn leave_stream_feed(app: &Entity<QuillApp>, main: &mut VisualTestContext) -> DemoFeed {
-    let old = app.update_in(main, |app, _, cx| {
+    let old = app.act_in(main, |app, _, cx| {
         cx.notify();
         app.group_call.stream.demo_feed.take()
     });
@@ -78,7 +79,7 @@ fn leave_stream_feed(app: &Entity<QuillApp>, main: &mut VisualTestContext) -> De
 fn connect_stream_feed(app: &Entity<QuillApp>, main: &mut VisualTestContext) -> LiveSink {
     let next = feed_with_picture();
     let sink = next.sink.clone();
-    app.update_in(main, |app, _, cx| {
+    app.act_in(main, |app, _, cx| {
         app.group_call.stream.demo_feed = Some(next);
         cx.notify();
     });
@@ -144,7 +145,7 @@ fn a_restart_with_no_gap_swaps_without_closing(cx: &mut TestAppContext) {
     // window stays and plays the new feed.
     let next = feed_with_picture();
     let sink = next.sink.clone();
-    let old = app.update_in(main, |app, _, _| {
+    let old = app.act_in(main, |app, _, _| {
         app.group_call.stream.demo_feed.replace(next)
     });
     let old = old.expect("the stream's feed");
@@ -165,10 +166,10 @@ fn a_stream_that_really_ends_still_closes_the_pip(cx: &mut TestAppContext) {
     let mut stream = open_stream(&app, main, cx);
     let mut pip = open_stream_pip(&app, &mut stream, main, cx);
     let pip = &mut pip;
-    app.update_in(main, |app, _, cx| {
+    app.act_in(main, |app, _, cx| {
         if let Some(call) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|s| s.calls.active_group_call.as_mut())
         {
             call.media.set_stream_state(StreamState::Ended);
@@ -192,8 +193,8 @@ fn a_left_feed_closes_the_pip_once_the_call_is_left(cx: &mut TestAppContext) {
     let mut pip = open_stream_pip(&app, &mut stream, main, cx);
     let pip = &mut pip;
     let _old = leave_stream_feed(&app, main);
-    app.update_in(main, |app, _, cx| {
-        if let Some(session) = app.demo_session.as_mut()
+    app.act_in(main, |app, _, cx| {
+        if let Some(session) = app.clients.main_demo_mut()
             && let Some(call) = session.calls.group_call_mut(CALL)
         {
             call.rejoin.leave();
@@ -224,7 +225,7 @@ fn enlarge_after_a_swap_hands_back_the_new_player(cx: &mut TestAppContext) {
     pip.run_until_parked();
     settle(main);
     let window = app
-        .read_with(main, |app, _| app.group_call.window.handle())
+        .peek(main, |app, _| app.group_call.window.handle())
         .expect("the stream window is back");
     let mut stream = VisualTestContext::from_window(window, cx);
     settle(&mut stream);
@@ -242,7 +243,7 @@ fn enlarge_after_a_swap_hands_back_the_new_player(cx: &mut TestAppContext) {
 fn swap_story_feed(app: &Entity<QuillApp>, main: &mut VisualTestContext) -> (DemoFeed, LiveSink) {
     let next = feed_with_picture();
     let sink = next.sink.clone();
-    let old = app.update_in(main, |app, _, cx| {
+    let old = app.act_in(main, |app, _, cx| {
         cx.notify();
         app.stories.live.demo_feed.replace(next)
     });
@@ -252,18 +253,18 @@ fn swap_story_feed(app: &Entity<QuillApp>, main: &mut VisualTestContext) -> (Dem
 }
 
 fn story_player(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<VideoPlayer> {
-    app.read_with(vcx, |app, _| app.stories.live.player.clone())
+    app.peek(vcx, |app, _| app.stories.live.player.clone())
 }
 
 #[gpui_kit::test]
 fn the_story_viewer_survives_a_feed_swap(cx: &mut TestAppContext) {
     let (app, mut main) = open_live_story(cx);
     let main = &mut main;
-    let watching = app.read_with(main, |app, _| app.stories.live.watching());
+    let watching = app.peek(main, |app, _| app.stories.live.watching());
     let first = story_player(&app, main).expect("the story plays");
     let (_old, sink) = swap_story_feed(&app, main);
     settle(main);
-    app.read_with(main, |app, _| {
+    app.peek(main, |app, _| {
         assert!(app.stories.viewer.is_open(), "the viewer stays");
         assert_eq!(app.stories.live.watching(), watching, "still watched");
     });
@@ -277,9 +278,9 @@ fn the_story_viewer_survives_a_feed_swap(cx: &mut TestAppContext) {
 fn a_story_pip_follows_a_feed_swap_and_enlarges_with_it(cx: &mut TestAppContext) {
     let (app, mut main) = open_live_story(cx);
     let main = &mut main;
-    let watching = app.read_with(main, |app, _| app.stories.live.watching());
+    let watching = app.peek(main, |app, _| app.stories.live.watching());
     let first = story_player(&app, main).expect("the story plays");
-    app.update_in(main, |app, window, cx| app.open_story_pip(window, cx));
+    app.act_in(main, |app, window, cx| app.open_story_pip(window, cx));
     settle(main);
     let mut pip = live_pip_window(&app, main, cx);
     let window = pip_window_id(&app, main).expect("the PiP's window");
@@ -295,7 +296,7 @@ fn a_story_pip_follows_a_feed_swap_and_enlarges_with_it(cx: &mut TestAppContext)
         "kept where the viewer takes it back from"
     );
     assert_eq!(
-        app.read_with(main, |app, _| app.stories.live.watching()),
+        app.peek(main, |app, _| app.stories.live.watching()),
         watching,
         "the story stays joined"
     );
@@ -305,7 +306,7 @@ fn a_story_pip_follows_a_feed_swap_and_enlarges_with_it(cx: &mut TestAppContext)
     });
     pip.run_until_parked();
     settle(main);
-    app.read_with(main, |app, _| {
+    app.peek(main, |app, _| {
         assert!(app.stories.viewer.is_open(), "the viewer is back");
         assert!(app.group_call.live_pip.is_none(), "the PiP let go");
     });
@@ -318,10 +319,10 @@ fn a_story_pip_follows_a_feed_swap_and_enlarges_with_it(cx: &mut TestAppContext)
 /// Set the tracked call's rejoin state as TDLib's update, the driver's
 /// rejoin (`rejoin_group_call`) and its failure (`calls/error.rs`) do.
 fn set_rejoin_state(app: &Entity<QuillApp>, main: &mut VisualTestContext, rejoin: GroupCallRejoin) {
-    app.update_in(main, |app, _, cx| {
+    app.act_in(main, |app, _, cx| {
         if let Some(call) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|s| s.calls.active_group_call.as_mut())
         {
             call.is_joined = false;
@@ -361,9 +362,9 @@ fn the_pip_waits_while_rejoins_are_left_and_closes_once_they_are_spent(cx: &mut 
     pip.run_until_parked();
     settle(main);
     assert!(!live_pip_open(&app, main), "rejoins are spent: closed");
-    app.read_with(main, |app, _| {
+    app.peek(main, |app, _| {
         let call = app
-            .session()
+            .main_session()
             .and_then(|s| s.calls.active_group_call.as_ref())
             .expect("the call");
         assert_eq!(call.id, CALL, "the call stays for the manual Rejoin");

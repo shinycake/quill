@@ -2,6 +2,7 @@
 //! they made when they close (the harness is `ui::esc_stack::entity_leaks_tests`).
 use super::{Script, queue_backend, script_every_backend};
 use crate::ui::esc_stack::entity_leaks_tests::{Harness, Surface, check, check_ignoring, new_app};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::TestAppContext;
 use quill::clock::Instant;
 use quill::ids::{ChatId, MessageId};
@@ -47,7 +48,7 @@ fn app_with_clip(cx: &mut TestAppContext, autoplay: bool) -> Harness {
     let mut h = new_app(cx, "ready-privacy");
     h.act(|app, window, cx| {
         window.activate_window();
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             app.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             crate::ui::demos::video_fixtures::apply_ready_video_viewer(
                 session,
@@ -82,7 +83,7 @@ fn closing_a_clip_over_an_autoplaying_tile_lets_go_of_what_it_made(cx: &mut Test
     script_every_backend();
     let mut h = app_with_clip(cx, true);
     let tile = |h: &mut Harness| {
-        h.app.read_with(&h.vcx, |app, _| {
+        h.app.peek(&h.vcx, |app, _| {
             app.players.inline_videos.player((11, CLIP.0)).is_some()
         })
     };
@@ -131,7 +132,7 @@ fn closing_a_clip_cancels_its_pending_sleep(cx: &mut TestAppContext) {
     queue_sleeping_clip();
     h.act(|app, window, cx| {
         window.activate_window();
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             app.demo_ui.seq.store(session.last_seq, Ordering::SeqCst);
             crate::ui::demos::video_fixtures::apply_ready_video_viewer(
                 session,

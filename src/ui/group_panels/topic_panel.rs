@@ -59,9 +59,9 @@ impl QuillApp {
     }
 
     fn set_panel_scope_ui(&mut self, scope: PanelScope, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.set_panel_scope(scope);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.set_panel_scope(scope);
         }
         cx.notify();

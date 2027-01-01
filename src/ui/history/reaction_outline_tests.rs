@@ -2,6 +2,7 @@
 
 use super::reaction_chip_tests::{bounds, only, open, settle};
 use crate::ui::app::QuillApp;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::ThemeMode;
 use gpui_kit::{App, Entity, TestAppContext, Window};
 
@@ -25,7 +26,7 @@ fn ringed_with(
     let (app, mut vcx) = open(cx);
     only(&app, &mut vcx, &[CUSTOM]);
     vcx.update(|window, cx| looks(&app, window, cx));
-    app.update(&mut vcx, |_, cx| cx.notify());
+    app.act(&mut vcx, |_, cx| cx.notify());
     settle(&app, &mut vcx);
     assert!(bounds(&mut vcx, "reaction-chip-9602-0").is_some());
     bounds(&mut vcx, "reaction-chip-ring-9602-0").is_some()
@@ -36,7 +37,7 @@ fn appearance(
 ) -> impl FnOnce(&Entity<QuillApp>, &mut Window, &mut App) {
     // In memory only: `set_appearance` saves to a file the tests share.
     move |app, _, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             change(&mut app.appearance);
             app.apply_appearance(cx);
         })

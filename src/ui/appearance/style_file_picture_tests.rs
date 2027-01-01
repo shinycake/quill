@@ -7,6 +7,7 @@ use super::tests::{Named, bounds, chat_row, follow, frames};
 use super::time_and_gradient_tests::{part_of_bubble, to_the_end};
 use crate::ui::app::QuillApp;
 use crate::ui::appearance::own_appearance_prefs;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
     Bounds, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, px,
@@ -126,7 +127,7 @@ fn reactions_stand_on_a_picture_that_has_room(cx: &mut TestAppContext) {
                     if width < 600. {
                         narrow(&app, vcx);
                     }
-                    app.update(vcx, |app, cx| {
+                    app.act(vcx, |app, cx| {
                         let rows = &app.history.rows;
                         let at = rows.iter().position(|row| {
                             row.message(quill::ids::MessageId(id as i64)).is_some()
@@ -217,7 +218,7 @@ fn reactions_on_a_picture_take_only_their_own_clicks(cx: &mut TestAppContext) {
         vcx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
         vcx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
         frames(vcx);
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             assert!(app.message_ui.menu.is_open(), "its menu, {base}");
             app.close_message_menu();
             cx.notify();
@@ -226,8 +227,8 @@ fn reactions_on_a_picture_take_only_their_own_clicks(cx: &mut TestAppContext) {
 
         // A chip changes its reaction and leaves the picture alone.
         let chosen = |vcx: &VisualTestContext| {
-            app.read_with(vcx, |app, _| {
-                let session = app.session().expect("a session");
+            app.peek(vcx, |app, _| {
+                let session = app.main_session().expect("a session");
                 let messages = &session.histories.get(&11).expect("the chat").messages;
                 let message = messages.get(&message.0).expect("the photo");
                 let chips = message.reaction_chips();
@@ -242,7 +243,7 @@ fn reactions_on_a_picture_take_only_their_own_clicks(cx: &mut TestAppContext) {
         // The row has them by count: its first is the message's second.
         assert_ne!(after.get(1), before.get(1), "the reaction clicked, {base}");
         assert_eq!(after.first(), before.first(), "not the other, {base}");
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             assert!(
                 !app.viewer.state.is_open(),
                 "the picture stays shut, {base}"
@@ -291,10 +292,10 @@ fn an_album_under_a_reply_reaches_the_bubble_s_edge(cx: &mut TestAppContext) {
 
 /// `chat`'s last messages: an album whose first picture has the caption.
 fn album_in_the_list(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, caption: &str) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> =
             app.demo_ui.sink.clone();
-        let session = app.demo_session.as_mut().expect("a session");
+        let session = app.clients.main_demo_mut().expect("a session");
         for (at, id) in [5001_u64, 5002, 5003, 5004].into_iter().enumerate() {
             let caption = if at == 0 { caption } else { "" };
             let content = photo(id, (400, 300), caption, ALBUM);
@@ -367,8 +368,8 @@ fn a_row_shows_three_pictures_of_an_album_and_its_caption(cx: &mut TestAppContex
                 assert!(spoken.contains(&heard), "{base} {density:?}: {heard}");
             }
         }
-        app.read_with(vcx, |app, _| {
-            let session = app.session().expect("a session");
+        app.peek(vcx, |app, _| {
+            let session = app.main_session().expect("a session");
             let chat = session.chats.get(&12).expect("the chat");
             let album = session.last_album(chat).expect("an album");
             assert_eq!(album.pictures.len(), 3);
@@ -389,8 +390,8 @@ fn the_pinned_bar_shows_the_message_s_picture(cx: &mut TestAppContext) {
     let more = r#","is_pinned":true"#;
     let long = "A pinned picture whose caption goes on and on, further than any bar is wide";
     send(&app, vcx, 6001, false, &photo(6001, (400, 300), long, more));
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("a session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("a session");
         let sink: std::sync::Arc<dyn quill::diagnostics::DiagnosticSink> = app.demo_ui.sink.clone();
         let pinned =
             r#"{"@type":"updateMessageIsPinned","chat_id":11,"message_id":6001,"is_pinned":true}"#;
@@ -431,8 +432,8 @@ fn a_narrow_window_has_the_chat_s_picture_in_its_header(cx: &mut TestAppContext)
     let file = Named::new("header-photo");
     let (app, mut vcx) = open(cx, 900.);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        let session = app.demo_session.as_mut().expect("a session");
+    app.act(vcx, |app, cx| {
+        let session = app.clients.main_demo_mut().expect("a session");
         let chat = session.chats.get_mut(&11).expect("the chat");
         chat.title = "A chat with a name that no narrow window has room for".into();
         cx.notify();

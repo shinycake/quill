@@ -8,6 +8,7 @@ use super::appearance::own_appearance_prefs;
 use super::composer_sends::SendOnce;
 use super::send_card::Quality;
 use super::task_rig_tests::*;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::TestAppContext;
 use quill::ids::ChatId;
 use serde_json::json;
@@ -41,29 +42,29 @@ fn rig(cx: &mut TestAppContext) -> (Live, PathBuf) {
 /// The tray of the open chat holds `files`, their headers read.
 fn attach(rig: &mut Live, files: &[PathBuf]) {
     rig.app
-        .update(&mut rig.vcx, |app, cx| app.attach_dropped_files(files, cx));
+        .act(&mut rig.vcx, |app, cx| app.attach_dropped_files(files, cx));
     frames(&mut rig.vcx);
 }
 
 fn shown(rig: &mut Live) -> Option<Quality> {
-    rig.app.read_with(&rig.vcx, |app, _| {
+    rig.app.peek(&rig.vcx, |app, _| {
         app.send_card_quality().map(|(current, _)| current)
     })
 }
 
 fn pick(rig: &mut Live, quality: Quality) {
-    rig.app.update(&mut rig.vcx, |app, cx| {
+    rig.app.act(&mut rig.vcx, |app, cx| {
         app.set_send_card_quality(quality, cx)
     });
     frames(&mut rig.vcx);
 }
 
 fn send(rig: &mut Live) {
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.submit_composer(String::new(), SendOnce::default(), window, cx)
     });
     frames(&mut rig.vcx);
-    let left = rig.app.read_with(&rig.vcx, |app: &QuillApp, _| {
+    let left = rig.app.peek(&rig.vcx, |app: &QuillApp, _| {
         app.pending_attachments().len()
     });
     assert_eq!(left, 0, "the send went and took the tray");
@@ -87,7 +88,7 @@ fn hd_chosen_for_one_send_is_chosen_for_the_next_chat(cx: &mut TestAppContext) {
     assert_eq!(shown(&mut rig), Some(Quality::Hd), "chosen once");
     assert!(
         rig.app
-            .read_with(&rig.vcx, |app, _| app.composer_media_options().hd_photos),
+            .peek(&rig.vcx, |app, _| app.composer_media_options().hd_photos),
         "what is shown is what is sent"
     );
 }
@@ -99,7 +100,7 @@ fn stored() -> bool {
 
 /// Store `hd` as an earlier send would have.
 fn set_stored(rig: &mut Live, hd: bool) {
-    rig.app.update(&mut rig.vcx, |app, cx| {
+    rig.app.act(&mut rig.vcx, |app, cx| {
         app.set_chat_prefs(cx, |prefs| prefs.send_large_photos = hd)
     });
 }
@@ -122,7 +123,7 @@ fn only_a_send_stores_the_choice(cx: &mut TestAppContext) {
     open_with_large(&mut rig, GROUP, &dir);
     pick(&mut rig, Quality::Hd);
     assert!(!stored(), "picking stores nothing");
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         app.cancel_send_box(window, cx)
     });
     frames(&mut rig.vcx);
@@ -185,8 +186,8 @@ fn the_choice_holds_for_a_second_account_and_after_a_restart(cx: &mut TestAppCon
     pick(&mut rig, Quality::Hd);
     send(&mut rig);
 
-    rig.app.update(&mut rig.vcx, |app, _| {
-        app.live.as_mut().expect("live").driver.session.account =
+    rig.app.act(&mut rig.vcx, |app, _| {
+        app.clients.main_mut().expect("live").driver.session.account =
             quill::ids::AccountKey::new("account-1").expect("a key");
     });
     open_with_large(&mut rig, GROUP, &dir);
@@ -209,7 +210,7 @@ fn settings_written_before_the_choice_load_with_hd_off(cx: &mut TestAppContext) 
     )
     .expect("an old file");
     let (app, vcx) = window_with(cx, "ready-chats");
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(!app.chat_prefs.spellcheck_enabled, "the file was read");
         assert!(!app.chat_prefs.send_large_photos);
     });
@@ -221,15 +222,15 @@ fn a_stored_choice_does_not_count_as_something_chosen(cx: &mut TestAppContext) {
     let (mut rig, dir) = rig(cx);
     set_stored(&mut rig, true);
     rig.open(GROUP);
-    rig.app.update(&mut rig.vcx, |app, _| {
+    rig.app.act(&mut rig.vcx, |app, _| {
         assert_eq!(*app.pending_send(), Default::default());
     });
     // A tray that emptied again leaves nothing behind either.
     attach(&mut rig, &[large(&dir)]);
     pick(&mut rig, Quality::Compressed);
     rig.app
-        .update(&mut rig.vcx, |app, cx| app.remove_attachment(0, cx));
-    rig.app.update(&mut rig.vcx, |app, _| {
+        .act(&mut rig.vcx, |app, cx| app.remove_attachment(0, cx));
+    rig.app.act(&mut rig.vcx, |app, _| {
         assert_eq!(*app.pending_send(), Default::default());
     });
 }
@@ -247,9 +248,9 @@ fn a_held_send_keeps_and_stores_its_choice(cx: &mut TestAppContext) {
     attach(&mut rig, std::slice::from_ref(&photo));
     pick(&mut rig, Quality::Hd);
     rig.app
-        .update(&mut rig.vcx, |app, cx| app.open_photo_editor_on(&photo, cx));
+        .act(&mut rig.vcx, |app, cx| app.open_photo_editor_on(&photo, cx));
     frames(&mut rig.vcx);
-    rig.app.update_in(&mut rig.vcx, |app, window, cx| {
+    rig.app.act_in(&mut rig.vcx, |app, window, cx| {
         assert!(app.viewer.photo_editor.is_some(), "the editor is up");
         app.photo_editor_mut(super::photo_editor::PhotoEditor::rotate, cx);
         app.save_photo_editor(window, cx);

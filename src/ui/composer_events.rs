@@ -148,6 +148,7 @@ impl QuillApp {
 #[cfg(feature = "demo-capture")]
 mod tests {
     use super::COMPOSER_UNDO_GROUP_INTERVAL;
+    use crate::ui::test_act::ActAsMain as _;
     use gpui_kit::component::Root;
     use gpui_kit::component::input::Textarea;
     use gpui_kit::test::TestWindowExt;
@@ -177,7 +178,7 @@ mod tests {
         let composer_in = composer_cell.clone();
         let window = cx.open_window(size(px(600.), px(400.)), |window, cx| {
             let app = cx.new(|cx| crate::ui::app::QuillApp::new_with_demo(window, cx, None, None));
-            let field = app.update(cx, |_, cx| {
+            let field = app.act(cx, |_, cx| {
                 super::QuillApp::new_composer_field(quill::composer::SendKeyMode::Enter, window, cx)
             });
             composer_in.set(Some(field.clone()));

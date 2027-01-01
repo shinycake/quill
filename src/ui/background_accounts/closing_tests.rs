@@ -5,6 +5,7 @@
 use super::closing::{CloseWait, closed};
 use super::tests::new_app;
 use crate::ui::app::QuillApp;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::TestAppContext;
 use quill::clock::Instant;
 use quill::connect::{CLOSE_GRACE, Closable, CloseOutcome, QUIT_CLOSE_DEADLINE};
@@ -100,7 +101,7 @@ pub(super) fn run_for(vcx: &mut gpui_kit::VisualTestContext, ms: u64) {
 fn a_client_that_never_answers_close_does_not_hold_the_poll(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let fake = Fake::default();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.background.closing.push(account(1), fake.boxed(), false);
         app.poll_background(cx);
         assert!(fake.was_drained(), "the poll drained the fake");
@@ -116,7 +117,7 @@ fn a_client_that_never_answers_close_does_not_hold_the_poll(cx: &mut TestAppCont
     assert!(!fake.finished());
     // Closed arrives: the next poll finishes and drops it.
     fake.close();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.poll_background(cx);
         assert!(app.background.closing.is_empty());
     });
@@ -127,7 +128,7 @@ fn a_client_that_never_answers_close_does_not_hold_the_poll(cx: &mut TestAppCont
 fn a_slow_close_is_waited_for_not_dropped_at_a_deadline(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let fake = Fake::default();
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         app.background.closing.push(account(1), fake.boxed(), false);
         let later = Instant::now() + CLOSE_GRACE * 20;
         assert!(app.background.closing.poll(later).is_empty());
@@ -141,7 +142,7 @@ fn a_slow_close_is_waited_for_not_dropped_at_a_deadline(cx: &mut TestAppContext)
 fn a_dead_receive_loop_keeps_the_account_closed_for_the_run(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let fake = Fake::default();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.background.closing.push(account(1), fake.boxed(), true);
         fake.lose();
         app.poll_background(cx);
@@ -159,7 +160,7 @@ fn work_waiting_on_a_close_runs_once_the_client_is_closed(cx: &mut TestAppContex
     let other = Fake::default();
     let ran = Rc::new(Cell::new(None));
     let ran_in = ran.clone();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.background.closing.push(account(1), fake.boxed(), false);
         // Another account still closing does not hold this one up.
         app.background
@@ -181,7 +182,7 @@ fn work_waiting_on_a_close_runs_once_the_client_is_closed(cx: &mut TestAppContex
     assert_eq!(ran.get(), Some(true));
     assert!(fake.finished());
     assert!(!other.finished());
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.background.closing.contains(&account(2)));
     });
 }
@@ -192,7 +193,7 @@ fn switching_to_an_account_waits_for_its_old_client_to_close(cx: &mut TestAppCon
     let fake = Fake::default();
     let opened = Rc::new(Cell::new(None));
     let opened_in = opened.clone();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         // The account's client was handed to the closing set by the switch.
         app.background.closing.push(account(1), fake.boxed(), false);
         // What `start_connection` does before it opens the database.
@@ -215,7 +216,7 @@ fn switching_to_an_account_waits_for_its_old_client_to_close(cx: &mut TestAppCon
     let lost = Fake::default();
     let refused = Rc::new(Cell::new(None));
     let refused_in = refused.clone();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.background.closing.push(account(2), lost.boxed(), false);
         QuillApp::spawn_app(cx, async move |this, cx| {
             refused_in.set(Some(closed(&this, &account(2), cx).await));
@@ -231,7 +232,7 @@ fn switching_to_an_account_waits_for_its_old_client_to_close(cx: &mut TestAppCon
 fn stopping_every_account_never_waits_cancels_restarts_and_keeps_draining(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let fake = Fake::default();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.background.closing.push(account(1), fake.boxed(), true);
         app.stop_background_accounts(cx);
         assert!(app.background.closing.contains(&account(1)));
@@ -246,7 +247,7 @@ fn stopping_every_account_never_waits_cancels_restarts_and_keeps_draining(cx: &m
     assert!(fake.was_drained(), "the background poll drained the fake");
     assert!(fake.longest_drain() < Duration::from_millis(500));
     assert!(fake.finished());
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.background.closing.is_empty());
         assert!(app.background.clients().is_empty(), "no restart");
     });
@@ -257,7 +258,7 @@ fn quitting_closes_every_client_together_within_one_deadline(cx: &mut TestAppCon
     let (app, mut vcx) = new_app(cx);
     let fakes: Vec<Fake> = (0..3).map(|_| Fake::default()).collect();
     let shared = Duration::from_millis(300);
-    app.update_in(&mut vcx, |app, _, _| {
+    app.act_in(&mut vcx, |app, _, _| {
         for (n, fake) in (1..).zip(&fakes) {
             app.background.closing.push(account(n), fake.boxed(), false);
         }
@@ -276,7 +277,7 @@ fn quitting_closes_every_client_together_within_one_deadline(cx: &mut TestAppCon
 fn the_quit_observer_closes_clients_within_the_quit_deadline(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let fakes: Vec<Fake> = (0..3).map(|_| Fake::default()).collect();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.watch_quit_close(cx);
         app.watch_quit_close(cx);
         for (n, fake) in (1..).zip(&fakes) {
@@ -295,7 +296,7 @@ fn work_waiting_on_a_wait_that_never_ends_gives_up_as_never(cx: &mut TestAppCont
     let (app, mut vcx) = new_app(cx);
     let ran = Rc::new(Cell::new(None));
     let ran_in = ran.clone();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.after_closing(
             cx,
             |_| CloseWait::Wait,
@@ -307,7 +308,7 @@ fn work_waiting_on_a_wait_that_never_ends_gives_up_as_never(cx: &mut TestAppCont
     assert_eq!(ran.get(), None, "still within the wait");
     run_for(&mut vcx, 60_000);
     assert_eq!(ran.get(), Some(false), "given up: never go ahead");
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert_eq!(app.background.close_waiters.len(), 0, "the waiter is gone");
     });
 }
@@ -317,12 +318,12 @@ fn a_waiter_ends_with_the_app_state_that_owns_it(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let ran = Rc::new(Cell::new(None));
     let ran_in = ran.clone();
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.after_closing(cx, |_| CloseWait::Go, move |_, go, _| ran_in.set(Some(go)));
     });
     run_for(&mut vcx, 40);
     assert_eq!(ran.get(), Some(true));
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert_eq!(app.background.close_waiters.len(), 0);
     });
 }
@@ -335,7 +336,7 @@ fn a_screen_worker_that_ends_wakes_the_work_waiting_for_it(cx: &mut TestAppConte
     let (app, mut vcx) = new_app(cx);
     let ran = Rc::new(Cell::new(None));
     let ran_in = ran.clone();
-    let claim = app.update_in(&mut vcx, |app, _, cx| {
+    let claim = app.act_in(&mut vcx, |app, _, cx| {
         let claim = app.begin_screen_worker(cx);
         app.after_closing(
             cx,
@@ -366,7 +367,7 @@ fn a_preparation_that_ends_settles_the_work_waiting_for_it(cx: &mut TestAppConte
     let ran = Rc::new(Cell::new(None));
     let ran_in = ran.clone();
     let key = account(1);
-    let token = app.update_in(&mut vcx, |app, _, cx| {
+    let token = app.act_in(&mut vcx, |app, _, cx| {
         let mut made = None;
         app.background.prepare.begin(&key, |token| {
             made = Some(token);
@@ -390,7 +391,7 @@ fn a_preparation_that_ends_settles_the_work_waiting_for_it(cx: &mut TestAppConte
     });
     vcx.run_until_parked();
     assert_eq!(ran.get(), None, "the worker still runs");
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.finish_background_prepare(
             key.clone(),
             &token,

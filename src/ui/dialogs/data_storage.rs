@@ -67,13 +67,13 @@ impl QuillApp {
         self.close_auto_download();
         self.forget_storage_sliders();
         self.settings.storage_confirm = None;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.settings.reset_storage_freed();
             let _ = live.driver.maybe_fetch_storage_statistics();
             let _ = live.driver.fetch_network_statistics();
         }
         self.privacy.extra.network_reset = Default::default();
-        if let Some(demo) = self.demo_session.as_mut() {
+        if let Some(demo) = self.clients.demo.as_deref_mut() {
             demo.settings.reset_storage_freed();
             if demo.settings.privacy_data.network.data().is_none() {
                 demo.settings.privacy_data.network =
@@ -173,7 +173,7 @@ impl QuillApp {
             cx.listener(|this, _, _, cx| this.open_account_export(cx)),
             cx,
         )
-        .disabled(self.live.is_none())
+        .disabled(self.clients.live.as_ref().is_none())
         .into_any_element();
         body = body.child(self.setting_spot(
             &["data.export"],

@@ -6,6 +6,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -38,8 +39,8 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn add_photo(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i64, pending: bool) {
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         session.open_chat(CHAT);
         let history = session.histories.get_mut(&CHAT.0).expect("history");
         let mut message = history.messages.get(&101).expect("a message").clone();
@@ -66,7 +67,7 @@ fn add_photo(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i64, pendi
 }
 
 fn open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i64) {
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.open_media_viewer(CHAT, MessageId(id), cx);
     });
     vcx.run_until_parked();
@@ -88,7 +89,7 @@ fn reply_closes_the_viewer_and_arms_the_composer(cx: &mut TestAppContext) {
     assert!(reply_button(vcx, 8901), "a sent photo offers Reply");
     vcx.update(|window, cx| window.click(("media-viewer-reply", 8901u64), cx));
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(!app.viewer.state.is_open(), "Reply closes the viewer");
         let reply = app.chat_ui.reply().expect("a reply");
         assert_eq!((reply.chat_id, reply.message_id), (CHAT, MessageId(8901)));
@@ -101,7 +102,7 @@ fn an_unsent_photo_offers_no_reply(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     add_photo(&app, vcx, 8902, true);
     open(&app, vcx, 8902);
-    assert!(app.read_with(vcx, |app, _| app.viewer.state.is_open()));
+    assert!(app.peek(vcx, |app, _| app.viewer.state.is_open()));
     assert!(!reply_button(vcx, 8902));
 }
 
@@ -110,8 +111,8 @@ fn a_chat_without_write_rights_offers_no_reply(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     add_photo(&app, vcx, 8903, false);
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let chat = session.chats.get_mut(&CHAT.0).expect("chat");
         chat.kind = quill::telegram::envelope::ChatKind::Supergroup {
             supergroup_id: 1,
@@ -121,7 +122,7 @@ fn a_chat_without_write_rights_offers_no_reply(cx: &mut TestAppContext) {
         cx.notify();
     });
     open(&app, vcx, 8903);
-    assert!(app.read_with(vcx, |app, _| app.viewer.state.is_open()));
+    assert!(app.peek(vcx, |app, _| app.viewer.state.is_open()));
     assert!(
         !reply_button(vcx, 8903),
         "a reader of a channel can't reply"
@@ -136,13 +137,13 @@ const OTHER: ChatId = ChatId(12);
 fn open_over_other_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, id: i64) {
     add_photo(app, vcx, id, false);
     open(app, vcx, id);
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         assert!(session.chats.contains_key(&OTHER.0), "the demo has chat 12");
         session.open_chat(OTHER);
         cx.notify();
     });
-    assert!(app.read_with(vcx, |app, _| app.viewer.state.is_open()));
+    assert!(app.peek(vcx, |app, _| app.viewer.state.is_open()));
 }
 
 #[gpui_kit::test]
@@ -150,9 +151,9 @@ fn show_in_chat_opens_the_items_chat_at_its_message(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
     open_over_other_chat(&app, vcx, 8904);
-    app.update_in(vcx, |app, window, cx| app.show_viewer_in_chat(window, cx));
+    app.act_in(vcx, |app, window, cx| app.show_viewer_in_chat(window, cx));
     vcx.run_until_parked();
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert!(
             !app.viewer.state.is_open(),
             "Show in Chat closes the viewer"
@@ -172,13 +173,13 @@ fn view_all_is_only_for_the_open_chats_media(cx: &mut TestAppContext) {
     add_photo(&app, vcx, 8905, false);
     open(&app, vcx, 8905);
     assert!(
-        app.read_with(vcx, |app, _| app.viewer_can_view_all()),
+        app.peek(vcx, |app, _| app.viewer_can_view_all()),
         "the open chat's photo offers View all"
     );
-    app.update_in(vcx, |app, _, cx| app.close_media_viewer(cx));
+    app.act_in(vcx, |app, _, cx| app.close_media_viewer(cx));
     open_over_other_chat(&app, vcx, 8906);
     assert!(
-        !app.read_with(vcx, |app, _| app.viewer_can_view_all()),
+        !app.peek(vcx, |app, _| app.viewer_can_view_all()),
         "another chat's photo would open the wrong chat's gallery"
     );
     assert!(!reply_button(vcx, 8906), "nor Reply, as before");

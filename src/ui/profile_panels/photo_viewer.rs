@@ -70,7 +70,7 @@ impl QuillApp {
     /// is known, and its history fills in while the viewer is open.
     pub(in crate::ui) fn open_peer_photos(&mut self, owner: PhotoOwner, cx: &mut Context<Self>) {
         let mut chat_sent = Ok(());
-        if let (PhotoOwner::Chat(chat_id), Some(live)) = (owner, self.live.as_mut()) {
+        if let (PhotoOwner::Chat(chat_id), Some(live)) = (owner, self.clients.live.as_mut()) {
             if matches!(
                 live.driver
                     .session
@@ -95,7 +95,7 @@ impl QuillApp {
             self.show_photo_gallery(owner, cx);
             return;
         }
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_PROFILE_PHOTOS_NEED_A_LIVE,
             )));
@@ -228,7 +228,7 @@ impl QuillApp {
         self.download_viewer_strip_thumbs();
         if self.viewer.state.wants_more_photos()
             && gallery.is_some_and(|gallery| gallery.has_more)
-            && let Some(live) = self.live.as_mut()
+            && let Some(live) = self.clients.live.as_mut()
         {
             let _ = live.driver.fetch_more_photos(owner);
         }
@@ -245,7 +245,7 @@ impl QuillApp {
         let Some(owner) = self.viewer.state.source().profile_owner() else {
             return;
         };
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_PROFILE_PHOTO_CHANGES_NEED_A,
             )));
@@ -298,7 +298,7 @@ impl QuillApp {
         reason: PhotoReportReason,
         cx: &mut Context<Self>,
     ) {
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             self.set_note(StatusNote::info(tr(
                 keys::Q_PEOPLE_DEMO_MODE_REPORTS_NEED_A,
             )));

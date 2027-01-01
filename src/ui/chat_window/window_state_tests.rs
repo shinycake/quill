@@ -6,6 +6,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -37,7 +38,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, AnyWindowHandle, AnyWi
     let main: AnyWindowHandle = handle.into();
     cx.run_until_parked();
     cx.update_window(main, |_, window, cx| {
-        app.update(cx, |app, cx| app.open_chat_in_new_window(OTHER, window, cx));
+        app.act(cx, |app, cx| app.open_chat_in_new_window(OTHER, window, cx));
     })
     .expect("the main window");
     cx.run_until_parked();
@@ -55,7 +56,7 @@ fn new_app(cx: &mut TestAppContext) -> (Entity<QuillApp>, AnyWindowHandle, AnyWi
 #[gpui_kit::test]
 fn every_window_runs_with_its_own_state_in_place(cx: &mut TestAppContext) {
     let (app, _, _) = new_app(cx);
-    let seen = app.update(cx, |app, cx| {
+    let seen = app.act(cx, |app, cx| {
         app.set_window_scope(app.window_at(None));
         let mut seen = Vec::new();
         app.in_every_window(cx, |app, _| seen.push(app.chat_ui.chat()));
@@ -77,7 +78,7 @@ fn type_in(
     cx: &mut TestAppContext,
 ) {
     cx.update_window(window, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_scope(app.window_at(scope), cx, |app, cx| {
                 let composer = app.composer.clone();
                 composer.update(cx, |input, cx| input.set_value(text, window, cx));
@@ -89,7 +90,7 @@ fn type_in(
 }
 
 fn underlined(app: &Entity<QuillApp>, scope: Option<ChatId>, cx: &mut TestAppContext) -> String {
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.in_window_scope(app.window_at(scope), cx, |app, _| {
             let spelling = &app.composer_ui.spelling;
             if spelling.underlines.found.is_empty() {
@@ -108,7 +109,7 @@ fn underlined(app: &Entity<QuillApp>, scope: Option<ChatId>, cx: &mut TestAppCon
 #[gpui_kit::test]
 fn each_windows_composer_keeps_its_own_spelling(cx: &mut TestAppContext) {
     let (app, main, chat_window) = new_app(cx);
-    app.update(cx, |app, _| {
+    app.act(cx, |app, _| {
         app.chat_prefs.spellcheck_enabled = true;
         app.spell.checker = std::sync::Arc::new(quill::spellcheck::SpellChecker::wordlist());
     });
@@ -118,7 +119,7 @@ fn each_windows_composer_keeps_its_own_spelling(cx: &mut TestAppContext) {
     assert_eq!(underlined(&app, None, cx), "qzxvb");
 
     type_in(&app, chat_window, Some(OTHER), "vbqzx", cx);
-    app.update(cx, |app, _| app.set_window_scope(app.window_at(None)));
+    app.act(cx, |app, _| app.set_window_scope(app.window_at(None)));
     cx.executor().advance_clock(Duration::from_secs(1));
     cx.run_until_parked();
     assert_eq!(
@@ -138,17 +139,17 @@ fn each_windows_composer_keeps_its_own_spelling(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn turning_spell_check_on_checks_every_windows_draft(cx: &mut TestAppContext) {
     let (app, main, chat_window) = new_app(cx);
-    app.update(cx, |app, _| {
+    app.act(cx, |app, _| {
         app.chat_prefs.spellcheck_enabled = false;
         app.spell.checker = std::sync::Arc::new(quill::spellcheck::SpellChecker::wordlist());
     });
     type_in(&app, main, None, "qzxvb", cx);
     type_in(&app, chat_window, Some(OTHER), "vbqzx", cx);
-    app.update(cx, |app, _| app.set_window_scope(app.window_at(None)));
+    app.act(cx, |app, _| app.set_window_scope(app.window_at(None)));
     cx.executor().advance_clock(Duration::from_secs(1));
     cx.run_until_parked();
     assert_eq!(underlined(&app, None, cx), "");
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.chat_prefs.spellcheck_enabled = true;
         app.sync_spellcheck_everywhere(cx);
         app.set_window_scope(app.window_at(None));
@@ -160,7 +161,7 @@ fn turning_spell_check_on_checks_every_windows_draft(cx: &mut TestAppContext) {
 }
 
 fn autoscrolling(app: &Entity<QuillApp>, cx: &mut TestAppContext) -> bool {
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
             app.autoscroll_active()
         })
@@ -174,7 +175,7 @@ fn autoscrolling(app: &Entity<QuillApp>, cx: &mut TestAppContext) -> bool {
 fn a_chat_window_marks_autoscroll_and_a_click_ends_it(cx: &mut TestAppContext) {
     let (app, _, chat_window) = new_app(cx);
     cx.update_window(chat_window, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
                 app.autoscroll_press(point(px(200.), px(300.)), window, cx);
             })
@@ -206,7 +207,7 @@ fn a_chat_window_marks_autoscroll_and_a_click_ends_it(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn each_window_reveals_its_own_topic_tab(cx: &mut TestAppContext) {
     let (app, _, _) = new_app(cx);
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.set_window_scope(app.window_at(None));
         let key = crate::ui::folder_tabs_fit::RevealKey {
             selected: 3,
@@ -228,21 +229,21 @@ fn each_window_reveals_its_own_topic_tab(cx: &mut TestAppContext) {
 fn a_topic_editor_is_for_the_forum_it_was_asked_for(cx: &mut TestAppContext) {
     let (app, main, chat_window) = new_app(cx);
     cx.update_window(main, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.set_window_scope(app.window_at(None));
             app.open_forum_manage_dialog(OPEN, window, cx);
         });
     })
     .expect("the main window");
     cx.update_window(chat_window, |_, window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
                 app.open_forum_topic_editor(OTHER, None, window, cx);
             });
         });
     })
     .expect("the chat window");
-    let chat = app.read_with(cx, |app, _| {
+    let chat = app.peek(cx, |app, _| {
         app.admin.forum_manage_dialog.as_ref().map(|d| d.chat_id)
     });
     assert_eq!(chat, Some(OTHER));
@@ -254,7 +255,7 @@ fn a_topic_editor_is_for_the_forum_it_was_asked_for(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_sticker_set_box_closes_in_the_window_that_showed_it(cx: &mut TestAppContext) {
     let (app, _, _) = new_app(cx);
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.set_window_scope(app.window_at(None));
         app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
             app.sticker_box.host = crate::ui::sticker_set_box::state::SetBoxHost::In(
@@ -275,7 +276,7 @@ fn the_sticker_set_box_closes_in_the_window_that_showed_it(cx: &mut TestAppConte
 #[gpui_kit::test]
 fn the_report_box_follows_the_session_flow_and_leaves_the_sticker_box(cx: &mut TestAppContext) {
     let (app, _, _) = new_app(cx);
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.set_window_scope(app.window_at(None));
         app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
             app.sticker_box.host = crate::ui::sticker_set_box::state::SetBoxHost::In(
@@ -286,7 +287,7 @@ fn the_report_box_follows_the_session_flow_and_leaves_the_sticker_box(cx: &mut T
         let shown_in = |app: &mut QuillApp, cx: &mut gpui_kit::Context<QuillApp>, w| {
             app.in_window_scope(app.window_at(w), cx, |app, _| {
                 let flow = app
-                    .session()
+                    .main_session()
                     .is_some_and(|s| s.messages.message_report.is_some());
                 flow && app.windows.dialog_may_show_in(
                     crate::ui::shell::DialogKind::MessageReport,
@@ -312,7 +313,7 @@ fn the_report_box_follows_the_session_flow_and_leaves_the_sticker_box(cx: &mut T
         app.open_message_report(OTHER, Vec::new(), cx);
         assert_eq!(shown_in(app, cx, Some(OTHER)), Some(false));
         assert_eq!(shown_in(app, cx, None), Some(true));
-        if let Some(session) = app.session_mut() {
+        if let Some(session) = app.main_session_mut() {
             session.clear_message_report();
         }
         assert_eq!(shown_in(app, cx, None), Some(false), "the flow ended");
@@ -329,7 +330,7 @@ fn the_report_box_follows_the_session_flow_and_leaves_the_sticker_box(cx: &mut T
 fn a_set_video_pick_goes_with_its_window(cx: &mut TestAppContext) {
     use crate::ui::sticker_set_box::state::{PendingVideo, PickExisting, PickedFile};
     let (app, main, chat_window) = new_app(cx);
-    app.update(cx, |app, _| {
+    app.act(cx, |app, _| {
         app.sticker_box.editing = crate::ui::sticker_set_box::state::SetEditing::Waiting(
             crate::ui::sticker_set_box::state::PickWait::Downloaded {
                 pending: PendingVideo {
@@ -353,7 +354,7 @@ fn a_set_video_pick_goes_with_its_window(cx: &mut TestAppContext) {
     cx.update_window(main, |_, window, cx| window.render_frame(cx))
         .expect("the main window");
     cx.run_until_parked();
-    app.read_with(cx, |app, _| {
+    app.peek(cx, |app, _| {
         assert!(app.sticker_box.editing.downloaded().is_none());
         assert!(app.composer_ui.send_box.video_editor.is_none());
     });
@@ -365,7 +366,7 @@ fn a_set_video_pick_goes_with_its_window(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_masks_boxs_edits_are_the_screens(cx: &mut TestAppContext) {
     let (app, _, _) = new_app(cx);
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.set_window_scope(app.window_at(None));
         app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
             app.settings.sticker_manager.masks.set_removed(7, true);
@@ -379,7 +380,7 @@ fn the_masks_boxs_edits_are_the_screens(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_location_picker_closes_with_its_window(cx: &mut TestAppContext) {
     let (app, _, chat_window) = new_app(cx);
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.set_window_scope(app.window_at(None));
         app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
             app.open_location_picker(cx)
@@ -389,7 +390,7 @@ fn a_location_picker_closes_with_its_window(cx: &mut TestAppContext) {
     cx.update_window(chat_window, |_, window, _| window.remove_window())
         .expect("the chat window");
     cx.run_until_parked();
-    assert!(!app.read_with(cx, |app, _| app.location_picker_open()));
+    assert!(!app.peek(cx, |app, _| app.location_picker_open()));
 }
 
 /// Round 17 C finding 5: Send Location opened in the main window while a
@@ -399,7 +400,7 @@ fn a_location_picker_closes_with_its_window(cx: &mut TestAppContext) {
 fn a_location_picker_opened_again_moves_to_the_window_that_asked(cx: &mut TestAppContext) {
     use crate::ui::shell::DialogKind;
     let (app, _, chat_window) = new_app(cx);
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.set_window_scope(app.window_at(None));
         app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
             app.open_location_picker(cx)
@@ -418,7 +419,7 @@ fn a_location_picker_opened_again_moves_to_the_window_that_asked(cx: &mut TestAp
         .expect("the chat window");
     cx.run_until_parked();
     assert!(
-        app.read_with(cx, |app, _| app.location_picker_open()),
+        app.peek(cx, |app, _| app.location_picker_open()),
         "the main window's picker stays"
     );
 }
@@ -428,12 +429,12 @@ fn a_location_picker_opened_again_moves_to_the_window_that_asked(cx: &mut TestAp
 #[gpui_kit::test]
 fn a_call_that_fails_to_start_reports_in_the_window_that_pressed_call(cx: &mut TestAppContext) {
     let (app, _, _) = new_app(cx);
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.set_window_scope(app.window_at(None));
         app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, cx| {
             app.dial_user(5, false, cx)
         });
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.calls.error = Some("Could not start the call".into());
         }
         assert_eq!(app.call_card_window(), app.window_at(Some(OTHER)));
@@ -449,7 +450,7 @@ fn a_call_that_fails_to_start_reports_in_the_window_that_pressed_call(cx: &mut T
 #[gpui_kit::test]
 fn a_clip_error_stays_in_its_windows_viewer(cx: &mut TestAppContext) {
     let (app, _, _) = new_app(cx);
-    app.update(cx, |app, cx| {
+    app.act(cx, |app, cx| {
         app.set_window_scope(app.window_at(None));
         app.in_window_scope(app.window_at(Some(OTHER)), cx, |app, _| {
             app.viewer.clip.fail("This video can't be played".into());

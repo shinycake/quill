@@ -121,7 +121,7 @@ impl QuillApp {
 
     pub(crate) fn fetch_proxy_list(&mut self) {
         self.settings.proxy.notice = ProxyNotice::Hidden;
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.fetch_proxies();
         }
     }
@@ -131,7 +131,7 @@ impl QuillApp {
         &mut self,
         f: impl FnOnce(&mut quill::connect::ConnectDriver<quill::connect::LiveSender>) -> R,
     ) -> Option<R> {
-        match self.live.as_mut() {
+        match self.clients.live.as_mut() {
             Some(live) => Some(f(&mut live.driver)),
             None => {
                 self.set_note(StatusNote::silent(tr(
@@ -231,7 +231,7 @@ impl QuillApp {
         else {
             return;
         };
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.users_state.saves.forget(request);
         }
     }
@@ -253,7 +253,7 @@ impl QuillApp {
         else {
             return;
         };
-        let Some(live) = self.live.as_mut() else {
+        let Some(live) = self.clients.live.as_mut() else {
             return;
         };
         let session = &mut live.driver.session;
@@ -358,7 +358,7 @@ impl QuillApp {
         });
         match sent {
             Some(Ok(request)) => {
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.clients.live.as_mut() {
                     live.driver.session.users_state.saves.watch(request);
                 }
                 if let Some(editor) = self.settings.proxy.editor.as_mut() {
@@ -536,7 +536,7 @@ impl QuillApp {
                     proxy.open_link(draft);
                 }
                 self.open_box(crate::ui::shell::DialogKind::ProxyLink);
-                if let Some(live) = self.live.as_mut() {
+                if let Some(live) = self.clients.live.as_mut() {
                     let _ = live.driver.maybe_fetch_proxies();
                 }
             }

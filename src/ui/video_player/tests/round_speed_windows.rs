@@ -9,6 +9,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::round_speed::SPEED_PILL;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
@@ -91,7 +92,7 @@ fn right_click(chat: &mut VisualTestContext, at: Bounds<Pixels>) {
 
 /// The chat window's pending reply, the note heard, and the app's speed.
 fn state(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (bool, bool, f64) {
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         let reply = app
             .in_window_scope(app.window_at(CHAT), cx, |app, _| app.chat_ui.has_reply())
             .expect("the chat window's scope");
@@ -102,16 +103,16 @@ fn state(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (bool, bool, f6
 
 fn open_chat_window(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> AnyWindowHandle {
     // Read, so it opens at the bottom, where the round video is.
-    app.update(vcx, |app, _| {
+    app.act(vcx, |app, _| {
         if let Some(chat) = app
-            .demo_session
-            .as_mut()
+            .clients
+            .main_demo_mut()
             .and_then(|session| session.chats.get_mut(&CHAT.0))
         {
             chat.unread_count = 0;
         }
     });
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_chat_window_at(CHAT, None, window, cx)
     });
     vcx.run_until_parked();
@@ -135,8 +136,8 @@ fn escape_in_a_chat_window_closes_the_dial_before_its_layers(cx: &mut TestAppCon
     let vcx = &mut vcx;
     vcx.update(|window, _| window.activate_window());
     settle(vcx);
-    let note = app.read_with(vcx, |app, _| {
-        app.session()
+    let note = app.peek(vcx, |app, _| {
+        app.main_session()
             .and_then(|session| session.histories.get(&ROUND.0))
             .and_then(|history| history.messages.get(&ROUND.1))
             .map(|message| message.content.clone())
@@ -145,7 +146,7 @@ fn escape_in_a_chat_window_closes_the_dial_before_its_layers(cx: &mut TestAppCon
         panic!("message 611 is a round video");
     };
     let handle = open_chat_window(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_listed_chat(OTHER, window, cx)
     });
     settle(vcx);
@@ -154,13 +155,13 @@ fn escape_in_a_chat_window_closes_the_dial_before_its_layers(cx: &mut TestAppCon
     chat.update(|window, _| window.activate_window());
     draw(chat, 3);
 
-    let looping = app.read_with(vcx, |app, _| {
+    let looping = app.peek(vcx, |app, _| {
         app.players.inline_videos.player(ROUND).is_some()
     });
     assert!(looping, "the round video loops in the chat window");
     // The round video plays with sound in the chat window, a reply waits
     // in its composer (a window layer).
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.in_window_scope(app.window_at(Some(CHAT)), cx, |app, cx| {
             app.play_video_note(CHAT, MessageId(ROUND.1), &note, cx);
             app.chat_ui
@@ -188,7 +189,7 @@ fn escape_in_a_chat_window_closes_the_dial_before_its_layers(cx: &mut TestAppCon
     assert!(!dial_open(chat), "a pick closes the dial");
     assert_eq!(state(&app, vcx), (true, true, 0.5));
     let rate = app
-        .read_with(vcx, |app, _| app.players.inline_videos.player(ROUND))
+        .peek(vcx, |app, _| app.players.inline_videos.player(ROUND))
         .expect("the round video's player")
         .transport()
         .rate;

@@ -152,11 +152,12 @@ impl QuillApp {
         if quill::agent::ui_driver::guard::refuse_if_injecting("export a chat") {
             return;
         }
+        let in_place = self.windows.in_place;
         let Some(draft) = self.screen.dialogs.chat_export.draft_mut() else {
             return;
         };
         let settings = draft.settings.clone();
-        let started = match self.live.as_mut() {
+        let started = match self.clients.of_window_mut(in_place) {
             Some(live) => live.driver.start_chat_export(settings),
             None => Err(std::io::Error::other(tr(
                 keys::Q_OPS_CONNECT_TO_EXPORT_A_CHAT,

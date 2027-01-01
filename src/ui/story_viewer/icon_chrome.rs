@@ -611,7 +611,9 @@ impl QuillApp {
     /// Load the next viewers page when the list is scrolled near its end
     /// (live only; the demo has no further pages to fetch).
     pub(in crate::ui) fn story_viewers_scrolled(&mut self, cx: &mut Context<Self>) {
-        if !self.stories.viewer_ui().is_open(PanelKind::Viewers) || self.live.is_none() {
+        if !self.stories.viewer_ui().is_open(PanelKind::Viewers)
+            || self.clients.live.as_ref().is_none()
+        {
             return;
         }
         let more = self

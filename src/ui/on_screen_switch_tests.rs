@@ -5,6 +5,7 @@
 use crate::ui::app::QuillApp;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::{Root, WindowExt};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -36,7 +37,7 @@ fn frames(vcx: &mut VisualTestContext) {
 }
 
 fn switch(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.switch_account(&AccountKey("other".into()), "", window, cx);
     });
 }
@@ -52,13 +53,13 @@ fn dialog_up(vcx: &mut VisualTestContext) -> bool {
 fn a_delete_box_open_across_a_switch_closes(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     frames(&mut vcx);
-    let message_id = app.read_with(&vcx, |app, _| {
-        let history = app.session().and_then(|s| s.histories.get(&CHAT.0));
+    let message_id = app.peek(&vcx, |app, _| {
+        let history = app.main_session().and_then(|s| s.histories.get(&CHAT.0));
         *history
             .and_then(|h| h.messages.keys().next_back())
             .expect("a message")
     });
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         let confirm = DeleteConfirm {
             chat_id: CHAT,
             message_id: MessageId(message_id),
@@ -74,9 +75,9 @@ fn a_delete_box_open_across_a_switch_closes(cx: &mut TestAppContext) {
     assert!(!dialog_up(&mut vcx), "closed before the next frame");
     frames(&mut vcx);
     assert!(!dialog_up(&mut vcx));
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         let kept = app
-            .session()
+            .main_session()
             .and_then(|s| s.histories.get(&CHAT.0))
             .is_some_and(|h| h.messages.contains_key(&message_id));
         assert!(kept, "nothing was deleted");
@@ -87,13 +88,13 @@ fn a_delete_box_open_across_a_switch_closes(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_switch_closes_the_media_viewer(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-video-inline");
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.open_media_viewer(CHAT, MessageId(204), cx);
     });
     frames(&mut vcx);
-    assert!(app.read_with(&vcx, |app, _| app.viewer.state.is_open()));
+    assert!(app.peek(&vcx, |app, _| app.viewer.state.is_open()));
     switch(&app, &mut vcx);
-    assert!(app.read_with(&vcx, |app, _| !app.viewer.state.is_open()));
+    assert!(app.peek(&vcx, |app, _| !app.viewer.state.is_open()));
 }
 
 /// A flagged dialog with a close of its own (the checkout) closes through
@@ -102,8 +103,8 @@ fn a_switch_closes_the_media_viewer(cx: &mut TestAppContext) {
 fn a_switch_closes_the_checkout(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     frames(&mut vcx);
-    app.update_in(&mut vcx, |app, window, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act_in(&mut vcx, |app, window, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.checkout = quill::state::CheckoutForm::Loading {
                 request: quill::ids::RequestId(1),
                 invoice: quill::state::PaymentRequest {
@@ -118,7 +119,7 @@ fn a_switch_closes_the_checkout(cx: &mut TestAppContext) {
     switch(&app, &mut vcx);
     frames(&mut vcx);
     assert!(!dialog_up(&mut vcx));
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(QuillShell::open_dialog_names(app).is_empty());
     });
 }
@@ -130,20 +131,20 @@ fn a_switch_closes_the_checkout(cx: &mut TestAppContext) {
 fn a_switch_saves_the_typed_text_and_empties_the_composer(cx: &mut TestAppContext) {
     use quill::composer::DraftTopic;
     let (app, mut vcx) = new_app(cx, "ready-chats");
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.select_listed_chat(CHAT, window, cx);
     });
     frames(&mut vcx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.set_composer_markup("meet at 5", window, cx);
         app.note_open_draft(true, cx);
     });
     switch(&app, &mut vcx);
     frames(&mut vcx);
-    app.read_with(&vcx, |app, cx| {
+    app.peek(&vcx, |app, cx| {
         assert_eq!(app.composer_markup(cx), "", "nothing left to send");
         assert_eq!(app.open_chat_id(), None);
-        let session = app.session().expect("session");
+        let session = app.main_session().expect("session");
         let draft = session.draft_for(CHAT, DraftTopic::Chat).expect("saved");
         assert_eq!(draft.text(), "meet at 5");
         assert!(!session.draft_is_dirty(CHAT, DraftTopic::Chat));
@@ -151,7 +152,7 @@ fn a_switch_saves_the_typed_text_and_empties_the_composer(cx: &mut TestAppContex
 }
 
 /// The round-4 table: boxes that keep the old account's ids and act
-/// through `self.live`. Each one's flag sits in a struct the screen owns,
+/// through `main_client()`. Each one's flag sits in a struct the screen owns,
 /// so the switch closes them all: none reopens over the new account to
 /// delete, leave, terminate, block or call there.
 #[gpui_kit::test]
@@ -208,7 +209,7 @@ fn a_switch_closes_boxes_holding_the_old_accounts_ids(cx: &mut TestAppContext) {
 
     let (app, mut vcx) = new_app(cx, "ready-chats");
     frames(&mut vcx);
-    app.update_in(&mut vcx, |app, _, cx| {
+    app.act_in(&mut vcx, |app, _, cx| {
         app.open_group_confirm(GroupConfirmAction::DeleteChat { chat_id: CHAT }, cx);
         app.folders.delete_confirm = Some(FolderDeleteConfirm {
             folder_id: 2,
@@ -228,12 +229,12 @@ fn a_switch_closes_boxes_holding_the_old_accounts_ids(cx: &mut TestAppContext) {
         app.call_boxes.confirm = Some((7, false));
         cx.notify();
     });
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_translate_selection(CHAT, "hola".into(), window, cx);
     });
     frames(&mut vcx);
     assert!(dialog_up(&mut vcx));
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         let open = QuillShell::open_dialog_names(app);
         for held in &boxes {
             assert!(
@@ -258,7 +259,7 @@ fn a_switch_closes_boxes_holding_the_old_accounts_ids(cx: &mut TestAppContext) {
     switch(&app, &mut vcx);
     frames(&mut vcx);
     assert!(!dialog_up(&mut vcx));
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         let open = QuillShell::open_dialog_names(app);
         assert!(open.is_empty(), "still open: {open:?}");
         for held in &boxes {
@@ -277,17 +278,17 @@ fn a_switch_closes_boxes_holding_the_old_accounts_ids(cx: &mut TestAppContext) {
 fn an_app_wide_dialogs_flag_survives_a_switch(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     frames(&mut vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.preferences.emoji_style.open = true;
         cx.notify();
     });
     frames(&mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(QuillShell::open_dialog_names(app).contains(&"EmojiSetStyle"));
     });
     switch(&app, &mut vcx);
     frames(&mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.preferences.emoji_style.open, "the flag is the app's");
         assert!(QuillShell::open_dialog_names(app).contains(&"EmojiSetStyle"));
     });
@@ -302,16 +303,16 @@ fn files_waiting_for_a_chat_survive_a_switch(cx: &mut TestAppContext) {
     frames(&mut vcx);
     let file = quill::scratch::process_dir("quill-start-switch").join("file.txt");
     let _ = std::fs::write(&file, b"hello");
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.begin_start_files(vec![file.clone()], cx);
     });
     frames(&mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(QuillShell::open_dialog_names(app).contains(&"StartFiles"));
     });
     switch(&app, &mut vcx);
     frames(&mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert_eq!(
             app.start_files.choosing.files(),
             std::slice::from_ref(&file),
@@ -328,13 +329,13 @@ fn files_waiting_for_a_chat_survive_a_switch(cx: &mut TestAppContext) {
 fn a_switch_closes_reply_in_another_chat(cx: &mut TestAppContext) {
     use quill::composer::ComposerReplyTo;
     let (app, mut vcx) = new_app(cx, "ready-chats");
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.select_listed_chat(CHAT, window, cx);
     });
     frames(&mut vcx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let message = app
-            .session()
+            .main_session()
             .and_then(|s| s.histories.get(&CHAT.0))
             .and_then(|h| h.messages.keys().next_back().copied())
             .expect("a message");
@@ -345,11 +346,11 @@ fn a_switch_closes_reply_in_another_chat(cx: &mut TestAppContext) {
         cx.notify();
     });
     frames(&mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(QuillShell::open_dialog_names(app).contains(&"ReplyElsewhere"));
     });
     switch(&app, &mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(!app.reply_chooser_open());
         assert!(!app.reply_quote_open());
     });
@@ -362,9 +363,9 @@ fn a_switch_closes_reply_in_another_chat(cx: &mut TestAppContext) {
 fn a_switch_closes_a_dialog_hidden_behind_another(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     frames(&mut vcx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_giveaway_form(CHAT, None, window, cx);
-        if let Some(session) = app.demo_session.as_mut() {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.checkout = quill::state::CheckoutForm::Loading {
                 request: quill::ids::RequestId(1),
                 invoice: quill::state::PaymentRequest {
@@ -375,7 +376,7 @@ fn a_switch_closes_a_dialog_hidden_behind_another(cx: &mut TestAppContext) {
         app.open_payment_dialog(window, cx);
     });
     frames(&mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         let open = QuillShell::open_dialog_names(app);
         assert!(!open.contains(&"Giveaway"), "hidden behind the checkout");
         assert!(app.giveaway.form.is_some());
@@ -383,7 +384,7 @@ fn a_switch_closes_a_dialog_hidden_behind_another(cx: &mut TestAppContext) {
     switch(&app, &mut vcx);
     frames(&mut vcx);
     assert!(!dialog_up(&mut vcx));
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         assert!(app.giveaway.form.is_none());
         assert!(QuillShell::open_dialog_names(app).is_empty());
     });
@@ -403,13 +404,13 @@ fn a_switch_settles_the_side_column_instead_of_sliding_the_old_panel_out(cx: &mu
         info: Some(InfoPanelTarget::User(7)),
         ..PanelSet::default()
     };
-    app.update(&mut vcx, |app, _| {
+    app.act(&mut vcx, |app, _| {
         let now = quill::clock::Instant::now();
         app.frame.panels.settle(open, false, now);
         assert_eq!(app.frame.panels.drawn(PanelSet::default(), now), open);
     });
     switch(&app, &mut vcx);
-    app.read_with(&vcx, |app, _| {
+    app.peek(&vcx, |app, _| {
         let drawn = app
             .frame
             .panels
@@ -423,7 +424,7 @@ fn a_switch_settles_the_side_column_instead_of_sliding_the_old_panel_out(cx: &mu
 #[gpui_kit::test]
 fn closing_a_chat_window_drops_its_toast_entry(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         let window = app.window_at(CHAT);
         app.status_toast_in(window, cx);
         assert!(
@@ -450,7 +451,7 @@ fn closing_a_chat_window_drops_its_toast_entry(cx: &mut TestAppContext) {
 fn ending_a_selection_does_not_say_the_forward_was_cancelled(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, "ready-chats");
     let note = |app: &QuillApp| app.connection.note().text().to_string();
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.end_selection(window, cx);
         assert!(!note(app).contains("cancel"), "{}", note(app));
         app.clear_forward(window, cx);
@@ -467,12 +468,12 @@ fn an_action_that_closed_a_box_leaves_the_alert_opened_after_it(cx: &mut TestApp
     use gpui_kit::component::WindowExt;
     let (app, mut vcx) = new_app(cx, "ready-chats");
     frames(&mut vcx);
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.open_new_contact_dialog(window, cx);
     });
     frames(&mut vcx);
     assert!(dialog_up(&mut vcx));
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.close_add_contact_dialog(cx);
         app.close_kit_dialog_if_done(DialogKind::AddContact, window, cx);
         window.open_alert_dialog(cx, |alert, _, _| alert.description("Sure?").ok_text("OK"));
@@ -501,7 +502,7 @@ fn the_story_viewer_blocks_shortcuts_in_the_main_window_only(cx: &mut TestAppCon
         areas: Vec::new(),
         music: None,
     };
-    app.update_in(&mut vcx, |app, window, cx| {
+    app.act_in(&mut vcx, |app, window, cx| {
         app.stories.viewer.show(StoryViewer::open(vec![item], 0));
         assert!(app.shortcut_blocked(window, cx), "main window");
         app.windows.in_place = app.window_at(Some(CHAT)).into();
@@ -518,7 +519,7 @@ fn the_story_viewer_blocks_shortcuts_in_the_main_window_only(cx: &mut TestAppCon
 fn a_chat_change_ends_the_strip_reveal(cx: &mut TestAppContext) {
     use crate::ui::folder_tabs_fit::RevealKey;
     let (app, mut vcx) = new_app(cx, "ready-chats");
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.enter_chat_ui(CHAT, cx);
         app.chat_ui.tabs_revealed.set(Some(RevealKey {
             selected: 1,

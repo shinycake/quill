@@ -151,11 +151,12 @@ impl QuillApp {
             return;
         }
         let sent = self
+            .clients
             .live
             .as_mut()
             .map(|live| live.driver.set_chat_user_blocked(ChatId(bot_id), false));
         if let Some(Ok(Some(request))) = sent {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 live.driver.session.acks.expect(request);
             }
             self.with_window(|window| {
@@ -187,7 +188,8 @@ impl QuillApp {
             })
         });
         let sent = contact.and_then(|contact| {
-            self.live
+            self.clients
+                .live
                 .as_mut()
                 .map(|live| live.driver.share_phone_with_bot(bot_id, &contact))
         });
@@ -210,7 +212,7 @@ impl QuillApp {
             .as_ref()
             .and_then(|window| window.phone.waiting_on());
         // An answer that comes after this (a timed-out send) is nobody's.
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && let Some(request) = waiting
         {
             live.driver.session.acks.forget(request);
@@ -234,6 +236,7 @@ impl QuillApp {
                 _ => None,
             });
         let sent = self
+            .clients
             .live
             .as_mut()
             .and_then(|live| live.driver.session.bots.web_apps.take_phone_share(waiting));
@@ -248,7 +251,7 @@ impl QuillApp {
         if matches!(flow, PhoneFlow::Idle | PhoneFlow::Asking { .. }) {
             return;
         }
-        let unblocked = match (flow, self.live.as_mut()) {
+        let unblocked = match (flow, self.clients.live.as_mut()) {
             (PhoneFlow::Unblocking { request, .. }, Some(live)) => live
                 .driver
                 .session

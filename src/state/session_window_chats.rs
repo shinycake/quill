@@ -116,6 +116,18 @@ impl Session {
         }
     }
 
+    /// Code at `asked` wanted the client of the window in place, and no
+    /// window is: it did nothing, and says so here.
+    pub fn note_no_window(&self, asked: &std::panic::Location<'_>) {
+        self.diagnostics.record(Diagnostic {
+            category: "window",
+            type_name: Some(format!("{}:{}", asked.file(), asked.line())),
+            extra: None,
+            seq: None,
+            note: "no-window-in-place",
+        });
+    }
+
     /// Run `f` with `window`'s view in place (`None`: the main window's),
     /// then put back the view that was. `None`, without running `f`, when
     /// that window is gone: its work must not land in another view.

@@ -8,6 +8,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::{
     AppContext, Entity, Modifiers, Pixels, Point, ScrollDelta, ScrollEvent, TouchPhase,
@@ -56,8 +57,8 @@ fn add_captioned_photo(
     id: i64,
     caption: &str,
 ) {
-    app.update_in(vcx, |app, _, cx| {
-        let session = app.demo_session.as_mut().expect("demo session");
+    app.act_in(vcx, |app, _, cx| {
+        let session = app.clients.main_demo_mut().expect("demo session");
         let history = session.histories.get_mut(&11).expect("history");
         let first = history.ordered().into_iter().next();
         let mut message = first.expect("a message").clone();
@@ -94,7 +95,7 @@ pub(in crate::ui::media_viewer) fn open(
     vcx: &mut VisualTestContext,
     id: i64,
 ) {
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.close_settings();
         app.open_media_viewer(ChatId(11), MessageId(id), cx);
     });
@@ -122,7 +123,7 @@ pub(in crate::ui::media_viewer) fn current(
     app: &Entity<QuillApp>,
     vcx: &mut VisualTestContext,
 ) -> i64 {
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         app.viewer.state.current().expect("an item").message_id.0
     })
 }
@@ -130,7 +131,7 @@ pub(in crate::ui::media_viewer) fn current(
 /// The picture's center and a point on the black left of it.
 fn targets(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> (Point<Pixels>, Point<Pixels>) {
     let (bounds, _) = app
-        .update_in(vcx, |app, window, cx| app.viewer_media_bounds(window, cx))
+        .act_in(vcx, |app, window, cx| app.viewer_media_bounds(window, cx))
         .expect("the media box");
     let center = bounds.center();
     assert!(f32::from(bounds.left()) > 200., "room left of the picture");
@@ -157,7 +158,7 @@ fn a_wheel_notch_moves_to_the_next_item_and_cmd_wheel_zooms(cx: &mut TestAppCont
     assert_eq!(current(&app, vcx), 8902);
 
     notch(vcx, picture, 1., crate::ui::host_os::secondary_key());
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(
             app.viewer.state.current().map(|i| i.message_id.0),
             Some(8902)
@@ -165,7 +166,7 @@ fn a_wheel_notch_moves_to_the_next_item_and_cmd_wheel_zooms(cx: &mut TestAppCont
         assert!(app.viewer.zoom.is_zoomed());
     });
     notch(vcx, picture, -2., Modifiers::default());
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(
             app.viewer.state.current().map(|i| i.message_id.0),
             Some(8902),

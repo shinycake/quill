@@ -244,11 +244,12 @@ impl QuillApp {
         account: &AccountKey,
     ) -> Option<&mut quill::connect::LiveConnect> {
         if self
+            .clients
             .live
             .as_ref()
             .is_some_and(|live| live.driver.session.account == *account)
         {
-            return self.live.as_mut();
+            return self.clients.live.as_mut();
         }
         self.background.live_of(account)
     }
@@ -351,6 +352,7 @@ impl QuillApp {
             None => return,
         };
         let on_screen = self
+            .clients
             .live
             .as_ref()
             .is_some_and(|live| live.driver.session.account == *account);

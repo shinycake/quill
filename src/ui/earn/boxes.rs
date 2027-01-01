@@ -276,7 +276,7 @@ impl QuillApp {
 
     /// Ask for the boost link the box shows; a refused send says so.
     pub(super) fn ask_boost_link(&mut self, chat_id: i64, cx: &mut Context<Self>) {
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live
                 .driver
                 .fetch_chat_boost_link(quill::ids::ChatId(chat_id))

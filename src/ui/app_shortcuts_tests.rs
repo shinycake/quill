@@ -10,6 +10,7 @@ use crate::ui::appearance::own_appearance_prefs;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
@@ -51,7 +52,7 @@ fn new_app(cx: &mut TestAppContext, layout: LayoutStyle) -> (Entity<QuillApp>, V
     });
     let app: Entity<QuillApp> = slot.borrow().clone().expect("app");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update(&mut vcx, |app, cx| {
+    app.act(&mut vcx, |app, cx| {
         app.set_appearance(cx, |appearance| appearance.layout = layout);
     });
     frames(&mut vcx);
@@ -89,12 +90,12 @@ fn reachable(vcx: &mut VisualTestContext, actions: &[Box<dyn Action>]) -> Vec<&'
 }
 
 fn settings_open(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> bool {
-    app.read_with(vcx, |app, _| app.settings.open())
+    app.peek(vcx, |app, _| app.settings.open())
 }
 
 fn first_chat(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> quill::ids::ChatId {
-    app.update_in(vcx, |app, _, _| {
-        let session = app.demo_session.as_ref().expect("demo session");
+    app.act_in(vcx, |app, _, _| {
+        let session = app.main_demo().expect("demo session");
         quill::ids::ChatId(*session.chats.keys().min().expect("a chat"))
     })
 }
@@ -121,7 +122,7 @@ fn settings_closed_after_a_click(
         Modifiers::default(),
     );
     frames(vcx);
-    app.update(vcx, |app, _| app.close_settings());
+    app.act(vcx, |app, _| app.close_settings());
     frames(vcx);
 
     assert_eq!(reachable(vcx, &actions), before);
@@ -155,12 +156,12 @@ fn settings_over_the_composer_takes_the_keyboard(cx: &mut TestAppContext) {
     let (app, mut vcx) = new_app(cx, LayoutStyle::Floating);
     let vcx = &mut vcx;
     let chat = first_chat(&app, vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.select_chat_with(chat, false, window, cx);
         app.composer.update(cx, |input, cx| input.focus(window, cx));
     });
     frames(vcx);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.navigate(
             crate::ui::navigation::NavigationAction::Settings,
             window,

@@ -6,6 +6,7 @@
 use super::tests::{new_app, sheet, shown_dialog};
 use super::{CeremonySheet, CeremonyView};
 use crate::ui::shell::DialogKind;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::TestAppContext;
 use gpui_kit::test::TestWindowExt;
 use quill::lang::keys;
@@ -21,11 +22,11 @@ fn demo_qr() -> HybridQr {
 fn the_qr_sheet_follows_the_bluetooth_probe(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.show_passkey_sheet(CeremonyView::Probing, cx)
     });
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::PasskeysAbout));
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.feed_ceremony_event(
             CeremonyEvent::Hybrid {
                 qr: Some(demo_qr()),
@@ -65,7 +66,7 @@ fn the_qr_sheet_follows_the_bluetooth_probe(cx: &mut TestAppContext) {
 fn bluetooth_off_keeps_only_the_security_key(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.show_passkey_sheet(CeremonyView::Probing, cx);
         app.feed_ceremony_event(CeremonyEvent::Hybrid { qr: None }, cx);
     });
@@ -93,7 +94,7 @@ fn bluetooth_off_keeps_only_the_security_key(cx: &mut TestAppContext) {
 fn the_security_key_pill_switches_to_the_key_sheet(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.show_passkey_sheet(CeremonyView::Probing, cx);
         app.feed_ceremony_event(
             CeremonyEvent::Hybrid {
@@ -111,7 +112,7 @@ fn the_security_key_pill_switches_to_the_key_sheet(cx: &mut TestAppContext) {
             bluetooth: true
         }))
     );
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.feed_ceremony_event(CeremonyEvent::NoKey, cx)
     });
     assert_eq!(
@@ -120,13 +121,13 @@ fn the_security_key_pill_switches_to_the_key_sheet(cx: &mut TestAppContext) {
             bluetooth: true
         }))
     );
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(
             app.connection.status_note(),
             "No security key found. Insert one and try again."
         );
     });
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.feed_ceremony_event(CeremonyEvent::UseKey, cx)
     });
     assert_eq!(
@@ -149,7 +150,7 @@ fn the_security_key_pill_switches_to_the_key_sheet(cx: &mut TestAppContext) {
 fn the_phone_sheets_end_on_the_error_sheet(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.show_passkey_sheet(CeremonyView::Probing, cx);
         app.feed_ceremony_event(
             CeremonyEvent::Hybrid {
@@ -166,7 +167,7 @@ fn the_phone_sheets_end_on_the_error_sheet(cx: &mut TestAppContext) {
         assert!(window.try_find("passkey-cable-qr").is_none());
         assert!(window.find("passkey-ceremony-cancel").visible());
     });
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.feed_ceremony_event(CeremonyEvent::PhoneContinue, cx)
     });
     shown_dialog(&shell, vcx);
@@ -176,7 +177,7 @@ fn the_phone_sheets_end_on_the_error_sheet(cx: &mut TestAppContext) {
             Some("Follow the instructions on your phone.")
         );
     });
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.feed_ceremony_event(CeremonyEvent::Failed(CeremonyError::Phone), cx)
     });
     assert_eq!(
@@ -204,13 +205,13 @@ fn the_phone_sheets_end_on_the_error_sheet(cx: &mut TestAppContext) {
 fn a_failure_during_the_probe_is_a_toast(cx: &mut TestAppContext) {
     let (app, shell, mut vcx) = new_app(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, _, cx| {
+    app.act_in(vcx, |app, _, cx| {
         app.show_passkey_sheet(CeremonyView::Probing, cx);
         app.feed_ceremony_event(CeremonyEvent::Failed(CeremonyError::Phone), cx);
     });
     assert_eq!(sheet(&app, vcx), None);
     assert_eq!(shown_dialog(&shell, vcx), Some(DialogKind::PasskeysAbout));
-    app.read_with(vcx, |app, _| {
+    app.peek(vcx, |app, _| {
         assert_eq!(
             app.connection.status_note(),
             "Couldn't connect to your phone.\nPlease try again."

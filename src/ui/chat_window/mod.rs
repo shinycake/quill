@@ -94,10 +94,10 @@ use quill::state::ChatSummary;
 pub(in crate::ui) use routing::{ChatOpen, ChatOpenCarry};
 pub(in crate::ui) use scoped::ScopedApp;
 pub(in crate::ui) use shown_dialogs::{Shown, ShownDialog, ShownDialogs};
-pub(in crate::ui) use slot::scope_probe;
+pub(in crate::ui) use slot::{helper_probe, scope_probe};
 pub(in crate::ui) use view::ChatWindowView;
-pub(in crate::ui) use view::WindowScope;
-pub(in crate::ui) use window_key::{InPlace, OsWindow, WindowKey};
+pub(in crate::ui) use view::{WindowScope, as_its_window};
+pub(in crate::ui) use window_key::{InPlace, OsWindow, Place, WindowKey};
 
 /// The open chat windows and the scope bookkeeping of the account on
 /// screen (a field of `OnScreen`, `windows`). The main window itself is
@@ -166,9 +166,10 @@ impl MainWindow {
         let app = cx.weak_entity();
         let key_scope = cx.intercept_keystrokes(move |_, window, cx| {
             let id = window.window_handle().window_id();
-            let _ = app.update(cx, |app, _| {
+            let _ = app.update(cx, |app, cx| {
                 let window = app.windows.key_of_id(id);
                 app.note_window_press(window);
+                QuillApp::rest_after_input(cx);
             });
         });
         Self {
@@ -563,8 +564,10 @@ impl QuillApp {
         if self.windows.activate(chat_id, &self.composer, cx) {
             return true;
         }
+        // The window opens on the account it was asked for on.
+        let account = self.windows.here().account;
         let Some(chat) = self
-            .session()
+            .account(account)
             .and_then(|session| session.chats.get(&chat_id.0))
             .cloned()
         else {
@@ -589,7 +592,7 @@ impl QuillApp {
         }
         // The session side first: the chat is a window chat before the main
         // window lets go of it, so TDLib keeps it open.
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.account_client_mut(account) {
             if let Err(err) = live.driver.open_chat_window(chat_id) {
                 self.set_note(StatusNote::error(user_error_for(
                     keys::Q_NOTES_FAILED_CHAT_WINDOW,
@@ -599,7 +602,7 @@ impl QuillApp {
                 cx.notify();
                 return false;
             }
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.account_session_mut(account) {
             session.open_window_chat(chat_id);
         }
         let from_main = self.open_chat_id() == Some(chat_id);
@@ -618,7 +621,7 @@ impl QuillApp {
         });
         let owner = cx.entity();
         let screen = self.screen_epoch();
-        let key = WindowKey::opening(self.windows.main().account, chat_id);
+        let key = WindowKey::opening(account, chat_id);
         // window-scope: window bookkeeping by key; the draft goes in with
         // the new window's state in place (`in_window_scope` below).
         let open = self.spawn_screen(cx, async move |this, cx| {
@@ -772,13 +775,13 @@ impl QuillApp {
             app.close_media_panel(cx);
             app.hover_reaction_drop(cx);
             app.farewell_window(cx);
+            app.close_location_picker_of_window(key, cx);
         });
         // Its state must not stay in the app's place.
         if self.windows.here() == key {
             self.set_window_scope(InPlace::Rest);
         }
         self.end_recording_of_window(key, cx);
-        self.close_location_picker_of_window(key, cx);
         // Its shown-dialog cell goes with the window.
         if let Some(open) = self.windows.entry_of(key) {
             self.main_window
@@ -829,9 +832,9 @@ impl QuillApp {
             super::sticker_player::Leaving::Window,
             cx,
         );
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.account_client_mut(key.account) {
             let _ = live.driver.close_chat_window(chat_id);
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.account_session_mut(key.account) {
             session.close_window_chat(chat_id);
         }
     }
@@ -860,12 +863,7 @@ impl QuillApp {
         let Some(chat_id) = key.chat() else {
             return;
         };
-        let Some(session) = self
-            .live
-            .as_mut()
-            .map(|live| &mut live.driver.session)
-            .or(self.demo_session.as_deref_mut())
-        else {
+        let Some(session) = self.account_session_mut(key.account) else {
             return;
         };
         if active && session.window_chats.contains(&chat_id) {
@@ -891,9 +889,9 @@ impl QuillApp {
             super::sticker_player::Leaving::Chat,
             cx,
         );
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.deselect_chat();
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.leave_open_chat();
         }
         self.set_composer_markup("", window, cx);

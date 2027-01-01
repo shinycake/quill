@@ -9,6 +9,7 @@ use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
 use crate::ui::shell_layout::INFO_PANEL_WIDTH;
 use crate::ui::sidebar_reveal::SLIDE_DURATION;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -43,7 +44,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<QuillApp>, VisualTestContext) {
 }
 
 fn at(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, now: Instant) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.frame.panels.clock = Some(now);
         cx.notify();
     });
@@ -51,7 +52,7 @@ fn at(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, now: Instant) {
 }
 
 fn panel_column(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> f32 {
-    app.read_with(vcx, |app, _| app.shell_layout().panel_column())
+    app.peek(vcx, |app, _| app.shell_layout().panel_column())
 }
 
 fn shown(vcx: &mut VisualTestContext, id: &'static str) -> bool {
@@ -64,7 +65,7 @@ fn a_profile_slides_in_and_out_beside_the_chat(cx: &mut TestAppContext) {
     let vcx = &mut vcx;
     let t0 = Instant::now();
     at(&app, vcx, t0);
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_info_panel_target(InfoPanelTarget::User(11), window, cx)
     });
     frames(vcx);
@@ -79,7 +80,7 @@ fn a_profile_slides_in_and_out_beside_the_chat(cx: &mut TestAppContext) {
     assert_eq!(panel_column(&app, vcx), INFO_PANEL_WIDTH);
     assert!(!shown(vcx, "side-panels-sliding"));
 
-    app.update(vcx, |app, cx| app.close_info_panel(cx));
+    app.act(vcx, |app, cx| app.close_info_panel(cx));
     frames(vcx);
     at(&app, vcx, t1 + HALF);
     let mid = panel_column(&app, vcx);
@@ -99,12 +100,12 @@ fn a_profile_slides_in_and_out_beside_the_chat(cx: &mut TestAppContext) {
 fn without_a_clock_the_column_snaps(cx: &mut TestAppContext) {
     let (app, mut vcx) = open(cx);
     let vcx = &mut vcx;
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.open_info_panel_target(InfoPanelTarget::User(11), window, cx)
     });
     frames(vcx);
     assert_eq!(panel_column(&app, vcx), INFO_PANEL_WIDTH);
-    app.update(vcx, |app, cx| app.close_info_panel(cx));
+    app.act(vcx, |app, cx| app.close_info_panel(cx));
     frames(vcx);
     assert_eq!(panel_column(&app, vcx), 0.);
 }

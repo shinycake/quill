@@ -183,7 +183,7 @@ impl QuillApp {
         }
         quill::battery_saving::apply();
         cx.set_low_power_frame_cap(!self.appearance.battery_saver.ignores());
-        if self.demo_session.is_none() {
+        if self.clients.demo.as_deref().is_none() {
             super::battery_watch::watch(cx);
         }
         self.sync_omarchy_watch(cx);

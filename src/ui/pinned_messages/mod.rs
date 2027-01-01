@@ -98,7 +98,7 @@ impl QuillApp {
                 .pinned_fetch(chat_id)
                 .is_none_or(|fetch| !fetch.is_loading() && fetch.data().is_none())
         });
-        if needs_fetch && let Some(live) = self.live.as_mut() {
+        if needs_fetch && let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.fetch_pinned_messages(chat_id);
         }
         cx.notify();
@@ -118,9 +118,9 @@ impl QuillApp {
             return false;
         };
         if self.open_chat_id() == Some(view.chat_id) {
-            if let Some(live) = self.live.as_mut() {
+            if let Some(live) = self.clients.live.as_mut() {
                 live.driver.clear_unread_mark_on_open(view.chat_id);
-            } else if let Some(session) = self.demo_session.as_mut() {
+            } else if let Some(session) = self.clients.demo.as_deref_mut() {
                 session.set_chat_marked_as_unread(view.chat_id, false);
             }
         }
@@ -159,7 +159,7 @@ impl QuillApp {
         if !self.pinned_view_open_for(chat_id) {
             return;
         }
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && matches!(live.driver.fetch_more_pinned_messages(chat_id), Ok(true))
         {
             cx.notify();
@@ -176,7 +176,7 @@ impl QuillApp {
         if !self.pinned_view_open_for(chat_id) {
             return;
         }
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && matches!(live.driver.retry_more_pinned_messages(chat_id), Ok(true))
         {
             cx.notify();

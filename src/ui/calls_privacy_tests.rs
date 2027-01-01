@@ -4,6 +4,7 @@ use crate::ui::app::QuillApp;
 use crate::ui::keybindings::bind_keys;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::QuillShell;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, TestAppContext, VisualTestContext, px, size};
@@ -35,8 +36,8 @@ fn a_failed_calls_rule_draws_its_own_retry_only(cx: &mut TestAppContext) {
     };
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
     let vcx = &mut vcx;
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.session_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.main_session_mut() {
             let privacy = &mut session.settings.privacy;
             privacy.insert(
                 PrivacySettingKey::AllowCalls,

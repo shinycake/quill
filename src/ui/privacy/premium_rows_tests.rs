@@ -6,6 +6,7 @@ use crate::ui::keybindings::bind_keys;
 use crate::ui::privacy::PrivacyEditorTarget;
 use crate::ui::screenshot_demo::ScreenshotDemo;
 use crate::ui::shell::{DialogKind, QuillShell};
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::component::Root;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AppContext, Entity, TestAppContext, VisualTestContext, px, size};
@@ -32,8 +33,8 @@ fn new_app(
     });
     let (app, shell) = slot.borrow().clone().expect("the app view");
     let mut vcx = VisualTestContext::from_window(handle.into(), cx);
-    app.update(&mut vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(&mut vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.premium_option = Some(premium);
         }
         cx.notify();
@@ -55,8 +56,8 @@ fn has(vcx: &mut VisualTestContext, id: &'static str) -> bool {
 }
 
 fn show_last_seen_to_everybody(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.settings.privacy.insert(
                 PrivacySettingKey::ShowStatus,
                 PrivacyKeyState::Ready(PrivacyRuleDetail {
@@ -76,7 +77,7 @@ fn click(vcx: &mut VisualTestContext, id: &'static str) {
 }
 
 fn open_editor(app: &Entity<QuillApp>, vcx: &mut VisualTestContext, key: PrivacySettingKey) {
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.privacy
             .layer
             .open_editor(PrivacyEditorTarget::Rule(key));
@@ -90,8 +91,8 @@ fn rule_who(
     vcx: &mut VisualTestContext,
     key: PrivacySettingKey,
 ) -> Option<PrivacyWho> {
-    app.read_with(vcx, |app, _| {
-        match app.session()?.settings.privacy.get(&key)? {
+    app.peek(vcx, |app, _| {
+        match app.main_session()?.settings.privacy.get(&key)? {
             PrivacyKeyState::Ready(detail) => detail.who,
             _ => None,
         }
@@ -99,8 +100,8 @@ fn rule_who(
 }
 
 fn premium_page(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) -> Option<(bool, String)> {
-    app.read_with(vcx, |app, _| {
-        app.session().map(|session| {
+    app.peek(vcx, |app, _| {
+        app.main_session().map(|session| {
             (
                 session.payments.hub.premium_open(),
                 session.payments.hub.premium_ref().to_string(),
@@ -119,7 +120,7 @@ fn choose(
     key: PrivacySettingKey,
     who: PrivacyWho,
 ) {
-    app.update_in(vcx, |app, window, cx| {
+    app.act_in(vcx, |app, window, cx| {
         app.set_privacy_target_who(PrivacyEditorTarget::Rule(key), who, window, cx);
     });
     frames(vcx);
@@ -145,8 +146,8 @@ fn premium_and_everybody_hide_the_last_seen_subscribe_row(cx: &mut TestAppContex
     open_editor(&app, vcx, PrivacySettingKey::ShowStatus);
     assert!(!has(vcx, "privacy-lastseen-subscribe"));
     show_last_seen_to_everybody(&app, vcx);
-    app.update(vcx, |app, cx| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, cx| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session.payments.premium_option = Some(false);
         }
         cx.notify();
@@ -196,14 +197,14 @@ fn leaving_settings_closes_the_last_seen_warning(cx: &mut TestAppContext) {
     show_last_seen_to_everybody(&app, vcx);
     choose(&app, vcx, key, PrivacyWho::Nobody);
     assert_eq!(dialog(&shell, vcx), Some(DialogKind::LastSeenWarning));
-    app.update(vcx, |app, cx| {
+    app.act(vcx, |app, cx| {
         app.settings.nav =
             crate::ui::settings_window::SettingsNav::Page(quill::settings_catalog::Page::Privacy);
         app.close_settings();
         cx.notify();
     });
     frames(vcx);
-    assert!(app.read_with(vcx, |app, _| {
+    assert!(app.peek(vcx, |app, _| {
         app.privacy.layer.last_seen_warning().is_none()
     }));
     assert_ne!(dialog(&shell, vcx), Some(DialogKind::LastSeenWarning));
@@ -252,7 +253,7 @@ fn the_exception_picker_closes_only_when_the_edit_went_out(cx: &mut TestAppConte
     let key = PrivacySettingKey::ShowStatus;
     let target = PrivacyEditorTarget::Rule(key);
     let add = |app: &Entity<QuillApp>, vcx: &mut VisualTestContext| {
-        app.update(vcx, |app, cx| {
+        app.act(vcx, |app, cx| {
             app.privacy
                 .layer
                 .open_exceptions(target, PrivacyExceptionKind::Always);
@@ -261,12 +262,12 @@ fn the_exception_picker_closes_only_when_the_edit_went_out(cx: &mut TestAppConte
                 .open_exception_picker(ExceptionPicker::Contacts);
             app.edit_exception(target, PrivacyExceptionKind::Always, 7, true, cx);
         });
-        app.read_with(vcx, |app, _| {
+        app.peek(vcx, |app, _| {
             app.privacy.layer.exception_picker() != ExceptionPicker::Closed
         })
     };
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .settings
                 .privacy
@@ -274,8 +275,8 @@ fn the_exception_picker_closes_only_when_the_edit_went_out(cx: &mut TestAppConte
         }
     });
     assert!(add(&app, vcx), "a failed rule ignores the edit");
-    app.update(vcx, |app, _| {
-        if let Some(session) = app.demo_session.as_mut() {
+    app.act(vcx, |app, _| {
+        if let Some(session) = app.clients.main_demo_mut() {
             session
                 .settings
                 .privacy

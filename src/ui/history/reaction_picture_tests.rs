@@ -6,6 +6,7 @@ use super::reaction_chip_tests::{bounds, frames, open, settle};
 use super::reaction_strip_tests::hold_back;
 use crate::ui::app::QuillApp;
 use crate::ui::menu_states::MessageMenuState;
+use crate::ui::test_act::ActAsMain as _;
 use gpui_kit::{Entity, Modifiers, TestAppContext, VisualTestContext, point, px};
 use quill::ids::{ChatId, MessageId};
 use quill::state::ReactionChoice;
@@ -16,7 +17,7 @@ const MESSAGE: MessageId = MessageId(9_603);
 const SELECT_FILE: i32 = 7_607;
 
 fn seed(app: &mut QuillApp, custom_emoji: bool) {
-    let session = app.demo_session.as_mut().expect("demo");
+    let session = app.clients.main_demo_mut().expect("demo");
     crate::ui::demos::reaction_fixtures::seed_reaction_options(session, CHAT, MESSAGE);
     if let Some(options) = session
         .stickers
@@ -31,7 +32,7 @@ fn seed(app: &mut QuillApp, custom_emoji: bool) {
 
 fn open_panel(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             seed(app, true);
             app.open_reaction_selector(CHAT, MESSAGE, point(px(500.), px(200.)), window, cx);
         });
@@ -41,7 +42,7 @@ fn open_panel(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
 /// A chat that allows only some reactions: the menu's strip, expanded.
 fn open_grid(app: &Entity<QuillApp>, vcx: &mut VisualTestContext) {
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             seed(app, false);
             app.open_message_menu(
                 MessageMenuState {
@@ -73,7 +74,7 @@ fn the_panels_sections_and_search_draw_the_reaction_pictures(cx: &mut TestAppCon
     // A cell is still named and picked by its emoji.
     assert!(bounds(&mut vcx, "panel-emoji-👍").is_some());
     vcx.update(|window, cx| {
-        app.update(cx, |app, cx| {
+        app.act(cx, |app, cx| {
             app.pickers.reaction_search_input.update(cx, |input, cx| {
                 input.set_value("heart", window, cx);
             });

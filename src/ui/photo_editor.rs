@@ -765,7 +765,7 @@ impl QuillApp {
                 .selected(mode == target)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if target == EditorMode::Stickers
-                        && let Some(live) = this.live.as_mut()
+                        && let Some(live) = this.clients.live.as_mut()
                     {
                         let _ = live.driver.fetch_editor_stickers();
                         let _ = live.driver.load_editor_masks();

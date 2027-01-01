@@ -110,7 +110,7 @@ impl QuillApp {
     /// window only (`claim_sticker_set_box`).
     pub(in crate::ui) fn view_message_sticker_set(&mut self, set_id: i64, cx: &mut Context<Self>) {
         self.claim_sticker_set_box(Some(set_id), cx);
-        if let Some(live) = self.live.as_mut()
+        if let Some(live) = self.clients.live.as_mut()
             && live.driver.view_sticker_set(set_id).is_err()
         {
             self.sticker_box.host = SetBoxHost::Closed;
@@ -128,7 +128,7 @@ impl QuillApp {
         install: bool,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let change = if install {
                 SetChange::Install
             } else {
@@ -191,7 +191,7 @@ impl QuillApp {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             match live.driver.manage_sticker_set(set_id, false, true) {
                 // Asked: the box closes once TDLib archived it.
                 Ok(Some(request)) => {
@@ -217,9 +217,9 @@ impl QuillApp {
     pub(in crate::ui) fn close_sticker_set_dialog(&mut self, cx: &mut Context<Self>) {
         self.sticker_box.host = SetBoxHost::Closed;
         self.sticker_box.reset();
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             live.driver.session.stickers.sticker_set_view = None;
-        } else if let Some(session) = self.demo_session.as_mut() {
+        } else if let Some(session) = self.clients.demo.as_deref_mut() {
             session.stickers.sticker_set_view = None;
         }
         cx.notify();
@@ -397,7 +397,7 @@ impl QuillApp {
                 .session()
                 .and_then(|s| s.stickers.sticker_set_view.clone());
             // The previews download once the set has arrived.
-            if let Some(live) = this.live.as_mut() {
+            if let Some(live) = this.clients.live.as_mut() {
                 let _ = live.driver.ensure_sticker_set_view_files();
             }
             let dialog = dialog.overlay(true);

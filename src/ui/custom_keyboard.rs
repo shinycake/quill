@@ -244,7 +244,7 @@ impl QuillApp {
         self.message_ui
             .dismissed_keyboards
             .insert(quill::ids::ChatMessage::new(chat_id, message_id));
-        if let Some(live) = self.live.as_mut() {
+        if let Some(live) = self.clients.live.as_mut() {
             let _ = live.driver.delete_chat_reply_markup(chat_id, message_id);
         }
         cx.notify();
