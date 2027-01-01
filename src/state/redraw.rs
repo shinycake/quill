@@ -15,7 +15,9 @@
 
 use super::Session;
 use crate::ids::{ChatId, MessageId, UserId};
-use crate::telegram::envelope::{ChatKind, ChatList, Envelope, EnvelopePayload, ParsedFile};
+use crate::telegram::envelope::{
+    ChatKind, ChatList, Envelope, EnvelopePayload, ParsedFile, effective_content,
+};
 use crate::telegram::envelope::{
     ChatListPayload, ChatsPayload, CommonPayload, GroupsPayload, MediaPayload, MessagesPayload,
     SettingsPayload, ThreadsPayload, UsersPayload,
@@ -67,7 +69,11 @@ impl Session {
             auto_download_files: messages
                 .iter()
                 .filter_map(|id| history?.get(&id.0))
-                .filter_map(|message| super::session_files::auto_download_target(&message.content))
+                .flat_map(|message| {
+                    let content = effective_content(&message.content, message.ephemeral.as_ref());
+                    crate::rich::with_article_items(content)
+                })
+                .filter_map(super::session_files::auto_download_target)
                 .map(|(_, file)| file.0)
                 .collect(),
             upload_files: messages
